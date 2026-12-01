@@ -21,6 +21,7 @@ import type { DecisionResult, EvaluateOptions, EvaluationResult, InputValues, In
 import { Compiled, FeelMode, NameSet, compile, warningToIssue } from './feel';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp';
 import { findUnknownNames } from './feel/names';
+import { Num, isNum, numAdd, parseNum } from './feel/decimal';
 import { normalizeName } from './feel/parser';
 import {
   FeelContext,
@@ -224,7 +225,7 @@ export class EngineImpl implements Engine {
       let parsed: FeelValue = null;
       switch (type) {
         case 'number':
-          parsed = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s) ? roundNumber(Number(s)) : null;
+          parsed = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s) ? parseNum(s) : null;
           break;
         case 'boolean':
           parsed = s === 'true' ? true : s === 'false' ? false : null;
@@ -951,8 +952,8 @@ class Run {
         if (t.aggregation === 'COUNT') return outputs.length;
         if (t.outputs.length > 1) return fail('HIT_POLICY_COLLECT', `Hit policy COLLECT with ${t.aggregation} works only with one output column.`);
         if (t.aggregation === 'SUM') {
-          if (!outputs.every((o) => typeof o === 'number')) return fail('HIT_POLICY_COLLECT', `COLLECT with SUM needs numbers, but the matching rules of "${where.elementName}" give ${formatValue(outputs)}.`);
-          return roundNumber((outputs as number[]).reduce((a, b) => a + b, 0));
+          if (!outputs.every((o) => isNum(o))) return fail('HIT_POLICY_COLLECT', `COLLECT with SUM needs numbers, but the matching rules of "${where.elementName}" give ${formatValue(outputs)}.`);
+          return (outputs as Num[]).reduce<Num | null>((a, b) => (a === null ? null : numAdd(a, b)), 0);
         }
         let best = outputs[0];
         for (const o of outputs) {

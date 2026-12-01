@@ -37,6 +37,7 @@ import {
   typeOf,
 } from './values';
 import { BUILTINS } from './builtins';
+import { FeelDecimal, isNum, numAdd, numDivide, numMultiply, numNegate, numPower, numSubtract } from './decimal';
 
 export interface Warning {
   code: string;
@@ -137,7 +138,7 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
     case 'neg': {
       const v = evaluate(node.expr, scope, rt);
       if (v === null) return null;
-      if (typeof v === 'number') return -v;
+      if (isNum(v)) return numNegate(v);
       if (v instanceof FeelYMDuration) return new FeelYMDuration(-v.months);
       if (v instanceof FeelDTDuration) return new FeelDTDuration(-v.seconds);
       return rt.warn('BAD_OPERAND', `'-' needs a number or a duration, but got ${describe(v)}.`, node);
@@ -281,27 +282,23 @@ function addSeconds(d: FeelDate | FeelDateTime | FeelTime, seconds: number): Fee
 
 /** Returns undefined when the operand kinds do not fit, null when there is no valid result. */
 function arithmetic(op: BinaryOp, l: FeelValue, r: FeelValue): FeelValue | undefined {
-  if (typeof l === 'number' && typeof r === 'number') {
-    let v: number;
+  if (isNum(l) && isNum(r)) {
     switch (op) {
       case '+':
-        v = l + r;
-        break;
+        return numAdd(l, r);
       case '-':
-        v = l - r;
-        break;
+        return numSubtract(l, r);
       case '*':
-        v = l * r;
-        break;
+        return numMultiply(l, r);
       case '/':
-        if (r === 0) return null;
-        v = l / r;
-        break;
+        return numDivide(l, r);
       default:
-        v = Math.pow(l, r);
+        return numPower(l, r);
     }
-    return Number.isFinite(v) ? roundNumber(v) : null;
   }
+  // Durations are multiplied and divided with ordinary numbers.
+  if (l instanceof FeelDecimal) l = l.toNumber();
+  if (r instanceof FeelDecimal) r = r.toNumber();
   const isDate = (v: FeelValue): v is FeelDate | FeelDateTime => v instanceof FeelDate || v instanceof FeelDateTime;
   if (op === '+') {
     if (typeof l === 'string' && typeof r === 'string') return l + r;

@@ -12,7 +12,8 @@ workbench and inside a self-contained HTML wizard.
 - Evaluates decision tables with all hit policies: UNIQUE, FIRST, PRIORITY, ANY, COLLECT
   (with SUM, MIN, MAX, COUNT), RULE ORDER and OUTPUT ORDER.
 - Evaluates BKMs, boxed context, invocation, list and relation, and decision services.
-- Walks the decision requirements graph and says why each result came out.
+- Walks the decision requirements graph and says why each result came out, with every BKM call.
+- Checks a decision table for gaps and overlaps (`analyzeTable`).
 - Gives clear problems with a code, a plain text, the element, the table cell and the place in the text.
 
 ## Use
@@ -51,7 +52,9 @@ npm run build     # dist/dmn-engine.js (ES module) and dist/dmn-engine.iife.js (
 
 ## Known limits
 
-- Numbers are JavaScript numbers, rounded to 15 significant digits. The DMN standard asks for 34.
+- Numbers have 34 significant decimal digits, as the standard asks. `sqrt`, `log`, `exp`, `stddev`,
+  `median` and powers that are not whole numbers work with 15 digits. The plain JSON value of a
+  result (`json`, `values`) is a JavaScript number; `formatValue(value)` shows all digits.
 - A name with spaces is read correctly when it is known: a DRG element, a field of a type, a
   parameter, or a name that the expression defines itself.
 - Not evaluated yet: imported models, Java and PMML functions, and the boxed expressions

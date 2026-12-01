@@ -30,6 +30,8 @@ import {
   valueToString,
 } from './values';
 
+import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
+
 export interface Builtin {
   /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
   params: string[][];
@@ -65,59 +67,48 @@ function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.
       const ok = want === 'integer' ? isInt(v) : want === 'date' ? t === 'date' || t === 'date and time' : want === 'any' ? true : t === want;
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === 'integer' ? 'a whole number' : `of type ${want}`}, but it is ${show(v)}.`);
     }
-    return fn(a, rt);
+    // Functions that work in binary get ordinary numbers.
+    return fn(a.map((v) => (v instanceof FeelDecimal ? v.toNumber() : v)), rt);
   };
 }
 
 /** Functions like sum(1, 2, 3) and sum([1, 2, 3]) take the list in both ways. */
 const listArg = (a: FeelValue[]): FeelValue[] => (a.length === 1 && Array.isArray(a[0]) ? a[0] : a);
 
-function numbers(name: string, a: FeelValue[], rt: Runtime): number[] | null {
+function numbers(name: string, a: FeelValue[], rt: Runtime): Num[] | null {
   const list = listArg(a);
   for (const v of list) {
-    if (!isNum(v)) {
+    if (!isNumber(v)) {
       if (v !== null) bad(rt, name, `all items must be numbers, but one is ${show(v)}.`);
       else bad(rt, name, 'one item of the list is null.');
       return null;
     }
   }
-  return list as number[];
+  return list as Num[];
 }
 
-function scaled(n: number, scale: number, mode: 'even' | 'up' | 'down' | 'halfUp' | 'halfDown' | 'floor' | 'ceiling'): number {
-  const f = Math.pow(10, scale);
-  const x = roundNumber(n * f);
-  const floor = Math.floor(x);
-  const frac = roundNumber(x - floor);
-  let r: number;
-  switch (mode) {
-    case 'floor':
-      r = floor;
-      break;
-    case 'ceiling':
-      r = Math.ceil(x);
-      break;
-    case 'up':
-      r = x < 0 ? floor : Math.ceil(x);
-      break;
-    case 'down':
-      r = Math.trunc(x);
-      break;
-    case 'halfUp':
-      r = frac === 0.5 ? (x < 0 ? floor : floor + 1) : Math.round(x);
-      break;
-    case 'halfDown':
-      r = frac === 0.5 ? (x < 0 ? floor + 1 : floor) : Math.round(x);
-      break;
-    default:
-      r = frac === 0.5 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(x);
+const plainNumbers = (list: Num[]) => list.map(numToNumber);
+
+/** Adds or multiplies a list exactly. Null when a step has no valid result. */
+function fold(list: Num[], start: Num, step: (a: Num, b: Num) => Num | null): Num | null {
+  let total: Num | null = start;
+  for (const n of list) {
+    if (total === null) return null;
+    total = step(total, n);
   }
-  return roundNumber(r / f);
+  return total;
 }
 
-const rounding = (name: string, mode: Parameters<typeof scaled>[2], scaleOptional: boolean): Builtin => ({
+const rounding = (name: string, mode: RoundingMode, scaleOptional: boolean): Builtin => ({
   params: [['n', 'scale']],
-  fn: typed(name, ['number', 'integer'], (a) => scaled(a[0] as number, (a[1] as number) ?? 0, mode), scaleOptional ? 1 : 2),
+  fn: (a, rt) => {
+    const n = a[0] ?? null;
+    const scale = a[1] ?? null;
+    if (n === null || (scale === null && !scaleOptional)) return a.length < (scaleOptional ? 1 : 2) ? bad(rt, name, `needs ${scaleOptional ? 1 : 2} argument${scaleOptional ? '' : 's'}, but got ${a.length}.`) : null;
+    if (!isNumber(n)) return bad(rt, name, `argument 1 must be of type number, but it is ${show(n)}.`);
+    if (scale !== null && (!isInt(scale) || Math.abs(scale) > 6111)) return bad(rt, name, `argument 2 must be a whole number, but it is ${show(scale)}.`);
+    return numRound(n, scale ?? 0, mode);
+  },
 });
 
 function toRegExp(rt: Runtime, name: string, pattern: string, flags: FeelValue, global: boolean): RegExp | null {
@@ -311,7 +302,7 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const v = a[0] ?? null;
       if (v === null) return null;
-      if (isNum(v)) return v;
+      if (isNumber(v)) return v;
       if (!isStr(v)) return bad(rt, 'number', `cannot make a number from ${show(v)}.`);
       let s = v.trim();
       const group = a[1] ?? null;
@@ -319,7 +310,7 @@ const B: Record<string, Builtin> = {
       if (isStr(group) && group !== '') s = s.split(group).join('');
       if (isStr(dec) && dec !== '.') s = s.replace(dec, '.');
       if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return bad(rt, 'number', `"${v}" is not a number.`);
-      return roundNumber(Number(s));
+      return parseNum(s);
     },
   },
   string: { params: [['from']], fn: (a) => (a[0] === null || a[0] === undefined ? null : valueToString(a[0])) },
@@ -435,28 +426,31 @@ const B: Record<string, Builtin> = {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
       const n = numbers('sum', a, rt);
-      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x + y, 0));
+      return n === null || n.length === 0 ? null : fold(n, 0, numAdd);
     },
   },
   mean: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
       const n = numbers('mean', a, rt);
-      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x + y, 0) / n.length);
+      if (n === null || n.length === 0) return null;
+      const total = fold(n, 0, numAdd);
+      return total === null ? null : numDivide(total, n.length);
     },
   },
   product: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
       const n = numbers('product', a, rt);
-      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x * y, 1));
+      return n === null || n.length === 0 ? null : fold(n, 1, numMultiply);
     },
   },
   median: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
-      const n = numbers('median', a, rt);
-      if (n === null || n.length === 0) return null;
+      const exact = numbers('median', a, rt);
+      if (exact === null || exact.length === 0) return null;
+      const n = plainNumbers(exact);
       const s = [...n].sort((x, y) => x - y);
       const mid = s.length >> 1;
       return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
@@ -465,8 +459,9 @@ const B: Record<string, Builtin> = {
   stddev: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
-      const n = numbers('stddev', a, rt);
-      if (n === null) return null;
+      const exact = numbers('stddev', a, rt);
+      if (exact === null) return null;
+      const n = plainNumbers(exact);
       if (n.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
       const mean = n.reduce((x, y) => x + y, 0) / n.length;
       return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
@@ -475,8 +470,9 @@ const B: Record<string, Builtin> = {
   mode: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
-      const n = numbers('mode', a, rt);
-      if (n === null) return null;
+      const exact = numbers('mode', a, rt);
+      if (exact === null) return null;
+      const n = plainNumbers(exact);
       const counts = new Map<number, number>();
       for (const x of n) counts.set(x, (counts.get(x) ?? 0) + 1);
       const top = Math.max(0, ...counts.values());
@@ -602,7 +598,7 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const v = a[0] ?? null;
       if (v === null) return null;
-      if (isNum(v)) return Math.abs(v);
+      if (isNumber(v)) return numAbs(v);
       if (v instanceof FeelYMDuration) return new FeelYMDuration(Math.abs(v.months));
       if (v instanceof FeelDTDuration) return new FeelDTDuration(Math.abs(v.seconds));
       return bad(rt, 'abs', `needs a number or a duration, but got ${show(v)}.`);
@@ -610,11 +606,14 @@ const B: Record<string, Builtin> = {
   },
   modulo: {
     params: [['dividend', 'divisor']],
-    fn: typed('modulo', ['number', 'number'], (a, rt) => {
-      const d = a[1] as number;
-      if (d === 0) return bad(rt, 'modulo', 'the divisor cannot be 0.');
-      return roundNumber((a[0] as number) - d * Math.floor((a[0] as number) / d));
-    }),
+    fn: (a, rt) => {
+      const x = a[0] ?? null;
+      const y = a[1] ?? null;
+      if (x === null || y === null) return null;
+      if (!isNumber(x) || !isNumber(y)) return bad(rt, 'modulo', `needs two numbers, but got ${show(x)} and ${show(y)}.`);
+      const r = numModulo(x, y);
+      return r === null ? bad(rt, 'modulo', 'the divisor cannot be 0.') : r;
+    },
   },
   sqrt: {
     params: [['number']],

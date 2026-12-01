@@ -1,14 +1,18 @@
 /**
  * FEEL values: numbers, strings, booleans, lists, contexts, dates, times, durations, ranges and functions.
  *
- * Numbers are JavaScript numbers. Results of arithmetic are rounded to 15 significant digits,
- * so that 0.1 + 0.2 = 0.3. (The DMN standard asks for 34 decimal digits. That is a known limit.)
+ * Numbers have 34 significant decimal digits, as the DMN standard asks. A number with 15 digits or
+ * fewer is a JavaScript number; a number that needs more digits is a FeelDecimal (see decimal.ts).
  */
+
+import { FeelDecimal, numCompare, numToString } from './decimal';
+export { FeelDecimal } from './decimal';
 
 export type FeelValue =
   | null
   | boolean
   | number
+  | FeelDecimal
   | string
   | FeelValue[]
   | FeelContext
@@ -331,6 +335,7 @@ export function typeOf(v: FeelValue): FeelTypeName {
       return 'string';
   }
   if (Array.isArray(v)) return 'list';
+  if (v instanceof FeelDecimal) return 'number';
   if (v instanceof FeelDate) return 'date';
   if (v instanceof FeelTime) return 'time';
   if (v instanceof FeelDateTime) return 'date and time';
@@ -352,8 +357,9 @@ export function feelEquals(a: FeelValue, b: FeelValue): boolean | null {
   if (ta === 'null' || tb === 'null') return ta === tb;
   if (ta !== tb) return null;
   switch (ta) {
-    case 'boolean':
     case 'number':
+      return numCompare(a as number, b as number) === 0;
+    case 'boolean':
     case 'string':
       return a === b;
     case 'list': {
@@ -391,7 +397,7 @@ export function feelCompare(a: FeelValue, b: FeelValue): number | null {
   if (ta !== typeOf(b)) return null;
   switch (ta) {
     case 'number':
-      return (a as number) - (b as number);
+      return numCompare(a as number, b as number);
     case 'string':
       return a === b ? 0 : (a as string) < (b as string) ? -1 : 1;
     case 'boolean':
@@ -433,14 +439,9 @@ export function rangeIncludes(r: FeelRange, v: FeelValue): boolean | null {
 
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export function formatNumber(n: number): string {
-  if (!Number.isFinite(n)) return String(n);
-  const r = roundNumber(n);
-  const s = String(r);
-  if (!/e/i.test(s)) return s;
-  // Avoid exponent notation where a plain number is possible.
-  const fixed = r.toFixed(Math.min(20, Math.max(0, -Math.floor(Math.log10(Math.abs(r))) + 14)));
-  return fixed.includes('.') ? fixed.replace(/0+$/, '').replace(/\.$/, '') : fixed;
+export function formatNumber(n: number | FeelDecimal): string {
+  if (typeof n === 'number' && !Number.isFinite(n)) return String(n);
+  return numToString(n);
 }
 
 /** Shows a value as FEEL text, for example `"Medium"`, `1100.26`, `date("2026-01-01")`, `[1, 2]`. */
@@ -489,8 +490,9 @@ export function toJson(v: FeelValue): unknown {
   switch (typeOf(v)) {
     case 'null':
       return null;
-    case 'boolean':
     case 'number':
+      return v instanceof FeelDecimal ? v.toNumber() : v;
+    case 'boolean':
     case 'string':
       return v;
     case 'list':
@@ -521,7 +523,7 @@ export function fromJson(v: unknown): FeelValue {
       return null;
   }
   if (Array.isArray(v)) return v.map(fromJson);
-  if (v instanceof FeelDate || v instanceof FeelTime || v instanceof FeelDateTime || v instanceof FeelYMDuration || v instanceof FeelDTDuration || v instanceof FeelRange || v instanceof FeelFunction)
+  if (v instanceof FeelDecimal || v instanceof FeelDate || v instanceof FeelTime || v instanceof FeelDateTime || v instanceof FeelYMDuration || v instanceof FeelDTDuration || v instanceof FeelRange || v instanceof FeelFunction)
     return v;
   if (v instanceof Date) {
     return Number.isNaN(v.getTime()) ? null : dateTimeFromLocalSeconds(v.getTime() / 1000, 0, null);

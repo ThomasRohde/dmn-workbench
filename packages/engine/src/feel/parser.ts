@@ -6,6 +6,8 @@
  * defines (context keys, loop variables, function parameters) are added while parsing.
  */
 
+import { FeelDecimal, parseNum } from './decimal';
+
 export interface Span {
   start: number;
   end: number;
@@ -20,7 +22,7 @@ export type TypeNode =
 
 export type Node = Span &
   (
-    | { type: 'num'; value: number }
+    | { type: 'num'; value: number | FeelDecimal }
     | { type: 'str'; value: string }
     | { type: 'bool'; value: boolean }
     | { type: 'null' }
@@ -67,7 +69,7 @@ type TokenType = 'num' | 'str' | 'name' | 'op' | 'temporal' | 'eof';
 interface Token {
   type: TokenType;
   text: string;
-  value?: string | number;
+  value?: string | number | FeelDecimal;
   start: number;
   end: number;
 }
@@ -194,7 +196,7 @@ export class Parser {
     const c = src[p];
     if ((c >= '0' && c <= '9') || (c === '.' && src[p + 1] >= '0' && src[p + 1] <= '9')) {
       const m = /^(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(p, p + 400))!;
-      return { type: 'num', text: m[0], value: Number(m[0]), start: p, end: p + m[0].length };
+      return { type: 'num', text: m[0], value: parseNum(m[0]) ?? Number(m[0]), start: p, end: p + m[0].length };
     }
     if (c === '"') return this.lexString(p, p);
     if (c === '@' && src[p + 1] === '"') {
@@ -546,7 +548,7 @@ export class Parser {
         return this.fail('A value is expected here, but the text ends');
       case 'num':
         this.advance();
-        return { type: 'num', value: t.value as number, start: t.start, end: t.end };
+        return { type: 'num', value: t.value as number | FeelDecimal, start: t.start, end: t.end };
       case 'str':
         this.advance();
         return { type: 'str', value: t.value as string, start: t.start, end: t.end };
