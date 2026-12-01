@@ -861,7 +861,22 @@ class Run {
         inner.inputs = this.inputs;
         inner.invocations = this.invocations;
         inner.caller = this.caller;
-        ids.forEach((id, i) => inner.overrides.set(id, args[i] ?? null));
+        for (let i = 0; i < ids.length; i++) {
+          let value = args[i] ?? null;
+          const target = this.engine.byId.get(ids[i]);
+          const typeRef = target && (target.kind === 'inputData' || target.kind === 'decision') ? target.variable.typeRef : undefined;
+          if (value !== null && typeRef) {
+            // The same check as for the parameters of a BKM: a value that does not fit makes the call give null.
+            if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
+            else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === undefined) value = [value];
+            const m = this.engine.mismatch(value, typeRef, this.rt);
+            if (m)
+              return this.at(where, undefined, () =>
+                this.rt.warn('BAD_ARGUMENT', `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, undefined),
+              );
+          }
+          inner.overrides.set(ids[i], value);
+        }
         const out: FeelContext = {};
         for (const id of e.outputDecisions) {
           const target = this.engine.byId.get(id);

@@ -222,8 +222,10 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     } else if (kind === 'string') {
       columnKind = 'set';
       samples = distinct.map((value, slot) => ({ value, slot, label: formatValue(value) }));
-      // Without a list of allowed values, any other text is possible too.
-      if (!allowed.length) {
+      // Other text is possible too, unless the allowed values are a plain list of texts ("a", "b").
+      // A constraint such as not("x") allows many texts that are not written anywhere.
+      const plainList = (n: Node): boolean => n.type === 'str' || (n.type === 'list' && n.items.every(plainList)) || (n.type === 'unaryTests' && !n.negate && n.tests.every(plainList));
+      if (!allowed.length || !allowed.some(plainList)) {
         let other = '(other)';
         while (distinct.includes(other)) other += '*';
         samples.push({ value: other, slot: samples.length, label: 'any other value' });

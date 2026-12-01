@@ -82,6 +82,14 @@ describe('gap and overlap check', () => {
     expect(d.gaps[0].description).toBe('No rule matches when Day in [date("2026-01-01")..date("2026-06-30")].');
   });
 
+  it('does not take a constraint such as not("x") for a full list of values', () => {
+    const m = model('UNIQUE', ['Kind'], [['"a"', '1']]);
+    tableOf(m).inputs[0].inputValues = { text: 'not("x")' };
+    const a = analyzeTable(m, 'd');
+    expect(a.status).toBe('problems');
+    expect(a.gaps[0].description).toBe('No rule matches when Kind = any other value.');
+  });
+
   it('says when a table cannot be checked', () => {
     const a = analyzeTable(model('UNIQUE', ['Score', 'Limit'], [['> Limit', '-', '1']]), 'd');
     expect(a).toMatchObject({ status: 'unknown', summary: 'Cannot be checked' });

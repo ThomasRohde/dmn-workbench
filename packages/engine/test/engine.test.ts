@@ -431,6 +431,21 @@ describe('BKMs and boxed expressions', () => {
     expect(r.values).toMatchObject({ Double: 200, 'Plus one': 201, Caller: 24 });
   });
 
+  it('checks the arguments of a decision service against the types of its inputs', () => {
+    const m = model(
+      input('A', 'number'),
+      decision('Echo', 'A', ['in_A']),
+      { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Echo'], encapsulatedDecisions: [], inputDecisions: [], inputData: ['in_A'] },
+    );
+    const caller = decision('Caller', '[Service(5), Service([6]), Service("oops")]');
+    caller.knowledgeRequirements = [{ requiredKnowledge: 'ds' }];
+    m.drgElements.push(caller);
+    const r = createEngine(m).evaluate({ A: 1 }, 'Caller');
+    expect(r.values.Caller).toEqual([5, 6, null]);
+    expect(r.issues.map((i) => i.code)).toEqual(['BAD_ARGUMENT']);
+    expect(createEngine(m).invoke('Service', ['oops']).value).toBe(null);
+  });
+
   it('reports a broken link inside a decision service to the caller', () => {
     const broken = decision('Answer', '42', ['d_missing']);
     const m = model(broken, { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Answer'], encapsulatedDecisions: [], inputDecisions: [], inputData: [] });
