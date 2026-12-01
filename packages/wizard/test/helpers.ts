@@ -6,7 +6,7 @@ import { loadSidecar } from '../src/sidecar';
 import { createGuidedEvaluator, createGuidedWizard } from '../src/runtime';
 
 export const api = engine as unknown as EngineApi;
-export const example = (name: string) => readFileSync(fileURLToPath(new URL(`../examples/${name}`, import.meta.url)), 'utf8');
+export const example = (name: string) => readFileSync(fileURLToPath(new URL(`../examples/${name}`, import.meta.url)), 'utf8').replace(/\r\n/g, '\n');
 
 export const REPORT_YAML = example('example-report-delivery.wizard.yaml');
 export const REPORT_DMN = example('example-report-delivery.dmn');
