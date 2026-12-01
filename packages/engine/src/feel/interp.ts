@@ -1,0 +1,638 @@
+/**
+ * FEEL evaluator. Walks the tree from the parser and gives a value.
+ *
+ * FEEL does not stop on an error: the result of the part that failed is null. So that the user
+ * still learns what went wrong, each such case is reported as a warning through `Runtime.warn`.
+ */
+import type { BinaryOp, CompareOp, Iterator, Node, Span, TypeNode } from './parser';
+import {
+  FeelContext,
+  FeelDate,
+  FeelDateTime,
+  FeelDTDuration,
+  FeelFunction,
+  FeelRange,
+  FeelTime,
+  FeelValue,
+  FeelYMDuration,
+  dateTimeFromLocalSeconds,
+  daysInMonth,
+  daysFromCivil,
+  civilFromDays,
+  epochSeconds,
+  feelCompare,
+  feelEquals,
+  formatValue,
+  isContext,
+  localSeconds,
+  offsetOf,
+  parseDate,
+  parseDateTime,
+  parseDuration,
+  parseTime,
+  rangeIncludes,
+  roundNumber,
+  timeFromSeconds,
+  timeSeconds,
+  typeOf,
+} from './values';
+import { BUILTINS } from './builtins';
+
+export interface Warning {
+  code: string;
+  message: string;
+  span?: Span;
+}
+
+export class Runtime {
+  warnings: Warning[] = [];
+  /** While > 0, warnings are dropped (used for trial evaluation). */
+  muted = 0;
+  /** The span of the call that is running, for warnings from built-in functions. */
+  span?: Span;
+  private builtinCache = new Map<string, FeelFunction>();
+  /** Checks a value against a named type from the model (item definition). */
+  resolveType?: (name: string) => ((v: FeelValue) => boolean) | undefined;
+
+  constructor(public now: () => Date = () => new Date()) {}
+
+  warn(code: string, message: string, span?: Span): null {
+    if (this.muted === 0) this.warnings.push({ code, message, span: span ?? this.span });
+    return null;
+  }
+
+  builtin(name: string): FeelFunction | undefined {
+    let f = this.builtinCache.get(name);
+    if (f) return f;
+    const b = BUILTINS[name];
+    if (!b || !Object.prototype.hasOwnProperty.call(BUILTINS, name)) return undefined;
+    f = new FeelFunction(name, b.params[0] ?? [], (args) => b.fn(args, this));
+    (f as FeelFunction & { signatures?: string[][] }).signatures = b.params;
+    this.builtinCache.set(name, f);
+    return f;
+  }
+}
+
+export class Scope {
+  constructor(public vars: Record<string, FeelValue>, public parent?: Scope) {}
+  lookup(name: string): FeelValue | undefined {
+    for (let s: Scope | undefined = this; s; s = s.parent) {
+      if (Object.prototype.hasOwnProperty.call(s.vars, name)) return s.vars[name];
+    }
+    return undefined;
+  }
+}
+
+const describe = (v: FeelValue) => `${formatValue(v).slice(0, 40)} (${typeOf(v)})`;
+
+export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
+  switch (node.type) {
+    case 'num':
+    case 'str':
+    case 'bool':
+      return node.value;
+    case 'null':
+      return null;
+    case 'name': {
+      const v = scope.lookup(node.name);
+      if (v !== undefined) return v;
+      const b = rt.builtin(node.name);
+      if (b) return b;
+      return rt.warn('UNKNOWN_NAME', node.name === '?' ? "'?' can only be used in a test of an input value." : `The name "${node.name}" is not known here.`, node);
+    }
+    case 'temporal': {
+      const v = parseDate(node.value) ?? parseDateTime(node.value) ?? parseTime(node.value) ?? parseDuration(node.value);
+      return v ?? rt.warn('BAD_LITERAL', `@"${node.value}" is not a valid date, time or duration.`, node);
+    }
+    case 'list':
+      return node.items.map((i) => evaluate(i, scope, rt));
+    case 'context': {
+      const ctx: FeelContext = {};
+      const inner = new Scope(ctx, scope);
+      for (const e of node.entries) ctx[e.key] = evaluate(e.value, inner, rt);
+      return ctx;
+    }
+    case 'range': {
+      const low = evaluate(node.low, scope, rt);
+      const high = evaluate(node.high, scope, rt);
+      if (low !== null && high !== null && feelCompare(low, high) === null)
+        return rt.warn('BAD_RANGE', `The two ends of the range are of different kinds: ${describe(low)} and ${describe(high)}.`, node);
+      return new FeelRange(low, node.lowInclusive, high, node.highInclusive);
+    }
+    case 'unaryCmp': {
+      const v = evaluate(node.expr, scope, rt);
+      switch (node.op) {
+        case '<':
+          return new FeelRange(null, false, v, false);
+        case '<=':
+          return new FeelRange(null, false, v, true);
+        case '>':
+          return new FeelRange(v, false, null, false);
+        case '>=':
+          return new FeelRange(v, true, null, false);
+        default:
+          return v;
+      }
+    }
+    case 'neg': {
+      const v = evaluate(node.expr, scope, rt);
+      if (v === null) return null;
+      if (typeof v === 'number') return -v;
+      if (v instanceof FeelYMDuration) return new FeelYMDuration(-v.months);
+      if (v instanceof FeelDTDuration) return new FeelDTDuration(-v.seconds);
+      return rt.warn('BAD_OPERAND', `'-' needs a number or a duration, but got ${describe(v)}.`, node);
+    }
+    case 'binary':
+      return binary(node, scope, rt);
+    case 'between': {
+      const v = evaluate(node.expr, scope, rt);
+      const low = evaluate(node.low, scope, rt);
+      const high = evaluate(node.high, scope, rt);
+      if (v === null || low === null || high === null) return null;
+      const a = feelCompare(v, low);
+      const b = feelCompare(v, high);
+      if (a === null || b === null) return rt.warn('BAD_OPERAND', `'between' cannot compare ${describe(v)} with ${describe(low)} and ${describe(high)}.`, node);
+      return a >= 0 && b <= 0;
+    }
+    case 'in': {
+      const v = evaluate(node.expr, scope, rt);
+      return matchTests(node.tests, v, scope, rt);
+    }
+    case 'instanceOf':
+      return instanceOf(evaluate(node.expr, scope, rt), node.of, rt, node);
+    case 'path':
+      return member(evaluate(node.expr, scope, rt), node.name, rt, node);
+    case 'filter':
+      return filter(node, scope, rt);
+    case 'call':
+      return call(node, scope, rt);
+    case 'if': {
+      const c = evaluate(node.cond, scope, rt);
+      if (c !== null && typeof c !== 'boolean') rt.warn('BAD_CONDITION', `The condition of 'if' must be true or false, but it is ${describe(c)}.`, node.cond);
+      return evaluate(c === true ? node.then : node.else, scope, rt);
+    }
+    case 'for': {
+      const results: FeelValue[] = [];
+      const ok = iterate(node.iterators, 0, scope, rt, { partial: results }, (inner) => {
+        results.push(evaluate(node.body, inner, rt));
+        return true;
+      });
+      return ok ? results : null;
+    }
+    case 'quantified': {
+      let sawNull = false;
+      let decided: boolean | null = null;
+      const ok = iterate(node.iterators, 0, scope, rt, {}, (inner) => {
+        const r = evaluate(node.body, inner, rt);
+        if (r === !node.every) {
+          decided = !node.every;
+          return false;
+        }
+        if (r !== node.every) sawNull = true;
+        return true;
+      });
+      if (!ok) return null;
+      if (decided !== null) return decided;
+      return sawNull ? null : node.every;
+    }
+    case 'function': {
+      if (node.external) return rt.warn('UNSUPPORTED', 'External functions (Java, PMML) are not supported.', node);
+      const params = node.params.map((p) => p.name);
+      return new FeelFunction('function', params, (args) => {
+        const vars: Record<string, FeelValue> = {};
+        params.forEach((p, i) => (vars[p] = args[i] ?? null));
+        return evaluate(node.body, new Scope(vars, scope), rt);
+      });
+    }
+    case 'unaryTests':
+    case 'any':
+      return rt.warn('BAD_EXPRESSION', 'A test of an input value cannot be used as an expression.', node);
+  }
+}
+
+// ---------------------------------------------------------------- operators
+
+function binary(node: Node & { type: 'binary' }, scope: Scope, rt: Runtime): FeelValue {
+  const op = node.op;
+  if (op === 'and' || op === 'or') {
+    const l = evaluate(node.left, scope, rt);
+    const stop = op === 'or';
+    if (l === stop) return stop;
+    const r = evaluate(node.right, scope, rt);
+    if (r === stop) return stop;
+    return typeof l === 'boolean' && typeof r === 'boolean' ? !stop : null;
+  }
+  const l = evaluate(node.left, scope, rt);
+  const r = evaluate(node.right, scope, rt);
+  if (op === '=' || op === '!=') {
+    const eq = feelEquals(l, r);
+    if (eq === null) return rt.warn('BAD_COMPARE', `'${op}' cannot compare ${describe(l)} with ${describe(r)}: they are of different kinds.`, node);
+    return op === '=' ? eq : !eq;
+  }
+  if (l === null || r === null) return null;
+  if (op === '<' || op === '<=' || op === '>' || op === '>=') {
+    const c = feelCompare(l, r);
+    if (c === null) return rt.warn('BAD_COMPARE', `'${op}' cannot compare ${describe(l)} with ${describe(r)}.`, node);
+    return compareResult(op, c);
+  }
+  const v = arithmetic(op, l, r);
+  if (v === undefined) {
+    const word = { '+': 'add', '-': 'subtract', '*': 'multiply', '/': 'divide', '**': 'raise to a power' }[op as '+'];
+    return rt.warn('BAD_OPERAND', `'${op}' cannot ${word} ${describe(l)} and ${describe(r)}.`, node);
+  }
+  if (v === null) return rt.warn('NO_RESULT', op === '/' ? 'Division by zero.' : `'${op}' has no valid result for ${describe(l)} and ${describe(r)}.`, node);
+  return v;
+}
+
+export function compareResult(op: CompareOp, c: number): boolean {
+  switch (op) {
+    case '<':
+      return c < 0;
+    case '<=':
+      return c <= 0;
+    case '>':
+      return c > 0;
+    case '>=':
+      return c >= 0;
+    case '=':
+      return c === 0;
+    default:
+      return c !== 0;
+  }
+}
+
+export function addMonths<T extends FeelDate | FeelDateTime>(d: T, months: number): T {
+  const total = d.year * 12 + (d.month - 1) + months;
+  const y = Math.floor(total / 12);
+  const m = total - y * 12 + 1;
+  const day = Math.min(d.day, daysInMonth(y, m));
+  if (d instanceof FeelDateTime) return new FeelDateTime(y, m, day, d.hour, d.minute, d.second, d.offset, d.zone) as T;
+  return new FeelDate(y, m, day) as T;
+}
+
+function addSeconds(d: FeelDate | FeelDateTime | FeelTime, seconds: number): FeelValue {
+  if (d instanceof FeelDate) {
+    const c = civilFromDays(daysFromCivil(d.year, d.month, d.day) + Math.floor(seconds / 86400));
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  if (d instanceof FeelTime) return timeFromSeconds(timeSeconds(d) + seconds, d.offset, d.zone);
+  return dateTimeFromLocalSeconds(localSeconds(d) + seconds, d.offset, d.zone);
+}
+
+/** Returns undefined when the operand kinds do not fit, null when there is no valid result. */
+function arithmetic(op: BinaryOp, l: FeelValue, r: FeelValue): FeelValue | undefined {
+  if (typeof l === 'number' && typeof r === 'number') {
+    let v: number;
+    switch (op) {
+      case '+':
+        v = l + r;
+        break;
+      case '-':
+        v = l - r;
+        break;
+      case '*':
+        v = l * r;
+        break;
+      case '/':
+        if (r === 0) return null;
+        v = l / r;
+        break;
+      default:
+        v = Math.pow(l, r);
+    }
+    return Number.isFinite(v) ? roundNumber(v) : null;
+  }
+  const isDate = (v: FeelValue): v is FeelDate | FeelDateTime => v instanceof FeelDate || v instanceof FeelDateTime;
+  if (op === '+') {
+    if (typeof l === 'string' && typeof r === 'string') return l + r;
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months + r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds + r.seconds));
+    if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, r.months);
+    if (isDate(r) && l instanceof FeelYMDuration) return addMonths(r, l.months);
+    if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, r.seconds);
+    if ((isDate(r) || r instanceof FeelTime) && l instanceof FeelDTDuration) return addSeconds(r, l.seconds);
+    return undefined;
+  }
+  if (op === '-') {
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months - r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds - r.seconds));
+    if (isDate(l) && isDate(r)) return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(timeSeconds(l) - offsetOf(l) - (timeSeconds(r) - offsetOf(r))));
+    if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, -r.months);
+    if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, -r.seconds);
+    return undefined;
+  }
+  if (op === '*') {
+    if (l instanceof FeelYMDuration && typeof r === 'number') return new FeelYMDuration(Math.trunc(l.months * r));
+    if (r instanceof FeelYMDuration && typeof l === 'number') return new FeelYMDuration(Math.trunc(r.months * l));
+    if (l instanceof FeelDTDuration && typeof r === 'number') return new FeelDTDuration(roundNumber(l.seconds * r));
+    if (r instanceof FeelDTDuration && typeof l === 'number') return new FeelDTDuration(roundNumber(r.seconds * l));
+    return undefined;
+  }
+  if (op === '/') {
+    if (l instanceof FeelYMDuration && typeof r === 'number') return r === 0 ? null : new FeelYMDuration(Math.trunc(l.months / r));
+    if (l instanceof FeelDTDuration && typeof r === 'number') return r === 0 ? null : new FeelDTDuration(roundNumber(l.seconds / r));
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return r.months === 0 ? null : roundNumber(l.months / r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return r.seconds === 0 ? null : roundNumber(l.seconds / r.seconds);
+    return undefined;
+  }
+  return undefined;
+}
+
+// ---------------------------------------------------------------- members, filters, calls
+
+export function member(base: FeelValue, name: string, rt: Runtime, span?: Span): FeelValue {
+  if (base === null) return null;
+  if (Array.isArray(base)) return base.map((item) => member(item, name, rt, span));
+  if (isContext(base)) {
+    if (Object.prototype.hasOwnProperty.call(base, name)) return base[name];
+    return rt.warn('UNKNOWN_FIELD', `There is no field "${name}" here. The fields are: ${Object.keys(base).join(', ') || '(none)'}.`, span);
+  }
+  const offset = (v: FeelTime | FeelDateTime) => (v.offset === null && !v.zone ? null : new FeelDTDuration(offsetOf(v)));
+  if (base instanceof FeelDate || base instanceof FeelDateTime) {
+    switch (name) {
+      case 'year':
+        return base.year;
+      case 'month':
+        return base.month;
+      case 'day':
+        return base.day;
+      case 'weekday':
+        return ((((daysFromCivil(base.year, base.month, base.day) + 3) % 7) + 7) % 7) + 1;
+    }
+  }
+  if (base instanceof FeelTime || base instanceof FeelDateTime) {
+    switch (name) {
+      case 'hour':
+        return base.hour;
+      case 'minute':
+        return base.minute;
+      case 'second':
+        return base.second;
+      case 'time offset':
+        return offset(base);
+      case 'timezone':
+        return base.zone;
+    }
+  }
+  if (base instanceof FeelYMDuration) {
+    if (name === 'years') return Math.trunc(base.months / 12);
+    if (name === 'months') return base.months % 12;
+  }
+  if (base instanceof FeelDTDuration) {
+    const s = base.seconds;
+    switch (name) {
+      case 'days':
+        return Math.trunc(s / 86400);
+      case 'hours':
+        return Math.trunc((s % 86400) / 3600);
+      case 'minutes':
+        return Math.trunc((s % 3600) / 60);
+      case 'seconds':
+        return roundNumber(s % 60);
+    }
+  }
+  if (base instanceof FeelRange) {
+    switch (name) {
+      case 'start':
+        return base.low;
+      case 'end':
+        return base.high;
+      case 'start included':
+        return base.lowInclusive;
+      case 'end included':
+        return base.highInclusive;
+    }
+  }
+  return rt.warn('UNKNOWN_FIELD', `A value of type ${typeOf(base)} has no field "${name}".`, span);
+}
+
+function filter(node: Node & { type: 'filter' }, scope: Scope, rt: Runtime): FeelValue {
+  const base = evaluate(node.expr, scope, rt);
+  if (base === null) return null;
+  const list = Array.isArray(base) ? base : [base];
+  // A number selects one item: list[1] is the first, list[-1] the last.
+  rt.muted++;
+  let index: FeelValue;
+  try {
+    index = node.filter.type === 'num' || node.filter.type === 'neg' || node.filter.type === 'name' ? evaluate(node.filter, scope, rt) : null;
+  } finally {
+    rt.muted--;
+  }
+  if (typeof index === 'number') {
+    if (!Number.isInteger(index) || index === 0) return rt.warn('BAD_INDEX', `A list position must be a whole number and not 0, but it is ${index}.`, node.filter);
+    const i = index > 0 ? index - 1 : list.length + index;
+    return i >= 0 && i < list.length ? list[i] : null;
+  }
+  const out: FeelValue[] = [];
+  for (const item of list) {
+    const vars: Record<string, FeelValue> = isContext(item) ? { ...item, item } : { item };
+    const r = evaluate(node.filter, new Scope(vars, scope), rt);
+    if (typeof r === 'number' && Number.isInteger(r) && r !== 0) {
+      const i = r > 0 ? r - 1 : list.length + r;
+      return i >= 0 && i < list.length ? list[i] : null;
+    }
+    if (r === true) out.push(item);
+  }
+  return out;
+}
+
+function call(node: Node & { type: 'call' }, scope: Scope, rt: Runtime): FeelValue {
+  const fnName = node.fn.type === 'name' ? node.fn.name : node.fn.type === 'path' ? node.fn.name : 'the function';
+  const fn = evaluate(node.fn, scope, rt);
+  const args = node.args.map((a) => evaluate(a, scope, rt));
+  if (!(fn instanceof FeelFunction)) {
+    if (fn !== null) rt.warn('NOT_A_FUNCTION', `"${fnName}" is not a function, it is ${describe(fn)}.`, node.fn);
+    return null;
+  }
+  let positional = args;
+  if (node.names) {
+    const signatures = (fn as FeelFunction & { signatures?: string[][] }).signatures ?? [fn.parameters];
+    const names = node.names;
+    const sig = signatures.find((s) => names.every((n) => s.includes(n) || s.includes(n + '...')));
+    if (!sig) {
+      const known = signatures.map((s) => `(${s.join(', ')})`).join(' or ');
+      return rt.warn('BAD_ARGUMENT', `"${fnName}" has no parameter with one of these names: ${names.join(', ')}. Its parameters are ${known}.`, node);
+    }
+    positional = sig.map(() => null);
+    names.forEach((n, i) => {
+      const at = sig.indexOf(n);
+      if (at >= 0) positional[at] = args[i];
+      else positional[sig.indexOf(n + '...')] = args[i];
+    });
+  }
+  const before = rt.span;
+  rt.span = node;
+  try {
+    return fn.invoke(positional);
+  } finally {
+    rt.span = before;
+  }
+}
+
+/** Runs `body` for each combination of the iterator values. Returns false when an iterator is not a list. */
+function iterate(
+  iterators: Iterator[],
+  index: number,
+  scope: Scope,
+  rt: Runtime,
+  extra: Record<string, FeelValue>,
+  body: (scope: Scope) => boolean,
+): boolean {
+  let stopped = false;
+  const step = (i: number, s: Scope): boolean => {
+    if (i === iterators.length) {
+      if (!body(s)) stopped = true;
+      return true;
+    }
+    const it = iterators[i];
+    let values: FeelValue[];
+    const first = evaluate(it.in, s, rt);
+    if (it.to) {
+      const last = evaluate(it.to, s, rt);
+      if (typeof first !== 'number' || typeof last !== 'number' || !Number.isInteger(first) || !Number.isInteger(last)) {
+        rt.warn('BAD_ITERATION', `A range in a loop needs two whole numbers, but got ${describe(first)} and ${describe(last)}.`, it.in);
+        return false;
+      }
+      if (Math.abs(last - first) > 1_000_000) {
+        rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', it.in);
+        return false;
+      }
+      values = [];
+      if (first <= last) for (let n = first; n <= last; n++) values.push(n);
+      else for (let n = first; n >= last; n--) values.push(n);
+    } else if (Array.isArray(first)) values = first;
+    else if (first instanceof FeelRange && typeof first.low === 'number' && typeof first.high === 'number') {
+      values = [];
+      for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
+    } else if (first === null) {
+      rt.warn('BAD_ITERATION', `"${it.name}" cannot go through the list, because the list is null.`, it.in);
+      return false;
+    } else values = [first];
+    for (const v of values) {
+      if (!step(i + 1, new Scope({ [it.name]: v }, s))) return false;
+      if (stopped) return true;
+    }
+    return true;
+  };
+  return step(index, new Scope(extra, scope));
+}
+
+function instanceOf(v: FeelValue, t: TypeNode, rt: Runtime, span: Span): boolean | null {
+  const r = conformsTo(v, t, rt);
+  if (r === null) return rt.warn('UNKNOWN_TYPE', `The type "${t.kind === 'named' ? t.name : t.kind}" is not known.`, span);
+  return r;
+}
+
+const TYPE_ALIASES: Record<string, string> = {
+  dateTime: 'date and time',
+  dayTimeDuration: 'days and time duration',
+  yearMonthDuration: 'years and months duration',
+  'days and time duration': 'days and time duration',
+  'years and months duration': 'years and months duration',
+};
+
+/** Is the value of this type? Null when the type name is not known. */
+export function conformsTo(v: FeelValue, t: TypeNode, rt: Runtime): boolean | null {
+  const kind = typeOf(v);
+  switch (t.kind) {
+    case 'named': {
+      const name = TYPE_ALIASES[t.name] ?? t.name;
+      if (name === 'Null') return v === null;
+      if (name === 'Any') return v !== null;
+      if (['number', 'string', 'boolean', 'date', 'time', 'date and time', 'days and time duration', 'years and months duration', 'context', 'list', 'function', 'range'].includes(name))
+        return kind === name;
+      if (name === 'duration') return kind === 'days and time duration' || kind === 'years and months duration';
+      const check = rt.resolveType?.(name);
+      return check ? check(v) : null;
+    }
+    case 'list':
+      if (!Array.isArray(v)) return false;
+      for (const item of v) {
+        const r = conformsTo(item, t.of, rt);
+        if (r !== true) return r;
+      }
+      return true;
+    case 'range':
+      if (!(v instanceof FeelRange)) return false;
+      return conformsTo(v.low ?? v.high, t.of, rt);
+    case 'context':
+      if (!isContext(v)) return false;
+      for (const f of t.fields) {
+        if (!Object.prototype.hasOwnProperty.call(v, f.name)) return false;
+        const r = conformsTo(v[f.name], f.type, rt);
+        if (r !== true) return r;
+      }
+      return true;
+    case 'function':
+      return v instanceof FeelFunction;
+  }
+}
+
+// ---------------------------------------------------------------- unary tests
+
+function usesInput(node: unknown): boolean {
+  if (!node || typeof node !== 'object') return false;
+  if (Array.isArray(node)) return node.some(usesInput);
+  const n = node as Record<string, unknown>;
+  if (n.type === 'name' && n.name === '?') return true;
+  for (const key of Object.keys(n)) if (key !== 'start' && key !== 'end' && typeof n[key] === 'object' && usesInput(n[key])) return true;
+  return false;
+}
+
+/** Does the value pass one of the tests? */
+export function matchTests(tests: Node[], value: FeelValue, scope: Scope, rt: Runtime): boolean | null {
+  let sawNull = false;
+  for (const t of tests) {
+    const r = matchTest(t, value, scope, rt);
+    if (r === true) return true;
+    if (r === null) sawNull = true;
+  }
+  return sawNull ? null : false;
+}
+
+function matchTest(test: Node, value: FeelValue, scope: Scope, rt: Runtime): boolean | null {
+  if (test.type === 'any') return true;
+  if (test.type === 'unaryTests') {
+    const r = matchTests(test.tests, value, scope, rt);
+    return test.negate ? (r === null ? null : !r) : r;
+  }
+  if (test.type === 'unaryCmp') {
+    const limit = evaluate(test.expr, scope, rt);
+    if (test.op === '=' || test.op === '!=') {
+      const eq = feelEquals(value, limit);
+      return eq === null ? null : test.op === '=' ? eq : !eq;
+    }
+    if (value === null || limit === null) return null;
+    const c = feelCompare(value, limit);
+    if (c === null) return rt.warn('BAD_COMPARE', `The test '${test.op} ${formatValue(limit)}' cannot be used on ${describe(value)}.`, test);
+    return compareResult(test.op, c);
+  }
+  const inner = new Scope({ '?': value }, scope);
+  const v = evaluate(test, inner, rt);
+  if (usesInput(test)) {
+    if (v === null || typeof v === 'boolean') return v;
+    return rt.warn('BAD_TEST', `A test with '?' must give true or false, but it gives ${describe(v)}.`, test);
+  }
+  if (v instanceof FeelRange) {
+    const r = rangeIncludes(v, value);
+    if (r === null && value !== null) rt.warn('BAD_COMPARE', `The range ${v} cannot be used on ${describe(value)}.`, test);
+    return r;
+  }
+  if (Array.isArray(v)) {
+    if (Array.isArray(value) && feelEquals(value, v) === true) return true;
+    for (const item of v) {
+      if (item instanceof FeelRange ? rangeIncludes(item, value) === true : feelEquals(value, item) === true) return true;
+    }
+    return false;
+  }
+  if (typeof v === 'boolean' && typeof value !== 'boolean' && value !== null) return v;
+  const eq = feelEquals(value, v);
+  if (eq === null) return rt.warn('BAD_COMPARE', `The test value ${describe(v)} cannot be compared with the input ${describe(value)}.`, test);
+  return eq;
+}
+
+/** Evaluates a parsed unary tests node (from `parseUnaryTests`) against an input value. */
+export function evaluateTests(node: Node, value: FeelValue, scope: Scope, rt: Runtime): boolean | null {
+  return matchTest(node, value, scope, rt);
+}

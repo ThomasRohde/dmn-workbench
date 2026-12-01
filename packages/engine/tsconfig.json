@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": false,
     "types": []
   },
-  "include": ["src", "test"]
+  "include": ["src"]
 }

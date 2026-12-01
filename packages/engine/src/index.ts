@@ -1,0 +1,36 @@
+/**
+ * @dmn-workbench/engine: a DMN 1.6 decision engine with no dependencies.
+ *
+ *   const { model, issues } = parseDmn(xmlText);          // reads DMN 1.1 to 1.6
+ *   const engine = createEngine(model);
+ *   const result = engine.evaluate({ Applicant: { age: 34, creditScore: 668 } });
+ *   result.values['Pre-approval'];                         // "Approved"
+ *   const xml = serializeDmn(model);                       // always DMN 1.6
+ */
+export * from './model';
+export * from './api';
+export type { XmlElement, XmlNode, XmlText, XmlComment } from './xml';
+export { parseDmn } from './dmn-read';
+export { serializeDmn, createModel, DMN16 } from './dmn-write';
+export { createEngine, validateModel } from './engine';
+export type { Engine } from './engine';
+export { evaluateFeel, evaluateUnaryTests, checkFeel } from './feel';
+export type { FeelMode } from './feel';
+export { BUILTIN_NAMES } from './feel/builtins';
+export {
+  FeelDate,
+  FeelTime,
+  FeelDateTime,
+  FeelYMDuration,
+  FeelDTDuration,
+  FeelRange,
+  FeelFunction,
+  formatValue,
+  toJson,
+  fromJson,
+  typeOf,
+  feelEquals,
+} from './feel/values';
+export type { FeelValue, FeelContext, FeelTypeName } from './feel/values';
+
+export const ENGINE_VERSION = '0.1.0';

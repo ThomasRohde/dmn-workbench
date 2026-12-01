@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/DMN/20151101/dmn.xsd" xmlns:feel="http://www.omg.org/spec/FEEL/20140401" xmlns:tns="https://example.org/dmn/dish" id="dish" name="Dish" namespace="https://example.org/dmn/dish">
+  <itemDefinition id="t_season" name="tSeason">
+    <typeRef>feel:string</typeRef>
+    <allowedValues><text>"Winter", "Summer"</text></allowedValues>
+  </itemDefinition>
+  <inputData id="season" name="Season"><variable name="Season" typeRef="tns:tSeason"/></inputData>
+  <inputData id="guests" name="Guest count"><variable name="Guest count" typeRef="feel:number"/></inputData>
+  <decision id="dish_d" name="Dish">
+    <variable name="Dish" typeRef="feel:string"/>
+    <informationRequirement><requiredInput href="#season"/></informationRequirement>
+    <informationRequirement><requiredInput href="#guests"/></informationRequirement>
+    <decisionTable hitPolicy="FIRST">
+      <input><inputExpression typeRef="feel:string"><text>Season</text></inputExpression></input>
+      <input><inputExpression typeRef="feel:number"><text>Guest count</text></inputExpression></input>
+      <output name="Dish" typeRef="feel:string"/>
+      <rule><inputEntry><text>"Winter"</text></inputEntry><inputEntry><text><![CDATA[<= 8]]></text></inputEntry><outputEntry><text>"Roast"</text></outputEntry></rule>
+      <rule><inputEntry><text>"Winter"</text></inputEntry><inputEntry><text>&gt; 8</text></inputEntry><outputEntry><text>"Stew"</text></outputEntry></rule>
+      <rule><inputEntry><text></text></inputEntry><inputEntry><text></text></inputEntry><outputEntry><text>"Salad"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>

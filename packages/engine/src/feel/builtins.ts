@@ -1,0 +1,761 @@
+/**
+ * The built-in FEEL functions.
+ */
+import type { Runtime } from './interp';
+import {
+  FeelContext,
+  FeelDate,
+  FeelDateTime,
+  FeelDTDuration,
+  FeelFunction,
+  FeelRange,
+  FeelTime,
+  FeelValue,
+  FeelYMDuration,
+  civilFromDays,
+  dateTimeFromLocalSeconds,
+  daysFromCivil,
+  feelCompare,
+  feelEquals,
+  formatValue,
+  isContext,
+  isValidDate,
+  parseDate,
+  parseDateTime,
+  parseDuration,
+  parseTime,
+  rangeIncludes,
+  roundNumber,
+  typeOf,
+  valueToString,
+} from './values';
+
+export interface Builtin {
+  /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
+  params: string[][];
+  fn: (args: FeelValue[], rt: Runtime) => FeelValue;
+}
+
+type Fn = Builtin['fn'];
+
+const isNum = (v: FeelValue): v is number => typeof v === 'number';
+const isStr = (v: FeelValue): v is string => typeof v === 'string';
+const isInt = (v: FeelValue): v is number => typeof v === 'number' && Number.isInteger(v);
+const isDateLike = (v: FeelValue): v is FeelDate | FeelDateTime => v instanceof FeelDate || v instanceof FeelDateTime;
+const show = (v: FeelValue) => `${formatValue(v).slice(0, 40)} (${typeOf(v)})`;
+
+/** Reports a bad argument and gives null. */
+function bad(rt: Runtime, name: string, message: string): null {
+  return rt.warn('BAD_ARGUMENT', `${name}: ${message}`);
+}
+
+/** Wraps a function so that it reports a clear warning when an argument has the wrong type. */
+function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.length): Fn {
+  return (a, rt) => {
+    if (a.length < min) return bad(rt, name, `needs ${min} argument${min === 1 ? '' : 's'}, but got ${a.length}.`);
+    for (let i = 0; i < kinds.length && i < a.length; i++) {
+      const want = kinds[i];
+      if (!want) continue;
+      const v = a[i];
+      if (v === null) {
+        if (i < min) return null;
+        continue;
+      }
+      const t = typeOf(v);
+      const ok = want === 'integer' ? isInt(v) : want === 'date' ? t === 'date' || t === 'date and time' : want === 'any' ? true : t === want;
+      if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === 'integer' ? 'a whole number' : `of type ${want}`}, but it is ${show(v)}.`);
+    }
+    return fn(a, rt);
+  };
+}
+
+/** Functions like sum(1, 2, 3) and sum([1, 2, 3]) take the list in both ways. */
+const listArg = (a: FeelValue[]): FeelValue[] => (a.length === 1 && Array.isArray(a[0]) ? a[0] : a);
+
+function numbers(name: string, a: FeelValue[], rt: Runtime): number[] | null {
+  const list = listArg(a);
+  for (const v of list) {
+    if (!isNum(v)) {
+      if (v !== null) bad(rt, name, `all items must be numbers, but one is ${show(v)}.`);
+      else bad(rt, name, 'one item of the list is null.');
+      return null;
+    }
+  }
+  return list as number[];
+}
+
+function scaled(n: number, scale: number, mode: 'even' | 'up' | 'down' | 'halfUp' | 'halfDown' | 'floor' | 'ceiling'): number {
+  const f = Math.pow(10, scale);
+  const x = roundNumber(n * f);
+  const floor = Math.floor(x);
+  const frac = roundNumber(x - floor);
+  let r: number;
+  switch (mode) {
+    case 'floor':
+      r = floor;
+      break;
+    case 'ceiling':
+      r = Math.ceil(x);
+      break;
+    case 'up':
+      r = x < 0 ? floor : Math.ceil(x);
+      break;
+    case 'down':
+      r = Math.trunc(x);
+      break;
+    case 'halfUp':
+      r = frac === 0.5 ? (x < 0 ? floor : floor + 1) : Math.round(x);
+      break;
+    case 'halfDown':
+      r = frac === 0.5 ? (x < 0 ? floor + 1 : floor) : Math.round(x);
+      break;
+    default:
+      r = frac === 0.5 ? (floor % 2 === 0 ? floor : floor + 1) : Math.round(x);
+  }
+  return roundNumber(r / f);
+}
+
+const rounding = (name: string, mode: Parameters<typeof scaled>[2], scaleOptional: boolean): Builtin => ({
+  params: [['n', 'scale']],
+  fn: typed(name, ['number', 'integer'], (a) => scaled(a[0] as number, (a[1] as number) ?? 0, mode), scaleOptional ? 1 : 2),
+});
+
+function toRegExp(rt: Runtime, name: string, pattern: string, flags: FeelValue, global: boolean): RegExp | null {
+  let f = global ? 'gu' : 'u';
+  let p = pattern;
+  if (isStr(flags)) {
+    for (const c of flags) {
+      if (c === 'i' || c === 's' || c === 'm') f += c;
+      else if (c === 'x') p = p.replace(/\s+/g, '');
+      else if (c !== 'q') return bad(rt, name, `the flag "${c}" is not known. Use i, s, m or x.`);
+    }
+    if (flags.includes('q')) p = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  try {
+    return new RegExp(p, f);
+  } catch {
+    try {
+      return new RegExp(p, f.replace('u', ''));
+    } catch (e) {
+      return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
+    }
+  }
+}
+
+const chars = (s: string) => Array.from(s);
+
+function toDate(v: FeelValue): FeelDate | null {
+  if (v instanceof FeelDate) return v;
+  if (v instanceof FeelDateTime) return new FeelDate(v.year, v.month, v.day);
+  return null;
+}
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const weekday = (d: FeelDate | FeelDateTime) => ((((daysFromCivil(d.year, d.month, d.day) + 3) % 7) + 7) % 7) + 1;
+const dayOfYear = (d: FeelDate | FeelDateTime) => daysFromCivil(d.year, d.month, d.day) - daysFromCivil(d.year, 1, 1) + 1;
+
+function weekOfYear(d: FeelDate | FeelDateTime): number {
+  // ISO 8601: week 1 is the week with the first Thursday of the year.
+  const days = daysFromCivil(d.year, d.month, d.day);
+  const thursday = days - (weekday(d) - 1) + 3;
+  const y = civilFromDays(thursday).year;
+  return Math.floor((thursday - daysFromCivil(y, 1, 1)) / 7) + 1;
+}
+
+// ---------------------------------------------------------------- ranges
+
+type Cmp = (a: FeelValue, b: FeelValue) => number | null;
+const R = (v: FeelValue): v is FeelRange => v instanceof FeelRange;
+
+function rangeFn(name: string, fn: (a: FeelValue, b: FeelValue, lt: (x: FeelValue, y: FeelValue) => boolean, eq: (x: FeelValue, y: FeelValue) => boolean) => boolean | undefined): Builtin {
+  return {
+    params: [['a', 'b'], ['point', 'range'], ['range', 'point'], ['range1', 'range2'], ['point1', 'point2']],
+    fn: (a, rt) => {
+      if (a.length < 2 || a[0] === null || a[1] === null) return null;
+      class Incomparable extends Error {}
+      const cmp: Cmp = (x, y) => {
+        const c = feelCompare(x, y);
+        if (c === null) throw new Incomparable();
+        return c;
+      };
+      try {
+        const r = fn(a[0], a[1], (x, y) => cmp(x, y)! < 0, (x, y) => cmp(x, y) === 0);
+        if (r === undefined) return bad(rt, name, `cannot be used on ${show(a[0])} and ${show(a[1])}.`);
+        return r;
+      } catch (e) {
+        if (e instanceof Incomparable) return bad(rt, name, `cannot compare ${show(a[0])} with ${show(a[1])}.`);
+        throw e;
+      }
+    },
+  };
+}
+
+const before = (a: FeelValue, b: FeelValue, lt: (x: FeelValue, y: FeelValue) => boolean, eq: (x: FeelValue, y: FeelValue) => boolean): boolean => {
+  if (R(a) && R(b)) return lt(a.high, b.low) || (eq(a.high, b.low) && (!a.highInclusive || !b.lowInclusive));
+  if (R(a)) return lt(a.high, b) || (eq(a.high, b) && !a.highInclusive);
+  if (R(b)) return lt(a, b.low) || (eq(a, b.low) && !b.lowInclusive);
+  return lt(a, b);
+};
+
+type RangeTest = Parameters<typeof rangeFn>[1];
+const flip = (fn: RangeTest): RangeTest => (a, b, lt, eq) => fn(b, a, lt, eq);
+
+const meets: RangeTest = (a, b, _lt, eq) => (R(a) && R(b) ? a.highInclusive && b.lowInclusive && eq(a.high, b.low) : undefined);
+const overlapsBefore: RangeTest = (a, b, lt, eq) =>
+  R(a) && R(b)
+    ? (lt(a.low, b.low) || (eq(a.low, b.low) && a.lowInclusive && !b.lowInclusive)) &&
+      (lt(b.low, a.high) || (eq(a.high, b.low) && a.highInclusive && b.lowInclusive)) &&
+      (lt(a.high, b.high) || (eq(a.high, b.high) && (!a.highInclusive || b.highInclusive)))
+    : undefined;
+const finishes: RangeTest = (a, b, lt, eq) => {
+  if (!R(b)) return undefined;
+  if (!R(a)) return b.highInclusive && eq(a, b.high);
+  return a.highInclusive === b.highInclusive && eq(a.high, b.high) && (lt(b.low, a.low) || (eq(a.low, b.low) && (!a.lowInclusive || b.lowInclusive)));
+};
+const includes: RangeTest = (a, b, lt, eq) => {
+  if (!R(a)) return undefined;
+  if (!R(b)) return rangeIncludes(a, b) === true;
+  return (
+    (lt(a.low, b.low) || (eq(a.low, b.low) && (a.lowInclusive || !b.lowInclusive))) &&
+    (lt(b.high, a.high) || (eq(a.high, b.high) && (a.highInclusive || !b.highInclusive)))
+  );
+};
+const starts: RangeTest = (a, b, lt, eq) => {
+  if (!R(b)) return undefined;
+  if (!R(a)) return b.lowInclusive && eq(a, b.low);
+  return a.lowInclusive === b.lowInclusive && eq(a.low, b.low) && (lt(a.high, b.high) || (eq(a.high, b.high) && (!a.highInclusive || b.highInclusive)));
+};
+
+// ---------------------------------------------------------------- the table
+
+const B: Record<string, Builtin> = {
+  // ---- conversion
+  date: {
+    params: [['from'], ['year', 'month', 'day']],
+    fn: (a, rt) => {
+      if (a.length >= 3) {
+        if (a[0] === null || a[1] === null || a[2] === null) return null;
+        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]))
+          return bad(rt, 'date', `${a.map((x) => formatValue(x)).join(', ')} is not a valid year, month and day.`);
+        return new FeelDate(a[0], a[1], a[2]);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseDate(v) ?? bad(rt, 'date', `"${v}" is not a valid date. Write it as "2026-01-31".`);
+      return toDate(v) ?? bad(rt, 'date', `cannot make a date from ${show(v)}.`);
+    },
+  },
+  time: {
+    params: [['from'], ['hour', 'minute', 'second', 'offset']],
+    fn: (a, rt) => {
+      if (a.length >= 3) {
+        if (a[0] === null || a[1] === null || a[2] === null) return null;
+        const off = a[3] ?? null;
+        if (!isInt(a[0]) || !isInt(a[1]) || !isNum(a[2]) || a[0] < 0 || a[0] > 23 || a[1] < 0 || a[1] > 59 || a[2] < 0 || a[2] >= 60 || (off !== null && !(off instanceof FeelDTDuration)))
+          return bad(rt, 'time', `${a.map((x) => formatValue(x)).join(', ')} is not a valid hour, minute, second and offset.`);
+        return new FeelTime(a[0], a[1], a[2], off ? off.seconds : null);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseTime(v) ?? bad(rt, 'time', `"${v}" is not a valid time. Write it as "13:45:00".`);
+      if (v instanceof FeelTime) return v;
+      if (v instanceof FeelDateTime) return new FeelTime(v.hour, v.minute, v.second, v.offset, v.zone);
+      if (v instanceof FeelDate) return new FeelTime(0, 0, 0, 0);
+      return bad(rt, 'time', `cannot make a time from ${show(v)}.`);
+    },
+  },
+  'date and time': {
+    params: [['from'], ['date', 'time']],
+    fn: (a, rt) => {
+      if (a.length >= 2) {
+        const d = toDate(a[0]);
+        const t = a[1];
+        if (a[0] === null || t === null) return null;
+        if (!d || !(t instanceof FeelTime)) return bad(rt, 'date and time', `needs a date and a time, but got ${show(a[0])} and ${show(t)}.`);
+        return new FeelDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseDateTime(v) ?? bad(rt, 'date and time', `"${v}" is not a valid date and time. Write it as "2026-01-31T13:45:00".`);
+      if (v instanceof FeelDateTime) return v;
+      if (v instanceof FeelDate) return new FeelDateTime(v.year, v.month, v.day);
+      return bad(rt, 'date and time', `cannot make a date and time from ${show(v)}.`);
+    },
+  },
+  duration: {
+    params: [['from']],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (v instanceof FeelYMDuration || v instanceof FeelDTDuration) return v;
+      if (!isStr(v)) return bad(rt, 'duration', `needs a text such as "P1D" or "P2Y6M", but got ${show(v)}.`);
+      return parseDuration(v) ?? bad(rt, 'duration', `"${v}" is not a valid duration. Write it as "P1DT2H" (days and time) or "P2Y6M" (years and months).`);
+    },
+  },
+  'years and months duration': {
+    params: [['from', 'to']],
+    fn: typed('years and months duration', ['date', 'date'], (a) => {
+      const from = a[0] as FeelDate;
+      const to = a[1] as FeelDate;
+      let months = (to.year - from.year) * 12 + (to.month - from.month);
+      const rest = (v: FeelValue) => (v instanceof FeelDateTime ? v.hour * 3600 + v.minute * 60 + v.second : 0);
+      const cmp = to.day - from.day || rest(to) - rest(from);
+      if (months > 0 && cmp < 0) months--;
+      else if (months < 0 && cmp > 0) months++;
+      return new FeelYMDuration(months);
+    }),
+  },
+  number: {
+    params: [['from', 'grouping separator', 'decimal separator']],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isNum(v)) return v;
+      if (!isStr(v)) return bad(rt, 'number', `cannot make a number from ${show(v)}.`);
+      let s = v.trim();
+      const group = a[1] ?? null;
+      const dec = a[2] ?? null;
+      if (isStr(group) && group !== '') s = s.split(group).join('');
+      if (isStr(dec) && dec !== '.') s = s.replace(dec, '.');
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return bad(rt, 'number', `"${v}" is not a number.`);
+      return roundNumber(Number(s));
+    },
+  },
+  string: { params: [['from']], fn: (a) => (a[0] === null || a[0] === undefined ? null : valueToString(a[0])) },
+  context: {
+    params: [['entries']],
+    fn: (a, rt) => {
+      const list = a[0];
+      if (list === null || list === undefined) return null;
+      const out: FeelContext = {};
+      for (const e of Array.isArray(list) ? list : [list]) {
+        if (!isContext(e) || !isStr(e.key) || !('value' in e)) return bad(rt, 'context', 'each entry must be a context with "key" and "value".');
+        out[e.key] = e.value;
+      }
+      return out;
+    },
+  },
+
+  // ---- boolean
+  not: { params: [['negand']], fn: (a) => (typeof a[0] === 'boolean' ? !a[0] : null) },
+
+  // ---- string
+  substring: {
+    params: [['string', 'start position', 'length']],
+    fn: typed(
+      'substring',
+      ['string', 'integer', 'integer'],
+      (a, rt) => {
+        const c = chars(a[0] as string);
+        const start = a[1] as number;
+        if (start === 0) return bad(rt, 'substring', 'the start position cannot be 0. Positions start at 1.');
+        const from = start > 0 ? start - 1 : Math.max(0, c.length + start);
+        const len = a[2] ?? null;
+        if (isNum(len) && len < 0) return bad(rt, 'substring', 'the length cannot be negative.');
+        return c.slice(from, len === null ? undefined : from + (len as number)).join('');
+      },
+      2,
+    ),
+  },
+  'string length': { params: [['string']], fn: typed('string length', ['string'], (a) => chars(a[0] as string).length) },
+  'upper case': { params: [['string']], fn: typed('upper case', ['string'], (a) => (a[0] as string).toUpperCase()) },
+  'lower case': { params: [['string']], fn: typed('lower case', ['string'], (a) => (a[0] as string).toLowerCase()) },
+  'substring before': {
+    params: [['string', 'match']],
+    fn: typed('substring before', ['string', 'string'], (a) => {
+      const i = (a[0] as string).indexOf(a[1] as string);
+      return i < 0 ? '' : (a[0] as string).slice(0, i);
+    }),
+  },
+  'substring after': {
+    params: [['string', 'match']],
+    fn: typed('substring after', ['string', 'string'], (a) => {
+      const i = (a[0] as string).indexOf(a[1] as string);
+      return i < 0 ? '' : (a[0] as string).slice(i + (a[1] as string).length);
+    }),
+  },
+  replace: {
+    params: [['input', 'pattern', 'replacement', 'flags']],
+    fn: typed(
+      'replace',
+      ['string', 'string', 'string', 'string'],
+      (a, rt) => {
+        const re = toRegExp(rt, 'replace', a[1] as string, a[3] ?? null, true);
+        return re ? (a[0] as string).replace(re, a[2] as string) : null;
+      },
+      3,
+    ),
+  },
+  contains: { params: [['string', 'match']], fn: typed('contains', ['string', 'string'], (a) => (a[0] as string).includes(a[1] as string)) },
+  'starts with': { params: [['string', 'match']], fn: typed('starts with', ['string', 'string'], (a) => (a[0] as string).startsWith(a[1] as string)) },
+  'ends with': { params: [['string', 'match']], fn: typed('ends with', ['string', 'string'], (a) => (a[0] as string).endsWith(a[1] as string)) },
+  matches: {
+    params: [['input', 'pattern', 'flags']],
+    fn: typed(
+      'matches',
+      ['string', 'string', 'string'],
+      (a, rt) => {
+        const re = toRegExp(rt, 'matches', a[1] as string, a[2] ?? null, false);
+        return re ? re.test(a[0] as string) : null;
+      },
+      2,
+    ),
+  },
+  split: {
+    params: [['string', 'delimiter']],
+    fn: typed('split', ['string', 'string'], (a, rt) => {
+      const re = toRegExp(rt, 'split', a[1] as string, null, true);
+      return re ? (a[0] as string).split(re) : null;
+    }),
+  },
+  'string join': {
+    params: [['list', 'delimiter', 'prefix', 'suffix']],
+    fn: typed(
+      'string join',
+      ['list', 'string', 'string', 'string'],
+      (a, rt) => {
+        const items = (a[0] as FeelValue[]).filter((x) => x !== null);
+        if (!items.every(isStr)) return bad(rt, 'string join', 'all items of the list must be text.');
+        return ((a[2] as string) ?? '') + items.join((a[1] as string) ?? '') + ((a[3] as string) ?? '');
+      },
+      1,
+    ),
+  },
+
+  // ---- list
+  'list contains': {
+    params: [['list', 'element']],
+    fn: typed('list contains', ['list', 'any'], (a) => (a[0] as FeelValue[]).some((x) => feelEquals(x, a[1] ?? null) === true), 1),
+  },
+  count: { params: [['list']], fn: typed('count', ['list'], (a) => (a[0] as FeelValue[]).length) },
+  min: { params: [['list'], ['c1', 'cs...']], fn: (a, rt) => extreme('min', a, rt, -1) },
+  max: { params: [['list'], ['c1', 'cs...']], fn: (a, rt) => extreme('max', a, rt, 1) },
+  sum: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('sum', a, rt);
+      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x + y, 0));
+    },
+  },
+  mean: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('mean', a, rt);
+      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x + y, 0) / n.length);
+    },
+  },
+  product: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('product', a, rt);
+      return n === null || n.length === 0 ? null : roundNumber(n.reduce((x, y) => x * y, 1));
+    },
+  },
+  median: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('median', a, rt);
+      if (n === null || n.length === 0) return null;
+      const s = [...n].sort((x, y) => x - y);
+      const mid = s.length >> 1;
+      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+    },
+  },
+  stddev: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('stddev', a, rt);
+      if (n === null) return null;
+      if (n.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
+      const mean = n.reduce((x, y) => x + y, 0) / n.length;
+      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+    },
+  },
+  mode: {
+    params: [['list'], ['n1', 'ns...']],
+    fn: (a, rt) => {
+      const n = numbers('mode', a, rt);
+      if (n === null) return null;
+      const counts = new Map<number, number>();
+      for (const x of n) counts.set(x, (counts.get(x) ?? 0) + 1);
+      const top = Math.max(0, ...counts.values());
+      return [...counts.keys()].filter((k) => counts.get(k) === top).sort((x, y) => x - y);
+    },
+  },
+  all: { params: [['list'], ['b1', 'bs...']], fn: (a) => allAny(listArg(a), true) },
+  any: { params: [['list'], ['b1', 'bs...']], fn: (a) => allAny(listArg(a), false) },
+  sublist: {
+    params: [['list', 'start position', 'length']],
+    fn: typed(
+      'sublist',
+      ['list', 'integer', 'integer'],
+      (a, rt) => {
+        const list = a[0] as FeelValue[];
+        const start = a[1] as number;
+        if (start === 0 || Math.abs(start) > list.length) return bad(rt, 'sublist', `the start position ${start} is outside the list (${list.length} items).`);
+        const from = start > 0 ? start - 1 : list.length + start;
+        const len = a[2] ?? null;
+        return list.slice(from, len === null ? undefined : from + (len as number));
+      },
+      2,
+    ),
+  },
+  append: { params: [['list', 'item...']], fn: (a) => (a[0] === null ? null : [...(Array.isArray(a[0]) ? a[0] : [a[0]]), ...a.slice(1)]) },
+  concatenate: {
+    params: [['list...']],
+    fn: (a) => {
+      const out: FeelValue[] = [];
+      for (const l of a) {
+        if (l === null) return null;
+        if (Array.isArray(l)) out.push(...l);
+        else out.push(l);
+      }
+      return out;
+    },
+  },
+  'insert before': {
+    params: [['list', 'position', 'newItem']],
+    fn: typed('insert before', ['list', 'integer', 'any'], (a, rt) => {
+      const list = a[0] as FeelValue[];
+      const pos = a[1] as number;
+      if (pos === 0 || Math.abs(pos) > list.length) return bad(rt, 'insert before', `the position ${pos} is outside the list (${list.length} items).`);
+      const i = pos > 0 ? pos - 1 : list.length + pos;
+      return [...list.slice(0, i), a[2] ?? null, ...list.slice(i)];
+    }, 2),
+  },
+  remove: {
+    params: [['list', 'position']],
+    fn: typed('remove', ['list', 'integer'], (a, rt) => {
+      const list = a[0] as FeelValue[];
+      const pos = a[1] as number;
+      if (pos === 0 || Math.abs(pos) > list.length) return bad(rt, 'remove', `the position ${pos} is outside the list (${list.length} items).`);
+      const i = pos > 0 ? pos - 1 : list.length + pos;
+      return [...list.slice(0, i), ...list.slice(i + 1)];
+    }),
+  },
+  'list replace': {
+    params: [['list', 'position', 'newItem'], ['list', 'match', 'newItem']],
+    fn: (a, rt) => {
+      const list = a[0];
+      const where = a[1] ?? null;
+      if (!Array.isArray(list) || where === null) return list === null || where === null ? null : bad(rt, 'list replace', 'the first argument must be a list.');
+      if (where instanceof FeelFunction) return list.map((item) => (where.invoke([item, a[2] ?? null]) === true ? a[2] ?? null : item));
+      if (!isInt(where) || where === 0 || Math.abs(where) > list.length) return bad(rt, 'list replace', `the position ${formatValue(where)} is outside the list (${list.length} items).`);
+      const i = where > 0 ? where - 1 : list.length + where;
+      return list.map((item, n) => (n === i ? a[2] ?? null : item));
+    },
+  },
+  reverse: { params: [['list']], fn: typed('reverse', ['list'], (a) => [...(a[0] as FeelValue[])].reverse()) },
+  'index of': {
+    params: [['list', 'match']],
+    fn: typed('index of', ['list', 'any'], (a) => {
+      const out: number[] = [];
+      (a[0] as FeelValue[]).forEach((x, i) => {
+        if (feelEquals(x, a[1] ?? null) === true) out.push(i + 1);
+      });
+      return out;
+    }, 1),
+  },
+  union: { params: [['list...']], fn: (a) => (a.some((l) => l === null) ? null : distinct(a.flatMap((l) => (Array.isArray(l) ? l : [l])))) },
+  'distinct values': { params: [['list']], fn: typed('distinct values', ['list'], (a) => distinct(a[0] as FeelValue[])) },
+  flatten: {
+    params: [['list']],
+    fn: typed('flatten', ['list'], (a) => {
+      const out: FeelValue[] = [];
+      const walk = (l: FeelValue[]) => l.forEach((x) => (Array.isArray(x) ? walk(x) : out.push(x)));
+      walk(a[0] as FeelValue[]);
+      return out;
+    }),
+  },
+  sort: {
+    params: [['list', 'precedes']],
+    fn: typed(
+      'sort',
+      ['list', 'function'],
+      (a, rt) => {
+        const list = [...(a[0] as FeelValue[])];
+        const precedes = a[1] as FeelFunction | null | undefined;
+        let failed = false;
+        list.sort((x, y) => {
+          if (precedes) return precedes.invoke([x, y]) === true ? -1 : precedes.invoke([y, x]) === true ? 1 : 0;
+          const c = feelCompare(x, y);
+          if (c === null) failed = true;
+          return c ?? 0;
+        });
+        return failed ? bad(rt, 'sort', 'the items of the list cannot be compared with each other.') : list;
+      },
+      1,
+    ),
+  },
+
+  // ---- numbers
+  decimal: rounding('decimal', 'even', false),
+  floor: rounding('floor', 'floor', true),
+  ceiling: rounding('ceiling', 'ceiling', true),
+  'round up': rounding('round up', 'up', true),
+  'round down': rounding('round down', 'down', true),
+  'round half up': rounding('round half up', 'halfUp', true),
+  'round half down': rounding('round half down', 'halfDown', true),
+  abs: {
+    params: [['n']],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isNum(v)) return Math.abs(v);
+      if (v instanceof FeelYMDuration) return new FeelYMDuration(Math.abs(v.months));
+      if (v instanceof FeelDTDuration) return new FeelDTDuration(Math.abs(v.seconds));
+      return bad(rt, 'abs', `needs a number or a duration, but got ${show(v)}.`);
+    },
+  },
+  modulo: {
+    params: [['dividend', 'divisor']],
+    fn: typed('modulo', ['number', 'number'], (a, rt) => {
+      const d = a[1] as number;
+      if (d === 0) return bad(rt, 'modulo', 'the divisor cannot be 0.');
+      return roundNumber((a[0] as number) - d * Math.floor((a[0] as number) / d));
+    }),
+  },
+  sqrt: {
+    params: [['number']],
+    fn: typed('sqrt', ['number'], (a, rt) => ((a[0] as number) < 0 ? bad(rt, 'sqrt', 'the number cannot be negative.') : roundNumber(Math.sqrt(a[0] as number)))),
+  },
+  log: {
+    params: [['number']],
+    fn: typed('log', ['number'], (a, rt) => ((a[0] as number) <= 0 ? bad(rt, 'log', 'the number must be more than 0.') : roundNumber(Math.log(a[0] as number)))),
+  },
+  exp: { params: [['number']], fn: typed('exp', ['number'], (a) => roundNumber(Math.exp(a[0] as number))) },
+  odd: { params: [['number']], fn: typed('odd', ['integer'], (a) => Math.abs(a[0] as number) % 2 === 1) },
+  even: { params: [['number']], fn: typed('even', ['integer'], (a) => (a[0] as number) % 2 === 0) },
+
+  // ---- date and time
+  now: {
+    params: [[]],
+    fn: (_a, rt) => dateTimeFromLocalSeconds(Math.floor(rt.now().getTime() / 1000), 0, null),
+  },
+  today: {
+    params: [[]],
+    fn: (_a, rt) => {
+      const d = rt.now();
+      return new FeelDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    },
+  },
+  'day of week': { params: [['date']], fn: typed('day of week', ['date'], (a) => DAYS[weekday(a[0] as FeelDate) - 1]) },
+  'day of year': { params: [['date']], fn: typed('day of year', ['date'], (a) => dayOfYear(a[0] as FeelDate)) },
+  'week of year': { params: [['date']], fn: typed('week of year', ['date'], (a) => weekOfYear(a[0] as FeelDate)) },
+  'month of year': { params: [['date']], fn: typed('month of year', ['date'], (a) => MONTHS[(a[0] as FeelDate).month - 1]) },
+  is: {
+    params: [['value1', 'value2']],
+    fn: (a) => {
+      const x = a[0] ?? null;
+      const y = a[1] ?? null;
+      if (typeOf(x) !== typeOf(y)) return false;
+      if (x instanceof FeelTime && y instanceof FeelTime) return String(x) === String(y);
+      if (x instanceof FeelDateTime && y instanceof FeelDateTime) return String(x) === String(y);
+      return feelEquals(x, y) === true;
+    },
+  },
+
+  // ---- ranges
+  before: rangeFn('before', before),
+  after: rangeFn('after', flip(before)),
+  meets: rangeFn('meets', meets),
+  'met by': rangeFn('met by', flip(meets)),
+  overlaps: rangeFn('overlaps', (a, b, lt, eq) =>
+    R(a) && R(b)
+      ? (lt(b.low, a.high) || (eq(a.high, b.low) && a.highInclusive && b.lowInclusive)) && (lt(a.low, b.high) || (eq(a.low, b.high) && a.lowInclusive && b.highInclusive))
+      : undefined,
+  ),
+  'overlaps before': rangeFn('overlaps before', overlapsBefore),
+  'overlaps after': rangeFn('overlaps after', flip(overlapsBefore)),
+  finishes: rangeFn('finishes', finishes),
+  'finished by': rangeFn('finished by', flip(finishes)),
+  includes: rangeFn('includes', includes),
+  during: rangeFn('during', flip(includes)),
+  starts: rangeFn('starts', starts),
+  'started by': rangeFn('started by', flip(starts)),
+  coincides: rangeFn('coincides', (a, b) => (R(a) === R(b) ? feelEquals(a, b) === true : undefined)),
+
+  // ---- context
+  'get value': {
+    params: [['m', 'key']],
+    fn: (a, rt) => {
+      const m = a[0] ?? null;
+      const key = a[1] ?? null;
+      if (m === null || key === null) return null;
+      if (!isContext(m)) return bad(rt, 'get value', `the first argument must be a context, but it is ${show(m)}.`);
+      let cur: FeelValue = m;
+      for (const k of Array.isArray(key) ? key : [key]) {
+        if (!isStr(k) || cur === null || !isContext(cur)) return null;
+        cur = Object.prototype.hasOwnProperty.call(cur, k) ? cur[k] : null;
+      }
+      return cur;
+    },
+  },
+  'get entries': {
+    params: [['m']],
+    fn: typed('get entries', ['context'], (a) => Object.keys(a[0] as FeelContext).map((key) => ({ key, value: (a[0] as FeelContext)[key] }))),
+  },
+  'context put': {
+    params: [['context', 'key', 'value'], ['context', 'keys', 'value']],
+    fn: (a, rt) => {
+      const ctx = a[0] ?? null;
+      const key = a[1] ?? null;
+      if (ctx === null || key === null) return null;
+      if (!isContext(ctx)) return bad(rt, 'context put', `the first argument must be a context, but it is ${show(ctx)}.`);
+      const put = (c: FeelContext, keys: FeelValue[]): FeelValue => {
+        const k = keys[0];
+        if (!isStr(k)) return bad(rt, 'context put', 'a key must be text.');
+        if (keys.length === 1) return { ...c, [k]: a[2] ?? null };
+        const inner = c[k];
+        if (inner === null || inner === undefined || !isContext(inner)) return bad(rt, 'context put', `"${k}" is not a context.`);
+        const next = put(inner, keys.slice(1));
+        return next === null ? null : { ...c, [k]: next };
+      };
+      const keys = Array.isArray(key) ? key : [key];
+      return keys.length ? put(ctx, keys) : bad(rt, 'context put', 'the list of keys is empty.');
+    },
+  },
+  'context merge': {
+    params: [['contexts']],
+    fn: typed('context merge', ['list'], (a, rt) => {
+      const out: FeelContext = {};
+      for (const c of a[0] as FeelValue[]) {
+        if (c === null || !isContext(c)) return bad(rt, 'context merge', 'all items of the list must be contexts.');
+        Object.assign(out, c);
+      }
+      return out;
+    }),
+  },
+};
+
+function extreme(name: string, a: FeelValue[], rt: Runtime, sign: number): FeelValue {
+  const list = listArg(a);
+  if (list.length === 0) return null;
+  let best = list[0];
+  for (const v of list) {
+    if (v === null) return bad(rt, name, 'one item of the list is null.');
+    const c = feelCompare(v, best);
+    if (c === null) return bad(rt, name, `cannot compare ${show(v)} with ${show(best)}.`);
+    if (c * sign > 0) best = v;
+  }
+  return best;
+}
+
+function allAny(list: FeelValue[], all: boolean): FeelValue {
+  let sawOther = false;
+  for (const v of list) {
+    if (v === !all) return !all;
+    if (v !== all) sawOther = true;
+  }
+  return sawOther ? null : all;
+}
+
+function distinct(list: FeelValue[]): FeelValue[] {
+  const out: FeelValue[] = [];
+  for (const v of list) if (!out.some((x) => feelEquals(x, v) === true)) out.push(v);
+  return out;
+}
+
+export const BUILTINS: Record<string, Builtin> = B;
+export const BUILTIN_NAMES: string[] = Object.keys(B);

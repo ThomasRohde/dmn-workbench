@@ -20,6 +20,8 @@ export interface DmnElementBase {
   extensionElements?: XmlElement;
   /** Attributes the engine does not know (for example vendor attributes with a prefix). */
   otherAttributes?: Record<string, string>;
+  /** Child elements the engine does not know, kept and written back unchanged. */
+  extra?: XmlElement[];
 }
 
 export interface DmnModel {
@@ -41,6 +43,8 @@ export interface DmnModel {
   drgElements: DrgElement[];
   artifacts: Artifact[];
   diagrams: Diagram[];
+  /** Children of `<DMNDI>` that are not diagrams (shared styles), written back unchanged. */
+  diagramExtra?: XmlElement[];
   extensionElements?: XmlElement;
   otherAttributes?: Record<string, string>;
   /** Unknown child elements of `<definitions>`, written back unchanged. */

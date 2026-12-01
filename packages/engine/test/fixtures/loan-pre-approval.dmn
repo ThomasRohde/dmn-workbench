@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A DMN 1.3 file, as another tool would write it: prefixes, vendor extensions and a diagram. -->
+<dmn:definitions xmlns:dmn="https://www.omg.org/spec/DMN/20191111/MODEL/"
+                 xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+                 xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+                 xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+                 xmlns:feel="https://www.omg.org/spec/DMN/20191111/FEEL/"
+                 xmlns:vendor="https://example.org/vendor"
+                 id="loan_pre_approval" name="Loan pre-approval" namespace="https://example.org/dmn/loan-pre-approval"
+                 exporter="Some Tool" exporterVersion="7.1" vendor:theme="blue">
+  <dmn:description>Decides if a loan can be approved at once.</dmn:description>
+  <dmn:itemDefinition id="t_applicant" name="tApplicant">
+    <dmn:itemComponent id="t_applicant_age" name="age"><dmn:typeRef>number</dmn:typeRef><dmn:allowedValues><dmn:text>&gt;= 18</dmn:text></dmn:allowedValues></dmn:itemComponent>
+    <dmn:itemComponent id="t_applicant_income" name="monthly income"><dmn:typeRef>number</dmn:typeRef></dmn:itemComponent>
+    <dmn:itemComponent id="t_applicant_score" name="credit score"><dmn:typeRef>number</dmn:typeRef></dmn:itemComponent>
+  </dmn:itemDefinition>
+  <dmn:itemDefinition id="t_loan" name="tLoan">
+    <dmn:itemComponent id="t_loan_amount" name="amount"><dmn:typeRef>number</dmn:typeRef></dmn:itemComponent>
+    <dmn:itemComponent id="t_loan_rate" name="rate"><dmn:typeRef>number</dmn:typeRef></dmn:itemComponent>
+    <dmn:itemComponent id="t_loan_months" name="months"><dmn:typeRef>number</dmn:typeRef></dmn:itemComponent>
+  </dmn:itemDefinition>
+  <dmn:itemDefinition id="t_risk" name="tRisk">
+    <dmn:typeRef>string</dmn:typeRef>
+    <dmn:allowedValues><dmn:text>"Low", "Medium", "High"</dmn:text></dmn:allowedValues>
+  </dmn:itemDefinition>
+
+  <dmn:inputData id="in_loan" name="Loan request">
+    <dmn:variable name="Loan request" typeRef="tLoan"/>
+  </dmn:inputData>
+  <dmn:inputData id="in_applicant" name="Applicant">
+    <dmn:extensionElements><vendor:note colour="green">Checked by Ann</vendor:note></dmn:extensionElements>
+    <dmn:variable name="Applicant" typeRef="tApplicant"/>
+  </dmn:inputData>
+
+  <dmn:businessKnowledgeModel id="bkm_instalment" name="Monthly instalment">
+    <dmn:variable name="Monthly instalment"/>
+    <dmn:encapsulatedLogic>
+      <dmn:formalParameter name="amount" typeRef="number"/>
+      <dmn:formalParameter name="rate" typeRef="number"/>
+      <dmn:formalParameter name="months" typeRef="number"/>
+      <dmn:literalExpression typeRef="number">
+        <dmn:text>(amount * rate / 12) / (1 - (1 + rate / 12) ** -months)</dmn:text>
+      </dmn:literalExpression>
+    </dmn:encapsulatedLogic>
+  </dmn:businessKnowledgeModel>
+
+  <dmn:decision id="d_affordability" name="Affordability">
+    <dmn:variable name="Affordability" typeRef="boolean"/>
+    <dmn:informationRequirement id="ir_1"><dmn:requiredInput href="#in_loan"/></dmn:informationRequirement>
+    <dmn:informationRequirement id="ir_2"><dmn:requiredInput href="#in_applicant"/></dmn:informationRequirement>
+    <dmn:knowledgeRequirement id="kr_1"><dmn:requiredKnowledge href="#bkm_instalment"/></dmn:knowledgeRequirement>
+    <dmn:literalExpression>
+      <dmn:text>Monthly instalment(Loan request.amount, Loan request.rate, Loan request.months)
+  &lt;= Applicant.monthly income * 0.35</dmn:text>
+    </dmn:literalExpression>
+  </dmn:decision>
+
+  <dmn:decision id="d_risk" name="Credit risk category">
+    <dmn:variable name="Credit risk category" typeRef="tRisk"/>
+    <dmn:informationRequirement id="ir_3"><dmn:requiredInput href="#in_applicant"/></dmn:informationRequirement>
+    <dmn:decisionTable id="dt_risk" hitPolicy="UNIQUE">
+      <dmn:input id="dt_risk_i1" label="Credit score">
+        <dmn:inputExpression typeRef="number"><dmn:text>Applicant.credit score</dmn:text></dmn:inputExpression>
+      </dmn:input>
+      <dmn:input id="dt_risk_i2" label="Age">
+        <dmn:inputExpression typeRef="number"><dmn:text>Applicant.age</dmn:text></dmn:inputExpression>
+      </dmn:input>
+      <dmn:output id="dt_risk_o1" label="Risk" typeRef="tRisk"/>
+      <dmn:annotation name="Note"/>
+      <dmn:rule id="r1">
+        <dmn:inputEntry><dmn:text>&gt;= 720</dmn:text></dmn:inputEntry>
+        <dmn:inputEntry><dmn:text>-</dmn:text></dmn:inputEntry>
+        <dmn:outputEntry><dmn:text>"Low"</dmn:text></dmn:outputEntry>
+        <dmn:annotationEntry><dmn:text></dmn:text></dmn:annotationEntry>
+      </dmn:rule>
+      <dmn:rule id="r2">
+        <dmn:inputEntry><dmn:text>[620..720)</dmn:text></dmn:inputEntry>
+        <dmn:inputEntry><dmn:text>&gt;= 25</dmn:text></dmn:inputEntry>
+        <dmn:outputEntry><dmn:text>"Medium"</dmn:text></dmn:outputEntry>
+        <dmn:annotationEntry><dmn:text></dmn:text></dmn:annotationEntry>
+      </dmn:rule>
+      <dmn:rule id="r3">
+        <dmn:inputEntry><dmn:text>[620..720)</dmn:text></dmn:inputEntry>
+        <dmn:inputEntry><dmn:text>&lt; 25</dmn:text></dmn:inputEntry>
+        <dmn:outputEntry><dmn:text>"High"</dmn:text></dmn:outputEntry>
+        <dmn:annotationEntry><dmn:text>Policy 4.2</dmn:text></dmn:annotationEntry>
+      </dmn:rule>
+      <dmn:rule id="r4">
+        <dmn:inputEntry><dmn:text>&lt; 620</dmn:text></dmn:inputEntry>
+        <dmn:inputEntry><dmn:text>-</dmn:text></dmn:inputEntry>
+        <dmn:outputEntry><dmn:text>"High"</dmn:text></dmn:outputEntry>
+        <dmn:annotationEntry><dmn:text></dmn:text></dmn:annotationEntry>
+      </dmn:rule>
+    </dmn:decisionTable>
+  </dmn:decision>
+
+  <dmn:decision id="d_pre_approval" name="Pre-approval">
+    <dmn:question>Can the loan be approved at once?</dmn:question>
+    <dmn:allowedAnswers>"Approved", "Referred"</dmn:allowedAnswers>
+    <dmn:variable name="Pre-approval" typeRef="string"/>
+    <dmn:informationRequirement id="ir_4"><dmn:requiredDecision href="#d_affordability"/></dmn:informationRequirement>
+    <dmn:informationRequirement id="ir_5"><dmn:requiredDecision href="#d_risk"/></dmn:informationRequirement>
+    <dmn:literalExpression>
+      <dmn:text>if Affordability and Credit risk category != "High" then "Approved" else "Referred"</dmn:text>
+    </dmn:literalExpression>
+  </dmn:decision>
+
+  <dmn:textAnnotation id="note_1"><dmn:text>Policy 4.2 applies to young applicants.</dmn:text></dmn:textAnnotation>
+  <dmn:association id="assoc_1"><dmn:sourceRef href="#note_1"/><dmn:targetRef href="#d_risk"/></dmn:association>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:Size width="900" height="460"/>
+      <dmndi:DMNShape id="s_pre" dmnElementRef="d_pre_approval"><dc:Bounds x="370" y="24" width="170" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_aff" dmnElementRef="d_affordability"><dc:Bounds x="80" y="150" width="170" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_risk" dmnElementRef="d_risk">
+        <dc:Bounds x="360" y="150" width="190" height="52"/>
+        <dmndi:DMNLabel/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_bkm" dmnElementRef="bkm_instalment"><dc:Bounds x="20" y="280" width="150" height="46"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_loan" dmnElementRef="in_loan"><dc:Bounds x="150" y="400" width="150" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_app" dmnElementRef="in_applicant"><dc:Bounds x="380" y="400.5" width="150" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNEdge id="e_4" dmnElementRef="ir_4">
+        <di:waypoint x="165" y="150"/>
+        <di:waypoint x="420" y="78"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="e_5" dmnElementRef="ir_5"><di:waypoint x="455" y="150"/><di:waypoint x="455" y="76"/></dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</dmn:definitions>
