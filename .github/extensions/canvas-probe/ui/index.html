@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Canvas probe</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Canvas probe</strong>
+    <span id="size" class="pill">measuring…</span>
+  </header>
+  <main>
+    <section>
+      <h2>1. Panel size</h2>
+      <p class="hint">Drag the panel edge, and switch between narrow and wide. Every size seen is recorded.</p>
+      <table id="sizes"><thead><tr><th>Width</th><th>Height</th><th>Pixel ratio</th></tr></thead><tbody></tbody></table>
+      <pre id="env"></pre>
+    </section>
+    <section>
+      <h2>2. File access</h2>
+      <button id="run-files">Run file test again</button>
+      <pre id="files">running…</pre>
+    </section>
+    <section>
+      <h2>3. Bundled library</h2>
+      <p class="hint">CodeMirror 6 with the lezer-feel grammar, loaded from one local bundle.</p>
+      <div id="editor"></div>
+      <pre id="library">running…</pre>
+    </section>
+    <section>
+      <h2>4. Browser features</h2>
+      <pre id="features">running…</pre>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

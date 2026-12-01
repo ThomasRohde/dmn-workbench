@@ -1,0 +1,23 @@
+{
+  "name": "@dmn-workbench/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-dependency DMN 1.6 decision engine: DMN XML model, FEEL evaluator, decision tables, BKMs and DRG evaluation.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./iife": "./dist/dmn-engine.iife.js"
+  },
+  "types": "./src/index.ts",
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --format=esm --target=es2020 --outfile=dist/dmn-engine.js && esbuild src/index.ts --bundle --format=iife --global-name=DmnEngine --target=es2020 --minify --outfile=dist/dmn-engine.iife.js"
+  },
+  "devDependencies": {
+    "feelin": "^4.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  }
+}
