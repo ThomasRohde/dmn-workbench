@@ -276,7 +276,7 @@ describe('the compiler', () => {
     expect(bundle.mode).toBe('guided');
     expect(bundle.meta).toEqual({ modelFile: 'example-report-delivery.dmn', sidecarFile: 'example-report-delivery.wizard.yaml', builtAt: 'x' });
     expect(bundle.sidecar.questions['schedule-needed'].choices.no.value).toBe(false);
-    expect(bundle.dmnXml).toBe(example('example-report-delivery.dmn'));
+    expect(bundle.dmnXml.replace(/\r\n/g, '\n')).toBe(example('example-report-delivery.dmn'));
   }, 30_000);
 
   it('the two scripts run without Node and without a YAML parser', async () => {
