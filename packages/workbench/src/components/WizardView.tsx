@@ -379,6 +379,10 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const page = form ? (form.atResult ? 'the result' : `step ${form.cursor + 1} of ${form.plan.steps.length}, “${form.step?.title ?? ''}”`) : guided ? (guided.atResult ? 'the result' : `question “${guided.current?.result.question?.key ?? ''}”`) : '';
 
   const testCase = currentCase(s);
+  // The wizard offers "Use example values": the example is the selected test case.
+  useEffect(() => {
+    try { preview.handle?.setExample?.(testCase?.inputs ? { name: testCase.name, values: structuredClone(testCase.inputs) } : null); } catch { /* the example is extra */ }
+  }, [preview.handle, testCase]);
   const canSaveRun = !!form && form.atResult && !proposal && check.ok && current && (() => { try { return form.result().value !== null; } catch { return false; } })();
   const fillFromCase = () => {
     if (!form || !testCase || !preview.restart) return;

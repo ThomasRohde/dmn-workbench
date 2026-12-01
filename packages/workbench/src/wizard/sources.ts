@@ -35,7 +35,8 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
     const result = wizard.result();
     fromModel('Result', `decision “${result.decision}”`, { elementId: decision?.id });
     if (sidecar?.results?.title) side('Heading', 'results.title');
-    const key = result.valueText;
+    // for a result that is a group of values, the text for the result is picked by its headline field
+    const key = result.copyKey || result.valueText;
     if (result.value !== null && has(sidecar?.results?.values, key)) side(`Title, tone and message for “${key}”`, `results.values.${key}`);
     else if (result.value !== null && sidecar?.results?.default) side(`Tone and message for “${key}”`, 'results.default');
     else fromModel('Result text', result.value === null ? 'the model gave no value' : 'the value as the model gives it');

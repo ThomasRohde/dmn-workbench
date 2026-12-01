@@ -34,6 +34,13 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForSelector('.wv-frame');
   await inFrame('.wz-title').waitFor();
   await waitStatus('ok');
+  // The wizard opens on its start screen. The rest of this test is about the steps, so from here on
+  // the start button is pressed whenever a wizard shows its start screen.
+  check('the wizard opens on a start screen with a Start button', (await frame.locator('[data-action="start"]').count()) === 1);
+  const pressStart = () => frame.locator('[data-action="start"]').first().click({ timeout: 250 }).catch(() => {});
+  await pressStart();
+  setInterval(pressStart, 350).unref();
+  await inFrame('.wz-app-title').waitFor();
   check('the Wizard view runs the real wizard in form mode', (await page.getAttribute('[data-wizard-mode]', 'data-wizard-mode')) === 'form' && /Loan pre-approval/.test(await inFrame('.wz-app-title').textContent()) && /The loan/.test(await inFrame('.wz-title').textContent()));
   check('the labels of the fields come from the sidecar', /Loan amount/.test(await inFrame('.wz-card').textContent()) && /DKK/.test(await inFrame('.wz-card').textContent()));
   check('the sidecar is in the editor, with names from the model in bold', (await count('.sc-editor .cm-line')) > 20 && (await count('.sc-editor .sc-ref')) >= 8, String(await count('.sc-editor .sc-ref')));
