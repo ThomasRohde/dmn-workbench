@@ -1,0 +1,32 @@
+{
+  "name": "@dmn-workbench/workbench",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The DMN Workbench canvas UI (Studio layout): Map, Focus and the test rail. Bundled into .github/extensions/dmn-workbench/ui.",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "dev": "node build.mjs && node ../../.github/extensions/dmn-workbench/extension.mjs --dev --port 5173",
+    "check": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@codemirror/autocomplete": "^6.18.0",
+    "@codemirror/commands": "^6.6.0",
+    "@codemirror/language": "^6.10.0",
+    "@codemirror/lint": "^6.8.0",
+    "@codemirror/state": "^6.4.0",
+    "@codemirror/view": "^6.26.0",
+    "@dagrejs/dagre": "^1.1.4",
+    "@dmn-workbench/engine": "*",
+    "@lezer/highlight": "^1.2.0",
+    "d3-selection": "^3.0.0",
+    "d3-zoom": "^3.0.0",
+    "lezer-feel": "^1.2.0",
+    "preact": "^10.24.0",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

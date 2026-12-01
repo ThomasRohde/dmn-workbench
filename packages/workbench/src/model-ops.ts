@@ -1,0 +1,394 @@
+/**
+ * Pure helpers that read and change the typed DMN model. No engine calls, no UI.
+ * Every function that changes something works on the model object it is given (the store clones first).
+ */
+import type {
+  DmnModel, DrgElement, Decision, BusinessKnowledgeModel, Expression, DecisionTable, ItemDefinition,
+  TextAnnotation, Artifact, TableRule,
+} from './engine';
+import type { TestsDoc } from './tests-file';
+
+export type NodeKind = DrgElement['kind'] | 'textAnnotation';
+export type AnyNode = DrgElement | TextAnnotation;
+
+export const KIND_LABEL: Record<string, string> = {
+  decision: 'Decision', inputData: 'Input data', bkm: 'Business knowledge', knowledgeSource: 'Knowledge source',
+  decisionService: 'Decision service', textAnnotation: 'Note',
+};
+export const BUILTIN_TYPES = ['number', 'string', 'boolean', 'date', 'time', 'date and time', 'days and time duration', 'years and months duration', 'Any'];
+export const HIT_POLICIES: { value: DecisionTable['hitPolicy']; label: string; letter: string; hint: string }[] = [
+  { value: 'UNIQUE', label: 'Unique', letter: 'U', hint: 'Only one rule can match.' },
+  { value: 'FIRST', label: 'First', letter: 'F', hint: 'The first rule that matches gives the result.' },
+  { value: 'PRIORITY', label: 'Priority', letter: 'P', hint: 'The matching rule with the highest output priority gives the result.' },
+  { value: 'ANY', label: 'Any', letter: 'A', hint: 'Many rules can match, but they must give the same result.' },
+  { value: 'COLLECT', label: 'Collect', letter: 'C', hint: 'The results of all matching rules, as a list or as one number.' },
+  { value: 'RULE ORDER', label: 'Rule order', letter: 'R', hint: 'The results of all matching rules, in rule order.' },
+  { value: 'OUTPUT ORDER', label: 'Output order', letter: 'O', hint: 'The results of all matching rules, in output priority order.' },
+];
+
+export const uid = (prefix: string) => prefix + '_' + Math.random().toString(36).slice(2, 9);
+
+export function findNode(model: DmnModel | null, id: string | null | undefined): AnyNode | undefined {
+  if (!model || !id) return undefined;
+  return model.drgElements.find(e => e.id === id) ?? (model.artifacts.find(a => a.id === id && a.kind === 'textAnnotation') as TextAnnotation | undefined);
+}
+export function findByName(model: DmnModel, nameOrId: string): DrgElement | undefined {
+  return model.drgElements.find(e => e.name === nameOrId) ?? model.drgElements.find(e => e.id === nameOrId)
+    ?? model.drgElements.find(e => e.name.toLowerCase() === String(nameOrId).toLowerCase());
+}
+export const nodeLabel = (n: AnyNode) => (n.kind === 'textAnnotation' ? n.text : n.name);
+export const decisionsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'decision') as Decision[];
+export const inputsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'inputData') as Extract<DrgElement, { kind: 'inputData' }>[];
+
+export function exprOf(el: AnyNode | undefined): Expression | undefined {
+  if (!el) return undefined;
+  if (el.kind === 'decision') return el.expression;
+  if (el.kind === 'bkm') return el.encapsulatedLogic?.body;
+  return undefined;
+}
+export function setExprOf(el: AnyNode, expr: Expression | undefined) {
+  if (el.kind === 'decision') el.expression = expr;
+  else if (el.kind === 'bkm') {
+    el.encapsulatedLogic ??= { kind: 'function', parameters: [] };
+    el.encapsulatedLogic.body = expr;
+  }
+}
+
+// ------------------------------------------------------------------ requirements (the lines on the map)
+
+export type LinkKind = 'information' | 'knowledge' | 'authority' | 'association';
+export interface Link {
+  id: string;
+  kind: LinkKind;
+  /** The required element (the line starts here). */
+  source: string;
+  /** The element that has the requirement (the arrowhead points here). */
+  target: string;
+}
+
+/** Give every requirement an id, so that diagram edges and selection can refer to it. */
+export function ensureRequirementIds(model: DmnModel) {
+  for (const el of model.drgElements) {
+    for (const key of ['informationRequirements', 'knowledgeRequirements', 'authorityRequirements'] as const) {
+      for (const r of ((el as any)[key] ?? []) as { id?: string }[]) r.id ||= uid('req');
+    }
+  }
+  for (const a of model.artifacts) a.id ||= uid(a.kind === 'association' ? 'assoc' : 'art');
+}
+
+export function linksOf(model: DmnModel): Link[] {
+  const links: Link[] = [];
+  const ids = new Set<string>([...model.drgElements.map(e => e.id), ...model.artifacts.map(a => a.id)]);
+  const add = (id: string | undefined, kind: LinkKind, source: string | undefined, target: string) => {
+    if (source && ids.has(source)) links.push({ id: id || `${kind}:${source}>${target}`, kind, source, target });
+  };
+  for (const el of model.drgElements) {
+    if (el.kind === 'decision') for (const r of el.informationRequirements) add(r.id, 'information', r.requiredInput ?? r.requiredDecision, el.id);
+    if (el.kind === 'decision' || el.kind === 'bkm') for (const r of el.knowledgeRequirements) add(r.id, 'knowledge', r.requiredKnowledge, el.id);
+    if (el.kind === 'decision' || el.kind === 'bkm' || el.kind === 'knowledgeSource') {
+      for (const r of el.authorityRequirements) add(r.id, 'authority', r.requiredAuthority ?? r.requiredDecision ?? r.requiredInput, el.id);
+    }
+  }
+  for (const a of model.artifacts) if (a.kind === 'association' && ids.has(a.targetRef)) add(a.id, 'association', a.sourceRef, a.targetRef);
+  return links;
+}
+
+export function neighbours(model: DmnModel, id: string) {
+  const links = linksOf(model);
+  const get = (ids: string[]) => ids.map(i => model.drgElements.find(e => e.id === i)).filter(Boolean) as DrgElement[];
+  return {
+    reads: get(links.filter(l => l.target === id && l.kind === 'information').map(l => l.source)),
+    calls: get(links.filter(l => l.target === id && l.kind === 'knowledge').map(l => l.source)),
+    authorities: get(links.filter(l => l.target === id && l.kind === 'authority').map(l => l.source)),
+    usedBy: get(links.filter(l => l.source === id && l.kind !== 'association').map(l => l.target)),
+  };
+}
+
+function reaches(model: DmnModel, from: string, to: string): boolean {
+  const links = linksOf(model).filter(l => l.kind === 'information' || l.kind === 'knowledge');
+  const seen = new Set<string>();
+  const walk = (id: string): boolean => {
+    if (id === to) return true;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return links.filter(l => l.target === id).some(l => walk(l.source));
+  };
+  return walk(from);
+}
+
+/** What kind of line a connection from `source` (required) to `target` gives. `null` if DMN does not allow it. */
+export function linkKindFor(sourceKind: NodeKind, targetKind: NodeKind): LinkKind | null {
+  if (sourceKind === 'textAnnotation' || targetKind === 'textAnnotation') return sourceKind !== targetKind ? 'association' : null;
+  if (targetKind === 'decision') {
+    if (sourceKind === 'inputData' || sourceKind === 'decision') return 'information';
+    if (sourceKind === 'bkm' || sourceKind === 'decisionService') return 'knowledge';
+    if (sourceKind === 'knowledgeSource') return 'authority';
+  }
+  if (targetKind === 'bkm') {
+    if (sourceKind === 'bkm' || sourceKind === 'decisionService') return 'knowledge';
+    if (sourceKind === 'knowledgeSource') return 'authority';
+  }
+  if (targetKind === 'knowledgeSource') {
+    if (sourceKind === 'decision' || sourceKind === 'inputData' || sourceKind === 'knowledgeSource') return 'authority';
+  }
+  return null;
+}
+
+/** The kinds of node that can be made by a drag from a node of kind `sourceKind`. */
+export function nextKindsFor(sourceKind: NodeKind): NodeKind[] {
+  return (['decision', 'bkm', 'knowledgeSource', 'textAnnotation'] as NodeKind[]).filter(k => linkKindFor(sourceKind, k));
+}
+
+/** Connect two nodes. Returns an error text when the connection is not possible. */
+export function connect(model: DmnModel, sourceId: string, targetId: string): string | null {
+  const source = findNode(model, sourceId), target = findNode(model, targetId);
+  if (!source || !target || sourceId === targetId) return 'These nodes cannot be connected.';
+  let kind = linkKindFor(source.kind, target.kind);
+  let s = source, t = target;
+  if (!kind && linkKindFor(target.kind, source.kind)) { kind = linkKindFor(target.kind, source.kind); s = target; t = source; }
+  if (!kind) return `${KIND_LABEL[source.kind]} cannot connect to ${KIND_LABEL[target.kind].toLowerCase()}.`;
+  if (linksOf(model).some(l => l.source === s.id && l.target === t.id)) return 'These nodes are connected already.';
+  if (kind === 'association') {
+    const note = s.kind === 'textAnnotation' ? s : t, other = s.kind === 'textAnnotation' ? t : s;
+    model.artifacts.push({ kind: 'association', id: uid('assoc'), name: '', sourceRef: note.id, targetRef: other.id });
+    return null;
+  }
+  if ((kind === 'information' || kind === 'knowledge') && reaches(model, s.id, t.id)) return 'This connection would make a loop.';
+  const id = uid('req');
+  if (kind === 'information') (t as Decision).informationRequirements.push(s.kind === 'inputData' ? { id, requiredInput: s.id } : { id, requiredDecision: s.id });
+  else if (kind === 'knowledge') (t as Decision | BusinessKnowledgeModel).knowledgeRequirements.push({ id, requiredKnowledge: s.id });
+  else (t as Decision).authorityRequirements.push(s.kind === 'knowledgeSource' ? { id, requiredAuthority: s.id } : s.kind === 'decision' ? { id, requiredDecision: s.id } : { id, requiredInput: s.id });
+  return null;
+}
+
+export function removeLink(model: DmnModel, linkId: string) {
+  for (const el of model.drgElements) {
+    for (const key of ['informationRequirements', 'knowledgeRequirements', 'authorityRequirements'] as const) {
+      const list = (el as any)[key] as { id?: string }[] | undefined;
+      if (list) (el as any)[key] = list.filter(r => r.id !== linkId);
+    }
+  }
+  model.artifacts = model.artifacts.filter(a => a.id !== linkId);
+}
+
+export function uniqueName(model: DmnModel, base: string): string {
+  const names = new Set(model.drgElements.map(e => e.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+export function createNode(model: DmnModel, kind: NodeKind, name?: string): AnyNode {
+  const baseName: Record<string, string> = { decision: 'New decision', inputData: 'New input', bkm: 'New function', knowledgeSource: 'New source', decisionService: 'New service' };
+  if (kind === 'textAnnotation') {
+    const note: TextAnnotation = { kind: 'textAnnotation', id: uid('note'), name: '', text: name ?? 'Note' };
+    model.artifacts.push(note);
+    return note;
+  }
+  const n = uniqueName(model, name ?? baseName[kind]);
+  const id = uid(kind === 'inputData' ? 'input' : kind);
+  let el: DrgElement;
+  if (kind === 'decision') el = { kind, id, name: n, variable: { name: n }, informationRequirements: [], knowledgeRequirements: [], authorityRequirements: [] };
+  else if (kind === 'inputData') el = { kind, id, name: n, variable: { name: n, typeRef: 'number' } };
+  else if (kind === 'bkm') el = { kind, id, name: n, variable: { name: n }, encapsulatedLogic: { kind: 'function', parameters: [], body: { kind: 'literal', text: '' } }, knowledgeRequirements: [], authorityRequirements: [] };
+  else if (kind === 'knowledgeSource') el = { kind, id, name: n, authorityRequirements: [] };
+  else el = { kind: 'decisionService', id, name: n, variable: { name: n }, outputDecisions: [], encapsulatedDecisions: [], inputDecisions: [], inputData: [] };
+  model.drgElements.push(el);
+  return el;
+}
+
+export function removeNode(model: DmnModel, id: string) {
+  model.drgElements = model.drgElements.filter(e => e.id !== id);
+  for (const el of model.drgElements) {
+    if (el.kind === 'decision') el.informationRequirements = el.informationRequirements.filter(r => r.requiredInput !== id && r.requiredDecision !== id);
+    if (el.kind === 'decision' || el.kind === 'bkm') el.knowledgeRequirements = el.knowledgeRequirements.filter(r => r.requiredKnowledge !== id);
+    if (el.kind === 'decision' || el.kind === 'bkm' || el.kind === 'knowledgeSource') el.authorityRequirements = el.authorityRequirements.filter(r => r.requiredAuthority !== id && r.requiredDecision !== id && r.requiredInput !== id);
+    if (el.kind === 'decisionService') for (const key of ['outputDecisions', 'encapsulatedDecisions', 'inputDecisions', 'inputData'] as const) el[key] = el[key].filter(x => x !== id);
+  }
+  model.artifacts = model.artifacts.filter(a => a.id !== id && !(a.kind === 'association' && (a.sourceRef === id || a.targetRef === id)));
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Replace a name in FEEL text, but not inside string literals and not as part of a longer word. */
+export function replaceName(text: string, from: string, to: string): string {
+  if (!text || !from || !text.includes(from)) return text;
+  const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w])${escapeRe(from)}(?![\\w])`, 'g');
+  return text.replace(re, m => (m.startsWith('"') && from[0] !== '"' ? m : to));
+}
+function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
+  if (!expr) return;
+  if (expr.kind === 'literal') expr.text = fn(expr.text);
+  else if (expr.kind === 'decisionTable') {
+    for (const i of expr.inputs) i.expression.text = fn(i.expression.text);
+    for (const r of expr.rules) { for (const c of r.inputEntries) c.text = fn(c.text); for (const c of r.outputEntries) c.text = fn(c.text); }
+  } else if (expr.kind === 'function') eachFeelText(expr.body, fn);
+}
+
+/** Rename a node. The name is also changed in the FEEL of the nodes that use it and in the test cases. */
+export function renameNode(model: DmnModel, tests: TestsDoc | null, id: string, newName: string): string | null {
+  const node = findNode(model, id);
+  const name = newName.trim().replace(/\s+/g, ' ');
+  if (!node || !name) return 'The name cannot be empty.';
+  if (node.kind === 'textAnnotation') { node.text = newName.trim(); return null; }
+  if (node.name === name) return null;
+  if (model.drgElements.some(e => e.id !== id && e.name === name)) return `The name "${name}" is used already.`;
+  const old = node.name;
+  node.name = name;
+  if ('variable' in node && node.variable) node.variable.name = name;
+  if (node.kind === 'decision' && node.expression?.kind === 'decisionTable' && node.expression.outputs.length === 1 && (!node.expression.outputs[0].name || node.expression.outputs[0].name === old)) node.expression.outputs[0].name = name;
+  if (old) {
+    for (const el of model.drgElements) {
+      if (el.id === id) continue;
+      const uses = linksOf(model).some(l => l.source === id && l.target === el.id);
+      if (uses) eachFeelText(exprOf(el), t => replaceName(t, old, name));
+    }
+    if (tests) for (const c of tests.cases) {
+      for (const bag of [c.inputs, c.expect]) if (bag && old in bag) { bag[name] = bag[old]; delete bag[old]; }
+    }
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ data types
+
+export function findType(model: DmnModel, typeRef: string | undefined): ItemDefinition | undefined {
+  if (!typeRef) return undefined;
+  return model.itemDefinitions.find(d => d.name === typeRef);
+}
+/** Follow simple aliases (tRisk -> string) to the base built-in type name, or 'structure'. */
+export function baseType(model: DmnModel, typeRef: string | undefined, depth = 0): string {
+  if (!typeRef) return 'Any';
+  const def = findType(model, typeRef);
+  if (!def || depth > 8) return typeRef;
+  if (def.components.length) return 'structure';
+  return baseType(model, def.typeRef, depth + 1);
+}
+export function fieldsOf(model: DmnModel, typeRef: string | undefined, depth = 0): ItemDefinition[] {
+  const def = findType(model, typeRef);
+  if (!def || depth > 8) return [];
+  if (def.components.length) return def.components;
+  return def.typeRef ? fieldsOf(model, def.typeRef, depth + 1) : [];
+}
+/** The permitted values of a type as a plain list, when they are simple literals ("Low", "Medium" or 1, 2, 3). */
+export function allowedList(model: DmnModel, typeRef: string | undefined, own?: string): unknown[] | null {
+  const text = own ?? allowedText(model, typeRef);
+  if (!text) return null;
+  const parts = text.match(/"(?:[^"\\]|\\.)*"|[^,]+/g)?.map(s => s.trim()).filter(Boolean) ?? [];
+  const out: unknown[] = [];
+  for (const p of parts) {
+    if (/^".*"$/.test(p)) { try { out.push(JSON.parse(p)); } catch { return null; } }
+    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(Number(p));
+    else if (p === 'true' || p === 'false') out.push(p === 'true');
+    else return null;
+  }
+  return out.length ? out : null;
+}
+function allowedText(model: DmnModel, typeRef: string | undefined, depth = 0): string | undefined {
+  const def = findType(model, typeRef);
+  if (!def || depth > 8) return undefined;
+  return def.allowedValues?.text || def.typeConstraint?.text || allowedText(model, def.typeRef, depth + 1);
+}
+export const typeNames = (model: DmnModel) => [...BUILTIN_TYPES, ...model.itemDefinitions.map(d => d.name)];
+
+// ------------------------------------------------------------------ names in scope (for completion and checks)
+
+export interface ScopeName {
+  /** Full text to type, for example `Applicant.creditScore`. */
+  name: string;
+  kind: 'input' | 'decision' | 'function' | 'parameter' | 'field';
+  typeRef?: string;
+  /** Path of the value in the test case inputs, for example ['Applicant', 'creditScore']. */
+  path?: string[];
+  params?: string[];
+}
+
+function addWithFields(model: DmnModel, out: ScopeName[], name: string, kind: ScopeName['kind'], typeRef: string | undefined, path: string[], depth = 0) {
+  out.push({ name, kind, typeRef, path });
+  if (depth > 3) return;
+  for (const f of fieldsOf(model, typeRef)) addWithFields(model, out, `${name}.${f.name}`, 'field', f.typeRef ?? (f.components.length ? undefined : 'Any'), [...path, f.name], depth + 1);
+}
+
+export function scopeFor(model: DmnModel, el: AnyNode | undefined): ScopeName[] {
+  const out: ScopeName[] = [];
+  if (!el || el.kind === 'textAnnotation') return out;
+  const n = neighbours(model, el.id);
+  for (const r of n.reads) addWithFields(model, out, r.name, r.kind === 'inputData' ? 'input' : 'decision', (r as any).variable?.typeRef, [r.name]);
+  for (const k of n.calls) out.push({ name: k.name, kind: 'function', typeRef: (k as any).variable?.typeRef, params: k.kind === 'bkm' ? (k.encapsulatedLogic?.parameters ?? []).map(p => p.name) : [] });
+  if (el.kind === 'bkm') for (const p of el.encapsulatedLogic?.parameters ?? []) addWithFields(model, out, p.name, 'parameter', p.typeRef, [p.name]);
+  return out;
+}
+export const scopeNamesOnly = (scope: ScopeName[]) => scope.filter(s => s.kind !== 'field').map(s => s.name);
+
+/** The type of an input expression such as `Applicant.age`, when the scope knows it. */
+export function typeOfExpression(scope: ScopeName[], text: string): string | undefined {
+  return scope.find(s => s.name === text.trim())?.typeRef;
+}
+
+// ------------------------------------------------------------------ decision tables
+
+export function newTable(model: DmnModel, el: AnyNode): DecisionTable {
+  const scope = scopeFor(model, el).filter(s => s.kind !== 'function');
+  const first = scope.find(s => s.kind === 'field') ?? scope[0];
+  const name = el.kind === 'textAnnotation' ? 'Result' : el.name;
+  const t: DecisionTable = {
+    kind: 'decisionTable', id: uid('table'), hitPolicy: 'UNIQUE',
+    inputs: [{ id: uid('in'), expression: { kind: 'literal', text: first?.name ?? '', typeRef: first?.typeRef } }],
+    outputs: [{ id: uid('out'), name, typeRef: (el as any).variable?.typeRef }],
+    annotations: [{ name: 'Note' }],
+    rules: [],
+  };
+  t.rules.push(newRule(t));
+  return t;
+}
+export function newRule(t: DecisionTable): TableRule {
+  return { id: uid('rule'), inputEntries: t.inputs.map(() => ({ id: uid('c'), text: '-' })), outputEntries: t.outputs.map(() => ({ id: uid('c'), text: '' })), annotationEntries: t.annotations.map(() => '') };
+}
+export function insertRule(t: DecisionTable, at: number, copyFrom?: number) {
+  const rule = copyFrom === undefined ? newRule(t) : { ...structuredClone(t.rules[copyFrom]), id: uid('rule') };
+  if (copyFrom !== undefined) for (const c of [...rule.inputEntries, ...rule.outputEntries]) c.id = uid('c');
+  t.rules.splice(at, 0, rule);
+}
+export function moveItem<T>(list: T[], from: number, to: number) {
+  if (to < 0 || to >= list.length || from === to) return false;
+  list.splice(to, 0, list.splice(from, 1)[0]);
+  return true;
+}
+export type ColumnPart = 'input' | 'output' | 'annotation';
+export function addColumn(t: DecisionTable, part: ColumnPart, at?: number) {
+  if (part === 'input') {
+    const i = at ?? t.inputs.length;
+    t.inputs.splice(i, 0, { id: uid('in'), expression: { kind: 'literal', text: '' } });
+    for (const r of t.rules) r.inputEntries.splice(i, 0, { id: uid('c'), text: '-' });
+  } else if (part === 'output') {
+    const i = at ?? t.outputs.length;
+    if (t.outputs.length === 1 && !t.outputs[0].name) t.outputs[0].name = 'Output 1';
+    t.outputs.splice(i, 0, { id: uid('out'), name: `Output ${t.outputs.length + 1}` });
+    for (const r of t.rules) r.outputEntries.splice(i, 0, { id: uid('c'), text: '' });
+  } else {
+    const i = at ?? t.annotations.length;
+    t.annotations.splice(i, 0, { name: t.annotations.length ? `Note ${t.annotations.length + 1}` : 'Note' });
+    for (const r of t.rules) { while (r.annotationEntries.length < t.annotations.length - 1) r.annotationEntries.push(''); r.annotationEntries.splice(i, 0, ''); }
+  }
+}
+export function removeColumn(t: DecisionTable, part: ColumnPart, i: number): string | null {
+  if (part === 'output' && t.outputs.length === 1) return 'A decision table needs one output.';
+  if (part === 'input') { t.inputs.splice(i, 1); for (const r of t.rules) r.inputEntries.splice(i, 1); }
+  else if (part === 'output') { t.outputs.splice(i, 1); for (const r of t.rules) r.outputEntries.splice(i, 1); }
+  else { t.annotations.splice(i, 1); for (const r of t.rules) r.annotationEntries.splice(i, 1); }
+  return null;
+}
+export function moveColumn(t: DecisionTable, part: ColumnPart, from: number, to: number) {
+  const head = part === 'input' ? t.inputs : part === 'output' ? t.outputs : t.annotations;
+  if (!moveItem(head as unknown[], from, to)) return false;
+  for (const r of t.rules) moveItem((part === 'input' ? r.inputEntries : part === 'output' ? r.outputEntries : r.annotationEntries) as unknown[], from, to);
+  return true;
+}
+
+export function describeLogic(el: AnyNode): string {
+  const e = exprOf(el);
+  if (el.kind === 'inputData') return 'Input data';
+  if (!e) return el.kind === 'decision' ? 'No logic yet' : KIND_LABEL[el.kind];
+  if (e.kind === 'decisionTable') return `Decision table, ${e.rules.length} ${e.rules.length === 1 ? 'rule' : 'rules'}`;
+  if (e.kind === 'literal') return 'FEEL expression';
+  return e.kind === 'unsupported' ? `Boxed ${e.elementName}` : `Boxed ${e.kind}`;
+}
+export type { Artifact };

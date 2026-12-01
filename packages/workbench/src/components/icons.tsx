@@ -1,0 +1,43 @@
+/** Small inline icons (stroke SVG, 16px). Decorative: the button around them has the label. */
+import type { ComponentChildren } from 'preact';
+
+const base = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
+const icon = (children: ComponentChildren) => () => <svg {...base}>{children}</svg>;
+
+export const IconUndo = icon(<><path d="M5.5 3.5 2.5 6.5l3 3" /><path d="M2.5 6.5h7a4 4 0 0 1 0 8H7" /></>);
+export const IconRedo = icon(<><path d="m10.5 3.5 3 3-3 3" /><path d="M13.5 6.5h-7a4 4 0 0 0 0 8H9" /></>);
+export const IconSearch = icon(<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></>);
+export const IconPlus = icon(<path d="M8 3v10M3 8h10" />);
+export const IconTrash = icon(<><path d="M2.5 4.5h11M6.5 4.5v-2h3v2M4 4.5l.7 9h6.6l.7-9" /></>);
+export const IconCopy = icon(<><rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M10.5 5.5v-3h-8v8h3" /></>);
+export const IconEdit = icon(<><path d="m10.5 2.5 3 3-8 8h-3v-3z" /></>);
+export const IconUp = icon(<path d="m4 10 4-4 4 4" />);
+export const IconDown = icon(<path d="m4 6 4 4 4-4" />);
+export const IconLeft = icon(<path d="m10 4-4 4 4 4" />);
+export const IconRight = icon(<path d="m6 4 4 4-4 4" />);
+export const IconCheck = icon(<path d="m3 8.5 3.2 3L13 4.5" />);
+export const IconClose = icon(<path d="m4 4 8 8M12 4l-8 8" />);
+export const IconFit = icon(<><path d="M2.5 6v-3.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></>);
+export const IconLayout = icon(<><rect x="5.5" y="1.5" width="5" height="3.5" rx=".5" /><rect x="1.5" y="11" width="5" height="3.5" rx=".5" /><rect x="9.5" y="11" width="5" height="3.5" rx=".5" /><path d="M8 5v3M4 11V8h8v3" /></>);
+export const IconSave = icon(<><path d="M2.5 2.5h8.5l2.5 2.5v8.5h-11z" /><path d="M5 2.5v3.5h5V2.5M5 13.5v-4h6v4" /></>);
+export const IconOpen = icon(<><path d="M6.5 3.5h-4v9h9v-4" /><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5" /></>);
+export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5M8 12v.2" /></>);
+
+/** The DMN shape of each node kind, as a tiny glyph for buttons and lists. */
+export function KindGlyph({ kind }: { kind: string }) {
+  const p = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linejoin': 'round' } as const;
+  return (
+    <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true" class="glyph">
+      {kind === 'decision' && <rect x="1" y="1.5" width="18" height="11" rx="1" {...p} />}
+      {kind === 'inputData' && <rect x="1" y="2" width="18" height="10" rx="5" {...p} />}
+      {kind === 'bkm' && <path d="M5 1.5h14v7l-4 4H1v-7z" {...p} />}
+      {kind === 'knowledgeSource' && <path d="M1 1.5h18v9c-4-2.5-5 2.5-9 0s-5 2.500-9 0z" {...p} />}
+      {kind === 'textAnnotation' && <path d="M6 1.5H2v11h4M9 5h9M9 9h6" {...p} />}
+      {kind === 'decisionService' && <rect x="1" y="1.5" width="18" height="11" rx="4" {...p} />}
+      {kind === 'type' && <path d="M3 3.5h14M3 7h14M3 10.5h8" {...p} />}
+      {kind === 'case' && <path d="m4 7 3.500 3.500 8-8" {...p} />}
+      {kind === 'file' && <path d="M5 1.500h7l3.500 3.500v7.500h-10.500z" {...p} />}
+      {kind === 'command' && <path d="m6 3.500 4 3.500-4 3.500M11.500 11h4" {...p} />}
+    </svg>
+  );
+}

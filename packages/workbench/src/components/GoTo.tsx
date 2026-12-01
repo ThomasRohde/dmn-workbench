@@ -1,0 +1,102 @@
+/**
+ * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands.
+ */
+import { useMemo, useState } from 'preact/hooks';
+import { useStore, setState, openFocus, openTypes, selectCase, openFile, save, undo, redo, layoutNow, setView, newModel, isDirty, toast, runNow } from '../store';
+import { KIND_LABEL } from '../model-ops';
+import { KindGlyph } from './icons';
+
+interface Item { key: string; kind: string; label: string; hint: string; run: () => void }
+
+export function GoTo({ narrow }: { narrow: boolean }) {
+  const s = useStore();
+  const [query, setQuery] = useState('');
+  const [index, setIndex] = useState(0);
+  const [naming, setNaming] = useState(false);
+  const close = () => setState({ goTo: false });
+
+  const items = useMemo<Item[]>(() => {
+    const out: Item[] = [];
+    const m = s.model;
+    if (m) {
+      for (const e of m.drgElements) out.push({ key: e.id, kind: e.kind, label: e.name, hint: KIND_LABEL[e.kind], run: () => openFocus(e.id, narrow) });
+      out.push({ key: 'types', kind: 'type', label: 'Data types', hint: `${m.itemDefinitions.length} types`, run: () => openTypes(narrow) });
+      for (const d of m.itemDefinitions) out.push({ key: 'type:' + d.name, kind: 'type', label: d.name, hint: 'Data type', run: () => openTypes(narrow) });
+      s.tests.cases.forEach((c, i) => out.push({ key: 'case:' + i, kind: 'case', label: c.name, hint: s.results[i]?.pass === false ? 'Test case, fails' : 'Test case', run: () => { selectCase(i); setState({ railOpen: true }); } }));
+    }
+    for (const f of s.files) {
+      if (f.path !== s.filePath) out.push({ key: 'file:' + f.path, kind: 'file', label: f.path, hint: 'Open model', run: () => { if (isDirty()) { toast('Save your changes first (Ctrl S). Then open the other model.', 'error'); return; } openFile(f.path); } });
+    }
+    out.push({ key: 'cmd:new', kind: 'command', label: 'New model…', hint: 'Command', run: () => setNaming(true) });
+    if (m) {
+      out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: save });
+      out.push({ key: 'cmd:run', kind: 'command', label: 'Run tests', hint: 'Command', run: () => { runNow(); toast('All test cases ran again.'); } });
+      out.push({ key: 'cmd:undo', kind: 'command', label: 'Undo', hint: 'Ctrl Z', run: undo });
+      out.push({ key: 'cmd:redo', kind: 'command', label: 'Redo', hint: 'Ctrl Y', run: redo });
+      out.push({ key: 'cmd:layout', kind: 'command', label: 'Auto layout', hint: 'Arrange the Map', run: layoutNow });
+      out.push({ key: 'cmd:map', kind: 'command', label: 'Show Map', hint: 'View', run: () => setView('map') });
+      out.push({ key: 'cmd:focus', kind: 'command', label: 'Show Focus', hint: 'View', run: () => setView('focus') });
+      if (!narrow) out.push({ key: 'cmd:split', kind: 'command', label: 'Show Split', hint: 'View', run: () => setView('split') });
+      out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
+    }
+    return out;
+  }, [s.model, s.tests, s.files, s.filePath, s.results, narrow]);
+
+  const q = query.trim().toLowerCase();
+  const shown = useMemo(() => {
+    if (!q) return items.slice(0, 60);
+    const words = q.split(/\s+/);
+    return items.map(it => {
+      const text = (it.label + ' ' + it.hint).toLowerCase();
+      if (!words.every(w => text.includes(w))) return null;
+      const score = it.label.toLowerCase().startsWith(q) ? 0 : it.label.toLowerCase().includes(q) ? 1 : 2;
+      return { it, score };
+    }).filter(Boolean).sort((a, b) => a!.score - b!.score).map(x => x!.it).slice(0, 60);
+  }, [items, q]);
+  const cur = Math.min(index, shown.length - 1);
+  const pick = (it: Item | undefined) => { if (!it) return; if (it.key !== 'cmd:new') close(); it.run(); };
+
+  if (naming) {
+    return (
+      <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+        <form class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}
+          onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; if (isDirty()) { toast('Save your changes first (Ctrl S). Then make the new model.', 'error'); return; } close(); newModel(v, ''); }}>
+          <div class="dialog-body">
+            <div class="field">
+              <label for="new-path">File name of the new model, in this workspace</label>
+              <input id="new-path" name="path" class="input mono" placeholder="models/my-decision.dmn" autocomplete="off" ref={el => el?.focus()} />
+            </div>
+          </div>
+          <footer class="dialog-foot"><span class="grow" /><button type="button" class="btn" onClick={close}>Cancel</button><button class="btn primary" type="submit">Make model</button></footer>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div class="overlay top" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+      <div class="dialog goto" role="dialog" aria-modal="true" aria-label="Go to">
+        <input class="goto-input" type="text" role="combobox" aria-expanded="true" aria-controls="goto-list" aria-activedescendant={shown[cur] ? 'goto-' + cur : undefined} aria-label="Go to"
+          placeholder="Go to a decision, a type, a test case, a model or a command" value={query} autocomplete="off" spellcheck={false}
+          ref={el => { if (el && !(el as any)._f) { (el as any)._f = 1; el.focus(); } }}
+          onInput={e => { setQuery((e.target as HTMLInputElement).value); setIndex(0); }}
+          onKeyDown={e => {
+            if (e.key === 'Escape') { e.preventDefault(); close(); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); setIndex(Math.min(cur + 1, shown.length - 1)); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); setIndex(Math.max(cur - 1, 0)); }
+            else if (e.key === 'Enter') { e.preventDefault(); pick(shown[cur]); }
+          }} />
+        <ul class="goto-list" id="goto-list" role="listbox">
+          {shown.map((it, i) => (
+            <li key={it.key} id={'goto-' + i} role="option" aria-selected={i === cur} class={i === cur ? 'on' : ''} onMouseMove={() => { if (i !== cur) setIndex(i); }} onMouseDown={e => { e.preventDefault(); pick(it); }}
+              ref={el => { if (el && i === cur) el.scrollIntoView({ block: 'nearest' }); }}>
+              <KindGlyph kind={it.kind} /><span class="goto-label">{it.label}</span><span class="goto-hint">{it.hint}</span>
+            </li>
+          ))}
+          {!shown.length && <li class="goto-none">Nothing matches “{query}”.</li>}
+        </ul>
+        <div class="goto-foot"><span><kbd>↑</kbd><kbd>↓</kbd> to move</span><span><kbd>Enter</kbd> to open</span><span><kbd>Esc</kbd> to close</span></div>
+      </div>
+    </div>
+  );
+}

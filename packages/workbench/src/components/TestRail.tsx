@@ -1,0 +1,218 @@
+/**
+ * The test rail: always at the bottom. Cases are rows, decisions are columns.
+ * The selected case drives the value chips on the Map and the highlight in Focus.
+ */
+import { useMemo, useRef } from 'preact/hooks';
+import type { DmnModel } from '../engine';
+import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, type CaseResult, type State } from '../store';
+import { decisionsOf, inputsOf, linksOf } from '../model-ops';
+import { ValueField, DraftInput, looseText } from './InputFields';
+import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose } from './icons';
+
+/** Decisions in the order of the flow: the ones that others need first, the final ones last. */
+export function orderedDecisions(model: DmnModel) {
+  const links = linksOf(model).filter(l => l.kind === 'information');
+  const depth = new Map<string, number>();
+  const d = (id: string, seen: string[] = []): number => {
+    if (depth.has(id)) return depth.get(id)!;
+    if (seen.includes(id)) return 0;
+    const v = 1 + Math.max(-1, ...links.filter(l => l.target === id).map(l => d(l.source, [...seen, id])));
+    depth.set(id, v);
+    return v;
+  };
+  return decisionsOf(model).map((x, i) => ({ x, i, depth: d(x.id) })).sort((a, b) => a.depth - b.depth || a.i - b.i).map(o => o.x);
+}
+
+export function Segments({ results, onPick, current }: { results: CaseResult[]; onPick?: (i: number) => void; current?: number }) {
+  const c = testCounts(results);
+  if (!results.length) return null;
+  return (
+    <div class="segments" role="img" aria-label={`${c.passed} of ${c.total} test cases passed${c.failed ? `, ${c.failed} failed` : ''}`}>
+      {results.map((r, i) => <span class={`${r.pass === true ? 'ok' : r.pass === false ? 'bad' : 'open'}${current === i ? ' cur' : ''}`} onClick={onPick ? () => onPick(i) : undefined} />)}
+    </div>
+  );
+}
+
+function failureSentence(s: State): { index: number; text: string; name: string } | null {
+  const i = s.results.findIndex(r => r.pass === false);
+  if (i < 0) return null;
+  const r = s.results[i];
+  const [decision, check] = Object.entries(r.checks).find(([, k]) => !k.pass) ?? [];
+  const text = r.error ? r.error : check ? `${decision} is ${check.actual === undefined ? 'missing' : show(check.actual, 40)}. The test expects ${show(check.expected, 40)}.` : 'The case failed.';
+  return { index: i, name: s.tests.cases[i]?.name ?? '', text };
+}
+
+export function TestRail({ narrow }: { narrow: boolean }) {
+  const s = useStore();
+  const model = s.model!;
+  const decisions = useMemo(() => orderedDecisions(model), [model]);
+  const counts = testCounts(s.results);
+  const cases = s.tests.cases;
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const fail = failureSentence(s);
+  const selected = cases[s.caseIndex];
+
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.target as Element).closest('button, input')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const i = Math.min(cases.length - 1, Math.max(0, s.caseIndex + (e.key === 'ArrowDown' ? 1 : -1)));
+      selectCase(i);
+      (bodyRef.current?.querySelector(`[data-case="${i}"]`) as HTMLElement | null)?.focus();
+    } else if (e.key === 'Enter') { e.preventDefault(); setState({ editCase: s.caseIndex }); }
+    else if (e.key === 'Delete') { e.preventDefault(); if (cases[s.caseIndex]) deleteCase(s.caseIndex); }
+  };
+
+  const head = (
+    <div class="rail-head">
+      <h2>Test cases</h2>
+      <Segments results={s.results} onPick={selectCase} current={s.caseIndex} />
+      {cases.length > 0 && (
+        <span class="counts" aria-live="polite">
+          <b class="ok-text">{counts.passed} passed</b>{counts.failed > 0 && <> · <b class="bad-text">{counts.failed} failed</b></>}{counts.open > 0 && <> · <span class="muted">{counts.open} without expectation</span></>}
+        </span>
+      )}
+      {!s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
+      <span class="grow" />
+      <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
+      <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>
+    </div>
+  );
+
+  if (!s.railOpen) {
+    return (
+      <section class="rail closed" aria-label="Tests">
+        {head}
+        {fail && (
+          <div class="rail-fail">
+            <span><b>{fail.name}.</b> {fail.text}</span>
+            <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section class="rail" aria-label="Tests">
+      {head}
+      {s.testsError && <p class="expect-fail">{s.testsError}</p>}
+      {!cases.length ? (
+        <div class="rail-empty">
+          <p>No test cases yet. A test case gives values to the inputs and says which results you expect. Every change of the model runs all cases again.</p>
+          <button class="btn primary" onClick={() => addCase()}>Add the first case</button>
+        </div>
+      ) : (
+        <div class="rail-scroll" ref={bodyRef} onKeyDown={onKey}>
+          <table class="cases">
+            <thead>
+              <tr>
+                <th class="c-name" scope="col">Case</th>
+                {decisions.map(d => <th scope="col" class={s.selectedId === d.id ? 'cur' : ''}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={`Open "${d.name}"`}>{d.name}</button></th>)}
+                <th scope="col" class="c-result">Result</th>
+                <th class="c-actions"><span class="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {cases.map((c, i) => {
+                const r = s.results[i];
+                const on = i === s.caseIndex;
+                return (
+                  <tr key={i} class={`${on ? 'on' : ''} ${r?.pass === false ? 'failed' : ''}`} data-case={i} tabIndex={on ? 0 : -1} aria-selected={on}
+                    onClick={() => selectCase(i)} onDblClick={() => setState({ editCase: i })}>
+                    <th scope="row" class="c-name">{c.name}</th>
+                    {decisions.map(d => {
+                      const dr = r?.evaluation?.decisions[d.id];
+                      const check = r?.checks[d.name];
+                      return (
+                        <td class={`${check ? (check.pass ? 'pass' : 'fail') : ''}${s.selectedId === d.id ? ' cur' : ''}`}>
+                          <span class="val" title={dr ? show(dr.value) : undefined}>{dr ? show(dr.value, 34) : r?.error ? 'error' : '…'}</span>
+                          {check && check.pass && <span class="tick" title={`As expected: ${show(check.expected)}`}><IconCheck /></span>}
+                          {check && !check.pass && <span class="want">expected {show(check.expected, 30)}</span>}
+                        </td>
+                      );
+                    })}
+                    <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}</td>
+                    <td class="c-actions">
+                      <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
+                      <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>
+                      <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The editor for one test case: name, input values by type, expected results. Changes apply at once. */
+export function CaseDialog() {
+  const s = useStore();
+  const model = s.model!;
+  const i = s.editCase!;
+  const c = s.tests.cases[i];
+  const decisions = useMemo(() => orderedDecisions(model), [model]);
+  if (!c) return null;
+  const r = s.results[i];
+  const close = () => setState({ editCase: null });
+  const change = (label: string, fn: (tc: typeof c) => void, key: string) => update(label, (_m, tests) => { const tc = tests.cases[i]; if (tc) { tc.inputs ??= {}; tc.expect ??= {}; fn(tc); } }, { key: `case:${i}:${key}` });
+  const parseExpected = (text: string): unknown => { const t = text.trim(); try { return JSON.parse(t); } catch { return t; } };
+  return (
+    <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
+      <div class="dialog case-dialog" role="dialog" aria-modal="true" aria-labelledby="case-title" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
+        <header class="dialog-head">
+          <h2 id="case-title">Test case</h2>
+          <span class={`pill ${r?.pass === true ? 'ok' : r?.pass === false ? 'bad' : ''}`}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : 'No expectation yet'}</span>
+          <span class="grow" />
+          <button class="btn ghost sm icon" aria-label="Close" onClick={close}><IconClose /></button>
+        </header>
+        <div class="dialog-body">
+          <div class="field">
+            <label for="case-name">Name</label>
+            <DraftInput id="case-name" class="input" value={c.name} autoSelect onText={(v: string) => change('Rename test case', tc => { tc.name = v; }, 'name')} />
+          </div>
+          <div class="dialog-cols">
+            <div class="stack-12">
+              <h3>Inputs</h3>
+              {inputsOf(model).map(inp => (
+                <ValueField key={inp.id} model={model} typeRef={inp.variable.typeRef} label={inp.name} value={c.inputs?.[inp.name]}
+                  onChange={v => change('Edit test input', tc => { tc.inputs[inp.name] = v; }, 'in:' + inp.name)} />
+              ))}
+              {!inputsOf(model).length && <p class="muted">The model has no input data yet.</p>}
+            </div>
+            <div class="stack-12">
+              <h3>Expected results</h3>
+              <p class="muted small">Leave a field empty when the case does not check that decision.</p>
+              {decisions.map(d => {
+                const actual = r?.evaluation?.decisions[d.id];
+                const has = c.expect && d.name in c.expect;
+                const check = r?.checks[d.name];
+                return (
+                  <div class="field expect" key={d.id}>
+                    <label for={`ex-${d.id}`}>{d.name}</label>
+                    <div class="expect-row">
+                      <DraftInput id={`ex-${d.id}`} class={`input mono${check ? (check.pass ? ' ok' : ' bad') : ''}`} placeholder="Not checked" value={has ? looseText(c.expect[d.name]) : ''}
+                        onText={(v: string) => change('Edit expected result', tc => { if (v.trim() === '') delete tc.expect[d.name]; else tc.expect[d.name] = parseExpected(v); }, 'ex:' + d.name)} />
+                      <button class="btn sm" disabled={!actual} title="Use the result that the model gives now" onClick={() => change('Set expected result', tc => { tc.expect[d.name] = actual!.json; }, 'use:' + d.name + Date.now())}>Use {actual ? show(actual.value, 18) : 'result'}</button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+        <footer class="dialog-foot">
+          <button class="btn danger-text" onClick={() => deleteCase(i)}><IconTrash />Delete case</button>
+          <span class="grow" />
+          <span class="muted small">Changes apply at once. Undo with Ctrl Z after you close.</span>
+          <button class="btn primary" onClick={close}>Done</button>
+        </footer>
+      </div>
+    </div>
+  );
+}
+export { runNow, blankValue };
