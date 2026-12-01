@@ -3,7 +3,9 @@
  * Every rule starts with `.wz`, so the style can live inside the workbench without side effects.
  * "Danske Text" is used when it is installed on the machine; no font file is part of this package.
  */
-export const WIZARD_CSS = /* css */ `
+import { VALUE_VIEW_CSS } from './value-view';
+
+const BASE_CSS = /* css */ `
 .wz {
   color-scheme: light;
   --wz-cerulean-50: #E6F6FC; --wz-cerulean-100: #C3E9F8; --wz-cerulean-500: #009EDC; --wz-cerulean-700: #0077A4; --wz-cerulean-800: #005F82;
@@ -319,3 +321,6 @@ export function injectWizardStyles(doc: Document = document): void {
   style.textContent = WIZARD_CSS;
   doc.head.appendChild(style);
 }
+
+/** All styles of the wizard. Every rule starts with a `.wz` class. */
+export const WIZARD_CSS = BASE_CSS + VALUE_VIEW_CSS;

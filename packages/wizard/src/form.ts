@@ -222,6 +222,8 @@ export interface ReasonView {
   name: string;
   label: string;
   valueText: string;
+  /** The value as plain JSON, for a view of lists and groups of values. */
+  json: unknown;
   /** Present when the decision is a decision table. */
   rules?: RuleView[];
   hitPolicy?: string;
@@ -403,6 +405,7 @@ export class FormWizard {
           name: d.name,
           label: (has(s?.results?.decisions, d.name) ? s!.results!.decisions![d.name].label : undefined) ?? element?.label ?? d.name,
           valueText: this.show(d),
+          json: d.json,
           problems: d.issues.filter((i) => i.severity === 'error').map((i) => i.message),
         };
         if (table && d.table) {
@@ -447,7 +450,8 @@ export class FormWizard {
       value: none ? null : main!.json,
       valueText,
       tone: none ? 'caution' : copy.tone ?? 'neutral',
-      title: none ? '' : copy.title ?? valueText,
+      // A list or a group of values has no short text: the name of the decision is the title, and the page shows the values.
+      title: none ? '' : copy.title ?? (main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : valueText),
       message: none ? null : copy.message ?? null,
       reasons,
       inputs,

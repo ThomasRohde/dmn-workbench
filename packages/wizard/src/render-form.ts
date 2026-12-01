@@ -7,6 +7,7 @@ import { exportActions } from './export-ui';
 import { FormWizard, type FormField, type Segment } from './form';
 import { formRecord, recordFileName } from './record';
 import { labelsOf, type WizardMeta } from './types';
+import { isStructured, summaryOf, valueView } from './value-view';
 
 export interface FormPageOptions {
   meta: WizardMeta;
@@ -241,7 +242,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         'div',
         { class: 'wz-card-body' },
         h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${s?.results?.title ?? r.decision}`),
-        h('div', { class: `wz-outcome wz-outcome-${r.tone}` }, h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : r.title), h('p', { class: 'wz-next' }, none ? L.noResultMessage : r.message ?? ''), !none && r.title !== r.valueText ? h('p', { class: 'wz-muted' }, `${r.decision}: ${r.valueText}`) : null),
+        h('div', { class: `wz-outcome wz-outcome-${r.tone}` }, h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : r.title), h('p', { class: 'wz-next' }, none ? L.noResultMessage : r.message ?? ''), !none && isStructured(r.value) ? valueView(r.value, { none: L.noResult }) : !none && r.title !== r.valueText ? h('p', { class: 'wz-muted' }, `${r.decision}: ${r.valueText}`) : null),
         h('p', { class: 'wz-callout' }, icon('info'), h('span', null, disclaimer)),
 
         r.problems.length ? h('section', null, h('h3', { class: 'wz-h3' }, L.problems), h('ul', { class: 'wz-list wz-problems' }, r.problems.map((p) => h('li', null, p)))) : null,
@@ -254,7 +255,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             h(
               'div',
               { class: 'wz-reason', 'data-decision': reason.name },
-              h('div', { class: 'wz-reason-head' }, h('span', { class: 'wz-reason-label' }, reason.label), h('span', { class: `wz-pill ${reason.valueText ? 'wz-pill-value' : ''}` }, reason.valueText || L.noResult)),
+              h('div', { class: 'wz-reason-head' }, h('span', { class: 'wz-reason-label' }, reason.label), h('span', { class: `wz-pill ${reason.valueText ? 'wz-pill-value' : ''}` }, isStructured(reason.json) ? summaryOf(reason.json, { rows: 'rows', values: 'values', none: L.noResult }) : reason.valueText || L.noResult)),
+              // the main result is shown in full at the top of the page; the others here
+              isStructured(reason.json) && reason.name !== r.decision ? h('div', { class: 'wz-reason-value' }, valueView(reason.json, { none: L.noResult })) : null,
               reason.rules
                 ? reason.rules.length
                   ? h(

@@ -7734,11 +7734,11 @@ var Reader = class {
     return v;
   }
   href(e) {
-    const h = e?.attributes.href;
-    if (h === void 0) return void 0;
-    if (h.startsWith("#")) return h.slice(1);
-    const at = h.indexOf("#");
-    return at > 0 && h.slice(0, at) === this.modelNamespace ? h.slice(at + 1) : h;
+    const h2 = e?.attributes.href;
+    if (h2 === void 0) return void 0;
+    if (h2.startsWith("#")) return h2.slice(1);
+    const at = h2.indexOf("#");
+    return at > 0 && h2.slice(0, at) === this.modelNamespace ? h2.slice(at + 1) : h2;
   }
   /** Reads the fields shared by all named elements. `known` lists attribute and child names that the caller handles. */
   base(e, kindForId, knownAttrs, knownKids) {
@@ -9452,12 +9452,12 @@ var FeelDTDuration = class {
     let s = Math.abs(this.seconds);
     const d = Math.floor(s / 86400);
     s -= d * 86400;
-    const h = Math.floor(s / 3600);
-    s -= h * 3600;
+    const h2 = Math.floor(s / 3600);
+    s -= h2 * 3600;
     const mi = Math.floor(s / 60);
     s = roundNumber(s - mi * 60);
     let out = (this.seconds < 0 ? "-" : "") + "P" + (d ? `${d}D` : "");
-    if (h || mi || s || !d) out += "T" + (h ? `${h}H` : "") + (mi ? `${mi}M` : "") + (s || !h && !mi && !d ? `${s}S` : "");
+    if (h2 || mi || s || !d) out += "T" + (h2 ? `${h2}H` : "") + (mi ? `${mi}M` : "") + (s || !h2 && !mi && !d ? `${s}S` : "");
     return out;
   }
 };
@@ -9497,18 +9497,18 @@ function padYear(y) {
   const a = Math.abs(y);
   return (y < 0 ? "-" : "") + (a < 1e3 ? String(a).padStart(4, "0") : String(a));
 }
-function formatClock(h, m, s) {
+function formatClock(h2, m, s) {
   const whole = Math.floor(s);
   const frac = Number((s - whole).toFixed(9));
-  return `${pad2(h)}:${pad2(m)}:${pad2(whole)}${frac ? String(frac).slice(1) : ""}`;
+  return `${pad2(h2)}:${pad2(m)}:${pad2(whole)}${frac ? String(frac).slice(1) : ""}`;
 }
 function formatOffset(offset) {
   if (offset === 0) return "Z";
   const a = Math.abs(offset);
-  const h = Math.floor(a / 3600);
+  const h2 = Math.floor(a / 3600);
   const m = Math.floor(a % 3600 / 60);
   const s = a % 60;
-  return `${offset < 0 ? "-" : "+"}${pad2(h)}:${pad2(m)}${s ? ":" + pad2(s) : ""}`;
+  return `${offset < 0 ? "-" : "+"}${pad2(h2)}:${pad2(m)}${s ? ":" + pad2(s) : ""}`;
 }
 function formatZone(offset, zone) {
   if (zone) return `@${zone}`;
@@ -9586,20 +9586,20 @@ function dateTimeFromLocalSeconds(total, offset, zone) {
   const days = Math.floor(total / 86400);
   let rest = roundNumber(total - days * 86400);
   const c = civilFromDays(days);
-  const h = Math.floor(rest / 3600);
-  rest -= h * 3600;
+  const h2 = Math.floor(rest / 3600);
+  rest -= h2 * 3600;
   const mi = Math.floor(rest / 60);
-  return new FeelDateTime(c.year, c.month, c.day, h, mi, roundNumber(rest - mi * 60), offset, zone);
+  return new FeelDateTime(c.year, c.month, c.day, h2, mi, roundNumber(rest - mi * 60), offset, zone);
 }
 function timeSeconds(t) {
   return t.hour * 3600 + t.minute * 60 + t.second;
 }
 function timeFromSeconds(total, offset, zone) {
   let s = roundNumber((total % 86400 + 86400) % 86400);
-  const h = Math.floor(s / 3600);
-  s -= h * 3600;
+  const h2 = Math.floor(s / 3600);
+  s -= h2 * 3600;
   const mi = Math.floor(s / 60);
-  return new FeelTime(h, mi, roundNumber(s - mi * 60), offset, zone);
+  return new FeelTime(h2, mi, roundNumber(s - mi * 60), offset, zone);
 }
 var DATE_RE = /^(-?\d{4,9})-(\d{2})-(\d{2})$/;
 var TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$/;
@@ -9615,10 +9615,10 @@ function parseDate(s) {
 function parseTime(s) {
   const m = TIME_RE.exec(s);
   if (!m) return null;
-  const h = Number(m[1]);
+  const h2 = Number(m[1]);
   const mi = Number(m[2]);
   const sec = Number(m[3]) + (m[4] ? Number(m[4]) : 0);
-  if (h > 23 || mi > 59 || sec >= 60) return null;
+  if (h2 > 23 || mi > 59 || sec >= 60) return null;
   let offset = null;
   let zone = null;
   const z = m[5];
@@ -9633,7 +9633,7 @@ function parseTime(s) {
       offset = (z[0] === "-" ? -1 : 1) * (p[0] * 3600 + p[1] * 60 + (p[2] ?? 0));
     }
   }
-  return new FeelTime(h, mi, sec, offset, zone);
+  return new FeelTime(h2, mi, sec, offset, zone);
 }
 function parseDateTime(s) {
   const i = s.indexOf("T");
@@ -13662,8 +13662,47 @@ function formatProblems(problems, fileName = "sidecar") {
   return problems.map((p) => `${fileName}${p.line ? `:${p.line}:${p.column}` : ""}  ${p.severity}  ${p.path ? `${p.path}: ` : ""}${p.message}`).join("\n");
 }
 
+// ../wizard/src/value-view.ts
+var VALUE_VIEW_CSS = `
+.wz-v-num { font-variant-numeric: tabular-nums; }
+.wz-v-none { color: var(--wz-n-500); }
+.wz-v-group { margin: 0; display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--wz-n-200); }
+.wz-v-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--wz-n-200); align-items: baseline; }
+.wz-v-row-wide { grid-template-columns: 1fr; }
+.wz-v-row dt { color: var(--wz-n-600); font-size: 14px; line-height: 20px; }
+.wz-v-row dd { margin: 0; font-size: 15px; line-height: 22px; color: var(--wz-ink); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.wz-v-row dd.wz-v-num { font-weight: 600; }
+.wz-v-nested { border-top: 0; padding-left: 12px; border-left: 2px solid var(--wz-n-200); }
+.wz-v-nested .wz-v-row:last-child { border-bottom: 0; }
+.wz-v-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.wz-v-chips li { padding: 2px 10px; border-radius: 999px; background: var(--wz-n-100); border: 1px solid var(--wz-n-200); font-size: 14px; line-height: 20px; font-weight: 500; }
+.wz-v-lines { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-weight: 400; }
+.wz-v-stack { display: flex; flex-direction: column; gap: 10px; }
+.wz-v-block { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wz-v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--wz-n-200); border-radius: 6px; background: #fff; }
+.wz-v-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; font-weight: 400; }
+.wz-v-table th { text-align: left; font-weight: 600; font-size: 13px; color: var(--wz-n-600); padding: 8px 12px; background: var(--wz-n-100); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
+.wz-v-table td { padding: 8px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; }
+.wz-v-table tr:last-child td { border-bottom: 0; }
+.wz-v-table th.wz-v-num, .wz-v-table td.wz-v-num { text-align: right; white-space: nowrap; }
+.wz-v-table td.wz-v-date { white-space: nowrap; }
+.wz-v-more { align-self: flex-start; }
+.wz-outcome .wz-v-group, .wz-outcome .wz-v-scroll { background: #fff; border-radius: 6px; }
+.wz-outcome > .wz-v-group { border: 1px solid var(--wz-n-200); padding: 0 14px; }
+.wz-outcome > .wz-v-group > .wz-v-row:last-child { border-bottom: 0; }
+.wz-reason-value { padding-top: 2px; }
+@media (max-width: 520px) {
+  .wz-v-row { grid-template-columns: 1fr; gap: 0; }
+  .wz-v-table thead { display: none; }
+  .wz-v-table tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--wz-n-200); }
+  .wz-v-table tr:last-child { border-bottom: 0; }
+  .wz-v-table td { display: grid; grid-template-columns: 40% 1fr; gap: 8px; border: 0; padding: 3px 12px; text-align: left !important; white-space: normal !important; }
+  .wz-v-table td::before { content: attr(data-label); color: var(--wz-n-600); font-size: 13px; }
+}
+`;
+
 // ../wizard/src/styles.ts
-var WIZARD_CSS = (
+var BASE_CSS = (
   /* css */
   `
 .wz {
@@ -13973,6 +14012,7 @@ var WIZARD_CSS = (
 }
 `
 );
+var WIZARD_CSS = BASE_CSS + VALUE_VIEW_CSS;
 
 // ../wizard/src/compile.ts
 var engine = src_exports;
