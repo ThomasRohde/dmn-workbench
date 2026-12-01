@@ -38,7 +38,9 @@ export type { QuestionView, TrailEntry, DesignView, GateView, ResultView } from 
 
 // Form mode: the state machine (no DOM)
 export { FormWizard, createFormWizard, buildFormPlan, parseAllowedValues, sentence } from './form';
-export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleView, FieldKind, Segment } from './form';
+export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleView, FieldKind, Segment, ExampleValues, HeadlineView, HeadlineField, IntroView, ItemLine } from './form';
+export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFields } from './format';
+export type { NumberFormat } from './format';
 
 // The proposed record
 export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';

@@ -1,68 +1,170 @@
 /**
- * The page of a form wizard: one step for each input of the model, then the result with its reasons.
- * Vanilla DOM. All state lives in the FormWizard.
+ * The pages of a form wizard: a first screen, one step for each input of the model, then the
+ * result with its reasons. Vanilla DOM. All state that matters lives in the FormWizard; this file
+ * only keeps what is open on the screen.
  */
-import { append, h, icon, uid } from './dom';
-import { exportActions } from './export-ui';
+import { append, disclosure, h, icon, uid } from './dom';
+import { exportParts } from './export-ui';
 import { FormWizard, type FormField, type Segment } from './form';
+import { lowerFirst, withArticle } from './format';
 import { formRecord, recordFileName } from './record';
 import { labelsOf, type WizardMeta } from './types';
-import { isStructured, summaryOf, valueView } from './value-view';
+import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
 
 export interface FormPageOptions {
   meta: WizardMeta;
   now: () => Date;
 }
 
+/** A list of groups with a few plain fields is edited as rows of a table when the screen is wide enough. */
+const ROW_FIELDS_MAX = 6;
+
 export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormPageOptions): () => void {
   const s = wizard.sidecar;
   const L = labelsOf(s);
-  const title = s?.presentation?.title ?? wizard.plan.decision.name;
   const disclaimer = s?.presentation?.disclaimer ?? L.proposedNote;
   const steps = wizard.plan.steps;
+  const win = root.ownerDocument.defaultView ?? window;
+  const title = () => wizard.intro().title;
+
   let showProblems = false;
   let first = true;
-  let drawnCursor = -1;
+  let drawnPage = '';
+  let redrawWanted = false;
+  /** Which item of each list is open, by the place of the list. */
+  const openItems = new Map<string, number>();
+  /** What to focus after the next redraw of the same page. */
+  let focusNext: (() => HTMLElement | null | undefined) | null = null;
+  /** Shown once after "Use example values". */
+  let notice = '';
+  /** Things on the page that follow the values while the user types: messages, item titles. */
+  let refreshLive: () => void = () => {};
+
+  const pageKey = () => (!wizard.started ? 'start' : wizard.atResult ? 'result' : `step-${wizard.cursor}`);
 
   const draw = () => {
+    const key = pageKey();
     // Typing changes the values but must not rebuild the page: the field would lose the cursor.
-    const samePage = drawnCursor === wizard.cursor && !wizard.atResult && !first;
-    if (samePage && !redrawWanted) {
-      refreshProblems();
+    if (key === drawnPage && !redrawWanted && !first && key !== 'result') {
+      refreshLive();
       return;
     }
+    const samePage = key === drawnPage;
     redrawWanted = false;
-    drawnCursor = wizard.cursor;
-    root.replaceChildren(header(), h('div', { class: 'wz-body wz-body-single' }, h('main', { class: 'wz-main' }, wizard.atResult ? resultPage() : stepPage())));
-    if (!first) (root.querySelector<HTMLElement>('.wz-field-error:not([hidden])') ? root.querySelector<HTMLElement>('[aria-invalid="true"]') : root.querySelector<HTMLElement>('.wz-title'))?.focus();
+    drawnPage = key;
+    const page = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
+    const side = key.startsWith('step-') ? soFar() : null;
+    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: 'wz-body wz-body-single' }, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
+    if (samePage) {
+      const target = focusNext?.();
+      if (target) target.focus();
+    } else if (!first) {
+      root.querySelector<HTMLElement>('.wz-title')?.focus({ preventScroll: true });
+      if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
+    }
+    focusNext = null;
     first = false;
   };
-  let redrawWanted = false;
-  const redraw = () => {
+  const redraw = (focus?: () => HTMLElement | null | undefined) => {
     redrawWanted = true;
-    draw();
+    if (focus) focusNext = focus;
   };
-  /** Field problems are updated in place while the user types. */
-  let refreshProblems: () => void = () => {};
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector);
+  const esc = (text: string) => text.replace(/["\\]/g, '\\$&');
+
+  const restart = () => {
+    showProblems = false;
+    openItems.clear();
+    notice = '';
+    redrawWanted = true;
+    wizard.restart();
+  };
 
   const header = () =>
     h(
       'header',
       { class: 'wz-top' },
-      h('div', { class: 'wz-top-text' }, h('h1', { class: 'wz-app-title' }, title), h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, disclaimer))),
-      (wizard.cursor > 0 || Object.keys(wizard.values).length > 0) &&
-        h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => { showProblems = false; redrawWanted = true; wizard.restart(); } }, icon('restart'), L.restart),
+      h('div', { class: 'wz-top-text' }, h('h1', { class: 'wz-app-title' }, title())),
+      h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
     );
 
-  const progress = (index: number, done: boolean) =>
-    h(
-      'div',
-      { class: 'wz-progress', role: 'img', 'aria-label': done ? L.result : `${L.step} ${index + 1} ${L.of} ${steps.length}: ${steps[index].title}` },
-      steps.map((st, i) => h('span', { class: `wz-seg ${done || i < index ? 'is-done' : i === index ? 'is-current' : ''}`, title: st.title })),
+  /** The steps by name, with the place of the user. Steps that were visited are buttons. */
+  const stepper = (current: number) => {
+    const done = current >= steps.length;
+    const item = (label: string, index: number, state: 'done' | 'current' | 'todo', last = false) => {
+      const mark = h('span', { class: 'wz-stepper-mark', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 14) : last ? icon('star', 14) : String(index + 1));
+      const text = h('span', { class: 'wz-stepper-label' }, label);
+      const inner =
+        state === 'done' && !last
+          ? h('button', { type: 'button', class: 'wz-stepper-button', 'data-goto': String(index), title: `${L.change}: ${label}`, onClick: () => { showProblems = false; wizard.goTo(index); } }, mark, text)
+          : h('span', { class: 'wz-stepper-button' }, mark, text);
+      return h('li', { class: `wz-stepper-item is-${state}`, 'aria-current': state === 'current' ? 'step' : null }, inner);
+    };
+    return h(
+      'nav',
+      { class: 'wz-stepper', 'aria-label': done ? L.result : `${L.step} ${current + 1} ${L.of} ${steps.length}: ${steps[current]?.title ?? ''}` },
+      h('ol', null, steps.map((st, i) => item(st.title, i, i < current ? 'done' : i === current ? 'current' : 'todo')), item(L.result, steps.length, done ? 'current' : 'todo', true)),
     );
+  };
 
   const backButton = () =>
-    wizard.canGoBack ? h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', onClick: () => { showProblems = false; wizard.back(); } }, icon('back'), L.back) : h('span');
+    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.started = false; draw(); } else wizard.back(); } }, icon('back'), L.back);
+
+  const exampleButton = (stepIndex?: number) =>
+    wizard.hasExample(stepIndex)
+      ? h(
+          'button',
+          {
+            type: 'button',
+            class: 'wz-btn wz-btn-ghost',
+            'data-action': 'example',
+            title: wizard.example?.name ?? null,
+            onClick: () => {
+              showProblems = false;
+              notice = L.exampleFilled;
+              redrawWanted = true;
+              wizard.useExample(stepIndex);
+            },
+          },
+          icon('wand'),
+          L.useExample,
+        )
+      : null;
+
+  // ---------------------------------------------------------------- first screen
+
+  const startPage = () => {
+    refreshLive = () => {};
+    const intro = wizard.intro();
+    const go = () => {
+      redrawWanted = true;
+      wizard.start();
+    };
+    return h(
+      'article',
+      { class: 'wz-card wz-start', 'data-start': '' },
+      h(
+        'div',
+        { class: 'wz-card-body' },
+        h('div', { class: 'wz-start-head' }, h('p', { class: 'wz-kicker' }, intro.answer), h('h1', { class: 'wz-title wz-title-xl', tabindex: '-1' }, intro.title), h('p', { class: 'wz-lead wz-intro' }, intro.lead)),
+        steps.length
+          ? h(
+              'section',
+              { class: 'wz-start-steps', 'aria-label': L.youNeed },
+              h('h2', { class: 'wz-h3' }, L.youNeed),
+              h(
+                'ol',
+                { class: 'wz-plan' },
+                intro.steps.map((st, i) => h('li', { class: 'wz-plan-item' }, h('span', { class: 'wz-plan-mark', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'wz-plan-text' }, h('span', { class: 'wz-plan-title' }, st.title), st.needs ? h('span', { class: 'wz-plan-needs' }, st.needs) : null))),
+                h('li', { class: 'wz-plan-item wz-plan-result' }, h('span', { class: 'wz-plan-mark', 'aria-hidden': 'true' }, icon('star', 14)), h('span', { class: 'wz-plan-text' }, h('span', { class: 'wz-plan-title' }, L.result), h('span', { class: 'wz-plan-needs' }, intro.answer))),
+              ),
+            )
+          : null,
+        h('div', { class: 'wz-actions wz-start-actions' }, h('button', { type: 'button', class: 'wz-btn wz-btn-primary wz-btn-lg', 'data-action': 'start', onClick: go }, steps.length ? L.start : L.showResult, icon('chevron')), exampleButton()),
+        h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, disclaimer)),
+      ),
+    );
+  };
 
   // ---------------------------------------------------------------- a step
 
@@ -70,41 +172,83 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const index = wizard.cursor;
     const step = steps[index];
     const last = index === steps.length - 1;
-    const errorSlots: { label: string; el: HTMLElement; control: HTMLElement | null }[] = [];
+    const pathOf = (segments: Segment[]) => FormWizard.engineLabel(step.input, segments);
+    /** Places that can show a message, by the place of the field. */
+    const slots = new Map<string, { el: HTMLElement; control: HTMLElement | null }>();
+    /** Closed items: they show a mark when a field inside them has a problem. */
+    const closed: { path: string; el: HTMLElement }[] = [];
+    const live: (() => void)[] = [];
     const other = h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1', hidden: true });
+    const inside = (path: string, parent: string) => path.startsWith(`${parent}.`) || path.startsWith(`${parent}[`);
 
-    refreshProblems = () => {
-      const p = wizard.problemsOf(index);
-      const used = new Set<string>();
-      for (const slot of errorSlots) {
-        const messages = showProblems ? p.byLabel.get(slot.label) ?? [] : [];
-        if (messages.length) used.add(slot.label);
+    refreshLive = () => {
+      const problems = showProblems ? wizard.problemsOf(index) : { byLabel: new Map<string, string[]>(), other: [] };
+      const rest: string[] = [...problems.other];
+      let hidden = false;
+      for (const [path, slot] of slots) {
+        const messages = (problems.byLabel.get(path) ?? []).map((m) => wizard.fieldMessage(index, path, m));
         slot.el.textContent = messages.join(' ');
         slot.el.hidden = !messages.length;
         if (messages.length) slot.control?.setAttribute('aria-invalid', 'true');
         else slot.control?.removeAttribute('aria-invalid');
       }
-      const rest = showProblems ? [...p.other, ...[...p.byLabel].filter(([k]) => !used.has(k)).flatMap(([, v]) => v)] : [];
-      other.textContent = rest.join(' ');
-      other.hidden = !rest.length;
+      for (const item of closed) item.el.classList.remove('has-problem');
+      for (const [path, messages] of problems.byLabel) {
+        if (slots.has(path)) continue;
+        const holders = closed.filter((c) => inside(path, c.path));
+        if (holders.length) {
+          hidden = true;
+          for (const c of holders) c.el.classList.add('has-problem');
+        } else rest.push(...messages.map((m) => wizard.fieldMessage(index, path, m)));
+      }
+      other.textContent = [hidden ? L.fixFirst : '', ...rest].filter(Boolean).join(' ');
+      other.hidden = !other.textContent;
+      for (const fn of live) fn();
     };
 
-    const control = (f: FormField, segments: Segment[], labelText: string, legend = false): HTMLElement => {
+    const labelRow = (f: FormField, text: string, id: string, forId: string | null) => {
+      const mark = f.required === false ? h('span', { class: 'wz-mark' }, L.optional) : f.required === true ? h('span', { class: 'wz-mark wz-mark-required', 'aria-hidden': 'true' }, '*') : null;
+      return forId ? h('label', { class: 'wz-label', for: forId, id }, text, mark) : h('span', { class: 'wz-label', id }, text, mark);
+    };
+
+    /** Two or a few options side by side, one of them selected. Arrow keys move, as in any group of radio buttons. */
+    const segmented = (id: string, choices: { label: string; value: unknown }[], value: unknown, set: (v: unknown) => void, attrs: Record<string, unknown>) =>
+      h(
+        'div',
+        { class: 'wz-seg-group', role: 'radiogroup', ...attrs },
+        choices.map((c, i) => {
+          const radio = h('input', { type: 'radio', name: id, id: `${id}-${i}`, class: 'wz-seg-input wz-sr', checked: value === c.value });
+          radio.addEventListener('change', () => set(c.value));
+          return h('label', { class: 'wz-seg-option', for: `${id}-${i}` }, radio, h('span', { class: 'wz-seg-text' }, icon('check', 14), c.label));
+        }),
+      );
+
+    /**
+     * One field. `cell` is for a row editor: no visible label, a select for allowed values, and the
+     * message goes to `errors` (the line under the row) when that is given.
+     */
+    const control = (f: FormField, segments: Segment[], labelText: string, cell: { rowLabel: string; errors?: HTMLElement; role?: string } | null = null): HTMLElement => {
+      const compact = !!cell;
       const id = uid('wz-f');
+      const path = pathOf(segments);
       const errorId = `${id}-e`;
-      const helpId = f.help ? `${id}-h` : null;
+      const help = [f.help, f.hint].filter(Boolean).join(' ');
+      const helpId = help && !compact ? `${id}-h` : null;
       const value = wizard.getValue(step.input, segments);
       const set = (v: unknown) => wizard.setValue(step.input, segments, v);
       const error = h('p', { class: 'wz-field-error', id: errorId, hidden: true });
       const describedBy = [helpId, errorId].filter(Boolean).join(' ');
+      const ariaName = cell ? (cell.rowLabel ? `${labelText}, ${cell.rowLabel}` : labelText) : null;
+      const name = compact ? { 'aria-label': ariaName, title: f.hint ?? null } : {};
       let input: HTMLElement;
       let grouped = false;
+      let half = false;
 
-      if (f.kind === 'choice' && f.widget === 'radio') {
+      if (f.kind === 'choice' && f.widget === 'radio' && !compact) {
         grouped = true;
         input = h(
           'div',
-          { class: 'wz-radios', role: 'radiogroup', 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy },
+          { class: `wz-radios wz-radios-${f.choices!.length <= 4 && f.choices!.every((c) => c.label.length <= 22) ? 'cards' : 'stack'}`, role: 'radiogroup', 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy },
           f.choices!.map((c, i) => {
             const radio = h('input', { type: 'radio', name: id, id: `${id}-${i}`, class: 'wz-radio', checked: value === c.value });
             radio.addEventListener('change', () => set(c.value));
@@ -112,22 +256,16 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           }),
         );
       } else if (f.kind === 'choice') {
-        const select = h('select', { id, class: 'wz-input', 'aria-describedby': describedBy }, h('option', { value: '' }, `${L.choose}…`), f.choices!.map((c, i) => h('option', { value: String(i), selected: value === c.value }, c.label)));
+        half = true;
+        const select = h('select', { id, class: 'wz-input wz-select', 'aria-describedby': describedBy, ...name }, h('option', { value: '' }, compact ? '' : `${L.choose}…`), f.choices!.map((c, i) => h('option', { value: String(i), selected: value === c.value }, c.label)));
         select.addEventListener('change', () => set(select.value === '' ? null : f.choices![Number(select.value)].value));
         input = select;
       } else if (f.kind === 'boolean') {
         grouped = true;
-        input = h(
-          'div',
-          { class: 'wz-radios wz-radios-inline', role: 'radiogroup', 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy },
-          [true, false].map((b, i) => {
-            const radio = h('input', { type: 'radio', name: id, id: `${id}-${i}`, class: 'wz-radio', checked: value === b });
-            radio.addEventListener('change', () => set(b));
-            return h('label', { class: 'wz-radio-row', for: `${id}-${i}` }, radio, h('span', null, b ? L.yes : L.no));
-          }),
-        );
+        half = true;
+        input = segmented(id, [{ label: L.yes, value: true }, { label: L.no, value: false }], value === 'true' ? true : value === 'false' ? false : value, set, compact ? { 'aria-label': ariaName } : { 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy });
       } else if (f.widget === 'textarea') {
-        const area = h('textarea', { id, class: 'wz-input wz-textarea', rows: '3', placeholder: f.placeholder, 'aria-describedby': describedBy });
+        const area = h('textarea', { id, class: 'wz-input wz-textarea', rows: '3', placeholder: f.placeholder, 'aria-describedby': describedBy, ...name });
         area.value = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
         area.addEventListener('input', () => {
           // A field without a type takes JSON (a number, a list, a map) or plain text.
@@ -145,180 +283,386 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         input = area;
       } else {
         const type = f.kind === 'date' || f.widget === 'date' ? 'date' : f.kind === 'time' ? 'time' : f.kind === 'datetime' ? 'datetime-local' : 'text';
-        const box = h('input', { id, class: 'wz-input', type, inputmode: f.kind === 'number' ? 'decimal' : null, autocomplete: 'off', placeholder: f.placeholder, 'aria-describedby': describedBy });
+        half = f.kind === 'number' || type !== 'text';
+        const box = h('input', { id, class: `wz-input wz-input-${f.kind === 'number' ? 'number' : type}`, type, inputmode: f.kind === 'number' ? 'decimal' : null, autocomplete: 'off', placeholder: f.placeholder, 'aria-describedby': describedBy, 'aria-required': f.required ? 'true' : null, ...name });
         box.value = value === null || value === undefined ? '' : String(value);
         box.addEventListener('input', () => set(box.value));
         input = box;
       }
-      errorSlots.push({ label: FormWizard.engineLabel(step.input, segments), el: error, control: grouped ? null : input });
-      const label = grouped || legend ? h('span', { class: 'wz-label', id: `${id}-l` }, labelText) : h('label', { class: 'wz-label', for: id, id: `${id}-l` }, labelText);
+      slots.set(path, { el: error, control: grouped ? null : input });
+      const boxed = f.unit ? h('div', { class: 'wz-input-unit' }, input, h('span', { class: 'wz-unit', 'aria-hidden': compact ? 'true' : null }, f.unit)) : input;
+      if (cell) {
+        if (cell.errors) cell.errors.appendChild(error);
+        return h('div', { class: `wz-cell wz-cell-${f.kind}`, role: cell.role ?? null, 'data-field': path }, boxed, cell.errors ? null : error);
+      }
       return h(
         'div',
-        { class: 'wz-field', 'data-field': FormWizard.engineLabel(step.input, segments) },
-        label,
-        f.unit ? h('div', { class: 'wz-input-unit' }, input, h('span', { class: 'wz-unit' }, f.unit)) : input,
-        f.help && h('p', { class: 'wz-field-help', id: helpId }, f.help),
+        { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path },
+        labelRow(f, labelText, `${id}-l`, grouped ? null : id),
+        boxed,
+        help && h('p', { class: 'wz-field-help', id: helpId }, help),
         error,
       );
     };
 
-    const fieldNode = (f: FormField, segments: Segment[], labelText = f.label, top = false): HTMLElement => {
-      if (f.list) {
-        const items = wizard.getValue(step.input, segments);
-        const list = Array.isArray(items) ? items : [];
-        const one = { ...f, list: false };
-        return h(
-          'fieldset',
-          { class: 'wz-group wz-list-group', 'data-field': FormWizard.engineLabel(step.input, segments) },
-          h('legend', { class: 'wz-label' }, labelText),
-          f.help && h('p', { class: 'wz-field-help' }, f.help),
-          list.map((_, i) =>
-            h(
-              'div',
-              { class: 'wz-list-item' },
-              fieldNode(one, [...segments, i], `${f.kind === 'group' ? L.item : labelText} ${i + 1}`),
-              h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm', 'data-action': 'remove', 'aria-label': `${L.remove}: ${labelText} ${i + 1}`, onClick: () => { redrawWanted = true; wizard.removeItem(step.input, segments, i); } }, icon('cross'), L.remove),
-            ),
-          ),
-          h('button', { type: 'button', class: 'wz-btn wz-btn-sm', 'data-action': 'add', onClick: () => { redrawWanted = true; wizard.addItem(step.input, segments); } }, icon('plus'), `${L.add}: ${labelText}`),
+    const iconButton = (name: string, label: string, action: string, onClick: () => void, disabled = false) =>
+      h('button', { type: 'button', class: 'wz-icon-btn', 'data-action': action, 'aria-label': label, title: label, disabled, onClick }, icon(name));
+
+    /** A list of values or of groups: an empty state, the items, and "Add". */
+    const listNode = (f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
+      const path = pathOf(segments);
+      const raw = wizard.getValue(step.input, segments);
+      const items = Array.isArray(raw) ? raw : [];
+      const one = { ...f, list: false };
+      const noun = f.itemName ?? lowerFirst(L.item);
+      const many = lowerFirst(labelText);
+      const addText = L.addItem.replace('{item}', withArticle(noun));
+      const at = (i: number) => `${path}[${i + 1}]`;
+      const sel = (i: number, rest = '') => `[data-item="${esc(at(i))}"]${rest}`;
+      const flat = f.kind === 'group' && f.children.length > 0 && f.children.length <= ROW_FIELDS_MAX && f.children.every((c) => !c.list && c.kind !== 'group' && c.kind !== 'any' && c.widget !== 'textarea');
+      const asRows = flat && rowsFit(f.children.length, depth);
+
+      const add = () => {
+        const i = items.length;
+        openItems.set(path, i);
+        redraw(() => find(sel(i, ' :is(input, select, textarea)')) ?? find(sel(i, ' button')));
+        wizard.addItem(step.input, segments);
+      };
+      const remove = (i: number) => {
+        const open = openItems.get(path);
+        if (open !== undefined) openItems.set(path, open === i ? -1 : open > i ? open - 1 : open);
+        redraw(() => find(sel(Math.min(i, items.length - 2), ' :is(.wz-item-toggle, input, select)')) ?? find(`[data-list="${esc(path)}"] [data-action="add"]`));
+        wizard.removeItem(step.input, segments, i);
+      };
+      const duplicate = (i: number) => {
+        if (openItems.has(path)) openItems.set(path, i + 1);
+        redraw(() => find(sel(i + 1, ' :is(input, select, textarea)')) ?? find(sel(i + 1, ' button')));
+        wizard.duplicateItem(step.input, segments, i);
+      };
+      const move = (i: number, to: number, action: string) => {
+        if (to < 0 || to >= items.length) return;
+        if (openItems.get(path) === i) openItems.set(path, to);
+        else if (openItems.get(path) === to) openItems.set(path, i);
+        redraw(() => {
+          const button = find<HTMLButtonElement>(sel(to, ` [data-action="${action}"]`));
+          return button && !button.disabled ? button : find(sel(to, ' :is(.wz-item-toggle, input, select)'));
+        });
+        wizard.moveItem(step.input, segments, i, to);
+      };
+      /** Alt+ArrowUp and Alt+ArrowDown move an item, also where there is no button for it. */
+      const moveKeys = (i: number) => (e: KeyboardEvent) => {
+        if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        const to = i + (e.key === 'ArrowUp' ? -1 : 1);
+        if (to < 0 || to >= items.length) return;
+        e.preventDefault();
+        if (openItems.get(path) === i) openItems.set(path, to);
+        const focused = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-field]')?.getAttribute('data-field');
+        const suffix = focused && focused.startsWith(at(i)) ? focused.slice(at(i).length) : null;
+        redraw(() => (suffix !== null ? find(`[data-field="${esc(at(to) + suffix)}"] :is(input, select, textarea)`) : null) ?? find(sel(to, ' :is(.wz-item-toggle, input, select)')));
+        wizard.moveItem(step.input, segments, i, to);
+      };
+
+      const listError = h('p', { class: 'wz-field-error', hidden: true });
+      slots.set(path, { el: listError, control: null });
+      const count = h('span', { class: 'wz-count' }, String(items.length));
+      const addButton = (extra = '') => h('button', { type: 'button', class: `wz-btn wz-btn-sm wz-add${extra}`, 'data-action': 'add', onClick: add }, icon('plus'), addText);
+      const head = h('div', { class: 'wz-list-head' }, h(depth ? 'h4' : 'h3', { class: 'wz-list-title' }, labelText, items.length ? count : null, f.required === false ? h('span', { class: 'wz-mark' }, L.optional) : null), items.length > 6 ? addButton(' wz-add-top') : null);
+      const helpText = f.help ? h('p', { class: 'wz-field-help' }, f.help) : null;
+
+      let body: HTMLElement;
+      if (!items.length) {
+        body = h('div', { class: 'wz-empty' }, h('p', { class: 'wz-empty-text' }, L.noItems.replace('{items}', many)), h('button', { type: 'button', class: 'wz-btn wz-add', 'data-action': 'add', onClick: add }, icon('plus'), addText));
+      } else if (f.kind !== 'group') {
+        // a list of single values: one field for each, in a row with "Remove"
+        body = h(
+          'ol',
+          { class: 'wz-values' },
+          items.map((_, i) => h('li', { class: 'wz-value-item', 'data-item': at(i), onKeydown: moveKeys(i) }, control(one, [...segments, i], `${labelText} ${i + 1}`, { rowLabel: '' }), iconButton('trash', `${L.remove}: ${labelText} ${i + 1}`, 'remove', () => remove(i)))),
+        );
+      } else if (asRows) {
+        // a small flat group: every item is a row of fields under one row of column names
+        const template = `28px ${f.children.map((c) => (c.kind === 'boolean' ? '112px' : c.kind === 'date' || c.kind === 'datetime' ? 'minmax(128px, 1.3fr)' : c.kind === 'choice' ? 'minmax(0, 1.3fr)' : c.kind === 'number' ? 'minmax(0, 1fr)' : 'minmax(0, 1.2fr)')).join(' ')} 76px`;
+        // set through the style object, not a style attribute: this works under the strict policy of the HTML file
+        const grid = <T extends HTMLElement>(el: T): T => {
+          el.style.gridTemplateColumns = template;
+          return el;
+        };
+        body = h(
+          'div',
+          { class: 'wz-rows', role: 'table', 'aria-label': labelText },
+          grid(h('div', { class: 'wz-row wz-row-head', role: 'row' }, h('span', { class: 'wz-row-no', role: 'columnheader' }, h('span', { class: 'wz-sr' }, '#')), f.children.map((c) => h('span', { class: `wz-row-th wz-cell-${c.kind}`, role: 'columnheader', title: c.hint ?? null }, c.label, c.unit ? h('span', { class: 'wz-row-unit' }, c.unit) : null)), h('span', { class: 'wz-row-tools', role: 'columnheader' }, h('span', { class: 'wz-sr' }, L.edit)))),
+          items.map((_, i) => {
+            const rowLabel = wizard.itemLine(f, wizard.getValue(step.input, [...segments, i]), i).title;
+            const errors = h('div', { class: 'wz-row-errors' });
+            return grid(
+              h(
+                'div',
+                { class: 'wz-row', role: 'row', 'data-item': at(i), onKeydown: moveKeys(i) },
+                h('span', { class: 'wz-row-no', role: 'cell', 'aria-hidden': 'true' }, String(i + 1)),
+                f.children.map((c) => control({ ...c, unit: undefined }, [...segments, i, c.name], c.label, { rowLabel, errors, role: 'cell' })),
+                h('span', { class: 'wz-row-tools', role: 'cell' }, iconButton('copy', `${L.duplicate}: ${rowLabel}`, 'duplicate', () => duplicate(i)), iconButton('trash', `${L.remove}: ${rowLabel}`, 'remove', () => remove(i))),
+                errors,
+              ),
+            );
+          }),
+        );
+      } else {
+        // items as cards: one line when closed, the fields when open
+        const open = openItems.get(path) ?? (items.length === 1 && wizard.itemLine(f, items[0], 0).empty ? 0 : -1);
+        body = h(
+          'ol',
+          { class: 'wz-items' },
+          items.map((_, i) => {
+            const isOpen = open === i;
+            const titleEl = h('span', { class: 'wz-item-title' });
+            const summaryEl = h('span', { class: 'wz-item-summary' });
+            const update = () => {
+              const line = wizard.itemLine(f, wizard.getValue(step.input, [...segments, i]), i);
+              titleEl.textContent = line.title;
+              summaryEl.textContent = line.summary;
+              summaryEl.hidden = !line.summary;
+            };
+            update();
+            const bodyId = uid('wz-item');
+            const toggle = h(
+              'button',
+              { type: 'button', class: 'wz-item-toggle', 'aria-expanded': String(isOpen), 'aria-controls': isOpen ? bodyId : null, onClick: () => { openItems.set(path, isOpen ? -1 : i); redraw(() => find(sel(i, isOpen ? ' .wz-item-toggle' : ' .wz-item-body :is(input, select, textarea)')) ?? find(sel(i, ' .wz-item-toggle'))); draw(); } },
+              h('span', { class: 'wz-item-no', 'aria-hidden': 'true' }, String(i + 1)),
+              h('span', { class: 'wz-item-text' }, titleEl, summaryEl),
+              h('span', { class: 'wz-item-flag' }, L.hasProblem),
+              icon('chevron'),
+            );
+            const li = h('li', { class: `wz-item${isOpen ? ' is-open' : ''}`, 'data-item': at(i), onKeydown: moveKeys(i) }, h('div', { class: 'wz-item-head' }, toggle));
+            if (isOpen) {
+              live.push(update);
+              append(li, [
+                h(
+                  'div',
+                  { class: 'wz-item-body', id: bodyId },
+                  fieldsNode(one, [...segments, i], depth + 1),
+                  h(
+                    'div',
+                    { class: 'wz-item-tools' },
+                    h('button', { type: 'button', class: 'wz-btn wz-btn-sm wz-btn-primary-soft', 'data-action': 'done', onClick: () => { openItems.set(path, -1); redraw(() => find(sel(i, ' .wz-item-toggle'))); draw(); } }, icon('check'), L.done),
+                    h(
+                      'span',
+                      { class: 'wz-item-tools-right' },
+                      iconButton('up', L.moveUp, 'up', () => move(i, i - 1, 'up'), i === 0),
+                      iconButton('down', L.moveDown, 'down', () => move(i, i + 1, 'down'), i === items.length - 1),
+                      iconButton('copy', L.duplicate, 'duplicate', () => duplicate(i)),
+                      iconButton('trash', L.remove, 'remove', () => remove(i)),
+                    ),
+                  ),
+                ),
+              ]);
+            } else closed.push({ path: at(i), el: li });
+            return li;
+          }),
         );
       }
-      if (f.kind === 'group') {
-        const children = f.children.map((c) => fieldNode(c, [...segments, c.name]));
-        if (top) return h('div', { class: 'wz-fields' }, children);
-        return h('fieldset', { class: 'wz-group' }, h('legend', { class: 'wz-label' }, labelText), f.help && h('p', { class: 'wz-field-help' }, f.help), h('div', { class: 'wz-fields' }, children));
-      }
+      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(f.children.length) : null, 'data-depth': String(depth) }, head, helpText, body, items.length ? addButton() : null, listError);
+    };
+
+    /** The fields of a group, side by side where they are short. */
+    const fieldsNode = (f: FormField, segments: Segment[], depth: number): HTMLElement => {
+      if (f.kind !== 'group') return h('div', { class: 'wz-fields' }, control(f, segments, f.label));
+      return h('div', { class: 'wz-fields' }, f.children.map((c) => fieldNode(c, [...segments, c.name], c.label, depth)));
+    };
+
+    const fieldNode = (f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
+      if (f.list) return listNode(f, segments, labelText, depth);
+      if (f.kind === 'group') return h('fieldset', { class: 'wz-group' }, h('legend', { class: 'wz-label' }, labelText), f.help && h('p', { class: 'wz-field-help' }, f.help), fieldsNode(f, segments, depth + 1));
       return control(f, segments, labelText);
+    };
+
+    /** Opens the items that hold the first problem, so that its field is on the page. */
+    const openProblem = (): string | null => {
+      const paths = [...wizard.problemsOf(index).byLabel.keys()];
+      const firstPath = paths[0];
+      if (!firstPath) return null;
+      for (const m of firstPath.matchAll(/\[(\d+)\]/g)) openItems.set(firstPath.slice(0, m.index), Number(m[1]) - 1);
+      return firstPath;
     };
 
     const go = () => {
       showProblems = true;
       const out = wizard.next();
-      if (out.ok) showProblems = false;
-      else {
-        refreshProblems();
-        (root.querySelector<HTMLElement>('[aria-invalid="true"]') ?? root.querySelector<HTMLElement>('.wz-field-error:not([hidden])')?.closest('.wz-field')?.querySelector<HTMLElement>('input') ?? other).focus();
+      if (out.ok) {
+        showProblems = false;
+        notice = '';
+        return;
       }
+      const path = openProblem();
+      const target = () => (path ? find(`[data-field="${esc(path)}"] :is(input, select, textarea)`) : null) ?? find('[aria-invalid="true"]') ?? other;
+      redraw(target);
+      draw();
     };
     const form = h('form', { class: 'wz-form', novalidate: true });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       go();
     });
+    const root0 = step.root;
     append(form, [
+      notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
       other,
-      fieldNode(step.root, [], step.root.label, true),
-      h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, h('button', { type: 'submit', class: 'wz-btn wz-btn-primary', 'data-action': 'next' }, last ? L.showResult : L.next, icon('chevron')))),
+      root0.list ? listNode(root0, [], root0.label, 0) : root0.kind === 'group' ? fieldsNode(root0, [], 0) : h('div', { class: 'wz-fields' }, control(root0, [], root0.label)),
+      h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, exampleButton(index), h('button', { type: 'submit', class: 'wz-btn wz-btn-primary', 'data-action': 'next' }, last ? L.showResult : L.next, icon('chevron')))),
     ]);
     const card = h(
       'article',
       { class: 'wz-card wz-step', 'data-step': step.input },
-      progress(index, false),
+      stepper(index),
+      h('div', { class: 'wz-card-body' }, h('div', { class: 'wz-step-head' }, h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`), h('h2', { class: 'wz-title', tabindex: '-1' }, step.title), step.intro ? h('p', { class: 'wz-help' }, step.intro) : null), form),
+    );
+    refreshLive();
+    return card;
+  };
+
+  /** True when a row editor with this many fields fits the page. Lists inside items have less room. */
+  const rowsFit = (fields: number, depth: number) => Math.min(win.innerWidth, 864) - 96 - depth * 34 >= fields * 104 + 110;
+
+  /** What was entered on the earlier steps, one line for each, with a way back. */
+  const soFar = () => {
+    if (wizard.cursor === 0) return null;
+    return h(
+      'aside',
+      { class: 'wz-sofar', 'aria-label': L.soFar },
+      h('h3', { class: 'wz-h3' }, L.soFar),
       h(
-        'div',
-        { class: 'wz-card-body' },
-        index === 0 && s?.presentation?.intro ? h('p', { class: 'wz-intro' }, s.presentation.intro) : null,
-        h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`),
-        h('h2', { class: 'wz-title', tabindex: '-1' }, step.title),
-        step.intro ? h('p', { class: 'wz-help' }, step.intro) : null,
-        form,
+        'ul',
+        { class: 'wz-sofar-list' },
+        steps.slice(0, wizard.cursor).map((st, i) =>
+          h(
+            'li',
+            { class: 'wz-sofar-item' },
+            h('span', { class: 'wz-sofar-text' }, h('span', { class: 'wz-sofar-title' }, st.title), h('span', { class: 'wz-sofar-summary' }, wizard.stepSummary(i) || L.nothingEntered)),
+            h('button', { type: 'button', class: 'wz-link', 'data-edit': String(i), 'aria-label': `${L.change}: ${st.title}`, onClick: () => { showProblems = false; wizard.goTo(i); } }, L.change),
+          ),
+        ),
       ),
     );
-    refreshProblems();
-    return card;
   };
 
   // ---------------------------------------------------------------- result
 
   const resultPage = () => {
-    refreshProblems = () => {};
+    refreshLive = () => {};
     const r = wizard.result();
     const none = r.value === null;
+    const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), ...extra });
+    const text = (v: unknown, path: string[]) => plainText(v, '—', L.yes, L.no, wizard.formatOf(path) ?? {});
+    const decision = r.decision;
+
+    // The answer first.
+    const outcome = h('section', { class: `wz-outcome wz-outcome-${r.tone}` }, h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), h('span', null, s?.results?.title ?? decision)), h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : r.title), none || r.message ? h('p', { class: 'wz-next' }, none ? L.noResultMessage : r.message!) : null);
+    if (!none && r.headline) {
+      if (r.headline.fields.length) {
+        append(outcome, [
+          h(
+            'dl',
+            { class: 'wz-stats' },
+            r.headline.fields.map((f, i) => h('div', { class: `wz-stat${i === 0 ? ' wz-stat-main' : ''}`, 'data-key': f.key }, h('dt', null, f.label), h('dd', null, text(f.value, [decision, f.key])))),
+          ),
+        ]);
+      }
+      if (Object.keys(r.headline.rest).length) append(outcome, [h('div', { class: 'wz-outcome-more' }, valueView(r.headline.rest, view([decision])))]);
+    } else if (!none && isStructured(r.value)) append(outcome, [h('div', { class: 'wz-outcome-more' }, valueView(r.value, view([decision])))]);
+    else if (!none && r.title !== r.valueText) append(outcome, [h('p', { class: 'wz-outcome-value' }, `${decision}: `, h('strong', null, text(r.value, [decision])))]);
+
+    // Why: one line for each decision, opened on click.
+    const openAll = r.why.length <= 4;
+    const whyItems = r.why.map((reason) => {
+      const structured = isStructured(reason.json);
+      const pill = h('span', { class: `wz-pill ${reason.valueText ? 'wz-pill-value' : ''}` }, reason.summary || L.noResult);
+      const head = [h('span', { class: 'wz-reason-label' }, reason.label), pill];
+      const body = h(
+        'div',
+        { class: 'wz-reason-body' },
+        structured && reason.name !== decision ? h('div', { class: 'wz-reason-value' }, valueView(reason.json, view([reason.name]))) : null,
+        reason.rules
+          ? reason.rules.length
+            ? h(
+                'ul',
+                { class: 'wz-rules' },
+                reason.rules.map((rule) =>
+                  h(
+                    'li',
+                    { class: 'wz-rule' },
+                    h('span', { class: 'wz-rule-no' }, `${L.rule} ${rule.number}`),
+                    h('span', { class: 'wz-rule-text' }, rule.conditions.length ? rule.conditions.flatMap((c, i) => [i ? ' · ' : '', `${c.label} `, h('code', null, c.test)]) : '—', ' → ', rule.outputs.map((o, i) => [i ? ', ' : '', h('code', null, o)])),
+                    rule.notes.length ? h('span', { class: 'wz-muted' }, rule.notes.join(' · ')) : null,
+                  ),
+                ),
+              )
+            : h('p', { class: 'wz-muted' }, L.noRule)
+          : null,
+        reason.problems.map((p) => h('p', { class: 'wz-field-error' }, p)),
+      );
+      const el = body.childNodes.length ? disclosure(head, body, { open: openAll, class: 'wz-reason' }) : h('div', { class: 'wz-reason wz-reason-plain' }, h('div', { class: 'wz-reason-line' }, head));
+      el.setAttribute('data-decision', reason.name);
+      return el;
+    });
+
+    // Your inputs: closed at first, one block for each step with a way back.
+    const inputs = h(
+      'div',
+      { class: 'wz-summary' },
+      steps.map((st, i) =>
+        h(
+          'div',
+          { class: 'wz-summary-group' },
+          h('div', { class: 'wz-summary-head' }, h('h4', { class: 'wz-h4' }, st.title), h('button', { type: 'button', class: 'wz-link', 'data-edit': String(i), 'aria-label': `${L.change}: ${st.title}`, onClick: () => wizard.goTo(i) }, L.change)),
+          valueView(wizard.inputDisplay(i), { none: L.notGiven, yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer }),
+        ),
+      ),
+    );
+
+    const parts = exportParts({
+      labels: L,
+      record: () => formRecord(wizard, { meta: options.meta, date: options.now() }),
+      fileName: () => recordFileName(s?.record?.title ?? title(), options.now()),
+      print: (s?.export?.explicitActions ?? []).includes('print'),
+    });
+
     return h(
       'article',
-      { class: `wz-card wz-result wz-tone-${r.tone}`, 'data-result': none ? '' : r.valueText },
-      progress(steps.length, true),
+      { class: `wz-card wz-result wz-tone-${r.tone}`, 'data-result': none ? '' : r.copyKey || r.valueText },
+      stepper(steps.length),
       h(
         'div',
         { class: 'wz-card-body' },
-        h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${s?.results?.title ?? r.decision}`),
-        h('div', { class: `wz-outcome wz-outcome-${r.tone}` }, h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : r.title), h('p', { class: 'wz-next' }, none ? L.noResultMessage : r.message ?? ''), !none && isStructured(r.value) ? valueView(r.value, { none: L.noResult }) : !none && r.title !== r.valueText ? h('p', { class: 'wz-muted' }, `${r.decision}: ${r.valueText}`) : null),
+        outcome,
         h('p', { class: 'wz-callout' }, icon('info'), h('span', null, disclaimer)),
-
         r.problems.length ? h('section', null, h('h3', { class: 'wz-h3' }, L.problems), h('ul', { class: 'wz-list wz-problems' }, r.problems.map((p) => h('li', null, p)))) : null,
-
-        h(
-          'section',
-          { class: 'wz-reasons' },
-          h('h3', { class: 'wz-h3' }, s?.results?.reasonsTitle ?? L.reasons),
-          r.reasons.map((reason) =>
-            h(
-              'div',
-              { class: 'wz-reason', 'data-decision': reason.name },
-              h('div', { class: 'wz-reason-head' }, h('span', { class: 'wz-reason-label' }, reason.label), h('span', { class: `wz-pill ${reason.valueText ? 'wz-pill-value' : ''}` }, isStructured(reason.json) ? summaryOf(reason.json, { rows: 'rows', values: 'values', none: L.noResult }) : reason.valueText || L.noResult)),
-              // the main result is shown in full at the top of the page; the others here
-              isStructured(reason.json) && reason.name !== r.decision ? h('div', { class: 'wz-reason-value' }, valueView(reason.json, { none: L.noResult })) : null,
-              reason.rules
-                ? reason.rules.length
-                  ? h(
-                      'ul',
-                      { class: 'wz-rules' },
-                      reason.rules.map((rule) =>
-                        h(
-                          'li',
-                          { class: 'wz-rule' },
-                          h('span', { class: 'wz-rule-no' }, `${L.rule} ${rule.number}`),
-                          h('span', { class: 'wz-rule-text' }, rule.conditions.length ? rule.conditions.flatMap((c, i) => [i ? ' · ' : '', `${c.label} `, h('code', null, c.test)]) : '—', ' → ', rule.outputs.map((o, i) => [i ? ', ' : '', h('code', null, o)])),
-                          rule.notes.length ? h('span', { class: 'wz-muted' }, rule.notes.join(' · ')) : null,
-                        ),
-                      ),
-                    )
-                  : h('p', { class: 'wz-muted' }, L.noRule)
-                : null,
-              reason.problems.map((p) => h('p', { class: 'wz-field-error' }, p)),
-            ),
-          ),
-        ),
-
-        h(
-          'section',
-          null,
-          h('h3', { class: 'wz-h3' }, L.inputs),
-          h(
-            'div',
-            { class: 'wz-summary' },
-            r.inputs.map((group, i) =>
-              h(
-                'div',
-                { class: 'wz-summary-group' },
-                h('div', { class: 'wz-summary-head' }, h('h4', { class: 'wz-h4' }, group.title), h('button', { type: 'button', class: 'wz-link', 'data-edit': String(i), onClick: () => wizard.goTo(i) }, L.change)),
-                h('dl', { class: 'wz-summary-rows' }, group.rows.map((row) => h('div', { class: `wz-summary-row wz-depth-${Math.min(row.depth, 3)}` }, h('dt', null, row.label), h('dd', { class: row.value ? '' : 'wz-muted' }, row.value || (isHeading(group.rows, row) ? '' : L.notGiven))))),
-              ),
-            ),
-          ),
-        ),
-
-        h('h3', { class: 'wz-h3' }, L.record),
-        exportActions({
-          labels: L,
-          record: () => formRecord(wizard, { meta: options.meta, date: options.now() }),
-          fileName: () => recordFileName(s?.record?.title ?? title, options.now()),
-          print: (s?.export?.explicitActions ?? []).includes('print'),
-        }),
-        h('div', { class: 'wz-actions' }, backButton(), h('span')),
+        whyItems.length ? h('section', { class: 'wz-reasons' }, h('h3', { class: 'wz-h3' }, s?.results?.reasonsTitle ?? L.reasons), h('div', { class: 'wz-reason-list' }, whyItems)) : null,
+        steps.length ? h('section', { class: 'wz-inputs' }, disclosure(h('span', { class: 'wz-inputs-title' }, L.inputs), inputs, { class: 'wz-inputs-disclosure' })) : null,
+        h('section', { class: 'wz-export', 'aria-label': L.record }, parts.note, parts.status, parts.panel),
       ),
+      h('div', { class: 'wz-result-bar', role: 'group', 'aria-label': L.recordActions }, backButton(), parts.buttons),
     );
   };
 
+  const onResize = () => {
+    // A list changes between cards and rows when the width crosses its limit.
+    for (const el of root.querySelectorAll<HTMLElement>('[data-list][data-flat]')) {
+      const mode = el.getAttribute('data-mode');
+      if (mode === 'empty') continue;
+      if ((mode === 'rows') !== rowsFit(Number(el.getAttribute('data-flat')), Number(el.getAttribute('data-depth')))) {
+        redraw();
+        draw();
+        return;
+      }
+    }
+  };
+  win.addEventListener('resize', onResize);
+
   const stop = wizard.subscribe(draw);
-  redraw();
+  redrawWanted = true;
+  draw();
   return () => {
     stop();
+    win.removeEventListener('resize', onResize);
     root.replaceChildren();
   };
-}
-
-function isHeading(rows: { depth: number }[], row: { depth: number }): boolean {
-  const next = rows[rows.indexOf(row) + 1];
-  return !!next && next.depth > row.depth;
 }
