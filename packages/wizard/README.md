@@ -62,7 +62,8 @@ mountWizard(container: HTMLElement, options: {
   styles?: 'inject' | 'none';      // 'inject' (default) adds WIZARD_CSS to the document once
   now?: () => Date;
   restore?: WizardState | null;    // answers to start with: what state() of an earlier wizard gave
-}): { mode; wizard: GuidedWizard | FormWizard; record(): string; state(): WizardState; restored: { kept, dropped }; destroy(): void }
+  example?: { name?: string; values: Record<string, unknown> } | null;   // form mode: values for "Use example values"
+}): { mode; wizard: GuidedWizard | FormWizard; record(): string; state(): WizardState; restored: { kept, dropped }; setExample(example | null): void; destroy(): void }
 
 // 3. The state machines, without DOM
 createGuidedEvaluator(engine, modelOrXml, sidecar): Evaluate
@@ -70,8 +71,10 @@ createGuidedWizard(sidecar: GuidedSidecar, evaluate: Evaluate): GuidedWizard
   // .events .cursor .steps .current .atResult .previousAnswer .fatal
   // .answer(idOrIds) .back() .goTo(index) .restart() .load(events) .subscribe(fn)
 createFormWizard(engine, modelOrXml, sidecar?: FormSidecar | null): FormWizard
-  // .plan .values .cursor .evaluation .setValue(input, segments, value) .addItem .removeItem
-  // .next() .back() .goTo(index) .restart() .problemsOf(step) .result() .subscribe(fn)
+  // .plan .values .cursor .started .evaluation .setValue(input, segments, value)
+  // .addItem .removeItem .duplicateItem .moveItem .start() .next() .back() .goTo(index) .restart()
+  // .problemsOf(step) (by engine path) .result() (.headline .why .copyKey) .intro() .stepSummary(step)
+  // .itemLine(field, item, index) .inputDisplay(step) .setExample(example) .useExample(step?) .subscribe(fn)
 buildFormPlan(engine, model, sidecar?): FormPlan
 guidedRecord(wizard, { meta?, date? }): string      // Markdown, marked Proposed
 formRecord(wizard, { meta?, date? }): string
@@ -124,32 +127,82 @@ the model asks about, and that has no finding yet, is waiting (unanswered).
 
 ## Form mode
 
+A form wizard needs no sidecar. From the model alone it makes:
+
+- **A first screen**: the name of the model as the title, one sentence that says what is answered and in how many steps (the `question` of the decision is used when the model has one), what each step needs (the names of its fields), and one button, Start.
+- **One step for each input** of the decision, with the step names in the progress line. Steps that were visited are links. Under the step: one line for each earlier step with what was entered, and Change.
+- **Fields by type**: number (with a unit from the sidecar, and a hint such as "From 0 to 12" when the allowed values of the model are a simple range), date, time, date and time, text, true/false as a clear Yes/No pair, allowed values as radio cards (up to five) or a select. A structure is a group. An input without a type takes JSON or text.
+- **Lists**: an empty list says "No vehicles yet" with "Add a vehicle". The word for one item comes from the list name (`vehicles` gives "vehicle") or the type name (`tVehicle`), when that is safe; else it is "item". A list of groups shows each item as one line ("t1 · truck" and its other values) that opens for editing, with Done, Move up, Move down, Duplicate and Remove. Alt+ArrowUp and Alt+ArrowDown move the item with the focus. A small flat group (up to six plain fields) is edited as rows of a table when the screen is wide enough. Lists inside items work the same way.
+- **The result page**: the answer first. For a result that is a group of values, the field named `decision` (or `result`, `outcome`, `status`, `answer`) is shown large, a `title` field is the heading, and the other fields follow as rows. Then "Why": one line for each decision behind the answer with its value ("31 277.44", "18 rows"), opened on click, with the matched table rules; tables longer than 8 rows have "Show all". Then "Your inputs", closed at first, with Change for each step. The record actions are in a bar that stays at the bottom of the window.
+- **Numbers and dates**: digit groups from five digits; a column of amounts that the model rounds to 2 decimals shows 2 decimals in every row; long tails are cut to 4 decimals (6 below 1); dates read "1 Mar 2026". The record keeps dates as the model gives them and has no digit groups.
+
+Values go to the engine as typed text. The engine reads the numbers (exact decimals) and dates, and its messages are the validation messages. Each message is shown at its field: the engine gives the place in `path` (`Fleet.vehicles[3].kind`), and the wizard shows the label of the field in the message. A step with an input problem does not go on; a closed item with a problem inside is opened. A list that was left empty goes to the engine as an empty list.
+
+The record (Markdown) shows a list of groups as a table, a group as a list of "name: value" and a list of single values as a list. It has no FEEL text.
+
+### Sidecar keys
+
+Every key is optional. The sidecar only adds words and look: there is no logic in it.
+
 ```yaml
 schemaVersion: 1
 mode: form                      # not needed when "model" has no intakeDecision
-model: {file: loan-pre-approval.dmn, decision: Pre-approval}   # default decision: the top decision of the model
-presentation: {title, intro, disclaimer, back, restart, next, showResult}
+model: {file: fleet-insurance.dmn, decision: Quote summary}   # default decision: the top decision of the model
+presentation:
+  title: Fleet insurance quote  # default: the name of the model
+  intro: Enter the fleet ...    # the text on the first screen. Default: a sentence made from the model
+  disclaimer: ...
+  start: Start the quote        # also: back, restart, next, showResult
 steps:                          # order and wording; inputs not listed follow in model order
-  - input: Applicant            # name of an input data element
-    title: The applicant
-    intro: ...
-    fields:                     # by field path, dots for nested fields (address.city); "value" for an input without fields
-      age: {label: Age, unit: years, help: ..., placeholder: ..., widget: number}
-      employment: {widget: radio, choices: {Self-employed: Works for themselves}}
+  - input: Fleet                # name of an input data element
+    title: The fleet
+    intro: ...                  # shown on the step, and on the first screen as what the step needs
+    fields:                     # by field path, dots for nested fields (address.city, drivers.claims.amount); "value" for an input without fields
+      vehicles: {label: Vehicles, itemName: vehicle, item: '{id} · {kind}'}
+      vehicles.value: {label: Value, unit: EUR, help: ..., placeholder: ..., widget: number}
+      drivers.claims: {required: false}
+      cover: {widget: radio, choices: {third party: Third party only}}
 results:
-  title: Pre-approval
-  reasonsTitle: Why this answer
-  values:                       # by result value as text
-    Approved: {tone: positive, title: ..., message: ...}      # tone: positive, caution, negative, neutral
+  title: Quote
+  reasonsTitle: Why this quote
+  headline: [decision, first due, last due]
+  values:
+    Accept: {tone: positive, title: ..., message: ...}      # tone: positive, caution, negative, neutral
   default: {tone: neutral}
-  decisions: {Affordability: {label: Can pay}, Internal score: {hide: true}}
+  why: [Quote decision, Gross premium, Payment schedule]
+  decisions: {Quote decision: {label: Decision}, Fleet statistics: {hide: true}}
+  format:
+    Gross premium: {decimals: 2, unit: EUR}
+    Payment schedule.amount: {decimals: 2, unit: EUR}
 record: {title, sections: [result, reasons, inputs, problems], note}
 export: {explicitActions: [print]}
 ```
 
-- Fields: number, text, true/false, date, time, date and time; allowed values become choices (radio up to five, else a select); a structure is a group; a collection is a list with Add and Remove; an input without a type takes JSON or text.
-- Values go to the engine as typed text. The engine reads the numbers (exact decimals) and dates, and its messages are the validation messages. A step with an input error does not go on.
-- The result page shows the value with its tone and message, each decision behind it with its value and the matched table rules, the inputs, and the engine's problems.
+| Key | What it does |
+|---|---|
+| `presentation.intro` | The text on the first screen, in place of the sentence made from the model. |
+| `presentation.start` | The text of the Start button. |
+| `steps[].fields.<list>.item` | The label of one item of a list of groups, with field names in braces: `'{id} · {kind}'`. A part with no value is left out. Default: the first text field and the first field with allowed values. The names must be fields of the item. |
+| `steps[].fields.<list>.itemName` | The word for one item (`vehicle`), for "Add a vehicle" and "Vehicle 3". |
+| `steps[].fields.<field>.required` | `true`: the field has a mark and the step waits with "Fill in this field." while it is empty. `false`: the field is marked "optional". Without the key there is no mark: a DMN model does not say which values are needed. |
+| `results.headline` | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. |
+| `results.values` | Tone, title and message by result value. For a group of values the key is the value of the answer field (the first headline field). |
+| `results.why` | The decisions to show under "Why", by name, in this order. Default: all decisions behind the result. Each name must be a decision behind the result. |
+| `results.decisions` | A label for a decision, or `hide: true`. |
+| `results.format` | Number format (`decimals` 0 to 10, `unit`) by decision name, or by decision name and field (`Payment schedule.amount`, `Quote summary.company age`). Used on the page and in the record. |
+
+`examples/fleet-insurance.wizard.yaml` uses all of them.
+
+### Example values
+
+A host page can hand in example values, and the wizard then shows "Use example values" on the first screen (fills all steps) and on each step (fills that step):
+
+```ts
+const handle = mountWizard(el, { dmnXml, engine, sidecar, example: { name: 'Mixed fleet', values: { Fleet: {...}, Policy: {...} } } });
+handle.setExample({ name, values });   // when another test case is selected; null removes the button
+```
+
+`values` is a map by input name, as in a test case of the workbench (`inputs`).
 
 ## Differences from the sidecar specification
 
@@ -157,7 +210,7 @@ The specification is the base. These are the places where this package does some
 
 | Topic | Specification | This package |
 |---|---|---|
-| Form mode | Not in the specification | Added: `mode: form`, `steps`, `results.values`, `record` (see above) |
+| Form mode | Not in the specification | Added: `mode: form`, `steps`, `results` (`values`, `why`, `headline`, `format`), `record` (see above) |
 | `mode` | Not there | Optional. Guided when `model.intakeDecision` is present, else form |
 | `labels` | Not there | Optional map to change the built-in words (Confirm, Copy record, ...). Keys: see `DEFAULT_LABELS` |
 | Name rule | "Field and model entry names" are plain names | Applied to `bind.field`, the keys of `replay.initial` and `model.intakeInput`. Decision names can be any text |
@@ -184,10 +237,17 @@ design, a comparison, four terminal actions (`REPORT_REVIEW`, `CLARIFY_FIRST`, `
 
 `examples/loan-pre-approval.dmn` with `.wizard.yaml`: the form mode example, with the test cases of the workbench sample.
 
+`examples/fleet-insurance.dmn` (a copy of the workbench sample) with `.wizard.yaml` and `.tests.yaml`: a large
+model with lists of vehicles and drivers, claims inside drivers, and results that are lists and groups
+of values. The browser test builds it with and without the sidecar.
+
 ## Limits
 
 - The build probes only the first question. Walk the routes with tests, as `test/runtime.test.ts` does for the example.
 - Nothing is saved between visits (a sandboxed frame has no storage). The answer log in the record can be replayed with `load`.
 - A live preview can keep the answers when it mounts the wizard again: `mountWizard(el, { ..., restore: oldHandle.state() })`. Form values of inputs that are still there are kept. Of a guided answer log, the longest start that still fits is replayed.
 - English words only for the built-in texts, unless `labels` replaces them.
-- Form mode: engine messages name fields with the model names (`Loan request.rate`), not with the sidecar labels.
+- Form mode: an engine message shows the label of its own field, but other names in the message stay as the model has them.
+- Form mode: a DMN model does not say which values are needed, so without `required` in the sidecar no field is marked and an empty field does not stop a step.
+- Form mode: the row editor of a list has Duplicate and Remove buttons; rows are moved with Alt+ArrowUp and Alt+ArrowDown only. On a phone the Print button is left out of the bar on the result page.
+- The first screen is part of the state: `state()` has `started`. A state without it (from an older version) goes on at its step.

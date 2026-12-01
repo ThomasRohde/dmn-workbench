@@ -14,7 +14,7 @@ describe('start a wizard again with the answers of another one', () => {
     first.setValue('Applicant', ['age'], '34');
     first.goTo(1);
     const state = captureState(first);
-    expect(state).toEqual({ mode: 'form', values: { 'Loan request': { amount: '180000' }, Applicant: { age: '34' } }, cursor: 1, atResult: false });
+    expect(state).toEqual({ mode: 'form', values: { 'Loan request': { amount: '180000' }, Applicant: { age: '34' } }, cursor: 1, atResult: false, started: true });
 
     const second = createFormWizard(api, LOAN_DMN, null);
     expect(restoreState(second, state)).toEqual({ kept: 2, dropped: 0 });

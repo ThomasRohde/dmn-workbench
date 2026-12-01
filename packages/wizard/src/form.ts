@@ -15,9 +15,12 @@ import type {
   EngineItemDefinition,
   EngineModel,
   FormFieldCopy,
+  FormNumberFormat,
   FormSidecar,
   Tone,
 } from './types';
+import { labelsOf } from './types';
+import { countOf, fillTemplate, formatDate, formatNumber, formatTypedNumber, isDateText, lowerFirst, rangeHint, sentenceList, singular } from './format';
 
 export type FieldKind = 'number' | 'text' | 'boolean' | 'date' | 'time' | 'datetime' | 'duration' | 'choice' | 'group' | 'any';
 export type Segment = string | number;
@@ -39,6 +42,14 @@ export interface FormField {
   list: boolean;
   /** The fields of a group. */
   children: FormField[];
+  /** A short hint from the allowed values of the model, for example "From 0 to 12". */
+  hint?: string;
+  /** From the sidecar. True: the step waits for a value. False: the field is marked "optional". */
+  required?: boolean;
+  /** For a list: the word for one item ("vehicle"). Missing when no safe word is found. */
+  itemName?: string;
+  /** For a list of groups: the label template of one item, from the sidecar. */
+  itemTemplate?: string;
 }
 
 export interface FormStep {
@@ -53,6 +64,8 @@ export interface FormStep {
 
 export interface FormPlan {
   decision: { id: string; name: string; question?: string };
+  /** The name of the model. */
+  modelName: string;
   steps: FormStep[];
   /** Things the author should know, for example that a decision was chosen by default. */
   notes: string[];
@@ -141,6 +154,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     let components = def.components ?? [];
     let typeRef = def.typeRef;
     let description = def.description;
+    const namedType = def.typeRef;
     for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
       const t = types.get(typeRef)!;
       list = list || t.isCollection;
@@ -164,7 +178,17 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       ...(copy.help ?? description ? { help: copy.help ?? description } : {}),
       ...(copy.unit ? { unit: copy.unit } : {}),
       ...(copy.placeholder ? { placeholder: copy.placeholder } : {}),
+      ...(typeof copy.required === 'boolean' ? { required: copy.required } : {}),
     };
+    if (kind === 'number' && !values) {
+      const hint = rangeHint(allowed);
+      if (hint) out.hint = hint;
+    }
+    if (list) {
+      const one = copy.itemName ?? singular(name || fallbackLabel, namedType);
+      if (one) out.itemName = one;
+      if (copy.item && kind === 'group') out.itemTemplate = copy.item;
+    }
     if (kind === 'choice') {
       out.choices = values!.map((value) => ({ value, label: has(copy.choices, String(value)) ? copy.choices![String(value)] : String(value) }));
     }
@@ -198,7 +222,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     walk(root);
     return { input: input.name, title, root, paths, ...(copy?.intro ? { intro: copy.intro } : {}) };
   });
-  return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, steps, notes };
+  return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, modelName: typeof model.name === 'string' ? model.name.trim() : '', steps, notes };
 }
 
 /** `monthly income` becomes "Monthly income"; `creditScore` becomes "Credit score". */
@@ -222,6 +246,8 @@ export interface ReasonView {
   name: string;
   label: string;
   valueText: string;
+  /** One line for a closed row: the value, or "6 rows" for a list and "8 values" for a group. */
+  summary: string;
   /** The value as plain JSON, for a view of lists and groups of values. */
   json: unknown;
   /** Present when the decision is a decision table. */
@@ -243,7 +269,55 @@ export interface FormResultView {
   reasons: ReasonView[];
   inputs: { title: string; rows: { label: string; value: string; depth: number }[] }[];
   problems: string[];
+  /** The decisions to show under "Why", in order. The answered decision is in the list only when it has matched rules to show. */
+  why: ReasonView[];
+  /** For a result that is a group of values: what to show first. Null for any other result. */
+  headline: HeadlineView | null;
+  /** The text that picked the entry of `results.values`: the value, or the answer field of a group. */
+  copyKey: string;
 }
+
+export interface HeadlineField {
+  key: string;
+  label: string;
+  value: unknown;
+}
+
+export interface HeadlineView {
+  /** The fields to show large. The first one is the answer. */
+  fields: HeadlineField[];
+  /** All other fields of the group, in the order of the model. */
+  rest: Record<string, unknown>;
+}
+
+/** What the first screen says. Made from the model; the sidecar can replace the lead text. */
+export interface IntroView {
+  title: string;
+  lead: string;
+  /** The decision that is answered. */
+  answer: string;
+  steps: { title: string; needs: string }[];
+}
+
+/** One item of a list of groups, as a line: a title and the rest of its values. */
+export interface ItemLine {
+  title: string;
+  summary: string;
+  /** True when no field of the item has a value. */
+  empty: boolean;
+}
+
+export interface ExampleValues {
+  /** A name to show, for example the name of a test case. */
+  name?: string;
+  /** Values by input name, as plain JSON. */
+  values: Record<string, unknown>;
+}
+
+const ANSWER_KEYS = ['decision', 'result', 'outcome', 'status', 'answer', 'verdict', 'recommendation'];
+const TITLE_KEYS = ['title', 'name', 'headline', 'label'];
+const AMOUNT_KEY = /(^|\b)(total|amount|premium|price|cost|sum|fee|payment)(\b|$)/i;
+const isScalar = (v: unknown) => v !== null && v !== undefined && typeof v !== 'object';
 
 // ------------------------------------------------------------------ the wizard
 
@@ -253,6 +327,10 @@ export class FormWizard {
   values: Record<string, unknown> = {};
   /** The step that is shown. `plan.steps.length` is the result page. */
   cursor = 0;
+  /** False while the first screen is shown. */
+  started = false;
+  /** Example values from the host, for "Use example values". */
+  example: ExampleValues | null = null;
   /** The latest evaluation with the current values. */
   evaluation: EngineEvaluation;
   private instance: EngineInstance;
@@ -276,7 +354,30 @@ export class FormWizard {
     for (const l of [...this.listeners]) l();
   }
   private run(): EngineEvaluation {
-    return this.instance.evaluate(prune(this.values) as Record<string, unknown>, this.plan.decision.id);
+    return this.instance.evaluate(this.engineValues(), this.plan.decision.id);
+  }
+
+  /**
+   * The values as the engine gets them: empty texts are "not given", and a list that the page shows
+   * as empty ("No claims yet") is an empty list, not a missing value.
+   */
+  engineValues(): Record<string, unknown> {
+    const out = prune(this.values) as Record<string, unknown>;
+    const fill = (f: FormField, v: unknown): unknown => {
+      if (f.list) return Array.isArray(v) ? v.map((item) => fill({ ...f, list: false }, item)) : v === null || v === undefined ? [] : v;
+      if (f.kind === 'group' && isObj(v)) {
+        for (const c of f.children) {
+          const next = fill(c, has(v, c.name) ? v[c.name] : undefined);
+          if (next !== undefined && !RESERVED.includes(c.name)) Object.defineProperty(v, c.name, { value: next, enumerable: true, writable: true, configurable: true });
+        }
+      }
+      return v;
+    };
+    for (const step of this.plan.steps) {
+      if (!has(out, step.input) && !step.root.list) continue;
+      Object.defineProperty(out, step.input, { value: fill(step.root, has(out, step.input) ? out[step.input] : undefined), enumerable: true, writable: true, configurable: true });
+    }
+    return out;
   }
 
   get atResult(): boolean {
@@ -328,6 +429,109 @@ export class FormWizard {
     const list = this.getValue(input, segments);
     if (Array.isArray(list)) this.setValue(input, segments, list.filter((_, i) => i !== index));
   }
+  /** Puts a copy of an item right after it. */
+  duplicateItem(input: string, segments: Segment[], index: number) {
+    const list = this.getValue(input, segments);
+    if (!Array.isArray(list) || index < 0 || index >= list.length) return;
+    const copy = JSON.parse(JSON.stringify(list[index] ?? null)) as unknown;
+    this.setValue(input, segments, [...list.slice(0, index + 1), copy, ...list.slice(index + 1)]);
+  }
+  /** Moves an item to another place in its list. */
+  moveItem(input: string, segments: Segment[], from: number, to: number): boolean {
+    const list = this.getValue(input, segments);
+    if (!Array.isArray(list) || from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return false;
+    const next = [...list];
+    next.splice(to, 0, next.splice(from, 1)[0]);
+    this.setValue(input, segments, next);
+    return true;
+  }
+
+  /** Leaves the first screen. */
+  start() {
+    if (this.started) return;
+    this.started = true;
+    this.changed();
+  }
+
+  /** Sets the example values that "Use example values" fills in. Null removes them. */
+  setExample(example: ExampleValues | null | undefined) {
+    const ok = !!example && isObj(example.values) && this.plan.steps.some((s) => has(example.values, s.input));
+    this.example = ok ? { values: example!.values, ...(typeof example!.name === 'string' && example!.name ? { name: example!.name } : {}) } : null;
+    this.changed();
+  }
+  /** True when there are example values for a step (or, without a step, for any step). */
+  hasExample(stepIndex?: number): boolean {
+    if (!this.example) return false;
+    if (stepIndex === undefined) return true;
+    const step = this.plan.steps[stepIndex];
+    return !!step && has(this.example.values, step.input);
+  }
+  /** Fills in the example values: for one step, or for all steps. Values of other inputs stay. */
+  useExample(stepIndex?: number): boolean {
+    if (!this.example) return false;
+    const steps = stepIndex === undefined ? this.plan.steps : this.plan.steps.slice(stepIndex, stepIndex + 1);
+    let any = false;
+    for (const step of steps) {
+      if (!has(this.example.values, step.input)) continue;
+      this.setValue(step.input, [], JSON.parse(JSON.stringify(this.example.values[step.input] ?? null)), false);
+      any = true;
+    }
+    if (any) {
+      this.started = true;
+      this.changed();
+    }
+    return any;
+  }
+
+  /** The place in an input that an engine path names: `Fleet.vehicles[3].kind` gives `['vehicles', 2, 'kind']`. Null when the path is not in this input. */
+  static segmentsOf(input: string, path: string): Segment[] | null {
+    if (path !== input && !path.startsWith(`${input}.`) && !path.startsWith(`${input}[`)) return null;
+    const out: Segment[] = [];
+    let rest = path.slice(input.length);
+    while (rest) {
+      const index = /^\[(\d+)\]/.exec(rest);
+      if (index) {
+        out.push(Number(index[1]) - 1);
+        rest = rest.slice(index[0].length);
+        continue;
+      }
+      if (rest[0] !== '.') return null;
+      const end = rest.slice(1).search(/[.[]/);
+      const name = end < 0 ? rest.slice(1) : rest.slice(1, end + 1);
+      if (!name) return null;
+      out.push(name);
+      rest = rest.slice(1 + name.length);
+    }
+    return out;
+  }
+
+  /** The field at a place in a step. List indexes are skipped. A field name with a dot is found too. */
+  fieldAt(stepIndex: number, segments: Segment[]): FormField | undefined {
+    let f: FormField | undefined = this.plan.steps[stepIndex]?.root;
+    const names = segments.filter((x): x is string => typeof x === 'string');
+    for (let i = 0; f && i < names.length; ) {
+      // the engine path splits at every dot, so a field `a.b` arrives as two names
+      let hit: FormField | undefined;
+      let used = 0;
+      for (let n = names.length - i; n >= 1 && !hit; n--) {
+        const name = names.slice(i, i + n).join('.');
+        hit = f.children.find((c) => c.name === name);
+        used = n;
+      }
+      f = hit;
+      i += used || 1;
+    }
+    return f;
+  }
+
+  /** An engine message for a field, with the label of the field in place of its path in the model. */
+  fieldMessage(stepIndex: number, path: string, message: string): string {
+    const step = this.plan.steps[stepIndex];
+    const segments = step ? FormWizard.segmentsOf(step.input, path) : null;
+    const field = segments ? this.fieldAt(stepIndex, segments) : undefined;
+    if (!field || !field.label) return message;
+    return message.split(`The input "${path}"`).join(`"${field.label}"`).split(`"${path}"`).join(`"${field.label}"`);
+  }
 
   /** The engine's name for a place in an input, as it appears in its messages: `Applicant.monthly income`, `Items[2].price`. */
   static engineLabel(input: string, segments: Segment[]): string {
@@ -335,8 +539,9 @@ export class FormWizard {
   }
 
   /**
-   * The input problems of a step, from the engine. `byLabel` has the messages by the engine's name
-   * of the field; `other` has the messages that name no field.
+   * The input problems of a step, from the engine. `byLabel` has the messages by the place of the
+   * field, as the engine names it in `path` (`Fleet.vehicles[3].kind`); `other` has the messages
+   * that name no field. A field that the sidecar marks as required and that is empty is in the list too.
    */
   problemsOf(stepIndex: number): { byLabel: Map<string, string[]>; other: string[] } {
     const step = this.plan.steps[stepIndex];
@@ -345,11 +550,26 @@ export class FormWizard {
     if (!step) return { byLabel, other };
     for (const issue of this.evaluation.issues) {
       if (issue.severity !== 'error' || issue.elementName !== step.input || !issue.code.startsWith('INPUT')) continue;
-      const quoted = [...issue.message.matchAll(/"([^"]+)"/g)].map((m) => m[1]).filter((q) => q === step.input || q.startsWith(`${step.input}.`) || q.startsWith(`${step.input}[`));
-      const label = quoted.sort((a, b) => b.length - a.length)[0];
-      if (label) byLabel.set(label, [...(byLabel.get(label) ?? []), issue.message]);
+      // The engine says where the problem is. The message text is not searched.
+      if (issue.path) byLabel.set(issue.path, [...(byLabel.get(issue.path) ?? []), issue.message]);
       else other.push(issue.message);
     }
+    // Fields that the sidecar marks as required and that have no value.
+    const text = labelsOf(this.sidecar).required;
+    const add = (segments: Segment[]) => {
+      const label = FormWizard.engineLabel(step.input, segments);
+      if (!byLabel.has(label)) byLabel.set(label, [text]);
+    };
+    const walk = (f: FormField, value: unknown, segments: Segment[]) => {
+      if (f.list) {
+        const items = Array.isArray(value) ? value : [];
+        if (f.required && !items.length) add(segments);
+        items.forEach((item, i) => walk({ ...f, list: false, required: undefined }, item, [...segments, i]));
+      } else if (f.kind === 'group') {
+        for (const c of f.children) walk(c, isObj(value) && has(value, c.name) ? value[c.name] : undefined, [...segments, c.name]);
+      } else if (f.required && (value === null || value === undefined || (typeof value === 'string' && !value.trim()))) add(segments);
+    };
+    walk(step.root, has(this.values, step.input) ? this.values[step.input] : undefined, []);
     return { byLabel, other };
   }
 
@@ -358,6 +578,7 @@ export class FormWizard {
     if (this.atResult) return { ok: false, problem: 'This is the result page.' };
     const p = this.problemsOf(this.cursor);
     if (p.byLabel.size || p.other.length) return { ok: false, problem: [...p.byLabel.values()].flat().concat(p.other).join(' ') };
+    this.started = true;
     this.cursor++;
     this.changed();
     return { ok: true };
@@ -371,11 +592,13 @@ export class FormWizard {
   goTo(index: number): boolean {
     if (!Number.isInteger(index) || index < 0 || index > this.plan.steps.length || index === this.cursor) return false;
     this.cursor = index;
+    this.started = true;
     this.changed();
     return true;
   }
   restart() {
     this.values = {};
+    this.started = false;
     this.cursor = 0;
     this.evaluation = this.run();
     this.changed();
@@ -394,7 +617,10 @@ export class FormWizard {
     const all = Object.values(this.evaluation.decisions);
     const main = all.find((d) => d.id === this.plan.decision.id);
     const valueText = this.show(main);
-    const copy = (main && main.json !== null && has(s?.results?.values, valueText) ? s!.results!.values![valueText] : undefined) ?? (valueText ? s?.results?.default : undefined) ?? {};
+    const headline = main ? this.headlineOf(main.json) : null;
+    // A group of values has no short text: its answer field picks the entry of `results.values`.
+    const copyKey = headline?.fields.length && isScalar(headline.fields[0].value) ? this.plainValue(headline.fields[0].value) : valueText;
+    const copy = (main && main.json !== null && has(s?.results?.values, copyKey) ? s!.results!.values![copyKey] : undefined) ?? (valueText ? s?.results?.default : undefined) ?? {};
     const others = all.filter((d) => d.id !== this.plan.decision.id).reverse();
     const reasons = (main ? [main, ...others] : others)
       .filter((d) => !s?.results?.decisions?.[d.name]?.hide)
@@ -405,6 +631,7 @@ export class FormWizard {
           name: d.name,
           label: (has(s?.results?.decisions, d.name) ? s!.results!.decisions![d.name].label : undefined) ?? element?.label ?? d.name,
           valueText: this.show(d),
+          summary: this.summaryOf(d.name, d.json),
           json: d.json,
           problems: d.issues.filter((i) => i.severity === 'error').map((i) => i.message),
         };
@@ -445,17 +672,27 @@ export class FormWizard {
 
     const problems = [...new Set(this.evaluation.issues.filter((i) => i.severity === 'error').map((i) => i.message))];
     const none = !main || main.json === null || main.json === undefined;
+    // "Why": the decisions the sidecar lists, in its order; else all of them. The answer itself is at
+    // the top of the page, so it is in this list only when it has matched rules to show.
+    const wanted = s?.results?.why;
+    const why = Array.isArray(wanted)
+      ? wanted.map((name) => reasons.find((x) => x.name === name)).filter((x): x is ReasonView => !!x)
+      : reasons.filter((x) => x.name !== this.plan.decision.name || (x.rules?.length ?? 0) > 0 || x.problems.length > 0);
+    const titleKey = headline ? TITLE_KEYS.find((k) => typeof headline.rest[k] === 'string' && (headline.rest[k] as string).trim()) : undefined;
     return {
       decision: this.plan.decision.name,
       value: none ? null : main!.json,
       valueText,
       tone: none ? 'caution' : copy.tone ?? 'neutral',
       // A list or a group of values has no short text: the name of the decision is the title, and the page shows the values.
-      title: none ? '' : copy.title ?? (main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : valueText),
+      title: none ? '' : copy.title ?? (titleKey ? (headline!.rest[titleKey] as string) : main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : valueText),
       message: none ? null : copy.message ?? null,
       reasons,
       inputs,
       problems,
+      why,
+      headline: none || !headline ? null : titleKey && !copy.title ? { fields: headline.fields, rest: without(headline.rest, titleKey) } : headline,
+      copyKey: none ? '' : copyKey,
     };
   }
 
@@ -470,7 +707,179 @@ export class FormWizard {
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     return field.unit ? `${text} ${field.unit}` : text;
   }
+
+  /** A field value as people read it on the page: digit groups in numbers, dates as "1 Mar 2026". Empty when nothing is given. */
+  prettyValue(field: FormField, value: unknown): string {
+    if (value === null || value === undefined || value === '') return '';
+    if (field.kind === 'choice' || typeof value === 'boolean') return this.showValue(field, value);
+    let text: string;
+    if (typeof value === 'number') text = formatNumber(value);
+    else if (typeof value === 'string') text = field.kind === 'number' ? formatTypedNumber(value) : isDateText(value) ? formatDate(value) : value;
+    else text = JSON.stringify(value);
+    return field.unit ? `${text}\u00A0${field.unit}` : text;
+  }
+
+  // ------------------------------------------------------------------ words for the page
+
+  /** What the first screen says: the name of the model, what the wizard answers and what each step needs. */
+  intro(): IntroView {
+    const s = this.sidecar;
+    const steps = this.plan.steps.map((step) => {
+      const fields = step.root.kind === 'group' && !step.root.list ? step.root.children : [];
+      const names = fields.map((f) => lowerFirst(f.label));
+      const shown = names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names;
+      return { title: step.title, needs: step.intro ?? (shown.length ? upperFirst(sentenceList(shown)) : '') };
+    });
+    const answer = s?.results?.title ?? this.plan.decision.name;
+    const n = steps.length;
+    // The question of the decision, when the model has one, says what is answered.
+    const question = this.plan.decision.question?.trim();
+    const count = n === 1 ? 'one step' : `${n} steps`;
+    const lead =
+      s?.presentation?.intro ??
+      (n === 0
+        ? `${question ? `${question} ` : ''}This gives a proposed answer for "${answer}". It needs no input.`
+        : question
+          ? `${question} Answer ${count} and get a proposed answer, with the reasons behind it.`
+          : `Answer ${count} and get a proposed answer for "${answer}", with the reasons behind it.`);
+    return { title: s?.presentation?.title ?? (this.plan.modelName || this.plan.decision.name), lead, answer, steps };
+  }
+
+  /** One item of a list of groups as a line: "t1 · truck" and the rest of its values. */
+  itemLine(field: FormField, item: unknown, index: number): ItemLine {
+    const one = field.itemName ? upperFirst(field.itemName) : labelsOf(this.sidecar).item;
+    const fallback = `${one} ${index + 1}`;
+    if (field.kind !== 'group') {
+      const text = this.prettyValue({ ...field, list: false }, item);
+      return { title: text || fallback, summary: '', empty: !text };
+    }
+    const value = isObj(item) ? item : {};
+    const of = (c: FormField) => (has(value, c.name) ? value[c.name] : undefined);
+    const part = (c: FormField): string => {
+      const v = of(c);
+      if (c.list) return Array.isArray(v) && v.length ? countOf(v.length, c.itemName ?? lowerFirst(c.label), lowerFirst(c.label)) : '';
+      if (c.kind === 'group') return '';
+      if (typeof v === 'boolean') return v ? lowerFirst(c.label) : `not ${lowerFirst(c.label)}`;
+      const text = this.prettyValue(c, v);
+      // a bare number or date says little: "points 3", "birth date 20 May 1980"
+      return text && named && (c.kind === 'number' || c.kind === 'date' || c.kind === 'datetime' || c.kind === 'time') ? `${lowerFirst(c.label)} ${text}` : text;
+    };
+    let named = false;
+    const used = new Set<string>();
+    let title = '';
+    if (field.itemTemplate) {
+      title = fillTemplate(field.itemTemplate, (name) => {
+        const c = field.children.find((x) => x.name === name);
+        if (!c) return '';
+        used.add(c.name);
+        return c.list || c.kind === 'group' ? part(c) : this.prettyValue(c, of(c));
+      });
+    } else {
+      // the first text field names the item; an allowed value right after it says what kind it is
+      const name = field.children.find((c) => !c.list && c.kind === 'text' && part(c));
+      const kind = field.children.find((c) => !c.list && c.kind === 'choice' && part(c));
+      for (const c of [name, name ? kind : undefined]) {
+        if (!c) continue;
+        used.add(c.name);
+        title = title ? `${title} · ${part(c)}` : part(c);
+      }
+    }
+    named = true;
+    const rest = field.children.filter((c) => !used.has(c.name)).map(part).filter(Boolean);
+    return { title: title || fallback, summary: rest.join(' · '), empty: !title && !rest.length };
+  }
+
+  /** One line for a step: what was entered. Empty when nothing was entered. */
+  stepSummary(stepIndex: number): string {
+    const step = this.plan.steps[stepIndex];
+    if (!step) return '';
+    const value = has(this.values, step.input) ? this.values[step.input] : undefined;
+    const root = step.root;
+    const line = (f: FormField, v: unknown): string => {
+      if (f.list) return Array.isArray(v) && v.length ? countOf(v.length, f.itemName ?? lowerFirst(f.label), lowerFirst(f.label)) : '';
+      if (f.kind === 'group') return f.children.map((c) => line(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined)).filter(Boolean).join(' · ');
+      return this.prettyValue(f, v);
+    };
+    return line(root, value);
+  }
+
+  /**
+   * The values of a step with the labels of the fields, as plain data for a view or for the record:
+   * a group is a map by label, a list is a list, a value is its text. `pretty` gives numbers with
+   * digit groups and readable dates; without it the text is as typed. Null means "not given".
+   */
+  inputDisplay(stepIndex: number, pretty = true): unknown {
+    const step = this.plan.steps[stepIndex];
+    if (!step) return null;
+    const walk = (f: FormField, v: unknown): unknown => {
+      if (f.list) return Array.isArray(v) ? v.map((item) => walk({ ...f, list: false }, item)) : [];
+      if (f.kind === 'group') {
+        const out: Record<string, unknown> = {};
+        for (const c of f.children) Object.defineProperty(out, c.label, { value: walk(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined), enumerable: true, writable: true, configurable: true });
+        return out;
+      }
+      const text = pretty ? this.prettyValue(f, v) : this.showValue(f, v);
+      return text === '' ? null : text;
+    };
+    return walk(step.root, has(this.values, step.input) ? this.values[step.input] : undefined);
+  }
+
+  // ------------------------------------------------------------------ numbers of results
+
+  /** The number format the sidecar gives for a place in a result: `['Payment schedule', 'amount']`. List items have no name of their own. */
+  formatOf(path: string[]): FormNumberFormat | undefined {
+    const map = this.sidecar?.results?.format;
+    const key = path.join('.');
+    return has(map, key) ? map![key] : undefined;
+  }
+
+  /** One value of a result as text for people. */
+  private plainValue(v: unknown, path: string[] = []): string {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'boolean') return v ? labelsOf(this.sidecar).yes : labelsOf(this.sidecar).no;
+    if (typeof v === 'number') return formatNumber(v, this.formatOf(path) ?? {});
+    if (typeof v === 'string') return isDateText(v) ? formatDate(v) : v;
+    return '';
+  }
+
+  /** One line for a decision value: the value, "6 rows" for a list of groups, "3 values" for other lists and for groups. */
+  summaryOf(name: string, json: unknown): string {
+    const L = labelsOf(this.sidecar);
+    if (json === null || json === undefined) return '';
+    if (Array.isArray(json)) {
+      const rows = json.length > 0 && json.every(isObj);
+      return countOf(json.length, rows ? L.row : L.value, rows ? L.rows : L.values);
+    }
+    if (isObj(json)) return countOf(Object.keys(json).length, L.value, L.values);
+    return this.plainValue(json, [name]);
+  }
+
+  /** For a result that is a group of values: the fields to show large, and the rest. */
+  private headlineOf(json: unknown): HeadlineView | null {
+    if (!isObj(json)) return null;
+    const keys = Object.keys(json);
+    const wanted = this.sidecar?.results?.headline;
+    let picked: string[];
+    if (Array.isArray(wanted)) picked = wanted.filter((k) => has(json, k) && (isScalar(json[k]) || json[k] === null));
+    else {
+      // Without a sidecar: a field with a name such as "decision" is the answer; totals and amounts follow.
+      const answer = ANSWER_KEYS.map((k) => keys.find((x) => x.toLowerCase() === k)).find((k) => k && isScalar(json[k]));
+      const amounts = keys.filter((k) => k !== answer && typeof json[k] === 'number' && AMOUNT_KEY.test(k)).slice(0, 3);
+      picked = [...(answer ? [answer] : []), ...amounts];
+    }
+    const rest: Record<string, unknown> = {};
+    for (const k of keys) if (!picked.includes(k)) Object.defineProperty(rest, k, { value: json[k], enumerable: true, writable: true, configurable: true });
+    return { fields: picked.map((key) => ({ key, label: upperFirst(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_+/g, ' ')), value: json[key] })), rest };
+  }
 }
+
+const upperFirst = (text: string) => (text ? text[0].toUpperCase() + text.slice(1) : text);
+function without(o: Record<string, unknown>, key: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(o)) if (k !== key) Object.defineProperty(out, k, { value: o[k], enumerable: true, writable: true, configurable: true });
+  return out;
+}
+
 
 /** Removes empty values, so that the engine sees "not given" as null and not as an empty text. */
 function prune(v: unknown): unknown {

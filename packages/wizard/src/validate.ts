@@ -15,7 +15,8 @@ import {
   type WizardMode,
 } from './types';
 import { RESERVED_NAMES, checkAsk, createGuidedEvaluator, readGuidedResult, terminalActions } from './runtime';
-import { buildFormPlan } from './form';
+import { buildFormPlan, type FormField } from './form';
+import { templateFields } from './format';
 
 /** Place of a path in the YAML text. */
 export type Positions = Map<string, { line: number; column: number }>;
@@ -470,7 +471,7 @@ function formShape(d: Obj, c: Check) {
   }
   const pres = c.map(d, 'presentation', '', false);
   if (pres) {
-    const keys = ['title', 'intro', 'disclaimer', 'back', 'restart', 'next', 'showResult'];
+    const keys = ['title', 'intro', 'disclaimer', 'back', 'restart', 'next', 'showResult', 'start'];
     for (const k of keys) c.text(pres, k, 'presentation', false);
     c.unknownKeys(pres, keys, 'presentation');
   }
@@ -491,11 +492,13 @@ function formShape(d: Obj, c: Check) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields!, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ['label', 'help', 'unit', 'placeholder']) c.text(copy, k, fp, false);
+          for (const k of ['label', 'help', 'unit', 'placeholder', 'item', 'itemName']) c.text(copy, k, fp, false);
+          if (has(copy, 'required') && typeof copy.required !== 'boolean') c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe(copy.required)}.`);
+          if (typeof copy.item === 'string' && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} · {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, 'widget', fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(', ')}.`);
           c.textMap(copy, 'choices', fp, false);
-          c.unknownKeys(copy, ['label', 'help', 'unit', 'placeholder', 'widget', 'choices'], fp);
+          c.unknownKeys(copy, ['label', 'help', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
         }
         c.unknownKeys(s, ['input', 'title', 'intro', 'fields'], p);
       });
@@ -525,7 +528,31 @@ function formShape(d: Obj, c: Check) {
       c.text(dd, 'label', `results.decisions.${k}`, false);
       if (has(dd, 'hide') && typeof dd.hide !== 'boolean') c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe(dd.hide)}.`);
     }
-    c.unknownKeys(results, ['title', 'values', 'default', 'reasonsTitle', 'decisions'], 'results');
+    for (const k of ['why', 'headline']) {
+      if (!has(results, k)) continue;
+      const list = results[k];
+      if (!Array.isArray(list)) {
+        c.error(`results.${k}`, `"${k}" must be a list of names, but it is ${describe(list)}.`);
+        continue;
+      }
+      const seen = new Set<unknown>();
+      list.forEach((name, i) => {
+        if (typeof name !== 'string' || !name.trim()) c.error(`results.${k}[${i}]`, `An entry of "${k}" must be a name (text), but it is ${describe(name)}.`);
+        else if (seen.has(name)) c.error(`results.${k}[${i}]`, `"${name}" is in "${k}" two times.`);
+        seen.add(name);
+      });
+    }
+    const format = c.map(results, 'format', 'results', false);
+    for (const k of Object.keys(format ?? {})) {
+      const f = c.map(format!, k, 'results.format');
+      if (!f) continue;
+      const fp = `results.format.${k}`;
+      if (has(f, 'decimals') && !(typeof f.decimals === 'number' && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe(f.decimals)}.`);
+      c.text(f, 'unit', fp, false);
+      if (!has(f, 'decimals') && !has(f, 'unit')) c.error(fp, 'A number format needs "decimals" or "unit".');
+      c.unknownKeys(f, ['decimals', 'unit'], fp);
+    }
+    c.unknownKeys(results, ['title', 'values', 'default', 'reasonsTitle', 'decisions', 'why', 'headline', 'format'], 'results');
   }
   const record = c.map(d, 'record', '', false);
   if (record) {
@@ -642,12 +669,41 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
         : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
     }
     const paths = planStep.paths;
+    const fieldAt = (path: string): FormField | undefined => {
+      const walk = (f: FormField): FormField | undefined => (f.path === path ? f : f.children.map(walk).find(Boolean));
+      return walk(planStep.root);
+    };
     for (const f of Object.keys(step.fields ?? {})) {
-      if (!paths.includes(f)) c.error(`steps[${i}].fields.${f}`, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+      const fp = `steps[${i}].fields.${f}`;
+      if (!paths.includes(f) && !(f === 'value' && planStep.root.path === 'value')) {
+        c.error(fp, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+        continue;
+      }
+      // The keys for lists only work on a list, and an item label can only name fields of the item.
+      const copy = step.fields![f];
+      const field = fieldAt(f);
+      if (!field) continue;
+      for (const k of ['item', 'itemName'] as const) {
+        if (copy[k] !== undefined && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+      }
+      if (typeof copy.item === 'string' && field.list) {
+        if (field.kind !== 'group') c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);
+        else {
+          const names = field.children.map((x) => x.name);
+          for (const name of templateFields(copy.item)) if (!names.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${f}" has no such field. Its fields are: ${quote(names)}.`);
+        }
+      }
     }
   });
   const known = Object.values(engine.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
   for (const k of Object.keys(s?.results?.decisions ?? {})) {
     if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+  }
+  (s?.results?.why ?? []).forEach((k, i) => {
+    if (typeof k === 'string' && !known.includes(k)) c.error(`results.why[${i}]`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+    else if (typeof k === 'string' && s?.results?.decisions?.[k]?.hide) c.warn(`results.why[${i}]`, `"${k}" is in "why", but "results.decisions.${k}.hide" is true, so it is not shown.`);
+  });
+  for (const k of Object.keys(s?.results?.format ?? {})) {
+    if (!known.some((name) => k === name || k.startsWith(`${name}.`))) c.warn(`results.format.${k}`, `"${k}" does not start with the name of a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
   }
 }
