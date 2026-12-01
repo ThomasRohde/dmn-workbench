@@ -8,7 +8,7 @@
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
 import type { DecisionTable, DmnModel, ItemDefinition } from './model';
-import type { TableAnalysis } from './api';
+import type { EngineOptions, TableAnalysis } from './api';
 import { EngineImpl } from './engine';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
 import type { Node } from './feel/parser';
@@ -115,7 +115,8 @@ function beyond(a: FeelValue, step: number): FeelValue | undefined {
 }
 
 /** Finds the type definition behind an input expression such as `Applicant.age`. */
-function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): ItemDefinition | string | undefined {
+/** The result is a type definition with the engine of the model it belongs to (a type can come from an imported model), or a type name. */
+function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): { item: ItemDefinition; unit: EngineImpl } | string | undefined {
   const c = engine.compile(text, 'expression');
   if (!c.node) return undefined;
   const path: string[] = [];
@@ -126,24 +127,43 @@ function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, st
   }
   if (n.type !== 'name') return undefined;
   let typeRef: string | undefined;
+  let unit = engine;
   if (parameters.has(n.name)) typeRef = parameters.get(n.name);
   else {
-    const e = engine.byName.get(n.name);
+    let e = engine.byName.get(n.name);
+    if (!e) {
+      // `rates.Customer.age`: an element of an imported model. Without an import name the element is used by its own name.
+      for (const l of engine.links) {
+        if (!l.unit) continue;
+        const inner = l.name === '' ? l.unit.byName.get(n.name) : l.name === n.name && path.length ? l.unit.byName.get(path[0]) : undefined;
+        if (!inner) continue;
+        e = inner;
+        unit = l.unit;
+        if (l.name !== '') path.shift();
+        break;
+      }
+    }
     if (e && (e.kind === 'inputData' || e.kind === 'decision')) typeRef = e.variable.typeRef;
   }
-  let item: ItemDefinition | undefined = typeRef ? engine.types.get(typeRef) : undefined;
-  if (!item) return path.length ? undefined : typeRef;
+  let found = unit.lookupType(typeRef);
+  if (!found) return path.length ? undefined : typeRef;
   for (const step of path) {
     // Follow references to named types.
-    while (item && !item.components.length && item.typeRef && engine.types.has(item.typeRef)) item = engine.types.get(item.typeRef);
-    item = item?.components.find((x) => normalizeName(x.name) === step);
-    if (!item) return undefined;
+    for (let guard = 0; guard < 10 && !found.item.components.length && found.item.typeRef; guard++) {
+      const next: { item: ItemDefinition; unit: EngineImpl } | undefined = found.unit.lookupType(found.item.typeRef);
+      if (!next) break;
+      found = next;
+    }
+    const field: ItemDefinition | undefined = found.item.components.find((x) => normalizeName(x.name) === step);
+    if (!field) return undefined;
+    found = { item: field, unit: found.unit };
   }
-  return item;
+  return found;
 }
 
-export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis {
-  const engine = new EngineImpl(model, {});
+/** `options.imports` gives the imported models, for a table that reads values or types of an imported model. */
+export function analyzeTable(model: DmnModel, elementId: string, options: EngineOptions = {}): TableAnalysis {
+  const engine = new EngineImpl(model, options);
   const element = engine.find(elementId);
   let table: DecisionTable | undefined;
   const parameters = new Map<string, string | undefined>();
@@ -187,12 +207,12 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     const type = typeOfPath(engine, input.expression.text, parameters);
     let baseType = typeof type === 'string' ? type : undefined;
     if (type && typeof type !== 'string') {
-      let t: ItemDefinition | undefined = type;
+      let t: { item: ItemDefinition; unit: EngineImpl } | undefined = type;
       for (let guard = 0; t && guard < 10; guard++) {
-        if (t.allowedValues?.text.trim()) allowedTexts.push(t.allowedValues.text);
-        if (t.typeConstraint?.text.trim()) allowedTexts.push(t.typeConstraint.text);
-        baseType = t.typeRef;
-        t = t.typeRef ? engine.types.get(t.typeRef) : undefined;
+        if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
+        if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+        baseType = t.item.typeRef;
+        t = t.unit.lookupType(t.item.typeRef);
       }
     }
     const allowed: Node[] = [];
