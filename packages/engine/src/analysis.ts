@@ -237,6 +237,10 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
         samples.push({ value: other, slot: samples.length, label: 'any other value' });
       }
     } else if (kind === 'number' || kind === 'date') {
+      // The values between the limits are made with ordinary numbers. A limit with more than 15 digits
+      // cannot be sampled that way, so the check does not say that such a table is complete.
+      if (kind === 'number' && distinct.some((p) => typeof p !== 'number'))
+        return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
       columnKind = 'ordered';
       distinct.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct[0], -1);
