@@ -2,7 +2,7 @@
  * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands.
  */
 import { useMemo, useState } from 'preact/hooks';
-import { useStore, setState, openFocus, openTypes, selectCase, openFile, save, undo, redo, layoutNow, setView, newModel, isDirty, toast, runNow } from '../store';
+import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { KindGlyph } from './icons';
 
@@ -25,11 +25,14 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       s.tests.cases.forEach((c, i) => out.push({ key: 'case:' + i, kind: 'case', label: c.name, hint: s.results[i]?.pass === false ? 'Test case, fails' : 'Test case', run: () => { selectCase(i); setState({ railOpen: true }); } }));
     }
     for (const f of s.files) {
-      if (f.path !== s.filePath) out.push({ key: 'file:' + f.path, kind: 'file', label: f.path, hint: 'Open model', run: () => { if (isDirty()) { toast('Save your changes first (Ctrl S). Then open the other model.', 'error'); return; } openFile(f.path); } });
+      if (f.path !== s.filePath) out.push({ key: 'file:' + f.path, kind: 'file', label: f.path, hint: 'Open model', run: () => requestOpen(f.path) });
     }
     out.push({ key: 'cmd:new', kind: 'command', label: 'New model…', hint: 'Command', run: () => setNaming(true) });
+    out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
+    out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
     if (m) {
-      out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: save });
+      out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: () => { save(); } });
+      if (s.asks.length) out.push({ key: 'cmd:answers', kind: 'command', label: 'Show the answers from Copilot', hint: 'Command', run: () => setState({ answerOpen: true }) });
       out.push({ key: 'cmd:run', kind: 'command', label: 'Run tests', hint: 'Command', run: () => { runNow(); toast('All test cases ran again.'); } });
       out.push({ key: 'cmd:undo', kind: 'command', label: 'Undo', hint: 'Ctrl Z', run: undo });
       out.push({ key: 'cmd:redo', kind: 'command', label: 'Redo', hint: 'Ctrl Y', run: redo });
@@ -40,7 +43,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
     }
     return out;
-  }, [s.model, s.tests, s.files, s.filePath, s.results, narrow]);
+  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, narrow]);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {
@@ -60,7 +63,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     return (
       <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
         <form class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}
-          onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; if (isDirty()) { toast('Save your changes first (Ctrl S). Then make the new model.', 'error'); return; } close(); newModel(v, ''); }}>
+          onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; close(); requestNew(v); }}>
           <div class="dialog-body">
             <div class="field">
               <label for="new-path">File name of the new model, in this workspace</label>

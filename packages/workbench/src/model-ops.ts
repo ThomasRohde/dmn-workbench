@@ -67,10 +67,12 @@ export interface Link {
 }
 
 /** Give every requirement an id, so that diagram edges and selection can refer to it. */
+const REQUIREMENT_KEYS = ['informationRequirements', 'knowledgeRequirements', 'authorityRequirements'] as const;
+type RequirementKey = (typeof REQUIREMENT_KEYS)[number];
 export function ensureRequirementIds(model: DmnModel) {
   for (const el of model.drgElements) {
-    for (const key of ['informationRequirements', 'knowledgeRequirements', 'authorityRequirements'] as const) {
-      for (const r of ((el as any)[key] ?? []) as { id?: string }[]) r.id ||= uid('req');
+    for (const key of REQUIREMENT_KEYS) {
+      for (const r of ((el as Partial<Record<RequirementKey, { id?: string }[]>>)[key] ?? [])) r.id ||= uid('req');
     }
   }
   for (const a of model.artifacts) a.id ||= uid(a.kind === 'association' ? 'assoc' : 'art');
@@ -163,10 +165,8 @@ export function connect(model: DmnModel, sourceId: string, targetId: string): st
 
 export function removeLink(model: DmnModel, linkId: string) {
   for (const el of model.drgElements) {
-    for (const key of ['informationRequirements', 'knowledgeRequirements', 'authorityRequirements'] as const) {
-      const list = (el as any)[key] as { id?: string }[] | undefined;
-      if (list) (el as any)[key] = list.filter(r => r.id !== linkId);
-    }
+    const holder = el as Partial<Record<RequirementKey, { id?: string }[]>>;
+    for (const key of REQUIREMENT_KEYS) if (holder[key]) holder[key] = holder[key]!.filter(r => r.id !== linkId);
   }
   model.artifacts = model.artifacts.filter(a => a.id !== linkId);
 }
@@ -221,6 +221,10 @@ function eachFeelText(expr: Expression | undefined, fn: (text: string) => string
     for (const i of expr.inputs) i.expression.text = fn(i.expression.text);
     for (const r of expr.rules) { for (const c of r.inputEntries) c.text = fn(c.text); for (const c of r.outputEntries) c.text = fn(c.text); }
   } else if (expr.kind === 'function') eachFeelText(expr.body, fn);
+  else if (expr.kind === 'context') for (const e of expr.entries) eachFeelText(e.expression, fn);
+  else if (expr.kind === 'list') for (const e of expr.items) eachFeelText(e, fn);
+  else if (expr.kind === 'relation') for (const r of expr.rows) for (const c of r.cells) eachFeelText(c, fn);
+  else if (expr.kind === 'invocation') { eachFeelText(expr.callee, fn); for (const b of expr.bindings) eachFeelText(b.expression, fn); }
 }
 
 /** Rename a node. The name is also changed in the FEEL of the nodes that use it and in the test cases. */
@@ -294,7 +298,7 @@ export const typeNames = (model: DmnModel) => [...BUILTIN_TYPES, ...model.itemDe
 export interface ScopeName {
   /** Full text to type, for example `Applicant.creditScore`. */
   name: string;
-  kind: 'input' | 'decision' | 'function' | 'parameter' | 'field';
+  kind: 'input' | 'decision' | 'function' | 'parameter' | 'field' | 'entry';
   typeRef?: string;
   /** Path of the value in the test case inputs, for example ['Applicant', 'creditScore']. */
   path?: string[];

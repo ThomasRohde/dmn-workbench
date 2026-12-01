@@ -1,20 +1,23 @@
 /**
  * Map: the decision requirements diagram, drawn by us in SVG.
- * Nodes can be selected, moved, renamed, connected and deleted. Positions go to the model's diagram.
+ * Nodes can be selected (one or many), moved, renamed, connected and deleted. Lines can get bends.
+ * Positions and bends go to the model's diagram, so they are saved with the file.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { zoom as d3zoom, zoomIdentity } from 'd3-zoom';
+import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { select as d3select } from 'd3-selection';
 import type { Bounds, DmnModel, Point } from '../engine';
-import { useStore, update, select, selectLink, openFocus, layoutNow, show, toast, currentResult, currentCase, type State } from '../store';
-import { edgeGeometry, shapeOf, diagramBox, snap, DEFAULT_SIZE } from '../diagram';
+import { useStore, update, select, selectMany, selectLink, openFocus, layoutNow, show, toast, currentResult, currentCase, openAsk, type State } from '../store';
+import { edgeGeometry, shapeOf, diagramBox, snap, moveShape, setBends, nearestSegment, dividerY, fitService, serviceMembers, DEFAULT_SIZE } from '../diagram';
 import {
   findNode, nodeLabel, createNode, connect, removeNode, removeLink, renameNode, nextKindsFor, neighbours, describeLogic, exprOf,
   KIND_LABEL, HIT_POLICIES, type AnyNode, type NodeKind, type LinkKind,
 } from '../model-ops';
-import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, KindGlyph } from './icons';
+import { callsOf, tableCheck, checkLabel } from '../insight';
+import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
 
 interface T { x: number; y: number; k: number }
+const snapHalf = (v: number) => Math.round(v / 5) * 5;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
 function textWidth(text: string): number {
@@ -25,12 +28,12 @@ function textWidth(text: string): number {
   return measureCtx ? measureCtx.measureText(text).width : text.length * 7.2;
 }
 
-function shapePath(kind: NodeKind, w: number, h: number) {
+function shapePath(kind: NodeKind, w: number, h: number, divider?: number) {
   if (kind === 'decision') return <rect class="shape" width={w} height={h} rx="4" />;
   if (kind === 'inputData') return <rect class="shape" width={w} height={h} rx={h / 2} />;
   if (kind === 'bkm') return <path class="shape" d={`M12 0H${w}V${h - 12}L${w - 12} ${h}H0V12Z`} />;
   if (kind === 'knowledgeSource') return <path class="shape" d={`M0 0H${w}V${h - 6}C${w * 0.8} ${h - 16} ${w * 0.7} ${h + 5} ${w / 2} ${h - 5}C${w * 0.3} ${h - 15} ${w * 0.2} ${h + 4} 0 ${h - 4}Z`} />;
-  if (kind === 'decisionService') return <rect class="shape" width={w} height={h} rx="12" />;
+  if (kind === 'decisionService') return <><rect class="shape service" width={w} height={h} rx="16" />{divider !== undefined && <path class="service-divider" d={`M0 ${divider}H${w}`} />}</>;
   return <><rect class="shape note-bg" width={w} height={h} /><path class="note-bracket" d={`M12 0H0V${h}H12`} /></>;
 }
 
@@ -42,6 +45,12 @@ function chipFor(s: State, model: DmnModel, node: AnyNode): { text: string; tone
     if (!r) return null;
     const check = result?.checks[node.name];
     return { text: show(r.value, 26), tone: check && !check.pass ? 'bad' : 'plain' };
+  }
+  if (node.kind === 'bkm') {
+    // a function has a value each time it is called: show the first call, and how many there were
+    const calls = callsOf(result?.evaluation, node.id);
+    if (!calls.first) return null;
+    return { text: show(calls.first.value, 22) + (calls.count > 1 ? ` ×${calls.count}` : ''), tone: 'plain' };
   }
   if (node.kind === 'inputData') {
     // inputs show their value when they are selected or when the selected node reads them
@@ -62,29 +71,50 @@ function chipFor(s: State, model: DmnModel, node: AnyNode): { text: string; tone
   return null;
 }
 
+/** The nodes that move when `ids` are dragged: a decision service takes its decisions along. */
+function withMembers(model: DmnModel, ids: string[]): string[] {
+  const out = new Set(ids);
+  for (const id of ids) { const n = model.drgElements.find(e => e.id === id); if (n?.kind === 'decisionService') for (const m of serviceMembers(n)) out.add(m); }
+  return [...out];
+}
+
 export function MapView({ narrow, withInspector }: { narrow: boolean; withInspector: boolean }) {
   const s = useStore();
   const model = s.model!;
   const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
-  const zoomRef = useRef<any>(null);
+  const zoomRef = useRef<ZoomBehavior | null>(null);
   const autoFit = useRef(true);
   const [t, setT] = useState<T>({ x: 0, y: 0, k: 1 });
   const tRef = useRef(t); tRef.current = t;
-  const [drag, setDrag] = useState<{ id: string; x: number; y: number } | null>(null);
-  const dragRef = useRef<{ id: string; sx: number; sy: number; origin: Bounds; moved: boolean } | null>(null);
+  const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number } | null>(null);
+  const dragRef = useRef<{ id: string; ids: string[]; sx: number; sy: number; moved: boolean } | null>(null);
+  const byPointer = useRef(false);
   const [conn, setConn] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
   const [menu, setMenu] = useState<{ from: string; at: Point } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [boxMode, setBoxMode] = useState(false);
+  const boxModeRef = useRef(false); boxModeRef.current = boxMode;
+  const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [bend, setBend] = useState<{ linkId: string; mids: Point[]; index: number } | null>(null);
 
-  const nodes = useMemo(() => [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[], [model]);
+  const nodes = useMemo(() => {
+    const all = [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[];
+    // frames first, so that the decisions inside a decision service are drawn on top of it
+    return [...all.filter(n => n.kind === 'decisionService'), ...all.filter(n => n.kind !== 'decisionService')];
+  }, [model]);
   const override = useMemo(() => {
     if (!drag) return undefined;
-    const b = shapeOf(model, drag.id)?.bounds;
-    return b ? new Map([[drag.id, { ...b, x: drag.x, y: drag.y }]]) : undefined;
+    const map = new Map<string, Bounds>();
+    for (const id of drag.ids) { const b = shapeOf(model, id)?.bounds; if (b) map.set(id, { ...b, x: b.x + drag.dx, y: b.y + drag.dy }); }
+    return map;
   }, [drag, model]);
   const boundsOf = (id: string) => override?.get(id) ?? shapeOf(model, id)?.bounds;
-  const edges = useMemo(() => edgeGeometry(model, override), [model, override]);
+  const edges = useMemo(() => {
+    const list = edgeGeometry(model, override);
+    if (!bend) return list;
+    return list.map(e => (e.link.id === bend.linkId ? { ...e, points: [e.points[0], ...bend.mids, e.points[e.points.length - 1]] } : e));
+  }, [model, override, bend]);
 
   // proposal: nodes and lines that would be new
   const ghost = useMemo(() => {
@@ -94,8 +124,9 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const newNodes = ([...p.drgElements, ...p.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[]).filter(n => !have.has(n.id));
     const haveLinks = new Set(edges.map(e => e.link.source + '>' + e.link.target));
     const newEdges = edgeGeometry(p).filter(e => !haveLinks.has(e.link.source + '>' + e.link.target));
-    const changed = new Set(s.proposal!.changes.filter(c => c.elementId && have.has(c.elementId)).map(c => c.elementId!));
-    return { model: p, nodes: newNodes, edges: newEdges, changed };
+    const changed = new Set(s.proposal!.changes.filter(c => c.elementId && have.has(c.elementId) && findNode(p, c.elementId)).map(c => c.elementId!));
+    const gone = new Set(nodes.filter(n => !findNode(p, n.id)).map(n => n.id));
+    return { model: p, nodes: newNodes, edges: newEdges, changed, gone };
   }, [s.proposal, nodes, edges]);
 
   const toWorld = (clientX: number, clientY: number): Point => {
@@ -104,20 +135,18 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     return { x: (clientX - r.left - tt.x) / tt.k, y: (clientY - r.top - tt.y) / tt.k };
   };
 
-  const fit = (animate = false) => {
+  const fit = () => {
     const svg = svgRef.current, z = zoomRef.current;
     if (!svg || !z) return;
     const w = svg.clientWidth, h = svg.clientHeight;
     if (w < 40 || h < 40) return;
-    let box = diagramBox(model);
-    if (ghost?.model) { const gb = diagramBox(ghost.model); if (gb && box) { const x0 = Math.min(box.x, gb.x), y0 = Math.min(box.y, gb.y); box = { x: x0, y: y0, width: Math.max(box.x + box.width, gb.x + gb.width) - x0, height: Math.max(box.y + box.height, gb.y + gb.height) - y0 }; } }
-    if (!box) { d3select(svg).call(z.transform, zoomIdentity.translate(w / 2, h / 2)); return; }
+    let frame = diagramBox(model);
+    if (ghost?.model) { const gb = diagramBox(ghost.model); if (gb && frame) { const x0 = Math.min(frame.x, gb.x), y0 = Math.min(frame.y, gb.y); frame = { x: x0, y: y0, width: Math.max(frame.x + frame.width, gb.x + gb.width) - x0, height: Math.max(frame.y + frame.height, gb.y + gb.height) - y0 }; } }
+    if (!frame) { d3select(svg).call(z.transform, zoomIdentity.translate(w / 2, h / 2)); return; }
     const pad = narrow ? 28 : 48;
-    const k = Math.min(1.15, Math.max(0.3, Math.min((w - pad * 2) / box.width, (h - pad * 2 - 16) / box.height)));
-    const tx = (w - box.width * k) / 2 - box.x * k, ty = (h - box.height * k) / 2 - box.y * k + 6;
-    const target = zoomIdentity.translate(tx, ty).scale(k);
-    void animate;
-    d3select(svg).call(z.transform, target);
+    const k = Math.min(1.15, Math.max(0.3, Math.min((w - pad * 2) / frame.width, (h - pad * 2 - 16) / frame.height)));
+    const tx = (w - frame.width * k) / 2 - frame.x * k, ty = (h - frame.height * k) / 2 - frame.y * k + 6;
+    d3select(svg).call(z.transform, zoomIdentity.translate(tx, ty).scale(k));
     autoFit.current = true;
   };
   const fitRef = useRef(fit); fitRef.current = fit;
@@ -126,19 +155,21 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const svg = svgRef.current!;
     const z = d3zoom()
       .scaleExtent([0.25, 2.5])
-      .filter((ev: any) => !ev.button && (ev.type === 'wheel' || !(ev.target as Element).closest?.('[data-nozoom]')))
+      // a drag on the background moves the diagram, except when it draws the selection box (Shift, or the box tool)
+      .filter((ev: any) => !ev.button && (ev.type === 'wheel' || (!ev.shiftKey && !boxModeRef.current && !(ev.target as Element).closest?.('[data-nozoom]'))))
       .on('zoom', (ev: any) => {
         if (ev.sourceEvent) autoFit.current = false;
         setT({ x: ev.transform.x, y: ev.transform.y, k: ev.transform.k });
       });
     zoomRef.current = z;
-    d3select(svg).call(z as any).on('dblclick.zoom', null);
+    d3select(svg).call(z).on('dblclick.zoom', null);
     const ro = new ResizeObserver(() => { if (autoFit.current) fitRef.current(); });
     ro.observe(wrapRef.current!);
     return () => { ro.disconnect(); d3select(svg).on('.zoom', null); };
   }, []);
   // fit again when another file is opened or a proposal adds nodes
   useLayoutEffect(() => { autoFit.current = true; fit(); }, [s.filePath, model.id, !!ghost?.nodes.length]);
+  useEffect(() => { const up = () => setTimeout(() => { byPointer.current = false; }, 0); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up); }, []);
 
   const zoomBy = (f: number) => { const svg = svgRef.current; if (svg && zoomRef.current) { d3select(svg).call(zoomRef.current.scaleBy, f); autoFit.current = false; } };
 
@@ -152,7 +183,13 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     for (let i = 0; i < 30 && taken(at); i++) at = { x: at.x + 40, y: at.y + 40 };
     const place: Record<string, Point> = {};
     let id = '';
-    if (update(`Add ${KIND_LABEL[kind].toLowerCase()}`, m => { const n = createNode(m, kind); id = n.id; place[id] = at; }, { place })) { select(id); setRenaming(id); }
+    // a new decision service takes the selected decisions as its output decisions
+    const chosen = kind === 'decisionService' ? s.selectedIds.filter(x => findNode(model, x)?.kind === 'decision') : [];
+    const ok = update(`Add ${KIND_LABEL[kind].toLowerCase()}`, m => {
+      const n = createNode(m, kind); id = n.id;
+      if (n.kind === 'decisionService' && chosen.length) n.outputDecisions = chosen; else place[id] = at;
+    }, { place });
+    if (ok) { select(id); setRenaming(id); }
   };
   const addConnected = (from: string, kind: NodeKind, at: Point) => {
     const place: Record<string, Point> = {};
@@ -161,7 +198,15 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     setMenu(null);
     if (ok) { select(id); setRenaming(id); }
   };
-  const remove = (id: string) => { const n = findNode(model, id); if (n) update(`Delete "${nodeLabel(n)}"`, m => removeNode(m, id)); };
+  const removeMany = (ids: string[]) => {
+    const list = ids.map(id => findNode(model, id)).filter((n): n is AnyNode => !!n);
+    if (!list.length) return;
+    update(list.length === 1 ? `Delete "${nodeLabel(list[0])}"` : `Delete ${list.length} nodes`, m => { for (const n of list) removeNode(m, n.id); });
+  };
+  const moveMany = (ids: string[], dx: number, dy: number, key?: string) => {
+    const all = withMembers(model, ids);
+    update(all.length === 1 ? 'Move node' : `Move ${all.length} nodes`, m => { for (const id of all) moveShape(m, id, dx, dy); }, { moved: new Map(all.map(id => [id, { x: dx, y: dy }])), key });
+  };
   const commitRename = (id: string, value: string) => {
     setRenaming(null);
     const n = findNode(model, id);
@@ -169,18 +214,20 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     update('Rename', (m, tests) => renameNode(m, tests, id, value));
   };
 
-  // ---------------------------------------------------------------- pointer handling
+  // ---------------------------------------------------------------- pointer handling: nodes
 
-  const nodeAt = (p: Point, except?: string) => nodes.find(n => { const b = boundsOf(n.id); return n.id !== except && b && p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height; });
+  const nodeAt = (p: Point, except?: string) => [...nodes].reverse().find(n => { const b = boundsOf(n.id); return n.id !== except && n.kind !== 'decisionService' && b && p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height; })
+    ?? nodes.find(n => { const b = boundsOf(n.id); return n.id !== except && b && p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height; });
 
   const onNodeDown = (e: PointerEvent, id: string) => {
     if (e.button !== 0 || renaming === id) return;
-    const b = boundsOf(id);
-    if (!b) return;
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    dragRef.current = { id, sx: e.clientX, sy: e.clientY, origin: b, moved: false };
+    byPointer.current = true;
     setMenu(null);
-    if (s.selectedId !== id) select(id);
+    if (e.shiftKey || e.ctrlKey || e.metaKey) { e.stopPropagation(); select(id, true); return; }
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const group = s.selectedIds.includes(id) && s.selectedIds.length > 1 ? s.selectedIds : [id];
+    dragRef.current = { id, ids: withMembers(model, group), sx: e.clientX, sy: e.clientY, moved: false };
+    if (!s.selectedIds.includes(id)) select(id);
   };
   const onNodeMove = (e: PointerEvent) => {
     const d = dragRef.current;
@@ -188,16 +235,16 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const dx = e.clientX - d.sx, dy = e.clientY - d.sy;
     if (!d.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
     d.moved = true;
-    setDrag({ id: d.id, x: snap(d.origin.x + dx / tRef.current.k), y: snap(d.origin.y + dy / tRef.current.k) });
+    setDrag({ ids: d.ids, dx: snap(dx / tRef.current.k), dy: snap(dy / tRef.current.k) });
   };
   const onNodeUp = (e: PointerEvent) => {
     const d = dragRef.current;
     dragRef.current = null;
     try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ }
     if (d?.moved && drag) {
-      const { x, y } = drag;
-      if (x !== d.origin.x || y !== d.origin.y) update('Move node', m => { const sh = shapeOf(m, d.id); if (sh) { sh.bounds.x = x; sh.bounds.y = y; } }, { moved: new Set([d.id]) });
-    }
+      const { dx, dy } = drag;
+      if (dx || dy) update(d.ids.length === 1 ? 'Move node' : `Move ${d.ids.length} nodes`, m => { for (const id of d.ids) moveShape(m, id, dx, dy); }, { moved: new Map(d.ids.map(id => [id, { x: dx, y: dy }])) });
+    } else if (d && s.selectedIds.length > 1) select(d.id); // a plain click on one node of a group selects only that node
     setDrag(null);
   };
 
@@ -226,49 +273,153 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     setMenu({ from, at: far ? p : { x: b.x + b.width / 2, y: b.y - 90 } });
   };
 
+  // ---------------------------------------------------------------- pointer handling: the selection box
+
+  const boxStart = useRef<Point | null>(null);
+  const onStageDown = (e: PointerEvent) => {
+    if (e.target !== svgRef.current || e.button !== 0) return;
+    setMenu(null);
+    if (e.shiftKey || boxMode) {
+      const p = toWorld(e.clientX, e.clientY);
+      boxStart.current = p;
+      svgRef.current!.setPointerCapture(e.pointerId);
+      setBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
+      return;
+    }
+    if (s.selectedId || s.selectedLink || s.selectedIds.length) select(null);
+  };
+  const onStageMove = (e: PointerEvent) => {
+    if (!boxStart.current) return;
+    const p = toWorld(e.clientX, e.clientY);
+    setBox({ x0: boxStart.current.x, y0: boxStart.current.y, x1: p.x, y1: p.y });
+  };
+  const onStageUp = (e: PointerEvent) => {
+    if (!boxStart.current) return;
+    boxStart.current = null;
+    try { svgRef.current!.releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    const b = box;
+    setBox(null);
+    if (!b) return;
+    const x0 = Math.min(b.x0, b.x1), x1 = Math.max(b.x0, b.x1), y0 = Math.min(b.y0, b.y1), y1 = Math.max(b.y0, b.y1);
+    if (x1 - x0 < 4 && y1 - y0 < 4) { select(null); return; }
+    // a node is in the box when the box touches it; a decision service only when the box holds all of it
+    const hit = nodes.filter(n => { const nb = boundsOf(n.id); if (!nb) return false; return n.kind === 'decisionService' ? nb.x >= x0 && nb.y >= y0 && nb.x + nb.width <= x1 && nb.y + nb.height <= y1 : nb.x < x1 && nb.x + nb.width > x0 && nb.y < y1 && nb.y + nb.height > y0; }).map(n => n.id);
+    selectMany(e.shiftKey && !boxMode ? [...new Set([...s.selectedIds, ...hit])] : hit);
+    if (boxMode) setBoxMode(false);
+  };
+
+  // ---------------------------------------------------------------- line bends
+
+  const bendsOf = (linkId: string) => (edges.find(e => e.link.id === linkId)?.points ?? []).slice(1, -1);
+  const saveBends = (linkId: string, mids: Point[], label: string, key?: string) => update(label, m => setBends(m, linkId, mids), { keepLink: true, key });
+  const bendDrag = useRef<{ linkId: string; index: number; mids: Point[] } | null>(null);
+  const onBendDown = (e: PointerEvent, linkId: string, index: number, insert?: Point) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    const mids = bendsOf(linkId).map(p => ({ ...p }));
+    if (insert) mids.splice(index, 0, { x: snapHalf(insert.x), y: snapHalf(insert.y) });
+    bendDrag.current = { linkId, index, mids };
+    setBend({ linkId, mids, index });
+  };
+  const onBendMove = (e: PointerEvent) => {
+    const d = bendDrag.current;
+    if (!d) return;
+    const p = toWorld(e.clientX, e.clientY);
+    d.mids = d.mids.map((m, i) => (i === d.index ? { x: snapHalf(p.x), y: snapHalf(p.y) } : m));
+    setBend({ linkId: d.linkId, mids: d.mids, index: d.index });
+  };
+  const onBendUp = (e: PointerEvent) => {
+    const d = bendDrag.current;
+    bendDrag.current = null;
+    try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    if (d) saveBends(d.linkId, d.mids, 'Bend the line');
+    setBend(null);
+  };
+  const addBendAt = (linkId: string, p: Point) => {
+    const points = edges.find(e => e.link.id === linkId)?.points;
+    if (!points) return;
+    const mids = points.slice(1, -1);
+    mids.splice(nearestSegment(points, p), 0, { x: snapHalf(p.x), y: snapHalf(p.y) });
+    saveBends(linkId, mids, 'Add a bend');
+  };
+  const addBendInMiddle = (linkId: string) => {
+    const points = edges.find(e => e.link.id === linkId)?.points;
+    if (!points) return;
+    // on the longest part of the line, a little to the side, so that the bend shows at once
+    let best = 0, len = -1;
+    for (let i = 0; i + 1 < points.length; i++) { const l = Math.hypot(points[i + 1].x - points[i].x, points[i + 1].y - points[i].y); if (l > len) { len = l; best = i; } }
+    const a = points[best], b = points[best + 1];
+    const nx = len ? -(b.y - a.y) / len : 0, ny = len ? (b.x - a.x) / len : 0;
+    const mids = points.slice(1, -1);
+    mids.splice(best, 0, { x: snapHalf((a.x + b.x) / 2 + nx * 30), y: snapHalf((a.y + b.y) / 2 + ny * 30) });
+    saveBends(linkId, mids, 'Add a bend');
+  };
+  const onBendKey = (e: KeyboardEvent, linkId: string, index: number) => {
+    const mids = bendsOf(linkId);
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); e.stopPropagation(); mids.splice(index, 1); saveBends(linkId, mids, 'Remove a bend'); return; }
+    if (!e.key.startsWith('Arrow')) return;
+    e.preventDefault(); e.stopPropagation();
+    const step = e.shiftKey ? 50 : 10;
+    mids[index] = { x: mids[index].x + (e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0), y: mids[index].y + (e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0) };
+    saveBends(linkId, mids, 'Bend the line', `bend:${linkId}:${index}`);
+  };
+
+  // ---------------------------------------------------------------- keyboard
+
   const onNodeKey = (e: KeyboardEvent, n: AnyNode) => {
     if (renaming) return;
+    const group = s.selectedIds.includes(n.id) ? s.selectedIds : [n.id];
     if (e.key === 'Enter') { e.preventDefault(); if (n.kind === 'textAnnotation') setRenaming(n.id); else openFocus(n.id, narrow); }
+    else if (e.key === ' ' && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); select(n.id, true); }
     else if (e.key === 'F2') { e.preventDefault(); setRenaming(n.id); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(n.id); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeMany(group); }
     else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const step = e.shiftKey ? 50 : 10;
       const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0, dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0;
-      update('Move node', m => { const sh = shapeOf(m, n.id); if (sh) { sh.bounds.x += dx; sh.bounds.y += dy; } }, { moved: new Set([n.id]), key: 'nudge:' + n.id });
+      moveMany(group, dx, dy, 'nudge:' + group.join(','));
     }
   };
   const onMapKey = (e: KeyboardEvent) => {
-    if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedLink && !(e.target as Element).closest('input')) { e.preventDefault(); const id = s.selectedLink; update('Delete connection', m => removeLink(m, id)); }
-    if (e.key === 'Escape') { setMenu(null); setConn(null); }
+    const typing = (e.target as Element).closest('input, textarea, select');
+    if (typing) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && s.selectedLink) { e.preventDefault(); const id = s.selectedLink; update('Delete connection', m => removeLink(m, id)); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); selectMany(nodes.map(n => n.id)); }
+    if (e.key === 'Escape') { setMenu(null); setConn(null); setBox(null); setBoxMode(false); if (s.selectedIds.length > 1) select(s.selectedId); }
   };
 
   // ---------------------------------------------------------------- render
 
   const hot = new Set(edges.filter(e => e.link.target === s.selectedId).map(e => e.link.id));
   const selected = findNode(model, s.selectedId);
+  const many = s.selectedIds.length > 1;
   const selB = selected && boundsOf(selected.id);
   const screen = (p: Point) => ({ left: p.x * t.k + t.x, top: p.y * t.k + t.y });
   const marker = (kind: LinkKind, tone: string) => (kind === 'information' ? `url(#arrow-${tone})` : kind === 'knowledge' ? `url(#open-${tone})` : kind === 'authority' ? `url(#dot-${tone})` : undefined);
   const pathOf = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('');
+  const nameOf = (id: string) => { const n = findNode(model, id); return n ? nodeLabel(n) : id; };
 
   const renderNode = (n: AnyNode, m: DmnModel, isGhost: boolean) => {
     const b = isGhost ? shapeOf(m, n.id)?.bounds : boundsOf(n.id);
     if (!b) return null;
-    const isSel = !isGhost && s.selectedId === n.id;
+    const isSel = !isGhost && s.selectedIds.includes(n.id);
+    const isMain = isSel && s.selectedId === n.id;
     const chip = isGhost ? null : chipFor(s, model, n);
     const cw = chip ? textWidth(chip.text) + 20 : 0;
     const label = nodeLabel(n);
-    const cls = `node kind-${n.kind}${isSel ? ' selected' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.id === n.id ? ' dragging' : ''}`;
+    const isService = n.kind === 'decisionService';
+    const shape = isService ? shapeOf(m, n.id) : undefined;
+    const cls = `node kind-${n.kind}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
     return (
       <g key={n.id} class={cls} transform={`translate(${b.x} ${b.y})`} data-nozoom data-node={n.id}
-        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${KIND_LABEL[n.kind]}: ${label}${chip ? ', value ' + chip.text : ''}`} aria-pressed={isSel}
+        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${KIND_LABEL[n.kind]}: ${label}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
         onDblClick={isGhost ? undefined : () => (n.kind === 'textAnnotation' ? setRenaming(n.id) : openFocus(n.id, narrow))}
-        onFocus={isGhost ? undefined : () => { if (s.selectedId !== n.id && !dragRef.current) select(n.id); }}
+        onFocus={isGhost ? undefined : () => { if (!byPointer.current && !s.selectedIds.includes(n.id) && !dragRef.current) select(n.id); }}
         onKeyDown={isGhost ? undefined : (e: KeyboardEvent) => onNodeKey(e, n)}>
-        {shapePath(n.kind, b.width, b.height)}
-        <foreignObject x="0" y="0" width={b.width} height={n.kind === 'knowledgeSource' ? b.height - 8 : b.height}>
+        {shapePath(n.kind, b.width, b.height, shape ? dividerY(shape) - shape.bounds.y : undefined)}
+        <foreignObject x="0" y="0" width={b.width} height={isService ? 34 : n.kind === 'knowledgeSource' ? b.height - 8 : b.height}>
           {renaming === n.id
             ? <input class="node-rename" value={label} aria-label="Name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
                 onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
@@ -277,7 +428,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>Proposal from Copilot</small>}</div>}
         </foreignObject>
         {chip && (
-          <g class={`chip ${chip.tone === 'bad' ? 'bad' : isSel || n.kind === 'inputData' ? 'on' : ''}`} transform={n.kind === 'inputData' ? `translate(${(b.width - cw) / 2} ${b.height - 7})` : `translate(${b.width - cw + 12} ${-11})`}>
+          <g class={`chip ${chip.tone === 'bad' ? 'bad' : isMain || n.kind === 'inputData' ? 'on' : ''}`} transform={n.kind === 'inputData' ? `translate(${(b.width - cw) / 2} ${b.height - 7})` : `translate(${b.width - cw + 12} ${-11})`}>
             <rect width={cw} height="22" rx="11" />
             <text x={cw / 2} y="15" text-anchor="middle">{chip.text}</text>
           </g>
@@ -295,28 +446,34 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
 
   const connFrom = conn && boundsOf(conn.from);
   const pct = Math.round(t.k * 100);
+  const selEdge = s.selectedLink ? edges.find(x => x.link.id === s.selectedLink) : undefined;
+  const hint = conn ? (conn.over ? 'Release to connect' : 'Release on a node to connect, or on empty space to make a new node')
+    : box || boxMode ? 'Drag a box around the nodes that you want to select'
+    : selEdge ? 'Drag a small circle to bend the line. Double-click a bend to remove it.'
+    : many ? `${s.selectedIds.length} nodes selected. Drag one of them, or use the arrow keys, to move them all.` : '';
 
   return (
     <section class="map" aria-label="Map" onKeyDown={onMapKey}>
       <div class="map-toolbar" role="toolbar" aria-label="Map tools">
         <span class="tb-label">Add</span>
-        {(['decision', 'inputData', 'bkm', 'knowledgeSource', 'textAnnotation'] as NodeKind[]).map(k => (
-          <button key={k} class="btn ghost sm" title={`Add ${KIND_LABEL[k].toLowerCase()}`} aria-label={`Add ${KIND_LABEL[k].toLowerCase()}`} onClick={() => addFree(k)}>
+        {(['decision', 'inputData', 'bkm', 'knowledgeSource', 'decisionService', 'textAnnotation'] as NodeKind[]).map(k => (
+          <button key={k} class="btn ghost sm" title={k === 'decisionService' ? 'Add decision service. Select its decisions first to put them inside.' : `Add ${KIND_LABEL[k].toLowerCase()}`} aria-label={`Add ${KIND_LABEL[k].toLowerCase()}`} onClick={() => addFree(k)}>
             <KindGlyph kind={k} /><span class="tb-text">{KIND_LABEL[k]}</span>
           </button>
         ))}
         <span class="grow" />
-        <button class="btn ghost sm" onClick={layoutNow} title="Arrange all nodes in layers"><IconLayout /><span class="tb-text">Auto layout</span></button>
-        <button class="btn ghost sm" onClick={() => fit(true)} title="Show the whole diagram"><IconFit /><span class="tb-text">Fit</span></button>
+        <button class="btn ghost sm icon" aria-pressed={boxMode} aria-label="Select with a box" title="Select several nodes with a box (or hold Shift and drag)" onClick={() => setBoxMode(!boxMode)}><IconSelect /></button>
+        <button class="btn ghost sm" onClick={layoutNow} title="Arrange all nodes in layers. Line bends are removed."><IconLayout /><span class="tb-text">Auto layout</span></button>
+        <button class="btn ghost sm" onClick={() => fit()} title="Show the whole diagram"><IconFit /><span class="tb-text">Fit</span></button>
         <span class="zoom">
-          <button class="btn ghost sm icon" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</button>
+          <button class="btn ghost sm icon" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.25)}>−</button>
           <span class="zoom-pct" aria-live="off">{pct}%</span>
-          <button class="btn ghost sm icon" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
+          <button class="btn ghost sm icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
         </span>
       </div>
       <div class="map-body">
         <div class="map-stage" ref={wrapRef} tabIndex={-1}>
-          <svg ref={svgRef} class={`map-svg${conn ? ' connecting' : ''}`} onPointerDown={e => { if (e.target === svgRef.current) { setMenu(null); if (s.selectedId || s.selectedLink) select(null); } }}>
+          <svg ref={svgRef} class={`map-svg${conn ? ' connecting' : ''}${boxMode || box ? ' boxing' : ''}`} onPointerDown={onStageDown} onPointerMove={onStageMove} onPointerUp={onStageUp} onPointerCancel={onStageUp}>
             <defs>
               {['base', 'hot', 'sel', 'ghost'].map(tone => (
                 <>
@@ -327,12 +484,17 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               ))}
             </defs>
             <g transform={`translate(${t.x} ${t.y}) scale(${t.k})`}>
+              <g class="nodes frames">{nodes.filter(n => n.kind === 'decisionService').map(n => renderNode(n, model, false))}</g>
               <g class="edges">
                 {edges.map(e => {
                   const tone = s.selectedLink === e.link.id ? 'sel' : hot.has(e.link.id) ? 'hot' : 'base';
                   const d = pathOf(e.points);
                   return (
-                    <g key={e.link.id} class={`edge ${e.link.kind} ${tone}`} data-nozoom onPointerDown={ev => { ev.stopPropagation(); selectLink(e.link.id); wrapRef.current?.focus(); }}>
+                    <g key={e.link.id} class={`edge ${e.link.kind} ${tone}`} data-nozoom data-edge={e.link.id} tabindex={0} role="button" aria-pressed={tone === 'sel'}
+                      aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}`}
+                      onPointerDown={ev => { ev.stopPropagation(); selectLink(e.link.id); }}
+                      onDblClick={ev => { ev.stopPropagation(); addBendAt(e.link.id, toWorld(ev.clientX, ev.clientY)); }}
+                      onKeyDown={(ev: KeyboardEvent) => { if (ev.target !== ev.currentTarget) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectLink(e.link.id); } }}>
                       <path class="edge-hit" d={d} />
                       <path class="edge-line" d={d} marker-end={marker(e.link.kind, tone)} />
                     </g>
@@ -342,36 +504,68 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 {conn && connFrom && <path class="edge-line rubber" d={`M${connFrom.x + connFrom.width / 2} ${connFrom.y}L${conn.x} ${conn.y}`} />}
               </g>
               <g class="nodes">
-                {nodes.map(n => renderNode(n, model, false))}
+                {nodes.filter(n => n.kind !== 'decisionService').map(n => renderNode(n, model, false))}
                 {ghost?.nodes.map(n => renderNode(n, ghost.model, true))}
               </g>
+              {selEdge && (
+                <g class="bends" data-nozoom>
+                  {selEdge.points.slice(0, -1).map((a, i) => {
+                    const b2 = selEdge.points[i + 1];
+                    if (Math.hypot(b2.x - a.x, b2.y - a.y) < 36) return null;
+                    const mid = { x: (a.x + b2.x) / 2, y: (a.y + b2.y) / 2 };
+                    return <circle key={'a' + i} class="bend-add" cx={mid.x} cy={mid.y} r={5 / Math.max(t.k, 0.6)} onPointerDown={(e: PointerEvent) => onBendDown(e, selEdge.link.id, i, mid)} onPointerMove={onBendMove} onPointerUp={onBendUp}><title>Drag to bend the line here</title></circle>;
+                  })}
+                  {selEdge.points.slice(1, -1).map((p, i) => (
+                    <circle key={'b' + i} class="bend" data-bend={i} cx={p.x} cy={p.y} r={6 / Math.max(t.k, 0.6)} tabindex={0} role="button" aria-label={`Bend ${i + 1} of the line. The arrow keys move it. Delete removes it.`}
+                      onPointerDown={(e: PointerEvent) => onBendDown(e, selEdge.link.id, i)} onPointerMove={onBendMove} onPointerUp={onBendUp}
+                      onDblClick={(e: MouseEvent) => { e.stopPropagation(); const mids = bendsOf(selEdge.link.id); mids.splice(i, 1); saveBends(selEdge.link.id, mids, 'Remove a bend'); }}
+                      onKeyDown={(e: KeyboardEvent) => onBendKey(e, selEdge.link.id, i)}><title>Drag to move. Double-click to remove.</title></circle>
+                  ))}
+                </g>
+              )}
+              {box && <rect class="select-box" x={Math.min(box.x0, box.x1)} y={Math.min(box.y0, box.y1)} width={Math.abs(box.x1 - box.x0)} height={Math.abs(box.y1 - box.y0)} />}
             </g>
           </svg>
-          {!nodes.length && (
+          {!nodes.length && !ghost?.nodes.length && (
             <div class="map-empty">
               <h2>This model is empty</h2>
-              <p>Add the first node. Then drag from the small circle on a node to make the next one.</p>
+              <p>Add the first node. Then drag from the small circle on a node to make the next one. Or let Copilot build the model from a policy text.</p>
               <div class="row">
                 <button class="btn primary" onClick={() => addFree('decision')}>Add a decision</button>
                 <button class="btn" onClick={() => addFree('inputData')}>Add input data</button>
+                <button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconSpark />Ask Copilot</button>
               </div>
             </div>
           )}
-          {selected && selB && !drag && !conn && !renaming && !menu && (
+          {many && !drag && !conn && !box && (() => {
+            const boxes = s.selectedIds.map(id => boundsOf(id)).filter((b): b is Bounds => !!b);
+            if (!boxes.length) return null;
+            const x = (Math.min(...boxes.map(b => b.x)) + Math.max(...boxes.map(b => b.x + b.width))) / 2, y = Math.max(...boxes.map(b => b.y + b.height));
+            return (
+              <div class="node-actions" style={{ left: `${x * t.k + t.x}px`, top: `${y * t.k + t.y + 10}px` }} role="toolbar" aria-label="Actions for the selected nodes">
+                <span class="node-actions-text">{s.selectedIds.length} selected</span>
+                <button class="btn sm" onClick={() => removeMany(s.selectedIds)} title="Delete the selected nodes (Del)"><IconTrash />Delete</button>
+              </div>
+            );
+          })()}
+          {!many && selected && selB && !drag && !conn && !renaming && !menu && (
             <div class="node-actions" style={{ left: `${(selB.x + selB.width / 2) * t.k + t.x}px`, top: `${(selB.y + selB.height) * t.k + t.y + 10}px` }} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
-              {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)}><IconOpen />Open</button>}
+              {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
               <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>
-              <button class="btn sm icon" onClick={() => remove(selected.id)} aria-label="Delete" title="Delete (Del)"><IconTrash /></button>
+              {selected.kind === 'decisionService' && <button class="btn sm" onClick={() => update('Fit the decision service', m => fitService(m, selected.id))} title="Make the frame fit around its decisions"><IconFit />Fit</button>}
+              <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label="Delete" title="Delete (Del)"><IconTrash /></button>
             </div>
           )}
-          {s.selectedLink && (() => {
-            const e = edges.find(x => x.link.id === s.selectedLink);
-            if (!e) return null;
-            const a = e.points[0], b = e.points[e.points.length - 1];
+          {selEdge && !bend && (() => {
+            const pts = selEdge.points;
+            const a = pts[Math.floor((pts.length - 1) / 2)], b = pts[Math.ceil((pts.length - 1) / 2)] ?? a;
             const pos = screen({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+            const id = selEdge.link.id;
             return (
-              <div class="node-actions" style={{ left: `${pos.left}px`, top: `${pos.top + 8}px` }}>
-                <button class="btn sm" onClick={() => { const id = e.link.id; update('Delete connection', m => removeLink(m, id)); }}><IconTrash />Delete connection</button>
+              <div class="node-actions" style={{ left: `${pos.left}px`, top: `${pos.top + 14}px` }} role="toolbar" aria-label="Actions for the connection">
+                <button class="btn sm" onClick={() => addBendInMiddle(id)} title="Add a bend to the line. You can also double-click the line.">Add bend</button>
+                {pts.length > 2 && <button class="btn sm" onClick={() => saveBends(id, [], 'Make the line straight')} title="Remove all bends">Straight</button>}
+                <button class="btn sm icon" onClick={() => update('Delete connection', m => removeLink(m, id))} aria-label="Delete connection" title="Delete connection (Del)"><IconTrash /></button>
               </div>
             );
           })()}
@@ -385,14 +579,14 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 onKeyDown={e => { if (e.key === 'Escape') setMenu(null); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...(e.currentTarget as Element).querySelectorAll('button')]; const i = items.indexOf(document.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } }}>
                 <div class="menu-title">Uses “{nodeLabel(from)}”</div>
                 {kinds.map((k, i) => (
-                  <button key={k} role="menuitem" ref={el => { if (el && i === 0 && !(el as any)._f) { (el as any)._f = 1; el.focus(); } }} onClick={() => addConnected(menu.from, k, { x: snap(menu.at.x), y: snap(menu.at.y) })}>
+                  <button key={k} role="menuitem" ref={el => { const b = el as (HTMLButtonElement & { _f?: number }) | null; if (b && i === 0 && !b._f) { b._f = 1; b.focus(); } }} onClick={() => addConnected(menu.from, k, { x: snap(menu.at.x), y: snap(menu.at.y) })}>
                     <KindGlyph kind={k} />{KIND_LABEL[k]}
                   </button>
                 ))}
               </div>
             );
           })()}
-          <div class="map-hint" aria-hidden="true">{conn ? (conn.over ? 'Release to connect' : 'Release on a node to connect, or on empty space to make a new node') : ''}</div>
+          <div class="map-hint" aria-hidden="true">{hint}</div>
         </div>
         {withInspector && <Inspector s={s} narrow={narrow} />}
       </div>
@@ -403,11 +597,21 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
 function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const model = s.model!;
   const node = findNode(model, s.selectedId);
+  if (s.selectedIds.length > 1) {
+    return (
+      <aside class="inspector" aria-label="Selected nodes">
+        <span class="cap">{s.selectedIds.length} nodes selected</span>
+        <ul class="plain-list">{s.selectedIds.map(id => findNode(model, id)).filter((n): n is AnyNode => !!n).map(n => <li><button class="link" onClick={() => select(n.id)}>{nodeLabel(n)}</button> <span class="muted">{KIND_LABEL[n.kind]}</span></li>)}</ul>
+        <p class="muted">Drag one of them to move them all. The arrow keys move them in small steps.</p>
+      </aside>
+    );
+  }
   if (!node) {
     return (
       <aside class="inspector" aria-label="Selected node">
         <span class="cap">Nothing selected</span>
         <p class="muted">Select a node to see what it reads and where it is used. Double-click a node to open it in Focus.</p>
+        <p class="muted">Hold Shift and click to select more nodes, or hold Shift and drag a box around them.</p>
       </aside>
     );
   }
@@ -415,6 +619,7 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const n = neighbours(model, node.id);
   const e = exprOf(node);
   const result = node.kind === 'decision' ? currentResult(s)?.evaluation?.decisions[node.id] : undefined;
+  const calls = node.kind === 'bkm' ? callsOf(currentResult(s)?.evaluation, node.id) : null;
   const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => select(x.id)}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
   return (
     <aside class="inspector" aria-label="Selected node">
@@ -424,9 +629,10 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
       <dl class="facts">
         {'variable' in node && <><dt>{node.kind === 'inputData' ? 'Type' : 'Result type'}</dt><dd class="mono">{node.variable.typeRef ?? 'Any'}</dd></>}
         {(node.kind === 'decision' || node.kind === 'bkm') && <><dt>Logic</dt><dd>{describeLogic(node)}</dd></>}
-        {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd></>}
-        {node.kind !== 'inputData' && <><dt>Reads</dt><dd class="links">{links(n.reads)}</dd></>}
+        {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd><dt>Check</dt><dd>{checkLabel(tableCheck(model, node.id))}</dd></>}
+        {node.kind !== 'inputData' && node.kind !== 'decisionService' && <><dt>Reads</dt><dd class="links">{links(n.reads)}</dd></>}
         {n.calls.length > 0 && <><dt>Calls</dt><dd class="links">{links(n.calls)}</dd></>}
+        {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd></>}
         <dt>Used by</dt><dd class="links">{links(n.usedBy)}</dd>
         {n.authorities.length > 0 && <><dt>Authority</dt><dd class="links">{links(n.authorities)}</dd></>}
       </dl>
@@ -435,6 +641,12 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
           <span class="cap">Result for the selected case</span>
           <span class="big-value">{show(result.value, 60)}</span>
           {result.table && <span class="muted">{result.table.selectedRules.length ? `Rule ${result.table.selectedRules.map(i => i + 1).join(', ')} matched.` : 'No rule matched.'}</span>}
+        </div>
+      )}
+      {calls?.first && (
+        <div class="stack-4 sep">
+          <span class="cap">{calls.count === 1 ? 'Result of its call in the selected case' : `First of ${calls.count} calls in the selected case`}</span>
+          <span class="big-value">{show(calls.first.value, 60)}</span>
         </div>
       )}
       <button class="btn outline" onClick={() => openFocus(node.id, narrow)}>Open in Focus</button>
