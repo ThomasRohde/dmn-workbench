@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+             id="order_price" name="Order price" namespace="https://example.org/dmn/order-price">
+  <description>Sample model with a boxed context, a function, a decision service, and a table that has a gap and an overlap.</description>
+  <itemDefinition id="t_customer" name="tCustomer">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"New", "Regular", "Gold"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_order" name="tOrder">
+    <itemComponent id="t_order_amount" name="amount"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_order_customer" name="customer"><typeRef>tCustomer</typeRef></itemComponent>
+  </itemDefinition>
+
+  <inputData id="in_order" name="Order">
+    <variable name="Order" typeRef="tOrder"/>
+  </inputData>
+
+  <businessKnowledgeModel id="bkm_net" name="Net amount">
+    <variable name="Net amount"/>
+    <encapsulatedLogic>
+      <formalParameter name="amount" typeRef="number"/>
+      <formalParameter name="rate" typeRef="number"/>
+      <literalExpression id="expr_net" typeRef="number">
+        <text>amount * (1 - rate)</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <decision id="d_rate" name="Discount rate">
+    <question>Which discount does the customer get?</question>
+    <variable name="Discount rate" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredInput href="#in_order"/></informationRequirement>
+    <decisionTable id="dt_rate" hitPolicy="UNIQUE">
+      <input id="dt_rate_i1" label="Customer">
+        <inputExpression id="dt_rate_i1e" typeRef="tCustomer"><text>Order.customer</text></inputExpression>
+      </input>
+      <input id="dt_rate_i2" label="Amount">
+        <inputExpression id="dt_rate_i2e" typeRef="number"><text>Order.amount</text></inputExpression>
+      </input>
+      <output id="dt_rate_o1" name="Discount rate" typeRef="number"/>
+      <annotation name="Note"/>
+      <rule id="p1">
+        <inputEntry id="p1_i1"><text>"Gold"</text></inputEntry>
+        <inputEntry id="p1_i2"><text>-</text></inputEntry>
+        <outputEntry id="p1_o1"><text>0.15</text></outputEntry>
+        <annotationEntry><text></text></annotationEntry>
+      </rule>
+      <rule id="p2">
+        <inputEntry id="p2_i1"><text>"Regular"</text></inputEntry>
+        <inputEntry id="p2_i2"><text>&gt;= 1000</text></inputEntry>
+        <outputEntry id="p2_o1"><text>0.1</text></outputEntry>
+        <annotationEntry><text></text></annotationEntry>
+      </rule>
+      <rule id="p3">
+        <inputEntry id="p3_i1"><text>"Regular"</text></inputEntry>
+        <inputEntry id="p3_i2"><text>&lt; 500</text></inputEntry>
+        <outputEntry id="p3_o1"><text>0.02</text></outputEntry>
+        <annotationEntry><text>Nothing says what 500 to 1000 gets</text></annotationEntry>
+      </rule>
+      <rule id="p4">
+        <inputEntry id="p4_i1"><text>"New"</text></inputEntry>
+        <inputEntry id="p4_i2"><text>-</text></inputEntry>
+        <outputEntry id="p4_o1"><text>0</text></outputEntry>
+        <annotationEntry><text></text></annotationEntry>
+      </rule>
+      <rule id="p5">
+        <inputEntry id="p5_i1"><text>"Gold"</text></inputEntry>
+        <inputEntry id="p5_i2"><text>&gt;= 5000</text></inputEntry>
+        <outputEntry id="p5_o1"><text>0.2</text></outputEntry>
+        <annotationEntry><text>Overlaps with rule 1</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_price" name="Price">
+    <question>What does the customer pay?</question>
+    <variable name="Price" typeRef="number"/>
+    <informationRequirement id="ir_2"><requiredInput href="#in_order"/></informationRequirement>
+    <informationRequirement id="ir_3"><requiredDecision href="#d_rate"/></informationRequirement>
+    <knowledgeRequirement id="kr_1"><requiredKnowledge href="#bkm_net"/></knowledgeRequirement>
+    <context id="ctx_price">
+      <contextEntry id="ce_1">
+        <variable name="Net"/>
+        <literalExpression id="ce_1e"><text>Net amount(Order.amount, Discount rate)</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_2">
+        <variable name="Tax"/>
+        <literalExpression id="ce_2e"><text>Net * 0.25</text></literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_3">
+        <variable name="Fees"/>
+        <context id="ctx_fees">
+          <contextEntry id="ce_3a">
+            <variable name="Handling"/>
+            <literalExpression id="ce_3ae"><text>if Net &lt; 100 then 5 else 0</text></literalExpression>
+          </contextEntry>
+          <contextEntry id="ce_3b">
+            <literalExpression id="ce_3be"><text>Handling</text></literalExpression>
+          </contextEntry>
+        </context>
+      </contextEntry>
+      <contextEntry id="ce_4">
+        <literalExpression id="ce_4e"><text>Net + Tax + Fees</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+
+  <decision id="d_shipping" name="Free shipping">
+    <variable name="Free shipping" typeRef="boolean"/>
+    <informationRequirement id="ir_4"><requiredInput href="#in_order"/></informationRequirement>
+    <informationRequirement id="ir_5"><requiredDecision href="#d_price"/></informationRequirement>
+    <knowledgeRequirement id="kr_2"><requiredKnowledge href="#bkm_net"/></knowledgeRequirement>
+    <literalExpression id="expr_shipping">
+      <text>Price >= 1000 and Net amount(Order.amount, 0) >= 800</text>
+    </literalExpression>
+  </decision>
+
+  <decisionService id="ds_pricing" name="Pricing service">
+    <variable name="Pricing service"/>
+    <outputDecision href="#d_price"/>
+    <encapsulatedDecision href="#d_rate"/>
+    <inputData href="#in_order"/>
+  </decisionService>
+</definitions>

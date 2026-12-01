@@ -606,3 +606,12 @@ button.crumb:hover { background: var(--color-cerulean-50); border-color: var(--c
 .app.wide .focus-main { max-width: 1500px; }
 .app.wide .view-map .inspector { flex-basis: 380px; }
 @media (prefers-reduced-motion: reduce) { .spinner, .btn.busy { animation: none; } }
+
+/* polish */
+.rail-head { flex-wrap: nowrap; }
+.rail-head .counts { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rail-head .btn { flex: none; }
+.bx-kind, .param select, .pill.select select { field-sizing: content; }
+.bx-kind { max-width: 130px; }
+.cell.type > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cell.type .live-val { flex: 0 1 auto; min-width: 28px; }

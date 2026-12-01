@@ -68,10 +68,11 @@ function Feel({ ctx, path, expr, label }: { ctx: Ctx; path: Path; expr: Extract<
  * One named place that holds an expression: a context entry, a list item, a parameter of a call,
  * the body of a function. A FEEL expression sits on the same line as the name; anything else goes below.
  */
-function Row({ ctx, path, expr, name, label, live = NONE, tools, depth }: { ctx: Ctx; path: Path; expr: Expression | undefined; name: ComponentChildren; label: string; live?: Live; tools?: ComponentChildren; depth: number }) {
+function Row({ ctx, path, expr, name, label, live = NONE, tools, depth, stateKey }: { ctx: Ctx; path: Path; expr: Expression | undefined; name: ComponentChildren; label: string; live?: Live; tools?: ComponentChildren; depth: number; /** Stays with the entry when it moves, so that a closed part stays closed. */ stateKey?: string }) {
   const key = pathKey(path);
+  const openKey = stateKey ?? key;
   const simple = !expr || expr.kind === 'literal';
-  const open = !ctx.closed.has(key);
+  const open = !ctx.closed.has(openKey);
   const value = live === NONE ? null : <span class="bx-live" title={`Value in the selected test case: ${show(live)}`}>{show(live, 28)}</span>;
   if (simple) {
     return (
@@ -86,7 +87,7 @@ function Row({ ctx, path, expr, name, label, live = NONE, tools, depth }: { ctx:
     <div class={`bx-row nest${open ? '' : ' shut'}`} data-path={key}>
       <div class="bx-name">{name}</div>
       <div class="bx-value">
-        <button class="bx-toggle" aria-expanded={open} title={open ? 'Close this part' : 'Open this part'} onClick={() => ctx.toggle(key)}>
+        <button class="bx-toggle" aria-expanded={open} title={open ? 'Close this part' : 'Open this part'} onClick={() => ctx.toggle(openKey)}>
           {open ? <IconDown /> : <IconRight />}<span>{open ? kindLabel(expr) : summary(expr)}</span>
         </button>
       </div>
@@ -153,7 +154,7 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
           const isResult = !entry.variable;
           const canUp = i > 0 && !isResult, canDown = i < n - 1 && !isResult && !!expr.entries[i + 1].variable;
           return (
-            <Row key={entry.id ?? i} ctx={ctx} path={at({ t: 'entry', i })} expr={entry.expression} depth={depth} label={isResult ? 'Result' : entry.variable!.name}
+            <Row key={entry.id ?? i} stateKey={entry.id} ctx={ctx} path={at({ t: 'entry', i })} expr={entry.expression} depth={depth} label={isResult ? 'Result' : entry.variable!.name}
               live={isResult ? NONE : field(live, entry.variable!.name)}
               name={isResult ? <span class="bx-result" title="The value of the whole context">Result</span>
                 : <NameInput ctx={ctx} value={entry.variable!.name} label={`Name of entry ${i + 1}`} onName={v => edit<Of<'context'>>('Rename entry', c => { const x = c.entries[i]; if (x?.variable) x.variable.name = v; }, `bxn:${ctx.id}:${pathKey(path)}:${i}`)} />}

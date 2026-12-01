@@ -1,9 +1,12 @@
 // Smoke test in a real browser (Edge, through Playwright). Run: npm run check -w @dmn-workbench/workbench
-// It copies the sample model to a temp folder, starts the dev server there, and checks the main paths:
-// load, test results, a cell edit with the keyboard, undo, save, an agent proposal, and three panel widths.
+// It copies the sample models to a temp folder, starts the dev server there, and checks the main paths:
+// load, test results, the keyboard in the table, undo, save, agent proposals and actions, Ask Copilot,
+// the gap and overlap check, function (BKM) results, boxed expressions, the Map (many nodes, bends,
+// decision services), a table with 200 rules, the file watcher and three panel widths.
+// Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -11,20 +14,29 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = 5199, URL = `http://127.0.0.1:${PORT}/`;
+const SHOTS = process.env.SHOTS;
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
   const globalRoot = execSync('npm root -g').toString().trim();
   ({ chromium } = createRequire(join(globalRoot, 'x.js'))('playwright'));
 }
 
+const extension = resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs');
 const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
-const server = spawn(process.execPath, [resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs'), '--dev', '--port', String(PORT), '--root', ws], { stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise(done => server.stdout.once('data', done));
+const startServer = async (port, extra = []) => {
+  const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', ws, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });
+  await new Promise(done => child.stdout.once('data', done));
+  return child;
+};
+const server = await startServer(PORT);
+let pollServer;
 
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`); if (!ok) failed++; };
-const action = async (name, body = {}) => (await fetch(`${URL}dev/action/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+const post = async (path, body = {}) => (await fetch(URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+const action = (name, body = {}) => post('dev/action/' + name, body);
+const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ headless: true }));
 try {
@@ -32,20 +44,39 @@ try {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
-  const state = () => page.evaluate(() => { const s = window.__workbench.getState(); return { engine: s.engine, dirty: s.rev !== s.savedRev, passed: s.results.filter(r => r.pass === true).length, failed: s.results.filter(r => r.pass === false).length, elements: s.model.drgElements.length }; });
+  const state = () => page.evaluate(() => {
+    const s = window.__workbench.getState();
+    return { engine: s.engine, file: s.filePath, dirty: s.rev !== s.savedRev, rev: s.rev, passed: s.results.filter(r => r.pass === true).length, failed: s.results.filter(r => r.pass === false).length, elements: s.model?.drgElements.length, selected: s.selectedIds, cases: s.tests.cases.length };
+  });
+  const shapes = () => page.evaluate(() => Object.fromEntries(window.__workbench.getState().model.diagrams[0].shapes.map(s => [s.dmnElementRef, s.bounds])));
+  const text = sel => page.locator(sel).first().textContent();
+  const count = sel => page.locator(sel).count();
+  const shot = async name => {
+    if (!SHOTS) return;
+    await mkdir(SHOTS, { recursive: true });
+    for (const width of [570, 1360, 2280]) {
+      await page.setViewportSize({ width, height: 1348 });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: join(SHOTS, `${name}-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 1360, height: 1348 });
+    await page.waitForTimeout(200);
+  };
 
+  // ---------------------------------------------------------------- load, results, keyboard, undo
   await page.goto(URL);
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
-  check('the map draws 7 nodes and 7 lines', (await page.locator('.node').count()) === 7 && (await page.locator('.edge').count()) === 7);
+  check('the map draws 7 nodes and 7 lines', (await count('.node')) === 7 && (await count('.edge')) === 7);
 
   await page.click('[data-node="d_risk"] .shape');
-  check('the why line names the matched rule', /Rule 2 matched/.test(await page.textContent('.why')));
-  check('the matched rule is highlighted', (await page.locator('.dt-row.hit').count()) === 1);
+  check('the why line names the matched rule', /Rule 2 matched/.test(await text('.why')));
+  check('the matched rule is highlighted', (await count('.dt-row.hit')) === 1);
+  check('the table check says "No gaps or overlaps"', /No gaps or overlaps/.test(await text('[data-check]')) && (await page.getAttribute('[data-check]', 'data-check')) === 'complete');
+  await shot('01-split-table');
 
-  // keyboard: go to rule 2, column 2, edit, commit
   await page.click('.cell[data-r="0"][data-c="0"]');
   await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Enter');
   await page.waitForSelector('.cell.editing .cm-content');
@@ -53,14 +84,36 @@ try {
   await page.waitForTimeout(400);
   s = await state();
   check('a cell edit runs the tests again', s.dirty && s.failed > 1, JSON.stringify(s));
+  check('the edit makes a gap, and the pill says so', (await page.getAttribute('[data-check]', 'data-check')) === 'problems' && /1 gap/.test(await text('[data-check]')), await text('[data-check]'));
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
   s = await state();
   check('undo restores the model and the clean state', !s.dirty && s.failed === 1, JSON.stringify(s));
 
-  // agent: propose a rule, accept it, save
+  // ---------------------------------------------------------------- function (BKM) results
+  const fnCell = page.locator('.cases tbody tr').first().locator('td.fn .val');
+  check('the rail has a column for the function with the value of its call', (await count('.cases thead th.fn')) === 1 && /^1100.27/.test(await fnCell.textContent()), await fnCell.textContent().catch(() => 'no cell'));
+  check('the function node on the map has a value chip', /1100.27/.test(await text('[data-node="bkm_instalment"] .chip')));
+  await page.click('[data-node="bkm_instalment"] .shape');
+  await page.waitForSelector('.call-list li');
+  check('Focus lists the call of the function with arguments and result', /Affordability/.test(await text('.call-list li')) && /180000/.test(await text('.call-list li')) && /1100.27/.test(await text('.call-result')));
+  check('"Try it" starts with the values of the case', /^1100.27/.test(await text('[data-try-result]')), await text('[data-try-result]'));
+  await page.fill('#try-0', '1200'); await page.fill('#try-1', '0'.padEnd(1)); await page.fill('#try-1', '0.12'); await page.fill('#try-2', '12');
+  await page.waitForTimeout(200);
+  check('"Try it" evaluates the function with typed arguments', /^106\.6/.test(await text('[data-try-result]')), await text('[data-try-result]'));
+  await shot('02-function');
+
+  // ---------------------------------------------------------------- agent: proposals and actions
+  await page.click('[data-node="d_risk"] .shape');
   const proposal = await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
-  check('a proposal is shown and not applied', !!proposal.result?.proposalId && (await page.locator('.proposal').count()) === 1 && !(await state()).dirty, JSON.stringify(proposal));
+  check('a proposal is shown and not applied', !!proposal.result?.proposalId && (await count('.proposal')) === 1 && !(await state()).dirty, JSON.stringify(proposal));
+  check('the proposal answer has the table check: the new rule overlaps', proposal.result?.tableChecks?.[0]?.overlaps?.length === 1, JSON.stringify(proposal.result?.tableChecks));
   check('a path outside the workspace is refused', /outside the workspace/.test((await action('open_file', { path: '../x.dmn' })).error ?? ''));
+  const removal = await action('propose_change', { title: 'Remove and change', operations: [{ op: 'remove_rule', decision: 'Credit risk category', rule: 3 }, { op: 'update_rule', decision: 'Credit risk category', rule: 1, then: ['"Medium"'] }] });
+  await page.waitForSelector('.dt-row.prop-removed');
+  check('a rule that the proposal removes stays visible, struck through', (await count('.dt-row.prop-removed')) === 1 && (await count('.dt-row.prop-changed')) === 1 && /Policy 4\.2/.test(await text('.dt-row.prop-removed')), JSON.stringify(removal));
+  await shot('03-proposal-removed-rule');
+  await page.click('.proposal button:has-text("Reject")');
+  await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
   await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
   check('accept changes the model', (await state()).dirty);
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
@@ -68,17 +121,249 @@ try {
   check('save writes DMN 1.6 with the new rule and the diagram', saved.includes('20240513/MODEL') && saved.includes('&lt; 300') && saved.includes('DMNShape'));
   check('the summary action sees the saved model', (await action('get_model_summary')).result?.unsavedChanges === false);
 
+  const element = (await action('get_element', { element: 'Credit risk category' })).result;
+  check('get_element gives the table as text and as data', /Decision table, hit policy UNIQUE/.test(element?.asText ?? '') && element?.rules?.length === 5, JSON.stringify(element)?.slice(0, 200));
+  const analysis = (await action('analyze_table', { element: 'Credit risk category' })).result;
+  check('analyze_table reports the overlap with rule numbers from 1', analysis?.status === 'problems' && analysis.overlaps[0]?.rules.join() === '4,5', JSON.stringify(analysis));
+  const validation = (await action('validate_model')).result;
+  check('validate_model lists problems, tables and loose ends', Array.isArray(validation?.problems) && validation.tables.length === 1 && Array.isArray(validation.inputsThatNoDecisionReads), JSON.stringify(validation)?.slice(0, 200));
+  const evaluation = (await action('evaluate_case', { testCase: 'Score at limit 620' })).result;
+  const risk = evaluation?.decisions.find(d => d.decision === 'Credit risk category');
+  check('evaluate_case explains the matched rule and the function call', risk?.matchedRules?.join() === '2' && /Rule 2 matched/.test(risk.why) && evaluation.functionCalls[0]?.function === 'Monthly instalment' && evaluation.result === 'fail', JSON.stringify(evaluation)?.slice(0, 300));
+  const adhoc = (await action('evaluate_case', { inputs: { Applicant: { age: 30, 'monthly income': 9000, 'credit score': 800, employment: 'Employed' }, 'Loan request': { amount: 1000, rate: 0.05, months: 12 } } })).result;
+  check('evaluate_case works with new input values', adhoc?.decisions.find(d => d.decision === 'Pre-approval')?.value === 'Approved', JSON.stringify(adhoc)?.slice(0, 200));
+  const newCases = (await action('propose_test_cases', { cases: [{ name: 'Very low score', inputs: { Applicant: { age: 30, 'monthly income': 5000, 'credit score': 250, employment: 'Employed' }, 'Loan request': { amount: 1000, rate: 0.05, months: 12 } }, expect: { 'Credit risk category': 'High' } }] })).result;
+  check('propose_test_cases says what the model gives for the new case', newCases?.cases?.[0]?.modelGives?.['Credit risk category'] === null || newCases?.cases?.[0]?.wouldPass === false, JSON.stringify(newCases)?.slice(0, 300));
+  await page.click('.proposal button:has-text("Reject")');
+  const listed = await (await fetch(URL + 'dev/actions')).json();
+  check('the agent sees actions in the four groups', ['Build', 'Check', 'Test', 'Explain'].every(g => listed.actions.some(a => a.group === g)) && listed.actions.length >= 14, String(listed.actions.length));
+
+  // ---------------------------------------------------------------- Ask Copilot (not connected in the dev server)
+  await page.click('.ask-btn');
+  await page.waitForSelector('.ask-dialog');
+  check('Ask Copilot opens with requests for the selection', (await count('.ask-preset')) >= 5 && (await count('[data-preset="explain"]')) === 1 && (await count('[data-preset="gaps"]')) === 1 && (await count('[data-preset="build"]')) === 1);
+  check('the dialog says that it is not connected', /Not connected to Copilot/.test(await text('.ask-dialog .banner')));
+  await shot('04-ask-dialog');
+  await page.click('[data-preset="explain"]');
+  await page.click('.ask-dialog button:has-text("Make the request")');
+  await page.waitForSelector('.answer');
+  check('the answer panel says clearly that the request was not sent', (await page.getAttribute('.answer', 'data-status')) === 'offline' && /was not sent/.test(await text('.answer-body')));
+  const asks = (await (await fetch(URL + 'dev/asks')).json()).asks;
+  const prompt = asks[asks.length - 1]?.prompt ?? '';
+  check('the request has the element, the table as text, the case and how to answer', /Explain "Credit risk category"/.test(prompt) && /Decision table, hit policy UNIQUE/.test(prompt) && /Selected test case/.test(prompt) && /propose_change/.test(prompt) && /Gap and overlap check/.test(prompt), prompt.slice(0, 300));
+  await post('dev/answer', { id: asks[asks.length - 1].id, text: 'The table gives **High** for low scores.\n\n- Rule 1: score 720 or more\n- Rule 2: `[620..720)`' });
+  await page.waitForSelector('.answer[data-status="answered"]');
+  check('an answer from the agent shows in the panel', /gives High for low scores/.test((await text('.answer-text')).replace(/\s+/g, ' ')) && (await count('.answer-text li')) === 2);
+  await shot('05-answer');
+  await page.click('.answer button[aria-label="Close the Copilot panel"]');
+  await page.click('.cases tbody tr.failed button[aria-label^="Ask Copilot why"]');
+  await page.waitForSelector('.ask-dialog');
+  check('a failed case has its own entry to Ask Copilot', (await page.getAttribute('[data-preset="why-fail"]', 'aria-checked')) === 'true' && /Score at limit 620/.test(await page.inputValue('#ask-text')));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+i');
+  await page.waitForSelector('.ask-dialog').catch(() => {});
+  check('Ctrl I opens Ask Copilot', (await count('.ask-dialog')) === 1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('?');
+  await page.waitForSelector('.dialog.help');
+  await shot('06-shortcuts');
+  check('? opens the sheet with the shortcuts', (await count('.dialog.help .keys dt')) > 25);
+  await page.keyboard.press('Escape');
+
+  // ---------------------------------------------------------------- unsaved changes: ask before another model opens
+  await page.click('.cell[data-r="0"][data-c="2"]'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell.editing .cm-content');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('"Medium"'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+k'); await page.keyboard.type('order-price'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.dialog.confirm');
+  check('opening another model with unsaved changes asks first', /not saved/.test(await text('.dialog.confirm')) && (await state()).file.includes('loan'));
+  await shot('07-confirm');
+  await page.click('.dialog.confirm button:has-text("Stay here")');
+  check('"Stay here" keeps the model and the changes', (await state()).dirty && (await state()).file.includes('loan'));
+  await page.keyboard.press('Control+k'); await page.keyboard.type('order-price'); await page.keyboard.press('Enter');
+  await page.click('.dialog.confirm button:has-text("Go on without saving")');
+  await page.waitForFunction(() => window.__workbench.getState().filePath?.includes('order-price') && window.__workbench.getState().results.length === 3);
+  s = await state();
+  check('the other model opens', s.elements === 6 && s.passed === 2 && !s.dirty, JSON.stringify(s));
+
+  // ---------------------------------------------------------------- gaps and overlaps
+  await page.click('[data-node="d_rate"] .shape');
+  await page.waitForSelector('[data-check="problems"]');
+  check('the pill counts the gaps and overlaps', /1 gap, 1 overlap/.test(await text('[data-check]')), await text('[data-check]'));
+  await page.click('[data-check]');
+  await page.waitForSelector('.check-panel');
+  check('the list says each gap and overlap in plain English', /No rule matches when/.test(await text('[data-gap="0"]')) && /Rules 1 and 5 both match/.test(await text('[data-overlap="0"]')), await text('.check-panel'));
+  await page.click('[data-overlap="0"] button');
+  check('the rules of the selected overlap are marked', (await count('.dt-row.flag')) === 2);
+  await shot('08-gaps-overlaps');
+  await page.click('[data-gap="0"] button');
+  await page.waitForTimeout(300);
+  const gapRule = await page.evaluate(() => { const t = window.__workbench.getState().model.drgElements.find(e => e.id === 'd_rate').expression; return t.rules[t.rules.length - 1].inputEntries.map(c => c.text); });
+  check('"add a rule for this gap" fills the rule from the gap', gapRule.join(' | ') === '"Regular" | [500..1000)', gapRule.join(' | '));
+  check('the gap is closed after that', /^1 overlap/.test((await text('[data-check]')).trim()), await text('[data-check]'));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+
+  // ---------------------------------------------------------------- function called twice, decision service
+  const twice = page.locator('.cases tbody tr').first().locator('td.fn');
+  check('a function that is called twice shows the first value and the count', /1800/.test(await twice.textContent()) && /×2/.test(await twice.textContent()), await twice.textContent());
+  const frame = (await shapes()).ds_pricing, inner = (await shapes()).d_rate, outer = (await shapes()).d_price;
+  const inside = b => b.x >= frame.x && b.y >= frame.y && b.x + b.width <= frame.x + frame.width && b.y + b.height <= frame.y + frame.height;
+  check('the decision service is a frame around its decisions, with a divider line', (await count('.node.kind-decisionService .shape.service')) === 1 && (await count('.service-divider')) === 1 && inside(inner) && inside(outer), JSON.stringify({ frame, inner, outer }));
+
+  // ---------------------------------------------------------------- boxed context
+  await page.click('[data-node="d_price"] .shape');
+  await page.waitForSelector('.boxed .bx-row');
+  check('a boxed context shows its entries and a nested context', (await count('.boxed > .bx > .bx-row')) === 4 && (await count('.bx-nest .bx-row')) === 2);
+  const live = await page.locator('.boxed > .bx > .bx-row .bx-live').allTextContents();
+  check('each entry shows its value for the selected case', live[0] === '1800' && live[1] === '450', live.join(','));
+  await shot('09-boxed-context');
+  await page.click('.bx-row[data-path="entry1"] .cm-content');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('Net * 0.2'); await page.waitForTimeout(700);
+  s = await state();
+  check('an edit inside the context runs the tests again', s.dirty && s.failed === 2, JSON.stringify(s));
+  await page.click('.bx-row[data-path="entry2"] .bx-toggle');
+  check('a nested part can be closed to one line', (await count('.bx-row.shut')) === 1 && /Context, 2 entries/.test(await text('.bx-row.shut .bx-toggle')));
+  await page.click('.boxed > .bx > .bx-add button:has-text("Entry")'); await page.waitForTimeout(200);
+  check('an entry can be added before the result', (await count('.boxed > .bx > .bx-row')) === 5 && /Result/.test(await text('.boxed > .bx > .bx-row:nth-child(5) .bx-name')));
+  await page.selectOption('.bx-row[data-path="entry3"] .bx-kind', 'list'); await page.waitForTimeout(200);
+  check('the kind of a part can change (FEEL to list)', (await count('.bx-row[data-path="entry3"] .bx-list')) === 1);
+  await page.click('.bx-row[data-path="entry3"] > .bx-side button[aria-label^="Move"][aria-label$="up"]'); await page.waitForTimeout(200);
+  check('entries can be moved', (await count('.bx-row[data-path="entry2"] .bx-list')) === 1);
+  await page.click('.bx-row[data-path="entry2"] > .bx-side button[aria-label^="Delete"]'); await page.waitForTimeout(200);
+  check('entries can be deleted', (await count('.boxed > .bx > .bx-row')) === 4);
+  await page.selectOption('select[aria-label="Kind of logic"]', 'relation'); await page.waitForTimeout(200);
+  check('the logic of a decision can become a relation', (await count('.bx-rel-cell')) === 2);
+  await shot('10-relation');
+  for (let i = 0; i < 6; i++) await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  s = await state();
+  check('undo takes all of it back', !s.dirty && s.failed === 0, JSON.stringify(s));
+
+  // ---------------------------------------------------------------- tests YAML keeps comments on save
+  await action('propose_test_cases', { cases: [{ name: 'New customer', inputs: { Order: { amount: 300, customer: 'New' } }, expect: { 'Discount rate': 0 } }, { name: 'Gold, small order', inputs: { Order: { amount: 200, customer: 'Gold' } }, expect: { 'Discount rate': 0.15 } }] });
+  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
+  await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
+  const yaml = await readFile(join(ws, 'models', 'order-price.tests.yaml'), 'utf8');
+  check('the tests file keeps comments and formatting on save',
+    yaml.includes('# Comments and the layout of this file stay') && yaml.includes('Order: { amount: 2000, customer: Regular }   # 2000 - 10% = 1800, plus 25% tax') && yaml.includes('# the table has no rule for a regular customer')
+    && yaml.includes('Order: { amount: 200, customer: Gold }') && yaml.includes('name: New customer') && !yaml.includes('Price: 111.25'), yaml);
+
+  // ---------------------------------------------------------------- map: many nodes, bends
+  await page.click('.views button:has-text("Map")');
+  await page.waitForSelector('.inspector');
+  await page.click('[data-node="in_order"] .shape');
+  await page.click('[data-node="bkm_net"] .shape', { modifiers: ['Shift'] });
+  check('Shift click selects a second node', (await state()).selected.join() === 'in_order,bkm_net');
+  let before = await shapes();
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight'); await page.waitForTimeout(200);
+  let after = await shapes();
+  check('the arrow keys move all selected nodes', after.in_order.x === before.in_order.x + 20 && after.bkm_net.x === before.bkm_net.x + 20 && after.d_rate.x === before.d_rate.x);
+  const boxOf = async id => page.locator(`[data-node="${id}"] .shape`).boundingBox();
+  const a = await boxOf('in_order');
+  before = after;
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await page.mouse.down(); await page.mouse.move(a.x + a.width / 2 + 40, a.y + a.height / 2 + 30, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(200);
+  after = await shapes();
+  check('a drag moves all selected nodes together', after.in_order.x > before.in_order.x && after.in_order.x - before.in_order.x === after.bkm_net.x - before.bkm_net.x && after.in_order.y - before.in_order.y === after.bkm_net.y - before.bkm_net.y, JSON.stringify([before.in_order, after.in_order, before.bkm_net, after.bkm_net]));
+  const stage = await page.locator('.map-svg').boundingBox();
+  await page.keyboard.down('Shift');
+  await page.mouse.move(stage.x + 4, stage.y + 4); await page.mouse.down(); await page.mouse.move(stage.x + stage.width - 4, stage.y + stage.height - 4, { steps: 6 }); await page.mouse.up();
+  await page.keyboard.up('Shift'); await page.waitForTimeout(200);
+  check('Shift and drag selects the nodes in a box', (await state()).selected.length === 6, JSON.stringify((await state()).selected));
+  await shot('11-map-many-selected');
+  before = await shapes();
+  await page.click('[data-node="ds_pricing"] .node-label', { position: { x: 30, y: 10 } });
+  await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200);
+  after = await shapes();
+  check('a decision service takes its decisions along when it moves', after.ds_pricing.y === before.ds_pricing.y + 10 && after.d_rate.y === before.d_rate.y + 10 && after.d_price.y === before.d_price.y + 10 && after.in_order.y === before.in_order.y);
+
+  await page.locator('[data-edge="ir_1"]').focus(); await page.keyboard.press('Enter');
+  await page.click('.node-actions button:has-text("Add bend")'); await page.waitForTimeout(200);
+  check('a line gets a bend', (await count('.bend')) === 1);
+  const bendOf = () => page.evaluate(() => window.__workbench.getState().model.diagrams[0].edges.find(e => e.dmnElementRef === 'ir_1').waypoints);
+  const w1 = await bendOf();
+  const handle = await page.locator('.bend').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down(); await page.mouse.move(handle.x + 60, handle.y + 40, { steps: 5 }); await page.mouse.up(); await page.waitForTimeout(200);
+  const w2 = await bendOf();
+  check('a bend can be dragged', w2.length === 3 && (w2[1].x !== w1[1].x || w2[1].y !== w1[1].y), JSON.stringify([w1, w2]));
+  await page.locator('.bend').focus(); await page.keyboard.press('ArrowLeft'); await page.waitForTimeout(200);
+  check('a bend can be moved with the keyboard', (await bendOf())[1].x === w2[1].x - 10);
+  await shot('12-map-bend');
+  await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
+  const savedMap = await readFile(join(ws, 'models', 'order-price.dmn'), 'utf8');
+  const edgeXml = /<dmndi:DMNEdge[^>]*dmnElementRef="ir_1"[\s\S]*?<\/dmndi:DMNEdge>/.exec(savedMap)?.[0] ?? '';
+  check('the bend and the service divider are saved in the diagram', (edgeXml.match(/waypoint/g) ?? []).length === 3 && savedMap.includes('DMNDecisionServiceDividerLine'), edgeXml);
+  await page.locator('.bend').dblclick(); await page.waitForTimeout(200);
+  check('a double-click removes the bend', (await count('.bend')) === 0 && (await bendOf()).length === 2);
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+s'); await page.waitForTimeout(500);
+
+  // ---------------------------------------------------------------- a table with 200 rules stays fast
+  const rules = Array.from({ length: 200 }, (_, i) => ({ when: [`[${i * 10}..${i * 10 + 10})`], then: [String(i)], note: `Band ${i + 1}` }));
+  await action('propose_change', { title: 'Large table', operations: [{ op: 'add_element', kind: 'decision', name: 'Band', typeRef: 'number', requires: ['Order'] }, { op: 'set_table', element: 'Band', inputs: [{ expression: 'Order.amount', typeRef: 'number' }], outputs: [{ name: 'Band', typeRef: 'number' }], rules }] });
+  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  await page.keyboard.press('Control+k'); await page.keyboard.type('Band'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.dt.big');
+  const drawn = await count('.dt.big .dt-row');
+  check('a table with 200 rules draws only the rules near the visible part', drawn > 10 && drawn < 120, String(drawn));
+  await page.click('.cell[data-r="2"][data-c="1"]'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell.editing .cm-content');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('999');
+  const t0 = Date.now();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.__workbench.getState().model.drgElements.find(e => e.name === 'Band').expression.rules[2].outputEntries[0].text === '999');
+  await page.waitForFunction(() => document.querySelector('.cell[data-r="2"][data-c="1"]')?.textContent === '999');
+  const editMs = Date.now() - t0;
+  check(`an edit in the large table shows in ${editMs} ms`, editMs < 600, String(editMs));
+  const t1 = Date.now();
+  await page.keyboard.press('PageDown');
+  await page.waitForSelector('.cell[data-r="199"][data-c="1"]');
+  check(`Page Down goes to rule 200 in ${Date.now() - t1} ms`, Date.now() - t1 < 800 && (await page.getAttribute('.cell[data-r="199"][data-c="1"]', 'aria-selected')) === 'true');
+  check('the gap check works on the large table', /gap/.test(await text('[data-check]')), await text('[data-check]'));
+  await shot('13-large-table');
+  await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
+
+  // ---------------------------------------------------------------- the file watcher (native and by polling)
+  check('the server watches the files', ['watch', 'poll'].includes((await (await fetch(URL + 'api/info')).json()).watching));
+  const dmnPath = join(ws, 'models', 'order-price.dmn');
+  await writeFile(dmnPath, (await readFile(dmnPath, 'utf8')).replace('name="Free shipping"', 'name="Ships free"').replace('<variable name="Free shipping"', '<variable name="Ships free"'));
+  await page.waitForFunction(() => window.__workbench.getState().model.drgElements.some(e => e.name === 'Ships free'), null, { timeout: 8000 }).then(() => check('a change of the file on disk loads into the workbench', true), () => check('a change of the file on disk loads into the workbench', false));
+  pollServer = await startServer(PORT + 1, ['--watch', 'poll']);
+  const pollUrl = `http://127.0.0.1:${PORT + 1}/`;
+  check('the server can watch by polling where fs.watch cannot', (await (await fetch(pollUrl + 'api/info')).json()).watching === 'poll');
+  const events = await fetch(pollUrl + 'api/events');
+  const reader = events.body.getReader();
+  await sleep(2000);
+  await writeFile(join(ws, 'models', 'loan-pre-approval.tests.yaml'), (await readFile(join(ws, 'models', 'loan-pre-approval.tests.yaml'), 'utf8')) + '\n# touched\n');
+  let seen = '';
+  const deadline = Date.now() + 8000;
+  while (Date.now() < deadline && !seen.includes('file-changed')) {
+    const chunk = await Promise.race([reader.read(), sleep(deadline - Date.now()).then(() => null)]);
+    if (!chunk || chunk.done) break;
+    seen += Buffer.from(chunk.value).toString('utf8');
+  }
+  await reader.cancel().catch(() => {});
+  check('polling reports the changed tests file', /file-changed[\s\S]*loan-pre-approval\.tests\.yaml/.test(seen), seen.slice(0, 200));
+
+  // ---------------------------------------------------------------- views and widths
+  await page.click('.views button:has-text("Split")');
+  await page.click('[data-node="d_rate"] .shape').catch(() => {});
+  await shot('14-order-split');
+  await page.click('.views button:has-text("Map")');
+  await shot('15-map');
+  await page.click('.views button:has-text("Split")');
   for (const width of [570, 1360, 2280]) {
     await page.setViewportSize({ width, height: 1348 });
     await page.waitForTimeout(300);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    const views = await page.locator('.views button').count();
+    const views = await count('.views button');
     check(`width ${width}: no page overflow, ${width < 900 ? 3 : 4} views`, overflow <= 0 && views === (width < 900 ? 3 : 4), `overflow ${overflow}, views ${views}`);
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .topbar .brand')].filter(el => { const r = el.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).length);
+    check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
   }
   check('no errors in the browser console', errors.length === 0, errors.join(' | '));
 } finally {
   await browser.close();
   server.kill();
+  pollServer?.kill();
   await rm(ws, { recursive: true, force: true }).catch(() => {});
 }
 console.log(failed ? `\n${failed} check(s) failed.` : '\nAll checks passed.');

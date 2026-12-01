@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  useStore, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
+  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
   type State, type View,
 } from '../store';
 import { MapView } from './MapView';
@@ -116,8 +116,15 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const s = getState(); // the state of this moment, not of the last paint
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
+      // Esc closes the window on top, also when the focus is not inside it (yet)
+      if (e.key === 'Escape' && !e.defaultPrevented && (s.confirm || s.help || s.ask || s.goTo)) {
+        e.preventDefault();
+        setState(s.confirm ? { confirm: null } : s.help ? { help: false } : s.ask ? { ask: null } : { goTo: false });
+        return;
+      }
       if (mod && key === 'k') { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
       if (mod && key === 'i' && !e.shiftKey) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }

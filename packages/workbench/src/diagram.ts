@@ -268,9 +268,10 @@ export function moveShape(model: DmnModel, id: string, dx: number, dy: number) {
 export function autoLayout(model: DmnModel) {
   const d = mainDiagram(model);
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: 'BT', nodesep: 50, ranksep: 64, marginx: 40, marginy: 40 });
-  g.setDefaultEdgeLabel(() => ({}));
   const framed = new Set(model.drgElements.filter(e => e.kind === 'decisionService' && serviceMembers(e).length).map(e => e.id));
+  // more room between the layers when a decision service needs space for its frame and its name
+  g.setGraph({ rankdir: 'BT', nodesep: framed.size ? 70 : 50, ranksep: framed.size ? 110 : 64, marginx: 40, marginy: 40 });
+  g.setDefaultEdgeLabel(() => ({}));
   for (const n of allNodes(model)) {
     if (framed.has(n.id)) continue;
     const s = shapeOf(model, n.id);

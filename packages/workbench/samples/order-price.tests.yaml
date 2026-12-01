@@ -1,0 +1,28 @@
+# Test cases for the order price model.
+# Comments and the layout of this file stay when the workbench saves it.
+model: order-price.dmn
+
+cases:
+  # a regular customer with a large order gets 10%
+  - name: Regular, large order
+    inputs:
+      Order: { amount: 2000, customer: Regular }   # 2000 - 10% = 1800, plus 25% tax
+    expect:
+      Discount rate: 0.1
+      Price: 2250
+      Free shipping: true
+
+  - name: Gold, small order
+    inputs:
+      Order: { amount: 100, customer: Gold }
+    expect:
+      Discount rate: 0.15
+      Price: 111.25   # 85 + 21.25 tax + 5 handling
+
+  # the table has no rule for a regular customer between 500 and 1000
+  - name: Regular, in the gap
+    inputs:
+      Order:
+        amount: 700
+        customer: Regular
+    expect: {}
