@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A model that imports the rates model under the name "rates" and uses its input, decision, BKMs, decision service and types. DMN 1.5. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="quote" name="Quote" namespace="https://example.org/dmn/quote">
+  <import id="imp_rates" name="rates" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="rates.dmn"/>
+
+  <inputData id="in_amount" name="Amount">
+    <variable name="Amount" typeRef="number"/>
+  </inputData>
+  <inputData id="in_partner" name="Partner">
+    <variable name="Partner" typeRef="rates.tCustomer"/>
+  </inputData>
+
+  <decision id="d_quote" name="Quote">
+    <variable name="Quote" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredInput href="#in_amount"/></informationRequirement>
+    <informationRequirement id="ir_2"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <informationRequirement id="ir_3"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <knowledgeRequirement id="kr_1"><requiredKnowledge href="https://example.org/dmn/rates#bkm_discount"/></knowledgeRequirement>
+    <literalExpression>
+      <text>Amount * rates.Base rate * (1 - rates.Loyalty discount(rates.Customer.loyalty years))</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_band" name="Band">
+    <variable name="Band" typeRef="string"/>
+    <informationRequirement id="ir_4"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <informationRequirement id="ir_5"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <decisionTable id="dt_band" hitPolicy="FIRST">
+      <input id="dt_band_in_1"><inputExpression><text>rates.Customer.loyalty years</text></inputExpression></input>
+      <input id="dt_band_in_2"><inputExpression><text>rates.Base rate</text></inputExpression></input>
+      <output id="dt_band_out"/>
+      <rule id="b1"><inputEntry><text>&gt;= 5</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Gold"</text></outputEntry></rule>
+      <rule id="b2"><inputEntry><text>-</text></inputEntry><inputEntry><text>&lt; rates.Base rate + 0.01</text></inputEntry><outputEntry><text>"Silver in " + rates.Customer.region</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_partner" name="Partner check">
+    <variable name="Partner check" typeRef="rates.tCustomer"/>
+    <informationRequirement id="ir_6"><requiredInput href="#in_partner"/></informationRequirement>
+    <literalExpression><text>Partner</text></literalExpression>
+  </decision>
+
+  <decision id="d_partner_rate" name="Partner rate">
+    <variable name="Partner rate"/>
+    <informationRequirement id="ir_7"><requiredInput href="#in_partner"/></informationRequirement>
+    <knowledgeRequirement id="kr_2"><requiredKnowledge href="https://example.org/dmn/rates#ds_rate"/></knowledgeRequirement>
+    <knowledgeRequirement id="kr_3"><requiredKnowledge href="https://example.org/dmn/rates#bkm_describe"/></knowledgeRequirement>
+    <context>
+      <contextEntry>
+        <variable name="rate for partner"/>
+        <literalExpression><text>rates.Rate service(Partner)</text></literalExpression>
+      </contextEntry>
+      <contextEntry>
+        <literalExpression><text>rates.Describe customer(Partner) + ": " + string(rate for partner)</text></literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+</definitions>
