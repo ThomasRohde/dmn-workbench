@@ -36,6 +36,7 @@
     <decisionTable id="dt_rate" hitPolicy="UNIQUE">
       <input id="dt_rate_i1" label="Customer">
         <inputExpression id="dt_rate_i1e" typeRef="tCustomer"><text>Order.customer</text></inputExpression>
+        <inputValues><text>"New", "Regular", "Gold"</text></inputValues>
       </input>
       <input id="dt_rate_i2" label="Amount">
         <inputExpression id="dt_rate_i2e" typeRef="number"><text>Order.amount</text></inputExpression>
