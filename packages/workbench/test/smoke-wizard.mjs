@@ -43,7 +43,20 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await inFrame('.wz-app-title').waitFor();
   check('the Wizard view runs the real wizard in form mode', (await page.getAttribute('[data-wizard-mode]', 'data-wizard-mode')) === 'form' && /Loan pre-approval/.test(await inFrame('.wz-app-title').textContent()) && /The loan/.test(await inFrame('.wz-title').textContent()));
   check('the labels of the fields come from the sidecar', /Loan amount/.test(await inFrame('.wz-card').textContent()) && /DKK/.test(await inFrame('.wz-card').textContent()));
-  check('the sidecar is in the editor, with names from the model in bold', (await count('.sc-editor .cm-line')) > 20 && (await count('.sc-editor .sc-ref')) >= 8, String(await count('.sc-editor .sc-ref')));
+  // The editor draws only the lines that are on the screen, so the bold names are counted while it scrolls.
+  const refs = await page.evaluate(async () => {
+    const scroller = document.querySelector('.sc-editor .cm-scroller');
+    const seen = new Set();
+    for (let top = 0; top <= scroller.scrollHeight; top += Math.max(100, scroller.clientHeight - 60)) {
+      scroller.scrollTop = top;
+      await new Promise(r => setTimeout(r, 120));
+      for (const el of document.querySelectorAll('.sc-editor .sc-ref')) seen.add(el.closest('.cm-line').textContent);
+    }
+    scroller.scrollTop = 0;
+    await new Promise(r => setTimeout(r, 120));
+    return seen.size;
+  });
+  check('the sidecar is in the editor, with names from the model in bold', (await count('.sc-editor .cm-line')) > 10 && refs >= 8, String(refs));
   check('the wizard style stays inside the preview frame', (await page.evaluate(() => !document.querySelector('style[data-wizard-style]') && !document.querySelector('.wz'))) && (await frame.locator('style[data-wizard-style]').count()) === 1);
   check('"where each part comes from" lists the model and the sidecar', /input data “Loan request”/.test(await text('.wv-src[data-from="model"]')) && /steps\[0\]\.title/.test(await text('.wv-src[data-from="sidecar"]')), await text('.wv-sources'));
   await shot('20-wizard-form');
@@ -69,6 +82,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await showSource('steps[0]');
   await page.keyboard.press('End'); await page.keyboard.type('x');
   await waitStatus('errors');
+  await page.waitForSelector('.sc-editor .cm-lintRange-error', { timeout: 4000 }).catch(() => {}); // the mark comes a moment after the list
   check('a wrong name shows as a problem in the editor and in the list', (await count('.sc-editor .cm-lintRange-error')) >= 1 && (await count('.wv-problems li.error')) === 1 && /no input data with the name "Loan requestx"/.test(await text('.wv-problems')), await text('.wv-problems').catch(() => ''));
   check('the preview keeps the last version that worked and says so', (await count('[data-preview-stale]')) === 1 && /last version that worked/.test(await text('[data-preview-stale]')) && /The loan/.test(await inFrame('.wz-title').textContent()));
   await shot('21-wizard-problem');
@@ -119,10 +133,14 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
 
   // a run of the form wizard becomes a test case
   check('"Save as test case" waits for the result page', await page.isDisabled('[data-save-run]'));
-  await page.click('.wv-bar button:has-text("Use test case values")');
+  // the selected test case is the example of the wizard: its own button fills each step
+  check('the workbench has no second button for test case values', (await count('.wv-bar button:has-text("Use test case values")')) === 0);
+  await frame.locator('[data-action="example"]').first().click();
+  check('"Use example values" in the wizard fills the step with the selected test case', (await inFrame('.wz-card input').inputValue()) !== '' && /Example values are filled in/.test(await inFrame('.wz-notice').textContent()), await inFrame('.wz-card input').inputValue());
   await frame.locator('button:has-text("Continue")').first().click();
   await inFrame('.wz-title:has-text("The applicant")').waitFor();
-  await frame.locator('.wz-actions button').last().click();
+  await frame.locator('[data-action="example"]').first().click();
+  await frame.locator('[data-action="next"]').first().click();
   await inFrame('.wz-result').waitFor({ timeout: 8000 });
   check('the result page shows the result with the text from the sidecar', /pre-approved|must review/.test(await inFrame('.wz-result').textContent()), (await inFrame('.wz-result').textContent()).slice(0, 120));
   await shot('22-wizard-result');
@@ -168,7 +186,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   const bad = await action('propose_change', { title: 'Broken sidecar', sidecar: 'mode: form\nsteps:\n  - input: Nobody\n' });
   check('a proposal says what the wizard check finds with the change', bad.result?.wizardWithThisChange?.ok === false && (await st()).view === 'wizard', JSON.stringify(bad.result ?? bad.error).slice(0, 300));
   await page.click('.proposal button:has-text("Reject")');
-  const prop = await action('propose_change', { title: 'A clearer intro', description: 'Says what the user gets.', operations: [{ op: 'set_sidecar', path: 'presentation.intro', value: 'Five questions. You get an answer at once.' }, { op: 'set_sidecar', path: ['steps', 1, 'fields', 'age', 'help'], value: 'In whole years.' }] });
+  const prop = await action('propose_change', { title: 'A clearer intro', description: 'Says what the user gets.', operations: [{ op: 'set_sidecar', path: ['steps', 0, 'intro'], value: 'Five questions. You get an answer at once.' }, { op: 'set_sidecar', path: ['steps', 1, 'fields', 'age', 'help'], value: 'In whole years.' }] });
   await page.waitForSelector('.sc-diff');
   check('a proposed sidecar change shows as a diff', !!prop.result?.proposalId && (await count('.sc-diff-line.add')) === 2 && (await count('.sc-diff-line.remove')) === 2 && /Five questions/.test(await text('.sc-diff')) && !(await st()).sidecar.includes('Five questions'), JSON.stringify(prop.result ?? prop.error).slice(0, 300));
   await frame.locator('text=Five questions. You get an answer at once.').first().waitFor({ timeout: 8000 }).then(() => check('the preview shows the wizard with the proposal', true), () => check('the preview shows the wizard with the proposal', false));
@@ -196,10 +214,13 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   built.on('console', m => { if (m.type() === 'error') builtErrors.push(m.text()); });
   await built.goto(URL + href);
   await built.waitForSelector('.wz-title');
+  check('the built file opens on its first screen', (await built.locator('.wz-start [data-action="start"]').count()) === 1 && /Loan pre-approval check/.test(await built.textContent('.wz-start .wz-title')));
+  await built.locator('[data-action="start"]').click();
   await built.locator('.wz-card input').first().fill('1000');
   check('"Open" shows the built file through the extension server, and it runs', /Loan pre-approval check/.test(await built.textContent('.wz-app-title')) && /Five questions/.test(await built.textContent('.wz')) && builtErrors.length === 0, builtErrors.join(' | '));
   await built.goto(pathToFileURL(html).href);
   await built.waitForSelector('.wz-title');
+  await built.locator('[data-action="start"]').click();
   for (const [i, value] of ['180000', '0.041', '240'].entries()) await built.locator('.wz-card input').nth(i).fill(value);
   await built.locator('.wz-actions button').last().click();
   await built.waitForSelector('.wz-title:has-text("The applicant")');
@@ -301,6 +322,52 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('a problem has its own entry to Ask Copilot', (await page.getAttribute('[data-preset="sidecar-problem"]', 'aria-checked')) === 'true' && /nonsense/.test(await page.inputValue('#ask-text')), await page.inputValue('#ask-text'));
   await page.keyboard.press('Escape');
   await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+
+  // ---------------------------------------------------------------- a large model: lists, example values, the result
+  const samples = new globalThis.URL('../samples/', import.meta.url);
+  await writeFile(join(ws, 'models', 'zz-fleet.dmn'), await readFile(new globalThis.URL('fleet-insurance.dmn', samples), 'utf8'));
+  await writeFile(join(ws, 'models', 'zz-fleet.tests.yaml'), (await readFile(new globalThis.URL('fleet-insurance.tests.yaml', samples), 'utf8')).replace('model: fleet-insurance.dmn', 'model: zz-fleet.dmn'));
+  await open('zz-fleet.dmn');
+  await page.click('.views button:has-text("Wizard")').catch(() => {});
+  await waitStatus('warnings').catch(() => waitStatus('ok'));
+  await inFrame('.wz-step').waitFor({ timeout: 8000 });
+  const frameWide = () => page.frames().find(f => /wizard-frame/.test(f.url())).evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check('a large model without a sidecar: the first step has friendly empty lists', /No vehicles yet/.test(await inFrame('.wz-card').textContent()) && /Add a driver/.test(await inFrame('.wz-card').textContent()), (await inFrame('.wz-card').textContent()).slice(0, 200));
+  await tab('sources');
+  check('the first screen and the steps are in "where each part comes from"', /input data “Fleet”/.test(await text('.wv-src[data-from="model"]')), await text('.wv-sources'));
+  await frame.locator('[data-action="example"]').first().click();
+  check('the selected test case fills the lists of the step', (await frame.locator('[data-list="Fleet.vehicles"] [data-item]').count()) === 6 && (await frame.locator('[data-list="Fleet.drivers"] [data-item]').count()) >= 3, String(await frame.locator('[data-list="Fleet.vehicles"] [data-item]').count()));
+  await frame.locator('[data-list="Fleet.drivers"] .wz-item-toggle').nth(1).click();
+  for (const width of [570, 1360, 2280]) {
+    await page.setViewportSize({ width, height: 1348 });
+    await page.waitForTimeout(500);
+    if (width < 900) await page.click('.wv-switch button:has-text("Preview")').catch(() => {});
+    await page.waitForTimeout(300);
+    check(`width ${width}: the lists of the large model fit the preview`, (await frameWide()) <= 0, String(await frameWide()));
+  }
+  await page.setViewportSize({ width: 1360, height: 1348 });
+  await page.waitForTimeout(400);
+  await shot('28-wizard-fleet-step');
+  for (let i = 0; i < 3; i++) {
+    if (i) await frame.locator('[data-action="example"]').first().click();
+    await frame.locator('[data-action="next"]').first().click();
+    await page.waitForTimeout(250);
+  }
+  await inFrame('.wz-result').waitFor({ timeout: 8000 });
+  check('the result of the large model shows the answer first, and the run can become a test case', (await inFrame('.wz-result').getAttribute('data-result')) === 'Decline' && /Decline/.test(await inFrame('.wz-stat-main').textContent()) && !(await page.isDisabled('[data-save-run]')) && /found by their names in the result/.test(await text('.wv-src[data-from="model"]')), await text('.wv-sources'));
+  for (const width of [570, 1360, 2280]) {
+    await page.setViewportSize({ width, height: 1348 });
+    await page.waitForTimeout(500);
+    if (width < 900) await page.click('.wv-switch button:has-text("Preview")').catch(() => {});
+    await page.waitForTimeout(300);
+    const bar = await inFrame('.wz-result-bar').boundingBox();
+    check(`width ${width}: the result fits the preview and the record actions are in view`, (await frameWide()) <= 0 && !!bar && bar.height <= 80, JSON.stringify({ wide: await frameWide(), bar }));
+  }
+  await page.setViewportSize({ width: 1360, height: 1348 });
+  await page.waitForTimeout(400);
+  await shot('29-wizard-fleet-result');
+  await open('loan-pre-approval.dmn');
+  await waitStatus('ok');
 
   // ---------------------------------------------------------------- layout at three widths
   await tab('sources').catch(() => {});

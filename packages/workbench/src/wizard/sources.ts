@@ -31,6 +31,22 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
   const fromModel = (part: string, source: string, more: Partial<SourceRow> = {}) => rows.push({ from: 'model', part, source, ...more });
 
   if (sidecar?.presentation?.title) side('Title of the wizard', 'presentation.title');
+  else if (wizard.plan.modelName) fromModel('Title of the wizard', 'the name of the model');
+  if (!wizard.started) {
+    // the first screen
+    if (sidecar?.presentation?.intro) side('Intro text', 'presentation.intro');
+    else fromModel('Intro text', wizard.plan.decision.question ? `the question of decision “${wizard.plan.decision.name}”` : `made from the decision “${wizard.plan.decision.name}” and the number of steps`, { elementId: decision?.id });
+    wizard.plan.steps.forEach(step => {
+      const index = (sidecar?.steps ?? []).findIndex(s => s.input === step.input);
+      const copy = index >= 0 ? sidecar!.steps![index] : undefined;
+      const input = inputsOf(model).find(i => i.name === step.input);
+      if (copy?.title) side(`Step “${step.title}”`, `steps[${index}].title`); else fromModel(`Step “${step.title}”`, `input data “${step.input}”`, { elementId: input?.id });
+      if (copy?.intro) side(`What “${step.title}” needs`, `steps[${index}].intro`); else fromModel(`What “${step.title}” needs`, 'the names of its fields', { types: !!input?.variable.typeRef });
+    });
+    if (sidecar?.presentation?.start) side('Start button', 'presentation.start');
+    if (sidecar?.presentation?.disclaimer) side('Note at the bottom', 'presentation.disclaimer');
+    return rows;
+  }
   if (wizard.atResult) {
     const result = wizard.result();
     fromModel('Result', `decision “${result.decision}”`, { elementId: decision?.id });
@@ -40,6 +56,9 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
     if (result.value !== null && has(sidecar?.results?.values, key)) side(`Title, tone and message for “${key}”`, `results.values.${key}`);
     else if (result.value !== null && sidecar?.results?.default) side(`Tone and message for “${key}”`, 'results.default');
     else fromModel('Result text', result.value === null ? 'the model gave no value' : 'the value as the model gives it');
+    if (result.headline?.fields.length) { if (sidecar?.results?.headline) side('Fields shown large', 'results.headline'); else fromModel('Fields shown large', 'found by their names in the result'); }
+    if (sidecar?.results?.why) side('Decisions under “Why”', 'results.why'); else fromModel('Decisions under “Why”', 'all decisions behind the result');
+    if (sidecar?.results?.format) side('Number formats', 'results.format');
     fromModel('Reasons', 'the rules that matched, from the engine');
     for (const r of result.reasons) if (has(sidecar?.results?.decisions, r.name) && sidecar!.results!.decisions![r.name].label) side(`Label of “${r.name}”`, `results.decisions.${r.name}`);
     if (sidecar?.record) side('Record', 'record');

@@ -453,6 +453,14 @@ export class FormWizard {
     this.changed();
   }
 
+  /** Goes back to the first screen. The values stay. */
+  showStart() {
+    if (!this.started) return;
+    this.started = false;
+    this.cursor = 0;
+    this.changed();
+  }
+
   /** Sets the example values that "Use example values" fills in. Null removes them. */
   setExample(example: ExampleValues | null | undefined) {
     const ok = !!example && isObj(example.values) && this.plan.steps.some((s) => has(example.values, s.input));

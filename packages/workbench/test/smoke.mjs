@@ -15,7 +15,8 @@ import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PORT = 5199, URL = `http://127.0.0.1:${PORT}/`;
+// PORT=<number> runs the test on another port, for two runs at the same time
+const PORT = Number(process.env.PORT) || 5199, URL = `http://127.0.0.1:${PORT}/`;
 const SHOTS = process.env.SHOTS;
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch {
@@ -480,6 +481,8 @@ try {
   for (const width of [570, 1360, 2280]) {
     await page.setViewportSize({ width, height: 1348 });
     await page.waitForTimeout(300);
+    // the layout follows the width a moment later when the machine is busy: wait for it, then measure
+    await page.waitForFunction(n => document.querySelectorAll('.views button').length === n, width < 900 ? 3 : 4, { timeout: 4000 }).catch(() => {});
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const views = await count('.views button');
     check(`width ${width}: no page overflow, ${width < 900 ? 3 : 4} views`, overflow <= 0 && views === (width < 900 ? 3 : 4), `overflow ${overflow}, views ${views}`);
