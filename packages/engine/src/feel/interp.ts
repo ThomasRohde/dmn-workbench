@@ -571,6 +571,10 @@ function iterate(
       else for (let n = first; n >= last; n--) values.push(n);
     } else if (Array.isArray(first)) values = first;
     else if (first instanceof FeelRange && typeof first.low === 'number' && typeof first.high === 'number') {
+      if (first.high - first.low > 1_000_000) {
+        rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', it.in);
+        return false;
+      }
       values = [];
       for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
     } else if (first === null) {

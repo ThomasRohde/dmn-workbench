@@ -59,7 +59,7 @@ npm run build     # dist/dmn-engine.js (ES module) and dist/dmn-engine.iife.js (
   parameter, or a name that the expression defines itself.
 - Not evaluated yet: imported models, and Java and PMML functions. They are kept in the file.
 - DMN TCK (the official test suite, run on 1 December 2026): compliance level 2: 126 of 126 pass.
-  Compliance level 3: 3228 of 3360 pass (96 %); 55 more are skipped because they use imports or call
+  Compliance level 3: 3234 of 3360 pass (96 %); 55 more are skipped because they use imports or call
   a BKM or decision service directly. Numbers are compared on 9 digits, because many expected values
   of the suite come from binary arithmetic. To run it: clone https://github.com/dmn-tck/tck into
   `packages/engine/tck` and run `npm test`. The largest groups that still fail are regular-expression

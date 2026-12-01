@@ -444,6 +444,12 @@ describe('errors are clear', () => {
     expect(bad.issues[0].message).toBe('The function was called with "oops" (string) for the parameter "x", which does not fit its declared type. So the call gives null.');
   });
 
+  it('stops a loop over a range that is too large', () => {
+    expect(evaluateFeel('some i in [1..1000002] satisfies true').issues[0].code).toBe('BAD_ITERATION');
+    expect(evaluateFeel('for i in [1..1000000000] return i').issues[0].message).toBe('The range in the loop is too large (more than 1,000,000 steps).');
+    expect(evaluateFeel('count(for i in [1..1000] return i)').json).toBe(1000);
+  });
+
   it('says when types do not fit', () => {
     const r = evaluateFeel('"a" * 2');
     expect(r.issues[0].message).toBe(`'*' cannot multiply "a" (string) and 2 (number).`);

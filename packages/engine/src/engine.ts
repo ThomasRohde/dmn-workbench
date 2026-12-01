@@ -320,10 +320,11 @@ export class EngineImpl implements Engine {
         const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
         if (m) return `field "${c.name}": ${m}`;
       }
-      return undefined;
+      // no return here: a structure can have allowed values of its own (for example `?.age >= 18`)
+    } else {
+      const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+      if (m) return m;
     }
-    const m = this.mismatch(value, item.typeRef, rt, depth + 1);
-    if (m) return m;
     for (const tests of [item.allowedValues, item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, 'unaryTests');
@@ -907,7 +908,9 @@ class Run {
       }
       this.depth++;
       try {
-        return this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
+        const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
+        // A function body with a declared type: the result must fit it, as for a decision.
+        return this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;
       }

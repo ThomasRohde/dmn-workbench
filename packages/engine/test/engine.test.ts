@@ -337,6 +337,23 @@ describe('BKMs and boxed expressions', () => {
     expect(run(m, { N: 1 }).values.R).toBe(3);
   });
 
+  it('checks the result of a BKM against the declared type of its body', () => {
+    const m = withBkm({ kind: 'literal', text: '"oops"', typeRef: 'number' }, ['p'], 'F(1)');
+    const r = run(m, { N: 1 });
+    expect(r.values.R).toBe(null);
+    expect(r.issues[0]).toMatchObject({ code: 'TYPE_MISMATCH', elementId: 'bkm_F' });
+    expect(createEngine(m).invoke('F', [1]).value).toBe(null);
+  });
+
+  it('checks the allowed values of a structure for a result too', () => {
+    const m = model(input('Age', 'number'), decision('Person', '{age: Age}', ['in_Age'], 'tPerson'));
+    m.itemDefinitions = [{ id: 't', name: 'tPerson', isCollection: false, allowedValues: { text: '?.age >= 18' }, components: [{ id: 'c', name: 'age', typeRef: 'number', isCollection: false, components: [] }] }];
+    expect(run(m, { Age: 30 }).values.Person).toEqual({ age: 30 });
+    const r = run(m, { Age: 10 });
+    expect(r.values.Person).toBe(null);
+    expect(r.issues[0].message).toBe('The result of "Person" does not fit its type tPerson: {age: 10} is not one of the allowed values (?.age >= 18). So the result is null.');
+  });
+
   it('lets a BKM call itself', () => {
     const m = withBkm({ kind: 'literal', text: 'if n <= 1 then 1 else n * F(n - 1)' }, ['n'], 'F(N)');
     expect(run(m, { N: 10 }).values.R).toBe(3628800);
