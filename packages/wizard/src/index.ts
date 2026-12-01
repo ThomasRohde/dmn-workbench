@@ -44,6 +44,10 @@ export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleVie
 export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';
 export type { RecordOptions } from './record';
 
+// The answers as data, to start a wizard again where another one was
+export { captureState, restoreState } from './state';
+export type { WizardState, RestoreOutcome } from './state';
+
 // The renderer
 export { mountWizard, mountWizardCore, WIZARD_CSS, injectWizardStyles } from './render';
 export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render';

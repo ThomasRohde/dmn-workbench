@@ -61,7 +61,8 @@ mountWizard(container: HTMLElement, options: {
   meta?: { modelFile?: string; sidecarFile?: string; builtAt?: string };
   styles?: 'inject' | 'none';      // 'inject' (default) adds WIZARD_CSS to the document once
   now?: () => Date;
-}): { mode; wizard: GuidedWizard | FormWizard; record(): string; destroy(): void }
+  restore?: WizardState | null;    // answers to start with: what state() of an earlier wizard gave
+}): { mode; wizard: GuidedWizard | FormWizard; record(): string; state(): WizardState; restored: { kept, dropped }; destroy(): void }
 
 // 3. The state machines, without DOM
 createGuidedEvaluator(engine, modelOrXml, sidecar): Evaluate
@@ -187,5 +188,6 @@ design, a comparison, four terminal actions (`REPORT_REVIEW`, `CLARIFY_FIRST`, `
 
 - The build probes only the first question. Walk the routes with tests, as `test/runtime.test.ts` does for the example.
 - Nothing is saved between visits (a sandboxed frame has no storage). The answer log in the record can be replayed with `load`.
+- A live preview can keep the answers when it mounts the wizard again: `mountWizard(el, { ..., restore: oldHandle.state() })`. Form values of inputs that are still there are kept. Of a guided answer log, the longest start that still fits is replayed.
 - English words only for the built-in texts, unless `labels` replaces them.
 - Form mode: engine messages name fields with the model names (`Loan request.rate`), not with the sidecar labels.

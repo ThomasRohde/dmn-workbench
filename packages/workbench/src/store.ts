@@ -14,6 +14,12 @@ import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
 import { findNode, decisionsOf, inputsOf, exprOf, neighbours, describeLogic, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
+import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
+import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
+import { applySidecarOperations, diffCounts, isSidecarOperation, lineDiff, nameChanges, renameInSidecar } from './wizard/sidecar-edit';
+import { formStarter, guidedStarter } from './wizard/starter';
+import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
+import { formatReference } from './wizard/schema';
 
 declare const __ENGINE__: string;
 
@@ -30,7 +36,20 @@ export interface CaseResult {
 export interface Proposal {
   id: string; title: string; description: string;
   model: DmnModel; tests: TestsDoc;
+  /** The sidecar text with the proposal. The same text as now when the proposal does not change it. */
+  sidecar: string | null;
   changes: Change[]; results: CaseResult[]; issues: Issue[];
+}
+/** The check of the wizard: the model as XML, the sidecar as data, and the problems. */
+export interface WizardCheck {
+  xml: string;
+  mode: 'guided' | 'form';
+  ok: boolean;
+  /** The checked sidecar. Null for a form wizard without a sidecar. Missing when there is an error. */
+  sidecar?: Sidecar | null;
+  problems: Problem[];
+  /** Where each path of the sidecar is in its text (1-based line and column). */
+  positions: Map<string, { line: number; column: number }>;
 }
 /** One request that was sent to Copilot from the canvas, and what came back. */
 export interface AskEntry {
@@ -41,7 +60,7 @@ export interface AskEntry {
 }
 export interface ConfirmAction { label: string; kind?: 'primary' | 'danger'; run?: () => void | Promise<unknown> }
 export interface Confirm { title: string; text: string; actions: ConfirmAction[] }
-interface Snapshot { model: DmnModel; tests: TestsDoc; rev: number; label: string; key?: string; at: number }
+interface Snapshot { model: DmnModel; tests: TestsDoc; sidecar: string | null; rev: number; label: string; key?: string; at: number }
 
 export interface State {
   ready: boolean;
@@ -52,6 +71,15 @@ export interface State {
   model: DmnModel | null;
   tests: TestsDoc;
   testsError: string | null;
+  /** The text of the wizard sidecar (<name>.wizard.yaml). Null when the model has no sidecar. */
+  sidecar: string | null;
+  /** The sidecar text that is on disk. */
+  sidecarSaved: string | null;
+  /** The result of the last "Build HTML file". */
+  wizardBuild: (api.WizardBuild & { at: number }) | { error: string; at: number } | null;
+  building: boolean;
+  /** A place in the sidecar that the editor must show (1-based line and column). */
+  sidecarJump: { line: number; column: number; at: number } | null;
   undo: Snapshot[]; redo: Snapshot[];
   rev: number; savedRev: number; saving: boolean;
   diskChanged: boolean;
@@ -83,6 +111,7 @@ export interface State {
 
 let state: State = {
   ready: false, info: null, files: [], filePath: null, loadError: null, model: null, tests: { cases: [] }, testsError: null,
+  sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
   proposal: null, decided: [], goTo: false, editCase: null, railOpen: true, toast: null,
@@ -170,29 +199,44 @@ interface UpdateOptions extends SyncOptions { key?: string; /** Keep the selecte
  * Change the model and/or the tests as one undo step. `fn` gets copies that it can change freely.
  * Return a string from `fn` to stop the change and show that text as an error.
  */
-export function update(label: string, fn: (model: DmnModel, tests: TestsDoc) => string | null | void, opts: UpdateOptions = {}): boolean {
+export function update(label: string, fn: (model: DmnModel, tests: TestsDoc, side: { text: string | null }) => string | null | void, opts: UpdateOptions = {}): boolean {
   if (!state.model) return false;
   const model = structuredClone(state.model), tests = structuredClone(state.tests);
-  const error = fn(model, tests);
+  const side = { text: state.sidecar };
+  const error = fn(model, tests, side);
   if (typeof error === 'string') { toast(error, 'error'); return false; }
   syncDiagram(model, opts);
+  // a rename in the model changes the names in the sidecar in the same step
+  if (side.text !== null && side.text === state.sidecar) {
+    const renames = nameChanges(state.model, model);
+    if (renames) side.text = renameInSidecar(side.text, renames);
+  }
   const last = state.undo[state.undo.length - 1];
   const now = Date.now();
-  const merge = !!opts.key && last?.key === opts.key && now - last.at < 1500;
-  const undo = merge ? [...state.undo.slice(0, -1), { ...last, at: now }] : [...state.undo.slice(-199), { model: state.model, tests: state.tests, rev: state.rev, label, key: opts.key, at: now }];
+  const merge = !!opts.key && last?.key === opts.key && now - last.at < 1500 && state.rev !== state.savedRev; // never across a save: undo must be able to stop at the saved state
+  const undo = merge ? [...state.undo.slice(0, -1), { ...last, at: now }] : [...state.undo.slice(-199), { model: state.model, tests: state.tests, sidecar: state.sidecar, rev: state.rev, label, key: opts.key, at: now }];
   const caseIndex = Math.min(state.caseIndex, Math.max(0, tests.cases.length - 1));
   const selectedIds = state.selectedIds.filter(id => findNode(model, id));
   const flagged = state.flagged && findNode(model, state.flagged.elementId) ? state.flagged : null;
-  setState({ model, tests, undo, redo: [], rev: nextRev++, caseIndex, selectedId: findNode(model, state.selectedId) ? state.selectedId : selectedIds[selectedIds.length - 1] ?? null, selectedIds, selectedLink: opts.keepLink ? state.selectedLink : null, flagged });
+  setState({ model, tests, sidecar: side.text, undo, redo: [], rev: nextRev++, caseIndex, selectedId: findNode(model, state.selectedId) ? state.selectedId : selectedIds[selectedIds.length - 1] ?? null, selectedIds, selectedLink: opts.keepLink ? state.selectedLink : null, flagged });
   scheduleRun();
   return true;
+}
+/** A text edit of the sidecar, as an undo step. Edits that follow each other closely are one step. */
+export function editSidecar(text: string | null, label = 'Edit the sidecar', key: string | undefined = 'sidecar-text') {
+  if (!state.model || text === state.sidecar) return;
+  const last = state.undo[state.undo.length - 1];
+  const now = Date.now();
+  const merge = !!key && last?.key === key && now - last.at < 1500 && state.rev !== state.savedRev;
+  const undo = merge ? [...state.undo.slice(0, -1), { ...last, at: now }] : [...state.undo.slice(-199), { model: state.model, tests: state.tests, sidecar: state.sidecar, rev: state.rev, label, key, at: now }];
+  setState({ sidecar: text, undo, redo: [], rev: nextRev++ });
 }
 export function undo() {
   const snap = state.undo[state.undo.length - 1];
   if (!snap || !state.model) return;
   setState({
-    model: snap.model, tests: snap.tests, rev: snap.rev, undo: state.undo.slice(0, -1),
-    redo: [...state.redo, { model: state.model, tests: state.tests, rev: state.rev, label: snap.label, at: Date.now() }],
+    model: snap.model, tests: snap.tests, sidecar: snap.sidecar, rev: snap.rev, undo: state.undo.slice(0, -1),
+    redo: [...state.redo, { model: state.model, tests: state.tests, sidecar: state.sidecar, rev: state.rev, label: snap.label, at: Date.now() }],
     selectedId: findNode(snap.model, state.selectedId) ? state.selectedId : null, selectedIds: state.selectedIds.filter(id => findNode(snap.model, id)), flagged: null,
     caseIndex: Math.min(state.caseIndex, Math.max(0, snap.tests.cases.length - 1)),
   });
@@ -203,8 +247,8 @@ export function redo() {
   const snap = state.redo[state.redo.length - 1];
   if (!snap || !state.model) return;
   setState({
-    model: snap.model, tests: snap.tests, rev: snap.rev, redo: state.redo.slice(0, -1),
-    undo: [...state.undo, { model: state.model, tests: state.tests, rev: state.rev, label: snap.label, at: Date.now() }],
+    model: snap.model, tests: snap.tests, sidecar: snap.sidecar, rev: snap.rev, redo: state.redo.slice(0, -1),
+    undo: [...state.undo, { model: state.model, tests: state.tests, sidecar: state.sidecar, rev: state.rev, label: snap.label, at: Date.now() }],
     selectedId: findNode(snap.model, state.selectedId) ? state.selectedId : null, selectedIds: state.selectedIds.filter(id => findNode(snap.model, id)), flagged: null,
   });
   runNow();
@@ -250,7 +294,7 @@ export async function init() {
   } catch (e: any) {
     setState({ ready: true, loadError: 'The workbench cannot reach its extension process. ' + e.message });
   }
-  api.connectEvents({ onRequest: handleAgentRequest, onFileChanged, onAskUpdate });
+  api.connectEvents({ onRequest: handleAgentRequest, onFileChanged, onAskUpdate, onWizardBuilt: result => setState({ wizardBuild: { ...result, at: Date.now() }, building: false }) });
 }
 
 export async function refreshFiles() { try { setState({ files: await api.listFiles() }); } catch { /* keep the old list */ } }
@@ -263,14 +307,20 @@ export async function openFile(path: string): Promise<void> {
       setState({ ready: true, filePath: path, model: null, loadError: parsed.issues.map(i => i.message).join(' ') || 'The file could not be read as DMN.' });
       return;
     }
-    const testsFile = await api.readFileOrNull(testsPathFor(path));
+    // ask for the tests and the sidecar only when the file list has them (a request for a missing file shows as an error in the browser console)
+    const files = await api.listFiles().catch(() => state.files);
+    const entry = files.find(f => f.path === path);
+    const testsFile = entry?.hasTests === false ? null : await api.readFileOrNull(testsPathFor(path));
     const { doc, error } = parseTests(testsFile?.content ?? '');
+    const sidecarFile = entry?.hasSidecar === false ? null : await api.readFileOrNull(sidecarPathFor(path));
+    const sidecar = sidecarFile ? normalizeText(sidecarFile.content) : null;
     const model = parsed.model;
     syncDiagram(model);
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;
     setState({
-      ready: true, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
+      ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
+      undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
       selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, results: [], issues: [], editCase: null, flagged: null,
     });
     try { localStorage.setItem('dmnwb.file:' + (state.info?.workspace ?? ''), path); } catch { /* ignore */ }
@@ -293,9 +343,9 @@ export async function newModel(path: string, name: string) {
   } catch (e: any) { toast('The model could not be made. ' + e.message, 'error'); }
 }
 
-/** Save the model and the tests. Gives `true` when the files are written. */
+/** Save the model, the tests and the wizard sidecar. Gives `true` when the files are written. */
 export async function save(): Promise<boolean> {
-  const { model, filePath, tests } = state;
+  const { model, filePath, tests, sidecar } = state;
   if (!model || !filePath || state.saving) return false;
   const rev = state.rev;
   setState({ saving: true });
@@ -310,7 +360,8 @@ export async function save(): Promise<boolean> {
       // from now on the text that was written is the source that the next save changes in place
       saved = { ...tests, source: text, cases: tests.cases.map((c, origin) => ({ ...c, origin })) };
     }
-    setState({ saving: false, savedRev: rev, diskChanged: false, ...(saved && state.tests === tests ? { tests: saved } : {}) });
+    if (sidecar !== null && sidecar !== state.sidecarSaved) await api.writeFile(sidecarPathFor(filePath), sidecar);
+    setState({ saving: false, savedRev: rev, diskChanged: false, ...(sidecar !== null ? { sidecarSaved: sidecar } : {}), ...(saved && state.tests === tests ? { tests: saved } : {}) });
     toast('Saved ' + filePath.replace(/^.*\//, ''));
     refreshFiles();
     return true;
@@ -342,7 +393,7 @@ export const requestNew = (path: string) => leaveModel('make a new model', () =>
 
 function onFileChanged(path: string) {
   if (!state.filePath) return;
-  if (path !== state.filePath && path !== testsPathFor(state.filePath)) { refreshFiles(); return; }
+  if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); return; }
   if (state.saving) return;
   if (isDirty()) setState({ diskChanged: true });
   else openFileKeepingPlace(state.filePath);
@@ -384,9 +435,12 @@ export function deleteCase(i: number) {
 
 // ------------------------------------------------------------------ proposals from the agent
 
-export function propose(input: { title?: string; description?: string; dmn?: string; operations?: Operation[]; tests?: string }) {
+export function propose(input: { title?: string; description?: string; dmn?: string; operations?: Operation[]; tests?: string; sidecar?: string }) {
   if (!state.model) throw new Error('No model is open in the workbench.');
   let model = structuredClone(state.model), tests = structuredClone(state.tests);
+  let sidecar = state.sidecar;
+  const givenSidecar = typeof input.sidecar === 'string' && input.sidecar.trim() !== '';
+  if (givenSidecar) sidecar = normalizeText(input.sidecar!).replace(/\n*$/, '\n');
   if (typeof input.dmn === 'string' && input.dmn.trim()) {
     const parsed = engine.parseDmn(input.dmn);
     if (!parsed.model) throw new Error('The proposed DMN could not be read: ' + parsed.issues.map(i => i.message).join(' '));
@@ -400,16 +454,28 @@ export function propose(input: { title?: string; description?: string; dmn?: str
     if (t.error) throw new Error(t.error);
     tests = t.doc;
   }
-  if (Array.isArray(input.operations)) applyOperations(model, tests, input.operations);
+  if (Array.isArray(input.operations)) {
+    applyOperations(model, tests, input.operations.filter(op => !isSidecarOperation(op)));
+    const sidecarOps = input.operations.filter(isSidecarOperation);
+    if (sidecarOps.length) sidecar = applySidecarOperations(sidecar, sidecarOps);
+  }
   syncDiagram(model);
+  // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text
+  if (!givenSidecar && sidecar !== null) { const renames = nameChanges(state.model, model); if (renames) sidecar = renameInSidecar(sidecar, renames); }
   const changes = describeChanges(state.model, model, state.tests, tests);
+  if (sidecar !== state.sidecar) {
+    const d = diffCounts(lineDiff(state.sidecar ?? '', sidecar ?? ''));
+    changes.push({ kind: state.sidecar === null ? 'add' : 'change', sidecar: true, text: state.sidecar === null ? `New wizard sidecar (${d.added} lines)` : `The wizard sidecar changes: ${d.added} ${d.added === 1 ? 'line' : 'lines'} added, ${d.removed} removed` });
+  }
   if (!changes.length) throw new Error('The proposal does not change anything.');
   const proposal: Proposal = {
     id: 'p' + Date.now().toString(36), title: input.title?.trim() || 'Change from Copilot', description: input.description?.trim() ?? '',
-    model, tests, changes, ...evaluateAll(model, tests),
+    model, tests, sidecar, changes, ...evaluateAll(model, tests),
   };
+  const wizard = sidecar !== state.sidecar || changes.some(c => !c.sidecar && c.kind !== 'test') ? checkWizard(model, sidecar, state.filePath) : null;
   const focusId = changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
-  setState({ proposal, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}) });
+  const onlySidecar = changes.every(c => c.sidecar);
+  setState({ proposal, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
   const counts = testCounts(proposal.results);
   return {
     proposalId: proposal.id, status: 'waiting for the user to accept or reject',
@@ -417,17 +483,19 @@ export function propose(input: { title?: string; description?: string; dmn?: str
     issues: proposal.issues.map(i => `${i.severity}: ${i.message}`),
     tableChecks: [...new Set(changes.map(c => c.elementId))].map(id => findNode(model, id)).filter((el): el is AnyNode => !!el && hasTable(el)).map(el => describeCheck(model, el)),
     testsWithThisChange: { passed: counts.passed, failed: counts.failed, failedCases: tests.cases.filter((_c, i) => proposal.results[i]?.pass === false).map(c => c.name) },
+    ...(wizard ? { wizardWithThisChange: { mode: wizard.mode, ok: wizard.ok, problems: wizard.problems.map(problemLine) } } : {}),
   };
 }
 export function acceptProposal() {
   const p = state.proposal;
   if (!p) return;
   setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
-  update('Accept: ' + p.title, (model, tests) => {
+  update('Accept: ' + p.title, (model, tests, side) => {
     for (const k of Object.keys(model)) delete (model as any)[k];
     Object.assign(model, structuredClone(p.model));
     for (const k of Object.keys(tests)) delete (tests as any)[k];
     Object.assign(tests, structuredClone(p.tests));
+    side.text = p.sidecar;
   });
   toast('The proposal is now part of the model. Undo takes it out again.');
 }
@@ -435,6 +503,93 @@ export function rejectProposal() {
   const p = state.proposal;
   if (!p) return;
   setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+}
+
+// ------------------------------------------------------------------ the wizard
+
+const problemLine = (p: Problem) => ({ severity: p.severity, path: p.path, message: p.message, line: p.line, column: p.column });
+let lastCheck: { model: DmnModel; sidecar: string | null; file: string | null; result: WizardCheck } | null = null;
+
+/** Check the wizard of a model: the YAML, the shape of the sidecar and its names against the model. Never throws. */
+export function checkWizard(model: DmnModel, sidecar: string | null, filePath: string | null): WizardCheck {
+  if (lastCheck && lastCheck.model === model && lastCheck.sidecar === sidecar && lastCheck.file === filePath) return lastCheck.result;
+  let result: WizardCheck;
+  let xml = '';
+  try {
+    xml = engine.serializeDmn(model);
+    const positions = sidecar === null ? new Map() : loadSidecar(sidecar).positions;
+    const checked = validateWizard({ ...(sidecar === null ? {} : { sidecarText: sidecar }), xml, ...(filePath ? { fileName: baseName(filePath) } : {}) }, engine.wizardEngine);
+    result = { xml, mode: checked.mode, ok: checked.ok, sidecar: checked.sidecar, problems: checked.problems, positions };
+  } catch (e: any) {
+    result = { xml, mode: 'form', ok: false, problems: [{ severity: 'error', path: '', message: 'The wizard could not be checked: ' + String(e?.message ?? e) }], positions: new Map() };
+  }
+  lastCheck = { model, sidecar, file: filePath, result };
+  return result;
+}
+
+/** Make a first sidecar from the model. 'guided' needs a model with an intake decision. */
+export function createSidecar(kind: 'form' | 'guided') {
+  const { model, filePath } = state;
+  if (!model || !filePath || state.sidecar !== null) return;
+  const file = baseName(filePath);
+  editSidecar(kind === 'guided' ? guidedStarter(model, file) : formStarter(model, file), 'Create the sidecar', undefined);
+  toast(`${baseName(sidecarPathFor(filePath))} is made from the model. Save to write the file.`);
+}
+
+/** Show a place of the sidecar in its editor. */
+export function jumpToSidecar(line: number, column = 1) { setState({ sidecarJump: { line, column, at: Date.now() } }); }
+
+/** Build the HTML file of the wizard from the saved files. With unsaved changes, ask first. */
+export function buildWizardFile() {
+  const run = async () => {
+    const path = state.filePath;
+    if (!path || state.building) return;
+    setState({ building: true });
+    try {
+      const result = await api.buildWizard(path);
+      setState({ building: false, wizardBuild: { ...result, at: Date.now() } });
+      if (!result.ok) toast('The HTML file was not built. See the problems.', 'error');
+    } catch (e: any) {
+      setState({ building: false, wizardBuild: { error: String(e?.message ?? e), at: Date.now() } });
+    }
+  };
+  if (!isDirty()) { run(); return; }
+  setState({
+    confirm: {
+      title: 'Save before the build?',
+      text: 'The HTML file is built from the saved files. You have changes that are not saved.',
+      actions: [
+        { label: 'Save and build', kind: 'primary', run: async () => { if (await save()) await run(); } },
+        { label: 'Cancel' },
+      ],
+    },
+  });
+}
+
+/** A finished run of the form wizard becomes a test case: the values are the inputs, the results are the expected values. */
+export function saveWizardRun(inputs: Record<string, unknown>, expect: Record<string, unknown>) {
+  let index = 0;
+  let name = '';
+  const ok = update('Save wizard run as test case', (_m, tests) => {
+    const names = new Set(tests.cases.map(c => c.name));
+    for (let n = 1; ; n++) { name = `Wizard run ${n}`; if (!names.has(name)) break; }
+    index = tests.cases.length;
+    tests.cases.push({ name, inputs: structuredClone(inputs) as Record<string, any>, expect: structuredClone(expect) as Record<string, any> });
+  });
+  if (!ok) return;
+  setState({ caseIndex: index, railOpen: true });
+  toast(`“${name}” is now a test case. Its results are the expected values.`);
+}
+
+function describeWizard(s: State, draft?: string) {
+  const model = s.model!;
+  const text = draft === undefined ? s.sidecar : normalizeText(draft);
+  const check = checkWizard(model, text, s.filePath);
+  return {
+    modelFile: s.filePath, sidecarFile: s.filePath ? sidecarPathFor(s.filePath) : null, hasSidecar: s.sidecar !== null,
+    ...(draft === undefined ? {} : { checkedText: 'the text you sent' }),
+    mode: check.mode, ok: check.ok, problems: check.problems.map(problemLine),
+  };
 }
 
 // ------------------------------------------------------------------ Ask Copilot
@@ -551,6 +706,7 @@ export function buildSnapshot(s: State = state) {
       testCase: c ? { name: c.name, inputs: c.inputs, expect: c.expect, result: r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation', values: r?.evaluation?.values ?? null } : null,
     } : null,
     tests: describeTests(s),
+    wizard: model && s.filePath ? { sidecarFile: sidecarPathFor(s.filePath), hasSidecar: s.sidecar !== null } : null,
     proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting' } : null,
     decidedProposals: s.decided,
   };
@@ -591,8 +747,25 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
         }),
       };
     }
+    case 'validate_wizard': { open(); return describeWizard(state, typeof input.sidecar === 'string' && input.sidecar.trim() ? input.sidecar : undefined); }
+    case 'get_wizard_sidecar': {
+      const model = open();
+      const facts = modelFacts(model);
+      const about = describeWizard(state);
+      return {
+        ...about, unsavedChanges: isDirty(), sidecar: state.sidecar,
+        note: state.sidecar === null ? 'This model has no sidecar yet. It still gives a form wizard with the names from the model. Propose a first sidecar with propose_change {sidecar: "<the full YAML text>"}.' : undefined,
+        namesInTheModel: {
+          decisions: facts.decisions, topDecision: facts.topDecision,
+          inputData: facts.inputs.map(name => ({ name, fields: fieldsOfInput(model, name).map(f => ({ field: f.path, type: f.typeRef, permittedValues: f.allowed.length ? f.allowed : undefined })) })),
+          resultValues: resultValues(model, facts.topDecision),
+          ...(facts.intake ? { intakeDecision: facts.intake, questionKeys: facts.questionKeys, terminalActions: facts.actions, checkIds: facts.gateIds } : {}),
+        },
+        format: formatReference(about.mode),
+      };
+    }
     case 'run_tests': runNow(); return describeTests(state);
-    case 'get_model_xml': { const model = open(); return { file: state.filePath, unsavedChanges: isDirty(), dmn: engine.serializeDmn(model), tests: stringifyTests(state.tests, state.filePath?.replace(/^.*\//, '')) }; }
+    case 'get_model_xml': { const model = open(); return { file: state.filePath, unsavedChanges: isDirty(), dmn: engine.serializeDmn(model), tests: stringifyTests(state.tests, state.filePath?.replace(/^.*\//, '')), sidecar: state.sidecar }; }
     case 'get_element': { const model = open(); return describeElement(model, needElement(model, input.element), true); }
     case 'analyze_table': {
       const model = open();

@@ -7,6 +7,7 @@ import { formRecord, guidedRecord } from './record';
 import { renderForm } from './render-form';
 import { renderGuided } from './render-guided';
 import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './runtime';
+import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
 import { modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
@@ -20,6 +21,8 @@ export interface MountOptions {
   meta?: WizardMeta;
   /** The clock for the record date. Default: the real time. */
   now?: () => Date;
+  /** Answers to start with: what `state()` of an earlier wizard gave. What no longer fits is dropped. */
+  restore?: WizardState | null;
 }
 
 export interface WizardHandle {
@@ -28,6 +31,10 @@ export interface WizardHandle {
   wizard: GuidedWizard | FormWizard;
   /** The proposed record as Markdown, for the state that is shown. */
   record(): string;
+  /** The answers and the place of the wizard as plain data. Give it to `restore` of the next mount to go on from here. */
+  state(): WizardState;
+  /** What was taken over from `restore`. */
+  restored: RestoreOutcome;
   /** Removes the wizard from the page. */
   destroy(): void;
 }
@@ -42,15 +49,18 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   let stop: () => void;
   let wizard: GuidedWizard | FormWizard;
   let record: () => string;
+  let restored: RestoreOutcome;
   if (mode === 'guided') {
     const sidecar = options.sidecar as GuidedSidecar;
     const guided = createGuidedWizard(sidecar, createGuidedEvaluator(options.engine, options.dmnXml, sidecar));
     wizard = guided;
+    restored = restoreState(guided, options.restore);
     record = () => guidedRecord(guided, { meta, date: now() });
     stop = renderGuided(root, guided, { meta, now });
   } else {
     const form = createFormWizard(options.engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
     wizard = form;
+    restored = restoreState(form, options.restore);
     record = () => formRecord(form, { meta, date: now() });
     stop = renderForm(root, form, { meta, now });
   }
@@ -58,6 +68,8 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
     mode,
     wizard,
     record,
+    state: () => captureState(wizard),
+    restored,
     destroy() {
       stop();
       root.remove();

@@ -6,7 +6,7 @@ import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engi
 import type { TestsDoc } from './tests-file';
 import { connect, createNode, exprOf, findByName, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
 
-export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string }
+export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
 
 export interface Operation { op: string; [key: string]: any }
 

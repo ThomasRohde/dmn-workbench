@@ -1,0 +1,304 @@
+/**
+ * The sidecar format as data: which keys can stand where, what each key does, which values it
+ * takes, and where a key or value is a name from the DMN model. The editor uses it for completion
+ * and help, and the agent gets it as a short reference. The source is packages/wizard/README.md
+ * and the checks in packages/wizard/src/validate.ts.
+ */
+
+/** A place where the format refers to the model (or to another part of the sidecar) by name. */
+export type Ref =
+  | 'decision'      // name of a decision
+  | 'input'         // name of an input data element
+  | 'field'         // field path of the input of this step
+  | 'allowedValue'  // a permitted value of this field
+  | 'resultValue'   // a value that the answered decision can give
+  | 'questionKey'   // key of a question that the model asks
+  | 'action'        // terminal action of the intake decision
+  | 'gate'          // ID of a check
+  | 'candidateKind' // kind of a design
+  | 'label';        // key of a built-in word
+
+export interface KeyNode {
+  doc: string;
+  /** The value is a map with these keys. */
+  keys?: Record<string, KeyNode>;
+  /** The value is a map with free keys (for example one entry for each field). */
+  each?: KeyNode;
+  /** What the free keys are. */
+  eachRef?: Ref;
+  /** The value is a list with entries of this kind. */
+  item?: KeyNode;
+  /** The value is one of these texts. */
+  values?: string[];
+  /** The value is a name from the model. */
+  ref?: Ref;
+  /** Needed in guided mode. */
+  required?: boolean;
+  kind?: 'text' | 'map' | 'list' | 'boolean' | 'number' | 'any';
+}
+
+const text = (doc: string, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind: 'text', ...more });
+const need = (doc: string, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind: 'text', required: true, ...more });
+const map = (doc: string, keys: Record<string, KeyNode>, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind: 'map', keys, ...more });
+
+export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
+export const TONES = ['positive', 'caution', 'negative', 'neutral'];
+export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
+export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy'];
+export const LABEL_KEYS = [
+  'confirm', 'next', 'showResult', 'back', 'restart', 'step', 'of', 'result', 'proposed', 'proposedNote', 'selectHint', 'or', 'kept', 'change', 'changeAnswer',
+  'answers', 'findings', 'noAnswers', 'design', 'check', 'checks', 'noChecks', 'openItems', 'reasons', 'nextStep', 'designs', 'preferredDesign', 'noPreferred',
+  'notAnApproval', 'lenses', 'evidence', 'recovery', 'consider', 'example', 'record', 'copy', 'copied', 'copyManual', 'download', 'downloadBlocked', 'print',
+  'printBlocked', 'recordText', 'close', 'trace', 'routeMap', 'rejected', 'modelProblem', 'unanswered', 'uncertain', 'inputs', 'notGiven', 'problems', 'add',
+  'remove', 'yes', 'no', 'choose', 'rule', 'noRule', 'noResult', 'noResultMessage', 'fixFirst', 'optional', 'item',
+];
+
+const schemaVersion: KeyNode = { doc: 'The version of the sidecar format. Always the number 1, without quotes.', values: ['1'], kind: 'number' };
+const mode: KeyNode = text('guided or form. Not needed: a sidecar with "model.intakeDecision" is guided, every other sidecar is form.', { values: ['form', 'guided'] });
+const contentVersion = text('Your own version of the wording, for example \'1.2\'. It goes into the record.');
+const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
+const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
+  explicitActions: { doc: 'The list of export actions. Use [] for none.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
+});
+
+const resultCopy = (doc: string) => map(doc, {
+  tone: text('The colour of the result: positive (green), caution (amber), negative (red) or neutral.', { values: TONES }),
+  title: text('The heading for this result. Default: the value itself.'),
+  message: text('One or two sentences under the heading that say what to do now.'),
+});
+
+export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives the steps, the fields and the result. This file only adds wording and look. Every key is optional.', {
+  schemaVersion, mode, contentVersion,
+  model: map('Which model and which decision this wizard is for.', {
+    file: text('The file name of the DMN model, without a folder. It must be the model next to this file.'),
+    decision: text('The decision that the wizard answers. Default: the top decision of the model.', { ref: 'decision' }),
+    version: text('Your version of the model, for the record.'),
+    specification: text('The DMN version, for example \'OMG DMN 1.6\'. For information only.'),
+  }),
+  presentation: map('The words at the top of the wizard and on its buttons.', {
+    title: text('The title of the wizard. Default: the name of the model file.'),
+    intro: text('One or two sentences under the title that say what the wizard is for.'),
+    disclaimer: text('A short note that says what the answer is and what it is not.'),
+    back: text('The word on the Back button.'),
+    restart: text('The words on the Start again button.'),
+    next: text('The word on the Next button.'),
+    showResult: text('The words on the button of the last step. Default: Show result.'),
+  }),
+  steps: {
+    doc: 'The order and the wording of the steps. Each step is one input data element of the model. Inputs that are not listed follow in model order.',
+    kind: 'list',
+    item: map('One step: one input data element of the model.', {
+      input: text('The name of the input data element in the model. Needed in every step.', { ref: 'input', required: true }),
+      title: text('The heading of the step. Default: the name of the input.'),
+      intro: text('A sentence under the heading.'),
+      fields: {
+        doc: 'Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and "value" for an input without fields.',
+        kind: 'map', eachRef: 'field',
+        each: map('Wording and look of one field. The type and the permitted values stay in the model.', {
+          label: text('The label of the field. Default: the field name as a sentence.'),
+          help: text('A hint under the field.'),
+          unit: text('A unit after the field, for example DKK or months.'),
+          placeholder: text('An example value that shows in the empty field.'),
+          widget: text('How the field looks. Permitted values: radio or select. Yes or no: toggle or radio. Other fields: text, textarea, number or date.', { values: WIDGETS }),
+          choices: { doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', each: text('The label for this value.'), eachRef: 'allowedValue' },
+        }),
+      },
+    }),
+  },
+  results: map('The wording of the result page.', {
+    title: text('The heading of the result page. Default: the name of the decision.'),
+    reasonsTitle: text('The heading above the reasons. Default: Why this result.'),
+    values: { doc: 'Wording for each result value, by the value as text (Approved, Yes, 42).', kind: 'map', each: resultCopy('Tone, title and message for this result value.'), eachRef: 'resultValue' },
+    default: resultCopy('Wording for a result value that has no entry in "values".'),
+    decisions: {
+      doc: 'Labels for the decisions in the list of reasons, by decision name.', kind: 'map', eachRef: 'decision',
+      each: map('How this decision shows in the reasons.', {
+        label: text('The label instead of the decision name.'),
+        hide: { doc: 'true leaves this decision out of the reasons.', kind: 'boolean', values: ['true', 'false'] },
+      }),
+    },
+  }),
+  record: map('The record that the user can copy at the end.', {
+    title: text('The heading of the record.'),
+    sections: { doc: 'Which parts the record has, in this order.', kind: 'list', item: text('One part of the record.', { values: RECORD_SECTIONS }) },
+    note: text('A note at the end of the record.'),
+  }),
+  export: exportNode(false),
+  labels,
+});
+
+const why = map('Why the guide asks this.', {
+  matters: need('Why this matters for the user.'),
+  strategy: need('Which rule, policy or strategy is behind it.'),
+});
+const bind: KeyNode = map('Where the answer goes in the input of the intake decision.', {
+  op: need('set: write the answer to a field. setConstant: write a fixed value. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID.', { values: ['set', 'setConstant', 'addCandidate', 'setCandidate', 'setCandidateMapValue'] }),
+  field: text('The name of the field to write. A plain name: letters, digits and underscores.'),
+  value: { doc: 'The fixed value for setConstant.', kind: 'any' },
+  list: text('For addCandidate: always candidates.', { values: ['candidates'] }),
+  fields: { doc: 'For addCandidate: always [candidateId, kind].', kind: 'list', item: text('candidateId, then kind.', { values: ['candidateId', 'kind'] }) },
+  keyFrom: text('For setCandidateMapValue: always question.gateId.', { values: ['question.gateId'] }),
+});
+const choice: KeyNode = {
+  doc: 'One option: a label, or a map with "label" and more.', kind: 'any',
+  keys: {
+    label: need('The text of the option.'),
+    description: text('A second line under the label.'),
+    value: { doc: 'The value to write instead of the option ID. It can be true, false, a number or text.', kind: 'any' },
+    bind: { ...bind, doc: 'A binding for this option only, instead of the binding of the question.' },
+  },
+};
+const question: KeyNode = map('The wording and the control of one question. The key is the question key that the model asks for.', {
+  stage: need('The name of the stage this question belongs to. It shows above the title.'),
+  title: need('The question, as the user reads it.'),
+  control: need('single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.', { values: ['single', 'multiple-or-exclusive'] }),
+  bind: { ...bind, required: true },
+  why: { ...why, required: true },
+  source: need('The reference for this question, for example a policy and its section.'),
+  help: need('Help text in the closed "details" part.'),
+  guidance: map('More help in the "details" part.', {
+    consider: { doc: 'Points to consider, as a list.', kind: 'list', item: text('One point.') },
+    example: text('An example.'),
+  }),
+  helpByGate: { doc: 'Help text for a check, by check ID. Used when the question is about that check.', kind: 'map', each: text('The help text for this check.'), eachRef: 'gate' },
+  displayContext: { doc: 'Extra context to show. Only [comparisonLenses] is possible.', kind: 'list', item: text('comparisonLenses', { values: ['comparisonLenses'] }) },
+  comparisonGuidance: { doc: 'A text for each comparison criterion, by criterion.', kind: 'map', each: text('The text for this criterion.') },
+  mapLabel: text('The short name of this question on the route map.'),
+  mapSection: text('The part of the route map this question belongs to.', { values: ['scope', 'handover', 'requirements', 'roster', 'comparison'] }),
+  choices: { doc: 'Fixed options, by option ID. They come first.', kind: 'map', each: choice },
+  choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
+  labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom.', { values: ['candidateKinds', 'gateLabels', 'candidates'] }),
+  extraChoices: { doc: 'Fixed options that come after the options from the model, by option ID.', kind: 'map', each: choice },
+});
+const terminal = map('The wording for one result (terminal action) of the model.', {
+  title: need('The heading of this result.'),
+  next: need('What the user does next.'),
+});
+
+export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake decision of the model decides what to ask and what the result is. This file has the wording, the controls, the answer bindings and the result texts.', {
+  schemaVersion: { ...schemaVersion, required: true }, mode, contentVersion,
+  model: map('Which model this guide is for, and which decisions it uses.', {
+    file: need('The file name of the DMN model, without a folder.'),
+    specification: need('Always \'OMG DMN 1.6\'.', { values: ["'OMG DMN 1.6'"] }),
+    version: need('The model version. It must be the same text as "modelVersion" in the result of the intake decision.'),
+    intakeDecision: need('The decision that returns the next question or the result. One FEEL expression with one input.', { ref: 'decision' }),
+    intakeInput: need('The name of the one input data element of the intake decision.', { ref: 'input' }),
+    formalDecision: need('The decision for the formal review that comes after the guide. Not the intake decision.', { ref: 'decision' }),
+    formalInputs: { doc: 'The inputs of the formal decision, for information.', kind: 'list', item: text('The name of an input data element.', { ref: 'input' }) },
+  }, { required: true }),
+  presentation: map('The words at the top of the guide and on its fixed parts. All nine texts are needed.', {
+    title: need('The title of the guide.'),
+    intro: need('One or two sentences under the title.'),
+    disclaimer: need('A short note that says what the answers are and what they are not.'),
+    helpDisclosure: need('The words on the closed "details" part, for example Details and evidence.'),
+    whyTitle: need('The heading above the reason for a question, for example Why we ask.'),
+    sourceLabel: need('The word before a reference, for example Reference.'),
+    conditionsTitle: need('The heading above the conditions, for example Before you answer.'),
+    back: need('The word on the Back button.'),
+    restart: need('The words on the Start again button.'),
+  }, { required: true }),
+  replay: map('The start value of the intake input.', {
+    initial: { doc: 'The value that the intake input starts with. It must include "candidates: []". Keys are plain field names.', kind: 'map', required: true, each: { doc: 'A start value.', kind: 'any' } },
+  }, { required: true }),
+  questions: { doc: 'One entry for each question that the model can ask, by question key.', kind: 'map', required: true, each: question, eachRef: 'questionKey' },
+  candidateKinds: { doc: 'The kinds of design, by kind ID, with a label for each.', kind: 'map', each: text('The label for this kind.'), eachRef: 'candidateKind' },
+  gateLabels: { doc: 'A label for each check, by check ID. Every check here needs an entry in "gateGuidance" too.', kind: 'map', each: text('The label for this check.'), eachRef: 'gate' },
+  gateGuidance: {
+    doc: 'The guidance for each check, by check ID. Every check here needs an entry in "gateLabels" too.', kind: 'map', eachRef: 'gate',
+    each: map('The guidance for one check.', {
+      why: { ...why, required: true },
+      check: need('What the user checks.'),
+      evidence: need('What the user brings to the review.'),
+      source: need('The reference for this check.'),
+      conditions: { doc: 'Conditions to read before the answer, as a list.', kind: 'list', item: text('One condition.') },
+      recovery: { doc: 'true adds the shared text from "recoveryGuidance" to this check.', kind: 'boolean', values: ['true', 'false'] },
+    }),
+  },
+  recoveryGuidance: map('One shared text for checks with "recovery: true".', {
+    check: need('What the user checks.'),
+    evidence: need('What the user brings.'),
+    source: need('The reference.'),
+  }),
+  results: {
+    doc: 'One entry for each result (terminal action) of the model, with "title" and "next". Also "reasons" and "openItems": texts by code.', kind: 'map', required: true, each: terminal, eachRef: 'action',
+    keys: {
+      reasons: { doc: 'A text for each reason code or status code of the model.', kind: 'map', each: text('The text for this code.') },
+      openItems: { doc: 'A text for each open point code of the model.', kind: 'map', each: text('The text for this code.') },
+    },
+  },
+  trace: map('The words of the trace: the answers so far and what the model made of them.', {
+    inProgressTitle: need('The heading while the guide is running.'),
+    resultTitle: need('The heading on the result page.'),
+    boundary: need('A note that says the trace is not verified.'),
+    gateStates: map('A word for each state of a check. All six are needed.', {
+      met: need('The check is met.'), mitigated: need('The check is met with a mitigation.'), failed: need('The check failed.'),
+      unknown: need('The answer was "do not know".'), waiting: need('Not answered yet.'), skipped: need('The check was not asked.'),
+    }, { required: true }),
+    routeReasons: { doc: 'One sentence for each result that says how the guide got there, by terminal action.', kind: 'map', each: text('The sentence for this result.'), eachRef: 'action' },
+  }),
+  routeMap: map('The words of the route map. All texts are needed when the block is there.', {
+    title: need('The heading of the route map.'), here: need('The mark for the current place.'), notApproved: need('A note that the route is not an approval.'),
+    empty: need('The text when there is no design yet.'), compared: need('The word for designs that were compared.'), preferred: need('The word for the preferred design.'),
+    mitigation: need('The word for a mitigation.'), boundary: need('A note under the map.'),
+    nodes: map('A name for each part of the map. All six are needed.', {
+      scope: need('Name of the scope part.'), handover: need('Name of the handover part.'), requirements: need('Name of the requirements part.'),
+      roster: need('Name of the list of designs.'), designs: need('Name of the designs part.'), comparison: need('Name of the comparison part.'),
+    }, { required: true }),
+  }),
+  export: exportNode(true),
+  adr: map('Texts for the decision record.', {
+    scopeBoundary: need('What the record covers and what it does not.'),
+    decisionContext: { doc: 'Lines for the context part.', kind: 'list', required: true, item: text('One line.') },
+    tradeOffReview: { doc: 'Lines for the trade-off part.', kind: 'list', required: true, item: text('One line.') },
+    deliveryReview: { doc: 'Lines for the delivery part.', kind: 'list', required: true, item: text('One line.') },
+    governanceReview: { doc: 'Lines for the governance part.', kind: 'list', required: true, item: text('One line.') },
+    sources: { doc: 'The references.', kind: 'list', required: true, item: text('One reference.') },
+    routeActions: { doc: 'Next actions for each result, by terminal action.', kind: 'map', eachRef: 'action', each: { doc: 'The actions for this result, as a list.', kind: 'list', item: text('One action.') } },
+  }),
+  formalHandoff: { doc: 'Free information about the handover to the formal decision. The guide does not use it.', kind: 'any' },
+  labels,
+});
+
+export type SidecarPath = (string | number)[];
+
+/** Is the text a guided sidecar? Works on text that is not valid YAML (yet). */
+export function looksGuided(sidecarText: string | null | undefined): boolean {
+  if (!sidecarText) return false;
+  const m = /^mode:\s*['"]?(guided|form)\b/m.exec(sidecarText);
+  if (m) return m[1] === 'guided';
+  return /^\s+intakeDecision\s*:/m.test(sidecarText);
+}
+export const schemaFor = (sidecarText: string | null | undefined) => (looksGuided(sidecarText) ? GUIDED_SCHEMA : FORM_SCHEMA);
+
+/** The node for a path, for example ['steps', 0, 'fields', 'age', 'label']. */
+export function nodeAt(root: KeyNode, path: SidecarPath): KeyNode | undefined {
+  let node: KeyNode | undefined = root;
+  for (const part of path) {
+    if (!node) return undefined;
+    if (typeof part === 'number') node = node.item;
+    else node = (node.keys && Object.prototype.hasOwnProperty.call(node.keys, part) ? node.keys[part] : undefined) ?? node.each;
+  }
+  return node;
+}
+
+/** The format as a short text, for the agent. */
+export function formatReference(mode: 'form' | 'guided'): string {
+  const lines: string[] = [mode === 'form'
+    ? 'Sidecar format, form mode (<name>.wizard.yaml next to <name>.dmn). Every key is optional. The model gives the steps (input data), the fields (data types) and the result; the sidecar only adds wording and look. No business rules in the sidecar.'
+    : 'Sidecar format, guided mode (<name>.wizard.yaml next to <name>.dmn). The intake decision of the model returns {action: "ASK", question: {key, ...}} or a terminal action; the sidecar has the wording, controls, bindings and result texts. Keys marked (needed) must be there.'];
+  const walk = (node: KeyNode, name: string, depth: number) => {
+    const shape = node.item ? ' (list)' : node.each ? ` (map by ${node.eachRef ? REF_WORDS[node.eachRef] : 'key'})` : node.values ? ` (${node.values.join(' | ')})` : node.ref ? ` (${REF_WORDS[node.ref]})` : '';
+    lines.push(`${'  '.repeat(depth)}${name}${node.required ? ' (needed)' : ''}${shape}: ${node.doc}`);
+    if (depth > 3) return;
+    for (const [k, child] of Object.entries(node.keys ?? {})) walk(child, k, depth + 1);
+    const inner = node.item ?? node.each;
+    if (inner?.keys) for (const [k, child] of Object.entries(inner.keys)) walk(child, k, depth + 1);
+  };
+  for (const [k, child] of Object.entries((mode === 'form' ? FORM_SCHEMA : GUIDED_SCHEMA).keys!)) walk(child, k, 0);
+  return lines.join('\n');
+}
+
+export const REF_WORDS: Record<Ref, string> = {
+  decision: 'decision name', input: 'input data name', field: 'field name', allowedValue: 'permitted value', resultValue: 'result value',
+  questionKey: 'question key', action: 'terminal action', gate: 'check ID', candidateKind: 'kind of design', label: 'built-in word',
+};

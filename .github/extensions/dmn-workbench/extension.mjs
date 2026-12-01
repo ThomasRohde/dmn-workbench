@@ -2,7 +2,8 @@
 //
 // This file runs in its own Node process. It starts a small HTTP server on 127.0.0.1 that
 //   - serves the built workbench UI from ./ui (built by packages/workbench/build.mjs),
-//   - reads and writes .dmn and .tests.yaml files inside the workspace (never outside it),
+//   - reads and writes .dmn, .tests.yaml and .wizard.yaml files inside the workspace (never outside it),
+//   - builds a wizard into one HTML file, <name>.wizard.html, next to the model (the wizard compiler),
 //   - pushes events to the page (server-sent events) and gets the page state back,
 //   - gives the agent actions in four groups: Build, Check, Test and Explain,
 //   - sends "Ask Copilot" requests from the page to the agent (session.sendAndWait of the Copilot SDK).
@@ -15,19 +16,24 @@
 //     POST /dev/action/<name>   runs an agent action (JSON body = the action input),
 //     GET  /dev/asks            lists the "Ask Copilot" requests that the page sent (they go nowhere in dev mode),
 //     POST /dev/answer          {id, text} answers one of them, as Copilot would.
+//
+// The wizard compiler: this folder carries its own copy in ./wizard (compile.mjs and assets.json), so the
+// extension works when only .github/extensions/dmn-workbench is present. "npm run build -w @dmn-workbench/workbench"
+// builds the wizard package and copies the two files here. In the repository, packages/wizard/dist is used
+// instead when it is newer.
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
-import { watch } from 'node:fs';
+import { existsSync, statSync, watch } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(here, 'ui');
 const argv = process.argv.slice(2);
 const DEV = argv.includes('--dev');
 const argValue = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const ASSET_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.otf': 'font/otf', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.map': 'application/json' };
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'probe-output', '.claude']);
 const RPC_TIMEOUT_MS = 20000;
@@ -38,14 +44,18 @@ const MAX_PROMPT = 60000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const isModelFile = p => /\.dmn$/i.test(p);
 const isTestsFile = p => /\.tests\.ya?ml$/i.test(p);
+const isSidecarFile = p => /\.wizard\.ya?ml$/i.test(p);
+const isWizardHtml = p => /\.wizard\.html$/i.test(p);
+/** The files that the page can read and write. */
+const isTextFile = p => isModelFile(p) || isTestsFile(p) || isSidecarFile(p);
 const cleanRoot = p => resolve(String(p).replace(/^\\\\\?\\/, ''));
 
 /** Turn a workspace-relative path into a full path. Refuses anything outside the workspace or of another file type. */
-async function insideRoot(root, relativePath, { mustExist = false } = {}) {
+async function insideRoot(root, relativePath, { mustExist = false, allow = isTextFile, kinds = '.dmn, .tests.yaml and .wizard.yaml' } = {}) {
   if (typeof relativePath !== 'string' || !relativePath || relativePath.includes('\0')) throw fail(400, 'The path is missing.');
   const full = resolve(root, relativePath);
   if (full === root || !full.startsWith(root + sep)) throw fail(400, 'The path is outside the workspace.');
-  if (!isModelFile(full) && !isTestsFile(full)) throw fail(400, 'Only .dmn and .tests.yaml files are allowed.');
+  if (!allow(full)) throw fail(400, `Only ${kinds} files are allowed.`);
   if (relative(root, full).split(sep).some(part => SKIP_DIRS.has(part))) throw fail(400, 'This folder is not part of the workspace files.');
   // a link inside the workspace must not lead outside it
   let probe = mustExist ? full : dirname(full);
@@ -67,7 +77,7 @@ async function insideRoot(root, relativePath, { mustExist = false } = {}) {
   return full;
 }
 
-/** Every .dmn and .tests.yaml file of the workspace, with its change time. */
+/** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. */
 async function walkFiles(root, dir = root, found = [], depth = 0) {
   if (depth > 8) return found;
   let entries = [];
@@ -76,7 +86,7 @@ async function walkFiles(root, dir = root, found = [], depth = 0) {
     if (entry.isSymbolicLink()) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1); }
-    else if (isModelFile(entry.name) || isTestsFile(entry.name)) {
+    else if (isTextFile(entry.name)) {
       const mtime = await stat(full).then(s => s.mtimeMs, () => 0);
       found.push({ path: relative(root, full).split(sep).join('/'), mtime });
     }
@@ -88,7 +98,7 @@ async function listModels(root) {
   const all = await walkFiles(root);
   const paths = new Set(all.map(f => f.path));
   return all.filter(f => isModelFile(f.path))
-    .map(f => ({ path: f.path, hasTests: paths.has(f.path.replace(/\.dmn$/i, '') + '.tests.yaml') }))
+    .map(f => { const base = f.path.replace(/\.dmn$/i, ''); return { path: f.path, hasTests: paths.has(base + '.tests.yaml'), hasSidecar: paths.has(base + '.wizard.yaml') }; })
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
@@ -128,7 +138,7 @@ function watchFiles(root, mode, onChange) {
       watcher = watch(root, { recursive: true }, (_type, name) => {
         if (!name) return;
         const rel = String(name).split(sep).join('/');
-        if (!(isModelFile(rel) || isTestsFile(rel)) || rel.split('/').some(part => SKIP_DIRS.has(part))) return;
+        if (!isTextFile(rel) || rel.split('/').some(part => SKIP_DIRS.has(part))) return;
         later(rel);
       });
       watcher.on('error', () => { try { watcher.close(); } catch { /* closed already */ } watcher = null; startPolling(); });
@@ -137,6 +147,39 @@ function watchFiles(root, mode, onChange) {
   return {
     mode: () => (poll ? 'poll' : watcher ? 'watch' : 'off'),
     close() { closed = true; try { watcher?.close(); } catch { /* ignore */ } clearInterval(poll); for (const t of timers.values()) clearTimeout(t); },
+  };
+}
+
+// ------------------------------------------------------------------ the wizard compiler
+
+let compiler = null;
+/** Where the built compiler can be: the copy in this folder, and the build of the wizard package in the repository. */
+const COMPILER_PLACES = [join(here, 'wizard', 'compile.mjs'), resolve(here, '..', '..', '..', 'packages', 'wizard', 'dist', 'compile.mjs')];
+const compilerPath = () => COMPILER_PLACES
+  .filter(p => existsSync(p) && existsSync(join(dirname(p), 'assets.json')))
+  .map(p => ({ p, at: statSync(p).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.p;
+async function loadCompiler() {
+  const found = compilerPath();
+  if (!found) throw fail(503, 'The wizard compiler is not built. Run "npm run build -w @dmn-workbench/workbench" in the repository. It builds the wizard package and copies the compiler into the extension folder.');
+  const at = statSync(found).mtimeMs;
+  if (compiler?.path !== found || compiler.at !== at) compiler = { path: found, at, module: await import(pathToFileURL(found).href + '?t=' + at) };
+  return compiler.module;
+}
+
+/** Build <name>.wizard.html from the saved <name>.dmn and (when it is there) <name>.wizard.yaml. */
+async function buildWizard(root, relativeModel, built) {
+  const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: '.dmn' });
+  const base = model.replace(/\.dmn$/i, '');
+  const sidecar = [base + '.wizard.yaml', base + '.wizard.yml'].find(p => existsSync(p));
+  const rel = p => relative(root, p).split(sep).join('/');
+  const out = await insideRoot(root, rel(base + '.wizard.html'), { allow: isWizardHtml, kinds: '.wizard.html' });
+  const { compileWizard } = await loadCompiler();
+  const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), outPath: out });
+  if (result.ok && result.html) built.set(rel(out), createHash('sha256').update(result.html, 'utf8').digest('hex'));
+  return {
+    ok: result.ok, mode: result.mode, problems: result.problems,
+    model: rel(model), sidecar: sidecar ? rel(sidecar) : null,
+    ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes } : {}),
   };
 }
 
@@ -174,7 +217,8 @@ const OPERATIONS =
   'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; ' +
   'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; ' +
   'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; remove_type {name}; ' +
-  'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}.';
+  'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; ' +
+  'set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: ["steps", 0, "fields", "monthly income", "label"], value: "Income per month"} or {path: "presentation.title", value: "Loan check"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar.';
 
 const ACTIONS = [
   // ---- read the state
@@ -206,7 +250,7 @@ const ACTIONS = [
   // ---- build
   {
     name: 'propose_change', group: 'Build',
-    description: 'The only way to change the model or the tests. Never edit the .dmn or .tests.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can; use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text or a boxed expression. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
+    description: 'The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can; use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text or a boxed expression. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -218,24 +262,32 @@ const ACTIONS = [
           items: {
             type: 'object',
             properties: {
-              op: { type: 'string', enum: ['add_rule', 'update_rule', 'remove_rule', 'duplicate_rule', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case'] },
+              op: { type: 'string', enum: ['add_rule', 'update_rule', 'remove_rule', 'duplicate_rule', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar'] },
               decision: { ...text, description: 'Name of the decision or BKM that has the decision table (rule operations).' },
               element: { ...text, description: 'Name of the element to change.' },
               rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' },
               when: { description: 'Input cells: an array in column order, or an object by input expression.' },
               then: { description: 'Output cells: an array in column order, or an object by output name.' },
               note: text, name: text, kind: text, typeRef: text, text: text, hitPolicy: text,
+              path: { description: 'Sidecar operations: where in the sidecar, as a list of keys and list positions (["steps", 0, "title"]) or as text ("steps[0].title").' },
+              value: { description: 'Sidecar operations: the new value.' },
             },
             required: ['op'],
           },
         },
         dmn: { ...text, description: 'The full new DMN XML of the model. Keep the ids of elements that stay, so that the workbench can show what changed.' },
         tests: { ...text, description: 'The full new content of the tests YAML file (model, cases with name, inputs, expect).' },
+        sidecar: { ...text, description: 'The full new text of the wizard sidecar (<name>.wizard.yaml). Use it for a first sidecar or a large rewrite; use the set_sidecar and remove_sidecar operations for small changes. The user sees the change as a diff. Read the format with get_wizard_sidecar first.' },
       },
       required: ['title'],
     },
   },
   { name: 'get_proposal_status', group: 'Build', description: 'Says if a proposal is still waiting for the user, and which proposals the user accepted or rejected.' },
+
+  // ---- wizards
+  { name: 'get_wizard_sidecar', group: 'Explain', description: 'Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard.' },
+  { name: 'validate_wizard', group: 'Check', description: 'Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give "sidecar" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked.', inputSchema: { type: 'object', properties: { sidecar: { ...text, description: 'Optional: a full sidecar text to check instead of the one in the workbench.' } } } },
+  { name: 'build_wizard', group: 'Build', description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems.' },
 ];
 
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
@@ -244,6 +296,8 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
   const pending = new Map();
   const ownWrites = new Map();
   const devAsks = [];
+  /** The wizard files that this process built, with the hash of their content. Only these can be opened through the server. */
+  const built = new Map();
   let pageState = null;
   let nextId = 1;
 
@@ -275,6 +329,14 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
     async get_selection() { const s = needState(); return { file: s.file, view: s.view, ...s.selection }; },
     async get_proposal_status() { const s = needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
     async list_models() { return { workspace: root, models: await listModels(root) }; },
+    async build_wizard() {
+      const s = needState();
+      if (!s.file) throw new Error('No model is open in the workbench.');
+      if (s.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
+      const result = await buildWizard(root, s.file, built);
+      send('wizard-built', result);
+      return result;
+    },
     async open_file(input) {
       const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true });
       return askPage('open_file', { path: relative(root, full).split(sep).join('/') });
@@ -315,7 +377,7 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
       if (!url.pathname.startsWith(base)) return json(404, { error: 'Not found.' });
       const resource = url.pathname.slice(base.length);
 
-      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev: DEV, version: VERSION, copilot: !!ask, watching: watcher.mode() });
+      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev: DEV, version: VERSION, copilot: !!ask, watching: watcher.mode(), wizardCompiler: !!compilerPath() });
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
       if (req.method === 'GET' && resource === 'api/file') {
         const rel = url.searchParams.get('path') ?? '';
@@ -334,6 +396,20 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
         const info = await stat(full);
         ownWrites.set(relative(root, full).split(sep).join('/'), info.mtimeMs);
         return json(200, { path: body.path, mtime: info.mtimeMs });
+      }
+      if (req.method === 'POST' && resource === 'api/wizard/build') {
+        const body = await readBody(req);
+        return json(200, await buildWizard(root, body.path, built));
+      }
+      if (req.method === 'GET' && resource === 'api/wizard/html') {
+        // Only a file that this process built, and that did not change since, is served: the page runs on the origin of this server.
+        const rel = url.searchParams.get('path') ?? '';
+        const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: '.wizard.html' });
+        const data = await readFile(full);
+        const key = relative(root, full).split(sep).join('/');
+        if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+        return res.end(data);
       }
       if (req.method === 'GET' && resource === 'api/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });

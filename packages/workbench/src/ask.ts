@@ -7,6 +7,8 @@ import type { State } from './store';
 import { exprOf, findNode } from './model-ops';
 import { elementText, show, whyText } from './describe';
 import { tableCheck, checkLabel } from './insight';
+import { checkWizard } from './store';
+import { baseName, sidecarPathFor } from './wizard/files';
 
 export interface AskContext {
   /** The element the request is about. Default: the selected element. */
@@ -17,6 +19,8 @@ export interface AskContext {
   issue?: string;
   /** The ready-made request to start with. */
   preset?: string;
+  /** The request is about the wizard and its sidecar. Default: true while the Wizard view is open. */
+  wizard?: boolean;
 }
 
 export interface Preset {
@@ -27,7 +31,7 @@ export interface Preset {
   /** The request text. The user can change it before it is sent. */
   request: string;
   /** This request needs a longer text from the user, for example the policy text. */
-  paste?: { label: string; placeholder: string };
+  paste?: { label: string; placeholder: string; /** The request can go without the pasted text. */ optional?: boolean };
 }
 
 const HOW = [
@@ -37,6 +41,15 @@ const HOW = [
   '- Check a proposal before you answer: its result says what the engine finds and how the tests go with the change.',
   '- Answer in a few short sentences of plain English. Do not repeat this context.',
 ].join('\n');
+const HOW_WIZARD = [
+  'How to work on the wizard:',
+  '- The wizard is made from the DMN model and a YAML sidecar next to it (<name>.wizard.yaml). The model has all the logic. The sidecar has only wording, order and look. Never put a business rule in the sidecar.',
+  '- Call get_wizard_sidecar first: it gives the sidecar text, the mode (form or guided), the problems, the names in the model and a reference of the format.',
+  '- To change the sidecar, call propose_change with "sidecar" (the full new YAML text) or with set_sidecar and remove_sidecar operations for small changes. Do not edit the .wizard.yaml file yourself. The user sees a diff and accepts or rejects it.',
+  '- Check a draft with validate_wizard {sidecar: "<text>"} before you propose it. Propose only a sidecar without errors.',
+  '- Write the texts for the person who fills in the wizard: short, plain, no jargon.',
+].join('\n');
+const isWizard = (s: State, ctx: AskContext) => ctx.wizard ?? s.view === 'wizard';
 
 function target(s: State, ctx: AskContext) {
   const model = s.model;
@@ -48,6 +61,18 @@ function target(s: State, ctx: AskContext) {
 export function presetsFor(s: State, ctx: AskContext = {}): Preset[] {
   const { model, el, testCase, result } = target(s, ctx);
   const out: Preset[] = [];
+  if (model && isWizard(s, ctx)) {
+    const check = checkWizard(model, s.sidecar, s.filePath);
+    const problem = ctx.issue ?? check.problems.find(p => p.severity === 'error')?.message ?? check.problems[0]?.message;
+    const short = (t: string) => (t.length > 110 ? t.slice(0, 109) + '…' : t);
+    if (problem) out.push({ id: 'sidecar-problem', label: 'Explain this validation problem', hint: short(problem), request: `Explain this problem of the wizard sidecar in plain words: what it means, why the check reports it, and how to fix it. Then propose the fix.\n${problem}` });
+    out.push({
+      id: 'sidecar-first', label: 'Write a first sidecar from the model and a policy text', hint: 'Titles, labels, help texts and result texts. Paste the policy text, or leave it out.',
+      request: `Write ${s.sidecar === null ? 'a first sidecar' : 'a new, full sidecar'} for the wizard of this model. Use the names and types of the model and the policy text below for the wording: a title and an intro, a title for each step, a label and a help text for each field (with units where the text gives them), and a title and a message for each result. Keep every rule in the model. Propose it with propose_change {sidecar}.`,
+      paste: { label: 'Policy text (optional)', placeholder: 'Paste the policy text here, so that the wording of the wizard follows it.', optional: true },
+    });
+    if (s.sidecar !== null) out.push({ id: 'sidecar-wording', label: 'Improve the wording', hint: 'Shorter, clearer texts for the people who fill in the wizard.', request: 'Improve the wording of the wizard sidecar: short and clear titles, labels, help texts and result messages in plain English, for a person who does not know the model. Keep the meaning and keep every key that refers to the model. Propose the change, and say in one or two sentences what you changed.' });
+  }
   const expr = exprOf(el);
   const issue = ctx.issue ?? (el ? s.issues.find(i => i.elementId === el.id && i.severity === 'error')?.message : undefined) ?? s.issues.find(i => i.severity === 'error')?.message;
   if (issue) out.push({ id: 'fix', label: 'Fix this problem', hint: issue.length > 110 ? issue.slice(0, 109) + '…' : issue, request: `Fix this problem${el ? ` in "${el.name}"` : ''}: ${issue}\nSay what was wrong and propose the fix.` });
@@ -87,6 +112,16 @@ export function contextText(s: State, ctx: AskContext = {}): string {
     if (own.length) lines.push('Problems of this element:', ...own.slice(0, 8).map(i => `  ${i.severity}: ${i.message}${i.cell ? ` (rule ${(i.cell.rule ?? -1) + 1}, ${i.cell.part} column ${(i.cell.column ?? 0) + 1})` : ''}`));
   }
   if (ctx.issue) lines.push('', `The problem to fix: ${ctx.issue}`);
+  if (model && isWizard(s, ctx)) {
+    const check = checkWizard(model, s.sidecar, s.filePath);
+    lines.push('', `Wizard: ${check.mode} mode. Sidecar file: ${s.filePath ? sidecarPathFor(s.filePath) : 'none'}${s.sidecar === null ? ' (it does not exist yet; the wizard works with the names from the model)' : ''}.`);
+    if (check.problems.length) lines.push(`Problems of the wizard (${check.problems.length}):`, ...check.problems.slice(0, 10).map(p => `  ${p.severity}: ${p.line ? `line ${p.line}, ` : ''}${p.path ? p.path + ': ' : ''}${p.message}`));
+    else lines.push('The wizard has no problems.');
+    if (s.sidecar !== null) {
+      const text = s.sidecar.length > 12000 ? s.sidecar.slice(0, 12000) + '\n… (cut here: get_wizard_sidecar gives the whole text)' : s.sidecar;
+      lines.push(`The sidecar (${s.filePath ? baseName(sidecarPathFor(s.filePath)) : 'sidecar'}) as it is in the canvas now:`, '```yaml', text.trimEnd(), '```');
+    }
+  }
   if (testCase) {
     lines.push('', `Selected test case: "${testCase.name}" (${result?.pass === true ? 'passes' : result?.pass === false ? 'FAILS' : 'has no expected results'})`);
     if (testCase.description) lines.push(`  description: ${testCase.description}`);
@@ -117,5 +152,6 @@ export function buildPrompt(s: State, request: string, ctx: AskContext = {}, pas
   const parts = [request.trim()];
   if (pasted.trim()) parts.push('"""\n' + pasted.trim() + '\n"""');
   parts.push(contextText(s, ctx), HOW);
+  if (s.model && isWizard(s, ctx)) parts.push(HOW_WIZARD);
   return parts.join('\n\n');
 }

@@ -11,7 +11,7 @@ import { MapView } from './MapView';
 import { FocusView } from './FocusView';
 import { TestRail, CaseDialog } from './TestRail';
 import { GoTo } from './GoTo';
-import { Wizard } from './Wizard';
+import { WizardView } from './WizardView';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
 
@@ -46,7 +46,7 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
           <div class="tools">
             <button class="btn ghost icon" aria-label="Undo" title={s.undo.length ? `Undo: ${s.undo[s.undo.length - 1].label} (Ctrl Z)` : 'Nothing to undo'} disabled={!s.undo.length} onClick={undo}><IconUndo /></button>
             <button class="btn ghost icon" aria-label="Redo" title={s.redo.length ? `Redo: ${s.redo[s.redo.length - 1].label} (Ctrl Y)` : 'Nothing to redo'} disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
-            <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model and the tests (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
+            <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model, the tests and the wizard sidecar (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
           </div>
         )}
         {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconHelp /></button>}
@@ -74,7 +74,7 @@ function ProposalBar({ s }: { s: State }) {
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>
           {errors > 0 && <span class="bad-text">· {errors} {errors === 1 ? 'error' : 'errors'} in the proposed model</span>}
         </span>
-        {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
+        {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
       <button class="btn dark" onClick={acceptProposal}>Accept</button>
       <button class="btn" onClick={rejectProposal}>Reject</button>
@@ -167,7 +167,7 @@ export function App() {
           )}
           {s.proposal && <ProposalBar s={s} />}
           <main class="workspace">
-            {view === 'wizard' ? <Wizard /> : (
+            {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (
               <>
                 {(view === 'map' || view === 'split') && <MapView narrow={narrow} withInspector={view === 'map' && width >= 1100} />}
                 {(view === 'focus' || view === 'split') && <FocusView narrow={narrow} />}

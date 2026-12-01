@@ -1,0 +1,322 @@
+// The wizard part of the smoke test (see smoke.mjs, which runs it). ONLY=wizard runs this part alone.
+// It checks, in a real browser: the live preview in both modes and without a sidecar, sidecar edits
+// that change the preview, problems that show and jump, completion and help, save, undo, a rename
+// that changes the sidecar, a proposal of a sidecar change, "Save as test case", the answer log,
+// "Build HTML file" (the file opens and runs) and the layout at three widths.
+import { readFile, writeFile, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
+export async function wizardChecks({ page, check, action, shot, ws, URL, count, text }) {
+  const lf = s => s.replace(/\r\n/g, '\n');
+  let s;
+  const st = () => page.evaluate(() => {
+    const s = window.__workbench.getState();
+    return { file: s.filePath, dirty: s.rev !== s.savedRev, sidecar: s.sidecar, cases: s.tests.cases.length, lastCase: s.tests.cases[s.tests.cases.length - 1], lastPass: s.results[s.results.length - 1]?.pass, view: s.view, names: s.model?.drgElements.map(e => e.name), undo: s.undo.length };
+  });
+  const open = async file => {
+    const r = await action('open_file', { path: 'models/' + file });
+    if (r.error) throw new Error('open ' + file + ': ' + r.error);
+    await page.waitForFunction(f => window.__workbench.getState().filePath?.endsWith(f), file);
+  };
+  const frame = page.frameLocator('.wv-frame');
+  const inFrame = sel => frame.locator(sel).first();
+  const status = () => page.getAttribute('[data-wizard-status]', 'data-wizard-status');
+  const waitStatus = s => page.waitForSelector(`[data-wizard-status="${s}"]`, { timeout: 8000 });
+  const activeLine = () => page.locator('.sc-editor .cm-activeLine').first().textContent();
+  const source = path => page.locator(`.wv-src[data-from="sidecar"] button:text-is("${path}")`).first();
+  const showSource = async path => { await source(path).click(); await page.waitForTimeout(200); };
+  const tab = name => page.click(`.wv-tabs [data-tab="${name}"]`);
+
+  // ---------------------------------------------------------------- form mode with a sidecar
+  await open('loan-pre-approval.dmn');
+  await page.click('.views button:has-text("Wizard")');
+  await page.waitForSelector('.wv-frame');
+  await inFrame('.wz-title').waitFor();
+  await waitStatus('ok');
+  check('the Wizard view runs the real wizard in form mode', (await page.getAttribute('[data-wizard-mode]', 'data-wizard-mode')) === 'form' && /Loan pre-approval/.test(await inFrame('.wz-app-title').textContent()) && /The loan/.test(await inFrame('.wz-title').textContent()));
+  check('the labels of the fields come from the sidecar', /Loan amount/.test(await inFrame('.wz-card').textContent()) && /DKK/.test(await inFrame('.wz-card').textContent()));
+  check('the sidecar is in the editor, with names from the model in bold', (await count('.sc-editor .cm-line')) > 20 && (await count('.sc-editor .sc-ref')) >= 8, String(await count('.sc-editor .sc-ref')));
+  check('the wizard style stays inside the preview frame', (await page.evaluate(() => !document.querySelector('style[data-wizard-style]') && !document.querySelector('.wz'))) && (await frame.locator('style[data-wizard-style]').count()) === 1);
+  check('"where each part comes from" lists the model and the sidecar', /input data “Loan request”/.test(await text('.wv-src[data-from="model"]')) && /steps\[0\]\.title/.test(await text('.wv-src[data-from="sidecar"]')), await text('.wv-sources'));
+  await shot('20-wizard-form');
+
+  // an edit of the sidecar changes the preview, and the answers stay
+  await inFrame('.wz-card input').fill('180000');
+  await showSource('presentation.title');
+  check('a click on a sidecar source shows that line in the editor', /^\s*title: Loan pre-approval/.test(await activeLine()), await activeLine());
+  await page.keyboard.press('End'); await page.keyboard.type(' check');
+  await frame.locator('.wz-app-title:has-text("Loan pre-approval check")').waitFor({ timeout: 8000 }).then(() => check('an edit of the sidecar shows in the preview', true), () => check('an edit of the sidecar shows in the preview', false));
+  check('the answers stay when the preview starts again', (await inFrame('.wz-card input').inputValue()) === '180000', await inFrame('.wz-card input').inputValue());
+  check('the edit makes the model dirty', (await st()).dirty);
+  await tab('help');
+  check('the help shows the key under the cursor', (await page.getAttribute('.wv-help', 'data-help')) === 'presentation.title' && /title of the wizard/i.test(await text('.wv-help')), await text('.wv-help'));
+  await page.locator('.sc-editor .cm-line', { hasText: 'widget: radio' }).first().hover({ position: { x: 90, y: 8 } });
+  await page.waitForSelector('.sc-hover', { timeout: 4000 }).then(() => {}, () => {});
+  check('a hover over a key shows its help', /widget/.test((await text('.sc-hover').catch(() => '')) ?? ''), (await text('.sc-hover').catch(() => 'no tooltip')) ?? '');
+  await page.mouse.move(5, 5);
+
+  // a problem shows at its place, in the list, and the list jumps to it
+  await page.waitForTimeout(1700); // a new undo step
+  await tab('sources');
+  await showSource('steps[0]');
+  await page.keyboard.press('End'); await page.keyboard.type('x');
+  await waitStatus('errors');
+  check('a wrong name shows as a problem in the editor and in the list', (await count('.sc-editor .cm-lintRange-error')) >= 1 && (await count('.wv-problems li.error')) === 1 && /no input data with the name "Loan requestx"/.test(await text('.wv-problems')), await text('.wv-problems').catch(() => ''));
+  check('the preview keeps the last version that worked and says so', (await count('[data-preview-stale]')) === 1 && /last version that worked/.test(await text('[data-preview-stale]')) && /The loan/.test(await inFrame('.wz-title').textContent()));
+  await shot('21-wizard-problem');
+  await page.keyboard.press('Control+Home');
+  await page.click('.wv-problems .wv-problem'); await page.waitForTimeout(200);
+  check('a click on a problem jumps to its line', /input: Loan requestx/.test(await activeLine()), await activeLine());
+  await page.keyboard.press('Control+z');
+  await waitStatus('ok');
+  check('Ctrl Z in the editor is the undo of the workbench', /input: Loan request$/m.test((await st()).sidecar) && /title: Loan pre-approval check/.test((await st()).sidecar));
+
+  // completion: a field name from the model, then a key and a built-in word
+  await tab('sources');
+  await showSource('steps[0].fields.months');
+  await page.keyboard.press('End');
+  for (let i = (await activeLine()).trim().length; i > 0; i--) await page.keyboard.press('Shift+ArrowLeft');
+  await page.keyboard.type('mo');
+  await page.waitForSelector('.cm-tooltip-autocomplete li'); await page.waitForTimeout(200); // the list takes a key press a moment after it opens
+  check('completion offers the field names of the input', /months/.test(await text('.cm-tooltip-autocomplete')) && /field name in the model/.test(await text('.cm-tooltip-autocomplete')), await text('.cm-tooltip-autocomplete'));
+  await page.keyboard.press('Enter');
+  check('a field from the completion comes with a label', /^\s*months: \{label: Months\}/.test(await activeLine()), await activeLine());
+  await page.keyboard.press('Control+End'); await page.keyboard.press('Enter');
+  await page.keyboard.type('lab');
+  await page.waitForSelector('.cm-tooltip-autocomplete li'); await page.waitForTimeout(200);
+  check('completion offers the keys that fit at the cursor', /labels/.test(await text('.cm-tooltip-autocomplete li')), await text('.cm-tooltip-autocomplete'));
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('ne');
+  await page.waitForSelector('.cm-tooltip-autocomplete li:has-text("next")'); await page.waitForTimeout(200);
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Continue');
+  await frame.locator('button:has-text("Continue")').first().waitFor({ timeout: 8000 }).then(() => check('a key from the completion changes the button of the preview', true), () => check('a key from the completion changes the button of the preview', false));
+  check('the sidecar has the new block', /\nlabels:\n  next: Continue/.test((await st()).sidecar), (await st()).sidecar.slice(-80));
+
+  // save writes the sidecar next to the model
+  await page.keyboard.press('Control+s'); await page.waitForTimeout(700);
+  const savedSidecar = lf(await readFile(join(ws, 'models', 'loan-pre-approval.wizard.yaml'), 'utf8'));
+  check('Ctrl S saves the sidecar with the model', savedSidecar.includes('title: Loan pre-approval check') && savedSidecar.includes('next: Continue') && savedSidecar.includes('# Form mode sidecar') && !(await st()).dirty);
+  check('the file list knows the sidecar', await page.evaluate(() => window.__workbench.getState().files.find(f => f.path.endsWith('loan-pre-approval.dmn'))?.hasSidecar === true));
+
+  // unsaved sidecar changes: the question before another model opens
+  await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+End'); await page.keyboard.type('# note');
+  await page.keyboard.press('Control+k'); await page.keyboard.type('order-price.dmn'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.dialog.confirm');
+  check('a sidecar change that is not saved asks before another model opens', /not saved/.test(await text('.dialog.confirm')) && (await st()).file.includes('loan'));
+  await page.click('.dialog.confirm button:has-text("Stay here")');
+  await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  s = await st();
+  check('undo takes the sidecar back to the saved text', !s.dirty && !s.sidecar.includes('# note'), JSON.stringify({ dirty: s.dirty, undo: s.undo, tail: s.sidecar.slice(-60) }));
+
+  // a run of the form wizard becomes a test case
+  check('"Save as test case" waits for the result page', await page.isDisabled('[data-save-run]'));
+  await page.click('.wv-bar button:has-text("Use test case values")');
+  await frame.locator('button:has-text("Continue")').first().click();
+  await inFrame('.wz-title:has-text("The applicant")').waitFor();
+  await frame.locator('.wz-actions button').last().click();
+  await inFrame('.wz-result').waitFor({ timeout: 8000 });
+  check('the result page shows the result with the text from the sidecar', /pre-approved|must review/.test(await inFrame('.wz-result').textContent()), (await inFrame('.wz-result').textContent()).slice(0, 120));
+  await shot('22-wizard-result');
+  const before = (await st()).cases;
+  await page.click('[data-save-run]'); await page.waitForTimeout(400);
+  s = await st();
+  check('a finished run becomes a test case with the results as expected values', s.cases === before + 1 && typeof s.lastCase.inputs['Loan request']?.amount === 'number' && typeof s.lastCase.expect['Pre-approval'] === 'string' && 'Affordability' in s.lastCase.expect && s.lastPass === true, JSON.stringify(s.lastCase));
+  await page.locator('.rail-head').click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+
+  // a rename in the model changes the sidecar in the same undo step
+  await page.click('.views button:has-text("Focus")');
+  await page.keyboard.press('Control+k'); await page.keyboard.type('Data types'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.type-card');
+  const field = page.locator('.type-card:has(input[aria-label="Type name"][value="tApplicant"]) input[aria-label="Field name"]').first();
+  const oldField = await field.inputValue();
+  await field.fill('age in years'); await field.press('Tab'); await page.waitForTimeout(300);
+  s = await st();
+  check('a renamed type field gets its new name in the sidecar', oldField === 'age' && /^      age in years: \{label: Age, unit: years\}/m.test(s.sidecar) && !/^      age:/m.test(s.sidecar), s.sidecar.split('\n').filter(l => /Age/.test(l)).join('|'));
+  await page.locator('.focus-head').first().click({ position: { x: 5, y: 5 } }).catch(() => {});
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  s = await st();
+  check('one undo takes the field and the sidecar back', /^      age: \{label: Age, unit: years\}/m.test(s.sidecar) && !s.dirty, String(s.dirty));
+  const rename = await action('propose_change', { title: 'Rename the applicant', operations: [{ op: 'rename_element', element: 'Applicant', name: 'Customer' }, { op: 'rename_element', element: 'Pre-approval', name: 'Loan answer' }] });
+  check('a proposal with a rename also proposes the sidecar change', rename.result?.changes?.some(c => /wizard sidecar changes: 2 lines added, 2 removed/.test(c)) && rename.result?.wizardWithThisChange?.ok === true, JSON.stringify(rename.result ?? rename.error).slice(0, 400));
+  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  s = await st();
+  check('the renames are in the sidecar after accept', /- input: Customer/.test(s.sidecar) && /decision: Loan answer/.test(s.sidecar) && s.names.includes('Customer'));
+  await page.click('.views button:has-text("Wizard")');
+  await waitStatus('ok');
+  check('the wizard still works after the rename', /Loan pre-approval check/.test(await inFrame('.wz-app-title').textContent()));
+  await page.locator('.wv-bar h1').click();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  s = await st();
+  check('one undo takes the renames back in the model and in the sidecar', /- input: Applicant/.test(s.sidecar) && /decision: Pre-approval/.test(s.sidecar) && s.names.includes('Applicant') && !s.dirty);
+
+  // the agent: read, check and propose a sidecar change
+  const got = (await action('get_wizard_sidecar')).result;
+  check('get_wizard_sidecar gives the text, the mode, the names and the format', got?.mode === 'form' && got.sidecar.includes('Loan pre-approval check') && got.namesInTheModel.inputData.some(i => i.name === 'Applicant' && i.fields.some(f => f.field === 'monthly income')) && /steps \(list\)/.test(got.format) && got.problems.length === 0, JSON.stringify(got)?.slice(0, 300));
+  const draft = (await action('validate_wizard', { sidecar: 'mode: form\nsteps:\n  - input: Nobody\n' })).result;
+  check('validate_wizard checks a draft and says where the problem is', draft?.ok === false && draft.problems[0]?.line === 3 && /Nobody/.test(draft.problems[0].message), JSON.stringify(draft));
+  check('validate_wizard checks the sidecar of the workbench', (await action('validate_wizard')).result?.ok === true);
+  const bad = await action('propose_change', { title: 'Broken sidecar', sidecar: 'mode: form\nsteps:\n  - input: Nobody\n' });
+  check('a proposal says what the wizard check finds with the change', bad.result?.wizardWithThisChange?.ok === false && (await st()).view === 'wizard', JSON.stringify(bad.result ?? bad.error).slice(0, 300));
+  await page.click('.proposal button:has-text("Reject")');
+  const prop = await action('propose_change', { title: 'A clearer intro', description: 'Says what the user gets.', operations: [{ op: 'set_sidecar', path: 'presentation.intro', value: 'Five questions. You get an answer at once.' }, { op: 'set_sidecar', path: ['steps', 1, 'fields', 'age', 'help'], value: 'In whole years.' }] });
+  await page.waitForSelector('.sc-diff');
+  check('a proposed sidecar change shows as a diff', !!prop.result?.proposalId && (await count('.sc-diff-line.add')) === 2 && (await count('.sc-diff-line.remove')) === 2 && /Five questions/.test(await text('.sc-diff')) && !(await st()).sidecar.includes('Five questions'), JSON.stringify(prop.result ?? prop.error).slice(0, 300));
+  await frame.locator('text=Five questions. You get an answer at once.').first().waitFor({ timeout: 8000 }).then(() => check('the preview shows the wizard with the proposal', true), () => check('the preview shows the wizard with the proposal', false));
+  await shot('23-wizard-proposal');
+  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  s = await st();
+  check('accept puts the change into the sidecar and keeps the comments', s.sidecar.includes('intro: Five questions. You get an answer at once.') && s.sidecar.includes('help: In whole years.') && s.sidecar.includes('# Form mode sidecar') && (await count('.sc-editor')) === 1 && s.dirty);
+
+  // Build HTML file
+  const html = join(ws, 'models', 'loan-pre-approval.wizard.html');
+  const refused = await action('build_wizard');
+  check('build_wizard is refused while there are unsaved changes', /unsaved changes/.test(refused.error ?? ''), JSON.stringify(refused));
+  await page.click('[data-build]');
+  await page.waitForSelector('.dialog.confirm');
+  check('"Build HTML file" asks to save first', /Save before the build/.test(await text('.dialog.confirm')));
+  await page.click('.dialog.confirm button:has-text("Save and build")');
+  await page.waitForSelector('[data-build="ok"]', { timeout: 20000 });
+  const size = await stat(html).then(x => x.size, () => 0);
+  check('the build writes <name>.wizard.html next to the model and shows size and path', size > 100000 && /Built loan-pre-approval\.wizard\.html/.test(await text('[data-build="ok"]')) && /KB|MB/.test(await text('[data-build="ok"]')) && (await text('.wv-build-path')).replace(/\\/g, '/').endsWith('models/loan-pre-approval.wizard.html') && !(await st()).dirty, `${size} ${await text('[data-build="ok"]')}`);
+  await shot('24-wizard-built');
+  const href = await page.getAttribute('[data-open-built]', 'href');
+  const built = await page.context().newPage();
+  const builtErrors = [];
+  built.on('pageerror', e => builtErrors.push(e.message));
+  built.on('console', m => { if (m.type() === 'error') builtErrors.push(m.text()); });
+  await built.goto(URL + href);
+  await built.waitForSelector('.wz-title');
+  await built.locator('.wz-card input').first().fill('1000');
+  check('"Open" shows the built file through the extension server, and it runs', /Loan pre-approval check/.test(await built.textContent('.wz-app-title')) && /Five questions/.test(await built.textContent('.wz')) && builtErrors.length === 0, builtErrors.join(' | '));
+  await built.goto(pathToFileURL(html).href);
+  await built.waitForSelector('.wz-title');
+  for (const [i, value] of ['180000', '0.041', '240'].entries()) await built.locator('.wz-card input').nth(i).fill(value);
+  await built.locator('.wz-actions button').last().click();
+  await built.waitForSelector('.wz-title:has-text("The applicant")');
+  check('the built file runs from disk without the workbench', builtErrors.length === 0, builtErrors.join(' | '));
+  await built.close();
+  const viaAction = (await action('build_wizard')).result;
+  check('build_wizard builts the saved wizard and gives path and size', viaAction?.ok === true && viaAction.path === 'models/loan-pre-approval.wizard.html' && viaAction.bytes === size && viaAction.mode === 'form', JSON.stringify(viaAction)?.slice(0, 200));
+  await writeFile(join(ws, 'models', 'other.wizard.html'), '<!doctype html><title>x</title>');
+  const outside = await fetch(URL + 'api/wizard/html?path=' + encodeURIComponent('../x.wizard.html'));
+  const notBuilt = await fetch(URL + 'api/wizard/html?path=' + encodeURIComponent('models/other.wizard.html'));
+  const wrongKind = await fetch(URL + 'api/file?path=' + encodeURIComponent('models/other.wizard.html'));
+  check('only a file that the workbench built is served, and only inside the workspace', outside.status === 400 && notBuilt.status === 409 && wrongKind.status === 400, `${outside.status} ${notBuilt.status} ${wrongKind.status}`);
+  await page.click('.wv-build button[aria-label="Close the build result"]');
+
+  // the file watcher knows the sidecar
+  await writeFile(join(ws, 'models', 'loan-pre-approval.wizard.yaml'), lf(await readFile(join(ws, 'models', 'loan-pre-approval.wizard.yaml'), 'utf8')).replace('Loan pre-approval check', 'Loan check from disk'));
+  await page.waitForFunction(() => window.__workbench.getState().sidecar?.includes('Loan check from disk'), null, { timeout: 8000 }).then(() => check('a change of the sidecar file on disk loads into the workbench', true), () => check('a change of the sidecar file on disk loads into the workbench', false));
+
+  // ---------------------------------------------------------------- a model without a sidecar
+  await open('order-price.dmn');
+  await inFrame('.wz-title').waitFor();
+  await waitStatus('ok');
+  check('a model without a sidecar gives a form wizard from the names in the model', (await count('[data-no-sidecar]')) === 1 && /Works without a sidecar/.test(await text('[data-wizard-status]')) && /Order/.test(await inFrame('.wz-title').textContent()) && (await st()).sidecar === null);
+  await shot('25-wizard-no-sidecar');
+  await page.click('[data-create="form"]');
+  await page.waitForSelector('.sc-editor .cm-line');
+  await waitStatus('ok');
+  s = await st();
+  check('"Create sidecar" makes a starter from the model that has no problems', /^steps:\n  - input: Order/m.test(s.sidecar) && /amount: \{label: Amount\}/.test(s.sidecar) && s.dirty && (await count('.wv-problems li')) === 0, s.sidecar);
+  await page.locator('.wv-bar h1').click();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+  check('undo takes the new sidecar away again', (await st()).sidecar === null && !(await st()).dirty && (await count('[data-no-sidecar]')) === 1);
+
+  // ---------------------------------------------------------------- guided mode
+  await open('example-report-delivery.dmn');
+  await page.waitForSelector('[data-wizard-mode="guided"]');
+  await inFrame('.wz-title').waitFor();
+  await waitStatus('ok');
+  const firstQuestion = await inFrame('.wz-title').textContent();
+  check('a guided sidecar gives the guided wizard, driven by the intake decision', /Report delivery guide/.test(await inFrame('.wz-app-title').textContent()) && firstQuestion.length > 5 && /asks for “/.test(await text('.wv-src[data-from="model"]')) && /questions\./.test(await text('.wv-src[data-from="sidecar"]')), await text('.wv-sources'));
+  await shot('26-wizard-guided');
+  const answer = async () => { const t = await inFrame('.wz-title').textContent(); await frame.locator('.wz-options .wz-option').first().click(); await frame.locator('.wz-title').first().waitFor(); await page.waitForTimeout(250); return t; };
+  await answer(); await answer();
+  const third = await inFrame('.wz-title').textContent();
+  check('answers move the guide on', third !== firstQuestion, `${firstQuestion} -> ${third}`);
+  await page.click('.wv-bar button:has-text("Copy answer log")'); await page.waitForTimeout(300);
+  const log = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  let events = [];
+  try { events = JSON.parse(log); } catch { /* checked below */ }
+  check('"Copy answer log" puts the answers on the clipboard as JSON', Array.isArray(events) && events.length === 2 && Array.isArray(events[0].question), log.slice(0, 200));
+  // an edit of the sidecar keeps the route
+  await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+End'); await page.keyboard.type('# a note');
+  await page.waitForTimeout(900);
+  check('the answers of a guided wizard stay when the sidecar changes', (await inFrame('.wz-title').textContent()) === third, await inFrame('.wz-title').textContent());
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(600);
+  await frame.locator('button:has-text("Start again")').first().click();
+  await page.waitForTimeout(300);
+  check('"Start again" goes back to the first question', (await inFrame('.wz-title').textContent()) === firstQuestion);
+  await page.click('.wv-bar button:has-text("Load answer log")');
+  await page.waitForSelector('.log-dialog');
+  await page.fill('#log-text', '[{"question": ["nothing", null, null], "answer": "x"}]');
+  await page.click('.log-dialog button:has-text("Load")');
+  check('a log that does not fit is refused with the reason', /Event 1 answers/.test(await text('.log-dialog [role="alert"]')), await text('.log-dialog [role="alert"]').catch(() => ''));
+  await shot('27-wizard-log');
+  await page.fill('#log-text', JSON.stringify(events));
+  await page.click('.log-dialog button:has-text("Load")');
+  await page.waitForTimeout(400);
+  check('"Load answer log" plays the route again', (await count('.log-dialog')) === 0 && (await inFrame('.wz-title').textContent()) === third, await inFrame('.wz-title').textContent());
+
+  // a model with an intake decision and no sidecar: the guided starter
+  await open('intake-only.dmn');
+  await page.waitForSelector('[data-create="guided"]');
+  check('a model with an intake decision offers a guided sidecar', /looks like an intake decision/.test(await text('[data-no-sidecar]')));
+  await page.click('[data-create="guided"]');
+  await page.waitForSelector('[data-wizard-mode="guided"]');
+  s = await st();
+  check('the guided starter names the intake decision, the questions and the results of the model', /intakeDecision: reportIntake/.test(s.sidecar) && /delivery-design:/.test(s.sidecar) && /REDESIGN:/.test(s.sidecar) && /file: intake-only\.dmn/.test(s.sidecar), s.sidecar.slice(0, 300));
+  await page.locator('.wv-bar h1').click();
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+
+  // Ask Copilot has requests for the wizard
+  await open('loan-pre-approval.dmn');
+  await waitStatus('ok');
+  await page.click('.ask-btn');
+  await page.waitForSelector('.ask-dialog');
+  check('Ask Copilot has the wizard requests in the Wizard view', (await count('[data-preset="sidecar-first"]')) === 1 && (await count('[data-preset="sidecar-wording"]')) === 1 && (await count('[data-preset="sidecar-problem"]')) === 0);
+  await page.click('[data-preset="sidecar-wording"]');
+  await page.click('.ask-dialog button:has-text("Make the request")');
+  await page.waitForSelector('.answer');
+  const asks = (await (await fetch(URL + 'dev/asks')).json()).asks;
+  const prompt = asks[asks.length - 1]?.prompt ?? '';
+  check('the wizard request has the sidecar text and how to change it', /Improve the wording/.test(prompt) && /Wizard: form mode/.test(prompt) && /```yaml[\s\S]*presentation:/.test(prompt) && /propose_change with "sidecar"/.test(prompt) && /validate_wizard/.test(prompt), prompt.slice(0, 300));
+  await page.click('.answer button[aria-label="Close the Copilot panel"]');
+  await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+End'); await page.keyboard.type('nonsense: 1');
+  await waitStatus('warnings');
+  await tab('problems');
+  await page.click('.wv-problems button[aria-label^="Ask Copilot to explain"]');
+  await page.waitForSelector('.ask-dialog');
+  check('a problem has its own entry to Ask Copilot', (await page.getAttribute('[data-preset="sidecar-problem"]', 'aria-checked')) === 'true' && /nonsense/.test(await page.inputValue('#ask-text')), await page.inputValue('#ask-text'));
+  await page.keyboard.press('Escape');
+  await page.click('.sc-editor .cm-content'); await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+
+  // ---------------------------------------------------------------- layout at three widths
+  await tab('sources').catch(() => {});
+  for (const width of [570, 1360, 2280]) {
+    await page.setViewportSize({ width, height: 1348 });
+    await page.waitForTimeout(400);
+    const box = async sel => page.locator(sel).first().boundingBox();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    const clipped = await page.evaluate(() => [...document.querySelectorAll('.wv-bar button, .wv-bar .pill')].filter(el => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1); }).length);
+    if (width < 900) {
+      await page.click('.wv-switch button:has-text("Preview")');
+      const frameBox = await box('.wv-frame');
+      await page.click('.wv-switch button:has-text("Sidecar")');
+      const editorBox = await box('.sc-editor');
+      check(`width ${width}: a switch shows the preview or the sidecar`, overflow <= 0 && clipped === 0 && frameBox?.width > 500 && editorBox?.width > 500 && !(await page.isVisible('.wv-frame')), JSON.stringify({ overflow, clipped, frameBox, editorBox }));
+      await page.click('.wv-switch button:has-text("Preview")');
+    } else {
+      const frameBox = await box('.wv-frame'), editorBox = await box('.sc-editor');
+      const side = !!frameBox && !!editorBox && editorBox.x >= frameBox.x + frameBox.width - 1 && frameBox.width > 400 && editorBox.width > 350 && frameBox.height > 300;
+      const infoColumn = await count('.wv-info-col');
+      check(`width ${width}: preview and sidecar are side by side${width >= 1800 ? ', with the lists in a third column' : ''}`, overflow <= 0 && clipped === 0 && side && infoColumn === (width >= 1800 ? 1 : 0), JSON.stringify({ overflow, clipped, frameBox, editorBox, infoColumn }));
+    }
+  }
+  await page.setViewportSize({ width: 1360, height: 1348 });
+  await page.click('.views button:has-text("Split")');
+}

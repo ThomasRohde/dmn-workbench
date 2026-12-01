@@ -2,7 +2,7 @@
  * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands.
  */
 import { useMemo, useState } from 'preact/hooks';
-import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk } from '../store';
+import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { KindGlyph } from './icons';
 
@@ -41,9 +41,11 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:focus', kind: 'command', label: 'Show Focus', hint: 'View', run: () => setView('focus') });
       if (!narrow) out.push({ key: 'cmd:split', kind: 'command', label: 'Show Split', hint: 'View', run: () => setView('split') });
       out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
+      out.push({ key: 'cmd:build-wizard', kind: 'command', label: 'Build HTML file of the wizard', hint: 'Wizard', run: () => { setView('wizard'); buildWizardFile(); } });
+      if (s.sidecar === null) out.push({ key: 'cmd:create-sidecar', kind: 'command', label: 'Create wizard sidecar', hint: 'Wizard', run: () => { setView('wizard'); createSidecar('form'); } });
     }
     return out;
-  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, narrow]);
+  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow]);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {

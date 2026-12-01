@@ -1,0 +1,392 @@
+# Sidecar for example-report-delivery.dmn. Everything here is fictional.
+# The DMN model decides what to ask and what the result is. This file only has wording,
+# controls, answer bindings and result guidance.
+schemaVersion: 1
+contentVersion: '1.2'
+
+model:
+  file: example-report-delivery.dmn
+  specification: 'OMG DMN 1.6'
+  version: '1.0'
+  intakeDecision: reportIntake
+  intakeInput: intake
+  formalDecision: reportEvidenceReview
+  formalInputs: [report, evidence]
+
+presentation:
+  title: Report delivery guide
+  intro: Describe one report delivery design at a time. The guide asks only what it needs and gives you a proposed next step.
+  disclaimer: Answers are declarations, not verified evidence or approval.
+  helpDisclosure: Details and evidence
+  whyTitle: Why we ask
+  sourceLabel: Reference
+  conditionsTitle: Before you answer
+  back: Back
+  restart: Start again
+  # Descriptive only
+  audience: Report owners and delivery teams
+  oneQuestionPerPage: true
+
+replay:
+  initial:
+    candidates: []
+  # Descriptive only
+  note: Back keeps later answers. A changed answer removes them.
+
+candidateKinds:
+  file: File export
+  dashboard: Dashboard
+  email: Email with the report attached
+
+gateLabels:
+  REQUIRED-COLUMNS: Required columns
+  DELIVERY-WINDOW: Delivery window
+  ACCESS-CONTROL: Access control
+  LARGE-VOLUME: Large volume
+  MOBILE-VIEW: Mobile view
+  ARCHIVE-COPY: Archive copy
+
+gateGuidance:
+  REQUIRED-COLUMNS:
+    why:
+      matters: Recipients need the specified columns to use the report.
+      strategy: The example report brief defines the required columns.
+    source: Example report brief, columns
+    check: Compare the sample report with the required column list.
+    conditions:
+      - Use sample data, not a live report.
+      - Check the column names and the order.
+    evidence: Bring the sample report and the expected column list to review.
+  DELIVERY-WINDOW:
+    why:
+      matters: A scheduled report is only useful if it arrives before people need it.
+      strategy: The example report brief sets a delivery window for scheduled reports.
+    source: Example report brief, timing
+    check: Check that the design delivers the report inside the agreed window, also on a busy day.
+    conditions:
+      - Use the run time of the largest sample you have.
+      - Count the time for delivery, not only for building the report.
+    evidence: Bring the run times of three sample runs and the agreed window.
+    recovery: true
+  ACCESS-CONTROL:
+    why:
+      matters: External readers and personal data need controlled access.
+      strategy: The example data handling note asks for named access to reports with restricted content.
+    source: Example data handling note, access
+    check: Check that only the named readers can open the report.
+    conditions:
+      - Test with a person who should not have access.
+    evidence: Bring the list of readers and the result of the access test.
+  LARGE-VOLUME:
+    why:
+      matters: A large report can fail to send or open.
+      strategy: The example report brief sets a size limit for files and attachments.
+    source: Example report brief, size
+    check: Check that the largest expected report stays below the size limit.
+    evidence: Bring the size of the largest sample report.
+  MOBILE-VIEW:
+    why:
+      matters: Some readers open the report on a phone.
+      strategy: The example report brief asks for a readable view on small screens when readers need it.
+    source: Example report brief, reading
+    check: Open the sample report on a phone and read the main figures.
+    evidence: Bring a screenshot of the sample report on a phone.
+  ARCHIVE-COPY:
+    why:
+      matters: An archive copy lets the team show later what was sent.
+      strategy: The example records note asks for a copy of each delivered file when the report is a record.
+    source: Example records note, copies
+    check: Check that the design stores a copy of each delivered file.
+    evidence: Bring the place of the archive and one stored sample.
+
+recoveryGuidance:
+  check: Say what happens when a delivery fails, and who starts the report again.
+  evidence: Bring the steps for a failed delivery and the name of the team that follows them.
+  source: Example operations note, failed deliveries
+
+questions:
+  schedule-needed:
+    stage: Scope
+    title: Does the report need a schedule?
+    why:
+      matters: This answer records whether someone must start each report.
+      strategy: The example report brief distinguishes scheduled and on-demand delivery.
+    source: Example report brief, timing
+    help: Choose Yes if the report must run without a manual start.
+    guidance:
+      consider:
+        - A report that people ask for now and then does not need a schedule.
+        - A schedule adds the delivery window check to every design.
+      example: A sales report that must be ready each Monday at 07:00 needs a schedule.
+    mapLabel: Schedule
+    mapSection: scope
+    control: single
+    bind: {op: set, field: scheduleRequired}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+      unknown: Not sure yet
+
+  report-audience:
+    stage: Scope
+    title: Who reads the report?
+    why:
+      matters: The guide adds the access control check when readers are outside the organisation.
+      strategy: The example data handling note treats external readers differently.
+    source: Example data handling note, readers
+    help: Choose External if at least one reader is outside the organisation.
+    mapLabel: Readers
+    mapSection: scope
+    control: single
+    bind: {op: set, field: audience}
+    choices:
+      internal:
+        label: Internal readers only
+        description: Everyone who reads the report works in the organisation.
+      external:
+        label: External readers
+        description: At least one reader is a customer, a partner or an authority.
+      unknown: Not sure yet
+
+  handover-owner:
+    stage: Handover
+    title: Is there a named team that runs the report after handover?
+    why:
+      matters: The guide records an open point when no team is named.
+      strategy: The example operations note asks for a named owner before a report goes live.
+    source: Example operations note, ownership
+    help: A named team has agreed to run the report. A plan to find one is not enough.
+    mapLabel: Owner
+    mapSection: handover
+    control: single
+    bind: {op: set, field: ownerNamed}
+    choices:
+      named: Yes, a team is named
+      not-named: No team yet
+      unknown: Not sure yet
+
+  personal-data:
+    stage: Requirements
+    title: Does the report contain personal data?
+    why:
+      matters: The guide adds the access control check when the report has personal data, or when you are not sure.
+      strategy: The example data handling note asks for controlled access to personal data.
+    source: Example data handling note, personal data
+    help: Personal data is any information about a person who can be identified, such as a name or a customer number.
+    mapLabel: Personal data
+    mapSection: requirements
+    control: single
+    bind: {op: set, field: personalData}
+    choices:
+      'yes': 'Yes'
+      'no': 'No'
+      unknown: Not sure yet
+
+  failure-cover:
+    stage: Requirements
+    title: Does someone act when a scheduled delivery fails?
+    why:
+      matters: The guide records an open point when nobody is on the roster for failed deliveries.
+      strategy: The example operations note asks for a roster for every scheduled report.
+    source: Example operations note, roster
+    help: Answer for the hours when the report is scheduled to run.
+    mapLabel: Failure cover
+    mapSection: roster
+    control: single
+    bind: {op: set, field: failureCover}
+    choices:
+      covered: Yes, a roster covers it
+      not-covered: No, nobody is on a roster
+      unknown: Not sure yet
+
+  delivery-design:
+    stage: Designs
+    title: Which design do you want to assess?
+    why:
+      matters: The guide records checks separately for each design.
+      strategy: The example report brief lets the team test more than one delivery method.
+    source: Example report brief, delivery
+    help: Choose the method that this design uses. You can add another design later.
+    mapLabel: Design
+    control: single
+    choicesFrom: question.optionIds
+    labelsFrom: candidateKinds
+    bind: {op: addCandidate, list: candidates, fields: [candidateId, kind]}
+    extraChoices:
+      done:
+        label: No further designs
+        description: Go on with the designs you have described.
+        bind: {op: setConstant, field: designsEntered, value: true}
+
+  report-checks:
+    stage: Designs
+    title: Which additional checks apply to this design?
+    why:
+      matters: The guide asks about applicable checks for this design.
+      strategy: The example report brief lists checks for different delivery methods.
+    source: Example report brief, checks
+    help: Select the checks that apply. If you cannot confirm them, choose Not sure yet.
+    guidance:
+      consider:
+        - The required checks are always asked. This question is about the extra ones.
+    mapLabel: Extra checks
+    control: multiple-or-exclusive
+    choicesFrom: question.optionIds
+    labelsFrom: gateLabels
+    bind: {op: setCandidate, field: applicableScenarios}
+    extraChoices:
+      none: {label: No additional checks, value: []}
+      unknown: {label: Not sure yet, value: unknown}
+
+  gate-feasibility:
+    stage: Designs
+    title: Can this design meet the check?
+    why:
+      matters: The answer records what the design is expected to meet.
+      strategy: The example report brief requires teams to review their sample outputs.
+    source: Example report brief, sample review
+    help: Answer for this design. If something is not known, say so.
+    helpByGate:
+      DELIVERY-WINDOW: Answer for this design on a normal working day and on the busiest day of the month.
+    mapLabel: Check
+    control: single
+    bind: {op: setCandidateMapValue, field: declaredOutcomes, keyFrom: question.gateId}
+    choices:
+      met: Yes, as designed
+      mitigated:
+        label: Yes, if the planned change works
+        description: You can name a change that would close the gap. It still needs validation.
+      not-met: No, this design cannot meet it
+      unknown: Not sure yet
+
+  compare-designs:
+    stage: Comparison
+    title: Which design do you prefer?
+    why:
+      matters: The guide records your preference. It does not rank the designs.
+      strategy: The example report brief asks the team to state a preference before review.
+    source: Example report brief, comparison
+    help: A preference is not an approval. The review looks at every design that is left.
+    displayContext: [comparisonLenses]
+    comparisonGuidance:
+      Open checks: Fewer open points mean less work before review.
+      Effort to run: Think of the weekly work after handover.
+      Delivery on time: Compare how much room each design has inside the delivery window.
+      Control of access: Compare how each design limits who can open the report.
+    mapLabel: Preference
+    mapSection: comparison
+    control: single
+    choicesFrom: question.optionIds
+    labelsFrom: candidates
+    bind: {op: set, field: preferredChoice}
+    extraChoices:
+      undecided:
+        label: No preference yet
+        description: Take all remaining designs to review.
+
+results:
+  REPORT_REVIEW:
+    title: Take the report design to review
+    next: Check the sample output and bring the evidence for each declared check to the review.
+    # Descriptive only
+    designConditionsFrom: candidateFindings
+    whyFrom: basis
+  CLARIFY_FIRST:
+    title: Close the open points first
+    next: Resolve the open points below. Then go through the guide again or take the design to review with the open points listed.
+    gapsFrom: candidateFindings.openItems
+  REDESIGN:
+    title: No design can meet the checks as described
+    next: Change a design so that the failed check can be met, or describe another design.
+    note: A blocked design is not rejected for ever. It is blocked on the declared answers.
+  NO_DESIGN:
+    title: No design to assess
+    next: Start again and describe at least one delivery design.
+  reasons:
+    SOLE_REMAINING_DESIGN: Only one design is left after the checks.
+    STATED_PREFERENCE: You stated a preference between the remaining designs.
+    NO_PREFERENCE: More than one design is left and you stated no preference.
+    ALL_DESIGNS_BLOCKED: Every design has at least one check that it cannot meet.
+    NO_DESIGN_ENTERED: You did not describe a design.
+    CHECK_NOT_MET: At least one check cannot be met by this design.
+    PROVISIONAL: Ready for review
+    BLOCKED: Blocked
+    INCOMPLETE: In progress
+  openItems:
+    SCHEDULE_UNKNOWN: Find out whether the report needs a schedule.
+    AUDIENCE_UNKNOWN: Find out who reads the report.
+    OWNER_NOT_NAMED: Name the team that runs the report after handover.
+    PERSONAL_DATA_UNKNOWN: Find out whether the report contains personal data.
+    FAILURE_COVER_MISSING: Put someone on the roster for failed deliveries.
+    CHECKS_NOT_CONFIRMED: Confirm which additional checks apply to this design.
+    CHECK_UNKNOWN: Find the answer for each check marked Not sure.
+    MITIGATION_UNPROVEN: Show that each planned change works.
+
+trace:
+  inProgressTitle: Answers so far
+  resultTitle: How the guide got here
+  boundary: The trace shows your answers and what the model made of them. Nothing here is verified.
+  gateStates:
+    met: Met as declared
+    mitigated: Planned change, not proven
+    failed: Cannot be met
+    unknown: Not sure
+    waiting: Not answered yet
+    skipped: Skipped
+  routeReasons:
+    REPORT_REVIEW: At least one design has an answer for every check and no open points.
+    CLARIFY_FIRST: At least one design can go on, but some points are still open.
+    REDESIGN: Each design has a check that it cannot meet.
+    NO_DESIGN: The guide had no design to assess.
+
+routeMap:
+  title: Route map
+  here: You are here
+  notApproved: Not an approval
+  empty: No designs yet
+  compared: Compared
+  preferred: Preferred
+  mitigation: Relies on a planned change
+  boundary: The map shows the route you took. It connects only the designs that the model offers for comparison.
+  nodes:
+    scope: Scope
+    handover: Handover
+    requirements: Requirements
+    roster: Roster
+    designs: Designs
+    comparison: Comparison
+
+export:
+  explicitActions: [print, download-markdown]
+  # Descriptive only
+  format: Markdown, marked Proposed
+
+adr:
+  scopeBoundary: This record covers how the report is delivered. It does not cover what the report contains or who approved it.
+  decisionContext:
+    - State the report, its readers and its timing in one paragraph.
+    - List the designs you described and the one you prefer.
+  tradeOffReview:
+    - For each design, name the main gain and the main cost.
+    - Say why the blocked designs are blocked.
+  deliveryReview:
+    - List the checks that still need evidence.
+    - Say who runs the report after handover.
+  governanceReview:
+    - Name the review that verifies the evidence.
+    - Record that this guide gives a proposal, not an approval.
+  sources:
+    - Example report brief
+    - Example data handling note
+    - Example operations note
+  routeActions:
+    REPORT_REVIEW:
+      - Book the evidence review.
+      - Attach this record to the review request.
+    CLARIFY_FIRST:
+      - Give each open point an owner and a date.
+    REDESIGN:
+      - Meet the delivery team to change a design.
+
+formalHandoff:
+  note: The evidence review (reportEvidenceReview) is a separate step with verified inputs. This guide does not call it and does not turn answers into evidence.

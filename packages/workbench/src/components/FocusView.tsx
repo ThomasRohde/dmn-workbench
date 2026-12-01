@@ -345,7 +345,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const analysis = expr?.kind === 'decisionTable' ? tableCheck(viewModel, id) : null;
   const flagged = s.flagged?.elementId === id && !readOnly ? new Set(s.flagged.rules) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
-  const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(viewModel, id, testCase.inputs, String(s.caseIndex) + ':' + JSON.stringify(testCase.inputs)) : null;
+  const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
   const showCheck = !!analysis && analysis.status !== 'complete' && checkOpen;
 

@@ -2,15 +2,17 @@
 // It copies the sample models to a temp folder, starts the dev server there, and checks the main paths:
 // load, test results, the keyboard in the table, undo, save, agent proposals and actions, Ask Copilot,
 // the gap and overlap check, function (BKM) results, boxed expressions, the Map (many nodes, bends,
-// decision services), a table with 200 rules, the file watcher and three panel widths.
+// decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs) and three panel widths.
+// ONLY=wizard runs the wizard part alone.
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { wizardChecks } from './smoke-wizard.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const PORT = 5199, URL = `http://127.0.0.1:${PORT}/`;
@@ -24,6 +26,9 @@ try { ({ chromium } = await import('playwright')); } catch {
 const extension = resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs');
 const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
+// a model with an intake decision and no sidecar, for "Create guided sidecar"
+await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws, 'models', 'intake-only.dmn'));
+const ONLY = process.env.ONLY;
 const startServer = async (port, extra = []) => {
   const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', ws, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(done => child.stdout.once('data', done));
@@ -33,6 +38,7 @@ const server = await startServer(PORT);
 let pollServer;
 
 let failed = 0;
+const consoleErrors = [];
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '  ' + detail}`); if (!ok) failed++; };
 const post = async (path, body = {}) => (await fetch(URL + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
 const action = (name, body = {}) => post('dev/action/' + name, body);
@@ -40,8 +46,10 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ headless: true }));
 try {
-  const page = await browser.newPage({ viewport: { width: 1360, height: 1348 } });
-  const errors = [];
+  const context = await browser.newContext({ viewport: { width: 1360, height: 1348 } });
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL.replace(/\/$/, '') }).catch(() => {});
+  const page = await context.newPage();
+  const errors = consoleErrors;
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   const state = () => page.evaluate(() => {
@@ -63,10 +71,12 @@ try {
     await page.waitForTimeout(200);
   };
 
-  // ---------------------------------------------------------------- load, results, keyboard, undo
   await page.goto(URL);
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
+  core: {
+  if (ONLY === 'wizard') break core;
+  // ---------------------------------------------------------------- load, results, keyboard, undo
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
   check('the map draws 7 nodes and 7 lines', (await count('.node')) === 7 && (await count('.edge')) === 7);
@@ -343,7 +353,18 @@ try {
   await reader.cancel().catch(() => {});
   check('polling reports the changed tests file', /file-changed[\s\S]*loan-pre-approval\.tests\.yaml/.test(seen), seen.slice(0, 200));
 
+  } // core
+
+  // ---------------------------------------------------------------- the wizard
+  if (!ONLY || ONLY === 'wizard') {
+    try { await wizardChecks({ page, check, action, shot, ws, URL, count, text }); } catch (e) {
+      if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
+      throw e;
+    }
+  }
+
   // ---------------------------------------------------------------- views and widths
+  if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });
   await page.click('.views button:has-text("Split")');
   await page.click('[data-node="d_rate"] .shape').catch(() => {});
   await shot('14-order-split');
@@ -360,6 +381,12 @@ try {
     check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
   }
   check('no errors in the browser console', errors.length === 0, errors.join(' | '));
+} catch (e) {
+  // a step that could not run at all (a wait that timed out): count it as a failed check
+  failed++;
+  console.log(`FAIL the test stopped: ${String(e.message).split('\n')[0]}`);
+  console.log(String(e.stack).split('\n').filter(l => /smoke/.test(l)).slice(0, 3).join('\n'));
+  if (consoleErrors.length) console.log('Browser console: ' + consoleErrors.join(' | '));
 } finally {
   await browser.close();
   server.kill();

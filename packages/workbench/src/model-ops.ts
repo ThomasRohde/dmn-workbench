@@ -214,7 +214,7 @@ export function replaceName(text: string, from: string, to: string): string {
   const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w])${escapeRe(from)}(?![\\w])`, 'g');
   return text.replace(re, m => (m.startsWith('"') && from[0] !== '"' ? m : to));
 }
-function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
+export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
   if (!expr) return;
   if (expr.kind === 'literal') expr.text = fn(expr.text);
   else if (expr.kind === 'decisionTable') {

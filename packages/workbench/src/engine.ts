@@ -54,3 +54,6 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     return { status: 'unknown', summary: 'Cannot be checked', reason: 'The check stopped with an error: ' + String((e as Error)?.message ?? e), gaps: [], overlaps: [] };
   }
 }
+
+/** The engine as the wizard package takes it (validateWizard, mountWizard). The same module that the workbench uses. */
+export const wizardEngine = real as unknown as import('../../wizard/src/types').EngineApi;

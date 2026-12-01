@@ -1,0 +1,13985 @@
+import { createRequire as __wzCreateRequire } from 'node:module'; const require = __wzCreateRequire(import.meta.url);
+var __create = Object.create;
+var __defProp = Object.defineProperty;
+var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __getProtoOf = Object.getPrototypeOf;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+  get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+}) : x)(function(x) {
+  if (typeof require !== "undefined") return require.apply(this, arguments);
+  throw Error('Dynamic require of "' + x + '" is not supported');
+});
+var __commonJS = (cb, mod) => function __require2() {
+  return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+var __copyProps = (to, from, except, desc) => {
+  if (from && typeof from === "object" || typeof from === "function") {
+    for (let key of __getOwnPropNames(from))
+      if (!__hasOwnProp.call(to, key) && key !== except)
+        __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+  }
+  return to;
+};
+var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+  // If the importer is in node compatibility mode or this is not an ESM
+  // file that has been converted to a CommonJS file using a Babel-
+  // compatible transform (i.e. "__esModule" has not been set), then set
+  // "default" to the CommonJS "module.exports" for node compatibility.
+  isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+  mod
+));
+
+// ../../node_modules/yaml/dist/nodes/identity.js
+var require_identity = __commonJS({
+  "../../node_modules/yaml/dist/nodes/identity.js"(exports) {
+    "use strict";
+    var ALIAS = Symbol.for("yaml.alias");
+    var DOC = Symbol.for("yaml.document");
+    var MAP = Symbol.for("yaml.map");
+    var PAIR = Symbol.for("yaml.pair");
+    var SCALAR = Symbol.for("yaml.scalar");
+    var SEQ = Symbol.for("yaml.seq");
+    var NODE_TYPE = Symbol.for("yaml.node.type");
+    var isAlias2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === ALIAS;
+    var isDocument = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === DOC;
+    var isMap2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === MAP;
+    var isPair = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === PAIR;
+    var isScalar2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SCALAR;
+    var isSeq2 = (node) => !!node && typeof node === "object" && node[NODE_TYPE] === SEQ;
+    function isCollection(node) {
+      if (node && typeof node === "object")
+        switch (node[NODE_TYPE]) {
+          case MAP:
+          case SEQ:
+            return true;
+        }
+      return false;
+    }
+    function isNode(node) {
+      if (node && typeof node === "object")
+        switch (node[NODE_TYPE]) {
+          case ALIAS:
+          case MAP:
+          case SCALAR:
+          case SEQ:
+            return true;
+        }
+      return false;
+    }
+    var hasAnchor = (node) => (isScalar2(node) || isCollection(node)) && !!node.anchor;
+    exports.ALIAS = ALIAS;
+    exports.DOC = DOC;
+    exports.MAP = MAP;
+    exports.NODE_TYPE = NODE_TYPE;
+    exports.PAIR = PAIR;
+    exports.SCALAR = SCALAR;
+    exports.SEQ = SEQ;
+    exports.hasAnchor = hasAnchor;
+    exports.isAlias = isAlias2;
+    exports.isCollection = isCollection;
+    exports.isDocument = isDocument;
+    exports.isMap = isMap2;
+    exports.isNode = isNode;
+    exports.isPair = isPair;
+    exports.isScalar = isScalar2;
+    exports.isSeq = isSeq2;
+  }
+});
+
+// ../../node_modules/yaml/dist/visit.js
+var require_visit = __commonJS({
+  "../../node_modules/yaml/dist/visit.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var BREAK = Symbol("break visit");
+    var SKIP = Symbol("skip children");
+    var REMOVE = Symbol("remove node");
+    function visit(node, visitor) {
+      const visitor_ = initVisitor(visitor);
+      if (identity.isDocument(node)) {
+        const cd = visit_(null, node.contents, visitor_, Object.freeze([node]));
+        if (cd === REMOVE)
+          node.contents = null;
+      } else
+        visit_(null, node, visitor_, Object.freeze([]));
+    }
+    visit.BREAK = BREAK;
+    visit.SKIP = SKIP;
+    visit.REMOVE = REMOVE;
+    function visit_(key, node, visitor, path) {
+      const ctrl = callVisitor(key, node, visitor, path);
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
+        replaceNode(key, path, ctrl);
+        return visit_(key, ctrl, visitor, path);
+      }
+      if (typeof ctrl !== "symbol") {
+        if (identity.isCollection(node)) {
+          path = Object.freeze(path.concat(node));
+          for (let i = 0; i < node.items.length; ++i) {
+            const ci = visit_(i, node.items[i], visitor, path);
+            if (typeof ci === "number")
+              i = ci - 1;
+            else if (ci === BREAK)
+              return BREAK;
+            else if (ci === REMOVE) {
+              node.items.splice(i, 1);
+              i -= 1;
+            }
+          }
+        } else if (identity.isPair(node)) {
+          path = Object.freeze(path.concat(node));
+          const ck = visit_("key", node.key, visitor, path);
+          if (ck === BREAK)
+            return BREAK;
+          else if (ck === REMOVE)
+            node.key = null;
+          const cv = visit_("value", node.value, visitor, path);
+          if (cv === BREAK)
+            return BREAK;
+          else if (cv === REMOVE)
+            node.value = null;
+        }
+      }
+      return ctrl;
+    }
+    async function visitAsync(node, visitor) {
+      const visitor_ = initVisitor(visitor);
+      if (identity.isDocument(node)) {
+        const cd = await visitAsync_(null, node.contents, visitor_, Object.freeze([node]));
+        if (cd === REMOVE)
+          node.contents = null;
+      } else
+        await visitAsync_(null, node, visitor_, Object.freeze([]));
+    }
+    visitAsync.BREAK = BREAK;
+    visitAsync.SKIP = SKIP;
+    visitAsync.REMOVE = REMOVE;
+    async function visitAsync_(key, node, visitor, path) {
+      const ctrl = await callVisitor(key, node, visitor, path);
+      if (identity.isNode(ctrl) || identity.isPair(ctrl)) {
+        replaceNode(key, path, ctrl);
+        return visitAsync_(key, ctrl, visitor, path);
+      }
+      if (typeof ctrl !== "symbol") {
+        if (identity.isCollection(node)) {
+          path = Object.freeze(path.concat(node));
+          for (let i = 0; i < node.items.length; ++i) {
+            const ci = await visitAsync_(i, node.items[i], visitor, path);
+            if (typeof ci === "number")
+              i = ci - 1;
+            else if (ci === BREAK)
+              return BREAK;
+            else if (ci === REMOVE) {
+              node.items.splice(i, 1);
+              i -= 1;
+            }
+          }
+        } else if (identity.isPair(node)) {
+          path = Object.freeze(path.concat(node));
+          const ck = await visitAsync_("key", node.key, visitor, path);
+          if (ck === BREAK)
+            return BREAK;
+          else if (ck === REMOVE)
+            node.key = null;
+          const cv = await visitAsync_("value", node.value, visitor, path);
+          if (cv === BREAK)
+            return BREAK;
+          else if (cv === REMOVE)
+            node.value = null;
+        }
+      }
+      return ctrl;
+    }
+    function initVisitor(visitor) {
+      if (typeof visitor === "object" && (visitor.Collection || visitor.Node || visitor.Value)) {
+        return Object.assign({
+          Alias: visitor.Node,
+          Map: visitor.Node,
+          Scalar: visitor.Node,
+          Seq: visitor.Node
+        }, visitor.Value && {
+          Map: visitor.Value,
+          Scalar: visitor.Value,
+          Seq: visitor.Value
+        }, visitor.Collection && {
+          Map: visitor.Collection,
+          Seq: visitor.Collection
+        }, visitor);
+      }
+      return visitor;
+    }
+    function callVisitor(key, node, visitor, path) {
+      if (typeof visitor === "function")
+        return visitor(key, node, path);
+      if (identity.isMap(node))
+        return visitor.Map?.(key, node, path);
+      if (identity.isSeq(node))
+        return visitor.Seq?.(key, node, path);
+      if (identity.isPair(node))
+        return visitor.Pair?.(key, node, path);
+      if (identity.isScalar(node))
+        return visitor.Scalar?.(key, node, path);
+      if (identity.isAlias(node))
+        return visitor.Alias?.(key, node, path);
+      return void 0;
+    }
+    function replaceNode(key, path, node) {
+      const parent = path[path.length - 1];
+      if (identity.isCollection(parent)) {
+        parent.items[key] = node;
+      } else if (identity.isPair(parent)) {
+        if (key === "key")
+          parent.key = node;
+        else
+          parent.value = node;
+      } else if (identity.isDocument(parent)) {
+        parent.contents = node;
+      } else {
+        const pt = identity.isAlias(parent) ? "alias" : "scalar";
+        throw new Error(`Cannot replace node with ${pt} parent`);
+      }
+    }
+    exports.visit = visit;
+    exports.visitAsync = visitAsync;
+  }
+});
+
+// ../../node_modules/yaml/dist/doc/directives.js
+var require_directives = __commonJS({
+  "../../node_modules/yaml/dist/doc/directives.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var visit = require_visit();
+    var escapeChars = {
+      "!": "%21",
+      ",": "%2C",
+      "[": "%5B",
+      "]": "%5D",
+      "{": "%7B",
+      "}": "%7D"
+    };
+    var escapeTagName = (tn) => tn.replace(/[!,[\]{}]/g, (ch) => escapeChars[ch]);
+    var Directives = class _Directives {
+      constructor(yaml, tags) {
+        this.docStart = null;
+        this.docEnd = false;
+        this.yaml = Object.assign({}, _Directives.defaultYaml, yaml);
+        this.tags = Object.assign({}, _Directives.defaultTags, tags);
+      }
+      clone() {
+        const copy = new _Directives(this.yaml, this.tags);
+        copy.docStart = this.docStart;
+        return copy;
+      }
+      /**
+       * During parsing, get a Directives instance for the current document and
+       * update the stream state according to the current version's spec.
+       */
+      atDocument() {
+        const res = new _Directives(this.yaml, this.tags);
+        switch (this.yaml.version) {
+          case "1.1":
+            this.atNextDocument = true;
+            break;
+          case "1.2":
+            this.atNextDocument = false;
+            this.yaml = {
+              explicit: _Directives.defaultYaml.explicit,
+              version: "1.2"
+            };
+            this.tags = Object.assign({}, _Directives.defaultTags);
+            break;
+        }
+        return res;
+      }
+      /**
+       * @param onError - May be called even if the action was successful
+       * @returns `true` on success
+       */
+      add(line, onError) {
+        if (this.atNextDocument) {
+          this.yaml = { explicit: _Directives.defaultYaml.explicit, version: "1.1" };
+          this.tags = Object.assign({}, _Directives.defaultTags);
+          this.atNextDocument = false;
+        }
+        const parts = line.trim().split(/[ \t]+/);
+        const name = parts.shift();
+        switch (name) {
+          case "%TAG": {
+            if (parts.length !== 2) {
+              onError(0, "%TAG directive should contain exactly two parts");
+              if (parts.length < 2)
+                return false;
+            }
+            const [handle, prefix] = parts;
+            this.tags[handle] = prefix;
+            return true;
+          }
+          case "%YAML": {
+            this.yaml.explicit = true;
+            if (parts.length !== 1) {
+              onError(0, "%YAML directive should contain exactly one part");
+              return false;
+            }
+            const [version] = parts;
+            if (version === "1.1" || version === "1.2") {
+              this.yaml.version = version;
+              return true;
+            } else {
+              const isValid = /^\d+\.\d+$/.test(version);
+              onError(6, `Unsupported YAML version ${version}`, isValid);
+              return false;
+            }
+          }
+          default:
+            onError(0, `Unknown directive ${name}`, true);
+            return false;
+        }
+      }
+      /**
+       * Resolves a tag, matching handles to those defined in %TAG directives.
+       *
+       * @returns Resolved tag, which may also be the non-specific tag `'!'` or a
+       *   `'!local'` tag, or `null` if unresolvable.
+       */
+      tagName(source, onError) {
+        if (source === "!")
+          return "!";
+        if (source[0] !== "!") {
+          onError(`Not a valid tag: ${source}`);
+          return null;
+        }
+        if (source[1] === "<") {
+          const verbatim = source.slice(2, -1);
+          if (verbatim === "!" || verbatim === "!!") {
+            onError(`Verbatim tags aren't resolved, so ${source} is invalid.`);
+            return null;
+          }
+          if (source[source.length - 1] !== ">")
+            onError("Verbatim tags must end with a >");
+          return verbatim;
+        }
+        const [, handle, suffix] = source.match(/^(.*!)([^!]*)$/s);
+        if (!suffix)
+          onError(`The ${source} tag has no suffix`);
+        const prefix = this.tags[handle];
+        if (prefix) {
+          try {
+            return prefix + decodeURIComponent(suffix);
+          } catch (error) {
+            onError(String(error));
+            return null;
+          }
+        }
+        if (handle === "!")
+          return source;
+        onError(`Could not resolve tag: ${source}`);
+        return null;
+      }
+      /**
+       * Given a fully resolved tag, returns its printable string form,
+       * taking into account current tag prefixes and defaults.
+       */
+      tagString(tag) {
+        for (const [handle, prefix] of Object.entries(this.tags)) {
+          if (tag.startsWith(prefix))
+            return handle + escapeTagName(tag.substring(prefix.length));
+        }
+        return tag[0] === "!" ? tag : `!<${tag}>`;
+      }
+      toString(doc) {
+        const lines = this.yaml.explicit ? [`%YAML ${this.yaml.version || "1.2"}`] : [];
+        const tagEntries = Object.entries(this.tags);
+        let tagNames;
+        if (doc && tagEntries.length > 0 && identity.isNode(doc.contents)) {
+          const tags = {};
+          visit.visit(doc.contents, (_key, node) => {
+            if (identity.isNode(node) && node.tag)
+              tags[node.tag] = true;
+          });
+          tagNames = Object.keys(tags);
+        } else
+          tagNames = [];
+        for (const [handle, prefix] of tagEntries) {
+          if (handle === "!!" && prefix === "tag:yaml.org,2002:")
+            continue;
+          if (!doc || tagNames.some((tn) => tn.startsWith(prefix)))
+            lines.push(`%TAG ${handle} ${prefix}`);
+        }
+        return lines.join("\n");
+      }
+    };
+    Directives.defaultYaml = { explicit: false, version: "1.2" };
+    Directives.defaultTags = { "!!": "tag:yaml.org,2002:" };
+    exports.Directives = Directives;
+  }
+});
+
+// ../../node_modules/yaml/dist/doc/anchors.js
+var require_anchors = __commonJS({
+  "../../node_modules/yaml/dist/doc/anchors.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var visit = require_visit();
+    function anchorIsValid(anchor) {
+      if (/[\x00-\x19\s,[\]{}]/.test(anchor)) {
+        const sa = JSON.stringify(anchor);
+        const msg = `Anchor must not contain whitespace or control characters: ${sa}`;
+        throw new Error(msg);
+      }
+      return true;
+    }
+    function anchorNames(root) {
+      const anchors = /* @__PURE__ */ new Set();
+      visit.visit(root, {
+        Value(_key, node) {
+          if (node.anchor)
+            anchors.add(node.anchor);
+        }
+      });
+      return anchors;
+    }
+    function findNewAnchor(prefix, exclude) {
+      for (let i = 1; true; ++i) {
+        const name = `${prefix}${i}`;
+        if (!exclude.has(name))
+          return name;
+      }
+    }
+    function createNodeAnchors(doc, prefix) {
+      const aliasObjects = [];
+      const sourceObjects = /* @__PURE__ */ new Map();
+      let prevAnchors = null;
+      return {
+        onAnchor: (source) => {
+          aliasObjects.push(source);
+          prevAnchors ?? (prevAnchors = anchorNames(doc));
+          const anchor = findNewAnchor(prefix, prevAnchors);
+          prevAnchors.add(anchor);
+          return anchor;
+        },
+        /**
+         * With circular references, the source node is only resolved after all
+         * of its child nodes are. This is why anchors are set only after all of
+         * the nodes have been created.
+         */
+        setAnchors: () => {
+          for (const source of aliasObjects) {
+            const ref = sourceObjects.get(source);
+            if (typeof ref === "object" && ref.anchor && (identity.isScalar(ref.node) || identity.isCollection(ref.node))) {
+              ref.node.anchor = ref.anchor;
+            } else {
+              const error = new Error("Failed to resolve repeated object (this should not happen)");
+              error.source = source;
+              throw error;
+            }
+          }
+        },
+        sourceObjects
+      };
+    }
+    exports.anchorIsValid = anchorIsValid;
+    exports.anchorNames = anchorNames;
+    exports.createNodeAnchors = createNodeAnchors;
+    exports.findNewAnchor = findNewAnchor;
+  }
+});
+
+// ../../node_modules/yaml/dist/doc/applyReviver.js
+var require_applyReviver = __commonJS({
+  "../../node_modules/yaml/dist/doc/applyReviver.js"(exports) {
+    "use strict";
+    function applyReviver(reviver, obj, key, val) {
+      if (val && typeof val === "object") {
+        if (Array.isArray(val)) {
+          for (let i = 0, len = val.length; i < len; ++i) {
+            const v0 = val[i];
+            const v1 = applyReviver(reviver, val, String(i), v0);
+            if (v1 === void 0)
+              delete val[i];
+            else if (v1 !== v0)
+              val[i] = v1;
+          }
+        } else if (val instanceof Map) {
+          for (const k of Array.from(val.keys())) {
+            const v0 = val.get(k);
+            const v1 = applyReviver(reviver, val, k, v0);
+            if (v1 === void 0)
+              val.delete(k);
+            else if (v1 !== v0)
+              val.set(k, v1);
+          }
+        } else if (val instanceof Set) {
+          for (const v0 of Array.from(val)) {
+            const v1 = applyReviver(reviver, val, v0, v0);
+            if (v1 === void 0)
+              val.delete(v0);
+            else if (v1 !== v0) {
+              val.delete(v0);
+              val.add(v1);
+            }
+          }
+        } else {
+          for (const [k, v0] of Object.entries(val)) {
+            const v1 = applyReviver(reviver, val, k, v0);
+            if (v1 === void 0)
+              delete val[k];
+            else if (v1 !== v0)
+              val[k] = v1;
+          }
+        }
+      }
+      return reviver.call(obj, key, val);
+    }
+    exports.applyReviver = applyReviver;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/toJS.js
+var require_toJS = __commonJS({
+  "../../node_modules/yaml/dist/nodes/toJS.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    function toJS(value, arg, ctx) {
+      if (Array.isArray(value))
+        return value.map((v, i) => toJS(v, String(i), ctx));
+      if (value && typeof value.toJSON === "function") {
+        if (!ctx || !identity.hasAnchor(value))
+          return value.toJSON(arg, ctx);
+        const data = { aliasCount: 0, count: 1, res: void 0 };
+        ctx.anchors.set(value, data);
+        ctx.onCreate = (res2) => {
+          data.res = res2;
+          delete ctx.onCreate;
+        };
+        const res = value.toJSON(arg, ctx);
+        if (ctx.onCreate)
+          ctx.onCreate(res);
+        return res;
+      }
+      if (typeof value === "bigint" && !ctx?.keep)
+        return Number(value);
+      return value;
+    }
+    exports.toJS = toJS;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/Node.js
+var require_Node = __commonJS({
+  "../../node_modules/yaml/dist/nodes/Node.js"(exports) {
+    "use strict";
+    var applyReviver = require_applyReviver();
+    var identity = require_identity();
+    var toJS = require_toJS();
+    var NodeBase = class {
+      constructor(type) {
+        Object.defineProperty(this, identity.NODE_TYPE, { value: type });
+      }
+      /** Create a copy of this node.  */
+      clone() {
+        const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
+        if (this.range)
+          copy.range = this.range.slice();
+        return copy;
+      }
+      /** A plain JavaScript representation of this node. */
+      toJS(doc, { mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
+        if (!identity.isDocument(doc))
+          throw new TypeError("A document argument is required");
+        const ctx = {
+          anchors: /* @__PURE__ */ new Map(),
+          doc,
+          keep: true,
+          mapAsMap: mapAsMap === true,
+          mapKeyWarned: false,
+          maxAliasCount: typeof maxAliasCount === "number" ? maxAliasCount : 100
+        };
+        const res = toJS.toJS(this, "", ctx);
+        if (typeof onAnchor === "function")
+          for (const { count, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count);
+        return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
+      }
+    };
+    exports.NodeBase = NodeBase;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/Alias.js
+var require_Alias = __commonJS({
+  "../../node_modules/yaml/dist/nodes/Alias.js"(exports) {
+    "use strict";
+    var anchors = require_anchors();
+    var visit = require_visit();
+    var identity = require_identity();
+    var Node2 = require_Node();
+    var toJS = require_toJS();
+    var Alias = class extends Node2.NodeBase {
+      constructor(source) {
+        super(identity.ALIAS);
+        this.source = source;
+        Object.defineProperty(this, "tag", {
+          set() {
+            throw new Error("Alias nodes cannot have tags");
+          }
+        });
+      }
+      /**
+       * Resolve the value of this alias within `doc`, finding the last
+       * instance of the `source` anchor before this node.
+       */
+      resolve(doc, ctx) {
+        if (ctx?.maxAliasCount === 0)
+          throw new ReferenceError("Alias resolution is disabled");
+        let nodes;
+        if (ctx?.aliasResolveCache) {
+          nodes = ctx.aliasResolveCache;
+        } else {
+          nodes = [];
+          visit.visit(doc, {
+            Node: (_key, node) => {
+              if (identity.isAlias(node) || identity.hasAnchor(node))
+                nodes.push(node);
+            }
+          });
+          if (ctx)
+            ctx.aliasResolveCache = nodes;
+        }
+        let found = void 0;
+        for (const node of nodes) {
+          if (node === this)
+            break;
+          if (node.anchor === this.source)
+            found = node;
+        }
+        if (found && ctx) {
+          const { anchors: anchors2, doc: doc2, maxAliasCount } = ctx;
+          let data = anchors2.get(found);
+          if (!data) {
+            toJS.toJS(found, null, ctx);
+            data = anchors2.get(found);
+          }
+          if (data?.res === void 0) {
+            const msg = "This should not happen: Alias anchor was not resolved?";
+            throw new ReferenceError(msg);
+          }
+          if (maxAliasCount >= 0) {
+            data.count += 1;
+            if (data.aliasCount === 0)
+              data.aliasCount = getAliasCount(doc2, found, anchors2);
+            if (data.count * data.aliasCount > maxAliasCount) {
+              const msg = "Excessive alias count indicates a resource exhaustion attack";
+              throw new ReferenceError(msg);
+            }
+          }
+        }
+        return found;
+      }
+      toJSON(_arg, ctx) {
+        if (!ctx)
+          return { source: this.source };
+        const source = this.resolve(ctx.doc, ctx);
+        if (!source) {
+          const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
+          throw new ReferenceError(msg);
+        }
+        return ctx.anchors.get(source).res;
+      }
+      toString(ctx, _onComment, _onChompKeep) {
+        const src = `*${this.source}`;
+        if (ctx) {
+          anchors.anchorIsValid(this.source);
+          if (ctx.options.verifyAliasOrder && !ctx.anchors.has(this.source)) {
+            const msg = `Unresolved alias (the anchor must be set before the alias): ${this.source}`;
+            throw new Error(msg);
+          }
+          if (ctx.implicitKey)
+            return `${src} `;
+        }
+        return src;
+      }
+    };
+    function getAliasCount(doc, node, anchors2) {
+      if (identity.isAlias(node)) {
+        const source = node.resolve(doc);
+        const anchor = anchors2 && source && anchors2.get(source);
+        return anchor ? anchor.count * anchor.aliasCount : 0;
+      } else if (identity.isCollection(node)) {
+        let count = 0;
+        for (const item of node.items) {
+          const c = getAliasCount(doc, item, anchors2);
+          if (c > count)
+            count = c;
+        }
+        return count;
+      } else if (identity.isPair(node)) {
+        const kc = getAliasCount(doc, node.key, anchors2);
+        const vc = getAliasCount(doc, node.value, anchors2);
+        return Math.max(kc, vc);
+      }
+      return 1;
+    }
+    exports.Alias = Alias;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/Scalar.js
+var require_Scalar = __commonJS({
+  "../../node_modules/yaml/dist/nodes/Scalar.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Node2 = require_Node();
+    var toJS = require_toJS();
+    var isScalarValue = (value) => !value || typeof value !== "function" && typeof value !== "object";
+    var Scalar = class extends Node2.NodeBase {
+      constructor(value) {
+        super(identity.SCALAR);
+        this.value = value;
+      }
+      toJSON(arg, ctx) {
+        return ctx?.keep ? this.value : toJS.toJS(this.value, arg, ctx);
+      }
+      toString() {
+        return String(this.value);
+      }
+    };
+    Scalar.BLOCK_FOLDED = "BLOCK_FOLDED";
+    Scalar.BLOCK_LITERAL = "BLOCK_LITERAL";
+    Scalar.PLAIN = "PLAIN";
+    Scalar.QUOTE_DOUBLE = "QUOTE_DOUBLE";
+    Scalar.QUOTE_SINGLE = "QUOTE_SINGLE";
+    exports.Scalar = Scalar;
+    exports.isScalarValue = isScalarValue;
+  }
+});
+
+// ../../node_modules/yaml/dist/doc/createNode.js
+var require_createNode = __commonJS({
+  "../../node_modules/yaml/dist/doc/createNode.js"(exports) {
+    "use strict";
+    var Alias = require_Alias();
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var defaultTagPrefix = "tag:yaml.org,2002:";
+    function findTagObject(value, tagName, tags) {
+      if (tagName) {
+        const match = tags.filter((t) => t.tag === tagName);
+        const tagObj = match.find((t) => !t.format) ?? match[0];
+        if (!tagObj)
+          throw new Error(`Tag ${tagName} not found`);
+        return tagObj;
+      }
+      return tags.find((t) => t.identify?.(value) && !t.format);
+    }
+    function createNode(value, tagName, ctx) {
+      if (identity.isDocument(value))
+        value = value.contents;
+      if (identity.isNode(value))
+        return value;
+      if (identity.isPair(value)) {
+        const map = ctx.schema[identity.MAP].createNode?.(ctx.schema, null, ctx);
+        map.items.push(value);
+        return map;
+      }
+      if (value instanceof String || value instanceof Number || value instanceof Boolean || typeof BigInt !== "undefined" && value instanceof BigInt) {
+        value = value.valueOf();
+      }
+      const { aliasDuplicateObjects, onAnchor, onTagObj, schema, sourceObjects } = ctx;
+      let ref = void 0;
+      if (aliasDuplicateObjects && value && typeof value === "object") {
+        ref = sourceObjects.get(value);
+        if (ref) {
+          ref.anchor ?? (ref.anchor = onAnchor(value));
+          return new Alias.Alias(ref.anchor);
+        } else {
+          ref = { anchor: null, node: null };
+          sourceObjects.set(value, ref);
+        }
+      }
+      if (tagName?.startsWith("!!"))
+        tagName = defaultTagPrefix + tagName.slice(2);
+      let tagObj = findTagObject(value, tagName, schema.tags);
+      if (!tagObj) {
+        if (value && typeof value.toJSON === "function") {
+          value = value.toJSON();
+        }
+        if (!value || typeof value !== "object") {
+          const node2 = new Scalar.Scalar(value);
+          if (ref)
+            ref.node = node2;
+          return node2;
+        }
+        tagObj = value instanceof Map ? schema[identity.MAP] : Symbol.iterator in Object(value) ? schema[identity.SEQ] : schema[identity.MAP];
+      }
+      if (onTagObj) {
+        onTagObj(tagObj);
+        delete ctx.onTagObj;
+      }
+      const node = tagObj?.createNode ? tagObj.createNode(ctx.schema, value, ctx) : typeof tagObj?.nodeClass?.from === "function" ? tagObj.nodeClass.from(ctx.schema, value, ctx) : new Scalar.Scalar(value);
+      if (tagName)
+        node.tag = tagName;
+      else if (!tagObj.default)
+        node.tag = tagObj.tag;
+      if (ref)
+        ref.node = node;
+      return node;
+    }
+    exports.createNode = createNode;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/Collection.js
+var require_Collection = __commonJS({
+  "../../node_modules/yaml/dist/nodes/Collection.js"(exports) {
+    "use strict";
+    var createNode = require_createNode();
+    var identity = require_identity();
+    var Node2 = require_Node();
+    function collectionFromPath(schema, path, value) {
+      let v = value;
+      for (let i = path.length - 1; i >= 0; --i) {
+        const k = path[i];
+        if (typeof k === "number" && Number.isInteger(k) && k >= 0) {
+          const a = [];
+          a[k] = v;
+          v = a;
+        } else {
+          v = /* @__PURE__ */ new Map([[k, v]]);
+        }
+      }
+      return createNode.createNode(v, void 0, {
+        aliasDuplicateObjects: false,
+        keepUndefined: false,
+        onAnchor: () => {
+          throw new Error("This should not happen, please report a bug.");
+        },
+        schema,
+        sourceObjects: /* @__PURE__ */ new Map()
+      });
+    }
+    var isEmptyPath = (path) => path == null || typeof path === "object" && !!path[Symbol.iterator]().next().done;
+    var Collection = class extends Node2.NodeBase {
+      constructor(type, schema) {
+        super(type);
+        Object.defineProperty(this, "schema", {
+          value: schema,
+          configurable: true,
+          enumerable: false,
+          writable: true
+        });
+      }
+      /**
+       * Create a copy of this collection.
+       *
+       * @param schema - If defined, overwrites the original's schema
+       */
+      clone(schema) {
+        const copy = Object.create(Object.getPrototypeOf(this), Object.getOwnPropertyDescriptors(this));
+        if (schema)
+          copy.schema = schema;
+        copy.items = copy.items.map((it) => identity.isNode(it) || identity.isPair(it) ? it.clone(schema) : it);
+        if (this.range)
+          copy.range = this.range.slice();
+        return copy;
+      }
+      /**
+       * Adds a value to the collection. For `!!map` and `!!omap` the value must
+       * be a Pair instance or a `{ key, value }` object, which may not have a key
+       * that already exists in the map.
+       */
+      addIn(path, value) {
+        if (isEmptyPath(path))
+          this.add(value);
+        else {
+          const [key, ...rest] = path;
+          const node = this.get(key, true);
+          if (identity.isCollection(node))
+            node.addIn(rest, value);
+          else if (node === void 0 && this.schema)
+            this.set(key, collectionFromPath(this.schema, rest, value));
+          else
+            throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+        }
+      }
+      /**
+       * Removes a value from the collection.
+       * @returns `true` if the item was found and removed.
+       */
+      deleteIn(path) {
+        const [key, ...rest] = path;
+        if (rest.length === 0)
+          return this.delete(key);
+        const node = this.get(key, true);
+        if (identity.isCollection(node))
+          return node.deleteIn(rest);
+        else
+          throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+      }
+      /**
+       * Returns item at `key`, or `undefined` if not found. By default unwraps
+       * scalar values from their surrounding node; to disable set `keepScalar` to
+       * `true` (collections are always returned intact).
+       */
+      getIn(path, keepScalar) {
+        const [key, ...rest] = path;
+        const node = this.get(key, true);
+        if (rest.length === 0)
+          return !keepScalar && identity.isScalar(node) ? node.value : node;
+        else
+          return identity.isCollection(node) ? node.getIn(rest, keepScalar) : void 0;
+      }
+      hasAllNullValues(allowScalar) {
+        return this.items.every((node) => {
+          if (!identity.isPair(node))
+            return false;
+          const n = node.value;
+          return n == null || allowScalar && identity.isScalar(n) && n.value == null && !n.commentBefore && !n.comment && !n.tag;
+        });
+      }
+      /**
+       * Checks if the collection includes a value with the key `key`.
+       */
+      hasIn(path) {
+        const [key, ...rest] = path;
+        if (rest.length === 0)
+          return this.has(key);
+        const node = this.get(key, true);
+        return identity.isCollection(node) ? node.hasIn(rest) : false;
+      }
+      /**
+       * Sets a value in this collection. For `!!set`, `value` needs to be a
+       * boolean to add/remove the item from the set.
+       */
+      setIn(path, value) {
+        const [key, ...rest] = path;
+        if (rest.length === 0) {
+          this.set(key, value);
+        } else {
+          const node = this.get(key, true);
+          if (identity.isCollection(node))
+            node.setIn(rest, value);
+          else if (node === void 0 && this.schema)
+            this.set(key, collectionFromPath(this.schema, rest, value));
+          else
+            throw new Error(`Expected YAML collection at ${key}. Remaining path: ${rest}`);
+        }
+      }
+    };
+    exports.Collection = Collection;
+    exports.collectionFromPath = collectionFromPath;
+    exports.isEmptyPath = isEmptyPath;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyComment.js
+var require_stringifyComment = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyComment.js"(exports) {
+    "use strict";
+    var stringifyComment = (str) => str.replace(/^(?!$)(?: $)?/gm, "#");
+    function indentComment(comment, indent) {
+      if (/^\n+$/.test(comment))
+        return comment.substring(1);
+      return indent ? comment.replace(/^(?! *$)/gm, indent) : comment;
+    }
+    var lineComment = (str, indent, comment) => str.endsWith("\n") ? indentComment(comment, indent) : comment.includes("\n") ? "\n" + indentComment(comment, indent) : (str.endsWith(" ") ? "" : " ") + comment;
+    exports.indentComment = indentComment;
+    exports.lineComment = lineComment;
+    exports.stringifyComment = stringifyComment;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/foldFlowLines.js
+var require_foldFlowLines = __commonJS({
+  "../../node_modules/yaml/dist/stringify/foldFlowLines.js"(exports) {
+    "use strict";
+    var FOLD_FLOW = "flow";
+    var FOLD_BLOCK = "block";
+    var FOLD_QUOTED = "quoted";
+    function foldFlowLines(text, indent, mode = "flow", { indentAtStart, lineWidth = 80, minContentWidth = 20, onFold, onOverflow } = {}) {
+      if (!lineWidth || lineWidth < 0)
+        return text;
+      if (lineWidth < minContentWidth)
+        minContentWidth = 0;
+      const endStep = Math.max(1 + minContentWidth, 1 + lineWidth - indent.length);
+      if (text.length <= endStep)
+        return text;
+      const folds = [];
+      const escapedFolds = {};
+      let end = lineWidth - indent.length;
+      if (typeof indentAtStart === "number") {
+        if (indentAtStart > lineWidth - Math.max(2, minContentWidth))
+          folds.push(0);
+        else
+          end = lineWidth - indentAtStart;
+      }
+      let split = void 0;
+      let prev = void 0;
+      let overflow = false;
+      let i = -1;
+      let escStart = -1;
+      let escEnd = -1;
+      if (mode === FOLD_BLOCK) {
+        i = consumeMoreIndentedLines(text, i, indent.length);
+        if (i !== -1)
+          end = i + endStep;
+      }
+      for (let ch; ch = text[i += 1]; ) {
+        if (mode === FOLD_QUOTED && ch === "\\") {
+          escStart = i;
+          switch (text[i + 1]) {
+            case "x":
+              i += 3;
+              break;
+            case "u":
+              i += 5;
+              break;
+            case "U":
+              i += 9;
+              break;
+            default:
+              i += 1;
+          }
+          escEnd = i;
+        }
+        if (ch === "\n") {
+          if (mode === FOLD_BLOCK)
+            i = consumeMoreIndentedLines(text, i, indent.length);
+          end = i + indent.length + endStep;
+          split = void 0;
+        } else {
+          if (ch === " " && prev && prev !== " " && prev !== "\n" && prev !== "	") {
+            const next = text[i + 1];
+            if (next && next !== " " && next !== "\n" && next !== "	")
+              split = i;
+          }
+          if (i >= end) {
+            if (split) {
+              folds.push(split);
+              end = split + endStep;
+              split = void 0;
+            } else if (mode === FOLD_QUOTED) {
+              while (prev === " " || prev === "	") {
+                prev = ch;
+                ch = text[i += 1];
+                overflow = true;
+              }
+              const j = i > escEnd + 1 ? i - 2 : escStart - 1;
+              if (escapedFolds[j])
+                return text;
+              folds.push(j);
+              escapedFolds[j] = true;
+              end = j + endStep;
+              split = void 0;
+            } else {
+              overflow = true;
+            }
+          }
+        }
+        prev = ch;
+      }
+      if (overflow && onOverflow)
+        onOverflow();
+      if (folds.length === 0)
+        return text;
+      if (onFold)
+        onFold();
+      let res = text.slice(0, folds[0]);
+      for (let i2 = 0; i2 < folds.length; ++i2) {
+        const fold2 = folds[i2];
+        const end2 = folds[i2 + 1] || text.length;
+        if (fold2 === 0)
+          res = `
+${indent}${text.slice(0, end2)}`;
+        else {
+          if (mode === FOLD_QUOTED && escapedFolds[fold2])
+            res += `${text[fold2]}\\`;
+          res += `
+${indent}${text.slice(fold2 + 1, end2)}`;
+        }
+      }
+      return res;
+    }
+    function consumeMoreIndentedLines(text, i, indent) {
+      let end = i;
+      let start = i + 1;
+      let ch = text[start];
+      while (ch === " " || ch === "	") {
+        if (i < start + indent) {
+          ch = text[++i];
+        } else {
+          do {
+            ch = text[++i];
+          } while (ch && ch !== "\n");
+          end = i;
+          start = i + 1;
+          ch = text[start];
+        }
+      }
+      return end;
+    }
+    exports.FOLD_BLOCK = FOLD_BLOCK;
+    exports.FOLD_FLOW = FOLD_FLOW;
+    exports.FOLD_QUOTED = FOLD_QUOTED;
+    exports.foldFlowLines = foldFlowLines;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyString.js
+var require_stringifyString = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyString.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var foldFlowLines = require_foldFlowLines();
+    var getFoldOptions = (ctx, isBlock) => ({
+      indentAtStart: isBlock ? ctx.indent.length : ctx.indentAtStart,
+      lineWidth: ctx.options.lineWidth,
+      minContentWidth: ctx.options.minContentWidth
+    });
+    var containsDocumentMarker = (str) => /^(%|---|\.\.\.)/m.test(str);
+    function lineLengthOverLimit(str, lineWidth, indentLength) {
+      if (!lineWidth || lineWidth < 0)
+        return false;
+      const limit = lineWidth - indentLength;
+      const strLen = str.length;
+      if (strLen <= limit)
+        return false;
+      for (let i = 0, start = 0; i < strLen; ++i) {
+        if (str[i] === "\n") {
+          if (i - start > limit)
+            return true;
+          start = i + 1;
+          if (strLen - start <= limit)
+            return false;
+        }
+      }
+      return true;
+    }
+    function doubleQuotedString(value, ctx) {
+      const json = JSON.stringify(value);
+      if (ctx.options.doubleQuotedAsJSON)
+        return json;
+      const { implicitKey } = ctx;
+      const minMultiLineLength = ctx.options.doubleQuotedMinMultiLineLength;
+      const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
+      let str = "";
+      let start = 0;
+      for (let i = 0, ch = json[i]; ch; ch = json[++i]) {
+        if (ch === " " && json[i + 1] === "\\" && json[i + 2] === "n") {
+          str += json.slice(start, i) + "\\ ";
+          i += 1;
+          start = i;
+          ch = "\\";
+        }
+        if (ch === "\\")
+          switch (json[i + 1]) {
+            case "u":
+              {
+                str += json.slice(start, i);
+                const code = json.substr(i + 2, 4);
+                switch (code) {
+                  case "0000":
+                    str += "\\0";
+                    break;
+                  case "0007":
+                    str += "\\a";
+                    break;
+                  case "000b":
+                    str += "\\v";
+                    break;
+                  case "001b":
+                    str += "\\e";
+                    break;
+                  case "0085":
+                    str += "\\N";
+                    break;
+                  case "00a0":
+                    str += "\\_";
+                    break;
+                  case "2028":
+                    str += "\\L";
+                    break;
+                  case "2029":
+                    str += "\\P";
+                    break;
+                  default:
+                    if (code.substr(0, 2) === "00")
+                      str += "\\x" + code.substr(2);
+                    else
+                      str += json.substr(i, 6);
+                }
+                i += 5;
+                start = i + 1;
+              }
+              break;
+            case "n":
+              if (implicitKey || json[i + 2] === '"' || json.length < minMultiLineLength) {
+                i += 1;
+              } else {
+                str += json.slice(start, i) + "\n\n";
+                while (json[i + 2] === "\\" && json[i + 3] === "n" && json[i + 4] !== '"') {
+                  str += "\n";
+                  i += 2;
+                }
+                str += indent;
+                if (json[i + 2] === " ")
+                  str += "\\";
+                i += 1;
+                start = i + 1;
+              }
+              break;
+            default:
+              i += 1;
+          }
+      }
+      str = start ? str + json.slice(start) : json;
+      return implicitKey ? str : foldFlowLines.foldFlowLines(str, indent, foldFlowLines.FOLD_QUOTED, getFoldOptions(ctx, false));
+    }
+    function singleQuotedString(value, ctx) {
+      if (ctx.options.singleQuote === false || ctx.implicitKey && value.includes("\n") || /[ \t]\n|\n[ \t]/.test(value))
+        return doubleQuotedString(value, ctx);
+      const indent = ctx.indent || (containsDocumentMarker(value) ? "  " : "");
+      const res = "'" + value.replace(/'/g, "''").replace(/\n+/g, `$&
+${indent}`) + "'";
+      return ctx.implicitKey ? res : foldFlowLines.foldFlowLines(res, indent, foldFlowLines.FOLD_FLOW, getFoldOptions(ctx, false));
+    }
+    function quotedString(value, ctx) {
+      const { singleQuote } = ctx.options;
+      let qs;
+      if (singleQuote === false)
+        qs = doubleQuotedString;
+      else {
+        const hasDouble = value.includes('"');
+        const hasSingle = value.includes("'");
+        if (hasDouble && !hasSingle)
+          qs = singleQuotedString;
+        else if (hasSingle && !hasDouble)
+          qs = doubleQuotedString;
+        else
+          qs = singleQuote ? singleQuotedString : doubleQuotedString;
+      }
+      return qs(value, ctx);
+    }
+    var blockEndNewlines;
+    try {
+      blockEndNewlines = new RegExp("(^|(?<!\n))\n+(?!\n|$)", "g");
+    } catch {
+      blockEndNewlines = /\n+(?!\n|$)/g;
+    }
+    function blockString({ comment, type, value }, ctx, onComment, onChompKeep) {
+      const { blockQuote, commentString, lineWidth } = ctx.options;
+      if (!blockQuote || /\n[\t ]+$/.test(value)) {
+        return quotedString(value, ctx);
+      }
+      const indent = ctx.indent || (ctx.forceBlockIndent || containsDocumentMarker(value) ? "  " : "");
+      const literal2 = blockQuote === "literal" ? true : blockQuote === "folded" || type === Scalar.Scalar.BLOCK_FOLDED ? false : type === Scalar.Scalar.BLOCK_LITERAL ? true : !lineLengthOverLimit(value, lineWidth, indent.length);
+      if (!value)
+        return literal2 ? "|\n" : ">\n";
+      let chomp;
+      let endStart;
+      for (endStart = value.length; endStart > 0; --endStart) {
+        const ch = value[endStart - 1];
+        if (ch !== "\n" && ch !== "	" && ch !== " ")
+          break;
+      }
+      let end = value.substring(endStart);
+      const endNlPos = end.indexOf("\n");
+      if (endNlPos === -1) {
+        chomp = "-";
+      } else if (value === end || endNlPos !== end.length - 1) {
+        chomp = "+";
+        if (onChompKeep)
+          onChompKeep();
+      } else {
+        chomp = "";
+      }
+      if (end) {
+        value = value.slice(0, -end.length);
+        if (end[end.length - 1] === "\n")
+          end = end.slice(0, -1);
+        end = end.replace(blockEndNewlines, `$&${indent}`);
+      }
+      let startWithSpace = false;
+      let startEnd;
+      let startNlPos = -1;
+      for (startEnd = 0; startEnd < value.length; ++startEnd) {
+        const ch = value[startEnd];
+        if (ch === " ")
+          startWithSpace = true;
+        else if (ch === "\n")
+          startNlPos = startEnd;
+        else
+          break;
+      }
+      let start = value.substring(0, startNlPos < startEnd ? startNlPos + 1 : startEnd);
+      if (start) {
+        value = value.substring(start.length);
+        start = start.replace(/\n+/g, `$&${indent}`);
+      }
+      const indentSize = indent ? "2" : "1";
+      let header = (startWithSpace ? indentSize : "") + chomp;
+      if (comment) {
+        header += " " + commentString(comment.replace(/ ?[\r\n]+/g, " "));
+        if (onComment)
+          onComment();
+      }
+      if (!literal2) {
+        const foldedValue = value.replace(/\n+/g, "\n$&").replace(/(?:^|\n)([\t ].*)(?:([\n\t ]*)\n(?![\n\t ]))?/g, "$1$2").replace(/\n+/g, `$&${indent}`);
+        let literalFallback = false;
+        const foldOptions = getFoldOptions(ctx, true);
+        if (blockQuote !== "folded" && type !== Scalar.Scalar.BLOCK_FOLDED) {
+          foldOptions.onOverflow = () => {
+            literalFallback = true;
+          };
+        }
+        const body = foldFlowLines.foldFlowLines(`${start}${foldedValue}${end}`, indent, foldFlowLines.FOLD_BLOCK, foldOptions);
+        if (!literalFallback)
+          return `>${header}
+${indent}${body}`;
+      }
+      value = value.replace(/\n+/g, `$&${indent}`);
+      return `|${header}
+${indent}${start}${value}${end}`;
+    }
+    function plainString(item, ctx, onComment, onChompKeep) {
+      const { type, value } = item;
+      const { actualString, implicitKey, indent, indentStep, inFlow } = ctx;
+      if (implicitKey && value.includes("\n") || inFlow && /[[\]{},]/.test(value)) {
+        return quotedString(value, ctx);
+      }
+      if (/^[\n\t ,[\]{}#&*!|>'"%@`]|^[?-]$|^[?-][ \t]|[\n:][ \t]|[ \t]\n|[\n\t ]#|[\n\t :]$/.test(value)) {
+        return implicitKey || inFlow || !value.includes("\n") ? quotedString(value, ctx) : blockString(item, ctx, onComment, onChompKeep);
+      }
+      if (!implicitKey && !inFlow && type !== Scalar.Scalar.PLAIN && value.includes("\n")) {
+        return blockString(item, ctx, onComment, onChompKeep);
+      }
+      if (containsDocumentMarker(value)) {
+        if (indent === "") {
+          ctx.forceBlockIndent = true;
+          return blockString(item, ctx, onComment, onChompKeep);
+        } else if (implicitKey && indent === indentStep) {
+          return quotedString(value, ctx);
+        }
+      }
+      const str = value.replace(/\n+/g, `$&
+${indent}`);
+      if (actualString) {
+        const test = (tag) => tag.default && tag.tag !== "tag:yaml.org,2002:str" && tag.test?.test(str);
+        const { compat, tags } = ctx.doc.schema;
+        if (tags.some(test) || compat?.some(test))
+          return quotedString(value, ctx);
+      }
+      return implicitKey ? str : foldFlowLines.foldFlowLines(str, indent, foldFlowLines.FOLD_FLOW, getFoldOptions(ctx, false));
+    }
+    function stringifyString(item, ctx, onComment, onChompKeep) {
+      const { implicitKey, inFlow } = ctx;
+      const ss = typeof item.value === "string" ? item : Object.assign({}, item, { value: String(item.value) });
+      let { type } = item;
+      if (type !== Scalar.Scalar.QUOTE_DOUBLE) {
+        if (/[\x00-\x08\x0b-\x1f\x7f-\x9f\u{D800}-\u{DFFF}]/u.test(ss.value))
+          type = Scalar.Scalar.QUOTE_DOUBLE;
+      }
+      const _stringify = (_type) => {
+        switch (_type) {
+          case Scalar.Scalar.BLOCK_FOLDED:
+          case Scalar.Scalar.BLOCK_LITERAL:
+            return implicitKey || inFlow ? quotedString(ss.value, ctx) : blockString(ss, ctx, onComment, onChompKeep);
+          case Scalar.Scalar.QUOTE_DOUBLE:
+            return doubleQuotedString(ss.value, ctx);
+          case Scalar.Scalar.QUOTE_SINGLE:
+            return singleQuotedString(ss.value, ctx);
+          case Scalar.Scalar.PLAIN:
+            return plainString(ss, ctx, onComment, onChompKeep);
+          default:
+            return null;
+        }
+      };
+      let res = _stringify(type);
+      if (res === null) {
+        const { defaultKeyType, defaultStringType } = ctx.options;
+        const t = implicitKey && defaultKeyType || defaultStringType;
+        res = _stringify(t);
+        if (res === null)
+          throw new Error(`Unsupported default string type ${t}`);
+      }
+      return res;
+    }
+    exports.stringifyString = stringifyString;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringify.js
+var require_stringify = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringify.js"(exports) {
+    "use strict";
+    var anchors = require_anchors();
+    var identity = require_identity();
+    var stringifyComment = require_stringifyComment();
+    var stringifyString = require_stringifyString();
+    function createStringifyContext(doc, options) {
+      const opt = Object.assign({
+        blockQuote: true,
+        commentString: stringifyComment.stringifyComment,
+        defaultKeyType: null,
+        defaultStringType: "PLAIN",
+        directives: null,
+        doubleQuotedAsJSON: false,
+        doubleQuotedMinMultiLineLength: 40,
+        falseStr: "false",
+        flowCollectionPadding: true,
+        indentSeq: true,
+        lineWidth: 80,
+        minContentWidth: 20,
+        nullStr: "null",
+        simpleKeys: false,
+        singleQuote: null,
+        trailingComma: false,
+        trueStr: "true",
+        verifyAliasOrder: true
+      }, doc.schema.toStringOptions, options);
+      let inFlow;
+      switch (opt.collectionStyle) {
+        case "block":
+          inFlow = false;
+          break;
+        case "flow":
+          inFlow = true;
+          break;
+        default:
+          inFlow = null;
+      }
+      return {
+        anchors: /* @__PURE__ */ new Set(),
+        doc,
+        flowCollectionPadding: opt.flowCollectionPadding ? " " : "",
+        indent: "",
+        indentStep: typeof opt.indent === "number" ? " ".repeat(opt.indent) : "  ",
+        inFlow,
+        options: opt
+      };
+    }
+    function getTagObject(tags, item) {
+      if (item.tag) {
+        const match = tags.filter((t) => t.tag === item.tag);
+        if (match.length > 0)
+          return match.find((t) => t.format === item.format) ?? match[0];
+      }
+      let tagObj = void 0;
+      let obj;
+      if (identity.isScalar(item)) {
+        obj = item.value;
+        let match = tags.filter((t) => t.identify?.(obj));
+        if (match.length > 1) {
+          const testMatch = match.filter((t) => t.test);
+          if (testMatch.length > 0)
+            match = testMatch;
+        }
+        tagObj = match.find((t) => t.format === item.format) ?? match.find((t) => !t.format);
+      } else {
+        obj = item;
+        tagObj = tags.find((t) => t.nodeClass && obj instanceof t.nodeClass);
+      }
+      if (!tagObj) {
+        const name = obj?.constructor?.name ?? (obj === null ? "null" : typeof obj);
+        throw new Error(`Tag not resolved for ${name} value`);
+      }
+      return tagObj;
+    }
+    function stringifyProps(node, tagObj, { anchors: anchors$1, doc }) {
+      if (!doc.directives)
+        return "";
+      const props = [];
+      const anchor = (identity.isScalar(node) || identity.isCollection(node)) && node.anchor;
+      if (anchor && anchors.anchorIsValid(anchor)) {
+        anchors$1.add(anchor);
+        props.push(`&${anchor}`);
+      }
+      const tag = node.tag ?? (tagObj.default ? null : tagObj.tag);
+      if (tag)
+        props.push(doc.directives.tagString(tag));
+      return props.join(" ");
+    }
+    function stringify(item, ctx, onComment, onChompKeep) {
+      if (identity.isPair(item))
+        return item.toString(ctx, onComment, onChompKeep);
+      if (identity.isAlias(item)) {
+        if (ctx.doc.directives)
+          return item.toString(ctx);
+        if (ctx.resolvedAliases?.has(item)) {
+          throw new TypeError(`Cannot stringify circular structure without alias nodes`);
+        } else {
+          if (ctx.resolvedAliases)
+            ctx.resolvedAliases.add(item);
+          else
+            ctx.resolvedAliases = /* @__PURE__ */ new Set([item]);
+          item = item.resolve(ctx.doc);
+        }
+      }
+      let tagObj = void 0;
+      const node = identity.isNode(item) ? item : ctx.doc.createNode(item, { onTagObj: (o) => tagObj = o });
+      tagObj ?? (tagObj = getTagObject(ctx.doc.schema.tags, node));
+      const props = stringifyProps(node, tagObj, ctx);
+      if (props.length > 0)
+        ctx.indentAtStart = (ctx.indentAtStart ?? 0) + props.length + 1;
+      const str = typeof tagObj.stringify === "function" ? tagObj.stringify(node, ctx, onComment, onChompKeep) : identity.isScalar(node) ? stringifyString.stringifyString(node, ctx, onComment, onChompKeep) : node.toString(ctx, onComment, onChompKeep);
+      if (!props)
+        return str;
+      return identity.isScalar(node) || str[0] === "{" || str[0] === "[" ? `${props} ${str}` : `${props}
+${ctx.indent}${str}`;
+    }
+    exports.createStringifyContext = createStringifyContext;
+    exports.stringify = stringify;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyPair.js
+var require_stringifyPair = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyPair.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var stringify = require_stringify();
+    var stringifyComment = require_stringifyComment();
+    function stringifyPair({ key, value }, ctx, onComment, onChompKeep) {
+      const { allNullValues, doc, indent, indentStep, options: { commentString, indentSeq, simpleKeys } } = ctx;
+      let keyComment = identity.isNode(key) && key.comment || null;
+      if (simpleKeys) {
+        if (keyComment) {
+          throw new Error("With simple keys, key nodes cannot have comments");
+        }
+        if (identity.isCollection(key) || !identity.isNode(key) && typeof key === "object") {
+          const msg = "With simple keys, collection cannot be used as a key value";
+          throw new Error(msg);
+        }
+      }
+      let explicitKey = !simpleKeys && (!key || keyComment && value == null && !ctx.inFlow || identity.isCollection(key) || (identity.isScalar(key) ? key.type === Scalar.Scalar.BLOCK_FOLDED || key.type === Scalar.Scalar.BLOCK_LITERAL : typeof key === "object"));
+      ctx = Object.assign({}, ctx, {
+        allNullValues: false,
+        implicitKey: !explicitKey && (simpleKeys || !allNullValues),
+        indent: indent + indentStep
+      });
+      let keyCommentDone = false;
+      let chompKeep = false;
+      let str = stringify.stringify(key, ctx, () => keyCommentDone = true, () => chompKeep = true);
+      if (!explicitKey && !ctx.inFlow && str.length > 1024) {
+        if (simpleKeys)
+          throw new Error("With simple keys, single line scalar must not span more than 1024 characters");
+        explicitKey = true;
+      }
+      if (ctx.inFlow) {
+        if (allNullValues || value == null) {
+          if (keyCommentDone && onComment)
+            onComment();
+          return str === "" ? "?" : explicitKey ? `? ${str}` : str;
+        }
+      } else if (allNullValues && !simpleKeys || value == null && explicitKey) {
+        str = `? ${str}`;
+        if (keyComment && !keyCommentDone) {
+          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
+        } else if (chompKeep && onChompKeep)
+          onChompKeep();
+        return str;
+      }
+      if (keyCommentDone)
+        keyComment = null;
+      if (explicitKey) {
+        if (keyComment)
+          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
+        str = `? ${str}
+${indent}:`;
+      } else {
+        str = `${str}:`;
+        if (keyComment)
+          str += stringifyComment.lineComment(str, ctx.indent, commentString(keyComment));
+      }
+      let vsb, vcb, valueComment;
+      if (identity.isNode(value)) {
+        vsb = !!value.spaceBefore;
+        vcb = value.commentBefore;
+        valueComment = value.comment;
+      } else {
+        vsb = false;
+        vcb = null;
+        valueComment = null;
+        if (value && typeof value === "object")
+          value = doc.createNode(value);
+      }
+      ctx.implicitKey = false;
+      if (!explicitKey && !keyComment && identity.isScalar(value))
+        ctx.indentAtStart = str.length + 1;
+      chompKeep = false;
+      if (!indentSeq && indentStep.length >= 2 && !ctx.inFlow && !explicitKey && identity.isSeq(value) && !value.flow && !value.tag && !value.anchor) {
+        ctx.indent = ctx.indent.substring(2);
+      }
+      let valueCommentDone = false;
+      const valueStr = stringify.stringify(value, ctx, () => valueCommentDone = true, () => chompKeep = true);
+      let ws = " ";
+      if (keyComment || vsb || vcb) {
+        ws = vsb ? "\n" : "";
+        if (vcb) {
+          const cs = commentString(vcb);
+          ws += `
+${stringifyComment.indentComment(cs, ctx.indent)}`;
+        }
+        if (valueStr === "" && !ctx.inFlow) {
+          if (ws === "\n" && valueComment)
+            ws = "\n\n";
+        } else {
+          ws += `
+${ctx.indent}`;
+        }
+      } else if (!explicitKey && identity.isCollection(value)) {
+        const vs0 = valueStr[0];
+        const nl0 = valueStr.indexOf("\n");
+        const hasNewline = nl0 !== -1;
+        const flow = ctx.inFlow ?? value.flow ?? value.items.length === 0;
+        if (hasNewline || !flow) {
+          let hasPropsLine = false;
+          if (hasNewline && (vs0 === "&" || vs0 === "!")) {
+            let sp0 = valueStr.indexOf(" ");
+            if (vs0 === "&" && sp0 !== -1 && sp0 < nl0 && valueStr[sp0 + 1] === "!") {
+              sp0 = valueStr.indexOf(" ", sp0 + 1);
+            }
+            if (sp0 === -1 || nl0 < sp0)
+              hasPropsLine = true;
+          }
+          if (!hasPropsLine)
+            ws = `
+${ctx.indent}`;
+        }
+      } else if (valueStr === "" || valueStr[0] === "\n") {
+        ws = "";
+      }
+      str += ws + valueStr;
+      if (ctx.inFlow) {
+        if (valueCommentDone && onComment)
+          onComment();
+      } else if (valueComment && !valueCommentDone) {
+        str += stringifyComment.lineComment(str, ctx.indent, commentString(valueComment));
+      } else if (chompKeep && onChompKeep) {
+        onChompKeep();
+      }
+      return str;
+    }
+    exports.stringifyPair = stringifyPair;
+  }
+});
+
+// ../../node_modules/yaml/dist/log.js
+var require_log = __commonJS({
+  "../../node_modules/yaml/dist/log.js"(exports) {
+    "use strict";
+    var node_process = __require("process");
+    function debug(logLevel, ...messages) {
+      if (logLevel === "debug")
+        console.log(...messages);
+    }
+    function warn(logLevel, warning) {
+      if (logLevel === "debug" || logLevel === "warn") {
+        if (typeof node_process.emitWarning === "function")
+          node_process.emitWarning(warning);
+        else
+          console.warn(warning);
+      }
+    }
+    exports.debug = debug;
+    exports.warn = warn;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/merge.js
+var require_merge = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/merge.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var MERGE_KEY = "<<";
+    var merge = {
+      identify: (value) => value === MERGE_KEY || typeof value === "symbol" && value.description === MERGE_KEY,
+      default: "key",
+      tag: "tag:yaml.org,2002:merge",
+      test: /^<<$/,
+      resolve: () => Object.assign(new Scalar.Scalar(Symbol(MERGE_KEY)), {
+        addToJSMap: addMergeToJSMap
+      }),
+      stringify: () => MERGE_KEY
+    };
+    var isMergeKey = (ctx, key) => (merge.identify(key) || identity.isScalar(key) && (!key.type || key.type === Scalar.Scalar.PLAIN) && merge.identify(key.value)) && ctx?.doc.schema.tags.some((tag) => tag.tag === merge.tag && tag.default);
+    function addMergeToJSMap(ctx, map, value) {
+      const source = resolveAliasValue(ctx, value);
+      if (identity.isSeq(source))
+        for (const it of source.items)
+          mergeValue(ctx, map, it);
+      else if (Array.isArray(source))
+        for (const it of source)
+          mergeValue(ctx, map, it);
+      else
+        mergeValue(ctx, map, source);
+    }
+    function mergeValue(ctx, map, value) {
+      const source = resolveAliasValue(ctx, value);
+      if (!identity.isMap(source))
+        throw new Error("Merge sources must be maps or map aliases");
+      const srcMap = source.toJSON(null, ctx, Map);
+      for (const [key, value2] of srcMap) {
+        if (map instanceof Map) {
+          if (!map.has(key))
+            map.set(key, value2);
+        } else if (map instanceof Set) {
+          map.add(key);
+        } else if (!Object.prototype.hasOwnProperty.call(map, key)) {
+          Object.defineProperty(map, key, {
+            value: value2,
+            writable: true,
+            enumerable: true,
+            configurable: true
+          });
+        }
+      }
+      return map;
+    }
+    function resolveAliasValue(ctx, value) {
+      return ctx && identity.isAlias(value) ? value.resolve(ctx.doc, ctx) : value;
+    }
+    exports.addMergeToJSMap = addMergeToJSMap;
+    exports.isMergeKey = isMergeKey;
+    exports.merge = merge;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/addPairToJSMap.js
+var require_addPairToJSMap = __commonJS({
+  "../../node_modules/yaml/dist/nodes/addPairToJSMap.js"(exports) {
+    "use strict";
+    var log = require_log();
+    var merge = require_merge();
+    var stringify = require_stringify();
+    var identity = require_identity();
+    var toJS = require_toJS();
+    function addPairToJSMap(ctx, map, { key, value }) {
+      if (identity.isNode(key) && key.addToJSMap)
+        key.addToJSMap(ctx, map, value);
+      else if (merge.isMergeKey(ctx, key))
+        merge.addMergeToJSMap(ctx, map, value);
+      else {
+        const jsKey = toJS.toJS(key, "", ctx);
+        if (map instanceof Map) {
+          map.set(jsKey, toJS.toJS(value, jsKey, ctx));
+        } else if (map instanceof Set) {
+          map.add(jsKey);
+        } else {
+          const stringKey = stringifyKey(key, jsKey, ctx);
+          const jsValue = toJS.toJS(value, stringKey, ctx);
+          if (stringKey in map)
+            Object.defineProperty(map, stringKey, {
+              value: jsValue,
+              writable: true,
+              enumerable: true,
+              configurable: true
+            });
+          else
+            map[stringKey] = jsValue;
+        }
+      }
+      return map;
+    }
+    function stringifyKey(key, jsKey, ctx) {
+      if (jsKey === null)
+        return "";
+      if (typeof jsKey !== "object")
+        return String(jsKey);
+      if (identity.isNode(key) && ctx?.doc) {
+        const strCtx = stringify.createStringifyContext(ctx.doc, {});
+        strCtx.anchors = /* @__PURE__ */ new Set();
+        for (const node of ctx.anchors.keys())
+          strCtx.anchors.add(node.anchor);
+        strCtx.inFlow = true;
+        strCtx.inStringifyKey = true;
+        const strKey = key.toString(strCtx);
+        if (!ctx.mapKeyWarned) {
+          let jsonStr = JSON.stringify(strKey);
+          if (jsonStr.length > 40)
+            jsonStr = jsonStr.substring(0, 36) + '..."';
+          log.warn(ctx.doc.options.logLevel, `Keys with collection values will be stringified due to JS Object restrictions: ${jsonStr}. Set mapAsMap: true to use object keys.`);
+          ctx.mapKeyWarned = true;
+        }
+        return strKey;
+      }
+      return JSON.stringify(jsKey);
+    }
+    exports.addPairToJSMap = addPairToJSMap;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/Pair.js
+var require_Pair = __commonJS({
+  "../../node_modules/yaml/dist/nodes/Pair.js"(exports) {
+    "use strict";
+    var createNode = require_createNode();
+    var stringifyPair = require_stringifyPair();
+    var addPairToJSMap = require_addPairToJSMap();
+    var identity = require_identity();
+    function createPair(key, value, ctx) {
+      const k = createNode.createNode(key, void 0, ctx);
+      const v = createNode.createNode(value, void 0, ctx);
+      return new Pair(k, v);
+    }
+    var Pair = class _Pair {
+      constructor(key, value = null) {
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.PAIR });
+        this.key = key;
+        this.value = value;
+      }
+      clone(schema) {
+        let { key, value } = this;
+        if (identity.isNode(key))
+          key = key.clone(schema);
+        if (identity.isNode(value))
+          value = value.clone(schema);
+        return new _Pair(key, value);
+      }
+      toJSON(_, ctx) {
+        const pair = ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+        return addPairToJSMap.addPairToJSMap(ctx, pair, this);
+      }
+      toString(ctx, onComment, onChompKeep) {
+        return ctx?.doc ? stringifyPair.stringifyPair(this, ctx, onComment, onChompKeep) : JSON.stringify(this);
+      }
+    };
+    exports.Pair = Pair;
+    exports.createPair = createPair;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyCollection.js
+var require_stringifyCollection = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyCollection.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var stringify = require_stringify();
+    var stringifyComment = require_stringifyComment();
+    function stringifyCollection(collection, ctx, options) {
+      const flow = ctx.inFlow ?? collection.flow;
+      const stringify2 = flow ? stringifyFlowCollection : stringifyBlockCollection;
+      return stringify2(collection, ctx, options);
+    }
+    function stringifyBlockCollection({ comment, items }, ctx, { blockItemPrefix, flowChars, itemIndent, onChompKeep, onComment }) {
+      const { indent, options: { commentString } } = ctx;
+      const itemCtx = Object.assign({}, ctx, { indent: itemIndent, type: null });
+      let chompKeep = false;
+      const lines = [];
+      for (let i = 0; i < items.length; ++i) {
+        const item = items[i];
+        let comment2 = null;
+        if (identity.isNode(item)) {
+          if (!chompKeep && item.spaceBefore)
+            lines.push("");
+          addCommentBefore(ctx, lines, item.commentBefore, chompKeep);
+          if (item.comment)
+            comment2 = item.comment;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
+          if (ik) {
+            if (!chompKeep && ik.spaceBefore)
+              lines.push("");
+            addCommentBefore(ctx, lines, ik.commentBefore, chompKeep);
+          }
+        }
+        chompKeep = false;
+        let str2 = stringify.stringify(item, itemCtx, () => comment2 = null, () => chompKeep = true);
+        if (comment2)
+          str2 += stringifyComment.lineComment(str2, itemIndent, commentString(comment2));
+        if (chompKeep && comment2)
+          chompKeep = false;
+        lines.push(blockItemPrefix + str2);
+      }
+      let str;
+      if (lines.length === 0) {
+        str = flowChars.start + flowChars.end;
+      } else {
+        str = lines[0];
+        for (let i = 1; i < lines.length; ++i) {
+          const line = lines[i];
+          str += line ? `
+${indent}${line}` : "\n";
+        }
+      }
+      if (comment) {
+        str += "\n" + stringifyComment.indentComment(commentString(comment), indent);
+        if (onComment)
+          onComment();
+      } else if (chompKeep && onChompKeep)
+        onChompKeep();
+      return str;
+    }
+    function stringifyFlowCollection({ items }, ctx, { flowChars, itemIndent }) {
+      const { indent, indentStep, flowCollectionPadding: fcPadding, options: { commentString } } = ctx;
+      itemIndent += indentStep;
+      const itemCtx = Object.assign({}, ctx, {
+        indent: itemIndent,
+        inFlow: true,
+        type: null
+      });
+      let reqNewline = false;
+      let linesAtValue = 0;
+      const lines = [];
+      for (let i = 0; i < items.length; ++i) {
+        const item = items[i];
+        let comment = null;
+        if (identity.isNode(item)) {
+          if (item.spaceBefore)
+            lines.push("");
+          addCommentBefore(ctx, lines, item.commentBefore, false);
+          if (item.comment)
+            comment = item.comment;
+        } else if (identity.isPair(item)) {
+          const ik = identity.isNode(item.key) ? item.key : null;
+          if (ik) {
+            if (ik.spaceBefore)
+              lines.push("");
+            addCommentBefore(ctx, lines, ik.commentBefore, false);
+            if (ik.comment)
+              reqNewline = true;
+          }
+          const iv = identity.isNode(item.value) ? item.value : null;
+          if (iv) {
+            if (iv.comment)
+              comment = iv.comment;
+            if (iv.commentBefore)
+              reqNewline = true;
+          } else if (item.value == null && ik?.comment) {
+            comment = ik.comment;
+          }
+        }
+        if (comment)
+          reqNewline = true;
+        let str = stringify.stringify(item, itemCtx, () => comment = null);
+        reqNewline || (reqNewline = lines.length > linesAtValue || str.includes("\n"));
+        if (i < items.length - 1) {
+          str += ",";
+        } else if (ctx.options.trailingComma) {
+          if (ctx.options.lineWidth > 0) {
+            reqNewline || (reqNewline = lines.reduce((sum, line) => sum + line.length + 2, 2) + (str.length + 2) > ctx.options.lineWidth);
+          }
+          if (reqNewline) {
+            str += ",";
+          }
+        }
+        if (comment)
+          str += stringifyComment.lineComment(str, itemIndent, commentString(comment));
+        lines.push(str);
+        linesAtValue = lines.length;
+      }
+      const { start, end } = flowChars;
+      if (lines.length === 0) {
+        return start + end;
+      } else {
+        if (!reqNewline) {
+          const len = lines.reduce((sum, line) => sum + line.length + 2, 2);
+          reqNewline = ctx.options.lineWidth > 0 && len > ctx.options.lineWidth;
+        }
+        if (reqNewline) {
+          let str = start;
+          for (const line of lines)
+            str += line ? `
+${indentStep}${indent}${line}` : "\n";
+          return `${str}
+${indent}${end}`;
+        } else {
+          return `${start}${fcPadding}${lines.join(" ")}${fcPadding}${end}`;
+        }
+      }
+    }
+    function addCommentBefore({ indent, options: { commentString } }, lines, comment, chompKeep) {
+      if (comment && chompKeep)
+        comment = comment.replace(/^\n+/, "");
+      if (comment) {
+        const ic = stringifyComment.indentComment(commentString(comment), indent);
+        lines.push(ic.trimStart());
+      }
+    }
+    exports.stringifyCollection = stringifyCollection;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/YAMLMap.js
+var require_YAMLMap = __commonJS({
+  "../../node_modules/yaml/dist/nodes/YAMLMap.js"(exports) {
+    "use strict";
+    var stringifyCollection = require_stringifyCollection();
+    var addPairToJSMap = require_addPairToJSMap();
+    var Collection = require_Collection();
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var Scalar = require_Scalar();
+    function findPair(items, key) {
+      const k = identity.isScalar(key) ? key.value : key;
+      for (const it of items) {
+        if (identity.isPair(it)) {
+          if (it.key === key || it.key === k)
+            return it;
+          if (identity.isScalar(it.key) && it.key.value === k)
+            return it;
+        }
+      }
+      return void 0;
+    }
+    var YAMLMap = class extends Collection.Collection {
+      static get tagName() {
+        return "tag:yaml.org,2002:map";
+      }
+      constructor(schema) {
+        super(identity.MAP, schema);
+        this.items = [];
+      }
+      /**
+       * A generic collection parsing method that can be extended
+       * to other node classes that inherit from YAMLMap
+       */
+      static from(schema, obj, ctx) {
+        const { keepUndefined, replacer } = ctx;
+        const map = new this(schema);
+        const add = (key, value) => {
+          if (typeof replacer === "function")
+            value = replacer.call(obj, key, value);
+          else if (Array.isArray(replacer) && !replacer.includes(key))
+            return;
+          if (value !== void 0 || keepUndefined)
+            map.items.push(Pair.createPair(key, value, ctx));
+        };
+        if (obj instanceof Map) {
+          for (const [key, value] of obj)
+            add(key, value);
+        } else if (obj && typeof obj === "object") {
+          for (const key of Object.keys(obj))
+            add(key, obj[key]);
+        }
+        if (typeof schema.sortMapEntries === "function") {
+          map.items.sort(schema.sortMapEntries);
+        }
+        return map;
+      }
+      /**
+       * Adds a value to the collection.
+       *
+       * @param overwrite - If not set `true`, using a key that is already in the
+       *   collection will throw. Otherwise, overwrites the previous value.
+       */
+      add(pair, overwrite) {
+        let _pair;
+        if (identity.isPair(pair))
+          _pair = pair;
+        else if (!pair || typeof pair !== "object" || !("key" in pair)) {
+          _pair = new Pair.Pair(pair, pair?.value);
+        } else
+          _pair = new Pair.Pair(pair.key, pair.value);
+        const prev = findPair(this.items, _pair.key);
+        const sortEntries = this.schema?.sortMapEntries;
+        if (prev) {
+          if (!overwrite)
+            throw new Error(`Key ${_pair.key} already set`);
+          if (identity.isScalar(prev.value) && Scalar.isScalarValue(_pair.value))
+            prev.value.value = _pair.value;
+          else
+            prev.value = _pair.value;
+        } else if (sortEntries) {
+          const i = this.items.findIndex((item) => sortEntries(_pair, item) < 0);
+          if (i === -1)
+            this.items.push(_pair);
+          else
+            this.items.splice(i, 0, _pair);
+        } else {
+          this.items.push(_pair);
+        }
+      }
+      delete(key) {
+        const it = findPair(this.items, key);
+        if (!it)
+          return false;
+        const del = this.items.splice(this.items.indexOf(it), 1);
+        return del.length > 0;
+      }
+      get(key, keepScalar) {
+        const it = findPair(this.items, key);
+        const node = it?.value;
+        return (!keepScalar && identity.isScalar(node) ? node.value : node) ?? void 0;
+      }
+      has(key) {
+        return !!findPair(this.items, key);
+      }
+      set(key, value) {
+        this.add(new Pair.Pair(key, value), true);
+      }
+      /**
+       * @param ctx - Conversion context, originally set in Document#toJS()
+       * @param {Class} Type - If set, forces the returned collection type
+       * @returns Instance of Type, Map, or Object
+       */
+      toJSON(_, ctx, Type) {
+        const map = Type ? new Type() : ctx?.mapAsMap ? /* @__PURE__ */ new Map() : {};
+        if (ctx?.onCreate)
+          ctx.onCreate(map);
+        for (const item of this.items)
+          addPairToJSMap.addPairToJSMap(ctx, map, item);
+        return map;
+      }
+      toString(ctx, onComment, onChompKeep) {
+        if (!ctx)
+          return JSON.stringify(this);
+        for (const item of this.items) {
+          if (!identity.isPair(item))
+            throw new Error(`Map items must all be pairs; found ${JSON.stringify(item)} instead`);
+        }
+        if (!ctx.allNullValues && this.hasAllNullValues(false))
+          ctx = Object.assign({}, ctx, { allNullValues: true });
+        return stringifyCollection.stringifyCollection(this, ctx, {
+          blockItemPrefix: "",
+          flowChars: { start: "{", end: "}" },
+          itemIndent: ctx.indent || "",
+          onChompKeep,
+          onComment
+        });
+      }
+    };
+    exports.YAMLMap = YAMLMap;
+    exports.findPair = findPair;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/common/map.js
+var require_map = __commonJS({
+  "../../node_modules/yaml/dist/schema/common/map.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var YAMLMap = require_YAMLMap();
+    var map = {
+      collection: "map",
+      default: true,
+      nodeClass: YAMLMap.YAMLMap,
+      tag: "tag:yaml.org,2002:map",
+      resolve(map2, onError) {
+        if (!identity.isMap(map2))
+          onError("Expected a mapping for this tag");
+        return map2;
+      },
+      createNode: (schema, obj, ctx) => YAMLMap.YAMLMap.from(schema, obj, ctx)
+    };
+    exports.map = map;
+  }
+});
+
+// ../../node_modules/yaml/dist/nodes/YAMLSeq.js
+var require_YAMLSeq = __commonJS({
+  "../../node_modules/yaml/dist/nodes/YAMLSeq.js"(exports) {
+    "use strict";
+    var createNode = require_createNode();
+    var stringifyCollection = require_stringifyCollection();
+    var Collection = require_Collection();
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var toJS = require_toJS();
+    var YAMLSeq = class extends Collection.Collection {
+      static get tagName() {
+        return "tag:yaml.org,2002:seq";
+      }
+      constructor(schema) {
+        super(identity.SEQ, schema);
+        this.items = [];
+      }
+      add(value) {
+        this.items.push(value);
+      }
+      /**
+       * Removes a value from the collection.
+       *
+       * `key` must contain a representation of an integer for this to succeed.
+       * It may be wrapped in a `Scalar`.
+       *
+       * @returns `true` if the item was found and removed.
+       */
+      delete(key) {
+        const idx = asItemIndex(key);
+        if (typeof idx !== "number")
+          return false;
+        const del = this.items.splice(idx, 1);
+        return del.length > 0;
+      }
+      get(key, keepScalar) {
+        const idx = asItemIndex(key);
+        if (typeof idx !== "number")
+          return void 0;
+        const it = this.items[idx];
+        return !keepScalar && identity.isScalar(it) ? it.value : it;
+      }
+      /**
+       * Checks if the collection includes a value with the key `key`.
+       *
+       * `key` must contain a representation of an integer for this to succeed.
+       * It may be wrapped in a `Scalar`.
+       */
+      has(key) {
+        const idx = asItemIndex(key);
+        return typeof idx === "number" && idx < this.items.length;
+      }
+      /**
+       * Sets a value in this collection. For `!!set`, `value` needs to be a
+       * boolean to add/remove the item from the set.
+       *
+       * If `key` does not contain a representation of an integer, this will throw.
+       * It may be wrapped in a `Scalar`.
+       */
+      set(key, value) {
+        const idx = asItemIndex(key);
+        if (typeof idx !== "number")
+          throw new Error(`Expected a valid index, not ${key}.`);
+        const prev = this.items[idx];
+        if (identity.isScalar(prev) && Scalar.isScalarValue(value))
+          prev.value = value;
+        else
+          this.items[idx] = value;
+      }
+      toJSON(_, ctx) {
+        const seq = [];
+        if (ctx?.onCreate)
+          ctx.onCreate(seq);
+        let i = 0;
+        for (const item of this.items)
+          seq.push(toJS.toJS(item, String(i++), ctx));
+        return seq;
+      }
+      toString(ctx, onComment, onChompKeep) {
+        if (!ctx)
+          return JSON.stringify(this);
+        return stringifyCollection.stringifyCollection(this, ctx, {
+          blockItemPrefix: "- ",
+          flowChars: { start: "[", end: "]" },
+          itemIndent: (ctx.indent || "") + "  ",
+          onChompKeep,
+          onComment
+        });
+      }
+      static from(schema, obj, ctx) {
+        const { replacer } = ctx;
+        const seq = new this(schema);
+        if (obj && Symbol.iterator in Object(obj)) {
+          let i = 0;
+          for (let it of obj) {
+            if (typeof replacer === "function") {
+              const key = obj instanceof Set ? it : String(i++);
+              it = replacer.call(obj, key, it);
+            }
+            seq.items.push(createNode.createNode(it, void 0, ctx));
+          }
+        }
+        return seq;
+      }
+    };
+    function asItemIndex(key) {
+      let idx = identity.isScalar(key) ? key.value : key;
+      if (idx && typeof idx === "string")
+        idx = Number(idx);
+      return typeof idx === "number" && Number.isInteger(idx) && idx >= 0 ? idx : null;
+    }
+    exports.YAMLSeq = YAMLSeq;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/common/seq.js
+var require_seq = __commonJS({
+  "../../node_modules/yaml/dist/schema/common/seq.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var YAMLSeq = require_YAMLSeq();
+    var seq = {
+      collection: "seq",
+      default: true,
+      nodeClass: YAMLSeq.YAMLSeq,
+      tag: "tag:yaml.org,2002:seq",
+      resolve(seq2, onError) {
+        if (!identity.isSeq(seq2))
+          onError("Expected a sequence for this tag");
+        return seq2;
+      },
+      createNode: (schema, obj, ctx) => YAMLSeq.YAMLSeq.from(schema, obj, ctx)
+    };
+    exports.seq = seq;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/common/string.js
+var require_string = __commonJS({
+  "../../node_modules/yaml/dist/schema/common/string.js"(exports) {
+    "use strict";
+    var stringifyString = require_stringifyString();
+    var string = {
+      identify: (value) => typeof value === "string",
+      default: true,
+      tag: "tag:yaml.org,2002:str",
+      resolve: (str) => str,
+      stringify(item, ctx, onComment, onChompKeep) {
+        ctx = Object.assign({ actualString: true }, ctx);
+        return stringifyString.stringifyString(item, ctx, onComment, onChompKeep);
+      }
+    };
+    exports.string = string;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/common/null.js
+var require_null = __commonJS({
+  "../../node_modules/yaml/dist/schema/common/null.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var nullTag = {
+      identify: (value) => value == null,
+      createNode: () => new Scalar.Scalar(null),
+      default: true,
+      tag: "tag:yaml.org,2002:null",
+      test: /^(?:~|[Nn]ull|NULL)?$/,
+      resolve: () => new Scalar.Scalar(null),
+      stringify: ({ source }, ctx) => typeof source === "string" && nullTag.test.test(source) ? source : ctx.options.nullStr
+    };
+    exports.nullTag = nullTag;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/core/bool.js
+var require_bool = __commonJS({
+  "../../node_modules/yaml/dist/schema/core/bool.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var boolTag = {
+      identify: (value) => typeof value === "boolean",
+      default: true,
+      tag: "tag:yaml.org,2002:bool",
+      test: /^(?:[Tt]rue|TRUE|[Ff]alse|FALSE)$/,
+      resolve: (str) => new Scalar.Scalar(str[0] === "t" || str[0] === "T"),
+      stringify({ source, value }, ctx) {
+        if (source && boolTag.test.test(source)) {
+          const sv = source[0] === "t" || source[0] === "T";
+          if (value === sv)
+            return source;
+        }
+        return value ? ctx.options.trueStr : ctx.options.falseStr;
+      }
+    };
+    exports.boolTag = boolTag;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyNumber.js
+var require_stringifyNumber = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyNumber.js"(exports) {
+    "use strict";
+    function stringifyNumber({ format, minFractionDigits, tag, value }) {
+      if (typeof value === "bigint")
+        return String(value);
+      const num2 = typeof value === "number" ? value : Number(value);
+      if (!isFinite(num2))
+        return isNaN(num2) ? ".nan" : num2 < 0 ? "-.inf" : ".inf";
+      let n = Object.is(value, -0) ? "-0" : JSON.stringify(value);
+      if (!format && minFractionDigits && (!tag || tag === "tag:yaml.org,2002:float") && /^-?\d/.test(n) && !n.includes("e")) {
+        let i = n.indexOf(".");
+        if (i < 0) {
+          i = n.length;
+          n += ".";
+        }
+        let d = minFractionDigits - (n.length - i - 1);
+        while (d-- > 0)
+          n += "0";
+      }
+      return n;
+    }
+    exports.stringifyNumber = stringifyNumber;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/core/float.js
+var require_float = __commonJS({
+  "../../node_modules/yaml/dist/schema/core/float.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var stringifyNumber = require_stringifyNumber();
+    var floatNaN = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
+      resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+      stringify: stringifyNumber.stringifyNumber
+    };
+    var floatExp = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      format: "EXP",
+      test: /^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)[eE][-+]?[0-9]+$/,
+      resolve: (str) => parseFloat(str),
+      stringify(node) {
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+      }
+    };
+    var float = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      test: /^[-+]?(?:\.[0-9]+|[0-9]+\.[0-9]*)$/,
+      resolve(str) {
+        const node = new Scalar.Scalar(parseFloat(str));
+        const dot = str.indexOf(".");
+        if (dot !== -1 && str[str.length - 1] === "0")
+          node.minFractionDigits = str.length - dot - 1;
+        return node;
+      },
+      stringify: stringifyNumber.stringifyNumber
+    };
+    exports.float = float;
+    exports.floatExp = floatExp;
+    exports.floatNaN = floatNaN;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/core/int.js
+var require_int = __commonJS({
+  "../../node_modules/yaml/dist/schema/core/int.js"(exports) {
+    "use strict";
+    var stringifyNumber = require_stringifyNumber();
+    var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
+    var intResolve = (str, offset, radix, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str.substring(offset), radix);
+    function intStringify(node, radix, prefix) {
+      const { value } = node;
+      if (intIdentify(value) && value >= 0)
+        return prefix + value.toString(radix);
+      return stringifyNumber.stringifyNumber(node);
+    }
+    var intOct = {
+      identify: (value) => intIdentify(value) && value >= 0,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "OCT",
+      test: /^0o[0-7]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 2, 8, opt),
+      stringify: (node) => intStringify(node, 8, "0o")
+    };
+    var int = {
+      identify: intIdentify,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      test: /^[-+]?[0-9]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
+      stringify: stringifyNumber.stringifyNumber
+    };
+    var intHex = {
+      identify: (value) => intIdentify(value) && value >= 0,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "HEX",
+      test: /^0x[0-9a-fA-F]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
+      stringify: (node) => intStringify(node, 16, "0x")
+    };
+    exports.int = int;
+    exports.intHex = intHex;
+    exports.intOct = intOct;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/core/schema.js
+var require_schema = __commonJS({
+  "../../node_modules/yaml/dist/schema/core/schema.js"(exports) {
+    "use strict";
+    var map = require_map();
+    var _null = require_null();
+    var seq = require_seq();
+    var string = require_string();
+    var bool = require_bool();
+    var float = require_float();
+    var int = require_int();
+    var schema = [
+      map.map,
+      seq.seq,
+      string.string,
+      _null.nullTag,
+      bool.boolTag,
+      int.intOct,
+      int.int,
+      int.intHex,
+      float.floatNaN,
+      float.floatExp,
+      float.float
+    ];
+    exports.schema = schema;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/json/schema.js
+var require_schema2 = __commonJS({
+  "../../node_modules/yaml/dist/schema/json/schema.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var map = require_map();
+    var seq = require_seq();
+    function intIdentify(value) {
+      return typeof value === "bigint" || Number.isInteger(value);
+    }
+    var stringifyJSON = ({ value }) => JSON.stringify(value);
+    var jsonScalars = [
+      {
+        identify: (value) => typeof value === "string",
+        default: true,
+        tag: "tag:yaml.org,2002:str",
+        resolve: (str) => str,
+        stringify: stringifyJSON
+      },
+      {
+        identify: (value) => value == null,
+        createNode: () => new Scalar.Scalar(null),
+        default: true,
+        tag: "tag:yaml.org,2002:null",
+        test: /^null$/,
+        resolve: () => null,
+        stringify: stringifyJSON
+      },
+      {
+        identify: (value) => typeof value === "boolean",
+        default: true,
+        tag: "tag:yaml.org,2002:bool",
+        test: /^true$|^false$/,
+        resolve: (str) => str === "true",
+        stringify: stringifyJSON
+      },
+      {
+        identify: intIdentify,
+        default: true,
+        tag: "tag:yaml.org,2002:int",
+        test: /^-?(?:0|[1-9][0-9]*)$/,
+        resolve: (str, _onError, { intAsBigInt }) => intAsBigInt ? BigInt(str) : parseInt(str, 10),
+        stringify: ({ value }) => intIdentify(value) ? value.toString() : JSON.stringify(value)
+      },
+      {
+        identify: (value) => typeof value === "number",
+        default: true,
+        tag: "tag:yaml.org,2002:float",
+        test: /^-?(?:0|[1-9][0-9]*)(?:\.[0-9]*)?(?:[eE][-+]?[0-9]+)?$/,
+        resolve: (str) => parseFloat(str),
+        stringify: stringifyJSON
+      }
+    ];
+    var jsonError = {
+      default: true,
+      tag: "",
+      test: /^/,
+      resolve(str, onError) {
+        onError(`Unresolved plain scalar ${JSON.stringify(str)}`);
+        return str;
+      }
+    };
+    var schema = [map.map, seq.seq].concat(jsonScalars, jsonError);
+    exports.schema = schema;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/binary.js
+var require_binary = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/binary.js"(exports) {
+    "use strict";
+    var node_buffer = __require("buffer");
+    var Scalar = require_Scalar();
+    var stringifyString = require_stringifyString();
+    var binary2 = {
+      identify: (value) => value instanceof Uint8Array,
+      // Buffer inherits from Uint8Array
+      default: false,
+      tag: "tag:yaml.org,2002:binary",
+      /**
+       * Returns a Buffer in node and an Uint8Array in browsers
+       *
+       * To use the resulting buffer as an image, you'll want to do something like:
+       *
+       *   const blob = new Blob([buffer], { type: 'image/jpeg' })
+       *   document.querySelector('#photo').src = URL.createObjectURL(blob)
+       */
+      resolve(src, onError) {
+        if (typeof node_buffer.Buffer === "function") {
+          return node_buffer.Buffer.from(src, "base64");
+        } else if (typeof atob === "function") {
+          const str = atob(src.replace(/[\n\r]/g, ""));
+          const buffer = new Uint8Array(str.length);
+          for (let i = 0; i < str.length; ++i)
+            buffer[i] = str.charCodeAt(i);
+          return buffer;
+        } else {
+          onError("This environment does not support reading binary tags; either Buffer or atob is required");
+          return src;
+        }
+      },
+      stringify({ comment, type, value }, ctx, onComment, onChompKeep) {
+        if (!value)
+          return "";
+        const buf = value;
+        let str;
+        if (typeof node_buffer.Buffer === "function") {
+          str = buf instanceof node_buffer.Buffer ? buf.toString("base64") : node_buffer.Buffer.from(buf.buffer).toString("base64");
+        } else if (typeof btoa === "function") {
+          let s = "";
+          for (let i = 0; i < buf.length; ++i)
+            s += String.fromCharCode(buf[i]);
+          str = btoa(s);
+        } else {
+          throw new Error("This environment does not support writing binary tags; either Buffer or btoa is required");
+        }
+        type ?? (type = Scalar.Scalar.BLOCK_LITERAL);
+        if (type !== Scalar.Scalar.QUOTE_DOUBLE) {
+          const lineWidth = Math.max(ctx.options.lineWidth - ctx.indent.length, ctx.options.minContentWidth);
+          const n = Math.ceil(str.length / lineWidth);
+          const lines = new Array(n);
+          for (let i = 0, o = 0; i < n; ++i, o += lineWidth) {
+            lines[i] = str.substr(o, lineWidth);
+          }
+          str = lines.join(type === Scalar.Scalar.BLOCK_LITERAL ? "\n" : " ");
+        }
+        return stringifyString.stringifyString({ comment, type, value: str }, ctx, onComment, onChompKeep);
+      }
+    };
+    exports.binary = binary2;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/pairs.js
+var require_pairs = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/pairs.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var Scalar = require_Scalar();
+    var YAMLSeq = require_YAMLSeq();
+    function resolvePairs(seq, onError) {
+      if (identity.isSeq(seq)) {
+        for (let i = 0; i < seq.items.length; ++i) {
+          let item = seq.items[i];
+          if (identity.isPair(item))
+            continue;
+          else if (identity.isMap(item)) {
+            if (item.items.length > 1)
+              onError("Each pair must have its own sequence indicator");
+            const pair = item.items[0] || new Pair.Pair(new Scalar.Scalar(null));
+            if (item.commentBefore)
+              pair.key.commentBefore = pair.key.commentBefore ? `${item.commentBefore}
+${pair.key.commentBefore}` : item.commentBefore;
+            if (item.comment) {
+              const cn = pair.value ?? pair.key;
+              cn.comment = cn.comment ? `${item.comment}
+${cn.comment}` : item.comment;
+            }
+            item = pair;
+          }
+          seq.items[i] = identity.isPair(item) ? item : new Pair.Pair(item);
+        }
+      } else
+        onError("Expected a sequence for this tag");
+      return seq;
+    }
+    function createPairs(schema, iterable, ctx) {
+      const { replacer } = ctx;
+      const pairs2 = new YAMLSeq.YAMLSeq(schema);
+      pairs2.tag = "tag:yaml.org,2002:pairs";
+      let i = 0;
+      if (iterable && Symbol.iterator in Object(iterable))
+        for (let it of iterable) {
+          if (typeof replacer === "function")
+            it = replacer.call(iterable, String(i++), it);
+          let key, value;
+          if (Array.isArray(it)) {
+            if (it.length === 2) {
+              key = it[0];
+              value = it[1];
+            } else
+              throw new TypeError(`Expected [key, value] tuple: ${it}`);
+          } else if (it && it instanceof Object) {
+            const keys = Object.keys(it);
+            if (keys.length === 1) {
+              key = keys[0];
+              value = it[key];
+            } else {
+              throw new TypeError(`Expected tuple with one key, not ${keys.length} keys`);
+            }
+          } else {
+            key = it;
+          }
+          pairs2.items.push(Pair.createPair(key, value, ctx));
+        }
+      return pairs2;
+    }
+    var pairs = {
+      collection: "seq",
+      default: false,
+      tag: "tag:yaml.org,2002:pairs",
+      resolve: resolvePairs,
+      createNode: createPairs
+    };
+    exports.createPairs = createPairs;
+    exports.pairs = pairs;
+    exports.resolvePairs = resolvePairs;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/omap.js
+var require_omap = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/omap.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var toJS = require_toJS();
+    var YAMLMap = require_YAMLMap();
+    var YAMLSeq = require_YAMLSeq();
+    var pairs = require_pairs();
+    var YAMLOMap = class _YAMLOMap extends YAMLSeq.YAMLSeq {
+      constructor() {
+        super();
+        this.add = YAMLMap.YAMLMap.prototype.add.bind(this);
+        this.delete = YAMLMap.YAMLMap.prototype.delete.bind(this);
+        this.get = YAMLMap.YAMLMap.prototype.get.bind(this);
+        this.has = YAMLMap.YAMLMap.prototype.has.bind(this);
+        this.set = YAMLMap.YAMLMap.prototype.set.bind(this);
+        this.tag = _YAMLOMap.tag;
+      }
+      /**
+       * If `ctx` is given, the return type is actually `Map<unknown, unknown>`,
+       * but TypeScript won't allow widening the signature of a child method.
+       */
+      toJSON(_, ctx) {
+        if (!ctx)
+          return super.toJSON(_);
+        const map = /* @__PURE__ */ new Map();
+        if (ctx?.onCreate)
+          ctx.onCreate(map);
+        for (const pair of this.items) {
+          let key, value;
+          if (identity.isPair(pair)) {
+            key = toJS.toJS(pair.key, "", ctx);
+            value = toJS.toJS(pair.value, key, ctx);
+          } else {
+            key = toJS.toJS(pair, "", ctx);
+          }
+          if (map.has(key))
+            throw new Error("Ordered maps must not include duplicate keys");
+          map.set(key, value);
+        }
+        return map;
+      }
+      static from(schema, iterable, ctx) {
+        const pairs$1 = pairs.createPairs(schema, iterable, ctx);
+        const omap2 = new this();
+        omap2.items = pairs$1.items;
+        return omap2;
+      }
+    };
+    YAMLOMap.tag = "tag:yaml.org,2002:omap";
+    var omap = {
+      collection: "seq",
+      identify: (value) => value instanceof Map,
+      nodeClass: YAMLOMap,
+      default: false,
+      tag: "tag:yaml.org,2002:omap",
+      resolve(seq, onError) {
+        const pairs$1 = pairs.resolvePairs(seq, onError);
+        const seenKeys = [];
+        for (const { key } of pairs$1.items) {
+          if (identity.isScalar(key)) {
+            if (seenKeys.includes(key.value)) {
+              onError(`Ordered maps must not include duplicate keys: ${key.value}`);
+            } else {
+              seenKeys.push(key.value);
+            }
+          }
+        }
+        return Object.assign(new YAMLOMap(), pairs$1);
+      },
+      createNode: (schema, iterable, ctx) => YAMLOMap.from(schema, iterable, ctx)
+    };
+    exports.YAMLOMap = YAMLOMap;
+    exports.omap = omap;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/bool.js
+var require_bool2 = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/bool.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    function boolStringify({ value, source }, ctx) {
+      const boolObj = value ? trueTag : falseTag;
+      if (source && boolObj.test.test(source))
+        return source;
+      return value ? ctx.options.trueStr : ctx.options.falseStr;
+    }
+    var trueTag = {
+      identify: (value) => value === true,
+      default: true,
+      tag: "tag:yaml.org,2002:bool",
+      test: /^(?:Y|y|[Yy]es|YES|[Tt]rue|TRUE|[Oo]n|ON)$/,
+      resolve: () => new Scalar.Scalar(true),
+      stringify: boolStringify
+    };
+    var falseTag = {
+      identify: (value) => value === false,
+      default: true,
+      tag: "tag:yaml.org,2002:bool",
+      test: /^(?:N|n|[Nn]o|NO|[Ff]alse|FALSE|[Oo]ff|OFF)$/,
+      resolve: () => new Scalar.Scalar(false),
+      stringify: boolStringify
+    };
+    exports.falseTag = falseTag;
+    exports.trueTag = trueTag;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/float.js
+var require_float2 = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/float.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var stringifyNumber = require_stringifyNumber();
+    var floatNaN = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      test: /^(?:[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$/,
+      resolve: (str) => str.slice(-3).toLowerCase() === "nan" ? NaN : str[0] === "-" ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY,
+      stringify: stringifyNumber.stringifyNumber
+    };
+    var floatExp = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      format: "EXP",
+      test: /^[-+]?(?:[0-9][0-9_]*)?(?:\.[0-9_]*)?[eE][-+]?[0-9]+$/,
+      resolve: (str) => parseFloat(str.replace(/_/g, "")),
+      stringify(node) {
+        const num2 = Number(node.value);
+        return isFinite(num2) ? num2.toExponential() : stringifyNumber.stringifyNumber(node);
+      }
+    };
+    var float = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      test: /^[-+]?(?:[0-9][0-9_]*)?\.[0-9_]*$/,
+      resolve(str) {
+        const node = new Scalar.Scalar(parseFloat(str.replace(/_/g, "")));
+        const dot = str.indexOf(".");
+        if (dot !== -1) {
+          const f = str.substring(dot + 1).replace(/_/g, "");
+          if (f[f.length - 1] === "0")
+            node.minFractionDigits = f.length;
+        }
+        return node;
+      },
+      stringify: stringifyNumber.stringifyNumber
+    };
+    exports.float = float;
+    exports.floatExp = floatExp;
+    exports.floatNaN = floatNaN;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/int.js
+var require_int2 = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/int.js"(exports) {
+    "use strict";
+    var stringifyNumber = require_stringifyNumber();
+    var intIdentify = (value) => typeof value === "bigint" || Number.isInteger(value);
+    function intResolve(str, offset, radix, { intAsBigInt }) {
+      const sign = str[0];
+      if (sign === "-" || sign === "+")
+        offset += 1;
+      str = str.substring(offset).replace(/_/g, "");
+      if (intAsBigInt) {
+        switch (radix) {
+          case 2:
+            str = `0b${str}`;
+            break;
+          case 8:
+            str = `0o${str}`;
+            break;
+          case 16:
+            str = `0x${str}`;
+            break;
+        }
+        const n2 = BigInt(str);
+        return sign === "-" ? BigInt(-1) * n2 : n2;
+      }
+      const n = parseInt(str, radix);
+      return sign === "-" ? -1 * n : n;
+    }
+    function intStringify(node, radix, prefix) {
+      const { value } = node;
+      if (intIdentify(value)) {
+        const str = value.toString(radix);
+        return value < 0 ? "-" + prefix + str.substr(1) : prefix + str;
+      }
+      return stringifyNumber.stringifyNumber(node);
+    }
+    var intBin = {
+      identify: intIdentify,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "BIN",
+      test: /^[-+]?0b[0-1_]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 2, 2, opt),
+      stringify: (node) => intStringify(node, 2, "0b")
+    };
+    var intOct = {
+      identify: intIdentify,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "OCT",
+      test: /^[-+]?0[0-7_]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 1, 8, opt),
+      stringify: (node) => intStringify(node, 8, "0")
+    };
+    var int = {
+      identify: intIdentify,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      test: /^[-+]?[0-9][0-9_]*$/,
+      resolve: (str, _onError, opt) => intResolve(str, 0, 10, opt),
+      stringify: stringifyNumber.stringifyNumber
+    };
+    var intHex = {
+      identify: intIdentify,
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "HEX",
+      test: /^[-+]?0x[0-9a-fA-F_]+$/,
+      resolve: (str, _onError, opt) => intResolve(str, 2, 16, opt),
+      stringify: (node) => intStringify(node, 16, "0x")
+    };
+    exports.int = int;
+    exports.intBin = intBin;
+    exports.intHex = intHex;
+    exports.intOct = intOct;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/set.js
+var require_set = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/set.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var YAMLMap = require_YAMLMap();
+    var YAMLSet = class _YAMLSet extends YAMLMap.YAMLMap {
+      constructor(schema) {
+        super(schema);
+        this.tag = _YAMLSet.tag;
+      }
+      add(key) {
+        let pair;
+        if (identity.isPair(key))
+          pair = key;
+        else if (key && typeof key === "object" && "key" in key && "value" in key && key.value === null)
+          pair = new Pair.Pair(key.key, null);
+        else
+          pair = new Pair.Pair(key, null);
+        const prev = YAMLMap.findPair(this.items, pair.key);
+        if (!prev)
+          this.items.push(pair);
+      }
+      /**
+       * If `keepPair` is `true`, returns the Pair matching `key`.
+       * Otherwise, returns the value of that Pair's key.
+       */
+      get(key, keepPair) {
+        const pair = YAMLMap.findPair(this.items, key);
+        return !keepPair && identity.isPair(pair) ? identity.isScalar(pair.key) ? pair.key.value : pair.key : pair;
+      }
+      set(key, value) {
+        if (typeof value !== "boolean")
+          throw new Error(`Expected boolean value for set(key, value) in a YAML set, not ${typeof value}`);
+        const prev = YAMLMap.findPair(this.items, key);
+        if (prev && !value) {
+          this.items.splice(this.items.indexOf(prev), 1);
+        } else if (!prev && value) {
+          this.items.push(new Pair.Pair(key));
+        }
+      }
+      toJSON(_, ctx) {
+        return super.toJSON(_, ctx, Set);
+      }
+      toString(ctx, onComment, onChompKeep) {
+        if (!ctx)
+          return JSON.stringify(this);
+        if (this.hasAllNullValues(true))
+          return super.toString(Object.assign({}, ctx, { allNullValues: true }), onComment, onChompKeep);
+        else
+          throw new Error("Set items must all have null values");
+      }
+      static from(schema, iterable, ctx) {
+        const { replacer } = ctx;
+        const set2 = new this(schema);
+        if (iterable && Symbol.iterator in Object(iterable))
+          for (let value of iterable) {
+            if (typeof replacer === "function")
+              value = replacer.call(iterable, value, value);
+            set2.items.push(Pair.createPair(value, null, ctx));
+          }
+        return set2;
+      }
+    };
+    YAMLSet.tag = "tag:yaml.org,2002:set";
+    var set = {
+      collection: "map",
+      identify: (value) => value instanceof Set,
+      nodeClass: YAMLSet,
+      default: false,
+      tag: "tag:yaml.org,2002:set",
+      createNode: (schema, iterable, ctx) => YAMLSet.from(schema, iterable, ctx),
+      resolve(map, onError) {
+        if (identity.isMap(map)) {
+          if (map.hasAllNullValues(true))
+            return Object.assign(new YAMLSet(), map);
+          else
+            onError("Set items must all have null values");
+        } else
+          onError("Expected a mapping for this tag");
+        return map;
+      }
+    };
+    exports.YAMLSet = YAMLSet;
+    exports.set = set;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/timestamp.js
+var require_timestamp = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/timestamp.js"(exports) {
+    "use strict";
+    var stringifyNumber = require_stringifyNumber();
+    function parseSexagesimal(str, asBigInt) {
+      const sign = str[0];
+      const parts = sign === "-" || sign === "+" ? str.substring(1) : str;
+      const num2 = (n) => asBigInt ? BigInt(n) : Number(n);
+      const res = parts.replace(/_/g, "").split(":").reduce((res2, p) => res2 * num2(60) + num2(p), num2(0));
+      return sign === "-" ? num2(-1) * res : res;
+    }
+    function stringifySexagesimal(node) {
+      let { value } = node;
+      let num2 = (n) => n;
+      if (typeof value === "bigint")
+        num2 = (n) => BigInt(n);
+      else if (isNaN(value) || !isFinite(value))
+        return stringifyNumber.stringifyNumber(node);
+      let sign = "";
+      if (value < 0) {
+        sign = "-";
+        value *= num2(-1);
+      }
+      const _60 = num2(60);
+      const parts = [value % _60];
+      if (value < 60) {
+        parts.unshift(0);
+      } else {
+        value = (value - parts[0]) / _60;
+        parts.unshift(value % _60);
+        if (value >= 60) {
+          value = (value - parts[0]) / _60;
+          parts.unshift(value);
+        }
+      }
+      return sign + parts.map((n) => String(n).padStart(2, "0")).join(":").replace(/000000\d*$/, "");
+    }
+    var intTime = {
+      identify: (value) => typeof value === "bigint" || Number.isInteger(value),
+      default: true,
+      tag: "tag:yaml.org,2002:int",
+      format: "TIME",
+      test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+$/,
+      resolve: (str, _onError, { intAsBigInt }) => parseSexagesimal(str, intAsBigInt),
+      stringify: stringifySexagesimal
+    };
+    var floatTime = {
+      identify: (value) => typeof value === "number",
+      default: true,
+      tag: "tag:yaml.org,2002:float",
+      format: "TIME",
+      test: /^[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*$/,
+      resolve: (str) => parseSexagesimal(str, false),
+      stringify: stringifySexagesimal
+    };
+    var timestamp = {
+      identify: (value) => value instanceof Date,
+      default: true,
+      tag: "tag:yaml.org,2002:timestamp",
+      // If the time zone is omitted, the timestamp is assumed to be specified in UTC. The time part
+      // may be omitted altogether, resulting in a date format. In such a case, the time part is
+      // assumed to be 00:00:00Z (start of day, UTC).
+      test: RegExp("^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?:(?:t|T|[ \\t]+)([0-9]{1,2}):([0-9]{1,2}):([0-9]{1,2}(\\.[0-9]+)?)(?:[ \\t]*(Z|[-+][012]?[0-9](?::[0-9]{2})?))?)?$"),
+      resolve(str) {
+        const match = str.match(timestamp.test);
+        if (!match)
+          throw new Error("!!timestamp expects a date, starting with yyyy-mm-dd");
+        const [, year, month, day, hour, minute, second] = match.map(Number);
+        const millisec = match[7] ? Number((match[7] + "00").substr(1, 3)) : 0;
+        let date = Date.UTC(year, month - 1, day, hour || 0, minute || 0, second || 0, millisec);
+        const tz = match[8];
+        if (tz && tz !== "Z") {
+          let d = parseSexagesimal(tz, false);
+          if (Math.abs(d) < 30)
+            d *= 60;
+          date -= 6e4 * d;
+        }
+        return new Date(date);
+      },
+      stringify: ({ value }) => value?.toISOString().replace(/(T00:00:00)?\.000Z$/, "") ?? ""
+    };
+    exports.floatTime = floatTime;
+    exports.intTime = intTime;
+    exports.timestamp = timestamp;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/yaml-1.1/schema.js
+var require_schema3 = __commonJS({
+  "../../node_modules/yaml/dist/schema/yaml-1.1/schema.js"(exports) {
+    "use strict";
+    var map = require_map();
+    var _null = require_null();
+    var seq = require_seq();
+    var string = require_string();
+    var binary2 = require_binary();
+    var bool = require_bool2();
+    var float = require_float2();
+    var int = require_int2();
+    var merge = require_merge();
+    var omap = require_omap();
+    var pairs = require_pairs();
+    var set = require_set();
+    var timestamp = require_timestamp();
+    var schema = [
+      map.map,
+      seq.seq,
+      string.string,
+      _null.nullTag,
+      bool.trueTag,
+      bool.falseTag,
+      int.intBin,
+      int.intOct,
+      int.int,
+      int.intHex,
+      float.floatNaN,
+      float.floatExp,
+      float.float,
+      binary2.binary,
+      merge.merge,
+      omap.omap,
+      pairs.pairs,
+      set.set,
+      timestamp.intTime,
+      timestamp.floatTime,
+      timestamp.timestamp
+    ];
+    exports.schema = schema;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/tags.js
+var require_tags = __commonJS({
+  "../../node_modules/yaml/dist/schema/tags.js"(exports) {
+    "use strict";
+    var map = require_map();
+    var _null = require_null();
+    var seq = require_seq();
+    var string = require_string();
+    var bool = require_bool();
+    var float = require_float();
+    var int = require_int();
+    var schema = require_schema();
+    var schema$1 = require_schema2();
+    var binary2 = require_binary();
+    var merge = require_merge();
+    var omap = require_omap();
+    var pairs = require_pairs();
+    var schema$2 = require_schema3();
+    var set = require_set();
+    var timestamp = require_timestamp();
+    var schemas = /* @__PURE__ */ new Map([
+      ["core", schema.schema],
+      ["failsafe", [map.map, seq.seq, string.string]],
+      ["json", schema$1.schema],
+      ["yaml11", schema$2.schema],
+      ["yaml-1.1", schema$2.schema]
+    ]);
+    var tagsByName = {
+      binary: binary2.binary,
+      bool: bool.boolTag,
+      float: float.float,
+      floatExp: float.floatExp,
+      floatNaN: float.floatNaN,
+      floatTime: timestamp.floatTime,
+      int: int.int,
+      intHex: int.intHex,
+      intOct: int.intOct,
+      intTime: timestamp.intTime,
+      map: map.map,
+      merge: merge.merge,
+      null: _null.nullTag,
+      omap: omap.omap,
+      pairs: pairs.pairs,
+      seq: seq.seq,
+      set: set.set,
+      timestamp: timestamp.timestamp
+    };
+    var coreKnownTags = {
+      "tag:yaml.org,2002:binary": binary2.binary,
+      "tag:yaml.org,2002:merge": merge.merge,
+      "tag:yaml.org,2002:omap": omap.omap,
+      "tag:yaml.org,2002:pairs": pairs.pairs,
+      "tag:yaml.org,2002:set": set.set,
+      "tag:yaml.org,2002:timestamp": timestamp.timestamp
+    };
+    function getTags(customTags, schemaName, addMergeTag) {
+      const schemaTags = schemas.get(schemaName);
+      if (schemaTags && !customTags) {
+        return addMergeTag && !schemaTags.includes(merge.merge) ? schemaTags.concat(merge.merge) : schemaTags.slice();
+      }
+      let tags = schemaTags;
+      if (!tags) {
+        if (Array.isArray(customTags))
+          tags = [];
+        else {
+          const keys = Array.from(schemas.keys()).filter((key) => key !== "yaml11").map((key) => JSON.stringify(key)).join(", ");
+          throw new Error(`Unknown schema "${schemaName}"; use one of ${keys} or define customTags array`);
+        }
+      }
+      if (Array.isArray(customTags)) {
+        for (const tag of customTags)
+          tags = tags.concat(tag);
+      } else if (typeof customTags === "function") {
+        tags = customTags(tags.slice());
+      }
+      if (addMergeTag)
+        tags = tags.concat(merge.merge);
+      return tags.reduce((tags2, tag) => {
+        const tagObj = typeof tag === "string" ? tagsByName[tag] : tag;
+        if (!tagObj) {
+          const tagName = JSON.stringify(tag);
+          const keys = Object.keys(tagsByName).map((key) => JSON.stringify(key)).join(", ");
+          throw new Error(`Unknown custom tag ${tagName}; use one of ${keys}`);
+        }
+        if (!tags2.includes(tagObj))
+          tags2.push(tagObj);
+        return tags2;
+      }, []);
+    }
+    exports.coreKnownTags = coreKnownTags;
+    exports.getTags = getTags;
+  }
+});
+
+// ../../node_modules/yaml/dist/schema/Schema.js
+var require_Schema = __commonJS({
+  "../../node_modules/yaml/dist/schema/Schema.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var map = require_map();
+    var seq = require_seq();
+    var string = require_string();
+    var tags = require_tags();
+    var sortMapEntriesByKey = (a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
+    var Schema = class _Schema {
+      constructor({ compat, customTags, merge, resolveKnownTags, schema, sortMapEntries, toStringDefaults }) {
+        this.compat = Array.isArray(compat) ? tags.getTags(compat, "compat") : compat ? tags.getTags(null, compat) : null;
+        this.name = typeof schema === "string" && schema || "core";
+        this.knownTags = resolveKnownTags ? tags.coreKnownTags : {};
+        this.tags = tags.getTags(customTags, this.name, merge);
+        this.toStringOptions = toStringDefaults ?? null;
+        Object.defineProperty(this, identity.MAP, { value: map.map });
+        Object.defineProperty(this, identity.SCALAR, { value: string.string });
+        Object.defineProperty(this, identity.SEQ, { value: seq.seq });
+        this.sortMapEntries = typeof sortMapEntries === "function" ? sortMapEntries : sortMapEntries === true ? sortMapEntriesByKey : null;
+      }
+      clone() {
+        const copy = Object.create(_Schema.prototype, Object.getOwnPropertyDescriptors(this));
+        copy.tags = this.tags.slice();
+        return copy;
+      }
+    };
+    exports.Schema = Schema;
+  }
+});
+
+// ../../node_modules/yaml/dist/stringify/stringifyDocument.js
+var require_stringifyDocument = __commonJS({
+  "../../node_modules/yaml/dist/stringify/stringifyDocument.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var stringify = require_stringify();
+    var stringifyComment = require_stringifyComment();
+    function stringifyDocument(doc, options) {
+      const lines = [];
+      let hasDirectives = options.directives === true;
+      if (options.directives !== false && doc.directives) {
+        const dir = doc.directives.toString(doc);
+        if (dir) {
+          lines.push(dir);
+          hasDirectives = true;
+        } else if (doc.directives.docStart)
+          hasDirectives = true;
+      }
+      if (hasDirectives)
+        lines.push("---");
+      const ctx = stringify.createStringifyContext(doc, options);
+      const { commentString } = ctx.options;
+      if (doc.commentBefore) {
+        if (lines.length !== 1)
+          lines.unshift("");
+        const cs = commentString(doc.commentBefore);
+        lines.unshift(stringifyComment.indentComment(cs, ""));
+      }
+      let chompKeep = false;
+      let contentComment = null;
+      if (doc.contents) {
+        if (identity.isNode(doc.contents)) {
+          if (doc.contents.spaceBefore && hasDirectives)
+            lines.push("");
+          if (doc.contents.commentBefore) {
+            const cs = commentString(doc.contents.commentBefore);
+            lines.push(stringifyComment.indentComment(cs, ""));
+          }
+          ctx.forceBlockIndent = !!doc.comment;
+          contentComment = doc.contents.comment;
+        }
+        const onChompKeep = contentComment ? void 0 : () => chompKeep = true;
+        let body = stringify.stringify(doc.contents, ctx, () => contentComment = null, onChompKeep);
+        if (contentComment)
+          body += stringifyComment.lineComment(body, "", commentString(contentComment));
+        if ((body[0] === "|" || body[0] === ">") && lines[lines.length - 1] === "---") {
+          lines[lines.length - 1] = `--- ${body}`;
+        } else
+          lines.push(body);
+      } else {
+        lines.push(stringify.stringify(doc.contents, ctx));
+      }
+      if (doc.directives?.docEnd) {
+        if (doc.comment) {
+          const cs = commentString(doc.comment);
+          if (cs.includes("\n")) {
+            lines.push("...");
+            lines.push(stringifyComment.indentComment(cs, ""));
+          } else {
+            lines.push(`... ${cs}`);
+          }
+        } else {
+          lines.push("...");
+        }
+      } else {
+        let dc = doc.comment;
+        if (dc && chompKeep)
+          dc = dc.replace(/^\n+/, "");
+        if (dc) {
+          if ((!chompKeep || contentComment) && lines[lines.length - 1] !== "")
+            lines.push("");
+          lines.push(stringifyComment.indentComment(commentString(dc), ""));
+        }
+      }
+      return lines.join("\n") + "\n";
+    }
+    exports.stringifyDocument = stringifyDocument;
+  }
+});
+
+// ../../node_modules/yaml/dist/doc/Document.js
+var require_Document = __commonJS({
+  "../../node_modules/yaml/dist/doc/Document.js"(exports) {
+    "use strict";
+    var Alias = require_Alias();
+    var Collection = require_Collection();
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var toJS = require_toJS();
+    var Schema = require_Schema();
+    var stringifyDocument = require_stringifyDocument();
+    var anchors = require_anchors();
+    var applyReviver = require_applyReviver();
+    var createNode = require_createNode();
+    var directives = require_directives();
+    var Document = class _Document {
+      constructor(value, replacer, options) {
+        this.commentBefore = null;
+        this.comment = null;
+        this.errors = [];
+        this.warnings = [];
+        Object.defineProperty(this, identity.NODE_TYPE, { value: identity.DOC });
+        let _replacer = null;
+        if (typeof replacer === "function" || Array.isArray(replacer)) {
+          _replacer = replacer;
+        } else if (options === void 0 && replacer) {
+          options = replacer;
+          replacer = void 0;
+        }
+        const opt = Object.assign({
+          intAsBigInt: false,
+          keepSourceTokens: false,
+          logLevel: "warn",
+          prettyErrors: true,
+          strict: true,
+          stringKeys: false,
+          uniqueKeys: true,
+          version: "1.2"
+        }, options);
+        this.options = opt;
+        let { version } = opt;
+        if (options?._directives) {
+          this.directives = options._directives.atDocument();
+          if (this.directives.yaml.explicit)
+            version = this.directives.yaml.version;
+        } else
+          this.directives = new directives.Directives({ version });
+        this.setSchema(version, options);
+        this.contents = value === void 0 ? null : this.createNode(value, _replacer, options);
+      }
+      /**
+       * Create a deep copy of this Document and its contents.
+       *
+       * Custom Node values that inherit from `Object` still refer to their original instances.
+       */
+      clone() {
+        const copy = Object.create(_Document.prototype, {
+          [identity.NODE_TYPE]: { value: identity.DOC }
+        });
+        copy.commentBefore = this.commentBefore;
+        copy.comment = this.comment;
+        copy.errors = this.errors.slice();
+        copy.warnings = this.warnings.slice();
+        copy.options = Object.assign({}, this.options);
+        if (this.directives)
+          copy.directives = this.directives.clone();
+        copy.schema = this.schema.clone();
+        copy.contents = identity.isNode(this.contents) ? this.contents.clone(copy.schema) : this.contents;
+        if (this.range)
+          copy.range = this.range.slice();
+        return copy;
+      }
+      /** Adds a value to the document. */
+      add(value) {
+        if (assertCollection(this.contents))
+          this.contents.add(value);
+      }
+      /** Adds a value to the document. */
+      addIn(path, value) {
+        if (assertCollection(this.contents))
+          this.contents.addIn(path, value);
+      }
+      /**
+       * Create a new `Alias` node, ensuring that the target `node` has the required anchor.
+       *
+       * If `node` already has an anchor, `name` is ignored.
+       * Otherwise, the `node.anchor` value will be set to `name`,
+       * or if an anchor with that name is already present in the document,
+       * `name` will be used as a prefix for a new unique anchor.
+       * If `name` is undefined, the generated anchor will use 'a' as a prefix.
+       */
+      createAlias(node, name) {
+        if (!node.anchor) {
+          const prev = anchors.anchorNames(this);
+          node.anchor = // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+          !name || prev.has(name) ? anchors.findNewAnchor(name || "a", prev) : name;
+        }
+        return new Alias.Alias(node.anchor);
+      }
+      createNode(value, replacer, options) {
+        let _replacer = void 0;
+        if (typeof replacer === "function") {
+          value = replacer.call({ "": value }, "", value);
+          _replacer = replacer;
+        } else if (Array.isArray(replacer)) {
+          const keyToStr = (v) => typeof v === "number" || v instanceof String || v instanceof Number;
+          const asStr = replacer.filter(keyToStr).map(String);
+          if (asStr.length > 0)
+            replacer = replacer.concat(asStr);
+          _replacer = replacer;
+        } else if (options === void 0 && replacer) {
+          options = replacer;
+          replacer = void 0;
+        }
+        const { aliasDuplicateObjects, anchorPrefix, flow, keepUndefined, onTagObj, tag } = options ?? {};
+        const { onAnchor, setAnchors, sourceObjects } = anchors.createNodeAnchors(
+          this,
+          // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
+          anchorPrefix || "a"
+        );
+        const ctx = {
+          aliasDuplicateObjects: aliasDuplicateObjects ?? true,
+          keepUndefined: keepUndefined ?? false,
+          onAnchor,
+          onTagObj,
+          replacer: _replacer,
+          schema: this.schema,
+          sourceObjects
+        };
+        const node = createNode.createNode(value, tag, ctx);
+        if (flow && identity.isCollection(node))
+          node.flow = true;
+        setAnchors();
+        return node;
+      }
+      /**
+       * Convert a key and a value into a `Pair` using the current schema,
+       * recursively wrapping all values as `Scalar` or `Collection` nodes.
+       */
+      createPair(key, value, options = {}) {
+        const k = this.createNode(key, null, options);
+        const v = this.createNode(value, null, options);
+        return new Pair.Pair(k, v);
+      }
+      /**
+       * Removes a value from the document.
+       * @returns `true` if the item was found and removed.
+       */
+      delete(key) {
+        return assertCollection(this.contents) ? this.contents.delete(key) : false;
+      }
+      /**
+       * Removes a value from the document.
+       * @returns `true` if the item was found and removed.
+       */
+      deleteIn(path) {
+        if (Collection.isEmptyPath(path)) {
+          if (this.contents == null)
+            return false;
+          this.contents = null;
+          return true;
+        }
+        return assertCollection(this.contents) ? this.contents.deleteIn(path) : false;
+      }
+      /**
+       * Returns item at `key`, or `undefined` if not found. By default unwraps
+       * scalar values from their surrounding node; to disable set `keepScalar` to
+       * `true` (collections are always returned intact).
+       */
+      get(key, keepScalar) {
+        return identity.isCollection(this.contents) ? this.contents.get(key, keepScalar) : void 0;
+      }
+      /**
+       * Returns item at `path`, or `undefined` if not found. By default unwraps
+       * scalar values from their surrounding node; to disable set `keepScalar` to
+       * `true` (collections are always returned intact).
+       */
+      getIn(path, keepScalar) {
+        if (Collection.isEmptyPath(path))
+          return !keepScalar && identity.isScalar(this.contents) ? this.contents.value : this.contents;
+        return identity.isCollection(this.contents) ? this.contents.getIn(path, keepScalar) : void 0;
+      }
+      /**
+       * Checks if the document includes a value with the key `key`.
+       */
+      has(key) {
+        return identity.isCollection(this.contents) ? this.contents.has(key) : false;
+      }
+      /**
+       * Checks if the document includes a value at `path`.
+       */
+      hasIn(path) {
+        if (Collection.isEmptyPath(path))
+          return this.contents !== void 0;
+        return identity.isCollection(this.contents) ? this.contents.hasIn(path) : false;
+      }
+      /**
+       * Sets a value in this document. For `!!set`, `value` needs to be a
+       * boolean to add/remove the item from the set.
+       */
+      set(key, value) {
+        if (this.contents == null) {
+          this.contents = Collection.collectionFromPath(this.schema, [key], value);
+        } else if (assertCollection(this.contents)) {
+          this.contents.set(key, value);
+        }
+      }
+      /**
+       * Sets a value in this document. For `!!set`, `value` needs to be a
+       * boolean to add/remove the item from the set.
+       */
+      setIn(path, value) {
+        if (Collection.isEmptyPath(path)) {
+          this.contents = value;
+        } else if (this.contents == null) {
+          this.contents = Collection.collectionFromPath(this.schema, Array.from(path), value);
+        } else if (assertCollection(this.contents)) {
+          this.contents.setIn(path, value);
+        }
+      }
+      /**
+       * Change the YAML version and schema used by the document.
+       * A `null` version disables support for directives, explicit tags, anchors, and aliases.
+       * It also requires the `schema` option to be given as a `Schema` instance value.
+       *
+       * Overrides all previously set schema options.
+       */
+      setSchema(version, options = {}) {
+        if (typeof version === "number")
+          version = String(version);
+        let opt;
+        switch (version) {
+          case "1.1":
+            if (this.directives)
+              this.directives.yaml.version = "1.1";
+            else
+              this.directives = new directives.Directives({ version: "1.1" });
+            opt = { resolveKnownTags: false, schema: "yaml-1.1" };
+            break;
+          case "1.2":
+          case "next":
+            if (this.directives)
+              this.directives.yaml.version = version;
+            else
+              this.directives = new directives.Directives({ version });
+            opt = { resolveKnownTags: true, schema: "core" };
+            break;
+          case null:
+            if (this.directives)
+              delete this.directives;
+            opt = null;
+            break;
+          default: {
+            const sv = JSON.stringify(version);
+            throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv}`);
+          }
+        }
+        if (options.schema instanceof Object)
+          this.schema = options.schema;
+        else if (opt)
+          this.schema = new Schema.Schema(Object.assign(opt, options));
+        else
+          throw new Error(`With a null YAML version, the { schema: Schema } option is required`);
+      }
+      // json & jsonArg are only used from toJSON()
+      toJS({ json, jsonArg, mapAsMap, maxAliasCount, onAnchor, reviver } = {}) {
+        const ctx = {
+          anchors: /* @__PURE__ */ new Map(),
+          doc: this,
+          keep: !json,
+          mapAsMap: mapAsMap === true,
+          mapKeyWarned: false,
+          maxAliasCount: typeof maxAliasCount === "number" ? maxAliasCount : 100
+        };
+        const res = toJS.toJS(this.contents, jsonArg ?? "", ctx);
+        if (typeof onAnchor === "function")
+          for (const { count, res: res2 } of ctx.anchors.values())
+            onAnchor(res2, count);
+        return typeof reviver === "function" ? applyReviver.applyReviver(reviver, { "": res }, "", res) : res;
+      }
+      /**
+       * A JSON representation of the document `contents`.
+       *
+       * @param jsonArg Used by `JSON.stringify` to indicate the array index or
+       *   property name.
+       */
+      toJSON(jsonArg, onAnchor) {
+        return this.toJS({ json: true, jsonArg, mapAsMap: false, onAnchor });
+      }
+      /** A YAML representation of the document. */
+      toString(options = {}) {
+        if (this.errors.length > 0)
+          throw new Error("Document with errors cannot be stringified");
+        if ("indent" in options && (!Number.isInteger(options.indent) || Number(options.indent) <= 0)) {
+          const s = JSON.stringify(options.indent);
+          throw new Error(`"indent" option must be a positive integer, not ${s}`);
+        }
+        return stringifyDocument.stringifyDocument(this, options);
+      }
+    };
+    function assertCollection(contents) {
+      if (identity.isCollection(contents))
+        return true;
+      throw new Error("Expected a YAML collection as document contents");
+    }
+    exports.Document = Document;
+  }
+});
+
+// ../../node_modules/yaml/dist/errors.js
+var require_errors = __commonJS({
+  "../../node_modules/yaml/dist/errors.js"(exports) {
+    "use strict";
+    var YAMLError = class extends Error {
+      constructor(name, pos, code, message) {
+        super();
+        this.name = name;
+        this.code = code;
+        this.message = message;
+        this.pos = pos;
+      }
+    };
+    var YAMLParseError = class extends YAMLError {
+      constructor(pos, code, message) {
+        super("YAMLParseError", pos, code, message);
+      }
+    };
+    var YAMLWarning = class extends YAMLError {
+      constructor(pos, code, message) {
+        super("YAMLWarning", pos, code, message);
+      }
+    };
+    var prettifyError = (src, lc) => (error) => {
+      if (error.pos[0] === -1)
+        return;
+      error.linePos = error.pos.map((pos) => lc.linePos(pos));
+      const { line, col } = error.linePos[0];
+      error.message += ` at line ${line}, column ${col}`;
+      let ci = col - 1;
+      let lineStr = src.substring(lc.lineStarts[line - 1], lc.lineStarts[line]).replace(/[\n\r]+$/, "");
+      if (ci >= 60 && lineStr.length > 80) {
+        const trimStart = Math.min(ci - 39, lineStr.length - 79);
+        lineStr = "\u2026" + lineStr.substring(trimStart);
+        ci -= trimStart - 1;
+      }
+      if (lineStr.length > 80)
+        lineStr = lineStr.substring(0, 79) + "\u2026";
+      if (line > 1 && /^ *$/.test(lineStr.substring(0, ci))) {
+        let prev = src.substring(lc.lineStarts[line - 2], lc.lineStarts[line - 1]);
+        if (prev.length > 80)
+          prev = prev.substring(0, 79) + "\u2026\n";
+        lineStr = prev + lineStr;
+      }
+      if (/[^ ]/.test(lineStr)) {
+        let count = 1;
+        const end = error.linePos[1];
+        if (end?.line === line && end.col > col) {
+          count = Math.max(1, Math.min(end.col - col, 80 - ci));
+        }
+        const pointer = " ".repeat(ci) + "^".repeat(count);
+        error.message += `:
+
+${lineStr}
+${pointer}
+`;
+      }
+    };
+    exports.YAMLError = YAMLError;
+    exports.YAMLParseError = YAMLParseError;
+    exports.YAMLWarning = YAMLWarning;
+    exports.prettifyError = prettifyError;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-props.js
+var require_resolve_props = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-props.js"(exports) {
+    "use strict";
+    function resolveProps(tokens, { flow, indicator, next, offset, onError, parentIndent, startOnNewline }) {
+      let spaceBefore = false;
+      let atNewline = startOnNewline;
+      let hasSpace = startOnNewline;
+      let comment = "";
+      let commentSep = "";
+      let hasNewline = false;
+      let reqSpace = false;
+      let tab = null;
+      let anchor = null;
+      let tag = null;
+      let newlineAfterProp = null;
+      let comma = null;
+      let found = null;
+      let start = null;
+      for (const token of tokens) {
+        if (reqSpace) {
+          if (token.type !== "space" && token.type !== "newline" && token.type !== "comma")
+            onError(token.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+          reqSpace = false;
+        }
+        if (tab) {
+          if (atNewline && token.type !== "comment" && token.type !== "newline") {
+            onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
+          }
+          tab = null;
+        }
+        switch (token.type) {
+          case "space":
+            if (!flow && (indicator !== "doc-start" || next?.type !== "flow-collection") && token.source.includes("	")) {
+              tab = token;
+            }
+            hasSpace = true;
+            break;
+          case "comment": {
+            if (!hasSpace)
+              onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+            const cb = token.source.substring(1) || " ";
+            if (!comment)
+              comment = cb;
+            else
+              comment += commentSep + cb;
+            commentSep = "";
+            atNewline = false;
+            break;
+          }
+          case "newline":
+            if (atNewline) {
+              if (comment)
+                comment += token.source;
+              else if (!found || indicator !== "seq-item-ind")
+                spaceBefore = true;
+            } else
+              commentSep += token.source;
+            atNewline = true;
+            hasNewline = true;
+            if (anchor || tag)
+              newlineAfterProp = token;
+            hasSpace = true;
+            break;
+          case "anchor":
+            if (anchor)
+              onError(token, "MULTIPLE_ANCHORS", "A node can have at most one anchor");
+            if (token.source.endsWith(":"))
+              onError(token.offset + token.source.length - 1, "BAD_ALIAS", "Anchor ending in : is ambiguous", true);
+            anchor = token;
+            start ?? (start = token.offset);
+            atNewline = false;
+            hasSpace = false;
+            reqSpace = true;
+            break;
+          case "tag": {
+            if (tag)
+              onError(token, "MULTIPLE_TAGS", "A node can have at most one tag");
+            tag = token;
+            start ?? (start = token.offset);
+            atNewline = false;
+            hasSpace = false;
+            reqSpace = true;
+            break;
+          }
+          case indicator:
+            if (anchor || tag)
+              onError(token, "BAD_PROP_ORDER", `Anchors and tags must be after the ${token.source} indicator`);
+            if (found)
+              onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.source} in ${flow ?? "collection"}`);
+            found = token;
+            atNewline = indicator === "seq-item-ind" || indicator === "explicit-key-ind";
+            hasSpace = false;
+            break;
+          case "comma":
+            if (flow) {
+              if (comma)
+                onError(token, "UNEXPECTED_TOKEN", `Unexpected , in ${flow}`);
+              comma = token;
+              atNewline = false;
+              hasSpace = false;
+              break;
+            }
+          // else fallthrough
+          default:
+            onError(token, "UNEXPECTED_TOKEN", `Unexpected ${token.type} token`);
+            atNewline = false;
+            hasSpace = false;
+        }
+      }
+      const last = tokens[tokens.length - 1];
+      const end = last ? last.offset + last.source.length : offset;
+      if (reqSpace && next && next.type !== "space" && next.type !== "newline" && next.type !== "comma" && (next.type !== "scalar" || next.source !== "")) {
+        onError(next.offset, "MISSING_CHAR", "Tags and anchors must be separated from the next token by white space");
+      }
+      if (tab && (atNewline && tab.indent <= parentIndent || next?.type === "block-map" || next?.type === "block-seq"))
+        onError(tab, "TAB_AS_INDENT", "Tabs are not allowed as indentation");
+      return {
+        comma,
+        found,
+        spaceBefore,
+        comment,
+        hasNewline,
+        anchor,
+        tag,
+        newlineAfterProp,
+        end,
+        start: start ?? end
+      };
+    }
+    exports.resolveProps = resolveProps;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/util-contains-newline.js
+var require_util_contains_newline = __commonJS({
+  "../../node_modules/yaml/dist/compose/util-contains-newline.js"(exports) {
+    "use strict";
+    function containsNewline(key) {
+      if (!key)
+        return null;
+      switch (key.type) {
+        case "alias":
+        case "scalar":
+        case "double-quoted-scalar":
+        case "single-quoted-scalar":
+          if (key.source.includes("\n"))
+            return true;
+          if (key.end) {
+            for (const st of key.end)
+              if (st.type === "newline")
+                return true;
+          }
+          return false;
+        case "flow-collection":
+          for (const it of key.items) {
+            for (const st of it.start)
+              if (st.type === "newline")
+                return true;
+            if (it.sep) {
+              for (const st of it.sep)
+                if (st.type === "newline")
+                  return true;
+            }
+            if (containsNewline(it.key) || containsNewline(it.value))
+              return true;
+          }
+          return false;
+        default:
+          return true;
+      }
+    }
+    exports.containsNewline = containsNewline;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/util-flow-indent-check.js
+var require_util_flow_indent_check = __commonJS({
+  "../../node_modules/yaml/dist/compose/util-flow-indent-check.js"(exports) {
+    "use strict";
+    var utilContainsNewline = require_util_contains_newline();
+    function flowIndentCheck(indent, fc, onError) {
+      if (fc?.type === "flow-collection") {
+        const end = fc.end[0];
+        if (end.indent === indent && (end.source === "]" || end.source === "}") && utilContainsNewline.containsNewline(fc)) {
+          const msg = "Flow end indicator should be more indented than parent";
+          onError(end, "BAD_INDENT", msg, true);
+        }
+      }
+    }
+    exports.flowIndentCheck = flowIndentCheck;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/util-map-includes.js
+var require_util_map_includes = __commonJS({
+  "../../node_modules/yaml/dist/compose/util-map-includes.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    function mapIncludes(ctx, items, search) {
+      const { uniqueKeys } = ctx.options;
+      if (uniqueKeys === false)
+        return false;
+      const isEqual = typeof uniqueKeys === "function" ? uniqueKeys : (a, b) => a === b || identity.isScalar(a) && identity.isScalar(b) && a.value === b.value;
+      return items.some((pair) => isEqual(pair.key, search));
+    }
+    exports.mapIncludes = mapIncludes;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-block-map.js
+var require_resolve_block_map = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-block-map.js"(exports) {
+    "use strict";
+    var Pair = require_Pair();
+    var YAMLMap = require_YAMLMap();
+    var resolveProps = require_resolve_props();
+    var utilContainsNewline = require_util_contains_newline();
+    var utilFlowIndentCheck = require_util_flow_indent_check();
+    var utilMapIncludes = require_util_map_includes();
+    var startColMsg = "All mapping items must start at the same column";
+    function resolveBlockMap({ composeNode, composeEmptyNode }, ctx, bm, onError, tag) {
+      const NodeClass = tag?.nodeClass ?? YAMLMap.YAMLMap;
+      const map = new NodeClass(ctx.schema);
+      if (ctx.atRoot)
+        ctx.atRoot = false;
+      let offset = bm.offset;
+      let commentEnd = null;
+      for (const collItem of bm.items) {
+        const { start, key, sep, value } = collItem;
+        const keyProps = resolveProps.resolveProps(start, {
+          indicator: "explicit-key-ind",
+          next: key ?? sep?.[0],
+          offset,
+          onError,
+          parentIndent: bm.indent,
+          startOnNewline: true
+        });
+        const implicitKey = !keyProps.found;
+        if (implicitKey) {
+          if (key) {
+            if (key.type === "block-seq")
+              onError(offset, "BLOCK_AS_IMPLICIT_KEY", "A block sequence may not be used as an implicit map key");
+            else if ("indent" in key && key.indent !== bm.indent)
+              onError(offset, "BAD_INDENT", startColMsg);
+          }
+          if (!keyProps.anchor && !keyProps.tag && !sep) {
+            commentEnd = keyProps.end;
+            if (keyProps.comment) {
+              if (map.comment)
+                map.comment += "\n" + keyProps.comment;
+              else
+                map.comment = keyProps.comment;
+            }
+            continue;
+          }
+          if (keyProps.newlineAfterProp || utilContainsNewline.containsNewline(key)) {
+            onError(key ?? start[start.length - 1], "MULTILINE_IMPLICIT_KEY", "Implicit keys need to be on a single line");
+          }
+        } else if (keyProps.found?.indent !== bm.indent) {
+          onError(offset, "BAD_INDENT", startColMsg);
+        }
+        ctx.atKey = true;
+        const keyStart = keyProps.end;
+        const keyNode = key ? composeNode(ctx, key, keyProps, onError) : composeEmptyNode(ctx, keyStart, start, null, keyProps, onError);
+        if (ctx.schema.compat)
+          utilFlowIndentCheck.flowIndentCheck(bm.indent, key, onError);
+        ctx.atKey = false;
+        if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
+          onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
+        const valueProps = resolveProps.resolveProps(sep ?? [], {
+          indicator: "map-value-ind",
+          next: value,
+          offset: keyNode.range[2],
+          onError,
+          parentIndent: bm.indent,
+          startOnNewline: !key || key.type === "block-scalar"
+        });
+        offset = valueProps.end;
+        if (valueProps.found) {
+          if (implicitKey) {
+            if (value?.type === "block-map" && !valueProps.hasNewline)
+              onError(offset, "BLOCK_AS_IMPLICIT_KEY", "Nested mappings are not allowed in compact mappings");
+            if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
+              onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
+          }
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep, null, valueProps, onError);
+          if (ctx.schema.compat)
+            utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
+          offset = valueNode.range[2];
+          const pair = new Pair.Pair(keyNode, valueNode);
+          if (ctx.options.keepSourceTokens)
+            pair.srcToken = collItem;
+          map.items.push(pair);
+        } else {
+          if (implicitKey)
+            onError(keyNode.range, "MISSING_CHAR", "Implicit map keys need to be followed by map values");
+          if (valueProps.comment) {
+            if (keyNode.comment)
+              keyNode.comment += "\n" + valueProps.comment;
+            else
+              keyNode.comment = valueProps.comment;
+          }
+          const pair = new Pair.Pair(keyNode);
+          if (ctx.options.keepSourceTokens)
+            pair.srcToken = collItem;
+          map.items.push(pair);
+        }
+      }
+      if (commentEnd && commentEnd < offset)
+        onError(commentEnd, "IMPOSSIBLE", "Map comment with trailing content");
+      map.range = [bm.offset, offset, commentEnd ?? offset];
+      return map;
+    }
+    exports.resolveBlockMap = resolveBlockMap;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-block-seq.js
+var require_resolve_block_seq = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-block-seq.js"(exports) {
+    "use strict";
+    var YAMLSeq = require_YAMLSeq();
+    var resolveProps = require_resolve_props();
+    var utilFlowIndentCheck = require_util_flow_indent_check();
+    function resolveBlockSeq({ composeNode, composeEmptyNode }, ctx, bs, onError, tag) {
+      const NodeClass = tag?.nodeClass ?? YAMLSeq.YAMLSeq;
+      const seq = new NodeClass(ctx.schema);
+      if (ctx.atRoot)
+        ctx.atRoot = false;
+      if (ctx.atKey)
+        ctx.atKey = false;
+      let offset = bs.offset;
+      let commentEnd = null;
+      for (const { start, value } of bs.items) {
+        const props = resolveProps.resolveProps(start, {
+          indicator: "seq-item-ind",
+          next: value,
+          offset,
+          onError,
+          parentIndent: bs.indent,
+          startOnNewline: true
+        });
+        if (!props.found) {
+          if (props.anchor || props.tag || value) {
+            if (value?.type === "block-seq")
+              onError(props.end, "BAD_INDENT", "All sequence items must start at the same column");
+            else
+              onError(offset, "MISSING_CHAR", "Sequence item without - indicator");
+          } else {
+            commentEnd = props.end;
+            if (props.comment)
+              seq.comment = props.comment;
+            continue;
+          }
+        }
+        const node = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, start, null, props, onError);
+        if (ctx.schema.compat)
+          utilFlowIndentCheck.flowIndentCheck(bs.indent, value, onError);
+        offset = node.range[2];
+        seq.items.push(node);
+      }
+      seq.range = [bs.offset, offset, commentEnd ?? offset];
+      return seq;
+    }
+    exports.resolveBlockSeq = resolveBlockSeq;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-end.js
+var require_resolve_end = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-end.js"(exports) {
+    "use strict";
+    function resolveEnd(end, offset, reqSpace, onError) {
+      let comment = "";
+      if (end) {
+        let hasSpace = false;
+        let sep = "";
+        for (const token of end) {
+          const { source, type } = token;
+          switch (type) {
+            case "space":
+              hasSpace = true;
+              break;
+            case "comment": {
+              if (reqSpace && !hasSpace)
+                onError(token, "MISSING_CHAR", "Comments must be separated from other tokens by white space characters");
+              const cb = source.substring(1) || " ";
+              if (!comment)
+                comment = cb;
+              else
+                comment += sep + cb;
+              sep = "";
+              break;
+            }
+            case "newline":
+              if (comment)
+                sep += source;
+              hasSpace = true;
+              break;
+            default:
+              onError(token, "UNEXPECTED_TOKEN", `Unexpected ${type} at node end`);
+          }
+          offset += source.length;
+        }
+      }
+      return { comment, offset };
+    }
+    exports.resolveEnd = resolveEnd;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-flow-collection.js
+var require_resolve_flow_collection = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-flow-collection.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var YAMLMap = require_YAMLMap();
+    var YAMLSeq = require_YAMLSeq();
+    var resolveEnd = require_resolve_end();
+    var resolveProps = require_resolve_props();
+    var utilContainsNewline = require_util_contains_newline();
+    var utilMapIncludes = require_util_map_includes();
+    var blockMsg = "Block collections are not allowed within flow collections";
+    var isBlock = (token) => token && (token.type === "block-map" || token.type === "block-seq");
+    function resolveFlowCollection({ composeNode, composeEmptyNode }, ctx, fc, onError, tag) {
+      const isMap2 = fc.start.source === "{";
+      const fcName = isMap2 ? "flow map" : "flow sequence";
+      const NodeClass = tag?.nodeClass ?? (isMap2 ? YAMLMap.YAMLMap : YAMLSeq.YAMLSeq);
+      const coll = new NodeClass(ctx.schema);
+      coll.flow = true;
+      const atRoot = ctx.atRoot;
+      if (atRoot)
+        ctx.atRoot = false;
+      if (ctx.atKey)
+        ctx.atKey = false;
+      let offset = fc.offset + fc.start.source.length;
+      for (let i = 0; i < fc.items.length; ++i) {
+        const collItem = fc.items[i];
+        const { start, key, sep, value } = collItem;
+        const props = resolveProps.resolveProps(start, {
+          flow: fcName,
+          indicator: "explicit-key-ind",
+          next: key ?? sep?.[0],
+          offset,
+          onError,
+          parentIndent: fc.indent,
+          startOnNewline: false
+        });
+        if (!props.found) {
+          if (!props.anchor && !props.tag && !sep && !value) {
+            if (i === 0 && props.comma)
+              onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
+            else if (i < fc.items.length - 1)
+              onError(props.start, "UNEXPECTED_TOKEN", `Unexpected empty item in ${fcName}`);
+            if (props.comment) {
+              if (coll.comment)
+                coll.comment += "\n" + props.comment;
+              else
+                coll.comment = props.comment;
+            }
+            offset = props.end;
+            continue;
+          }
+          if (!isMap2 && ctx.options.strict && utilContainsNewline.containsNewline(key))
+            onError(
+              key,
+              // checked by containsNewline()
+              "MULTILINE_IMPLICIT_KEY",
+              "Implicit keys of flow sequence pairs need to be on a single line"
+            );
+        }
+        if (i === 0) {
+          if (props.comma)
+            onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
+        } else {
+          if (!props.comma)
+            onError(props.start, "MISSING_CHAR", `Missing , between ${fcName} items`);
+          if (props.comment) {
+            let prevItemComment = "";
+            loop: for (const st of start) {
+              switch (st.type) {
+                case "comma":
+                case "space":
+                  break;
+                case "comment":
+                  prevItemComment = st.source.substring(1);
+                  break loop;
+                default:
+                  break loop;
+              }
+            }
+            if (prevItemComment) {
+              let prev = coll.items[coll.items.length - 1];
+              if (identity.isPair(prev))
+                prev = prev.value ?? prev.key;
+              if (prev.comment)
+                prev.comment += "\n" + prevItemComment;
+              else
+                prev.comment = prevItemComment;
+              props.comment = props.comment.substring(prevItemComment.length + 1);
+            }
+          }
+        }
+        if (!isMap2 && !sep && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep, null, props, onError);
+          coll.items.push(valueNode);
+          offset = valueNode.range[2];
+          if (isBlock(value))
+            onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
+        } else {
+          ctx.atKey = true;
+          const keyStart = props.end;
+          const keyNode = key ? composeNode(ctx, key, props, onError) : composeEmptyNode(ctx, keyStart, start, null, props, onError);
+          if (isBlock(key))
+            onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
+          ctx.atKey = false;
+          const valueProps = resolveProps.resolveProps(sep ?? [], {
+            flow: fcName,
+            indicator: "map-value-ind",
+            next: value,
+            offset: keyNode.range[2],
+            onError,
+            parentIndent: fc.indent,
+            startOnNewline: false
+          });
+          if (valueProps.found) {
+            if (!isMap2 && !props.found && ctx.options.strict) {
+              if (sep)
+                for (const st of sep) {
+                  if (st === valueProps.found)
+                    break;
+                  if (st.type === "newline") {
+                    onError(st, "MULTILINE_IMPLICIT_KEY", "Implicit keys of flow sequence pairs need to be on a single line");
+                    break;
+                  }
+                }
+              if (props.start < valueProps.found.offset - 1024)
+                onError(valueProps.found, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit flow sequence key");
+            }
+          } else if (value) {
+            if ("source" in value && value.source?.[0] === ":")
+              onError(value, "MISSING_CHAR", `Missing space after : in ${fcName}`);
+            else
+              onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
+          }
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep, null, valueProps, onError) : null;
+          if (valueNode) {
+            if (isBlock(value))
+              onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
+          } else if (valueProps.comment) {
+            if (keyNode.comment)
+              keyNode.comment += "\n" + valueProps.comment;
+            else
+              keyNode.comment = valueProps.comment;
+          }
+          const pair = new Pair.Pair(keyNode, valueNode);
+          if (ctx.options.keepSourceTokens)
+            pair.srcToken = collItem;
+          if (isMap2) {
+            const map = coll;
+            if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
+              onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
+            map.items.push(pair);
+          } else {
+            const map = new YAMLMap.YAMLMap(ctx.schema);
+            map.flow = true;
+            map.items.push(pair);
+            const endRange = (valueNode ?? keyNode).range;
+            map.range = [keyNode.range[0], endRange[1], endRange[2]];
+            coll.items.push(map);
+          }
+          offset = valueNode ? valueNode.range[2] : valueProps.end;
+        }
+      }
+      const expectedEnd = isMap2 ? "}" : "]";
+      const [ce, ...ee] = fc.end;
+      let cePos = offset;
+      if (ce?.source === expectedEnd)
+        cePos = ce.offset + ce.source.length;
+      else {
+        const name = fcName[0].toUpperCase() + fcName.substring(1);
+        const msg = atRoot ? `${name} must end with a ${expectedEnd}` : `${name} in block collection must be sufficiently indented and end with a ${expectedEnd}`;
+        onError(offset, atRoot ? "MISSING_CHAR" : "BAD_INDENT", msg);
+        if (ce && ce.source.length !== 1)
+          ee.unshift(ce);
+      }
+      if (ee.length > 0) {
+        const end = resolveEnd.resolveEnd(ee, cePos, ctx.options.strict, onError);
+        if (end.comment) {
+          if (coll.comment)
+            coll.comment += "\n" + end.comment;
+          else
+            coll.comment = end.comment;
+        }
+        coll.range = [fc.offset, cePos, end.offset];
+      } else {
+        coll.range = [fc.offset, cePos, cePos];
+      }
+      return coll;
+    }
+    exports.resolveFlowCollection = resolveFlowCollection;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/compose-collection.js
+var require_compose_collection = __commonJS({
+  "../../node_modules/yaml/dist/compose/compose-collection.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var YAMLMap = require_YAMLMap();
+    var YAMLSeq = require_YAMLSeq();
+    var resolveBlockMap = require_resolve_block_map();
+    var resolveBlockSeq = require_resolve_block_seq();
+    var resolveFlowCollection = require_resolve_flow_collection();
+    function resolveCollection(CN, ctx, token, onError, tagName, tag) {
+      const coll = token.type === "block-map" ? resolveBlockMap.resolveBlockMap(CN, ctx, token, onError, tag) : token.type === "block-seq" ? resolveBlockSeq.resolveBlockSeq(CN, ctx, token, onError, tag) : resolveFlowCollection.resolveFlowCollection(CN, ctx, token, onError, tag);
+      const Coll = coll.constructor;
+      if (tagName === "!" || tagName === Coll.tagName) {
+        coll.tag = Coll.tagName;
+        return coll;
+      }
+      if (tagName)
+        coll.tag = tagName;
+      return coll;
+    }
+    function composeCollection(CN, ctx, token, props, onError) {
+      const tagToken = props.tag;
+      const tagName = !tagToken ? null : ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg));
+      if (token.type === "block-seq") {
+        const { anchor, newlineAfterProp: nl } = props;
+        const lastProp = anchor && tagToken ? anchor.offset > tagToken.offset ? anchor : tagToken : anchor ?? tagToken;
+        if (lastProp && (!nl || nl.offset < lastProp.offset)) {
+          const message = "Missing newline after block sequence props";
+          onError(lastProp, "MISSING_CHAR", message);
+        }
+      }
+      const expType = token.type === "block-map" ? "map" : token.type === "block-seq" ? "seq" : token.start.source === "{" ? "map" : "seq";
+      if (!tagToken || !tagName || tagName === "!" || tagName === YAMLMap.YAMLMap.tagName && expType === "map" || tagName === YAMLSeq.YAMLSeq.tagName && expType === "seq") {
+        return resolveCollection(CN, ctx, token, onError, tagName);
+      }
+      let tag = ctx.schema.tags.find((t) => t.tag === tagName && t.collection === expType);
+      if (!tag) {
+        const kt = ctx.schema.knownTags[tagName];
+        if (kt?.collection === expType) {
+          ctx.schema.tags.push(Object.assign({}, kt, { default: false }));
+          tag = kt;
+        } else {
+          if (kt) {
+            onError(tagToken, "BAD_COLLECTION_TYPE", `${kt.tag} used for ${expType} collection, but expects ${kt.collection ?? "scalar"}`, true);
+          } else {
+            onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, true);
+          }
+          return resolveCollection(CN, ctx, token, onError, tagName);
+        }
+      }
+      const coll = resolveCollection(CN, ctx, token, onError, tagName, tag);
+      const res = tag.resolve?.(coll, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg), ctx.options) ?? coll;
+      const node = identity.isNode(res) ? res : new Scalar.Scalar(res);
+      node.range = coll.range;
+      node.tag = tagName;
+      if (tag?.format)
+        node.format = tag.format;
+      return node;
+    }
+    exports.composeCollection = composeCollection;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-block-scalar.js
+var require_resolve_block_scalar = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-block-scalar.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    function resolveBlockScalar(ctx, scalar, onError) {
+      const start = scalar.offset;
+      const header = parseBlockScalarHeader(scalar, ctx.options.strict, onError);
+      if (!header)
+        return { value: "", type: null, comment: "", range: [start, start, start] };
+      const type = header.mode === ">" ? Scalar.Scalar.BLOCK_FOLDED : Scalar.Scalar.BLOCK_LITERAL;
+      const lines = scalar.source ? splitLines(scalar.source) : [];
+      let chompStart = lines.length;
+      for (let i = lines.length - 1; i >= 0; --i) {
+        const content = lines[i][1];
+        if (content === "" || content === "\r")
+          chompStart = i;
+        else
+          break;
+      }
+      if (chompStart === 0) {
+        const value2 = header.chomp === "+" && lines.length > 0 ? "\n".repeat(Math.max(1, lines.length - 1)) : "";
+        let end2 = start + header.length;
+        if (scalar.source)
+          end2 += scalar.source.length;
+        return { value: value2, type, comment: header.comment, range: [start, end2, end2] };
+      }
+      let trimIndent = scalar.indent + header.indent;
+      let offset = scalar.offset + header.length;
+      let contentStart = 0;
+      for (let i = 0; i < chompStart; ++i) {
+        const [indent, content] = lines[i];
+        if (content === "" || content === "\r") {
+          if (header.indent === 0 && indent.length > trimIndent)
+            trimIndent = indent.length;
+        } else {
+          if (indent.length < trimIndent) {
+            const message = "Block scalars with more-indented leading empty lines must use an explicit indentation indicator";
+            onError(offset + indent.length, "MISSING_CHAR", message);
+          }
+          if (header.indent === 0)
+            trimIndent = indent.length;
+          contentStart = i;
+          if (trimIndent === 0 && !ctx.atRoot) {
+            const message = "Block scalar values in collections must be indented";
+            onError(offset, "BAD_INDENT", message);
+          }
+          break;
+        }
+        offset += indent.length + content.length + 1;
+      }
+      for (let i = lines.length - 1; i >= chompStart; --i) {
+        if (lines[i][0].length > trimIndent)
+          chompStart = i + 1;
+      }
+      let value = "";
+      let sep = "";
+      let prevMoreIndented = false;
+      for (let i = 0; i < contentStart; ++i)
+        value += lines[i][0].slice(trimIndent) + "\n";
+      for (let i = contentStart; i < chompStart; ++i) {
+        let [indent, content] = lines[i];
+        offset += indent.length + content.length + 1;
+        const crlf = content[content.length - 1] === "\r";
+        if (crlf)
+          content = content.slice(0, -1);
+        if (content && indent.length < trimIndent) {
+          const src = header.indent ? "explicit indentation indicator" : "first line";
+          const message = `Block scalar lines must not be less indented than their ${src}`;
+          onError(offset - content.length - (crlf ? 2 : 1), "BAD_INDENT", message);
+          indent = "";
+        }
+        if (type === Scalar.Scalar.BLOCK_LITERAL) {
+          value += sep + indent.slice(trimIndent) + content;
+          sep = "\n";
+        } else if (indent.length > trimIndent || content[0] === "	") {
+          if (sep === " ")
+            sep = "\n";
+          else if (!prevMoreIndented && sep === "\n")
+            sep = "\n\n";
+          value += sep + indent.slice(trimIndent) + content;
+          sep = "\n";
+          prevMoreIndented = true;
+        } else if (content === "") {
+          if (sep === "\n")
+            value += "\n";
+          else
+            sep = "\n";
+        } else {
+          value += sep + content;
+          sep = " ";
+          prevMoreIndented = false;
+        }
+      }
+      switch (header.chomp) {
+        case "-":
+          break;
+        case "+":
+          for (let i = chompStart; i < lines.length; ++i)
+            value += "\n" + lines[i][0].slice(trimIndent);
+          if (value[value.length - 1] !== "\n")
+            value += "\n";
+          break;
+        default:
+          value += "\n";
+      }
+      const end = start + header.length + scalar.source.length;
+      return { value, type, comment: header.comment, range: [start, end, end] };
+    }
+    function parseBlockScalarHeader({ offset, props }, strict, onError) {
+      if (props[0].type !== "block-scalar-header") {
+        onError(props[0], "IMPOSSIBLE", "Block scalar header not found");
+        return null;
+      }
+      const { source } = props[0];
+      const mode = source[0];
+      let indent = 0;
+      let chomp = "";
+      let error = -1;
+      for (let i = 1; i < source.length; ++i) {
+        const ch = source[i];
+        if (!chomp && (ch === "-" || ch === "+"))
+          chomp = ch;
+        else {
+          const n = Number(ch);
+          if (!indent && n)
+            indent = n;
+          else if (error === -1)
+            error = offset + i;
+        }
+      }
+      if (error !== -1)
+        onError(error, "UNEXPECTED_TOKEN", `Block scalar header includes extra characters: ${source}`);
+      let hasSpace = false;
+      let comment = "";
+      let length = source.length;
+      for (let i = 1; i < props.length; ++i) {
+        const token = props[i];
+        switch (token.type) {
+          case "space":
+            hasSpace = true;
+          // fallthrough
+          case "newline":
+            length += token.source.length;
+            break;
+          case "comment":
+            if (strict && !hasSpace) {
+              const message = "Comments must be separated from other tokens by white space characters";
+              onError(token, "MISSING_CHAR", message);
+            }
+            length += token.source.length;
+            comment = token.source.substring(1);
+            break;
+          case "error":
+            onError(token, "UNEXPECTED_TOKEN", token.message);
+            length += token.source.length;
+            break;
+          /* istanbul ignore next should not happen */
+          default: {
+            const message = `Unexpected token in block scalar header: ${token.type}`;
+            onError(token, "UNEXPECTED_TOKEN", message);
+            const ts = token.source;
+            if (ts && typeof ts === "string")
+              length += ts.length;
+          }
+        }
+      }
+      return { mode, indent, chomp, comment, length };
+    }
+    function splitLines(source) {
+      const split = source.split(/\n( *)/);
+      const first = split[0];
+      const m = first.match(/^( *)/);
+      const line0 = m?.[1] ? [m[1], first.slice(m[1].length)] : ["", first];
+      const lines = [line0];
+      for (let i = 1; i < split.length; i += 2)
+        lines.push([split[i], split[i + 1]]);
+      return lines;
+    }
+    exports.resolveBlockScalar = resolveBlockScalar;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/resolve-flow-scalar.js
+var require_resolve_flow_scalar = __commonJS({
+  "../../node_modules/yaml/dist/compose/resolve-flow-scalar.js"(exports) {
+    "use strict";
+    var Scalar = require_Scalar();
+    var resolveEnd = require_resolve_end();
+    function resolveFlowScalar(scalar, strict, onError) {
+      const { offset, type, source, end } = scalar;
+      let _type;
+      let value;
+      const _onError = (rel, code, msg) => onError(offset + rel, code, msg);
+      switch (type) {
+        case "scalar":
+          _type = Scalar.Scalar.PLAIN;
+          value = plainValue(source, _onError);
+          break;
+        case "single-quoted-scalar":
+          _type = Scalar.Scalar.QUOTE_SINGLE;
+          value = singleQuotedValue(source, _onError);
+          break;
+        case "double-quoted-scalar":
+          _type = Scalar.Scalar.QUOTE_DOUBLE;
+          value = doubleQuotedValue(source, _onError);
+          break;
+        /* istanbul ignore next should not happen */
+        default:
+          onError(scalar, "UNEXPECTED_TOKEN", `Expected a flow scalar value, but found: ${type}`);
+          return {
+            value: "",
+            type: null,
+            comment: "",
+            range: [offset, offset + source.length, offset + source.length]
+          };
+      }
+      const valueEnd = offset + source.length;
+      const re = resolveEnd.resolveEnd(end, valueEnd, strict, onError);
+      return {
+        value,
+        type: _type,
+        comment: re.comment,
+        range: [offset, valueEnd, re.offset]
+      };
+    }
+    function plainValue(source, onError) {
+      let badChar = "";
+      switch (source[0]) {
+        /* istanbul ignore next should not happen */
+        case "	":
+          badChar = "a tab character";
+          break;
+        case ",":
+          badChar = "flow indicator character ,";
+          break;
+        case "%":
+          badChar = "directive indicator character %";
+          break;
+        case "|":
+        case ">": {
+          badChar = `block scalar indicator ${source[0]}`;
+          break;
+        }
+        case "@":
+        case "`": {
+          badChar = `reserved character ${source[0]}`;
+          break;
+        }
+      }
+      if (badChar)
+        onError(0, "BAD_SCALAR_START", `Plain value cannot start with ${badChar}`);
+      return unfoldLines(source);
+    }
+    function singleQuotedValue(source, onError) {
+      if (source[source.length - 1] !== "'" || source.length === 1)
+        onError(source.length, "MISSING_CHAR", "Missing closing 'quote");
+      return unfoldLines(source.slice(1, -1)).replace(/''/g, "'");
+    }
+    function unfoldLines(source) {
+      const line = /(.*?)\r?\n/sy;
+      let match = line.exec(source);
+      if (!match)
+        return source;
+      let trimEnd, trimBoth;
+      try {
+        trimEnd = new RegExp("(?<![ 	])[ 	]+$");
+        trimBoth = new RegExp("^[ 	]+|(?<![ 	])[ 	]+$", "g");
+      } catch {
+        trimEnd = /[ \t]+$/;
+        trimBoth = /^[ \t]+|[ \t]+$/g;
+      }
+      let res = match[1].replace(trimEnd, "");
+      let sep = " ";
+      let pos = line.lastIndex;
+      while (match = line.exec(source)) {
+        const lm = match[1].replace(trimBoth, "");
+        if (lm === "") {
+          if (sep === "\n")
+            res += sep;
+          else
+            sep = "\n";
+        } else {
+          res += sep + lm;
+          sep = " ";
+        }
+        pos = line.lastIndex;
+      }
+      const last = /[ \t]*(.*)/sy;
+      last.lastIndex = pos;
+      match = last.exec(source);
+      return res + sep + (match?.[1] ?? "");
+    }
+    function doubleQuotedValue(source, onError) {
+      let res = "";
+      for (let i = 1; i < source.length - 1; ++i) {
+        const ch = source[i];
+        if (ch === "\r" && source[i + 1] === "\n")
+          continue;
+        if (ch === "\n") {
+          const { fold: fold2, offset } = foldNewline(source, i);
+          res += fold2;
+          i = offset;
+        } else if (ch === "\\") {
+          let next = source[++i];
+          const cc = escapeCodes[next];
+          if (cc)
+            res += cc;
+          else if (next === "\n") {
+            next = source[i + 1];
+            while (next === " " || next === "	")
+              next = source[++i + 1];
+          } else if (next === "\r" && source[i + 1] === "\n") {
+            next = source[++i + 1];
+            while (next === " " || next === "	")
+              next = source[++i + 1];
+          } else if (next === "x" || next === "u" || next === "U") {
+            const length = next === "x" ? 2 : next === "u" ? 4 : 8;
+            res += parseCharCode(source, i + 1, length, onError);
+            i += length;
+          } else {
+            const raw = source.substr(i - 1, 2);
+            onError(i - 1, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
+            res += raw;
+          }
+        } else if (ch === " " || ch === "	") {
+          const wsStart = i;
+          let next = source[i + 1];
+          while (next === " " || next === "	")
+            next = source[++i + 1];
+          if (next !== "\n" && !(next === "\r" && source[i + 2] === "\n"))
+            res += i > wsStart ? source.slice(wsStart, i + 1) : ch;
+        } else {
+          res += ch;
+        }
+      }
+      if (source[source.length - 1] !== '"' || source.length === 1)
+        onError(source.length, "MISSING_CHAR", 'Missing closing "quote');
+      return res;
+    }
+    function foldNewline(source, offset) {
+      let fold2 = "";
+      let ch = source[offset + 1];
+      while (ch === " " || ch === "	" || ch === "\n" || ch === "\r") {
+        if (ch === "\r" && source[offset + 2] !== "\n")
+          break;
+        if (ch === "\n")
+          fold2 += "\n";
+        offset += 1;
+        ch = source[offset + 1];
+      }
+      if (!fold2)
+        fold2 = " ";
+      return { fold: fold2, offset };
+    }
+    var escapeCodes = {
+      "0": "\0",
+      // null character
+      a: "\x07",
+      // bell character
+      b: "\b",
+      // backspace
+      e: "\x1B",
+      // escape character
+      f: "\f",
+      // form feed
+      n: "\n",
+      // line feed
+      r: "\r",
+      // carriage return
+      t: "	",
+      // horizontal tab
+      v: "\v",
+      // vertical tab
+      N: "\x85",
+      // Unicode next line
+      _: "\xA0",
+      // Unicode non-breaking space
+      L: "\u2028",
+      // Unicode line separator
+      P: "\u2029",
+      // Unicode paragraph separator
+      " ": " ",
+      '"': '"',
+      "/": "/",
+      "\\": "\\",
+      "	": "	"
+    };
+    function parseCharCode(source, offset, length, onError) {
+      const cc = source.substr(offset, length);
+      const ok = cc.length === length && /^[0-9a-fA-F]+$/.test(cc);
+      const code = ok ? parseInt(cc, 16) : NaN;
+      try {
+        return String.fromCodePoint(code);
+      } catch {
+        const raw = source.substr(offset - 2, length + 2);
+        onError(offset - 2, "BAD_DQ_ESCAPE", `Invalid escape sequence ${raw}`);
+        return raw;
+      }
+    }
+    exports.resolveFlowScalar = resolveFlowScalar;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/compose-scalar.js
+var require_compose_scalar = __commonJS({
+  "../../node_modules/yaml/dist/compose/compose-scalar.js"(exports) {
+    "use strict";
+    var identity = require_identity();
+    var Scalar = require_Scalar();
+    var resolveBlockScalar = require_resolve_block_scalar();
+    var resolveFlowScalar = require_resolve_flow_scalar();
+    function composeScalar(ctx, token, tagToken, onError) {
+      const { value, type, comment, range } = token.type === "block-scalar" ? resolveBlockScalar.resolveBlockScalar(ctx, token, onError) : resolveFlowScalar.resolveFlowScalar(token, ctx.options.strict, onError);
+      const tagName = tagToken ? ctx.directives.tagName(tagToken.source, (msg) => onError(tagToken, "TAG_RESOLVE_FAILED", msg)) : null;
+      let tag;
+      if (ctx.options.stringKeys && ctx.atKey) {
+        tag = ctx.schema[identity.SCALAR];
+      } else if (tagName)
+        tag = findScalarTagByName(ctx.schema, value, tagName, tagToken, onError);
+      else if (token.type === "scalar")
+        tag = findScalarTagByTest(ctx, value, token, onError);
+      else
+        tag = ctx.schema[identity.SCALAR];
+      let scalar;
+      try {
+        const res = tag.resolve(value, (msg) => onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg), ctx.options);
+        scalar = identity.isScalar(res) ? res : new Scalar.Scalar(res);
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        onError(tagToken ?? token, "TAG_RESOLVE_FAILED", msg);
+        scalar = new Scalar.Scalar(value);
+      }
+      scalar.range = range;
+      scalar.source = value;
+      if (type)
+        scalar.type = type;
+      if (tagName)
+        scalar.tag = tagName;
+      if (tag.format)
+        scalar.format = tag.format;
+      if (comment)
+        scalar.comment = comment;
+      return scalar;
+    }
+    function findScalarTagByName(schema, value, tagName, tagToken, onError) {
+      if (tagName === "!")
+        return schema[identity.SCALAR];
+      const matchWithTest = [];
+      for (const tag of schema.tags) {
+        if (!tag.collection && tag.tag === tagName) {
+          if (tag.default && tag.test)
+            matchWithTest.push(tag);
+          else
+            return tag;
+        }
+      }
+      for (const tag of matchWithTest)
+        if (tag.test?.test(value))
+          return tag;
+      const kt = schema.knownTags[tagName];
+      if (kt && !kt.collection) {
+        schema.tags.push(Object.assign({}, kt, { default: false, test: void 0 }));
+        return kt;
+      }
+      onError(tagToken, "TAG_RESOLVE_FAILED", `Unresolved tag: ${tagName}`, tagName !== "tag:yaml.org,2002:str");
+      return schema[identity.SCALAR];
+    }
+    function findScalarTagByTest({ atKey, directives, schema }, value, token, onError) {
+      const tag = schema.tags.find((tag2) => (tag2.default === true || atKey && tag2.default === "key") && tag2.test?.test(value)) || schema[identity.SCALAR];
+      if (schema.compat) {
+        const compat = schema.compat.find((tag2) => tag2.default && tag2.test?.test(value)) ?? schema[identity.SCALAR];
+        if (tag.tag !== compat.tag) {
+          const ts = directives.tagString(tag.tag);
+          const cs = directives.tagString(compat.tag);
+          const msg = `Value may be parsed as either ${ts} or ${cs}`;
+          onError(token, "TAG_RESOLVE_FAILED", msg, true);
+        }
+      }
+      return tag;
+    }
+    exports.composeScalar = composeScalar;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/util-empty-scalar-position.js
+var require_util_empty_scalar_position = __commonJS({
+  "../../node_modules/yaml/dist/compose/util-empty-scalar-position.js"(exports) {
+    "use strict";
+    function emptyScalarPosition(offset, before2, pos) {
+      if (before2) {
+        pos ?? (pos = before2.length);
+        for (let i = pos - 1; i >= 0; --i) {
+          let st = before2[i];
+          switch (st.type) {
+            case "space":
+            case "comment":
+            case "newline":
+              offset -= st.source.length;
+              continue;
+          }
+          st = before2[++i];
+          while (st?.type === "space") {
+            offset += st.source.length;
+            st = before2[++i];
+          }
+          break;
+        }
+      }
+      return offset;
+    }
+    exports.emptyScalarPosition = emptyScalarPosition;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/compose-node.js
+var require_compose_node = __commonJS({
+  "../../node_modules/yaml/dist/compose/compose-node.js"(exports) {
+    "use strict";
+    var Alias = require_Alias();
+    var identity = require_identity();
+    var composeCollection = require_compose_collection();
+    var composeScalar = require_compose_scalar();
+    var resolveEnd = require_resolve_end();
+    var utilEmptyScalarPosition = require_util_empty_scalar_position();
+    var CN = { composeNode, composeEmptyNode };
+    function composeNode(ctx, token, props, onError) {
+      const atKey = ctx.atKey;
+      const { spaceBefore, comment, anchor, tag } = props;
+      let node;
+      let isSrcToken = true;
+      switch (token.type) {
+        case "alias":
+          node = composeAlias(ctx, token, onError);
+          if (anchor || tag)
+            onError(token, "ALIAS_PROPS", "An alias node must not specify any properties");
+          break;
+        case "scalar":
+        case "single-quoted-scalar":
+        case "double-quoted-scalar":
+        case "block-scalar":
+          node = composeScalar.composeScalar(ctx, token, tag, onError);
+          if (anchor)
+            node.anchor = anchor.source.substring(1);
+          break;
+        case "block-map":
+        case "block-seq":
+        case "flow-collection":
+          try {
+            node = composeCollection.composeCollection(CN, ctx, token, props, onError);
+            if (anchor)
+              node.anchor = anchor.source.substring(1);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            onError(token, "RESOURCE_EXHAUSTION", message);
+          }
+          break;
+        default: {
+          const message = token.type === "error" ? token.message : `Unsupported token (type: ${token.type})`;
+          onError(token, "UNEXPECTED_TOKEN", message);
+          isSrcToken = false;
+        }
+      }
+      node ?? (node = composeEmptyNode(ctx, token.offset, void 0, null, props, onError));
+      if (anchor && node.anchor === "")
+        onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
+      if (atKey && ctx.options.stringKeys && (!identity.isScalar(node) || typeof node.value !== "string" || node.tag && node.tag !== "tag:yaml.org,2002:str")) {
+        const msg = "With stringKeys, all keys must be strings";
+        onError(tag ?? token, "NON_STRING_KEY", msg);
+      }
+      if (spaceBefore)
+        node.spaceBefore = true;
+      if (comment) {
+        if (token.type === "scalar" && token.source === "")
+          node.comment = comment;
+        else
+          node.commentBefore = comment;
+      }
+      if (ctx.options.keepSourceTokens && isSrcToken)
+        node.srcToken = token;
+      return node;
+    }
+    function composeEmptyNode(ctx, offset, before2, pos, { spaceBefore, comment, anchor, tag, end }, onError) {
+      const token = {
+        type: "scalar",
+        offset: utilEmptyScalarPosition.emptyScalarPosition(offset, before2, pos),
+        indent: -1,
+        source: ""
+      };
+      const node = composeScalar.composeScalar(ctx, token, tag, onError);
+      if (anchor) {
+        node.anchor = anchor.source.substring(1);
+        if (node.anchor === "")
+          onError(anchor, "BAD_ALIAS", "Anchor cannot be an empty string");
+      }
+      if (spaceBefore)
+        node.spaceBefore = true;
+      if (comment) {
+        node.comment = comment;
+        node.range[2] = end;
+      }
+      return node;
+    }
+    function composeAlias({ options }, { offset, source, end }, onError) {
+      const alias = new Alias.Alias(source.substring(1));
+      if (alias.source === "")
+        onError(offset, "BAD_ALIAS", "Alias cannot be an empty string");
+      if (alias.source.endsWith(":"))
+        onError(offset + source.length - 1, "BAD_ALIAS", "Alias ending in : is ambiguous", true);
+      const valueEnd = offset + source.length;
+      const re = resolveEnd.resolveEnd(end, valueEnd, options.strict, onError);
+      alias.range = [offset, valueEnd, re.offset];
+      if (re.comment)
+        alias.comment = re.comment;
+      return alias;
+    }
+    exports.composeEmptyNode = composeEmptyNode;
+    exports.composeNode = composeNode;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/compose-doc.js
+var require_compose_doc = __commonJS({
+  "../../node_modules/yaml/dist/compose/compose-doc.js"(exports) {
+    "use strict";
+    var Document = require_Document();
+    var composeNode = require_compose_node();
+    var resolveEnd = require_resolve_end();
+    var resolveProps = require_resolve_props();
+    function composeDoc(options, directives, { offset, start, value, end }, onError) {
+      const opts = Object.assign({ _directives: directives }, options);
+      const doc = new Document.Document(void 0, opts);
+      const ctx = {
+        atKey: false,
+        atRoot: true,
+        directives: doc.directives,
+        options: doc.options,
+        schema: doc.schema
+      };
+      const props = resolveProps.resolveProps(start, {
+        indicator: "doc-start",
+        next: value ?? end?.[0],
+        offset,
+        onError,
+        parentIndent: 0,
+        startOnNewline: true
+      });
+      if (props.found) {
+        doc.directives.docStart = true;
+        if (value && (value.type === "block-map" || value.type === "block-seq") && !props.hasNewline)
+          onError(props.end, "MISSING_CHAR", "Block collection cannot start on same line with directives-end marker");
+      }
+      doc.contents = value ? composeNode.composeNode(ctx, value, props, onError) : composeNode.composeEmptyNode(ctx, props.end, start, null, props, onError);
+      const contentEnd = doc.contents.range[2];
+      const re = resolveEnd.resolveEnd(end, contentEnd, false, onError);
+      if (re.comment)
+        doc.comment = re.comment;
+      doc.range = [offset, contentEnd, re.offset];
+      return doc;
+    }
+    exports.composeDoc = composeDoc;
+  }
+});
+
+// ../../node_modules/yaml/dist/compose/composer.js
+var require_composer = __commonJS({
+  "../../node_modules/yaml/dist/compose/composer.js"(exports) {
+    "use strict";
+    var node_process = __require("process");
+    var directives = require_directives();
+    var Document = require_Document();
+    var errors = require_errors();
+    var identity = require_identity();
+    var composeDoc = require_compose_doc();
+    var resolveEnd = require_resolve_end();
+    function getErrorPos(src) {
+      if (typeof src === "number")
+        return [src, src + 1];
+      if (Array.isArray(src))
+        return src.length === 2 ? src : [src[0], src[1]];
+      const { offset, source } = src;
+      return [offset, offset + (typeof source === "string" ? source.length : 1)];
+    }
+    function parsePrelude(prelude) {
+      let comment = "";
+      let atComment = false;
+      let afterEmptyLine = false;
+      for (let i = 0; i < prelude.length; ++i) {
+        const source = prelude[i];
+        switch (source[0]) {
+          case "#":
+            comment += (comment === "" ? "" : afterEmptyLine ? "\n\n" : "\n") + (source.substring(1) || " ");
+            atComment = true;
+            afterEmptyLine = false;
+            break;
+          case "%":
+            if (prelude[i + 1]?.[0] !== "#")
+              i += 1;
+            atComment = false;
+            break;
+          default:
+            if (!atComment)
+              afterEmptyLine = true;
+            atComment = false;
+        }
+      }
+      return { comment, afterEmptyLine };
+    }
+    var Composer = class {
+      constructor(options = {}) {
+        this.doc = null;
+        this.atDirectives = false;
+        this.prelude = [];
+        this.errors = [];
+        this.warnings = [];
+        this.onError = (source, code, message, warning) => {
+          const pos = getErrorPos(source);
+          if (warning)
+            this.warnings.push(new errors.YAMLWarning(pos, code, message));
+          else
+            this.errors.push(new errors.YAMLParseError(pos, code, message));
+        };
+        this.directives = new directives.Directives({ version: options.version || "1.2" });
+        this.options = options;
+      }
+      decorate(doc, afterDoc) {
+        const { comment, afterEmptyLine } = parsePrelude(this.prelude);
+        if (comment) {
+          const dc = doc.contents;
+          if (afterDoc) {
+            doc.comment = doc.comment ? `${doc.comment}
+${comment}` : comment;
+          } else if (afterEmptyLine || doc.directives.docStart || !dc) {
+            doc.commentBefore = comment;
+          } else if (identity.isCollection(dc) && !dc.flow && dc.items.length > 0) {
+            let it = dc.items[0];
+            if (identity.isPair(it))
+              it = it.key;
+            const cb = it.commentBefore;
+            it.commentBefore = cb ? `${comment}
+${cb}` : comment;
+          } else {
+            const cb = dc.commentBefore;
+            dc.commentBefore = cb ? `${comment}
+${cb}` : comment;
+          }
+        }
+        if (afterDoc) {
+          for (let i = 0; i < this.errors.length; ++i)
+            doc.errors.push(this.errors[i]);
+          for (let i = 0; i < this.warnings.length; ++i)
+            doc.warnings.push(this.warnings[i]);
+        } else {
+          doc.errors = this.errors;
+          doc.warnings = this.warnings;
+        }
+        this.prelude = [];
+        this.errors = [];
+        this.warnings = [];
+      }
+      /**
+       * Current stream status information.
+       *
+       * Mostly useful at the end of input for an empty stream.
+       */
+      streamInfo() {
+        return {
+          comment: parsePrelude(this.prelude).comment,
+          directives: this.directives,
+          errors: this.errors,
+          warnings: this.warnings
+        };
+      }
+      /**
+       * Compose tokens into documents.
+       *
+       * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
+       * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
+       */
+      *compose(tokens, forceDoc = false, endOffset = -1) {
+        for (const token of tokens)
+          yield* this.next(token);
+        yield* this.end(forceDoc, endOffset);
+      }
+      /** Advance the composer by one CST token. */
+      *next(token) {
+        if (node_process.env.LOG_STREAM)
+          console.dir(token, { depth: null });
+        switch (token.type) {
+          case "directive":
+            this.directives.add(token.source, (offset, message, warning) => {
+              const pos = getErrorPos(token);
+              pos[0] += offset;
+              this.onError(pos, "BAD_DIRECTIVE", message, warning);
+            });
+            this.prelude.push(token.source);
+            this.atDirectives = true;
+            break;
+          case "document": {
+            const doc = composeDoc.composeDoc(this.options, this.directives, token, this.onError);
+            if (this.atDirectives && !doc.directives.docStart)
+              this.onError(token, "MISSING_CHAR", "Missing directives-end/doc-start indicator line");
+            this.decorate(doc, false);
+            if (this.doc)
+              yield this.doc;
+            this.doc = doc;
+            this.atDirectives = false;
+            break;
+          }
+          case "byte-order-mark":
+          case "space":
+            break;
+          case "comment":
+          case "newline":
+            this.prelude.push(token.source);
+            break;
+          case "error": {
+            const msg = token.source ? `${token.message}: ${JSON.stringify(token.source)}` : token.message;
+            const error = new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg);
+            if (this.atDirectives || !this.doc)
+              this.errors.push(error);
+            else
+              this.doc.errors.push(error);
+            break;
+          }
+          case "doc-end": {
+            if (!this.doc) {
+              const msg = "Unexpected doc-end without preceding document";
+              this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", msg));
+              break;
+            }
+            this.doc.directives.docEnd = true;
+            const end = resolveEnd.resolveEnd(token.end, token.offset + token.source.length, this.doc.options.strict, this.onError);
+            this.decorate(this.doc, true);
+            if (end.comment) {
+              const dc = this.doc.comment;
+              this.doc.comment = dc ? `${dc}
+${end.comment}` : end.comment;
+            }
+            this.doc.range[2] = end.offset;
+            break;
+          }
+          default:
+            this.errors.push(new errors.YAMLParseError(getErrorPos(token), "UNEXPECTED_TOKEN", `Unsupported token ${token.type}`));
+        }
+      }
+      /**
+       * Call at end of input to yield any remaining document.
+       *
+       * @param forceDoc - If the stream contains no document, still emit a final document including any comments and directives that would be applied to a subsequent document.
+       * @param endOffset - Should be set if `forceDoc` is also set, to set the document range end and to indicate errors correctly.
+       */
+      *end(forceDoc = false, endOffset = -1) {
+        if (this.doc) {
+          this.decorate(this.doc, true);
+          yield this.doc;
+          this.doc = null;
+        } else if (forceDoc) {
+          const opts = Object.assign({ _directives: this.directives }, this.options);
+          const doc = new Document.Document(void 0, opts);
+          if (this.atDirectives)
+            this.onError(endOffset, "MISSING_CHAR", "Missing directives-end indicator line");
+          doc.range = [0, endOffset, endOffset];
+          this.decorate(doc, false);
+          yield doc;
+        }
+      }
+    };
+    exports.Composer = Composer;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/cst-scalar.js
+var require_cst_scalar = __commonJS({
+  "../../node_modules/yaml/dist/parse/cst-scalar.js"(exports) {
+    "use strict";
+    var resolveBlockScalar = require_resolve_block_scalar();
+    var resolveFlowScalar = require_resolve_flow_scalar();
+    var errors = require_errors();
+    var stringifyString = require_stringifyString();
+    function resolveAsScalar(token, strict = true, onError) {
+      if (token) {
+        const _onError = (pos, code, message) => {
+          const offset = typeof pos === "number" ? pos : Array.isArray(pos) ? pos[0] : pos.offset;
+          if (onError)
+            onError(offset, code, message);
+          else
+            throw new errors.YAMLParseError([offset, offset + 1], code, message);
+        };
+        switch (token.type) {
+          case "scalar":
+          case "single-quoted-scalar":
+          case "double-quoted-scalar":
+            return resolveFlowScalar.resolveFlowScalar(token, strict, _onError);
+          case "block-scalar":
+            return resolveBlockScalar.resolveBlockScalar({ options: { strict } }, token, _onError);
+        }
+      }
+      return null;
+    }
+    function createScalarToken(value, context) {
+      const { implicitKey = false, indent, inFlow = false, offset = -1, type = "PLAIN" } = context;
+      const source = stringifyString.stringifyString({ type, value }, {
+        implicitKey,
+        indent: indent > 0 ? " ".repeat(indent) : "",
+        inFlow,
+        options: { blockQuote: true, lineWidth: -1 }
+      });
+      const end = context.end ?? [
+        { type: "newline", offset: -1, indent, source: "\n" }
+      ];
+      switch (source[0]) {
+        case "|":
+        case ">": {
+          const he = source.indexOf("\n");
+          const head = source.substring(0, he);
+          const body = source.substring(he + 1) + "\n";
+          const props = [
+            { type: "block-scalar-header", offset, indent, source: head }
+          ];
+          if (!addEndtoBlockProps(props, end))
+            props.push({ type: "newline", offset: -1, indent, source: "\n" });
+          return { type: "block-scalar", offset, indent, props, source: body };
+        }
+        case '"':
+          return { type: "double-quoted-scalar", offset, indent, source, end };
+        case "'":
+          return { type: "single-quoted-scalar", offset, indent, source, end };
+        default:
+          return { type: "scalar", offset, indent, source, end };
+      }
+    }
+    function setScalarValue(token, value, context = {}) {
+      let { afterKey = false, implicitKey = false, inFlow = false, type } = context;
+      let indent = "indent" in token ? token.indent : null;
+      if (afterKey && typeof indent === "number")
+        indent += 2;
+      if (!type)
+        switch (token.type) {
+          case "single-quoted-scalar":
+            type = "QUOTE_SINGLE";
+            break;
+          case "double-quoted-scalar":
+            type = "QUOTE_DOUBLE";
+            break;
+          case "block-scalar": {
+            const header = token.props[0];
+            if (header.type !== "block-scalar-header")
+              throw new Error("Invalid block scalar header");
+            type = header.source[0] === ">" ? "BLOCK_FOLDED" : "BLOCK_LITERAL";
+            break;
+          }
+          default:
+            type = "PLAIN";
+        }
+      const source = stringifyString.stringifyString({ type, value }, {
+        implicitKey: implicitKey || indent === null,
+        indent: indent !== null && indent > 0 ? " ".repeat(indent) : "",
+        inFlow,
+        options: { blockQuote: true, lineWidth: -1 }
+      });
+      switch (source[0]) {
+        case "|":
+        case ">":
+          setBlockScalarValue(token, source);
+          break;
+        case '"':
+          setFlowScalarValue(token, source, "double-quoted-scalar");
+          break;
+        case "'":
+          setFlowScalarValue(token, source, "single-quoted-scalar");
+          break;
+        default:
+          setFlowScalarValue(token, source, "scalar");
+      }
+    }
+    function setBlockScalarValue(token, source) {
+      const he = source.indexOf("\n");
+      const head = source.substring(0, he);
+      const body = source.substring(he + 1) + "\n";
+      if (token.type === "block-scalar") {
+        const header = token.props[0];
+        if (header.type !== "block-scalar-header")
+          throw new Error("Invalid block scalar header");
+        header.source = head;
+        token.source = body;
+      } else {
+        const { offset } = token;
+        const indent = "indent" in token ? token.indent : -1;
+        const props = [
+          { type: "block-scalar-header", offset, indent, source: head }
+        ];
+        if (!addEndtoBlockProps(props, "end" in token ? token.end : void 0))
+          props.push({ type: "newline", offset: -1, indent, source: "\n" });
+        for (const key of Object.keys(token))
+          if (key !== "type" && key !== "offset")
+            delete token[key];
+        Object.assign(token, { type: "block-scalar", indent, props, source: body });
+      }
+    }
+    function addEndtoBlockProps(props, end) {
+      if (end)
+        for (const st of end)
+          switch (st.type) {
+            case "space":
+            case "comment":
+              props.push(st);
+              break;
+            case "newline":
+              props.push(st);
+              return true;
+          }
+      return false;
+    }
+    function setFlowScalarValue(token, source, type) {
+      switch (token.type) {
+        case "scalar":
+        case "double-quoted-scalar":
+        case "single-quoted-scalar":
+          token.type = type;
+          token.source = source;
+          break;
+        case "block-scalar": {
+          const end = token.props.slice(1);
+          let oa = source.length;
+          if (token.props[0].type === "block-scalar-header")
+            oa -= token.props[0].source.length;
+          for (const tok of end)
+            tok.offset += oa;
+          delete token.props;
+          Object.assign(token, { type, source, end });
+          break;
+        }
+        case "block-map":
+        case "block-seq": {
+          const offset = token.offset + source.length;
+          const nl = { type: "newline", offset, indent: token.indent, source: "\n" };
+          delete token.items;
+          Object.assign(token, { type, source, end: [nl] });
+          break;
+        }
+        default: {
+          const indent = "indent" in token ? token.indent : -1;
+          const end = "end" in token && Array.isArray(token.end) ? token.end.filter((st) => st.type === "space" || st.type === "comment" || st.type === "newline") : [];
+          for (const key of Object.keys(token))
+            if (key !== "type" && key !== "offset")
+              delete token[key];
+          Object.assign(token, { type, indent, source, end });
+        }
+      }
+    }
+    exports.createScalarToken = createScalarToken;
+    exports.resolveAsScalar = resolveAsScalar;
+    exports.setScalarValue = setScalarValue;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/cst-stringify.js
+var require_cst_stringify = __commonJS({
+  "../../node_modules/yaml/dist/parse/cst-stringify.js"(exports) {
+    "use strict";
+    var stringify = (cst) => "type" in cst ? stringifyToken(cst) : stringifyItem(cst);
+    function stringifyToken(token) {
+      switch (token.type) {
+        case "block-scalar": {
+          let res = "";
+          for (const tok of token.props)
+            res += stringifyToken(tok);
+          return res + token.source;
+        }
+        case "block-map":
+        case "block-seq": {
+          let res = "";
+          for (const item of token.items)
+            res += stringifyItem(item);
+          return res;
+        }
+        case "flow-collection": {
+          let res = token.start.source;
+          for (const item of token.items)
+            res += stringifyItem(item);
+          for (const st of token.end)
+            res += st.source;
+          return res;
+        }
+        case "document": {
+          let res = stringifyItem(token);
+          if (token.end)
+            for (const st of token.end)
+              res += st.source;
+          return res;
+        }
+        default: {
+          let res = token.source;
+          if ("end" in token && token.end)
+            for (const st of token.end)
+              res += st.source;
+          return res;
+        }
+      }
+    }
+    function stringifyItem({ start, key, sep, value }) {
+      let res = "";
+      for (const st of start)
+        res += st.source;
+      if (key)
+        res += stringifyToken(key);
+      if (sep)
+        for (const st of sep)
+          res += st.source;
+      if (value)
+        res += stringifyToken(value);
+      return res;
+    }
+    exports.stringify = stringify;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/cst-visit.js
+var require_cst_visit = __commonJS({
+  "../../node_modules/yaml/dist/parse/cst-visit.js"(exports) {
+    "use strict";
+    var BREAK = Symbol("break visit");
+    var SKIP = Symbol("skip children");
+    var REMOVE = Symbol("remove item");
+    function visit(cst, visitor) {
+      if ("type" in cst && cst.type === "document")
+        cst = { start: cst.start, value: cst.value };
+      _visit(Object.freeze([]), cst, visitor);
+    }
+    visit.BREAK = BREAK;
+    visit.SKIP = SKIP;
+    visit.REMOVE = REMOVE;
+    visit.itemAtPath = (cst, path) => {
+      let item = cst;
+      for (const [field, index] of path) {
+        const tok = item?.[field];
+        if (tok && "items" in tok) {
+          item = tok.items[index];
+        } else
+          return void 0;
+      }
+      return item;
+    };
+    visit.parentCollection = (cst, path) => {
+      const parent = visit.itemAtPath(cst, path.slice(0, -1));
+      const field = path[path.length - 1][0];
+      const coll = parent?.[field];
+      if (coll && "items" in coll)
+        return coll;
+      throw new Error("Parent collection not found");
+    };
+    function _visit(path, item, visitor) {
+      let ctrl = visitor(item, path);
+      if (typeof ctrl === "symbol")
+        return ctrl;
+      for (const field of ["key", "value"]) {
+        const token = item[field];
+        if (token && "items" in token) {
+          for (let i = 0; i < token.items.length; ++i) {
+            const ci = _visit(Object.freeze(path.concat([[field, i]])), token.items[i], visitor);
+            if (typeof ci === "number")
+              i = ci - 1;
+            else if (ci === BREAK)
+              return BREAK;
+            else if (ci === REMOVE) {
+              token.items.splice(i, 1);
+              i -= 1;
+            }
+          }
+          if (typeof ctrl === "function" && field === "key")
+            ctrl = ctrl(item, path);
+        }
+      }
+      return typeof ctrl === "function" ? ctrl(item, path) : ctrl;
+    }
+    exports.visit = visit;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/cst.js
+var require_cst = __commonJS({
+  "../../node_modules/yaml/dist/parse/cst.js"(exports) {
+    "use strict";
+    var cstScalar = require_cst_scalar();
+    var cstStringify = require_cst_stringify();
+    var cstVisit = require_cst_visit();
+    var BOM = "\uFEFF";
+    var DOCUMENT = "";
+    var FLOW_END = "";
+    var SCALAR = "";
+    var isCollection = (token) => !!token && "items" in token;
+    var isScalar2 = (token) => !!token && (token.type === "scalar" || token.type === "single-quoted-scalar" || token.type === "double-quoted-scalar" || token.type === "block-scalar");
+    function prettyToken(token) {
+      switch (token) {
+        case BOM:
+          return "<BOM>";
+        case DOCUMENT:
+          return "<DOC>";
+        case FLOW_END:
+          return "<FLOW_END>";
+        case SCALAR:
+          return "<SCALAR>";
+        default:
+          return JSON.stringify(token);
+      }
+    }
+    function tokenType(source) {
+      switch (source) {
+        case BOM:
+          return "byte-order-mark";
+        case DOCUMENT:
+          return "doc-mode";
+        case FLOW_END:
+          return "flow-error-end";
+        case SCALAR:
+          return "scalar";
+        case "---":
+          return "doc-start";
+        case "...":
+          return "doc-end";
+        case "":
+        case "\n":
+        case "\r\n":
+          return "newline";
+        case "-":
+          return "seq-item-ind";
+        case "?":
+          return "explicit-key-ind";
+        case ":":
+          return "map-value-ind";
+        case "{":
+          return "flow-map-start";
+        case "}":
+          return "flow-map-end";
+        case "[":
+          return "flow-seq-start";
+        case "]":
+          return "flow-seq-end";
+        case ",":
+          return "comma";
+      }
+      switch (source[0]) {
+        case " ":
+        case "	":
+          return "space";
+        case "#":
+          return "comment";
+        case "%":
+          return "directive-line";
+        case "*":
+          return "alias";
+        case "&":
+          return "anchor";
+        case "!":
+          return "tag";
+        case "'":
+          return "single-quoted-scalar";
+        case '"':
+          return "double-quoted-scalar";
+        case "|":
+        case ">":
+          return "block-scalar-header";
+      }
+      return null;
+    }
+    exports.createScalarToken = cstScalar.createScalarToken;
+    exports.resolveAsScalar = cstScalar.resolveAsScalar;
+    exports.setScalarValue = cstScalar.setScalarValue;
+    exports.stringify = cstStringify.stringify;
+    exports.visit = cstVisit.visit;
+    exports.BOM = BOM;
+    exports.DOCUMENT = DOCUMENT;
+    exports.FLOW_END = FLOW_END;
+    exports.SCALAR = SCALAR;
+    exports.isCollection = isCollection;
+    exports.isScalar = isScalar2;
+    exports.prettyToken = prettyToken;
+    exports.tokenType = tokenType;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/lexer.js
+var require_lexer = __commonJS({
+  "../../node_modules/yaml/dist/parse/lexer.js"(exports) {
+    "use strict";
+    var cst = require_cst();
+    function isEmpty(ch) {
+      switch (ch) {
+        case void 0:
+        case " ":
+        case "\n":
+        case "\r":
+        case "	":
+          return true;
+        default:
+          return false;
+      }
+    }
+    var hexDigits = new Set("0123456789ABCDEFabcdef");
+    var tagChars = new Set("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-#;/?:@&=+$_.!~*'()");
+    var flowIndicatorChars = new Set(",[]{}");
+    var invalidAnchorChars = new Set(" ,[]{}\n\r	");
+    var isNotAnchorChar = (ch) => !ch || invalidAnchorChars.has(ch);
+    var Lexer = class {
+      constructor() {
+        this.atEnd = false;
+        this.blockScalarIndent = -1;
+        this.blockScalarKeep = false;
+        this.buffer = "";
+        this.flowKey = false;
+        this.flowLevel = 0;
+        this.indentNext = 0;
+        this.indentValue = 0;
+        this.lineEndPos = null;
+        this.next = null;
+        this.pos = 0;
+      }
+      /**
+       * Generate YAML tokens from the `source` string. If `incomplete`,
+       * a part of the last line may be left as a buffer for the next call.
+       *
+       * @returns A generator of lexical tokens
+       */
+      *lex(source, incomplete = false) {
+        if (source) {
+          if (typeof source !== "string")
+            throw TypeError("source is not a string");
+          this.buffer = this.buffer ? this.buffer + source : source;
+          this.lineEndPos = null;
+        }
+        this.atEnd = !incomplete;
+        let next = this.next ?? "stream";
+        while (next && (incomplete || this.hasChars(1)))
+          next = yield* this.parseNext(next);
+      }
+      atLineEnd() {
+        let i = this.pos;
+        let ch = this.buffer[i];
+        while (ch === " " || ch === "	")
+          ch = this.buffer[++i];
+        if (!ch || ch === "#" || ch === "\n")
+          return true;
+        if (ch === "\r")
+          return this.buffer[i + 1] === "\n";
+        return false;
+      }
+      charAt(n) {
+        return this.buffer[this.pos + n];
+      }
+      continueScalar(offset) {
+        let ch = this.buffer[offset];
+        if (this.indentNext > 0) {
+          let indent = 0;
+          while (ch === " ")
+            ch = this.buffer[++indent + offset];
+          if (ch === "\r") {
+            const next = this.buffer[indent + offset + 1];
+            if (next === "\n" || !next && !this.atEnd)
+              return offset + indent + 1;
+          }
+          return ch === "\n" || indent >= this.indentNext || !ch && !this.atEnd ? offset + indent : -1;
+        }
+        if (ch === "-" || ch === ".") {
+          const dt = this.buffer.substr(offset, 3);
+          if ((dt === "---" || dt === "...") && isEmpty(this.buffer[offset + 3]))
+            return -1;
+        }
+        return offset;
+      }
+      getLine() {
+        let end = this.lineEndPos;
+        if (typeof end !== "number" || end !== -1 && end < this.pos) {
+          end = this.buffer.indexOf("\n", this.pos);
+          this.lineEndPos = end;
+        }
+        if (end === -1)
+          return this.atEnd ? this.buffer.substring(this.pos) : null;
+        if (this.buffer[end - 1] === "\r")
+          end -= 1;
+        return this.buffer.substring(this.pos, end);
+      }
+      hasChars(n) {
+        return this.pos + n <= this.buffer.length;
+      }
+      setNext(state) {
+        this.buffer = this.buffer.substring(this.pos);
+        this.pos = 0;
+        this.lineEndPos = null;
+        this.next = state;
+        return null;
+      }
+      peek(n) {
+        return this.buffer.substr(this.pos, n);
+      }
+      *parseNext(next) {
+        switch (next) {
+          case "stream":
+            return yield* this.parseStream();
+          case "line-start":
+            return yield* this.parseLineStart();
+          case "block-start":
+            return yield* this.parseBlockStart();
+          case "doc":
+            return yield* this.parseDocument();
+          case "flow":
+            return yield* this.parseFlowCollection();
+          case "quoted-scalar":
+            return yield* this.parseQuotedScalar();
+          case "block-scalar":
+            return yield* this.parseBlockScalar();
+          case "plain-scalar":
+            return yield* this.parsePlainScalar();
+        }
+      }
+      *parseStream() {
+        let line = this.getLine();
+        if (line === null)
+          return this.setNext("stream");
+        if (line[0] === cst.BOM) {
+          yield* this.pushCount(1);
+          line = line.substring(1);
+        }
+        if (line[0] === "%") {
+          let dirEnd = line.length;
+          let cs = line.indexOf("#");
+          while (cs !== -1) {
+            const ch = line[cs - 1];
+            if (ch === " " || ch === "	") {
+              dirEnd = cs - 1;
+              break;
+            } else {
+              cs = line.indexOf("#", cs + 1);
+            }
+          }
+          while (true) {
+            const ch = line[dirEnd - 1];
+            if (ch === " " || ch === "	")
+              dirEnd -= 1;
+            else
+              break;
+          }
+          const n = (yield* this.pushCount(dirEnd)) + (yield* this.pushSpaces(true));
+          yield* this.pushCount(line.length - n);
+          this.pushNewline();
+          return "stream";
+        }
+        if (this.atLineEnd()) {
+          const sp = yield* this.pushSpaces(true);
+          yield* this.pushCount(line.length - sp);
+          yield* this.pushNewline();
+          return "stream";
+        }
+        yield cst.DOCUMENT;
+        return yield* this.parseLineStart();
+      }
+      *parseLineStart() {
+        const ch = this.charAt(0);
+        if (!ch && !this.atEnd)
+          return this.setNext("line-start");
+        if (ch === "-" || ch === ".") {
+          if (!this.atEnd && !this.hasChars(4))
+            return this.setNext("line-start");
+          const s = this.peek(3);
+          if ((s === "---" || s === "...") && isEmpty(this.charAt(3))) {
+            yield* this.pushCount(3);
+            this.indentValue = 0;
+            this.indentNext = 0;
+            return s === "---" ? "doc" : "stream";
+          }
+        }
+        this.indentValue = yield* this.pushSpaces(false);
+        if (this.indentNext > this.indentValue && !isEmpty(this.charAt(1)))
+          this.indentNext = this.indentValue;
+        return yield* this.parseBlockStart();
+      }
+      *parseBlockStart() {
+        const [ch0, ch1] = this.peek(2);
+        if (!ch1 && !this.atEnd)
+          return this.setNext("block-start");
+        if ((ch0 === "-" || ch0 === "?" || ch0 === ":") && isEmpty(ch1)) {
+          const n = (yield* this.pushCount(1)) + (yield* this.pushSpaces(true));
+          this.indentNext = this.indentValue + 1;
+          this.indentValue += n;
+          return "block-start";
+        }
+        return "doc";
+      }
+      *parseDocument() {
+        yield* this.pushSpaces(true);
+        const line = this.getLine();
+        if (line === null)
+          return this.setNext("doc");
+        let n = yield* this.pushIndicators();
+        switch (line[n]) {
+          case "#":
+            yield* this.pushCount(line.length - n);
+          // fallthrough
+          case void 0:
+            yield* this.pushNewline();
+            return yield* this.parseLineStart();
+          case "{":
+          case "[":
+            yield* this.pushCount(1);
+            this.flowKey = false;
+            this.flowLevel = 1;
+            return "flow";
+          case "}":
+          case "]":
+            yield* this.pushCount(1);
+            return "doc";
+          case "*":
+            yield* this.pushUntil(isNotAnchorChar);
+            return "doc";
+          case '"':
+          case "'":
+            return yield* this.parseQuotedScalar();
+          case "|":
+          case ">":
+            n += yield* this.parseBlockScalarHeader();
+            n += yield* this.pushSpaces(true);
+            yield* this.pushCount(line.length - n);
+            yield* this.pushNewline();
+            return yield* this.parseBlockScalar();
+          default:
+            return yield* this.parsePlainScalar();
+        }
+      }
+      *parseFlowCollection() {
+        let nl, sp;
+        let indent = -1;
+        do {
+          nl = yield* this.pushNewline();
+          if (nl > 0) {
+            sp = yield* this.pushSpaces(false);
+            this.indentValue = indent = sp;
+          } else {
+            sp = 0;
+          }
+          sp += yield* this.pushSpaces(true);
+        } while (nl + sp > 0);
+        const line = this.getLine();
+        if (line === null)
+          return this.setNext("flow");
+        if (indent !== -1 && indent < this.indentNext && line[0] !== "#" || indent === 0 && (line.startsWith("---") || line.startsWith("...")) && isEmpty(line[3])) {
+          const atFlowEndMarker = indent === this.indentNext - 1 && this.flowLevel === 1 && (line[0] === "]" || line[0] === "}");
+          if (!atFlowEndMarker) {
+            this.flowLevel = 0;
+            yield cst.FLOW_END;
+            return yield* this.parseLineStart();
+          }
+        }
+        let n = 0;
+        while (line[n] === ",") {
+          n += yield* this.pushCount(1);
+          n += yield* this.pushSpaces(true);
+          this.flowKey = false;
+        }
+        n += yield* this.pushIndicators();
+        switch (line[n]) {
+          case void 0:
+            return "flow";
+          case "#":
+            yield* this.pushCount(line.length - n);
+            return "flow";
+          case "{":
+          case "[":
+            yield* this.pushCount(1);
+            this.flowKey = false;
+            this.flowLevel += 1;
+            return "flow";
+          case "}":
+          case "]":
+            yield* this.pushCount(1);
+            this.flowKey = true;
+            this.flowLevel -= 1;
+            return this.flowLevel ? "flow" : "doc";
+          case "*":
+            yield* this.pushUntil(isNotAnchorChar);
+            return "flow";
+          case '"':
+          case "'":
+            this.flowKey = true;
+            return yield* this.parseQuotedScalar();
+          case ":": {
+            const next = this.charAt(1);
+            if (this.flowKey || isEmpty(next) || next === ",") {
+              this.flowKey = false;
+              yield* this.pushCount(1);
+              yield* this.pushSpaces(true);
+              return "flow";
+            }
+          }
+          // fallthrough
+          default:
+            this.flowKey = false;
+            return yield* this.parsePlainScalar();
+        }
+      }
+      *parseQuotedScalar() {
+        const quote2 = this.charAt(0);
+        let end = this.buffer.indexOf(quote2, this.pos + 1);
+        if (quote2 === "'") {
+          while (end !== -1 && this.buffer[end + 1] === "'")
+            end = this.buffer.indexOf("'", end + 2);
+        } else {
+          while (end !== -1) {
+            let n = 0;
+            while (this.buffer[end - 1 - n] === "\\")
+              n += 1;
+            if (n % 2 === 0)
+              break;
+            end = this.buffer.indexOf('"', end + 1);
+          }
+        }
+        const qb = this.buffer.substring(0, end);
+        let nl = qb.indexOf("\n", this.pos);
+        if (nl !== -1) {
+          while (nl !== -1) {
+            const cs = this.continueScalar(nl + 1);
+            if (cs === -1)
+              break;
+            nl = qb.indexOf("\n", cs);
+          }
+          if (nl !== -1) {
+            end = nl - (qb[nl - 1] === "\r" ? 2 : 1);
+          }
+        }
+        if (end === -1) {
+          if (!this.atEnd)
+            return this.setNext("quoted-scalar");
+          end = this.buffer.length;
+        }
+        yield* this.pushToIndex(end + 1, false);
+        return this.flowLevel ? "flow" : "doc";
+      }
+      *parseBlockScalarHeader() {
+        this.blockScalarIndent = -1;
+        this.blockScalarKeep = false;
+        let i = this.pos;
+        while (true) {
+          const ch = this.buffer[++i];
+          if (ch === "+")
+            this.blockScalarKeep = true;
+          else if (ch > "0" && ch <= "9")
+            this.blockScalarIndent = Number(ch) - 1;
+          else if (ch !== "-")
+            break;
+        }
+        return yield* this.pushUntil((ch) => isEmpty(ch) || ch === "#");
+      }
+      *parseBlockScalar() {
+        let nl = this.pos - 1;
+        let indent = 0;
+        let ch;
+        loop: for (let i2 = this.pos; ch = this.buffer[i2]; ++i2) {
+          switch (ch) {
+            case " ":
+              indent += 1;
+              break;
+            case "\n":
+              nl = i2;
+              indent = 0;
+              break;
+            case "\r": {
+              const next = this.buffer[i2 + 1];
+              if (!next && !this.atEnd)
+                return this.setNext("block-scalar");
+              if (next === "\n")
+                break;
+            }
+            // fallthrough
+            default:
+              break loop;
+          }
+        }
+        if (!ch && !this.atEnd)
+          return this.setNext("block-scalar");
+        if (indent >= this.indentNext) {
+          if (this.blockScalarIndent === -1)
+            this.indentNext = indent;
+          else {
+            this.indentNext = this.blockScalarIndent + (this.indentNext === 0 ? 1 : this.indentNext);
+          }
+          do {
+            const cs = this.continueScalar(nl + 1);
+            if (cs === -1)
+              break;
+            nl = this.buffer.indexOf("\n", cs);
+          } while (nl !== -1);
+          if (nl === -1) {
+            if (!this.atEnd)
+              return this.setNext("block-scalar");
+            nl = this.buffer.length;
+          }
+        }
+        let i = nl + 1;
+        ch = this.buffer[i];
+        while (ch === " ")
+          ch = this.buffer[++i];
+        if (ch === "	") {
+          while (ch === "	" || ch === " " || ch === "\r" || ch === "\n")
+            ch = this.buffer[++i];
+          nl = i - 1;
+        } else if (!this.blockScalarKeep) {
+          do {
+            let i2 = nl - 1;
+            let ch2 = this.buffer[i2];
+            if (ch2 === "\r")
+              ch2 = this.buffer[--i2];
+            const lastChar = i2;
+            while (ch2 === " ")
+              ch2 = this.buffer[--i2];
+            if (ch2 === "\n" && i2 >= this.pos && i2 + 1 + indent > lastChar)
+              nl = i2;
+            else
+              break;
+          } while (true);
+        }
+        yield cst.SCALAR;
+        yield* this.pushToIndex(nl + 1, true);
+        return yield* this.parseLineStart();
+      }
+      *parsePlainScalar() {
+        const inFlow = this.flowLevel > 0;
+        let end = this.pos - 1;
+        let i = this.pos - 1;
+        let ch;
+        while (ch = this.buffer[++i]) {
+          if (ch === ":") {
+            const next = this.buffer[i + 1];
+            if (isEmpty(next) || inFlow && flowIndicatorChars.has(next))
+              break;
+            end = i;
+          } else if (isEmpty(ch)) {
+            let next = this.buffer[i + 1];
+            if (ch === "\r") {
+              if (next === "\n") {
+                i += 1;
+                ch = "\n";
+                next = this.buffer[i + 1];
+              } else
+                end = i;
+            }
+            if (next === "#" || inFlow && flowIndicatorChars.has(next))
+              break;
+            if (ch === "\n") {
+              const cs = this.continueScalar(i + 1);
+              if (cs === -1)
+                break;
+              i = Math.max(i, cs - 2);
+            }
+          } else {
+            if (inFlow && flowIndicatorChars.has(ch))
+              break;
+            end = i;
+          }
+        }
+        if (!ch && !this.atEnd)
+          return this.setNext("plain-scalar");
+        yield cst.SCALAR;
+        yield* this.pushToIndex(end + 1, true);
+        return inFlow ? "flow" : "doc";
+      }
+      *pushCount(n) {
+        if (n > 0) {
+          yield this.buffer.substr(this.pos, n);
+          this.pos += n;
+          return n;
+        }
+        return 0;
+      }
+      *pushToIndex(i, allowEmpty) {
+        const s = this.buffer.slice(this.pos, i);
+        if (s) {
+          yield s;
+          this.pos += s.length;
+          return s.length;
+        } else if (allowEmpty)
+          yield "";
+        return 0;
+      }
+      *pushIndicators() {
+        let n = 0;
+        loop: while (true) {
+          switch (this.charAt(0)) {
+            case "!":
+              n += yield* this.pushTag();
+              n += yield* this.pushSpaces(true);
+              continue loop;
+            case "&":
+              n += yield* this.pushUntil(isNotAnchorChar);
+              n += yield* this.pushSpaces(true);
+              continue loop;
+            case "-":
+            // this is an error
+            case "?":
+            // this is an error outside flow collections
+            case ":": {
+              const inFlow = this.flowLevel > 0;
+              const ch1 = this.charAt(1);
+              if (isEmpty(ch1) || inFlow && flowIndicatorChars.has(ch1)) {
+                if (!inFlow)
+                  this.indentNext = this.indentValue + 1;
+                else if (this.flowKey)
+                  this.flowKey = false;
+                n += yield* this.pushCount(1);
+                n += yield* this.pushSpaces(true);
+                continue loop;
+              }
+            }
+          }
+          break loop;
+        }
+        return n;
+      }
+      *pushTag() {
+        if (this.charAt(1) === "<") {
+          let i = this.pos + 2;
+          let ch = this.buffer[i];
+          while (!isEmpty(ch) && ch !== ">")
+            ch = this.buffer[++i];
+          return yield* this.pushToIndex(ch === ">" ? i + 1 : i, false);
+        } else {
+          let i = this.pos + 1;
+          let ch = this.buffer[i];
+          while (ch) {
+            if (tagChars.has(ch))
+              ch = this.buffer[++i];
+            else if (ch === "%" && hexDigits.has(this.buffer[i + 1]) && hexDigits.has(this.buffer[i + 2])) {
+              ch = this.buffer[i += 3];
+            } else
+              break;
+          }
+          return yield* this.pushToIndex(i, false);
+        }
+      }
+      *pushNewline() {
+        const ch = this.buffer[this.pos];
+        if (ch === "\n")
+          return yield* this.pushCount(1);
+        else if (ch === "\r" && this.charAt(1) === "\n")
+          return yield* this.pushCount(2);
+        else
+          return 0;
+      }
+      *pushSpaces(allowTabs) {
+        let i = this.pos - 1;
+        let ch;
+        do {
+          ch = this.buffer[++i];
+        } while (ch === " " || allowTabs && ch === "	");
+        const n = i - this.pos;
+        if (n > 0) {
+          yield this.buffer.substr(this.pos, n);
+          this.pos = i;
+        }
+        return n;
+      }
+      *pushUntil(test) {
+        let i = this.pos;
+        let ch = this.buffer[i];
+        while (!test(ch))
+          ch = this.buffer[++i];
+        return yield* this.pushToIndex(i, false);
+      }
+    };
+    exports.Lexer = Lexer;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/line-counter.js
+var require_line_counter = __commonJS({
+  "../../node_modules/yaml/dist/parse/line-counter.js"(exports) {
+    "use strict";
+    var LineCounter2 = class {
+      constructor() {
+        this.lineStarts = [];
+        this.addNewLine = (offset) => this.lineStarts.push(offset);
+        this.linePos = (offset) => {
+          let low = 0;
+          let high = this.lineStarts.length;
+          while (low < high) {
+            const mid = low + high >> 1;
+            if (this.lineStarts[mid] < offset)
+              low = mid + 1;
+            else
+              high = mid;
+          }
+          if (this.lineStarts[low] === offset)
+            return { line: low + 1, col: 1 };
+          if (low === 0)
+            return { line: 0, col: offset };
+          const start = this.lineStarts[low - 1];
+          return { line: low, col: offset - start + 1 };
+        };
+      }
+    };
+    exports.LineCounter = LineCounter2;
+  }
+});
+
+// ../../node_modules/yaml/dist/parse/parser.js
+var require_parser = __commonJS({
+  "../../node_modules/yaml/dist/parse/parser.js"(exports) {
+    "use strict";
+    var node_process = __require("process");
+    var cst = require_cst();
+    var lexer = require_lexer();
+    function includesToken(list2, type) {
+      for (let i = 0; i < list2.length; ++i)
+        if (list2[i].type === type)
+          return true;
+      return false;
+    }
+    function findNonEmptyIndex(list2) {
+      for (let i = 0; i < list2.length; ++i) {
+        switch (list2[i].type) {
+          case "space":
+          case "comment":
+          case "newline":
+            break;
+          default:
+            return i;
+        }
+      }
+      return -1;
+    }
+    function isFlowToken(token) {
+      switch (token?.type) {
+        case "alias":
+        case "scalar":
+        case "single-quoted-scalar":
+        case "double-quoted-scalar":
+        case "flow-collection":
+          return true;
+        default:
+          return false;
+      }
+    }
+    function getPrevProps(parent) {
+      switch (parent.type) {
+        case "document":
+          return parent.start;
+        case "block-map": {
+          const it = parent.items[parent.items.length - 1];
+          return it.sep ?? it.start;
+        }
+        case "block-seq":
+          return parent.items[parent.items.length - 1].start;
+        /* istanbul ignore next should not happen */
+        default:
+          return [];
+      }
+    }
+    function getFirstKeyStartProps(prev) {
+      if (prev.length === 0)
+        return [];
+      let i = prev.length;
+      loop: while (--i >= 0) {
+        switch (prev[i].type) {
+          case "doc-start":
+          case "explicit-key-ind":
+          case "map-value-ind":
+          case "seq-item-ind":
+          case "newline":
+            break loop;
+        }
+      }
+      while (prev[++i]?.type === "space") {
+      }
+      return prev.splice(i, prev.length);
+    }
+    function arrayPushArray(target, source) {
+      if (source.length < 1e5)
+        Array.prototype.push.apply(target, source);
+      else
+        for (let i = 0; i < source.length; ++i)
+          target.push(source[i]);
+    }
+    function fixFlowSeqItems(fc) {
+      if (fc.start.type === "flow-seq-start") {
+        for (const it of fc.items) {
+          if (it.sep && !it.value && !includesToken(it.start, "explicit-key-ind") && !includesToken(it.sep, "map-value-ind")) {
+            if (it.key)
+              it.value = it.key;
+            delete it.key;
+            if (isFlowToken(it.value)) {
+              if (it.value.end)
+                arrayPushArray(it.value.end, it.sep);
+              else
+                it.value.end = it.sep;
+            } else
+              arrayPushArray(it.start, it.sep);
+            delete it.sep;
+          }
+        }
+      }
+    }
+    var Parser2 = class {
+      /**
+       * @param onNewLine - If defined, called separately with the start position of
+       *   each new line (in `parse()`, including the start of input).
+       */
+      constructor(onNewLine) {
+        this.atNewLine = true;
+        this.atScalar = false;
+        this.indent = 0;
+        this.offset = 0;
+        this.onKeyLine = false;
+        this.stack = [];
+        this.source = "";
+        this.type = "";
+        this.lexer = new lexer.Lexer();
+        this.onNewLine = onNewLine;
+      }
+      /**
+       * Parse `source` as a YAML stream.
+       * If `incomplete`, a part of the last line may be left as a buffer for the next call.
+       *
+       * Errors are not thrown, but yielded as `{ type: 'error', message }` tokens.
+       *
+       * @returns A generator of tokens representing each directive, document, and other structure.
+       */
+      *parse(source, incomplete = false) {
+        if (this.onNewLine && this.offset === 0)
+          this.onNewLine(0);
+        for (const lexeme of this.lexer.lex(source, incomplete))
+          yield* this.next(lexeme);
+        if (!incomplete)
+          yield* this.end();
+      }
+      /**
+       * Advance the parser by the `source` of one lexical token.
+       */
+      *next(source) {
+        this.source = source;
+        if (node_process.env.LOG_TOKENS)
+          console.log("|", cst.prettyToken(source));
+        if (this.atScalar) {
+          this.atScalar = false;
+          yield* this.step();
+          this.offset += source.length;
+          return;
+        }
+        const type = cst.tokenType(source);
+        if (!type) {
+          const message = `Not a YAML token: ${source}`;
+          yield* this.pop({ type: "error", offset: this.offset, message, source });
+          this.offset += source.length;
+        } else if (type === "scalar") {
+          this.atNewLine = false;
+          this.atScalar = true;
+          this.type = "scalar";
+        } else {
+          this.type = type;
+          yield* this.step();
+          switch (type) {
+            case "newline":
+              this.atNewLine = true;
+              this.indent = 0;
+              if (this.onNewLine)
+                this.onNewLine(this.offset + source.length);
+              break;
+            case "space":
+              if (this.atNewLine && source[0] === " ")
+                this.indent += source.length;
+              break;
+            case "explicit-key-ind":
+            case "map-value-ind":
+            case "seq-item-ind":
+              if (this.atNewLine)
+                this.indent += source.length;
+              break;
+            case "doc-mode":
+            case "flow-error-end":
+              return;
+            default:
+              this.atNewLine = false;
+          }
+          this.offset += source.length;
+        }
+      }
+      /** Call at end of input to push out any remaining constructions */
+      *end() {
+        while (this.stack.length > 0)
+          yield* this.pop();
+      }
+      get sourceToken() {
+        const st = {
+          type: this.type,
+          offset: this.offset,
+          indent: this.indent,
+          source: this.source
+        };
+        return st;
+      }
+      *step() {
+        const top = this.peek(1);
+        if (this.type === "doc-end" && top?.type !== "doc-end") {
+          while (this.stack.length > 0)
+            yield* this.pop();
+          this.stack.push({
+            type: "doc-end",
+            offset: this.offset,
+            source: this.source
+          });
+          return;
+        }
+        if (!top)
+          return yield* this.stream();
+        switch (top.type) {
+          case "document":
+            return yield* this.document(top);
+          case "alias":
+          case "scalar":
+          case "single-quoted-scalar":
+          case "double-quoted-scalar":
+            return yield* this.scalar(top);
+          case "block-scalar":
+            return yield* this.blockScalar(top);
+          case "block-map":
+            return yield* this.blockMap(top);
+          case "block-seq":
+            return yield* this.blockSequence(top);
+          case "flow-collection":
+            return yield* this.flowCollection(top);
+          case "doc-end":
+            return yield* this.documentEnd(top);
+        }
+        yield* this.pop();
+      }
+      peek(n) {
+        return this.stack[this.stack.length - n];
+      }
+      *pop(error) {
+        const token = error ?? this.stack.pop();
+        if (!token) {
+          const message = "Tried to pop an empty stack";
+          yield { type: "error", offset: this.offset, source: "", message };
+        } else if (this.stack.length === 0) {
+          yield token;
+        } else {
+          const top = this.peek(1);
+          if (token.type === "block-scalar") {
+            token.indent = "indent" in top ? top.indent : 0;
+          } else if (token.type === "flow-collection" && top.type === "document") {
+            token.indent = 0;
+          }
+          if (token.type === "flow-collection")
+            fixFlowSeqItems(token);
+          switch (top.type) {
+            case "document":
+              top.value = token;
+              break;
+            case "block-scalar":
+              top.props.push(token);
+              break;
+            case "block-map": {
+              const it = top.items[top.items.length - 1];
+              if (it.value) {
+                top.items.push({ start: [], key: token, sep: [] });
+                this.onKeyLine = true;
+                return;
+              } else if (it.sep) {
+                it.value = token;
+              } else {
+                Object.assign(it, { key: token, sep: [] });
+                this.onKeyLine = !it.explicitKey;
+                return;
+              }
+              break;
+            }
+            case "block-seq": {
+              const it = top.items[top.items.length - 1];
+              if (it.value)
+                top.items.push({ start: [], value: token });
+              else
+                it.value = token;
+              break;
+            }
+            case "flow-collection": {
+              const it = top.items[top.items.length - 1];
+              if (!it || it.value)
+                top.items.push({ start: [], key: token, sep: [] });
+              else if (it.sep)
+                it.value = token;
+              else
+                Object.assign(it, { key: token, sep: [] });
+              return;
+            }
+            /* istanbul ignore next should not happen */
+            default:
+              yield* this.pop();
+              yield* this.pop(token);
+          }
+          if ((top.type === "document" || top.type === "block-map" || top.type === "block-seq") && (token.type === "block-map" || token.type === "block-seq")) {
+            const last = token.items[token.items.length - 1];
+            if (last && !last.sep && !last.value && last.start.length > 0 && findNonEmptyIndex(last.start) === -1 && (token.indent === 0 || last.start.every((st) => st.type !== "comment" || st.indent < token.indent))) {
+              if (top.type === "document")
+                top.end = last.start;
+              else
+                top.items.push({ start: last.start });
+              token.items.splice(-1, 1);
+            }
+          }
+        }
+      }
+      *stream() {
+        switch (this.type) {
+          case "directive-line":
+            yield { type: "directive", offset: this.offset, source: this.source };
+            return;
+          case "byte-order-mark":
+          case "space":
+          case "comment":
+          case "newline":
+            yield this.sourceToken;
+            return;
+          case "doc-mode":
+          case "doc-start": {
+            const doc = {
+              type: "document",
+              offset: this.offset,
+              start: []
+            };
+            if (this.type === "doc-start")
+              doc.start.push(this.sourceToken);
+            this.stack.push(doc);
+            return;
+          }
+        }
+        yield {
+          type: "error",
+          offset: this.offset,
+          message: `Unexpected ${this.type} token in YAML stream`,
+          source: this.source
+        };
+      }
+      *document(doc) {
+        if (doc.value)
+          return yield* this.lineEnd(doc);
+        switch (this.type) {
+          case "doc-start": {
+            if (findNonEmptyIndex(doc.start) !== -1) {
+              yield* this.pop();
+              yield* this.step();
+            } else
+              doc.start.push(this.sourceToken);
+            return;
+          }
+          case "anchor":
+          case "tag":
+          case "space":
+          case "comment":
+          case "newline":
+            doc.start.push(this.sourceToken);
+            return;
+        }
+        const bv = this.startBlockValue(doc);
+        if (bv)
+          this.stack.push(bv);
+        else {
+          yield {
+            type: "error",
+            offset: this.offset,
+            message: `Unexpected ${this.type} token in YAML document`,
+            source: this.source
+          };
+        }
+      }
+      *scalar(scalar) {
+        if (this.type === "map-value-ind") {
+          const prev = getPrevProps(this.peek(2));
+          const start = getFirstKeyStartProps(prev);
+          let sep;
+          if (scalar.end) {
+            sep = scalar.end;
+            sep.push(this.sourceToken);
+            delete scalar.end;
+          } else
+            sep = [this.sourceToken];
+          const map = {
+            type: "block-map",
+            offset: scalar.offset,
+            indent: scalar.indent,
+            items: [{ start, key: scalar, sep }]
+          };
+          this.onKeyLine = true;
+          this.stack[this.stack.length - 1] = map;
+        } else
+          yield* this.lineEnd(scalar);
+      }
+      *blockScalar(scalar) {
+        switch (this.type) {
+          case "space":
+          case "comment":
+          case "newline":
+            scalar.props.push(this.sourceToken);
+            return;
+          case "scalar":
+            scalar.source = this.source;
+            this.atNewLine = true;
+            this.indent = 0;
+            if (this.onNewLine) {
+              let nl = this.source.indexOf("\n") + 1;
+              while (nl !== 0) {
+                this.onNewLine(this.offset + nl);
+                nl = this.source.indexOf("\n", nl) + 1;
+              }
+            }
+            yield* this.pop();
+            break;
+          /* istanbul ignore next should not happen */
+          default:
+            yield* this.pop();
+            yield* this.step();
+        }
+      }
+      *blockMap(map) {
+        const it = map.items[map.items.length - 1];
+        switch (this.type) {
+          case "newline":
+            this.onKeyLine = false;
+            if (it.value) {
+              const end = "end" in it.value ? it.value.end : void 0;
+              const last = Array.isArray(end) ? end[end.length - 1] : void 0;
+              if (last?.type === "comment")
+                end?.push(this.sourceToken);
+              else
+                map.items.push({ start: [this.sourceToken] });
+            } else if (it.sep) {
+              it.sep.push(this.sourceToken);
+            } else {
+              it.start.push(this.sourceToken);
+            }
+            return;
+          case "space":
+          case "comment":
+            if (it.value) {
+              map.items.push({ start: [this.sourceToken] });
+            } else if (it.sep) {
+              it.sep.push(this.sourceToken);
+            } else {
+              if (this.atIndentedComment(it.start, map.indent)) {
+                const prev = map.items[map.items.length - 2];
+                const end = prev?.value?.end;
+                if (Array.isArray(end)) {
+                  arrayPushArray(end, it.start);
+                  end.push(this.sourceToken);
+                  map.items.pop();
+                  return;
+                }
+              }
+              it.start.push(this.sourceToken);
+            }
+            return;
+        }
+        if (this.indent >= map.indent) {
+          const atMapIndent = !this.onKeyLine && this.indent === map.indent;
+          const atNextItem = atMapIndent && (it.sep || it.explicitKey) && this.type !== "seq-item-ind";
+          let start = [];
+          if (atNextItem && it.sep && !it.value) {
+            const nl = [];
+            for (let i = 0; i < it.sep.length; ++i) {
+              const st = it.sep[i];
+              switch (st.type) {
+                case "newline":
+                  nl.push(i);
+                  break;
+                case "space":
+                  break;
+                case "comment":
+                  if (st.indent > map.indent)
+                    nl.length = 0;
+                  break;
+                default:
+                  nl.length = 0;
+              }
+            }
+            if (nl.length >= 2)
+              start = it.sep.splice(nl[1]);
+          }
+          switch (this.type) {
+            case "anchor":
+            case "tag":
+              if (atNextItem || it.value) {
+                start.push(this.sourceToken);
+                map.items.push({ start });
+                this.onKeyLine = true;
+              } else if (it.sep) {
+                it.sep.push(this.sourceToken);
+              } else {
+                it.start.push(this.sourceToken);
+              }
+              return;
+            case "explicit-key-ind":
+              if (!it.sep && !it.explicitKey) {
+                it.start.push(this.sourceToken);
+                it.explicitKey = true;
+              } else if (atNextItem || it.value) {
+                start.push(this.sourceToken);
+                map.items.push({ start, explicitKey: true });
+              } else {
+                this.stack.push({
+                  type: "block-map",
+                  offset: this.offset,
+                  indent: this.indent,
+                  items: [{ start: [this.sourceToken], explicitKey: true }]
+                });
+              }
+              this.onKeyLine = true;
+              return;
+            case "map-value-ind":
+              if (it.explicitKey) {
+                if (!it.sep) {
+                  if (includesToken(it.start, "newline")) {
+                    Object.assign(it, { key: null, sep: [this.sourceToken] });
+                  } else {
+                    const start2 = getFirstKeyStartProps(it.start);
+                    this.stack.push({
+                      type: "block-map",
+                      offset: this.offset,
+                      indent: this.indent,
+                      items: [{ start: start2, key: null, sep: [this.sourceToken] }]
+                    });
+                  }
+                } else if (it.value) {
+                  map.items.push({ start: [], key: null, sep: [this.sourceToken] });
+                } else if (includesToken(it.sep, "map-value-ind")) {
+                  this.stack.push({
+                    type: "block-map",
+                    offset: this.offset,
+                    indent: this.indent,
+                    items: [{ start, key: null, sep: [this.sourceToken] }]
+                  });
+                } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
+                  const start2 = getFirstKeyStartProps(it.start);
+                  const key = it.key;
+                  const sep = it.sep;
+                  sep.push(this.sourceToken);
+                  delete it.key;
+                  delete it.sep;
+                  this.stack.push({
+                    type: "block-map",
+                    offset: this.offset,
+                    indent: this.indent,
+                    items: [{ start: start2, key, sep }]
+                  });
+                } else if (start.length > 0) {
+                  it.sep = it.sep.concat(start, this.sourceToken);
+                } else {
+                  it.sep.push(this.sourceToken);
+                }
+              } else {
+                if (!it.sep) {
+                  Object.assign(it, { key: null, sep: [this.sourceToken] });
+                } else if (it.value || atNextItem) {
+                  map.items.push({ start, key: null, sep: [this.sourceToken] });
+                } else if (includesToken(it.sep, "map-value-ind")) {
+                  this.stack.push({
+                    type: "block-map",
+                    offset: this.offset,
+                    indent: this.indent,
+                    items: [{ start: [], key: null, sep: [this.sourceToken] }]
+                  });
+                } else {
+                  it.sep.push(this.sourceToken);
+                }
+              }
+              this.onKeyLine = true;
+              return;
+            case "alias":
+            case "scalar":
+            case "single-quoted-scalar":
+            case "double-quoted-scalar": {
+              const fs = this.flowScalar(this.type);
+              if (atNextItem || it.value) {
+                map.items.push({ start, key: fs, sep: [] });
+                this.onKeyLine = true;
+              } else if (it.sep) {
+                this.stack.push(fs);
+              } else {
+                Object.assign(it, { key: fs, sep: [] });
+                this.onKeyLine = true;
+              }
+              return;
+            }
+            default: {
+              const bv = this.startBlockValue(map);
+              if (bv) {
+                if (bv.type === "block-seq") {
+                  if (!it.explicitKey && it.sep && !includesToken(it.sep, "newline")) {
+                    yield* this.pop({
+                      type: "error",
+                      offset: this.offset,
+                      message: "Unexpected block-seq-ind on same line with key",
+                      source: this.source
+                    });
+                    return;
+                  }
+                } else if (atMapIndent) {
+                  map.items.push({ start });
+                }
+                this.stack.push(bv);
+                return;
+              }
+            }
+          }
+        }
+        yield* this.pop();
+        yield* this.step();
+      }
+      *blockSequence(seq) {
+        const it = seq.items[seq.items.length - 1];
+        switch (this.type) {
+          case "newline":
+            if (it.value) {
+              const end = "end" in it.value ? it.value.end : void 0;
+              const last = Array.isArray(end) ? end[end.length - 1] : void 0;
+              if (last?.type === "comment")
+                end?.push(this.sourceToken);
+              else
+                seq.items.push({ start: [this.sourceToken] });
+            } else
+              it.start.push(this.sourceToken);
+            return;
+          case "space":
+          case "comment":
+            if (it.value)
+              seq.items.push({ start: [this.sourceToken] });
+            else {
+              if (this.atIndentedComment(it.start, seq.indent)) {
+                const prev = seq.items[seq.items.length - 2];
+                const end = prev?.value?.end;
+                if (Array.isArray(end)) {
+                  arrayPushArray(end, it.start);
+                  end.push(this.sourceToken);
+                  seq.items.pop();
+                  return;
+                }
+              }
+              it.start.push(this.sourceToken);
+            }
+            return;
+          case "anchor":
+          case "tag":
+            if (it.value || this.indent <= seq.indent)
+              break;
+            it.start.push(this.sourceToken);
+            return;
+          case "seq-item-ind":
+            if (this.indent !== seq.indent)
+              break;
+            if (it.value || includesToken(it.start, "seq-item-ind"))
+              seq.items.push({ start: [this.sourceToken] });
+            else
+              it.start.push(this.sourceToken);
+            return;
+        }
+        if (this.indent > seq.indent) {
+          const bv = this.startBlockValue(seq);
+          if (bv) {
+            this.stack.push(bv);
+            return;
+          }
+        }
+        yield* this.pop();
+        yield* this.step();
+      }
+      *flowCollection(fc) {
+        const it = fc.items[fc.items.length - 1];
+        if (this.type === "flow-error-end") {
+          let top;
+          do {
+            yield* this.pop();
+            top = this.peek(1);
+          } while (top?.type === "flow-collection");
+        } else if (fc.end.length === 0) {
+          switch (this.type) {
+            case "comma":
+            case "explicit-key-ind":
+              if (!it || it.sep)
+                fc.items.push({ start: [this.sourceToken] });
+              else
+                it.start.push(this.sourceToken);
+              return;
+            case "map-value-ind":
+              if (!it || it.value)
+                fc.items.push({ start: [], key: null, sep: [this.sourceToken] });
+              else if (it.sep)
+                it.sep.push(this.sourceToken);
+              else
+                Object.assign(it, { key: null, sep: [this.sourceToken] });
+              return;
+            case "space":
+            case "comment":
+            case "newline":
+            case "anchor":
+            case "tag":
+              if (!it || it.value)
+                fc.items.push({ start: [this.sourceToken] });
+              else if (it.sep)
+                it.sep.push(this.sourceToken);
+              else
+                it.start.push(this.sourceToken);
+              return;
+            case "alias":
+            case "scalar":
+            case "single-quoted-scalar":
+            case "double-quoted-scalar": {
+              const fs = this.flowScalar(this.type);
+              if (!it || it.value)
+                fc.items.push({ start: [], key: fs, sep: [] });
+              else if (it.sep)
+                this.stack.push(fs);
+              else
+                Object.assign(it, { key: fs, sep: [] });
+              return;
+            }
+            case "flow-map-end":
+            case "flow-seq-end":
+              fc.end.push(this.sourceToken);
+              return;
+          }
+          const bv = this.startBlockValue(fc);
+          if (bv)
+            this.stack.push(bv);
+          else {
+            yield* this.pop();
+            yield* this.step();
+          }
+        } else {
+          const parent = this.peek(2);
+          if (parent.type === "block-map" && (this.type === "map-value-ind" && parent.indent === fc.indent || this.type === "newline" && !parent.items[parent.items.length - 1].sep)) {
+            yield* this.pop();
+            yield* this.step();
+          } else if (this.type === "map-value-ind" && parent.type !== "flow-collection") {
+            const prev = getPrevProps(parent);
+            const start = getFirstKeyStartProps(prev);
+            fixFlowSeqItems(fc);
+            const sep = fc.end.splice(1, fc.end.length);
+            sep.push(this.sourceToken);
+            const map = {
+              type: "block-map",
+              offset: fc.offset,
+              indent: fc.indent,
+              items: [{ start, key: fc, sep }]
+            };
+            this.onKeyLine = true;
+            this.stack[this.stack.length - 1] = map;
+          } else {
+            yield* this.lineEnd(fc);
+          }
+        }
+      }
+      flowScalar(type) {
+        if (this.onNewLine) {
+          let nl = this.source.indexOf("\n") + 1;
+          while (nl !== 0) {
+            this.onNewLine(this.offset + nl);
+            nl = this.source.indexOf("\n", nl) + 1;
+          }
+        }
+        return {
+          type,
+          offset: this.offset,
+          indent: this.indent,
+          source: this.source
+        };
+      }
+      startBlockValue(parent) {
+        switch (this.type) {
+          case "alias":
+          case "scalar":
+          case "single-quoted-scalar":
+          case "double-quoted-scalar":
+            return this.flowScalar(this.type);
+          case "block-scalar-header":
+            return {
+              type: "block-scalar",
+              offset: this.offset,
+              indent: this.indent,
+              props: [this.sourceToken],
+              source: ""
+            };
+          case "flow-map-start":
+          case "flow-seq-start":
+            return {
+              type: "flow-collection",
+              offset: this.offset,
+              indent: this.indent,
+              start: this.sourceToken,
+              items: [],
+              end: []
+            };
+          case "seq-item-ind":
+            return {
+              type: "block-seq",
+              offset: this.offset,
+              indent: this.indent,
+              items: [{ start: [this.sourceToken] }]
+            };
+          case "explicit-key-ind": {
+            this.onKeyLine = true;
+            const prev = getPrevProps(parent);
+            const start = getFirstKeyStartProps(prev);
+            start.push(this.sourceToken);
+            return {
+              type: "block-map",
+              offset: this.offset,
+              indent: this.indent,
+              items: [{ start, explicitKey: true }]
+            };
+          }
+          case "map-value-ind": {
+            this.onKeyLine = true;
+            const prev = getPrevProps(parent);
+            const start = getFirstKeyStartProps(prev);
+            return {
+              type: "block-map",
+              offset: this.offset,
+              indent: this.indent,
+              items: [{ start, key: null, sep: [this.sourceToken] }]
+            };
+          }
+        }
+        return null;
+      }
+      atIndentedComment(start, indent) {
+        if (this.type !== "comment")
+          return false;
+        if (this.indent <= indent)
+          return false;
+        return start.every((st) => st.type === "newline" || st.type === "space");
+      }
+      *documentEnd(docEnd) {
+        if (this.type !== "doc-mode") {
+          if (docEnd.end)
+            docEnd.end.push(this.sourceToken);
+          else
+            docEnd.end = [this.sourceToken];
+          if (this.type === "newline")
+            yield* this.pop();
+        }
+      }
+      *lineEnd(token) {
+        switch (this.type) {
+          case "comma":
+          case "doc-start":
+          case "doc-end":
+          case "flow-seq-end":
+          case "flow-map-end":
+          case "map-value-ind":
+            yield* this.pop();
+            yield* this.step();
+            break;
+          case "newline":
+            this.onKeyLine = false;
+          // fallthrough
+          case "space":
+          case "comment":
+          default:
+            if (token.end)
+              token.end.push(this.sourceToken);
+            else
+              token.end = [this.sourceToken];
+            if (this.type === "newline")
+              yield* this.pop();
+        }
+      }
+    };
+    exports.Parser = Parser2;
+  }
+});
+
+// ../../node_modules/yaml/dist/public-api.js
+var require_public_api = __commonJS({
+  "../../node_modules/yaml/dist/public-api.js"(exports) {
+    "use strict";
+    var composer = require_composer();
+    var Document = require_Document();
+    var errors = require_errors();
+    var log = require_log();
+    var identity = require_identity();
+    var lineCounter = require_line_counter();
+    var parser = require_parser();
+    function parseOptions(options) {
+      const prettyErrors = options.prettyErrors !== false;
+      const lineCounter$1 = options.lineCounter || prettyErrors && new lineCounter.LineCounter() || null;
+      return { lineCounter: lineCounter$1, prettyErrors };
+    }
+    function parseAllDocuments(source, options = {}) {
+      const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
+      const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
+      const composer$1 = new composer.Composer(options);
+      const docs = Array.from(composer$1.compose(parser$1.parse(source)));
+      if (prettyErrors && lineCounter2)
+        for (const doc of docs) {
+          doc.errors.forEach(errors.prettifyError(source, lineCounter2));
+          doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+        }
+      if (docs.length > 0)
+        return docs;
+      return Object.assign([], { empty: true }, composer$1.streamInfo());
+    }
+    function parseDocument2(source, options = {}) {
+      const { lineCounter: lineCounter2, prettyErrors } = parseOptions(options);
+      const parser$1 = new parser.Parser(lineCounter2?.addNewLine);
+      const composer$1 = new composer.Composer(options);
+      let doc = null;
+      for (const _doc of composer$1.compose(parser$1.parse(source), true, source.length)) {
+        if (!doc)
+          doc = _doc;
+        else if (doc.options.logLevel !== "silent") {
+          doc.errors.push(new errors.YAMLParseError(_doc.range.slice(0, 2), "MULTIPLE_DOCS", "Source contains multiple documents; please use YAML.parseAllDocuments()"));
+          break;
+        }
+      }
+      if (prettyErrors && lineCounter2) {
+        doc.errors.forEach(errors.prettifyError(source, lineCounter2));
+        doc.warnings.forEach(errors.prettifyError(source, lineCounter2));
+      }
+      return doc;
+    }
+    function parse(src, reviver, options) {
+      let _reviver = void 0;
+      if (typeof reviver === "function") {
+        _reviver = reviver;
+      } else if (options === void 0 && reviver && typeof reviver === "object") {
+        options = reviver;
+      }
+      const doc = parseDocument2(src, options);
+      if (!doc)
+        return null;
+      doc.warnings.forEach((warning) => log.warn(doc.options.logLevel, warning));
+      if (doc.errors.length > 0) {
+        if (doc.options.logLevel !== "silent")
+          throw doc.errors[0];
+        else
+          doc.errors = [];
+      }
+      return doc.toJS(Object.assign({ reviver: _reviver }, options));
+    }
+    function stringify(value, replacer, options) {
+      let _replacer = null;
+      if (typeof replacer === "function" || Array.isArray(replacer)) {
+        _replacer = replacer;
+      } else if (options === void 0 && replacer) {
+        options = replacer;
+      }
+      if (typeof options === "string")
+        options = options.length;
+      if (typeof options === "number") {
+        const indent = Math.round(options);
+        options = indent < 1 ? void 0 : indent > 8 ? { indent: 8 } : { indent };
+      }
+      if (value === void 0) {
+        const { keepUndefined } = options ?? replacer ?? {};
+        if (!keepUndefined)
+          return void 0;
+      }
+      if (identity.isDocument(value) && !_replacer)
+        return value.toString(options);
+      return new Document.Document(value, _replacer, options).toString(options);
+    }
+    exports.parse = parse;
+    exports.parseAllDocuments = parseAllDocuments;
+    exports.parseDocument = parseDocument2;
+    exports.stringify = stringify;
+  }
+});
+
+// ../../node_modules/yaml/dist/index.js
+var require_dist = __commonJS({
+  "../../node_modules/yaml/dist/index.js"(exports) {
+    "use strict";
+    var composer = require_composer();
+    var Document = require_Document();
+    var Schema = require_Schema();
+    var errors = require_errors();
+    var Alias = require_Alias();
+    var identity = require_identity();
+    var Pair = require_Pair();
+    var Scalar = require_Scalar();
+    var YAMLMap = require_YAMLMap();
+    var YAMLSeq = require_YAMLSeq();
+    var cst = require_cst();
+    var lexer = require_lexer();
+    var lineCounter = require_line_counter();
+    var parser = require_parser();
+    var publicApi = require_public_api();
+    var visit = require_visit();
+    exports.Composer = composer.Composer;
+    exports.Document = Document.Document;
+    exports.Schema = Schema.Schema;
+    exports.YAMLError = errors.YAMLError;
+    exports.YAMLParseError = errors.YAMLParseError;
+    exports.YAMLWarning = errors.YAMLWarning;
+    exports.Alias = Alias.Alias;
+    exports.isAlias = identity.isAlias;
+    exports.isCollection = identity.isCollection;
+    exports.isDocument = identity.isDocument;
+    exports.isMap = identity.isMap;
+    exports.isNode = identity.isNode;
+    exports.isPair = identity.isPair;
+    exports.isScalar = identity.isScalar;
+    exports.isSeq = identity.isSeq;
+    exports.Pair = Pair.Pair;
+    exports.Scalar = Scalar.Scalar;
+    exports.YAMLMap = YAMLMap.YAMLMap;
+    exports.YAMLSeq = YAMLSeq.YAMLSeq;
+    exports.CST = cst;
+    exports.Lexer = lexer.Lexer;
+    exports.LineCounter = lineCounter.LineCounter;
+    exports.Parser = parser.Parser;
+    exports.parse = publicApi.parse;
+    exports.parseAllDocuments = publicApi.parseAllDocuments;
+    exports.parseDocument = publicApi.parseDocument;
+    exports.stringify = publicApi.stringify;
+    exports.visit = visit.visit;
+    exports.visitAsync = visit.visitAsync;
+  }
+});
+
+// ../wizard/src/compile.ts
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+// ../engine/src/index.ts
+var src_exports = {};
+__export(src_exports, {
+  BUILTIN_NAMES: () => BUILTIN_NAMES,
+  DMN16: () => DMN16,
+  ENGINE_VERSION: () => ENGINE_VERSION,
+  FeelDTDuration: () => FeelDTDuration,
+  FeelDate: () => FeelDate,
+  FeelDateTime: () => FeelDateTime,
+  FeelFunction: () => FeelFunction,
+  FeelRange: () => FeelRange,
+  FeelTime: () => FeelTime,
+  FeelYMDuration: () => FeelYMDuration,
+  analyzeTable: () => analyzeTable,
+  checkFeel: () => checkFeel,
+  createEngine: () => createEngine,
+  createModel: () => createModel,
+  evaluateFeel: () => evaluateFeel,
+  evaluateUnaryTests: () => evaluateUnaryTests,
+  feelEquals: () => feelEquals,
+  formatValue: () => formatValue,
+  fromJson: () => fromJson,
+  parseDmn: () => parseDmn,
+  serializeDmn: () => serializeDmn,
+  toJson: () => toJson,
+  typeOf: () => typeOf,
+  validateModel: () => validateModel
+});
+
+// ../engine/src/xml.ts
+var XmlError = class extends Error {
+  constructor(message, offset, line, column) {
+    super(`${message} (line ${line}, column ${column})`);
+    this.offset = offset;
+    this.line = line;
+    this.column = column;
+    this.name = "XmlError";
+  }
+};
+function isElement(n) {
+  return n.name !== void 0;
+}
+function isText(n) {
+  return n.text !== void 0;
+}
+var ENTITIES = { lt: "<", gt: ">", amp: "&", quot: '"', apos: "'" };
+function decodeEntities(s) {
+  if (s.indexOf("&") < 0) return s;
+  return s.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[A-Za-z]+);/g, (m, body) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" ? parseInt(body.slice(2), 16) : parseInt(body.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[body] ?? m;
+  });
+}
+function escapeText(s) {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttribute(s) {
+  return escapeText(s).replace(/"/g, "&quot;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;").replace(/\t/g, "&#9;");
+}
+function parseXml(source) {
+  let pos = 0;
+  const len = source.length;
+  const fail = (message, at = pos) => {
+    let line = 1;
+    let col = 1;
+    for (let i = 0; i < at && i < len; i++) {
+      if (source.charCodeAt(i) === 10) {
+        line++;
+        col = 1;
+      } else col++;
+    }
+    throw new XmlError(message, at, line, col);
+  };
+  const isNameChar = (c) => c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c === 95 || c === 58 || c === 45 || c === 46 || c > 127;
+  const skipSpace = () => {
+    while (pos < len) {
+      const c = source.charCodeAt(pos);
+      if (c === 32 || c === 9 || c === 10 || c === 13) pos++;
+      else break;
+    }
+  };
+  const readName = () => {
+    const start = pos;
+    while (pos < len && isNameChar(source.charCodeAt(pos))) pos++;
+    if (pos === start) fail("An XML name is expected here");
+    return source.slice(start, pos);
+  };
+  const skipMisc = () => {
+    for (; ; ) {
+      skipSpace();
+      if (source.startsWith("<?", pos)) {
+        const end = source.indexOf("?>", pos);
+        if (end < 0) fail("The processing instruction is not closed");
+        pos = end + 2;
+      } else if (source.startsWith("<!--", pos)) {
+        const end = source.indexOf("-->", pos);
+        if (end < 0) fail("The comment is not closed");
+        pos = end + 3;
+      } else if (source.startsWith("<!DOCTYPE", pos)) {
+        const end = source.indexOf(">", pos);
+        if (end < 0) fail("The DOCTYPE is not closed");
+        pos = end + 1;
+      } else break;
+    }
+  };
+  const parseElement = () => {
+    const open = pos;
+    pos++;
+    const name = readName();
+    const attributes = {};
+    for (; ; ) {
+      skipSpace();
+      if (pos >= len) fail(`The tag <${name}> is not closed`, open);
+      const c = source[pos];
+      if (c === "/") {
+        if (source[pos + 1] !== ">") fail("'>' is expected after '/'");
+        pos += 2;
+        return { name, attributes, children: [] };
+      }
+      if (c === ">") {
+        pos++;
+        break;
+      }
+      const attr = readName();
+      skipSpace();
+      if (source[pos] !== "=") fail(`'=' is expected after the attribute name "${attr}"`);
+      pos++;
+      skipSpace();
+      const q = source[pos];
+      if (q !== '"' && q !== "'") fail(`The value of attribute "${attr}" must be in quotes`);
+      const end = source.indexOf(q, pos + 1);
+      if (end < 0) fail(`The value of attribute "${attr}" is not closed`);
+      attributes[attr] = decodeEntities(source.slice(pos + 1, end));
+      pos = end + 1;
+    }
+    const children = [];
+    for (; ; ) {
+      if (pos >= len) fail(`The element <${name}> is not closed`, open);
+      const lt = source.indexOf("<", pos);
+      if (lt < 0) fail(`The element <${name}> is not closed`, open);
+      if (lt > pos) children.push({ text: decodeEntities(source.slice(pos, lt)) });
+      pos = lt;
+      if (source.startsWith("</", pos)) {
+        pos += 2;
+        const closeName = readName();
+        if (closeName !== name) fail(`The closing tag </${closeName}> does not match <${name}>`);
+        skipSpace();
+        if (source[pos] !== ">") fail("'>' is expected");
+        pos++;
+        return { name, attributes, children };
+      }
+      if (source.startsWith("<!--", pos)) {
+        const end = source.indexOf("-->", pos);
+        if (end < 0) fail("The comment is not closed");
+        children.push({ comment: source.slice(pos + 4, end) });
+        pos = end + 3;
+      } else if (source.startsWith("<![CDATA[", pos)) {
+        const end = source.indexOf("]]>", pos);
+        if (end < 0) fail("The CDATA section is not closed");
+        children.push({ text: source.slice(pos + 9, end), cdata: true });
+        pos = end + 3;
+      } else if (source.startsWith("<?", pos)) {
+        const end = source.indexOf("?>", pos);
+        if (end < 0) fail("The processing instruction is not closed");
+        pos = end + 2;
+      } else {
+        children.push(parseElement());
+      }
+    }
+  };
+  if (source.charCodeAt(0) === 65279) pos = 1;
+  skipMisc();
+  if (source[pos] !== "<") fail("The file does not start with an XML element");
+  const root = parseElement();
+  skipMisc();
+  if (pos < len) fail("There is text after the end of the root element");
+  return root;
+}
+function writeXml(root, options = {}) {
+  const indent = options.indent ?? "  ";
+  const out = [];
+  if (options.declaration !== false) out.push('<?xml version="1.0" encoding="UTF-8"?>\n');
+  const writeEl = (el2, depth, pretty) => {
+    const pad = pretty ? indent.repeat(depth) : "";
+    let tag = `${pad}<${el2.name}`;
+    for (const key of Object.keys(el2.attributes)) tag += ` ${key}="${escapeAttribute(el2.attributes[key])}"`;
+    const kids = el2.children.filter((c) => !(isText(c) && !c.cdata && c.text.trim() === "" && hasElementSibling(el2)));
+    if (kids.length === 0) {
+      out.push(tag + "/>" + (pretty ? "\n" : ""));
+      return;
+    }
+    const hasText = kids.some((c) => isText(c));
+    if (hasText) {
+      out.push(tag + ">");
+      for (const c of kids) {
+        if (isElement(c)) writeEl(c, 0, false);
+        else if (isText(c)) out.push(c.cdata ? `<![CDATA[${c.text}]]>` : escapeText(c.text));
+        else out.push(`<!--${c.comment}-->`);
+      }
+      out.push(`</${el2.name}>` + (pretty ? "\n" : ""));
+      return;
+    }
+    out.push(tag + ">" + (pretty ? "\n" : ""));
+    for (const c of kids) {
+      if (isElement(c)) writeEl(c, depth + 1, pretty);
+      else if (!isText(c)) out.push(`${pretty ? indent.repeat(depth + 1) : ""}<!--${c.comment}-->${pretty ? "\n" : ""}`);
+    }
+    out.push(`${pad}</${el2.name}>` + (pretty ? "\n" : ""));
+  };
+  writeEl(root, 0, true);
+  return out.join("");
+}
+function hasElementSibling(el2) {
+  return el2.children.some((c) => isElement(c));
+}
+function localName(name) {
+  const i = name.indexOf(":");
+  return i < 0 ? name : name.slice(i + 1);
+}
+function prefixOf(name) {
+  const i = name.indexOf(":");
+  return i < 0 ? "" : name.slice(0, i);
+}
+function textOf(el2) {
+  let s = "";
+  for (const c of el2.children) if (isText(c)) s += c.text;
+  return s;
+}
+function childElements(el2) {
+  return el2.children.filter(isElement);
+}
+function el(name, attributes = {}, children = []) {
+  const attrs = {};
+  for (const k of Object.keys(attributes)) {
+    const v = attributes[k];
+    if (v !== void 0) attrs[k] = v;
+  }
+  return { name, attributes: attrs, children: children.filter((c) => c !== void 0) };
+}
+function textEl(name, text, attributes = {}) {
+  return el(name, attributes, text === "" ? [] : [{ text }]);
+}
+
+// ../engine/src/dmn-read.ts
+var DMN_VERSIONS = {
+  "20151101": "1.1",
+  "20180521": "1.2",
+  "20191111": "1.3",
+  "20211108": "1.4",
+  "20230324": "1.5",
+  "20240513": "1.6"
+};
+function classifyNamespace(uri) {
+  if (/\/spec\/DMN\/\d{8}\/(MODEL\/?|dmn\.xsd)$/.test(uri)) return "model";
+  if (/\/spec\/DMN\/\d{8}\/DMNDI\/?$/.test(uri)) return "dmndi";
+  if (/\/spec\/DMN\/\d{8}\/DC\/?$/.test(uri)) return "dc";
+  if (/\/spec\/DMN\/\d{8}\/DI\/?$/.test(uri)) return "di";
+  if (/\/spec\/DMN\/\d{8}\/FEEL\/?$/.test(uri) || /\/spec\/FEEL\/\d{8}\/?$/.test(uri)) return "feel";
+  return "other";
+}
+var EXPRESSION_NAMES = /* @__PURE__ */ new Set([
+  "literalExpression",
+  "decisionTable",
+  "functionDefinition",
+  "context",
+  "invocation",
+  "list",
+  "relation",
+  "conditional",
+  "for",
+  "every",
+  "some",
+  "filter"
+]);
+var HIT_POLICIES = ["UNIQUE", "FIRST", "PRIORITY", "ANY", "COLLECT", "RULE ORDER", "OUTPUT ORDER"];
+var Reader = class {
+  constructor() {
+    this.issues = [];
+    /** Resolved namespace kind and prefix scope of every element. */
+    this.kind = /* @__PURE__ */ new WeakMap();
+    this.scope = /* @__PURE__ */ new WeakMap();
+    this.namespaces = {};
+    this.modelNamespace = "";
+    this.idCounter = 0;
+  }
+  resolve(root) {
+    const visit = (e, parentScope) => {
+      let scope = parentScope;
+      for (const key of Object.keys(e.attributes)) {
+        if (key === "xmlns" || key.startsWith("xmlns:")) {
+          if (scope === parentScope) scope = { ...parentScope };
+          const prefix = key === "xmlns" ? "" : key.slice(6);
+          const uri2 = e.attributes[key];
+          scope[prefix] = uri2;
+          if (prefix !== "" && classifyNamespace(uri2) === "other" && !(prefix in this.namespaces)) this.namespaces[prefix] = uri2;
+        }
+      }
+      this.scope.set(e, scope);
+      const uri = scope[prefixOf(e.name)];
+      this.kind.set(e, uri === void 0 ? prefixOf(e.name) === "" ? "model" : "other" : classifyNamespace(uri));
+      for (const c of e.children) if (isElement(c)) visit(c, scope);
+    };
+    visit(root, {});
+  }
+  is(e, kind, name) {
+    return this.kind.get(e) === kind && localName(e.name) === name;
+  }
+  /** Child elements in the DMN model namespace with this name. */
+  kids(e, name) {
+    return childElements(e).filter((c) => this.is(c, "model", name));
+  }
+  kid(e, name) {
+    return childElements(e).find((c) => this.is(c, "model", name));
+  }
+  text(e, name) {
+    const k = this.kid(e, name);
+    return k ? textOf(k) : void 0;
+  }
+  /** The text of the `<text>` child. */
+  bodyText(e) {
+    if (!e) return "";
+    const t = this.kid(e, "text");
+    return t ? textOf(t).trim() : "";
+  }
+  newId(kind) {
+    return `_${kind}_${++this.idCounter}`;
+  }
+  /**
+   * Makes a kept raw element self-contained for the 1.6 output: DMN elements lose their prefix
+   * (the output uses the default namespace), diagram elements get the standard prefixes.
+   */
+  raw(e) {
+    const kind = this.kind.get(e) ?? "other";
+    const local = localName(e.name);
+    const name = kind === "model" ? local : kind === "dmndi" || kind === "dc" || kind === "di" ? `${kind}:${local}` : e.name;
+    const attributes = {};
+    for (const key of Object.keys(e.attributes)) {
+      if (key === "xmlns" || key.startsWith("xmlns:")) {
+        if (classifyNamespace(e.attributes[key]) !== "other") continue;
+        if (key !== "xmlns" && this.namespaces[key.slice(6)] === e.attributes[key]) continue;
+      }
+      attributes[key] = e.attributes[key];
+    }
+    const hasElements = e.children.some(isElement);
+    const children = e.children.filter((c) => isElement(c) || !hasElements || !("text" in c) || c.cdata || c.text.trim() !== "");
+    return { name, attributes, children: children.map((c) => isElement(c) ? this.raw(c) : c) };
+  }
+  typeRef(e, value) {
+    if (value === void 0) return void 0;
+    const v = value.trim();
+    if (v === "") return void 0;
+    const i = v.indexOf(":");
+    if (i > 0) {
+      const uri = (this.scope.get(e) ?? {})[v.slice(0, i)];
+      if (uri !== void 0 && (classifyNamespace(uri) === "feel" || uri === this.modelNamespace)) return v.slice(i + 1);
+    }
+    return v;
+  }
+  href(e) {
+    const h = e?.attributes.href;
+    if (h === void 0) return void 0;
+    if (h.startsWith("#")) return h.slice(1);
+    const at = h.indexOf("#");
+    return at > 0 && h.slice(0, at) === this.modelNamespace ? h.slice(at + 1) : h;
+  }
+  /** Reads the fields shared by all named elements. `known` lists attribute and child names that the caller handles. */
+  base(e, kindForId, knownAttrs, knownKids) {
+    const a = e.attributes;
+    const base = { id: a.id ?? this.newId(kindForId), name: a.name ?? "" };
+    if (a.label !== void 0) base.label = a.label;
+    const description = this.text(e, "description");
+    if (description !== void 0) base.description = description;
+    const ext = this.kid(e, "extensionElements");
+    if (ext) base.extensionElements = this.raw(ext);
+    const other = {};
+    for (const key of Object.keys(a)) {
+      if (key === "id" || key === "name" || key === "label" || key === "xmlns" || key.startsWith("xmlns:")) continue;
+      if (knownAttrs.includes(key)) continue;
+      other[key] = a[key];
+    }
+    if (Object.keys(other).length) base.otherAttributes = other;
+    const extra = [];
+    for (const c of childElements(e)) {
+      const local = localName(c.name);
+      if (this.kind.get(c) === "model" && (local === "description" || local === "extensionElements" || knownKids.includes(local))) continue;
+      extra.push(this.raw(c));
+    }
+    if (extra.length) base.extra = extra;
+    return base;
+  }
+  informationItem(e, fallbackName) {
+    if (!e) return { name: fallbackName };
+    const item = { name: e.attributes.name ?? fallbackName };
+    if (e.attributes.id !== void 0) item.id = e.attributes.id;
+    const typeRef = this.typeRef(e, e.attributes.typeRef);
+    if (typeRef !== void 0) item.typeRef = typeRef;
+    const d = this.text(e, "description");
+    if (d !== void 0) item.description = d;
+    return item;
+  }
+  unaryTests(e) {
+    if (!e) return void 0;
+    const u = { text: this.bodyText(e) };
+    if (e.attributes.id !== void 0) u.id = e.attributes.id;
+    return u;
+  }
+  expressionBase(e) {
+    const b = {};
+    if (e.attributes.id !== void 0) b.id = e.attributes.id;
+    const typeRef = this.typeRef(e, e.attributes.typeRef);
+    if (typeRef !== void 0) b.typeRef = typeRef;
+    if (e.attributes.label !== void 0) b.label = e.attributes.label;
+    const d = this.text(e, "description");
+    if (d !== void 0) b.description = d;
+    return b;
+  }
+  findExpression(e) {
+    const x = childElements(e).find((c) => this.kind.get(c) === "model" && EXPRESSION_NAMES.has(localName(c.name)));
+    return x ? this.expression(x) : void 0;
+  }
+  literal(e) {
+    const lit = { ...this.expressionBase(e), kind: "literal", text: this.bodyText(e) };
+    if (e.attributes.expressionLanguage !== void 0) lit.expressionLanguage = e.attributes.expressionLanguage;
+    return lit;
+  }
+  cell(e) {
+    const c = { text: this.bodyText(e) };
+    if (e.attributes.id !== void 0) c.id = e.attributes.id;
+    const d = this.text(e, "description");
+    if (d !== void 0) c.description = d;
+    return c;
+  }
+  expression(e) {
+    const local = localName(e.name);
+    switch (local) {
+      case "literalExpression":
+        return this.literal(e);
+      case "decisionTable":
+        return this.decisionTable(e);
+      case "functionDefinition":
+        return this.functionDefinition(e);
+      case "context":
+        return {
+          ...this.expressionBase(e),
+          kind: "context",
+          entries: this.kids(e, "contextEntry").map((entry) => {
+            const v = this.kid(entry, "variable");
+            const out = {};
+            if (entry.attributes.id !== void 0) out.id = entry.attributes.id;
+            if (v) out.variable = this.informationItem(v, "");
+            const x = this.findExpression(entry);
+            if (x) out.expression = x;
+            return out;
+          })
+        };
+      case "invocation": {
+        const callee = this.findExpression(e);
+        return {
+          ...this.expressionBase(e),
+          kind: "invocation",
+          ...callee ? { callee } : {},
+          bindings: this.kids(e, "binding").map((b) => {
+            const x = this.findExpression(b);
+            return { parameter: this.informationItem(this.kid(b, "parameter"), ""), ...x ? { expression: x } : {} };
+          })
+        };
+      }
+      case "list":
+        return {
+          ...this.expressionBase(e),
+          kind: "list",
+          items: childElements(e).filter((c) => this.kind.get(c) === "model" && EXPRESSION_NAMES.has(localName(c.name))).map((c) => this.expression(c))
+        };
+      case "relation":
+        return {
+          ...this.expressionBase(e),
+          kind: "relation",
+          columns: this.kids(e, "column").map((c) => this.informationItem(c, "")),
+          rows: this.kids(e, "row").map((r) => ({
+            ...r.attributes.id !== void 0 ? { id: r.attributes.id } : {},
+            cells: childElements(r).filter((c) => this.kind.get(c) === "model" && EXPRESSION_NAMES.has(localName(c.name))).map((c) => this.expression(c))
+          }))
+        };
+      default:
+        return { ...this.expressionBase(e), kind: "unsupported", elementName: local, xml: this.raw(e) };
+    }
+  }
+  functionDefinition(e) {
+    const f = {
+      ...this.expressionBase(e),
+      kind: "function",
+      parameters: this.kids(e, "formalParameter").map((p) => this.informationItem(p, ""))
+    };
+    if (e.attributes.kind !== void 0) f.functionKind = e.attributes.kind;
+    const body = this.findExpression(e);
+    if (body) f.body = body;
+    return f;
+  }
+  decisionTable(e) {
+    const a = e.attributes;
+    let hitPolicy = (a.hitPolicy ?? "UNIQUE").toUpperCase().replace(/_/g, " ");
+    if (!HIT_POLICIES.includes(hitPolicy)) {
+      this.issues.push({ severity: "warning", code: "DMN_HIT_POLICY", message: `The hit policy "${a.hitPolicy}" is not known. UNIQUE is used.` });
+      hitPolicy = "UNIQUE";
+    }
+    const table = {
+      ...this.expressionBase(e),
+      kind: "decisionTable",
+      hitPolicy,
+      inputs: this.kids(e, "input").map((i) => {
+        const ie = this.kid(i, "inputExpression");
+        const expression2 = ie ? this.literal(ie) : { kind: "literal", text: "" };
+        const iv = this.unaryTests(this.kid(i, "inputValues"));
+        return {
+          ...i.attributes.id !== void 0 ? { id: i.attributes.id } : {},
+          ...i.attributes.label !== void 0 ? { label: i.attributes.label } : {},
+          expression: expression2,
+          ...iv ? { inputValues: iv } : {}
+        };
+      }),
+      outputs: this.kids(e, "output").map((o) => {
+        const ov = this.unaryTests(this.kid(o, "outputValues"));
+        const def = this.kid(o, "defaultOutputEntry");
+        const typeRef = this.typeRef(o, o.attributes.typeRef);
+        return {
+          ...o.attributes.id !== void 0 ? { id: o.attributes.id } : {},
+          ...o.attributes.name !== void 0 ? { name: o.attributes.name } : {},
+          ...o.attributes.label !== void 0 ? { label: o.attributes.label } : {},
+          ...typeRef !== void 0 ? { typeRef } : {},
+          ...ov ? { outputValues: ov } : {},
+          ...def ? { defaultOutputEntry: this.literal(def) } : {}
+        };
+      }),
+      annotations: this.kids(e, "annotation").map((n) => ({ name: n.attributes.name ?? "" })),
+      rules: this.kids(e, "rule").map((r) => {
+        const d = this.text(r, "description");
+        return {
+          ...r.attributes.id !== void 0 ? { id: r.attributes.id } : {},
+          ...d !== void 0 ? { description: d } : {},
+          inputEntries: this.kids(r, "inputEntry").map((c) => this.cell(c)),
+          outputEntries: this.kids(r, "outputEntry").map((c) => this.cell(c)),
+          annotationEntries: this.kids(r, "annotationEntry").map((c) => this.bodyText(c))
+        };
+      })
+    };
+    if (a.aggregation !== void 0) table.aggregation = a.aggregation.toUpperCase();
+    if (a.preferredOrientation !== void 0) table.preferredOrientation = a.preferredOrientation;
+    if (a.outputLabel !== void 0) table.outputLabel = a.outputLabel;
+    return table;
+  }
+  authority(e) {
+    return this.kids(e, "authorityRequirement").map((r) => {
+      const out = {};
+      if (r.attributes.id !== void 0) out.id = r.attributes.id;
+      const ra = this.href(this.kid(r, "requiredAuthority"));
+      const rd = this.href(this.kid(r, "requiredDecision"));
+      const ri = this.href(this.kid(r, "requiredInput"));
+      if (ra !== void 0) out.requiredAuthority = ra;
+      if (rd !== void 0) out.requiredDecision = rd;
+      if (ri !== void 0) out.requiredInput = ri;
+      return out;
+    });
+  }
+  knowledge(e) {
+    return this.kids(e, "knowledgeRequirement").map((r) => ({
+      ...r.attributes.id !== void 0 ? { id: r.attributes.id } : {},
+      requiredKnowledge: this.href(this.kid(r, "requiredKnowledge")) ?? ""
+    }));
+  }
+  itemDefinition(e) {
+    const base = this.base(e, "type", ["isCollection", "typeLanguage"], ["typeRef", "allowedValues", "typeConstraint", "itemComponent", "functionItem"]);
+    const item = {
+      ...base,
+      isCollection: e.attributes.isCollection === "true",
+      components: this.kids(e, "itemComponent").map((c) => this.itemDefinition(c))
+    };
+    const tr = this.kid(e, "typeRef");
+    const typeRef = tr ? this.typeRef(tr, textOf(tr)) : void 0;
+    if (typeRef !== void 0) item.typeRef = typeRef;
+    const av = this.unaryTests(this.kid(e, "allowedValues"));
+    if (av) item.allowedValues = av;
+    const tc = this.unaryTests(this.kid(e, "typeConstraint"));
+    if (tc) item.typeConstraint = tc;
+    const fi = this.kid(e, "functionItem");
+    if (fi) item.functionItem = this.raw(fi);
+    return item;
+  }
+  drgElement(e) {
+    const local = localName(e.name);
+    switch (local) {
+      case "inputData": {
+        const base = this.base(e, "input", [], ["variable"]);
+        return { ...base, kind: "inputData", variable: this.informationItem(this.kid(e, "variable"), base.name) };
+      }
+      case "decision": {
+        const base = this.base(
+          e,
+          "decision",
+          [],
+          ["question", "allowedAnswers", "variable", "informationRequirement", "knowledgeRequirement", "authorityRequirement", ...EXPRESSION_NAMES]
+        );
+        const d = {
+          ...base,
+          kind: "decision",
+          variable: this.informationItem(this.kid(e, "variable"), base.name),
+          informationRequirements: this.kids(e, "informationRequirement").map((r) => {
+            const ri = this.href(this.kid(r, "requiredInput"));
+            const rd = this.href(this.kid(r, "requiredDecision"));
+            return {
+              ...r.attributes.id !== void 0 ? { id: r.attributes.id } : {},
+              ...ri !== void 0 ? { requiredInput: ri } : {},
+              ...rd !== void 0 ? { requiredDecision: rd } : {}
+            };
+          }),
+          knowledgeRequirements: this.knowledge(e),
+          authorityRequirements: this.authority(e)
+        };
+        const q = this.text(e, "question");
+        if (q !== void 0) d.question = q;
+        const aa = this.text(e, "allowedAnswers");
+        if (aa !== void 0) d.allowedAnswers = aa;
+        const x = this.findExpression(e);
+        if (x) d.expression = x;
+        return d;
+      }
+      case "businessKnowledgeModel": {
+        const base = this.base(e, "bkm", [], ["variable", "encapsulatedLogic", "knowledgeRequirement", "authorityRequirement"]);
+        const logic = this.kid(e, "encapsulatedLogic");
+        return {
+          ...base,
+          kind: "bkm",
+          variable: this.informationItem(this.kid(e, "variable"), base.name),
+          ...logic ? { encapsulatedLogic: this.functionDefinition(logic) } : {},
+          knowledgeRequirements: this.knowledge(e),
+          authorityRequirements: this.authority(e)
+        };
+      }
+      case "decisionService": {
+        const base = this.base(e, "service", [], ["variable", "outputDecision", "encapsulatedDecision", "inputDecision", "inputData"]);
+        const refs = (name) => this.kids(e, name).map((r) => this.href(r) ?? "");
+        return {
+          ...base,
+          kind: "decisionService",
+          variable: this.informationItem(this.kid(e, "variable"), base.name),
+          outputDecisions: refs("outputDecision"),
+          encapsulatedDecisions: refs("encapsulatedDecision"),
+          inputDecisions: refs("inputDecision"),
+          inputData: refs("inputData")
+        };
+      }
+      case "knowledgeSource": {
+        const base = this.base(e, "source", ["locationURI"], ["authorityRequirement", "type"]);
+        const type = this.text(e, "type");
+        return {
+          ...base,
+          kind: "knowledgeSource",
+          ...type !== void 0 ? { type } : {},
+          ...e.attributes.locationURI !== void 0 ? { locationURI: e.attributes.locationURI } : {},
+          authorityRequirements: this.authority(e)
+        };
+      }
+    }
+    return void 0;
+  }
+  artifact(e) {
+    const local = localName(e.name);
+    if (local === "textAnnotation") {
+      const base = this.base(e, "note", ["textFormat"], ["text"]);
+      return {
+        ...base,
+        kind: "textAnnotation",
+        text: this.text(e, "text") ?? "",
+        ...e.attributes.textFormat !== void 0 ? { textFormat: e.attributes.textFormat } : {}
+      };
+    }
+    if (local === "association") {
+      const base = this.base(e, "assoc", ["associationDirection"], ["sourceRef", "targetRef"]);
+      return {
+        ...base,
+        kind: "association",
+        sourceRef: this.href(this.kid(e, "sourceRef")) ?? "",
+        targetRef: this.href(this.kid(e, "targetRef")) ?? "",
+        ...e.attributes.associationDirection !== void 0 ? { associationDirection: e.attributes.associationDirection } : {}
+      };
+    }
+    if (local === "group") return { ...this.base(e, "group", [], []), kind: "group" };
+    return void 0;
+  }
+  diagram(e) {
+    const d = { shapes: [], edges: [] };
+    const a = e.attributes;
+    if (a.id !== void 0) d.id = a.id;
+    if (a.name !== void 0) d.name = a.name;
+    const other = otherAttrs(a, ["id", "name"]);
+    if (other) d.otherAttributes = other;
+    const extra = [];
+    const num2 = (s) => {
+      const n = Number(s);
+      return Number.isFinite(n) ? n : 0;
+    };
+    for (const c of childElements(e)) {
+      if (this.is(c, "dmndi", "Size")) {
+        d.size = { width: num2(c.attributes.width), height: num2(c.attributes.height) };
+      } else if (this.is(c, "dmndi", "DMNShape")) {
+        const shape = { dmnElementRef: c.attributes.dmnElementRef ?? "", bounds: { x: 0, y: 0, width: 0, height: 0 } };
+        if (c.attributes.id !== void 0) shape.id = c.attributes.id;
+        if (c.attributes.isCollapsed !== void 0) shape.isCollapsed = c.attributes.isCollapsed === "true";
+        const so = otherAttrs(c.attributes, ["id", "dmnElementRef", "isCollapsed"]);
+        if (so) shape.otherAttributes = so;
+        const sx = [];
+        for (const k of childElements(c)) {
+          if (this.is(k, "dc", "Bounds")) {
+            shape.bounds = { x: num2(k.attributes.x), y: num2(k.attributes.y), width: num2(k.attributes.width), height: num2(k.attributes.height) };
+          } else sx.push(this.raw(k));
+        }
+        if (sx.length) shape.extra = sx;
+        d.shapes.push(shape);
+      } else if (this.is(c, "dmndi", "DMNEdge")) {
+        const edge = { dmnElementRef: c.attributes.dmnElementRef ?? "", waypoints: [] };
+        if (c.attributes.id !== void 0) edge.id = c.attributes.id;
+        if (c.attributes.sourceElement !== void 0) edge.sourceElement = c.attributes.sourceElement;
+        if (c.attributes.targetElement !== void 0) edge.targetElement = c.attributes.targetElement;
+        const eo = otherAttrs(c.attributes, ["id", "dmnElementRef", "sourceElement", "targetElement"]);
+        if (eo) edge.otherAttributes = eo;
+        const ex = [];
+        for (const k of childElements(c)) {
+          if (this.is(k, "di", "waypoint")) edge.waypoints.push({ x: num2(k.attributes.x), y: num2(k.attributes.y) });
+          else ex.push(this.raw(k));
+        }
+        if (ex.length) edge.extra = ex;
+        d.edges.push(edge);
+      } else extra.push(this.raw(c));
+    }
+    if (extra.length) d.extra = extra;
+    return d;
+  }
+};
+function otherAttrs(a, known) {
+  const other = {};
+  for (const key of Object.keys(a)) {
+    if (known.includes(key) || key === "xmlns" || key.startsWith("xmlns:")) continue;
+    other[key] = a[key];
+  }
+  return Object.keys(other).length ? other : void 0;
+}
+function parseDmn(xml) {
+  let root;
+  try {
+    root = parseXml(xml);
+  } catch (e) {
+    const message = e instanceof XmlError ? e.message : String(e);
+    return { issues: [{ severity: "error", code: "XML_SYNTAX", message: `The file is not valid XML: ${message}.` }] };
+  }
+  const r = new Reader();
+  r.resolve(root);
+  if (localName(root.name) !== "definitions" || r.kind.get(root) !== "model") {
+    return {
+      issues: [
+        {
+          severity: "error",
+          code: "DMN_ROOT",
+          message: `This is not a DMN file. The root element must be <definitions> in a DMN namespace, but it is <${root.name}>.`
+        }
+      ]
+    };
+  }
+  const rootUri = (r.scope.get(root) ?? {})[prefixOf(root.name)] ?? "";
+  const stamp = /\/DMN\/(\d{8})\//.exec(rootUri)?.[1] ?? "";
+  let sourceVersion = DMN_VERSIONS[stamp];
+  if (!sourceVersion) {
+    sourceVersion = "1.6";
+    r.issues.push({
+      severity: "warning",
+      code: "DMN_VERSION",
+      message: rootUri ? `The DMN namespace "${rootUri}" is not a known version. The file is read as DMN 1.6.` : "The file has no DMN namespace. It is read as DMN 1.6."
+    });
+  }
+  const a = root.attributes;
+  r.modelNamespace = a.namespace ?? "";
+  const base = r.base(
+    root,
+    "definitions",
+    ["namespace", "exporter", "exporterVersion", "expressionLanguage", "typeLanguage"],
+    ["import", "itemDefinition", "inputData", "decision", "businessKnowledgeModel", "decisionService", "knowledgeSource", "textAnnotation", "association", "group"]
+  );
+  const model = {
+    id: base.id,
+    name: base.name,
+    namespace: r.modelNamespace,
+    sourceVersion,
+    namespaces: r.namespaces,
+    imports: [],
+    itemDefinitions: [],
+    drgElements: [],
+    artifacts: [],
+    diagrams: []
+  };
+  if (base.description !== void 0) model.description = base.description;
+  if (a.exporter !== void 0) model.exporter = a.exporter;
+  if (a.exporterVersion !== void 0) model.exporterVersion = a.exporterVersion;
+  if (a.expressionLanguage !== void 0 && classifyNamespace(a.expressionLanguage) !== "feel") model.expressionLanguage = a.expressionLanguage;
+  if (a.typeLanguage !== void 0 && classifyNamespace(a.typeLanguage) !== "feel") model.typeLanguage = a.typeLanguage;
+  if (base.extensionElements) model.extensionElements = base.extensionElements;
+  if (base.otherAttributes) model.otherAttributes = base.otherAttributes;
+  const extra = [];
+  for (const c of childElements(root)) {
+    const kind = r.kind.get(c);
+    const local = localName(c.name);
+    if (kind === "model") {
+      if (local === "description" || local === "extensionElements") continue;
+      if (local === "import") {
+        const b = r.base(c, "import", ["namespace", "importType", "locationURI"], []);
+        const imp = { ...b, namespace: c.attributes.namespace ?? "", importType: c.attributes.importType ?? "" };
+        if (c.attributes.locationURI !== void 0) imp.locationURI = c.attributes.locationURI;
+        model.imports.push(imp);
+        continue;
+      }
+      if (local === "itemDefinition") {
+        model.itemDefinitions.push(r.itemDefinition(c));
+        continue;
+      }
+      const drg = r.drgElement(c);
+      if (drg) {
+        model.drgElements.push(drg);
+        continue;
+      }
+      const art = r.artifact(c);
+      if (art) {
+        model.artifacts.push(art);
+        continue;
+      }
+    } else if (kind === "dmndi" && local === "DMNDI") {
+      const dx = [];
+      for (const d of childElements(c)) {
+        if (r.is(d, "dmndi", "DMNDiagram")) model.diagrams.push(r.diagram(d));
+        else dx.push(r.raw(d));
+      }
+      if (dx.length) model.diagramExtra = dx;
+      continue;
+    }
+    extra.push(r.raw(c));
+  }
+  if (extra.length) model.extra = extra;
+  return { model, issues: r.issues };
+}
+
+// ../engine/src/dmn-write.ts
+var DMN16 = {
+  model: "https://www.omg.org/spec/DMN/20240513/MODEL/",
+  dmndi: "https://www.omg.org/spec/DMN/20230324/DMNDI/",
+  dc: "http://www.omg.org/spec/DMN/20180521/DC/",
+  di: "http://www.omg.org/spec/DMN/20180521/DI/"
+};
+var href = (id) => id.includes("#") ? id : `#${id}`;
+var num = (n) => String(Number.isFinite(n) ? Math.round(n * 1e3) / 1e3 : 0);
+function baseAttrs(b, more = {}) {
+  return { id: b.id, name: b.name, label: b.label, ...more, ...b.otherAttributes ?? {} };
+}
+function baseKids(b) {
+  return [b.description !== void 0 ? textEl("description", b.description) : void 0, b.extensionElements];
+}
+function infoItem(name, v) {
+  return el("variable" === name ? "variable" : name, { id: v.id, name: v.name, typeRef: v.typeRef }, [
+    v.description !== void 0 ? textEl("description", v.description) : void 0
+  ]);
+}
+function unary(name, u) {
+  return u ? el(name, { id: u.id }, [textEl("text", u.text)]) : void 0;
+}
+function exprAttrs(x, more = {}) {
+  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more };
+}
+function literal(name, x) {
+  return el(name, exprAttrs(x, { expressionLanguage: x.expressionLanguage }), [...baseKids(x), textEl("text", x.text)]);
+}
+function functionDefinition(name, f) {
+  return el(name, exprAttrs(f, { kind: f.functionKind }), [
+    ...baseKids(f),
+    ...f.parameters.map((p) => infoItem("formalParameter", p)),
+    f.body ? expression(f.body) : void 0
+  ]);
+}
+function expression(x) {
+  switch (x.kind) {
+    case "literal":
+      return literal("literalExpression", x);
+    case "function":
+      return functionDefinition("functionDefinition", x);
+    case "decisionTable":
+      return el(
+        "decisionTable",
+        exprAttrs(x, {
+          hitPolicy: x.hitPolicy,
+          aggregation: x.hitPolicy === "COLLECT" ? x.aggregation : void 0,
+          preferredOrientation: x.preferredOrientation,
+          outputLabel: x.outputLabel
+        }),
+        [
+          ...baseKids(x),
+          ...x.inputs.map(
+            (i) => el("input", { id: i.id, label: i.label }, [literal("inputExpression", i.expression), unary("inputValues", i.inputValues)])
+          ),
+          ...x.outputs.map(
+            (o) => el("output", { id: o.id, name: o.name, label: o.label, typeRef: o.typeRef }, [
+              unary("outputValues", o.outputValues),
+              o.defaultOutputEntry ? literal("defaultOutputEntry", o.defaultOutputEntry) : void 0
+            ])
+          ),
+          ...x.annotations.map((a) => el("annotation", { name: a.name })),
+          ...x.rules.map(
+            (r) => el("rule", { id: r.id }, [
+              r.description !== void 0 ? textEl("description", r.description) : void 0,
+              ...r.inputEntries.map(
+                (c) => el("inputEntry", { id: c.id }, [c.description !== void 0 ? textEl("description", c.description) : void 0, textEl("text", c.text)])
+              ),
+              ...r.outputEntries.map(
+                (c) => el("outputEntry", { id: c.id }, [c.description !== void 0 ? textEl("description", c.description) : void 0, textEl("text", c.text)])
+              ),
+              ...r.annotationEntries.map((t) => el("annotationEntry", {}, [textEl("text", t)]))
+            ])
+          )
+        ]
+      );
+    case "context":
+      return el("context", exprAttrs(x), [
+        ...baseKids(x),
+        ...x.entries.map(
+          (e) => el("contextEntry", { id: e.id }, [e.variable ? infoItem("variable", e.variable) : void 0, e.expression ? expression(e.expression) : void 0])
+        )
+      ]);
+    case "invocation":
+      return el("invocation", exprAttrs(x), [
+        ...baseKids(x),
+        x.callee ? expression(x.callee) : void 0,
+        ...x.bindings.map((b) => el("binding", {}, [infoItem("parameter", b.parameter), b.expression ? expression(b.expression) : void 0]))
+      ]);
+    case "list":
+      return el("list", exprAttrs(x), [...baseKids(x), ...x.items.map(expression)]);
+    case "relation":
+      return el("relation", exprAttrs(x), [
+        ...baseKids(x),
+        ...x.columns.map((c) => infoItem("column", c)),
+        ...x.rows.map((r) => el("row", { id: r.id }, r.cells.map(expression)))
+      ]);
+    case "unsupported":
+      return x.xml;
+  }
+}
+function knowledge(list2) {
+  return list2.map((k) => el("knowledgeRequirement", { id: k.id }, [el("requiredKnowledge", { href: href(k.requiredKnowledge) })]));
+}
+function authority(list2) {
+  return list2.map(
+    (a) => el("authorityRequirement", { id: a.id }, [
+      a.requiredDecision !== void 0 ? el("requiredDecision", { href: href(a.requiredDecision) }) : void 0,
+      a.requiredInput !== void 0 ? el("requiredInput", { href: href(a.requiredInput) }) : void 0,
+      a.requiredAuthority !== void 0 ? el("requiredAuthority", { href: href(a.requiredAuthority) }) : void 0
+    ])
+  );
+}
+function itemDefinition(name, t) {
+  return el(name, baseAttrs(t, { isCollection: t.isCollection ? "true" : void 0 }), [
+    ...baseKids(t),
+    t.typeRef !== void 0 ? textEl("typeRef", t.typeRef) : void 0,
+    unary("allowedValues", t.allowedValues),
+    unary("typeConstraint", t.typeConstraint),
+    ...t.components.map((c) => itemDefinition("itemComponent", c)),
+    t.functionItem,
+    ...t.extra ?? []
+  ]);
+}
+function drgElement(d) {
+  switch (d.kind) {
+    case "inputData":
+      return el("inputData", baseAttrs(d), [...baseKids(d), infoItem("variable", d.variable), ...d.extra ?? []]);
+    case "decision":
+      return el("decision", baseAttrs(d), [
+        ...baseKids(d),
+        d.question !== void 0 ? textEl("question", d.question) : void 0,
+        d.allowedAnswers !== void 0 ? textEl("allowedAnswers", d.allowedAnswers) : void 0,
+        infoItem("variable", d.variable),
+        ...d.informationRequirements.map(
+          (r) => el("informationRequirement", { id: r.id }, [
+            r.requiredDecision !== void 0 ? el("requiredDecision", { href: href(r.requiredDecision) }) : void 0,
+            r.requiredInput !== void 0 ? el("requiredInput", { href: href(r.requiredInput) }) : void 0
+          ])
+        ),
+        ...knowledge(d.knowledgeRequirements),
+        ...authority(d.authorityRequirements),
+        ...d.extra ?? [],
+        d.expression ? expression(d.expression) : void 0
+      ]);
+    case "bkm":
+      return el("businessKnowledgeModel", baseAttrs(d), [
+        ...baseKids(d),
+        infoItem("variable", d.variable),
+        d.encapsulatedLogic ? functionDefinition("encapsulatedLogic", d.encapsulatedLogic) : void 0,
+        ...knowledge(d.knowledgeRequirements),
+        ...authority(d.authorityRequirements),
+        ...d.extra ?? []
+      ]);
+    case "decisionService":
+      return el("decisionService", baseAttrs(d), [
+        ...baseKids(d),
+        infoItem("variable", d.variable),
+        ...d.outputDecisions.map((r) => el("outputDecision", { href: href(r) })),
+        ...d.encapsulatedDecisions.map((r) => el("encapsulatedDecision", { href: href(r) })),
+        ...d.inputDecisions.map((r) => el("inputDecision", { href: href(r) })),
+        ...d.inputData.map((r) => el("inputData", { href: href(r) })),
+        ...d.extra ?? []
+      ]);
+    case "knowledgeSource":
+      return el("knowledgeSource", baseAttrs(d, { locationURI: d.locationURI }), [
+        ...baseKids(d),
+        ...authority(d.authorityRequirements),
+        d.type !== void 0 ? textEl("type", d.type) : void 0,
+        ...d.extra ?? []
+      ]);
+  }
+}
+function artifact(a) {
+  switch (a.kind) {
+    case "textAnnotation":
+      return el("textAnnotation", baseAttrs(a, { textFormat: a.textFormat }), [...baseKids(a), textEl("text", a.text), ...a.extra ?? []]);
+    case "association":
+      return el("association", baseAttrs(a, { associationDirection: a.associationDirection }), [
+        ...baseKids(a),
+        el("sourceRef", { href: href(a.sourceRef) }),
+        el("targetRef", { href: href(a.targetRef) }),
+        ...a.extra ?? []
+      ]);
+    case "group":
+      return el("group", baseAttrs(a), [...baseKids(a), ...a.extra ?? []]);
+  }
+}
+function diagram(d) {
+  return el("dmndi:DMNDiagram", { id: d.id, name: d.name, ...d.otherAttributes ?? {} }, [
+    d.size ? el("dmndi:Size", { width: num(d.size.width), height: num(d.size.height) }) : void 0,
+    ...d.shapes.map(
+      (s) => el(
+        "dmndi:DMNShape",
+        { id: s.id, dmnElementRef: s.dmnElementRef, isCollapsed: s.isCollapsed === void 0 ? void 0 : String(s.isCollapsed), ...s.otherAttributes ?? {} },
+        [el("dc:Bounds", { x: num(s.bounds.x), y: num(s.bounds.y), width: num(s.bounds.width), height: num(s.bounds.height) }), ...s.extra ?? []]
+      )
+    ),
+    ...d.edges.map(
+      (e) => el(
+        "dmndi:DMNEdge",
+        { id: e.id, dmnElementRef: e.dmnElementRef, sourceElement: e.sourceElement, targetElement: e.targetElement, ...e.otherAttributes ?? {} },
+        [...e.waypoints.map((p) => el("di:waypoint", { x: num(p.x), y: num(p.y) })), ...e.extra ?? []]
+      )
+    ),
+    ...d.extra ?? []
+  ]);
+}
+function modelToXml(model) {
+  const ns = { xmlns: DMN16.model };
+  const hasDiagram = model.diagrams.length > 0 || (model.diagramExtra?.length ?? 0) > 0;
+  ns["xmlns:dmndi"] = DMN16.dmndi;
+  ns["xmlns:dc"] = DMN16.dc;
+  ns["xmlns:di"] = DMN16.di;
+  for (const prefix of Object.keys(model.namespaces ?? {})) {
+    if (prefix === "dmndi" || prefix === "dc" || prefix === "di" || prefix === "") continue;
+    ns[`xmlns:${prefix}`] = model.namespaces[prefix];
+  }
+  return el(
+    "definitions",
+    {
+      ...ns,
+      id: model.id,
+      name: model.name,
+      namespace: model.namespace,
+      exporter: model.exporter,
+      exporterVersion: model.exporterVersion,
+      expressionLanguage: model.expressionLanguage,
+      typeLanguage: model.typeLanguage,
+      ...model.otherAttributes ?? {}
+    },
+    [
+      ...baseKids(model),
+      ...model.imports.map(
+        (i) => el("import", baseAttrs(i, { namespace: i.namespace, locationURI: i.locationURI, importType: i.importType }), [...baseKids(i), ...i.extra ?? []])
+      ),
+      ...model.itemDefinitions.map((t) => itemDefinition("itemDefinition", t)),
+      ...model.drgElements.map(drgElement),
+      ...model.artifacts.map(artifact),
+      ...model.extra ?? [],
+      hasDiagram ? el("dmndi:DMNDI", {}, [...model.diagrams.map(diagram), ...model.diagramExtra ?? []]) : void 0
+    ]
+  );
+}
+function serializeDmn(model) {
+  return writeXml(modelToXml(model));
+}
+var counter = 0;
+function createModel(name = "New model") {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "model";
+  return {
+    id: `definitions_${Date.now().toString(36)}${(counter++).toString(36)}`,
+    name,
+    namespace: `https://example.org/dmn/${slug}`,
+    sourceVersion: "1.6",
+    namespaces: {},
+    imports: [],
+    itemDefinitions: [],
+    drgElements: [],
+    artifacts: [],
+    diagrams: []
+  };
+}
+
+// ../engine/src/feel/decimal.ts
+var PRECISION = 34;
+var SAFE_DIGITS = 15;
+var FeelDecimal = class {
+  constructor(coefficient, exponent) {
+    this.coefficient = coefficient;
+    this.exponent = exponent;
+  }
+  toString() {
+    return plain(this.coefficient, this.exponent);
+  }
+  toNumber() {
+    return Number(`${this.coefficient}e${this.exponent}`);
+  }
+};
+var TEN = BigInt(10);
+var ZERO = BigInt(0);
+var ONE = BigInt(1);
+var TWO = BigInt(2);
+var pow10cache = [ONE];
+function pow10(n) {
+  for (let i = pow10cache.length; i <= n; i++) pow10cache.push(pow10cache[i - 1] * TEN);
+  return pow10cache[n];
+}
+var abs = (c) => c < ZERO ? -c : c;
+var digitCount = (c) => c === ZERO ? 1 : abs(c).toString().length;
+function plain(c, e) {
+  const neg = c < ZERO;
+  let s = abs(c).toString();
+  if (e >= 0) s += "0".repeat(e);
+  else {
+    const at = s.length + e;
+    s = at > 0 ? `${s.slice(0, at)}.${s.slice(at)}` : `0.${"0".repeat(-at)}${s}`;
+    s = s.replace(/0+$/, "").replace(/\.$/, "");
+  }
+  return (neg && s !== "0" ? "-" : "") + s;
+}
+function shiftRound(c, drop, mode, sticky = false) {
+  if (drop <= 0) return c;
+  const neg = c < ZERO;
+  const a = abs(c);
+  const unit = pow10(drop);
+  let q = a / unit;
+  const r = a % unit;
+  const half = unit / TWO;
+  const more = r > half || r === half && sticky;
+  const tie = r === half && !sticky;
+  const some = r !== ZERO || sticky;
+  let up = false;
+  switch (mode) {
+    case "even":
+      up = more || tie && q % TWO === ONE;
+      break;
+    case "halfUp":
+      up = more || tie;
+      break;
+    case "halfDown":
+      up = more;
+      break;
+    case "up":
+      up = some;
+      break;
+    case "down":
+      up = false;
+      break;
+    case "floor":
+      up = neg && some;
+      break;
+    case "ceiling":
+      up = !neg && some;
+      break;
+  }
+  if (up) q += ONE;
+  return neg ? -q : q;
+}
+function fit(d, sticky = false) {
+  let { c, e } = d;
+  const n = digitCount(c);
+  if (n > PRECISION) {
+    c = shiftRound(c, n - PRECISION, "even", sticky);
+    e += n - PRECISION;
+  }
+  if (c === ZERO) return { c, e: 0 };
+  while (c % TEN === ZERO) {
+    c /= TEN;
+    e++;
+  }
+  return { c, e };
+}
+function toNum(d, sticky = false) {
+  const f = fit(d, sticky);
+  if (digitCount(f.c) <= SAFE_DIGITS) {
+    const n = Number(`${f.c}e${f.e}`);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (f.e > 6e3 || f.e < -6e3) return null;
+  return new FeelDecimal(f.c, f.e);
+}
+function parseDec(text) {
+  const m = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text.trim());
+  if (!m || !m[2] && !m[3]) return null;
+  const frac = m[3] ?? "";
+  const c = BigInt((m[2] || "0") + frac);
+  return { c: m[1] === "-" ? -c : c, e: Number(m[4] ?? 0) - frac.length };
+}
+function toDec(n) {
+  if (n instanceof FeelDecimal) return { c: n.coefficient, e: n.exponent };
+  if (Number.isSafeInteger(n)) return { c: BigInt(n), e: 0 };
+  return parseDec(String(n)) ?? { c: ZERO, e: 0 };
+}
+function align(a, b) {
+  if (a.e === b.e) return [a.c, b.c, a.e];
+  if (Math.abs(a.e - b.e) > 5e3) return a.e > b.e ? [a.c * pow10(80), b.c === ZERO ? ZERO : b.c < ZERO ? -ONE : ONE, a.e - 80] : [a.c === ZERO ? ZERO : a.c < ZERO ? -ONE : ONE, b.c * pow10(80), b.e - 80];
+  return a.e > b.e ? [a.c * pow10(a.e - b.e), b.c, b.e] : [a.c, b.c * pow10(b.e - a.e), a.e];
+}
+function isNum(v) {
+  return typeof v === "number" || v instanceof FeelDecimal;
+}
+function parseNum(text) {
+  const d = parseDec(text);
+  return d ? toNum(d) : null;
+}
+function numToNumber(n) {
+  return typeof n === "number" ? n : n.toNumber();
+}
+function numToString(n) {
+  if (n instanceof FeelDecimal) return n.toString();
+  const d = toDec(n);
+  return Number.isFinite(n) ? plain(d.c, d.e) : String(n);
+}
+function numCompare(a, b) {
+  if (typeof a === "number" && typeof b === "number") return a < b ? -1 : a > b ? 1 : 0;
+  const [x, y] = align(toDec(a), toDec(b));
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+function numNegate(a) {
+  return typeof a === "number" ? -a : new FeelDecimal(-a.coefficient, a.exponent);
+}
+function numAbs(a) {
+  return typeof a === "number" ? Math.abs(a) : new FeelDecimal(abs(a.coefficient), a.exponent);
+}
+function numIsInteger(a) {
+  if (typeof a === "number") return Number.isInteger(a);
+  return a.exponent >= 0;
+}
+function numAdd(a, b) {
+  if (typeof a === "number" && typeof b === "number" && Number.isSafeInteger(a) && Number.isSafeInteger(b)) {
+    const s = a + b;
+    if (Number.isSafeInteger(s) && Math.abs(s) < 1e15) return s;
+  }
+  const [x, y, e] = align(toDec(a), toDec(b));
+  return toNum({ c: x + y, e });
+}
+function numSubtract(a, b) {
+  return numAdd(a, numNegate(b));
+}
+function numMultiply(a, b) {
+  if (typeof a === "number" && typeof b === "number" && Number.isSafeInteger(a) && Number.isSafeInteger(b)) {
+    const p = a * b;
+    if (Number.isSafeInteger(p) && Math.abs(p) < 1e15) return p;
+  }
+  const x = toDec(a);
+  const y = toDec(b);
+  return toNum({ c: x.c * y.c, e: x.e + y.e });
+}
+function numDivide(a, b) {
+  const x = toDec(a);
+  const y = toDec(b);
+  if (y.c === ZERO) return null;
+  if (x.c === ZERO) return 0;
+  const shift = Math.max(0, PRECISION + 3 + digitCount(y.c) - digitCount(x.c));
+  const neg = x.c < ZERO !== y.c < ZERO;
+  const top = abs(x.c) * pow10(shift);
+  const bottom = abs(y.c);
+  const q = top / bottom;
+  const sticky = top % bottom !== ZERO;
+  return toNum({ c: neg ? -q : q, e: x.e - y.e - shift }, sticky);
+}
+function numPower(a, b) {
+  if (numIsInteger(b) && Math.abs(numToNumber(b)) <= 1e5) {
+    let n = Math.abs(numToNumber(b));
+    let result = 1;
+    let base = a;
+    while (n > 0 && result !== null && base !== null) {
+      if (n % 2 === 1) result = numMultiply(result, base);
+      n = Math.floor(n / 2);
+      if (n > 0) base = numMultiply(base, base);
+    }
+    if (result === null || base === null) return null;
+    return numToNumber(b) < 0 ? numDivide(1, result) : result;
+  }
+  const v = Math.pow(numToNumber(a), numToNumber(b));
+  return Number.isFinite(v) ? Number(v.toPrecision(SAFE_DIGITS)) : null;
+}
+function numRound(a, scale, mode) {
+  const d = toDec(a);
+  if (d.e >= -scale) return a;
+  return toNum({ c: shiftRound(d.c, -scale - d.e, mode), e: -scale });
+}
+function numModulo(a, b) {
+  const q = numDivide(a, b);
+  if (q === null) return null;
+  const floor = numRound(q, 0, "floor");
+  if (floor === null) return null;
+  const product = numMultiply(b, floor);
+  return product === null ? null : numSubtract(a, product);
+}
+
+// ../engine/src/feel/parser.ts
+var FeelSyntaxError = class extends Error {
+  constructor(message, start, end) {
+    super(message);
+    this.start = start;
+    this.end = end;
+    this.name = "FeelSyntaxError";
+  }
+};
+var NAME_START = /[\p{L}_?\p{Extended_Pictographic}\u{D800}-\u{DBFF}]/u;
+var NAME_PART = /[\p{L}\p{N}_?\p{Extended_Pictographic}\u{D800}-\u{DFFF}\u{FE0F}\u{200D}]/u;
+var OPS = ["**", "<=", ">=", "!=", "..", "->", "+", "-", "*", "/", "(", ")", "[", "]", "{", "}", ",", ":", ".", "<", ">", "=", "@"];
+var BUILTIN_MEMBERS = ["start included", "end included", "time offset"];
+var BUILTIN_TYPES = ["date and time", "days and time duration", "years and months duration"];
+function firstWord(name) {
+  return /^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*/u.exec(name)?.[0];
+}
+function normalizeName(name) {
+  return name.trim().replace(/\s+/g, " ");
+}
+var Parser = class {
+  constructor(src, options = {}) {
+    this.src = src;
+    this.pos = 0;
+    this.known = /* @__PURE__ */ new Map();
+    this.noFilter = false;
+    for (const n of BUILTIN_MEMBERS) this.addName(n);
+    for (const n of BUILTIN_TYPES) this.addName(n);
+    if (options.names) for (const n of options.names) this.addName(n);
+    this.advance();
+  }
+  // ------------------------------------------------------------ names with spaces
+  addName(name) {
+    const norm = normalizeName(name);
+    if (/^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u.test(norm)) return false;
+    const first = firstWord(norm);
+    if (!first) return false;
+    const list2 = this.known.get(first) ?? [];
+    if (list2.some((p) => p.join(" ") === norm)) return false;
+    list2.push(norm.split(" "));
+    list2.sort((a, b) => b.join(" ").length - a.join(" ").length);
+    this.known.set(first, list2);
+    return true;
+  }
+  removeName(name) {
+    const norm = normalizeName(name);
+    const first = firstWord(norm);
+    if (!first) return;
+    const list2 = this.known.get(first);
+    if (!list2) return;
+    const i = list2.findIndex((p) => p.join(" ") === norm);
+    if (i >= 0) list2.splice(i, 1);
+  }
+  /** Runs `fn` with extra names in scope. */
+  withNames(names, fn) {
+    const added = names.filter((n) => this.addName(n));
+    try {
+      return fn();
+    } finally {
+      for (const n of added) this.removeName(n);
+    }
+  }
+  /** If a known name with spaces starts at the current token, returns it and where it ends. */
+  matchKnown() {
+    if (this.tok.type !== "name") return void 0;
+    const list2 = this.known.get(this.tok.text);
+    if (!list2) return void 0;
+    const src = this.src;
+    outer: for (const parts of list2) {
+      let p = this.tok.start;
+      for (let i = 0; i < parts.length; i++) {
+        if (i > 0) {
+          const ws = p;
+          while (p < src.length && /\s/.test(src[p])) p++;
+          if (p === ws) continue outer;
+        }
+        if (!src.startsWith(parts[i], p)) continue outer;
+        p += parts[i].length;
+      }
+      const last = parts[parts.length - 1];
+      if (p < src.length && NAME_PART.test(src[p]) && NAME_PART.test(last[last.length - 1])) continue;
+      return { name: parts.join(" "), end: p };
+    }
+    return void 0;
+  }
+  // ------------------------------------------------------------ lexer
+  fail(message, start = this.tok.start, end = this.tok.end) {
+    throw new FeelSyntaxError(message, start, Math.max(end, start));
+  }
+  lex(from) {
+    const src = this.src;
+    let p = from;
+    for (; ; ) {
+      while (p < src.length && /\s/.test(src[p])) p++;
+      if (src.startsWith("//", p)) {
+        while (p < src.length && src[p] !== "\n") p++;
+      } else if (src.startsWith("/*", p)) {
+        const end = src.indexOf("*/", p + 2);
+        if (end < 0) this.fail("The comment is not closed with */", p, src.length);
+        p = end + 2;
+      } else break;
+    }
+    if (p >= src.length) return { type: "eof", text: "", start: src.length, end: src.length };
+    const c = src[p];
+    if (c >= "0" && c <= "9" || c === "." && src[p + 1] >= "0" && src[p + 1] <= "9") {
+      const m = /^(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?/.exec(src.slice(p, p + 400));
+      return { type: "num", text: m[0], value: parseNum(m[0]) ?? Number(m[0]), start: p, end: p + m[0].length };
+    }
+    if (c === '"') return this.lexString(p, p);
+    if (c === "@" && src[p + 1] === '"') {
+      const s = this.lexString(p + 1, p);
+      return { ...s, type: "temporal" };
+    }
+    if (NAME_START.test(c)) {
+      let e = p + 1;
+      while (e < src.length && NAME_PART.test(src[e])) e++;
+      return { type: "name", text: src.slice(p, e), start: p, end: e };
+    }
+    for (const op of OPS) if (src.startsWith(op, p)) return { type: "op", text: op, start: p, end: p + op.length };
+    return this.fail(`The character '${c}' is not allowed here`, p, p + 1);
+  }
+  lexString(quote2, start) {
+    const src = this.src;
+    let p = quote2 + 1;
+    let value = "";
+    for (; ; ) {
+      if (p >= src.length) this.fail('The text is not closed with a quote (")', start, src.length);
+      const c = src[p];
+      if (c === '"') break;
+      if (c === "\\") {
+        const n = src[p + 1];
+        const simple = { n: "\n", t: "	", r: "\r", '"': '"', "'": "'", "\\": "\\", "/": "/", b: "\b", f: "\f" };
+        if (n in simple) {
+          value += simple[n];
+          p += 2;
+        } else if (n === "u" && /^[0-9a-fA-F]{4}/.test(src.slice(p + 2, p + 6))) {
+          value += String.fromCharCode(parseInt(src.slice(p + 2, p + 6), 16));
+          p += 6;
+        } else if (n === "U" && /^[0-9a-fA-F]{6}/.test(src.slice(p + 2, p + 8))) {
+          value += String.fromCodePoint(parseInt(src.slice(p + 2, p + 8), 16));
+          p += 8;
+        } else {
+          value += c;
+          p++;
+        }
+      } else {
+        value += c;
+        p++;
+      }
+    }
+    return { type: "str", text: src.slice(start, p + 1), value, start, end: p + 1 };
+  }
+  advance() {
+    const prev = this.tok;
+    this.tok = this.lex(this.pos);
+    this.pos = this.tok.end;
+    return prev;
+  }
+  reset(pos) {
+    this.pos = pos;
+    this.advance();
+  }
+  atEnd() {
+    return this.tok.type === "eof";
+  }
+  isOp(text) {
+    return this.tok.type === "op" && this.tok.text === text;
+  }
+  isKw(text) {
+    return this.tok.type === "name" && this.tok.text === text;
+  }
+  eatOp(text) {
+    if (this.isOp(text)) {
+      this.advance();
+      return true;
+    }
+    return false;
+  }
+  eatKw(text) {
+    if (this.isKw(text)) {
+      this.advance();
+      return true;
+    }
+    return false;
+  }
+  describe() {
+    return this.atEnd() ? "the end of the text" : `'${this.tok.text}'`;
+  }
+  expectOp(text, context) {
+    if (!this.eatOp(text)) this.fail(`'${text}' is expected ${context}, but found ${this.describe()}`);
+  }
+  expectKw(text, context) {
+    if (!this.eatKw(text)) this.fail(`'${text}' is expected ${context}, but found ${this.describe()}`);
+  }
+  // ------------------------------------------------------------ entry points
+  parseExpression() {
+    if (this.atEnd()) this.fail("The expression is empty");
+    const n = this.expression();
+    if (!this.atEnd()) this.fail(`Unexpected ${this.describe()} after the end of the expression`);
+    return n;
+  }
+  /** Unary tests: the content of a decision table input cell or of allowed values. */
+  parseUnaryTests() {
+    const start = this.tok.start;
+    if (this.atEnd()) return { type: "any", start: 0, end: this.src.length };
+    if (this.isOp("-")) {
+      const save = this.tok.start;
+      this.advance();
+      if (this.atEnd()) return { type: "any", start, end: this.src.length };
+      this.reset(save);
+    }
+    if (this.isKw("not")) {
+      const save = this.tok.start;
+      this.advance();
+      if (this.isOp("(")) {
+        this.advance();
+        try {
+          const tests2 = this.unaryTestList();
+          if (this.isOp(")")) {
+            this.advance();
+            if (this.atEnd()) return { type: "unaryTests", tests: tests2, negate: true, start, end: this.src.length };
+          }
+        } catch (e) {
+          if (!(e instanceof FeelSyntaxError)) throw e;
+        }
+      }
+      this.reset(save);
+    }
+    const tests = this.unaryTestList();
+    if (!this.atEnd()) this.fail(`Unexpected ${this.describe()} after the end of the test`);
+    return { type: "unaryTests", tests, negate: false, start, end: this.src.length };
+  }
+  unaryTestList() {
+    const tests = [this.unaryTest()];
+    while (this.eatOp(",")) tests.push(this.unaryTest());
+    return tests;
+  }
+  unaryTest(narrow = false) {
+    const t = this.tok;
+    if (narrow && !(t.type === "op" && ["=", "!="].includes(t.text))) return this.additive();
+    if (t.type === "op" && ["<", "<=", ">", ">=", "=", "!="].includes(t.text)) {
+      this.advance();
+      const expr = this.additive();
+      return { type: "unaryCmp", op: t.text, expr, start: t.start, end: expr.end };
+    }
+    return this.expression();
+  }
+  // ------------------------------------------------------------ expressions
+  expression() {
+    return this.orExpr();
+  }
+  orExpr() {
+    let left = this.andExpr();
+    while (this.isKw("or")) {
+      this.advance();
+      const right = this.andExpr();
+      left = { type: "binary", op: "or", left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+  andExpr() {
+    let left = this.comparison();
+    while (this.isKw("and")) {
+      this.advance();
+      const right = this.comparison();
+      left = { type: "binary", op: "and", left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+  comparison() {
+    let left = this.additive();
+    for (; ; ) {
+      const t = this.tok;
+      if (t.type === "op" && ["=", "!=", "<", "<=", ">", ">="].includes(t.text)) {
+        this.advance();
+        const right = this.additive();
+        left = { type: "binary", op: t.text, left, right, start: left.start, end: right.end };
+      } else if (this.isKw("between")) {
+        this.advance();
+        const low = this.additive();
+        this.expectKw("and", "after the first value of 'between'");
+        const high = this.additive();
+        left = { type: "between", expr: left, low, high, start: left.start, end: high.end };
+      } else if (this.isKw("in")) {
+        this.advance();
+        const tests = this.inTests();
+        left = { type: "in", expr: left, tests, start: left.start, end: tests[tests.length - 1].end };
+      } else if (this.isKw("instance")) {
+        this.advance();
+        this.expectKw("of", "after 'instance'");
+        const of = this.typeNode();
+        left = { type: "instanceOf", expr: left, of, start: left.start, end: this.tok.start };
+      } else return left;
+    }
+  }
+  inTests() {
+    if (this.isOp("(")) {
+      const save = this.tok.start;
+      try {
+        this.advance();
+        const tests = this.unaryTestList();
+        if (this.eatOp(")")) return tests;
+      } catch (e) {
+        if (!(e instanceof FeelSyntaxError)) throw e;
+      }
+      this.reset(save);
+    }
+    return [this.unaryTest(true)];
+  }
+  additive() {
+    let left = this.multiplicative();
+    while (this.isOp("+") || this.isOp("-")) {
+      const op = this.advance().text;
+      const right = this.multiplicative();
+      left = { type: "binary", op, left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+  multiplicative() {
+    let left = this.exponent();
+    while (this.isOp("*") || this.isOp("/")) {
+      const op = this.advance().text;
+      const right = this.exponent();
+      left = { type: "binary", op, left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+  exponent() {
+    let left = this.unary();
+    while (this.isOp("**")) {
+      this.advance();
+      const right = this.unary();
+      left = { type: "binary", op: "**", left, right, start: left.start, end: right.end };
+    }
+    return left;
+  }
+  unary() {
+    if (this.isOp("-")) {
+      const t = this.advance();
+      const expr = this.unary();
+      return { type: "neg", expr, start: t.start, end: expr.end };
+    }
+    return this.postfix();
+  }
+  postfix() {
+    const noFilter = this.noFilter;
+    this.noFilter = false;
+    let node = this.primary();
+    for (; ; ) {
+      if (this.isOp(".")) {
+        this.advance();
+        const m = this.matchKnown();
+        let name;
+        let end;
+        if (m) {
+          name = m.name;
+          end = m.end;
+          this.reset(m.end);
+        } else if (this.tok.type === "name") {
+          name = this.tok.text;
+          end = this.tok.end;
+          this.advance();
+        } else return this.fail(`A name is expected after '.', but found ${this.describe()}`);
+        node = { type: "path", expr: node, name, start: node.start, end };
+      } else if (this.isOp("[") && !noFilter) {
+        this.advance();
+        const filter2 = this.expression();
+        const end = this.tok.end;
+        this.expectOp("]", "to close the filter");
+        node = { type: "filter", expr: node, filter: filter2, start: node.start, end };
+      } else if (this.isOp("(")) {
+        node = this.call(node);
+      } else break;
+    }
+    this.noFilter = noFilter;
+    return node;
+  }
+  call(fn) {
+    this.advance();
+    const args = [];
+    let names;
+    if (!this.isOp(")")) {
+      for (; ; ) {
+        const named = this.namedArgument();
+        if (named !== void 0) {
+          if (!names) {
+            if (args.length) this.fail("Do not mix arguments with a name and arguments without a name");
+            names = [];
+          }
+          names.push(named);
+        } else if (names) this.fail("Do not mix arguments with a name and arguments without a name");
+        args.push(this.expression());
+        if (!this.eatOp(",")) break;
+      }
+    }
+    const end = this.tok.end;
+    this.expectOp(")", "to close the argument list");
+    return { type: "call", fn, args, ...names ? { names } : {}, start: fn.start, end };
+  }
+  /** Reads `name :` in front of an argument, if it is there. */
+  namedArgument() {
+    if (this.tok.type !== "name") return void 0;
+    const save = this.tok.start;
+    const words = [];
+    while (this.tok.type === "name") words.push(this.advance().text);
+    if (this.isOp(":") && words.length) {
+      this.advance();
+      return words.join(" ");
+    }
+    this.reset(save);
+    return void 0;
+  }
+  /** Reads a new name (it may have spaces) up to one of the stop tokens. */
+  newName(stop, what) {
+    if (this.tok.type === "str") return String(this.advance().value);
+    const words = [];
+    const start = this.tok.start;
+    let end = start;
+    while (!this.atEnd() && !stop(this)) {
+      if (this.tok.type !== "name" && this.tok.type !== "num" && !(this.tok.type === "op" && ["+", "-", "*", "/", "."].includes(this.tok.text)))
+        this.fail(`${this.describe()} is not allowed in ${what}`);
+      end = this.tok.end;
+      words.push(this.advance().text);
+    }
+    if (!words.length) this.fail(`${what[0].toUpperCase()}${what.slice(1)} is expected here, but found ${this.describe()}`);
+    return normalizeName(this.src.slice(start, end));
+  }
+  primary() {
+    const t = this.tok;
+    switch (t.type) {
+      case "eof":
+        return this.fail("A value is expected here, but the text ends");
+      case "num":
+        this.advance();
+        return { type: "num", value: t.value, start: t.start, end: t.end };
+      case "str":
+        this.advance();
+        return { type: "str", value: t.value, start: t.start, end: t.end };
+      case "temporal":
+        this.advance();
+        return { type: "temporal", value: t.value, start: t.start, end: t.end };
+      case "name": {
+        const m = this.matchKnown();
+        if (m) {
+          this.reset(m.end);
+          return { type: "name", name: m.name, start: t.start, end: m.end };
+        }
+        switch (t.text) {
+          case "true":
+          case "false":
+            this.advance();
+            return { type: "bool", value: t.text === "true", start: t.start, end: t.end };
+          case "null":
+            this.advance();
+            return { type: "null", start: t.start, end: t.end };
+          case "if":
+            return this.ifExpr();
+          case "for":
+            return this.forExpr();
+          case "some":
+          case "every":
+            return this.quantified();
+          case "function":
+            return this.functionLiteral();
+          case "then":
+          case "else":
+          case "in":
+          case "return":
+          case "satisfies":
+          case "and":
+          case "or":
+          case "between":
+          case "instance":
+          case "of":
+          case "external":
+            return this.fail(`A value is expected here, but found the keyword '${t.text}'`);
+        }
+        this.advance();
+        return { type: "name", name: t.text, start: t.start, end: t.end };
+      }
+    }
+    switch (t.text) {
+      case "(": {
+        this.advance();
+        const first = this.expression();
+        if (this.isOp("..")) return this.rangeRest(t.start, first, false);
+        this.expectOp(")", "to close '('");
+        return first;
+      }
+      case "[": {
+        this.advance();
+        if (this.isOp("]")) {
+          const end2 = this.advance().end;
+          return { type: "list", items: [], start: t.start, end: end2 };
+        }
+        const first = this.expression();
+        if (this.isOp("..")) return this.rangeRest(t.start, first, true);
+        const items = [first];
+        while (this.eatOp(",")) items.push(this.expression());
+        const end = this.tok.end;
+        this.expectOp("]", "to close the list");
+        return { type: "list", items, start: t.start, end };
+      }
+      case "]": {
+        this.advance();
+        const first = this.expression();
+        if (!this.isOp("..")) this.fail(`'..' is expected in the range, but found ${this.describe()}`);
+        return this.rangeRest(t.start, first, false);
+      }
+      case "{":
+        return this.contextLiteral();
+      case "=":
+      case "<":
+      case "<=":
+      case ">":
+      case ">=": {
+        this.advance();
+        const expr = this.additive();
+        return { type: "unaryCmp", op: t.text, expr, start: t.start, end: expr.end };
+      }
+    }
+    return this.fail(`A value is expected here, but found ${this.describe()}`);
+  }
+  rangeRest(start, low, lowInclusive) {
+    this.advance();
+    this.noFilter = true;
+    const high = this.additive();
+    this.noFilter = false;
+    const t = this.tok;
+    let highInclusive;
+    if (this.isOp("]")) highInclusive = true;
+    else if (this.isOp(")") || this.isOp("[")) highInclusive = false;
+    else return this.fail(`']' or ')' is expected to close the range, but found ${this.describe()}`);
+    this.advance();
+    return { type: "range", low, high, lowInclusive, highInclusive, start, end: t.end };
+  }
+  contextLiteral() {
+    const start = this.advance().start;
+    const entries = [];
+    const added = [];
+    try {
+      if (!this.isOp("}")) {
+        for (; ; ) {
+          const key = this.newName((p) => p.isOp(":"), "a context key");
+          this.expectOp(":", "after the context key");
+          const value = this.expression();
+          entries.push({ key, value });
+          if (this.addName(key)) added.push(key);
+          if (!this.eatOp(",")) break;
+        }
+      }
+      const end = this.tok.end;
+      this.expectOp("}", "to close the context");
+      return { type: "context", entries, start, end };
+    } finally {
+      for (const n of added) this.removeName(n);
+    }
+  }
+  ifExpr() {
+    const start = this.advance().start;
+    const cond = this.expression();
+    this.expectKw("then", "after the condition of 'if'");
+    const then = this.expression();
+    this.expectKw("else", "('if' always needs an 'else' part)");
+    const els = this.expression();
+    return { type: "if", cond, then, else: els, start, end: els.end };
+  }
+  iterators() {
+    const list2 = [];
+    const added = [];
+    try {
+      for (; ; ) {
+        const name = this.newName((p) => p.isKw("in"), "a variable name");
+        this.expectKw("in", "after the variable name");
+        const first = this.expression();
+        const it = { name, in: first };
+        if (this.eatOp("..")) it.to = this.expression();
+        list2.push(it);
+        if (this.addName(name)) added.push(name);
+        if (!this.eatOp(",")) break;
+      }
+    } finally {
+      for (const n of added) this.removeName(n);
+    }
+    return list2;
+  }
+  forExpr() {
+    const start = this.advance().start;
+    const iterators = this.iterators();
+    this.expectKw("return", "after the list of 'for'");
+    const body = this.withNames(iterators.map((i) => i.name), () => this.expression());
+    return { type: "for", iterators, body, start, end: body.end };
+  }
+  quantified() {
+    const t = this.advance();
+    const iterators = this.iterators();
+    this.expectKw("satisfies", `after the list of '${t.text}'`);
+    const body = this.withNames(iterators.map((i) => i.name), () => this.expression());
+    return { type: "quantified", every: t.text === "every", iterators, body, start: t.start, end: body.end };
+  }
+  functionLiteral() {
+    const start = this.advance().start;
+    this.expectOp("(", "after 'function'");
+    const params = [];
+    if (!this.isOp(")")) {
+      for (; ; ) {
+        const name = this.newName((p) => p.isOp(":") || p.isOp(",") || p.isOp(")"), "a parameter name");
+        const param = { name };
+        if (this.eatOp(":")) param.type = this.typeNode();
+        params.push(param);
+        if (!this.eatOp(",")) break;
+      }
+    }
+    this.expectOp(")", "to close the parameter list");
+    const external = this.eatKw("external");
+    const body = this.withNames(params.map((p) => p.name), () => this.expression());
+    return { type: "function", params, body, external, start, end: body.end };
+  }
+  typeNode() {
+    const m = this.matchKnown();
+    if (m) {
+      this.reset(m.end);
+      return { kind: "named", name: m.name };
+    }
+    if (this.tok.type !== "name") this.fail(`A type name is expected here, but found ${this.describe()}`);
+    const name = this.advance().text;
+    if (this.isOp("<") && (name === "list" || name === "range" || name === "context" || name === "function")) {
+      this.advance();
+      if (name === "list" || name === "range") {
+        const of = this.typeNode();
+        this.expectOp(">", `to close ${name}<`);
+        return { kind: name, of };
+      }
+      if (name === "context") {
+        const fields = [];
+        for (; ; ) {
+          const field = this.newName((p) => p.isOp(":"), "a field name");
+          this.expectOp(":", "after the field name");
+          fields.push({ name: field, type: this.typeNode() });
+          if (!this.eatOp(",")) break;
+        }
+        this.expectOp(">", "to close context<");
+        return { kind: "context", fields };
+      }
+      const params = [];
+      if (!this.isOp(">")) {
+        for (; ; ) {
+          params.push(this.typeNode());
+          if (!this.eatOp(",")) break;
+        }
+      }
+      this.expectOp(">", "to close function<");
+      this.expectOp("->", "after the parameter types");
+      return { kind: "function", params, result: this.typeNode() };
+    }
+    let full = name;
+    while (this.isOp(".")) {
+      this.advance();
+      if (this.tok.type !== "name") this.fail(`A type name is expected after '.', but found ${this.describe()}`);
+      full += "." + this.advance().text;
+    }
+    return { kind: "named", name: full };
+  }
+};
+
+// ../engine/src/feel/values.ts
+var FeelDate = class {
+  constructor(year, month, day) {
+    this.year = year;
+    this.month = month;
+    this.day = day;
+  }
+  toString() {
+    return `${padYear(this.year)}-${pad2(this.month)}-${pad2(this.day)}`;
+  }
+};
+var FeelTime = class {
+  /** offset: seconds east of UTC, or null for a local time. zone: IANA zone name, or null. */
+  constructor(hour, minute, second, offset = null, zone = null) {
+    this.hour = hour;
+    this.minute = minute;
+    this.second = second;
+    this.offset = offset;
+    this.zone = zone;
+  }
+  toString() {
+    return formatClock(this.hour, this.minute, this.second) + formatZone(this.offset, this.zone);
+  }
+};
+var FeelDateTime = class {
+  constructor(year, month, day, hour = 0, minute = 0, second = 0, offset = null, zone = null) {
+    this.year = year;
+    this.month = month;
+    this.day = day;
+    this.hour = hour;
+    this.minute = minute;
+    this.second = second;
+    this.offset = offset;
+    this.zone = zone;
+  }
+  toString() {
+    return `${padYear(this.year)}-${pad2(this.month)}-${pad2(this.day)}T${formatClock(this.hour, this.minute, this.second)}${formatZone(this.offset, this.zone)}`;
+  }
+};
+var FeelYMDuration = class {
+  constructor(months) {
+    this.months = months;
+  }
+  toString() {
+    const m = Math.abs(this.months);
+    const y = Math.floor(m / 12);
+    const r = m % 12;
+    return (this.months < 0 ? "-" : "") + "P" + (y ? `${y}Y` : "") + (r || !y ? `${r}M` : "");
+  }
+};
+var FeelDTDuration = class {
+  constructor(seconds) {
+    this.seconds = seconds;
+  }
+  toString() {
+    let s = Math.abs(this.seconds);
+    const d = Math.floor(s / 86400);
+    s -= d * 86400;
+    const h = Math.floor(s / 3600);
+    s -= h * 3600;
+    const mi = Math.floor(s / 60);
+    s = roundNumber(s - mi * 60);
+    let out = (this.seconds < 0 ? "-" : "") + "P" + (d ? `${d}D` : "");
+    if (h || mi || s || !d) out += "T" + (h ? `${h}H` : "") + (mi ? `${mi}M` : "") + (s || !h && !mi && !d ? `${s}S` : "");
+    return out;
+  }
+};
+var FeelRange = class {
+  /** A null end means "no limit on this side" (for example `> 5` has no high end). */
+  constructor(low, lowInclusive, high, highInclusive) {
+    this.low = low;
+    this.lowInclusive = lowInclusive;
+    this.high = high;
+    this.highInclusive = highInclusive;
+  }
+  toString() {
+    if (this.low === null && this.high !== null) return `${this.highInclusive ? "<=" : "<"} ${formatValue(this.high)}`;
+    if (this.high === null && this.low !== null) return `${this.lowInclusive ? ">=" : ">"} ${formatValue(this.low)}`;
+    return `${this.lowInclusive ? "[" : "("}${formatValue(this.low)}..${formatValue(this.high)}${this.highInclusive ? "]" : ")"}`;
+  }
+};
+var FeelFunction = class {
+  constructor(name, parameters, invoke) {
+    this.name = name;
+    this.parameters = parameters;
+    this.invoke = invoke;
+  }
+  toString() {
+    return `function ${this.name}(${this.parameters.join(", ")})`;
+  }
+};
+function roundNumber(x) {
+  if (!Number.isFinite(x)) return x;
+  if (Number.isInteger(x) && Math.abs(x) < 9007199254740992) return x;
+  return Number(x.toPrecision(15));
+}
+function pad2(n) {
+  return n < 10 ? `0${n}` : String(n);
+}
+function padYear(y) {
+  const a = Math.abs(y);
+  return (y < 0 ? "-" : "") + (a < 1e3 ? String(a).padStart(4, "0") : String(a));
+}
+function formatClock(h, m, s) {
+  const whole = Math.floor(s);
+  const frac = Number((s - whole).toFixed(9));
+  return `${pad2(h)}:${pad2(m)}:${pad2(whole)}${frac ? String(frac).slice(1) : ""}`;
+}
+function formatOffset(offset) {
+  if (offset === 0) return "Z";
+  const a = Math.abs(offset);
+  const h = Math.floor(a / 3600);
+  const m = Math.floor(a % 3600 / 60);
+  const s = a % 60;
+  return `${offset < 0 ? "-" : "+"}${pad2(h)}:${pad2(m)}${s ? ":" + pad2(s) : ""}`;
+}
+function formatZone(offset, zone) {
+  if (zone) return `@${zone}`;
+  return offset === null ? "" : formatOffset(offset);
+}
+function daysFromCivil(y, m, d) {
+  y -= m <= 2 ? 1 : 0;
+  const era = Math.floor(y / 400);
+  const yoe = y - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+function civilFromDays(z) {
+  z += 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp < 10 ? mp + 3 : mp - 9;
+  return { year: y + (month <= 2 ? 1 : 0), month, day };
+}
+function isLeapYear(y) {
+  return y % 4 === 0 && y % 100 !== 0 || y % 400 === 0;
+}
+function daysInMonth(y, m) {
+  return m === 2 ? isLeapYear(y) ? 29 : 28 : [4, 6, 9, 11].includes(m) ? 30 : 31;
+}
+function isValidDate(y, m, d) {
+  return Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+}
+function zoneOffset(zone, localSeconds2) {
+  try {
+    const fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric"
+    });
+    const offsetAt = (utcSeconds) => {
+      const parts = {};
+      for (const p of fmt.formatToParts(new Date(utcSeconds * 1e3))) if (p.type !== "literal") parts[p.type] = Number(p.value);
+      const local = daysFromCivil(parts.year, parts.month, parts.day) * 86400 + parts.hour % 24 * 3600 + parts.minute * 60 + parts.second;
+      return local - Math.floor(utcSeconds);
+    };
+    let offset = offsetAt(localSeconds2);
+    offset = offsetAt(localSeconds2 - offset);
+    return offset;
+  } catch {
+    return null;
+  }
+}
+function localSeconds(v) {
+  const days = daysFromCivil(v.year, v.month, v.day);
+  return v instanceof FeelDateTime ? days * 86400 + v.hour * 3600 + v.minute * 60 + v.second : days * 86400;
+}
+function offsetOf(v) {
+  if (v.zone) {
+    const local = v instanceof FeelDateTime ? localSeconds(v) : v.hour * 3600 + v.minute * 60 + v.second + 86400 * 365 * 30;
+    return zoneOffset(v.zone, Math.floor(local)) ?? 0;
+  }
+  return v.offset ?? 0;
+}
+function epochSeconds(v) {
+  return v instanceof FeelDateTime ? localSeconds(v) - offsetOf(v) : localSeconds(v);
+}
+function dateTimeFromLocalSeconds(total, offset, zone) {
+  const days = Math.floor(total / 86400);
+  let rest = roundNumber(total - days * 86400);
+  const c = civilFromDays(days);
+  const h = Math.floor(rest / 3600);
+  rest -= h * 3600;
+  const mi = Math.floor(rest / 60);
+  return new FeelDateTime(c.year, c.month, c.day, h, mi, roundNumber(rest - mi * 60), offset, zone);
+}
+function timeSeconds(t) {
+  return t.hour * 3600 + t.minute * 60 + t.second;
+}
+function timeFromSeconds(total, offset, zone) {
+  let s = roundNumber((total % 86400 + 86400) % 86400);
+  const h = Math.floor(s / 3600);
+  s -= h * 3600;
+  const mi = Math.floor(s / 60);
+  return new FeelTime(h, mi, roundNumber(s - mi * 60), offset, zone);
+}
+var DATE_RE = /^(-?\d{4,9})-(\d{2})-(\d{2})$/;
+var TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$/;
+var DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$/;
+function parseDate(s) {
+  const m = DATE_RE.exec(s);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  return isValidDate(y, mo, d) && Math.abs(y) <= 999999999 ? new FeelDate(y, mo, d) : null;
+}
+function parseTime(s) {
+  const m = TIME_RE.exec(s);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  const sec = Number(m[3]) + (m[4] ? Number(m[4]) : 0);
+  if (h > 23 || mi > 59 || sec >= 60) return null;
+  let offset = null;
+  let zone = null;
+  const z = m[5];
+  if (z) {
+    if (z === "Z") offset = 0;
+    else if (z[0] === "@") {
+      zone = z.slice(1);
+      if (zoneOffset(zone, 0) === null) return null;
+    } else {
+      const p = z.slice(1).split(":").map(Number);
+      if (p[0] > 18 || p[1] > 59) return null;
+      offset = (z[0] === "-" ? -1 : 1) * (p[0] * 3600 + p[1] * 60 + (p[2] ?? 0));
+    }
+  }
+  return new FeelTime(h, mi, sec, offset, zone);
+}
+function parseDateTime(s) {
+  const i = s.indexOf("T");
+  if (i < 0) {
+    const d2 = parseDate(s);
+    return d2 ? new FeelDateTime(d2.year, d2.month, d2.day) : null;
+  }
+  let d = parseDate(s.slice(0, i));
+  let rest = s.slice(i + 1);
+  if (d && /^24:00:00(\.0+)?/.test(rest)) {
+    const c = civilFromDays(daysFromCivil(d.year, d.month, d.day) + 1);
+    d = new FeelDate(c.year, c.month, c.day);
+    rest = "00" + rest.slice(2);
+  }
+  const t = parseTime(rest);
+  return d && t ? new FeelDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone) : null;
+}
+function parseDuration(s) {
+  const m = DURATION_RE.exec(s);
+  if (!m || s === "P" || s === "-P" || s.endsWith("T")) return null;
+  const sign = m[1] ? -1 : 1;
+  const hasYM = m[2] !== void 0 || m[3] !== void 0;
+  const hasDT = m[4] !== void 0 || m[5] !== void 0 || m[6] !== void 0 || m[7] !== void 0;
+  if (hasYM && hasDT) return null;
+  if (hasYM) return new FeelYMDuration(sign * (Number(m[2] ?? 0) * 12 + Number(m[3] ?? 0)));
+  if (hasDT) return new FeelDTDuration(sign * (Number(m[4] ?? 0) * 86400 + Number(m[5] ?? 0) * 3600 + Number(m[6] ?? 0) * 60 + Number(m[7] ?? 0)));
+  return null;
+}
+function typeOf(v) {
+  if (v === null || v === void 0) return "null";
+  switch (typeof v) {
+    case "boolean":
+      return "boolean";
+    case "number":
+      return "number";
+    case "string":
+      return "string";
+  }
+  if (Array.isArray(v)) return "list";
+  if (v instanceof FeelDecimal) return "number";
+  if (v instanceof FeelDate) return "date";
+  if (v instanceof FeelTime) return "time";
+  if (v instanceof FeelDateTime) return "date and time";
+  if (v instanceof FeelYMDuration) return "years and months duration";
+  if (v instanceof FeelDTDuration) return "days and time duration";
+  if (v instanceof FeelRange) return "range";
+  if (v instanceof FeelFunction) return "function";
+  return "context";
+}
+function isContext(v) {
+  return typeOf(v) === "context";
+}
+function feelEquals(a, b) {
+  const ta = typeOf(a);
+  const tb = typeOf(b);
+  if (ta === "null" || tb === "null") return ta === tb;
+  if (ta !== tb) return null;
+  switch (ta) {
+    case "number":
+      return numCompare(a, b) === 0;
+    case "boolean":
+    case "string":
+      return a === b;
+    case "list": {
+      const la = a;
+      const lb = b;
+      if (la.length !== lb.length) return false;
+      for (let i = 0; i < la.length; i++) if (feelEquals(la[i], lb[i]) !== true) return false;
+      return true;
+    }
+    case "context": {
+      const ca = a;
+      const cb = b;
+      const ka = Object.keys(ca);
+      if (ka.length !== Object.keys(cb).length) return false;
+      for (const k of ka) if (!(k in cb) || feelEquals(ca[k], cb[k]) !== true) return false;
+      return true;
+    }
+    case "range": {
+      const ra = a;
+      const rb = b;
+      return ra.lowInclusive === rb.lowInclusive && ra.highInclusive === rb.highInclusive && feelEquals(ra.low, rb.low) === true && feelEquals(ra.high, rb.high) === true;
+    }
+    case "function":
+      return a === b;
+    default: {
+      const c = feelCompare(a, b);
+      return c === null ? null : c === 0;
+    }
+  }
+}
+function feelCompare(a, b) {
+  const ta = typeOf(a);
+  if (ta !== typeOf(b)) return null;
+  switch (ta) {
+    case "number":
+      return numCompare(a, b);
+    case "string":
+      return a === b ? 0 : a < b ? -1 : 1;
+    case "boolean":
+      return null;
+    case "date":
+      return epochSeconds(a) - epochSeconds(b);
+    case "date and time":
+      return epochSeconds(a) - epochSeconds(b);
+    case "time": {
+      const x = a;
+      const y = b;
+      return timeSeconds(x) - offsetOf(x) - (timeSeconds(y) - offsetOf(y));
+    }
+    case "years and months duration":
+      return a.months - b.months;
+    case "days and time duration":
+      return a.seconds - b.seconds;
+  }
+  return null;
+}
+function rangeIncludes(r, v) {
+  if (v === null) return null;
+  if (r.low !== null) {
+    const c = feelCompare(v, r.low);
+    if (c === null) return null;
+    if (c < 0 || c === 0 && !r.lowInclusive) return false;
+  }
+  if (r.high !== null) {
+    const c = feelCompare(v, r.high);
+    if (c === null) return null;
+    if (c > 0 || c === 0 && !r.highInclusive) return false;
+  }
+  return true;
+}
+var NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function formatNumber(n) {
+  if (typeof n === "number" && !Number.isFinite(n)) return String(n);
+  return numToString(n);
+}
+function formatValue(v) {
+  switch (typeOf(v)) {
+    case "null":
+      return "null";
+    case "boolean":
+      return String(v);
+    case "number":
+      return formatNumber(v);
+    case "string":
+      return JSON.stringify(v);
+    case "list":
+      return `[${v.map(formatValue).join(", ")}]`;
+    case "context": {
+      const c = v;
+      return `{${Object.keys(c).map((k) => `${NAME_RE.test(k) ? k : JSON.stringify(k)}: ${formatValue(c[k])}`).join(", ")}}`;
+    }
+    case "date":
+      return `date("${v}")`;
+    case "time":
+      return `time("${v}")`;
+    case "date and time":
+      return `date and time("${v}")`;
+    case "years and months duration":
+    case "days and time duration":
+      return `duration("${v}")`;
+    default:
+      return String(v);
+  }
+}
+function valueToString(v) {
+  const t = typeOf(v);
+  if (t === "string") return v;
+  if (t === "date" || t === "time" || t === "date and time" || t === "years and months duration" || t === "days and time duration") return String(v);
+  return formatValue(v);
+}
+function toJson(v) {
+  switch (typeOf(v)) {
+    case "null":
+      return null;
+    case "number":
+      return v instanceof FeelDecimal ? v.toNumber() : v;
+    case "boolean":
+    case "string":
+      return v;
+    case "list":
+      return v.map(toJson);
+    case "context": {
+      const out = {};
+      const c = v;
+      for (const k of Object.keys(c)) out[k] = toJson(c[k]);
+      return out;
+    }
+    default:
+      return String(v);
+  }
+}
+function fromJson(v) {
+  if (v === null || v === void 0) return null;
+  switch (typeof v) {
+    case "boolean":
+    case "string":
+      return v;
+    case "number":
+      return Number.isFinite(v) ? v : null;
+    case "bigint":
+      return Number(v);
+    case "function":
+      return null;
+  }
+  if (Array.isArray(v)) return v.map(fromJson);
+  if (v instanceof FeelDecimal || v instanceof FeelDate || v instanceof FeelTime || v instanceof FeelDateTime || v instanceof FeelYMDuration || v instanceof FeelDTDuration || v instanceof FeelRange || v instanceof FeelFunction)
+    return v;
+  if (v instanceof Date) {
+    return Number.isNaN(v.getTime()) ? null : dateTimeFromLocalSeconds(v.getTime() / 1e3, 0, null);
+  }
+  const out = {};
+  for (const k of Object.keys(v)) out[k] = fromJson(v[k]);
+  return out;
+}
+
+// ../engine/src/feel/builtins.ts
+var isNum2 = (v) => typeof v === "number";
+var isStr = (v) => typeof v === "string";
+var isInt = (v) => typeof v === "number" && Number.isInteger(v);
+var show = (v) => `${formatValue(v).slice(0, 40)} (${typeOf(v)})`;
+function bad(rt, name, message) {
+  return rt.warn("BAD_ARGUMENT", `${name}: ${message}`);
+}
+function typed(name, kinds, fn, min = kinds.length) {
+  return (a, rt) => {
+    if (a.length < min) return bad(rt, name, `needs ${min} argument${min === 1 ? "" : "s"}, but got ${a.length}.`);
+    for (let i = 0; i < kinds.length && i < a.length; i++) {
+      const want = kinds[i];
+      if (!want) continue;
+      const v = a[i];
+      if (v === null) {
+        if (i < min) return null;
+        continue;
+      }
+      let t = typeOf(v);
+      if (want !== "list" && want !== "any" && Array.isArray(v) && v.length === 1) {
+        a = a.slice();
+        a[i] = v[0];
+        t = typeOf(a[i]);
+      } else if (want === "list" && t !== "list") {
+        a = a.slice();
+        a[i] = [v];
+        t = "list";
+      }
+      if (want === "integer" && t === "number" && !isInt(a[i])) {
+        a = a.slice();
+        a[i] = Math.trunc(numToNumber(a[i]));
+      }
+      const x = a[i];
+      const ok = want === "integer" ? isInt(x) : want === "date" ? t === "date" || t === "date and time" : want === "any" ? true : t === want;
+      if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === "integer" ? "a whole number" : `of type ${want}`}, but it is ${show(v)}.`);
+    }
+    return fn(a.map((v) => v instanceof FeelDecimal ? v.toNumber() : v), rt);
+  };
+}
+var listArg = (a) => a.length === 1 && Array.isArray(a[0]) ? a[0] : a;
+function numbers(name, a, rt) {
+  const list2 = listArg(a);
+  for (const v of list2) {
+    if (!isNum(v)) {
+      if (v !== null) bad(rt, name, `all items must be numbers, but one is ${show(v)}.`);
+      else bad(rt, name, "one item of the list is null.");
+      return null;
+    }
+  }
+  return list2;
+}
+var plainNumbers = (list2) => list2.map(numToNumber);
+function fold(list2, start, step) {
+  let total = start;
+  for (const n of list2) {
+    if (total === null) return null;
+    total = step(total, n);
+  }
+  return total;
+}
+var rounding = (name, mode, scaleOptional) => ({
+  params: [["n", "scale"]],
+  fn: (a, rt) => {
+    const n = a[0] ?? null;
+    const scale = a[1] ?? null;
+    if (n === null || scale === null && !scaleOptional) return a.length < (scaleOptional ? 1 : 2) ? bad(rt, name, `needs ${scaleOptional ? 1 : 2} argument${scaleOptional ? "" : "s"}, but got ${a.length}.`) : null;
+    if (!isNum(n)) return bad(rt, name, `argument 1 must be of type number, but it is ${show(n)}.`);
+    if (scale !== null && (!isNum(scale) || Math.abs(numToNumber(scale)) > 6111)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6111, but it is ${show(scale)}.`);
+    return numRound(n, scale === null ? 0 : Math.trunc(numToNumber(scale)), mode);
+  }
+});
+function toRegExp(rt, name, pattern, flags, global) {
+  let f = global ? "gu" : "u";
+  let p = pattern;
+  if (isStr(flags)) {
+    for (const c of flags) {
+      if (c === "i" || c === "s" || c === "m") f += c;
+      else if (c === "x") p = p.replace(/\s+/g, "");
+      else if (c !== "q") return bad(rt, name, `the flag "${c}" is not known. Use i, s, m or x.`);
+    }
+    if (flags.includes("q")) p = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  try {
+    return new RegExp(p, f);
+  } catch {
+    try {
+      return new RegExp(p, f.replace("u", ""));
+    } catch (e) {
+      return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
+    }
+  }
+}
+var chars = (s) => Array.from(s);
+function toDate(v) {
+  if (v instanceof FeelDate) return v;
+  if (v instanceof FeelDateTime) return new FeelDate(v.year, v.month, v.day);
+  return null;
+}
+var DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+var weekday = (d) => ((daysFromCivil(d.year, d.month, d.day) + 3) % 7 + 7) % 7 + 1;
+var dayOfYear = (d) => daysFromCivil(d.year, d.month, d.day) - daysFromCivil(d.year, 1, 1) + 1;
+function weekOfYear(d) {
+  const days = daysFromCivil(d.year, d.month, d.day);
+  const thursday = days - (weekday(d) - 1) + 3;
+  const y = civilFromDays(thursday).year;
+  return Math.floor((thursday - daysFromCivil(y, 1, 1)) / 7) + 1;
+}
+var R = (v) => v instanceof FeelRange;
+function rangeFn(name, fn) {
+  return {
+    params: [["a", "b"], ["point", "range"], ["range", "point"], ["range1", "range2"], ["point1", "point2"]],
+    fn: (a, rt) => {
+      if (a.length < 2 || a[0] === null || a[1] === null) return null;
+      class Incomparable extends Error {
+      }
+      const cmp = (x, y) => {
+        const c = feelCompare(x, y);
+        if (c === null) throw new Incomparable();
+        return c;
+      };
+      try {
+        const r = fn(a[0], a[1], (x, y) => cmp(x, y) < 0, (x, y) => cmp(x, y) === 0);
+        if (r === void 0) return bad(rt, name, `cannot be used on ${show(a[0])} and ${show(a[1])}.`);
+        return r;
+      } catch (e) {
+        if (e instanceof Incomparable) return bad(rt, name, `cannot compare ${show(a[0])} with ${show(a[1])}.`);
+        throw e;
+      }
+    }
+  };
+}
+var before = (a, b, lt, eq) => {
+  if (R(a) && R(b)) return lt(a.high, b.low) || eq(a.high, b.low) && (!a.highInclusive || !b.lowInclusive);
+  if (R(a)) return lt(a.high, b) || eq(a.high, b) && !a.highInclusive;
+  if (R(b)) return lt(a, b.low) || eq(a, b.low) && !b.lowInclusive;
+  return lt(a, b);
+};
+var flip = (fn) => (a, b, lt, eq) => fn(b, a, lt, eq);
+var meets = (a, b, _lt, eq) => R(a) && R(b) ? a.highInclusive && b.lowInclusive && eq(a.high, b.low) : void 0;
+var overlapsBefore = (a, b, lt, eq) => R(a) && R(b) ? (lt(a.low, b.low) || eq(a.low, b.low) && a.lowInclusive && !b.lowInclusive) && (lt(b.low, a.high) || eq(a.high, b.low) && a.highInclusive && b.lowInclusive) && (lt(a.high, b.high) || eq(a.high, b.high) && (!a.highInclusive || b.highInclusive)) : void 0;
+var finishes = (a, b, lt, eq) => {
+  if (!R(b)) return void 0;
+  if (!R(a)) return b.highInclusive && eq(a, b.high);
+  return a.highInclusive === b.highInclusive && eq(a.high, b.high) && (lt(b.low, a.low) || eq(a.low, b.low) && (!a.lowInclusive || b.lowInclusive));
+};
+var includes = (a, b, lt, eq) => {
+  if (!R(a)) return void 0;
+  if (!R(b)) return rangeIncludes(a, b) === true;
+  return (lt(a.low, b.low) || eq(a.low, b.low) && (a.lowInclusive || !b.lowInclusive)) && (lt(b.high, a.high) || eq(a.high, b.high) && (a.highInclusive || !b.highInclusive));
+};
+var starts = (a, b, lt, eq) => {
+  if (!R(b)) return void 0;
+  if (!R(a)) return b.lowInclusive && eq(a, b.low);
+  return a.lowInclusive === b.lowInclusive && eq(a.low, b.low) && (lt(a.high, b.high) || eq(a.high, b.high) && (!a.highInclusive || b.highInclusive));
+};
+var B = {
+  // ---- conversion
+  date: {
+    params: [["from"], ["year", "month", "day"]],
+    fn: (a, rt) => {
+      if (a.length >= 3) {
+        if (a[0] === null || a[1] === null || a[2] === null) return null;
+        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]))
+          return bad(rt, "date", `${a.map((x) => formatValue(x)).join(", ")} is not a valid year, month and day.`);
+        return new FeelDate(a[0], a[1], a[2]);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseDate(v) ?? bad(rt, "date", `"${v}" is not a valid date. Write it as "2026-01-31".`);
+      return toDate(v) ?? bad(rt, "date", `cannot make a date from ${show(v)}.`);
+    }
+  },
+  time: {
+    params: [["from"], ["hour", "minute", "second", "offset"]],
+    fn: (a, rt) => {
+      if (a.length >= 3) {
+        if (a[0] === null || a[1] === null || a[2] === null) return null;
+        const off = a[3] ?? null;
+        if (!isInt(a[0]) || !isInt(a[1]) || !isNum2(a[2]) || a[0] < 0 || a[0] > 23 || a[1] < 0 || a[1] > 59 || a[2] < 0 || a[2] >= 60 || off !== null && !(off instanceof FeelDTDuration))
+          return bad(rt, "time", `${a.map((x) => formatValue(x)).join(", ")} is not a valid hour, minute, second and offset.`);
+        return new FeelTime(a[0], a[1], a[2], off ? off.seconds : null);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseTime(v) ?? bad(rt, "time", `"${v}" is not a valid time. Write it as "13:45:00".`);
+      if (v instanceof FeelTime) return v;
+      if (v instanceof FeelDateTime) return new FeelTime(v.hour, v.minute, v.second, v.offset, v.zone);
+      if (v instanceof FeelDate) return new FeelTime(0, 0, 0, 0);
+      return bad(rt, "time", `cannot make a time from ${show(v)}.`);
+    }
+  },
+  "date and time": {
+    params: [["from"], ["date", "time"]],
+    fn: (a, rt) => {
+      if (a.length >= 2) {
+        const d = toDate(a[0]);
+        const t = a[1];
+        if (a[0] === null || t === null) return null;
+        if (!d || !(t instanceof FeelTime)) return bad(rt, "date and time", `needs a date and a time, but got ${show(a[0])} and ${show(t)}.`);
+        return new FeelDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone);
+      }
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isStr(v)) return parseDateTime(v) ?? bad(rt, "date and time", `"${v}" is not a valid date and time. Write it as "2026-01-31T13:45:00".`);
+      if (v instanceof FeelDateTime) return v;
+      if (v instanceof FeelDate) return new FeelDateTime(v.year, v.month, v.day);
+      return bad(rt, "date and time", `cannot make a date and time from ${show(v)}.`);
+    }
+  },
+  duration: {
+    params: [["from"]],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (v instanceof FeelYMDuration || v instanceof FeelDTDuration) return v;
+      if (!isStr(v)) return bad(rt, "duration", `needs a text such as "P1D" or "P2Y6M", but got ${show(v)}.`);
+      return parseDuration(v) ?? bad(rt, "duration", `"${v}" is not a valid duration. Write it as "P1DT2H" (days and time) or "P2Y6M" (years and months).`);
+    }
+  },
+  "years and months duration": {
+    params: [["from", "to"]],
+    fn: typed("years and months duration", ["date", "date"], (a) => {
+      const from = a[0];
+      const to = a[1];
+      let months = (to.year - from.year) * 12 + (to.month - from.month);
+      const rest = (v) => v instanceof FeelDateTime ? v.hour * 3600 + v.minute * 60 + v.second : 0;
+      const cmp = to.day - from.day || rest(to) - rest(from);
+      if (months > 0 && cmp < 0) months--;
+      else if (months < 0 && cmp > 0) months++;
+      return new FeelYMDuration(months);
+    })
+  },
+  number: {
+    params: [["from", "grouping separator", "decimal separator"]],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isNum(v)) return v;
+      if (!isStr(v)) return bad(rt, "number", `cannot make a number from ${show(v)}.`);
+      let s = v.trim();
+      const group = a[1] ?? null;
+      const dec = a[2] ?? null;
+      if (isStr(group) && group !== "") s = s.split(group).join("");
+      if (isStr(dec) && dec !== ".") s = s.replace(dec, ".");
+      if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return bad(rt, "number", `"${v}" is not a number.`);
+      return parseNum(s);
+    }
+  },
+  string: { params: [["from"]], fn: (a) => a[0] === null || a[0] === void 0 ? null : valueToString(a[0]) },
+  context: {
+    params: [["entries"]],
+    fn: (a, rt) => {
+      const list2 = a[0];
+      if (list2 === null || list2 === void 0) return null;
+      const out = {};
+      for (const e of Array.isArray(list2) ? list2 : [list2]) {
+        if (!isContext(e) || !isStr(e.key) || !("value" in e)) return bad(rt, "context", 'each entry must be a context with "key" and "value".');
+        out[e.key] = e.value;
+      }
+      return out;
+    }
+  },
+  // ---- boolean
+  not: { params: [["negand"]], fn: (a) => typeof a[0] === "boolean" ? !a[0] : null },
+  // ---- string
+  substring: {
+    params: [["string", "start position", "length"]],
+    fn: typed(
+      "substring",
+      ["string", "integer", "integer"],
+      (a, rt) => {
+        const c = chars(a[0]);
+        const start = a[1];
+        if (start === 0) return bad(rt, "substring", "the start position cannot be 0. Positions start at 1.");
+        const from = start > 0 ? start - 1 : Math.max(0, c.length + start);
+        const len = a[2] ?? null;
+        if (isNum2(len) && len < 0) return bad(rt, "substring", "the length cannot be negative.");
+        return c.slice(from, len === null ? void 0 : from + len).join("");
+      },
+      2
+    )
+  },
+  "string length": { params: [["string"]], fn: typed("string length", ["string"], (a) => chars(a[0]).length) },
+  "upper case": { params: [["string"]], fn: typed("upper case", ["string"], (a) => a[0].toUpperCase()) },
+  "lower case": { params: [["string"]], fn: typed("lower case", ["string"], (a) => a[0].toLowerCase()) },
+  "substring before": {
+    params: [["string", "match"]],
+    fn: typed("substring before", ["string", "string"], (a) => {
+      const i = a[0].indexOf(a[1]);
+      return i < 0 ? "" : a[0].slice(0, i);
+    })
+  },
+  "substring after": {
+    params: [["string", "match"]],
+    fn: typed("substring after", ["string", "string"], (a) => {
+      const i = a[0].indexOf(a[1]);
+      return i < 0 ? "" : a[0].slice(i + a[1].length);
+    })
+  },
+  replace: {
+    params: [["input", "pattern", "replacement", "flags"]],
+    fn: typed(
+      "replace",
+      ["string", "string", "string", "string"],
+      (a, rt) => {
+        const re = toRegExp(rt, "replace", a[1], a[3] ?? null, true);
+        return re ? a[0].replace(re, a[2].replace(/\$0/g, "$$&")) : null;
+      },
+      3
+    )
+  },
+  contains: { params: [["string", "match"]], fn: typed("contains", ["string", "string"], (a) => a[0].includes(a[1])) },
+  "starts with": { params: [["string", "match"]], fn: typed("starts with", ["string", "string"], (a) => a[0].startsWith(a[1])) },
+  "ends with": { params: [["string", "match"]], fn: typed("ends with", ["string", "string"], (a) => a[0].endsWith(a[1])) },
+  matches: {
+    params: [["input", "pattern", "flags"]],
+    fn: typed(
+      "matches",
+      ["string", "string", "string"],
+      (a, rt) => {
+        const re = toRegExp(rt, "matches", a[1], a[2] ?? null, false);
+        return re ? re.test(a[0]) : null;
+      },
+      2
+    )
+  },
+  split: {
+    params: [["string", "delimiter"]],
+    fn: typed("split", ["string", "string"], (a, rt) => {
+      const re = toRegExp(rt, "split", a[1], null, true);
+      return re ? a[0].split(re) : null;
+    })
+  },
+  "string join": {
+    params: [["list", "delimiter"]],
+    fn: typed(
+      "string join",
+      ["list", "string", "string", "string"],
+      (a, rt) => {
+        const items = a[0].filter((x) => x !== null);
+        if (!items.every(isStr)) return bad(rt, "string join", "all items of the list must be text.");
+        return (a[2] ?? "") + items.join(a[1] ?? "") + (a[3] ?? "");
+      },
+      1
+    )
+  },
+  // ---- list
+  "list contains": {
+    params: [["list", "element"]],
+    fn: typed("list contains", ["list", "any"], (a) => a[0].some((x) => feelEquals(x, a[1] ?? null) === true), 1)
+  },
+  count: { params: [["list"]], fn: typed("count", ["list"], (a) => a[0].length) },
+  min: { params: [["list"], ["c1", "cs..."]], fn: (a, rt) => extreme("min", a, rt, -1) },
+  max: { params: [["list"], ["c1", "cs..."]], fn: (a, rt) => extreme("max", a, rt, 1) },
+  sum: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const n = numbers("sum", a, rt);
+      return n === null || n.length === 0 ? null : fold(n, 0, numAdd);
+    }
+  },
+  mean: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const n = numbers("mean", a, rt);
+      if (n === null || n.length === 0) return null;
+      const total = fold(n, 0, numAdd);
+      return total === null ? null : numDivide(total, n.length);
+    }
+  },
+  product: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const n = numbers("product", a, rt);
+      return n === null || n.length === 0 ? null : fold(n, 1, numMultiply);
+    }
+  },
+  median: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const exact = numbers("median", a, rt);
+      if (exact === null || exact.length === 0) return null;
+      const n = plainNumbers(exact);
+      const s = [...n].sort((x, y) => x - y);
+      const mid = s.length >> 1;
+      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+    }
+  },
+  stddev: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const exact = numbers("stddev", a, rt);
+      if (exact === null) return null;
+      const n = plainNumbers(exact);
+      if (n.length < 2) return bad(rt, "stddev", "needs two numbers or more.");
+      const mean = n.reduce((x, y) => x + y, 0) / n.length;
+      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+    }
+  },
+  mode: {
+    params: [["list"], ["n1", "ns..."]],
+    fn: (a, rt) => {
+      const exact = numbers("mode", a, rt);
+      if (exact === null) return null;
+      const n = plainNumbers(exact);
+      const counts = /* @__PURE__ */ new Map();
+      for (const x of n) counts.set(x, (counts.get(x) ?? 0) + 1);
+      const top = Math.max(0, ...counts.values());
+      return [...counts.keys()].filter((k) => counts.get(k) === top).sort((x, y) => x - y);
+    }
+  },
+  all: { params: [["list"], ["b1", "bs..."]], fn: (a) => allAny(listArg(a), true) },
+  any: { params: [["list"], ["b1", "bs..."]], fn: (a) => allAny(listArg(a), false) },
+  sublist: {
+    params: [["list", "start position", "length"]],
+    fn: typed(
+      "sublist",
+      ["list", "integer", "integer"],
+      (a, rt) => {
+        const list2 = a[0];
+        const start = a[1];
+        if (start === 0 || Math.abs(start) > list2.length) return bad(rt, "sublist", `the start position ${start} is outside the list (${list2.length} items).`);
+        const from = start > 0 ? start - 1 : list2.length + start;
+        const len = a[2] ?? null;
+        return list2.slice(from, len === null ? void 0 : from + len);
+      },
+      2
+    )
+  },
+  append: { params: [["list", "item..."]], fn: (a) => a[0] === null ? null : [...Array.isArray(a[0]) ? a[0] : [a[0]], ...a.slice(1)] },
+  concatenate: {
+    params: [["list..."]],
+    fn: (a) => {
+      const out = [];
+      for (const l of a) {
+        if (l === null) return null;
+        if (Array.isArray(l)) out.push(...l);
+        else out.push(l);
+      }
+      return out;
+    }
+  },
+  "insert before": {
+    params: [["list", "position", "newItem"]],
+    fn: typed("insert before", ["list", "integer", "any"], (a, rt) => {
+      const list2 = a[0];
+      const pos = a[1];
+      if (pos === 0 || Math.abs(pos) > list2.length) return bad(rt, "insert before", `the position ${pos} is outside the list (${list2.length} items).`);
+      const i = pos > 0 ? pos - 1 : list2.length + pos;
+      return [...list2.slice(0, i), a[2] ?? null, ...list2.slice(i)];
+    }, 2)
+  },
+  remove: {
+    params: [["list", "position"]],
+    fn: typed("remove", ["list", "integer"], (a, rt) => {
+      const list2 = a[0];
+      const pos = a[1];
+      if (pos === 0 || Math.abs(pos) > list2.length) return bad(rt, "remove", `the position ${pos} is outside the list (${list2.length} items).`);
+      const i = pos > 0 ? pos - 1 : list2.length + pos;
+      return [...list2.slice(0, i), ...list2.slice(i + 1)];
+    })
+  },
+  "list replace": {
+    params: [["list", "position", "newItem"], ["list", "match", "newItem"]],
+    fn: (a, rt) => {
+      const list2 = a[0];
+      const where = a[1] ?? null;
+      if (!Array.isArray(list2) || where === null) return list2 === null || where === null ? null : bad(rt, "list replace", "the first argument must be a list.");
+      if (where instanceof FeelFunction) return list2.map((item) => where.invoke([item, a[2] ?? null]) === true ? a[2] ?? null : item);
+      if (!isNum(where)) return bad(rt, "list replace", `the position must be a number or a function, but it is ${show(where)}.`);
+      const at = Math.trunc(numToNumber(where));
+      if (at === 0 || Math.abs(at) > list2.length) return bad(rt, "list replace", `the position ${formatValue(where)} is outside the list (${list2.length} items).`);
+      const i = at > 0 ? at - 1 : list2.length + at;
+      return list2.map((item, n) => n === i ? a[2] ?? null : item);
+    }
+  },
+  reverse: { params: [["list"]], fn: typed("reverse", ["list"], (a) => [...a[0]].reverse()) },
+  "index of": {
+    params: [["list", "match"]],
+    fn: typed("index of", ["list", "any"], (a) => {
+      const out = [];
+      a[0].forEach((x, i) => {
+        if (feelEquals(x, a[1] ?? null) === true) out.push(i + 1);
+      });
+      return out;
+    }, 1)
+  },
+  union: { params: [["list..."]], fn: (a) => a.some((l) => l === null) ? null : distinct(a.flatMap((l) => Array.isArray(l) ? l : [l])) },
+  "distinct values": { params: [["list"]], fn: typed("distinct values", ["list"], (a) => distinct(a[0])) },
+  flatten: {
+    params: [["list"]],
+    fn: typed("flatten", ["list"], (a) => {
+      const out = [];
+      const walk = (l) => l.forEach((x) => Array.isArray(x) ? walk(x) : out.push(x));
+      walk(a[0]);
+      return out;
+    })
+  },
+  sort: {
+    params: [["list", "precedes"]],
+    fn: typed(
+      "sort",
+      ["list", "function"],
+      (a, rt) => {
+        const list2 = [...a[0]];
+        const precedes = a[1];
+        let failed = false;
+        list2.sort((x, y) => {
+          if (precedes) return precedes.invoke([x, y]) === true ? -1 : precedes.invoke([y, x]) === true ? 1 : 0;
+          const c = feelCompare(x, y);
+          if (c === null) failed = true;
+          return c ?? 0;
+        });
+        return failed ? bad(rt, "sort", "the items of the list cannot be compared with each other.") : list2;
+      },
+      1
+    )
+  },
+  // ---- numbers
+  decimal: rounding("decimal", "even", false),
+  floor: rounding("floor", "floor", true),
+  ceiling: rounding("ceiling", "ceiling", true),
+  "round up": rounding("round up", "up", true),
+  "round down": rounding("round down", "down", true),
+  "round half up": rounding("round half up", "halfUp", true),
+  "round half down": rounding("round half down", "halfDown", true),
+  abs: {
+    params: [["n"]],
+    fn: (a, rt) => {
+      const v = a[0] ?? null;
+      if (v === null) return null;
+      if (isNum(v)) return numAbs(v);
+      if (v instanceof FeelYMDuration) return new FeelYMDuration(Math.abs(v.months));
+      if (v instanceof FeelDTDuration) return new FeelDTDuration(Math.abs(v.seconds));
+      return bad(rt, "abs", `needs a number or a duration, but got ${show(v)}.`);
+    }
+  },
+  modulo: {
+    params: [["dividend", "divisor"]],
+    fn: (a, rt) => {
+      const x = a[0] ?? null;
+      const y = a[1] ?? null;
+      if (x === null || y === null) return null;
+      if (!isNum(x) || !isNum(y)) return bad(rt, "modulo", `needs two numbers, but got ${show(x)} and ${show(y)}.`);
+      const r = numModulo(x, y);
+      return r === null ? bad(rt, "modulo", "the divisor cannot be 0.") : r;
+    }
+  },
+  sqrt: {
+    params: [["number"]],
+    fn: typed("sqrt", ["number"], (a, rt) => a[0] < 0 ? bad(rt, "sqrt", "the number cannot be negative.") : roundNumber(Math.sqrt(a[0])))
+  },
+  log: {
+    params: [["number"]],
+    fn: typed("log", ["number"], (a, rt) => a[0] <= 0 ? bad(rt, "log", "the number must be more than 0.") : roundNumber(Math.log(a[0])))
+  },
+  exp: { params: [["number"]], fn: typed("exp", ["number"], (a) => roundNumber(Math.exp(a[0]))) },
+  odd: { params: [["number"]], fn: typed("odd", ["integer"], (a) => Math.abs(a[0]) % 2 === 1) },
+  even: { params: [["number"]], fn: typed("even", ["integer"], (a) => a[0] % 2 === 0) },
+  // ---- date and time
+  now: {
+    params: [[]],
+    fn: (_a, rt) => dateTimeFromLocalSeconds(Math.floor(rt.now().getTime() / 1e3), 0, null)
+  },
+  today: {
+    params: [[]],
+    fn: (_a, rt) => {
+      const d = rt.now();
+      return new FeelDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+    }
+  },
+  "day of week": { params: [["date"]], fn: typed("day of week", ["date"], (a) => DAYS[weekday(a[0]) - 1]) },
+  "day of year": { params: [["date"]], fn: typed("day of year", ["date"], (a) => dayOfYear(a[0])) },
+  "week of year": { params: [["date"]], fn: typed("week of year", ["date"], (a) => weekOfYear(a[0])) },
+  "month of year": { params: [["date"]], fn: typed("month of year", ["date"], (a) => MONTHS[a[0].month - 1]) },
+  is: {
+    params: [["value1", "value2"]],
+    fn: (a) => {
+      const x = a[0] ?? null;
+      const y = a[1] ?? null;
+      if (typeOf(x) !== typeOf(y)) return false;
+      if (x instanceof FeelTime && y instanceof FeelTime) return String(x) === String(y);
+      if (x instanceof FeelDateTime && y instanceof FeelDateTime) return String(x) === String(y);
+      return feelEquals(x, y) === true;
+    }
+  },
+  // ---- ranges
+  range: {
+    params: [["from"]],
+    fn: (a, rt) => {
+      const text = a[0] ?? null;
+      if (text === null) return null;
+      if (!isStr(text)) return bad(rt, "range", `needs a text such as "[1..5)", but got ${show(text)}.`);
+      return rt.parseRange(text) ?? bad(rt, "range", `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+    }
+  },
+  before: rangeFn("before", before),
+  after: rangeFn("after", flip(before)),
+  meets: rangeFn("meets", meets),
+  "met by": rangeFn("met by", flip(meets)),
+  overlaps: rangeFn(
+    "overlaps",
+    (a, b, lt, eq) => R(a) && R(b) ? (lt(b.low, a.high) || eq(a.high, b.low) && a.highInclusive && b.lowInclusive) && (lt(a.low, b.high) || eq(a.low, b.high) && a.lowInclusive && b.highInclusive) : void 0
+  ),
+  "overlaps before": rangeFn("overlaps before", overlapsBefore),
+  "overlaps after": rangeFn("overlaps after", flip(overlapsBefore)),
+  finishes: rangeFn("finishes", finishes),
+  "finished by": rangeFn("finished by", flip(finishes)),
+  includes: rangeFn("includes", includes),
+  during: rangeFn("during", flip(includes)),
+  starts: rangeFn("starts", starts),
+  "started by": rangeFn("started by", flip(starts)),
+  coincides: rangeFn("coincides", (a, b) => R(a) === R(b) ? feelEquals(a, b) === true : void 0),
+  // ---- context
+  "get value": {
+    params: [["m", "key"]],
+    fn: (a, rt) => {
+      const m = a[0] ?? null;
+      const key = a[1] ?? null;
+      if (m === null || key === null) return null;
+      if (!isContext(m)) return bad(rt, "get value", `the first argument must be a context, but it is ${show(m)}.`);
+      let cur = m;
+      for (const k of Array.isArray(key) ? key : [key]) {
+        if (!isStr(k) || cur === null || !isContext(cur)) return null;
+        cur = Object.prototype.hasOwnProperty.call(cur, k) ? cur[k] : null;
+      }
+      return cur;
+    }
+  },
+  "get entries": {
+    params: [["m"]],
+    fn: typed("get entries", ["context"], (a) => Object.keys(a[0]).map((key) => ({ key, value: a[0][key] })))
+  },
+  "context put": {
+    params: [["context", "key", "value"], ["context", "keys", "value"]],
+    fn: (a, rt) => {
+      const ctx = a[0] ?? null;
+      const key = a[1] ?? null;
+      if (ctx === null || key === null) return null;
+      if (!isContext(ctx)) return bad(rt, "context put", `the first argument must be a context, but it is ${show(ctx)}.`);
+      const put = (c, keys2) => {
+        const k = keys2[0];
+        if (!isStr(k)) return bad(rt, "context put", "a key must be text.");
+        if (keys2.length === 1) return { ...c, [k]: a[2] ?? null };
+        const inner = c[k];
+        if (inner === null || inner === void 0 || !isContext(inner)) return bad(rt, "context put", `"${k}" is not a context.`);
+        const next = put(inner, keys2.slice(1));
+        return next === null ? null : { ...c, [k]: next };
+      };
+      const keys = Array.isArray(key) ? key : [key];
+      return keys.length ? put(ctx, keys) : bad(rt, "context put", "the list of keys is empty.");
+    }
+  },
+  "context merge": {
+    params: [["contexts"]],
+    fn: typed("context merge", ["list"], (a, rt) => {
+      const out = {};
+      for (const c of a[0]) {
+        if (c === null || !isContext(c)) return bad(rt, "context merge", "all items of the list must be contexts.");
+        Object.assign(out, c);
+      }
+      return out;
+    })
+  }
+};
+function extreme(name, a, rt, sign) {
+  const list2 = listArg(a);
+  if (list2.length === 0) return null;
+  let best = list2[0];
+  for (const v of list2) {
+    if (v === null) return bad(rt, name, "one item of the list is null.");
+    const c = feelCompare(v, best);
+    if (c === null) return bad(rt, name, `cannot compare ${show(v)} with ${show(best)}.`);
+    if (c * sign > 0) best = v;
+  }
+  return best;
+}
+function allAny(list2, all) {
+  let sawOther = false;
+  for (const v of list2) {
+    if (v === !all) return !all;
+    if (v !== all) sawOther = true;
+  }
+  return sawOther ? null : all;
+}
+function distinct(list2) {
+  const out = [];
+  for (const v of list2) if (!out.some((x) => feelEquals(x, v) === true)) out.push(v);
+  return out;
+}
+var BUILTINS = B;
+var BUILTIN_NAMES = Object.keys(B);
+
+// ../engine/src/feel/interp.ts
+var Runtime = class {
+  constructor(now = () => /* @__PURE__ */ new Date()) {
+    this.now = now;
+    this.warnings = [];
+    /** While > 0, warnings are dropped (used for trial evaluation). */
+    this.muted = 0;
+    this.builtinCache = /* @__PURE__ */ new Map();
+  }
+  /** Reads a range from text, for the function range(). Only fixed values are allowed. */
+  parseRange(text) {
+    try {
+      const node = new Parser(text).parseExpression();
+      if (node.type !== "range" && node.type !== "unaryCmp") return null;
+      const ends = node.type === "range" ? [node.low, node.high] : [node.expr];
+      const fixed = (n) => ["num", "str", "temporal"].includes(n.type) || n.type === "neg" && n.expr.type === "num" || n.type === "call" && n.fn.type === "name" && ["date", "time", "date and time", "duration"].includes(n.fn.name) && n.args.every((x) => x.type === "str");
+      if (!ends.every(fixed)) return null;
+      this.muted++;
+      try {
+        return evaluate(node, new Scope({}), this);
+      } finally {
+        this.muted--;
+      }
+    } catch {
+      return null;
+    }
+  }
+  warn(code, message, span) {
+    if (this.muted === 0) this.warnings.push({ code, message, span: span ?? this.span });
+    return null;
+  }
+  builtin(name) {
+    let f = this.builtinCache.get(name);
+    if (f) return f;
+    const b = BUILTINS[name];
+    if (!b || !Object.prototype.hasOwnProperty.call(BUILTINS, name)) return void 0;
+    const open = b.params.some((sig) => sig.some((p) => p.endsWith("...")));
+    const most = Math.max(...b.params.map((sig) => sig.length));
+    f = new FeelFunction(name, b.params[0] ?? [], (args) => {
+      if (!open && args.length > most) return this.warn("BAD_ARGUMENT", `${name}: takes ${most} argument${most === 1 ? "" : "s"} at most, but got ${args.length}.`);
+      return b.fn(args, this);
+    });
+    f.signatures = b.params;
+    this.builtinCache.set(name, f);
+    return f;
+  }
+};
+var Scope = class {
+  constructor(vars, parent) {
+    this.vars = vars;
+    this.parent = parent;
+  }
+  lookup(name) {
+    for (let s = this; s; s = s.parent) {
+      if (Object.prototype.hasOwnProperty.call(s.vars, name)) return s.vars[name];
+    }
+    return void 0;
+  }
+};
+var describe = (v) => `${formatValue(v).slice(0, 40)} (${typeOf(v)})`;
+function evaluate(node, scope, rt) {
+  switch (node.type) {
+    case "num":
+    case "str":
+    case "bool":
+      return node.value;
+    case "null":
+      return null;
+    case "name": {
+      const v = scope.lookup(node.name);
+      if (v !== void 0) return v;
+      const b = rt.builtin(node.name);
+      if (b) return b;
+      return rt.warn("UNKNOWN_NAME", node.name === "?" ? "'?' can only be used in a test of an input value." : `The name "${node.name}" is not known here.`, node);
+    }
+    case "temporal": {
+      const v = parseDate(node.value) ?? parseDateTime(node.value) ?? parseTime(node.value) ?? parseDuration(node.value);
+      return v ?? rt.warn("BAD_LITERAL", `@"${node.value}" is not a valid date, time or duration.`, node);
+    }
+    case "list":
+      return node.items.map((i) => evaluate(i, scope, rt));
+    case "context": {
+      const ctx = {};
+      const inner = new Scope(ctx, scope);
+      for (const e of node.entries) ctx[e.key] = evaluate(e.value, inner, rt);
+      return ctx;
+    }
+    case "range": {
+      const low = evaluate(node.low, scope, rt);
+      const high = evaluate(node.high, scope, rt);
+      if (low !== null && high !== null && feelCompare(low, high) === null)
+        return rt.warn("BAD_RANGE", `The two ends of the range are of different kinds: ${describe(low)} and ${describe(high)}.`, node);
+      return new FeelRange(low, node.lowInclusive, high, node.highInclusive);
+    }
+    case "unaryCmp": {
+      const v = evaluate(node.expr, scope, rt);
+      switch (node.op) {
+        case "<":
+          return new FeelRange(null, false, v, false);
+        case "<=":
+          return new FeelRange(null, false, v, true);
+        case ">":
+          return new FeelRange(v, false, null, false);
+        case ">=":
+          return new FeelRange(v, true, null, false);
+        default:
+          return node.op === "=" ? new FeelRange(v, true, v, true) : v;
+      }
+    }
+    case "neg": {
+      const v = evaluate(node.expr, scope, rt);
+      if (v === null) return null;
+      if (isNum(v)) return numNegate(v);
+      if (v instanceof FeelYMDuration) return new FeelYMDuration(-v.months);
+      if (v instanceof FeelDTDuration) return new FeelDTDuration(-v.seconds);
+      return rt.warn("BAD_OPERAND", `'-' needs a number or a duration, but got ${describe(v)}.`, node);
+    }
+    case "binary":
+      return binary(node, scope, rt);
+    case "between": {
+      const v = evaluate(node.expr, scope, rt);
+      const low = evaluate(node.low, scope, rt);
+      const high = evaluate(node.high, scope, rt);
+      if (v === null || low === null || high === null) return null;
+      const a = feelCompare(v, low);
+      const b = feelCompare(v, high);
+      if (a === null || b === null) return rt.warn("BAD_OPERAND", `'between' cannot compare ${describe(v)} with ${describe(low)} and ${describe(high)}.`, node);
+      return a >= 0 && b <= 0;
+    }
+    case "in": {
+      const v = evaluate(node.expr, scope, rt);
+      return matchTests(node.tests, v, scope, rt);
+    }
+    case "instanceOf":
+      return instanceOf(evaluate(node.expr, scope, rt), node.of, rt, node);
+    case "path":
+      return member(evaluate(node.expr, scope, rt), node.name, rt, node);
+    case "filter":
+      return filter(node, scope, rt);
+    case "call":
+      return call(node, scope, rt);
+    case "if": {
+      const c = evaluate(node.cond, scope, rt);
+      if (c !== null && typeof c !== "boolean") rt.warn("BAD_CONDITION", `The condition of 'if' must be true or false, but it is ${describe(c)}.`, node.cond);
+      return evaluate(c === true ? node.then : node.else, scope, rt);
+    }
+    case "for": {
+      const results = [];
+      const ok = iterate(node.iterators, 0, scope, rt, { partial: results }, (inner) => {
+        results.push(evaluate(node.body, inner, rt));
+        return true;
+      });
+      return ok ? results : null;
+    }
+    case "quantified": {
+      let sawNull = false;
+      let decided = null;
+      const ok = iterate(node.iterators, 0, scope, rt, {}, (inner) => {
+        const r = evaluate(node.body, inner, rt);
+        if (r === !node.every) {
+          decided = !node.every;
+          return false;
+        }
+        if (r !== node.every) sawNull = true;
+        return true;
+      });
+      if (!ok) return null;
+      if (decided !== null) return decided;
+      return sawNull ? null : node.every;
+    }
+    case "function": {
+      if (node.external) return rt.warn("UNSUPPORTED", "External functions (Java, PMML) are not supported.", node);
+      const params = node.params.map((p) => p.name);
+      return new FeelFunction("function", params, (args) => {
+        const vars = {};
+        params.forEach((p, i) => vars[p] = args[i] ?? null);
+        return evaluate(node.body, new Scope(vars, scope), rt);
+      });
+    }
+    case "unaryTests":
+    case "any":
+      return rt.warn("BAD_EXPRESSION", "A test of an input value cannot be used as an expression.", node);
+  }
+}
+function binary(node, scope, rt) {
+  const op = node.op;
+  if (op === "and" || op === "or") {
+    const l2 = evaluate(node.left, scope, rt);
+    const stop = op === "or";
+    if (l2 === stop) return stop;
+    const r2 = evaluate(node.right, scope, rt);
+    if (r2 === stop) return stop;
+    return typeof l2 === "boolean" && typeof r2 === "boolean" ? !stop : null;
+  }
+  const l = evaluate(node.left, scope, rt);
+  const r = evaluate(node.right, scope, rt);
+  if (op === "=" || op === "!=") {
+    const eq = feelEquals(l, r);
+    if (eq === null) return rt.warn("BAD_COMPARE", `'${op}' cannot compare ${describe(l)} with ${describe(r)}: they are of different kinds.`, node);
+    return op === "=" ? eq : !eq;
+  }
+  if (l === null || r === null) return null;
+  if (op === "<" || op === "<=" || op === ">" || op === ">=") {
+    const c = feelCompare(l, r);
+    if (c === null) return rt.warn("BAD_COMPARE", `'${op}' cannot compare ${describe(l)} with ${describe(r)}.`, node);
+    return compareResult(op, c);
+  }
+  const v = arithmetic(op, l, r);
+  if (v === void 0) {
+    const word = { "+": "add", "-": "subtract", "*": "multiply", "/": "divide", "**": "raise to a power" }[op];
+    return rt.warn("BAD_OPERAND", `'${op}' cannot ${word} ${describe(l)} and ${describe(r)}.`, node);
+  }
+  if (v === null) return rt.warn("NO_RESULT", op === "/" ? "Division by zero." : `'${op}' has no valid result for ${describe(l)} and ${describe(r)}.`, node);
+  return v;
+}
+function compareResult(op, c) {
+  switch (op) {
+    case "<":
+      return c < 0;
+    case "<=":
+      return c <= 0;
+    case ">":
+      return c > 0;
+    case ">=":
+      return c >= 0;
+    case "=":
+      return c === 0;
+    default:
+      return c !== 0;
+  }
+}
+function addMonths(d, months) {
+  const total = d.year * 12 + (d.month - 1) + months;
+  const y = Math.floor(total / 12);
+  const m = total - y * 12 + 1;
+  const day = Math.min(d.day, daysInMonth(y, m));
+  if (d instanceof FeelDateTime) return new FeelDateTime(y, m, day, d.hour, d.minute, d.second, d.offset, d.zone);
+  return new FeelDate(y, m, day);
+}
+function addSeconds(d, seconds) {
+  if (d instanceof FeelDate) {
+    const c = civilFromDays(daysFromCivil(d.year, d.month, d.day) + Math.floor(seconds / 86400));
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  if (d instanceof FeelTime) return timeFromSeconds(timeSeconds(d) + seconds, d.offset, d.zone);
+  return dateTimeFromLocalSeconds(localSeconds(d) + seconds, d.offset, d.zone);
+}
+function arithmetic(op, l, r) {
+  if (isNum(l) && isNum(r)) {
+    switch (op) {
+      case "+":
+        return numAdd(l, r);
+      case "-":
+        return numSubtract(l, r);
+      case "*":
+        return numMultiply(l, r);
+      case "/":
+        return numDivide(l, r);
+      default:
+        return numPower(l, r);
+    }
+  }
+  if (l instanceof FeelDecimal) l = l.toNumber();
+  if (r instanceof FeelDecimal) r = r.toNumber();
+  const isDate = (v) => v instanceof FeelDate || v instanceof FeelDateTime;
+  if (op === "+") {
+    if (typeof l === "string" && typeof r === "string") return l + r;
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months + r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds + r.seconds));
+    if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, r.months);
+    if (isDate(r) && l instanceof FeelYMDuration) return addMonths(r, l.months);
+    if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, r.seconds);
+    if ((isDate(r) || r instanceof FeelTime) && l instanceof FeelDTDuration) return addSeconds(r, l.seconds);
+    return void 0;
+  }
+  if (op === "-") {
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months - r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds - r.seconds));
+    if (isDate(l) && isDate(r)) return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(timeSeconds(l) - offsetOf(l) - (timeSeconds(r) - offsetOf(r))));
+    if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, -r.months);
+    if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, -r.seconds);
+    return void 0;
+  }
+  if (op === "*") {
+    if (l instanceof FeelYMDuration && typeof r === "number") return new FeelYMDuration(Math.trunc(l.months * r));
+    if (r instanceof FeelYMDuration && typeof l === "number") return new FeelYMDuration(Math.trunc(r.months * l));
+    if (l instanceof FeelDTDuration && typeof r === "number") return new FeelDTDuration(roundNumber(l.seconds * r));
+    if (r instanceof FeelDTDuration && typeof l === "number") return new FeelDTDuration(roundNumber(r.seconds * l));
+    return void 0;
+  }
+  if (op === "/") {
+    if (l instanceof FeelYMDuration && typeof r === "number") return r === 0 ? null : new FeelYMDuration(Math.trunc(l.months / r));
+    if (l instanceof FeelDTDuration && typeof r === "number") return r === 0 ? null : new FeelDTDuration(roundNumber(l.seconds / r));
+    if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return r.months === 0 ? null : roundNumber(l.months / r.months);
+    if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return r.seconds === 0 ? null : roundNumber(l.seconds / r.seconds);
+    return void 0;
+  }
+  return void 0;
+}
+function member(base, name, rt, span) {
+  if (base === null) return null;
+  if (Array.isArray(base)) return base.map((item) => member(item, name, rt, span));
+  if (isContext(base)) {
+    if (Object.prototype.hasOwnProperty.call(base, name)) return base[name];
+    return rt.warn("UNKNOWN_FIELD", `There is no field "${name}" here. The fields are: ${Object.keys(base).join(", ") || "(none)"}.`, span);
+  }
+  const offset = (v) => v.offset === null && !v.zone ? null : new FeelDTDuration(offsetOf(v));
+  if (base instanceof FeelDate || base instanceof FeelDateTime) {
+    switch (name) {
+      case "year":
+        return base.year;
+      case "month":
+        return base.month;
+      case "day":
+        return base.day;
+      case "weekday":
+        return ((daysFromCivil(base.year, base.month, base.day) + 3) % 7 + 7) % 7 + 1;
+    }
+  }
+  if (base instanceof FeelTime || base instanceof FeelDateTime) {
+    switch (name) {
+      case "hour":
+        return base.hour;
+      case "minute":
+        return base.minute;
+      case "second":
+        return base.second;
+      case "time offset":
+        return offset(base);
+      case "timezone":
+        return base.zone;
+    }
+  }
+  if (base instanceof FeelYMDuration) {
+    if (name === "years") return Math.trunc(base.months / 12);
+    if (name === "months") return base.months % 12;
+  }
+  if (base instanceof FeelDTDuration) {
+    const s = base.seconds;
+    switch (name) {
+      case "days":
+        return Math.trunc(s / 86400);
+      case "hours":
+        return Math.trunc(s % 86400 / 3600);
+      case "minutes":
+        return Math.trunc(s % 3600 / 60);
+      case "seconds":
+        return roundNumber(s % 60);
+    }
+  }
+  if (base instanceof FeelRange) {
+    switch (name) {
+      case "start":
+        return base.low;
+      case "end":
+        return base.high;
+      case "start included":
+        return base.lowInclusive;
+      case "end included":
+        return base.highInclusive;
+    }
+  }
+  return rt.warn("UNKNOWN_FIELD", `A value of type ${typeOf(base)} has no field "${name}".`, span);
+}
+function filter(node, scope, rt) {
+  const base = evaluate(node.expr, scope, rt);
+  if (base === null) return null;
+  const list2 = Array.isArray(base) ? base : [base];
+  rt.muted++;
+  let index;
+  try {
+    index = node.filter.type === "num" || node.filter.type === "neg" || node.filter.type === "name" ? evaluate(node.filter, scope, rt) : null;
+  } finally {
+    rt.muted--;
+  }
+  if (typeof index === "number") {
+    if (!Number.isInteger(index) || index === 0) return rt.warn("BAD_INDEX", `A list position must be a whole number and not 0, but it is ${index}.`, node.filter);
+    const i = index > 0 ? index - 1 : list2.length + index;
+    return i >= 0 && i < list2.length ? list2[i] : null;
+  }
+  const out = [];
+  for (const item of list2) {
+    const vars = isContext(item) ? { item, ...item } : { item };
+    const r = evaluate(node.filter, new Scope(vars, scope), rt);
+    if (typeof r === "number" && Number.isInteger(r) && r !== 0) {
+      const i = r > 0 ? r - 1 : list2.length + r;
+      return i >= 0 && i < list2.length ? list2[i] : null;
+    }
+    if (r === true) out.push(item);
+  }
+  return out;
+}
+function call(node, scope, rt) {
+  const fnName = node.fn.type === "name" ? node.fn.name : node.fn.type === "path" ? node.fn.name : "the function";
+  const fn = evaluate(node.fn, scope, rt);
+  const args = node.args.map((a) => evaluate(a, scope, rt));
+  if (!(fn instanceof FeelFunction)) {
+    if (fn !== null) rt.warn("NOT_A_FUNCTION", `"${fnName}" is not a function, it is ${describe(fn)}.`, node.fn);
+    return null;
+  }
+  let positional = args;
+  if (node.names) {
+    const signatures = fn.signatures ?? [fn.parameters];
+    const names = node.names;
+    const sig = signatures.find((s) => names.every((n) => s.includes(n) || s.includes(n + "...")));
+    if (!sig) {
+      const known = signatures.map((s) => `(${s.join(", ")})`).join(" or ");
+      return rt.warn("BAD_ARGUMENT", `"${fnName}" has no parameter with one of these names: ${names.join(", ")}. Its parameters are ${known}.`, node);
+    }
+    positional = sig.map(() => null);
+    names.forEach((n, i) => {
+      const at = sig.indexOf(n);
+      if (at >= 0) positional[at] = args[i];
+      else positional[sig.indexOf(n + "...")] = args[i];
+    });
+  }
+  const before2 = rt.span;
+  rt.span = node;
+  try {
+    return fn.invoke(positional);
+  } finally {
+    rt.span = before2;
+  }
+}
+function iterate(iterators, index, scope, rt, extra, body) {
+  let stopped = false;
+  const step = (i, s) => {
+    if (i === iterators.length) {
+      if (!body(s)) stopped = true;
+      return true;
+    }
+    const it = iterators[i];
+    let values;
+    const first = evaluate(it.in, s, rt);
+    if (it.to) {
+      const last = evaluate(it.to, s, rt);
+      if (first instanceof FeelDate && last instanceof FeelDate) {
+        const from = daysFromCivil(first.year, first.month, first.day);
+        const to = daysFromCivil(last.year, last.month, last.day);
+        if (Math.abs(to - from) > 1e6) {
+          rt.warn("BAD_ITERATION", "The range in the loop is too large (more than 1,000,000 steps).", it.in);
+          return false;
+        }
+        const days = [];
+        for (let n = from; from <= to ? n <= to : n >= to; n += from <= to ? 1 : -1) {
+          const c = civilFromDays(n);
+          days.push(new FeelDate(c.year, c.month, c.day));
+        }
+        for (const v of days) {
+          if (!step(i + 1, new Scope({ [it.name]: v }, s))) return false;
+          if (stopped) return true;
+        }
+        return true;
+      }
+      if (typeof first !== "number" || typeof last !== "number" || !Number.isInteger(first) || !Number.isInteger(last)) {
+        rt.warn("BAD_ITERATION", `A range in a loop needs two whole numbers, but got ${describe(first)} and ${describe(last)}.`, it.in);
+        return false;
+      }
+      if (Math.abs(last - first) > 1e6) {
+        rt.warn("BAD_ITERATION", "The range in the loop is too large (more than 1,000,000 steps).", it.in);
+        return false;
+      }
+      values = [];
+      if (first <= last) for (let n = first; n <= last; n++) values.push(n);
+      else for (let n = first; n >= last; n--) values.push(n);
+    } else if (Array.isArray(first)) values = first;
+    else if (first instanceof FeelRange && typeof first.low === "number" && typeof first.high === "number") {
+      values = [];
+      for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
+    } else if (first === null) {
+      rt.warn("BAD_ITERATION", `"${it.name}" cannot go through the list, because the list is null.`, it.in);
+      return false;
+    } else values = [first];
+    for (const v of values) {
+      if (!step(i + 1, new Scope({ [it.name]: v }, s))) return false;
+      if (stopped) return true;
+    }
+    return true;
+  };
+  return step(index, new Scope(extra, scope));
+}
+function instanceOf(v, t, rt, span) {
+  const r = conformsTo(v, t, rt);
+  if (r === null) return rt.warn("UNKNOWN_TYPE", `The type "${t.kind === "named" ? t.name : t.kind}" is not known.`, span);
+  return r;
+}
+var TYPE_ALIASES = {
+  dateTime: "date and time",
+  dayTimeDuration: "days and time duration",
+  yearMonthDuration: "years and months duration",
+  "days and time duration": "days and time duration",
+  "years and months duration": "years and months duration"
+};
+function conformsTo(v, t, rt) {
+  const kind = typeOf(v);
+  switch (t.kind) {
+    case "named": {
+      const name = TYPE_ALIASES[t.name] ?? t.name;
+      if (name === "Null") return v === null;
+      if (name === "Any") return v !== null;
+      if (["number", "string", "boolean", "date", "time", "date and time", "days and time duration", "years and months duration", "context", "list", "function", "range"].includes(name))
+        return kind === name;
+      if (name === "duration") return kind === "days and time duration" || kind === "years and months duration";
+      const check = rt.resolveType?.(name);
+      return check ? check(v) : null;
+    }
+    case "list":
+      if (!Array.isArray(v)) return false;
+      for (const item of v) {
+        const r = conformsTo(item, t.of, rt);
+        if (r !== true) return r;
+      }
+      return true;
+    case "range":
+      if (!(v instanceof FeelRange)) return false;
+      return conformsTo(v.low ?? v.high, t.of, rt);
+    case "context":
+      if (!isContext(v)) return false;
+      for (const f of t.fields) {
+        if (!Object.prototype.hasOwnProperty.call(v, f.name)) return false;
+        const r = conformsTo(v[f.name], f.type, rt);
+        if (r !== true) return r;
+      }
+      return true;
+    case "function":
+      return v instanceof FeelFunction;
+  }
+}
+function usesInput(node) {
+  if (!node || typeof node !== "object") return false;
+  if (Array.isArray(node)) return node.some(usesInput);
+  const n = node;
+  if (n.type === "name" && n.name === "?") return true;
+  for (const key of Object.keys(n)) if (key !== "start" && key !== "end" && typeof n[key] === "object" && usesInput(n[key])) return true;
+  return false;
+}
+function matchTests(tests, value, scope, rt) {
+  let sawNull = false;
+  for (const t of tests) {
+    const r = matchTest(t, value, scope, rt);
+    if (r === true) return true;
+    if (r === null) sawNull = true;
+  }
+  return sawNull ? null : false;
+}
+function matchTest(test, value, scope, rt) {
+  if (test.type === "any") return true;
+  if (test.type === "unaryTests") {
+    const r = matchTests(test.tests, value, scope, rt);
+    return test.negate ? r === null ? null : !r : r;
+  }
+  if (test.type === "unaryCmp") {
+    const limit = evaluate(test.expr, scope, rt);
+    if (test.op === "=" || test.op === "!=") {
+      const eq2 = feelEquals(value, limit);
+      return eq2 === null ? null : test.op === "=" ? eq2 : !eq2;
+    }
+    if (value === null || limit === null) return null;
+    const c = feelCompare(value, limit);
+    if (c === null) return rt.warn("BAD_COMPARE", `The test '${test.op} ${formatValue(limit)}' cannot be used on ${describe(value)}.`, test);
+    return compareResult(test.op, c);
+  }
+  const inner = new Scope({ "?": value }, scope);
+  const v = evaluate(test, inner, rt);
+  if (usesInput(test)) {
+    if (v === null || typeof v === "boolean") return v;
+    return rt.warn("BAD_TEST", `A test with '?' must give true or false, but it gives ${describe(v)}.`, test);
+  }
+  if (v instanceof FeelRange) {
+    const r = rangeIncludes(v, value);
+    if (r === null && value !== null) rt.warn("BAD_COMPARE", `The range ${v} cannot be used on ${describe(value)}.`, test);
+    return r;
+  }
+  if (Array.isArray(v)) {
+    if (Array.isArray(value) && feelEquals(value, v) === true) return true;
+    for (const item of v) {
+      if (item instanceof FeelRange ? rangeIncludes(item, value) === true : feelEquals(value, item) === true) return true;
+    }
+    return false;
+  }
+  if (typeof v === "boolean" && typeof value !== "boolean" && value !== null) return v;
+  const eq = feelEquals(value, v);
+  if (eq === null) return rt.warn("BAD_COMPARE", `The test value ${describe(v)} cannot be compared with the input ${describe(value)}.`, test);
+  return eq;
+}
+function evaluateTests(node, value, scope, rt) {
+  return matchTest(node, value, scope, rt);
+}
+
+// ../engine/src/feel/index.ts
+var NameSet = class _NameSet {
+  static {
+    this.ids = /* @__PURE__ */ new Map();
+  }
+  constructor(names) {
+    const set = new Set(BUILTIN_NAMES);
+    for (const n of names) {
+      const t = n.trim().replace(/\s+/g, " ");
+      if (t) set.add(t);
+    }
+    this.names = [...set].sort();
+    const key = this.names.join("");
+    let id = _NameSet.ids.get(key);
+    if (id === void 0) {
+      if (_NameSet.ids.size > 200) _NameSet.ids.clear();
+      id = nextNameSetId++;
+      _NameSet.ids.set(key, id);
+    }
+    this.id = id;
+  }
+};
+var nextNameSetId = 1;
+var cache = /* @__PURE__ */ new Map();
+function compile(source, mode, names) {
+  const key = `${names.id}${mode}${source}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const out = { mode, source };
+  try {
+    const p = new Parser(source, { names: names.names });
+    out.node = mode === "expression" ? p.parseExpression() : p.parseUnaryTests();
+  } catch (e) {
+    if (!(e instanceof FeelSyntaxError)) throw e;
+    out.error = {
+      severity: "error",
+      code: "FEEL_SYNTAX",
+      message: e.message.endsWith(".") ? e.message : e.message + ".",
+      span: { start: e.start, end: e.end },
+      source
+    };
+  }
+  if (cache.size > 2e4) cache.clear();
+  cache.set(key, out);
+  return out;
+}
+var ERROR_CODES = /* @__PURE__ */ new Set([
+  "FEEL_SYNTAX",
+  "UNKNOWN_NAME",
+  "NOT_A_FUNCTION",
+  "UNKNOWN_TYPE",
+  "UNSUPPORTED",
+  "BAD_EXPRESSION",
+  "CYCLE",
+  "BROKEN_LINK",
+  "RECURSION",
+  "HIT_POLICY_UNIQUE",
+  "HIT_POLICY_ANY",
+  "HIT_POLICY_PRIORITY",
+  "HIT_POLICY_COLLECT"
+]);
+function warningToIssue(w, extra = {}) {
+  return {
+    severity: ERROR_CODES.has(w.code) ? "error" : "warning",
+    code: w.code,
+    message: w.message,
+    ...w.span ? { span: { start: w.span.start, end: w.span.end } } : {},
+    ...w.source !== void 0 ? { source: w.source } : {},
+    ...extra
+  };
+}
+function collectNames(v, into, depth = 0) {
+  if (depth > 6 || v === null) return;
+  if (Array.isArray(v)) {
+    for (const item of v.slice(0, 20)) collectNames(item, into, depth + 1);
+  } else if (isContext(v)) {
+    for (const k of Object.keys(v)) {
+      into.add(k);
+      collectNames(v[k], into, depth + 1);
+    }
+  }
+}
+function prepare(context, extraNames) {
+  const vars = fromJson(context ?? {});
+  const set = new Set(extraNames ?? []);
+  collectNames(vars, set);
+  return { vars, names: new NameSet(set) };
+}
+function runtime(options) {
+  const now = options?.now;
+  return new Runtime(now ? () => now : void 0);
+}
+function evaluateFeel(text, context, options) {
+  const { vars, names } = prepare(context);
+  const c = compile(text, "expression", names);
+  if (!c.node) return { value: null, json: null, issues: [c.error] };
+  const rt = runtime(options);
+  const value = evaluate(c.node, new Scope(vars), rt);
+  return { value, json: toJson(value), issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
+}
+function evaluateUnaryTests(text, input, context, options) {
+  const { vars, names } = prepare(context);
+  const c = compile(text, "unaryTests", names);
+  if (!c.node) return { matches: null, issues: [c.error] };
+  const rt = runtime(options);
+  const matches = evaluateTests(c.node, fromJson(input), new Scope(vars), rt);
+  return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
+}
+function checkFeel(text, opts = {}) {
+  const c = compile(text, opts.mode ?? "expression", new NameSet(opts.names ?? []));
+  return c.error ? [c.error] : [];
+}
+
+// ../engine/src/feel/names.ts
+function findUnknownNames(root, isKnown) {
+  const found = [];
+  const walk = (node, locals) => {
+    switch (node.type) {
+      case "name":
+        if (node.name !== "?" && !locals.has(node.name) && !isKnown(node.name)) found.push({ name: node.name, span: { start: node.start, end: node.end } });
+        return;
+      case "context": {
+        const inner = new Set(locals);
+        for (const e of node.entries) {
+          walk(e.value, inner);
+          inner.add(e.key);
+        }
+        return;
+      }
+      case "for":
+      case "quantified": {
+        const inner = new Set(locals);
+        if (node.type === "for") inner.add("partial");
+        for (const it of node.iterators) {
+          walk(it.in, inner);
+          if (it.to) walk(it.to, inner);
+          inner.add(it.name);
+        }
+        walk(node.body, inner);
+        return;
+      }
+      case "function": {
+        const inner = new Set(locals);
+        for (const p of node.params) inner.add(p.name);
+        walk(node.body, inner);
+        return;
+      }
+      case "filter":
+        walk(node.expr, locals);
+        return;
+      case "path":
+        walk(node.expr, locals);
+        return;
+      case "call":
+        walk(node.fn, locals);
+        node.args.forEach((a) => walk(a, locals));
+        return;
+      case "list":
+        node.items.forEach((a) => walk(a, locals));
+        return;
+      case "range":
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "unaryCmp":
+      case "neg":
+      case "instanceOf":
+        walk(node.expr, locals);
+        return;
+      case "binary":
+        walk(node.left, locals);
+        walk(node.right, locals);
+        return;
+      case "between":
+        walk(node.expr, locals);
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "in":
+        walk(node.expr, locals);
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+      case "if":
+        walk(node.cond, locals);
+        walk(node.then, locals);
+        walk(node.else, locals);
+        return;
+      case "unaryTests":
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+    }
+  };
+  walk(root, /* @__PURE__ */ new Set());
+  return found;
+}
+
+// ../engine/src/engine.ts
+var SIMPLE_TYPES = {
+  number: "number",
+  string: "string",
+  boolean: "boolean",
+  date: "date",
+  time: "time",
+  "date and time": "date and time",
+  dateTime: "date and time",
+  "days and time duration": "days and time duration",
+  dayTimeDuration: "days and time duration",
+  "years and months duration": "years and months duration",
+  yearMonthDuration: "years and months duration"
+};
+var list = (items) => items.length <= 1 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+var ruleNumbers = (rules) => list(rules.map((r) => String(r + 1)));
+function createEngine(model, options = {}) {
+  return new EngineImpl(model, options);
+}
+function validateModel(model) {
+  return new EngineImpl(model, {}).validate();
+}
+var EngineImpl = class {
+  constructor(model, options) {
+    this.model = model;
+    this.options = options;
+    this.byId = /* @__PURE__ */ new Map();
+    this.byName = /* @__PURE__ */ new Map();
+    this.types = /* @__PURE__ */ new Map();
+    const names = /* @__PURE__ */ new Set();
+    for (const e of model.drgElements) {
+      this.byId.set(e.id, e);
+      const name = normalizeName(e.name);
+      if (!this.byName.has(name)) this.byName.set(name, e);
+      names.add(name);
+      if (e.kind === "bkm" && e.encapsulatedLogic) collectExpressionNames(e.encapsulatedLogic, names);
+      if (e.kind === "decision" && e.expression) collectExpressionNames(e.expression, names);
+    }
+    const addType = (t) => {
+      names.add(t.name);
+      t.components.forEach(addType);
+    };
+    for (const t of model.itemDefinitions) {
+      this.types.set(t.name, t);
+      addType(t);
+    }
+    this.names = new NameSet(names);
+  }
+  compile(text, mode) {
+    return compile(text, mode, this.names);
+  }
+  find(ref) {
+    return this.byId.get(ref) ?? this.byName.get(normalizeName(ref));
+  }
+  decisions() {
+    return this.model.drgElements.filter((e) => e.kind === "decision");
+  }
+  evaluate(inputs, decisions) {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0));
+    const issues = [];
+    run.loadInputs(inputs ?? {}, issues);
+    let targets;
+    if (decisions === void 0) targets = this.decisions();
+    else {
+      targets = [];
+      for (const ref of Array.isArray(decisions) ? decisions : [decisions]) {
+        const e = this.find(ref);
+        if (e && e.kind === "decision") targets.push(e);
+        else issues.push({ severity: "error", code: "UNKNOWN_DECISION", message: `There is no decision with the name or id "${ref}" in this model.` });
+      }
+    }
+    for (const d of targets) run.decision(d.id);
+    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
+    for (const [id, r] of run.results) {
+      out.decisions[id] = r;
+      out.values[r.name] = r.json;
+      issues.push(...r.issues);
+    }
+    out.ok = !issues.some((i) => i.severity === "error");
+    return out;
+  }
+  invoke(name, args, inputs = {}) {
+    const e = this.find(name);
+    if (!e || e.kind !== "bkm" && e.kind !== "decisionService")
+      return { value: null, json: null, issues: [{ severity: "error", code: "UNKNOWN_FUNCTION", message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0));
+    const issues = [];
+    run.loadInputs(inputs, issues);
+    const fn = run.callable(e);
+    const report = (code, message, path) => issues.push({ severity: "error", code, message, elementId: e.id, elementName: e.name, ...path ? { path } : {} });
+    const typeOfParam = (i) => e.kind === "bkm" ? e.encapsulatedLogic?.parameters[i]?.typeRef : void 0;
+    const list2 = Array.isArray(args) ? args : fn.parameters.map((p) => args[p]);
+    const values = fn.parameters.map((p, i) => this.coerce(list2[i], typeOfParam(i), p, report, run.rt));
+    const value = fn.invoke(values);
+    issues.push(...run.issuesSince(0, e));
+    return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+  inputsOf(decision) {
+    const seen = /* @__PURE__ */ new Set();
+    const found = /* @__PURE__ */ new Set();
+    const visit = (id) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      const e = this.byId.get(id);
+      if (!e) return;
+      if (e.kind === "inputData") found.add(id);
+      if (e.kind === "decision") {
+        for (const r of e.informationRequirements) visit(r.requiredInput ?? r.requiredDecision ?? "");
+      }
+    };
+    if (decision === void 0) return this.model.drgElements.filter((e) => e.kind === "inputData");
+    const start = this.find(decision);
+    if (start) visit(start.id);
+    return this.model.drgElements.filter((e) => e.kind === "inputData" && found.has(e.id));
+  }
+  // ------------------------------------------------------------ types
+  /** Converts a JSON input value to the declared type. Reports values that do not fit. */
+  coerce(v, typeRef, label, report, rt, depth = 0) {
+    if (v === null || v === void 0) return null;
+    if (!typeRef || typeRef === "Any" || depth > 20) return fromJson(v);
+    const simple = SIMPLE_TYPES[typeRef];
+    if (simple) return this.coerceSimple(v, simple, label, report);
+    const item = this.types.get(typeRef);
+    return item ? this.coerceItem(v, item, label, report, rt, depth, false) : fromJson(v);
+  }
+  coerceItem(v, item, label, report, rt, depth, element) {
+    if (v === null || v === void 0) return null;
+    if (item.isCollection && !element) {
+      if (!Array.isArray(v)) {
+        report("INPUT_TYPE", `The input "${label}" must be a list, but the value is ${formatValue(fromJson(v))}.`, label);
+        return null;
+      }
+      return v.map((x, i) => this.coerceItem(x, item, `${label}[${i + 1}]`, report, rt, depth + 1, true));
+    }
+    let value;
+    if (item.components.length) {
+      if (typeof v !== "object" || Array.isArray(v)) {
+        report("INPUT_TYPE", `The input "${label}" must have the fields ${list(item.components.map((c) => c.name))}, but the value is ${formatValue(fromJson(v))}.`, label);
+        return null;
+      }
+      const ctx = {};
+      const src = v;
+      for (const c of item.components) ctx[c.name] = this.coerceItem(src[c.name], c, `${label}.${c.name}`, report, rt, depth + 1, false);
+      value = ctx;
+    } else value = this.coerce(v, item.typeRef, label, report, rt, depth + 1);
+    if (value !== null) {
+      for (const tests of [item.allowedValues, item.typeConstraint]) {
+        if (!tests || !tests.text.trim()) continue;
+        const c = this.compile(tests.text, "unaryTests");
+        if (!c.node) continue;
+        rt.muted++;
+        const ok = evaluateTests(c.node, value, new Scope({}), rt);
+        rt.muted--;
+        if (ok !== true) report("INPUT_NOT_ALLOWED", `The value ${formatValue(value)} is not allowed for "${label}". Allowed values: ${tests.text}.`, label);
+      }
+    }
+    return value;
+  }
+  coerceSimple(v, type, label, report) {
+    const value = fromJson(v);
+    const actual = typeOf(value);
+    if (actual === type) return value;
+    if (typeof value === "string") {
+      const s = value.trim();
+      let parsed = null;
+      switch (type) {
+        case "number":
+          parsed = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s) ? parseNum(s) : null;
+          break;
+        case "boolean":
+          parsed = s === "true" ? true : s === "false" ? false : null;
+          break;
+        case "date":
+          parsed = parseDate(s);
+          break;
+        case "time":
+          parsed = parseTime(s);
+          break;
+        case "date and time":
+          parsed = parseDateTime(s);
+          break;
+        case "days and time duration":
+        case "years and months duration": {
+          const d = parseDuration(s);
+          parsed = d && typeOf(d) === type ? d : null;
+          break;
+        }
+      }
+      if (parsed !== null) return parsed;
+    }
+    if (type === "date" && value instanceof FeelDateTime) return new FeelDate(value.year, value.month, value.day);
+    if (type === "date and time" && value instanceof FeelDate) return new FeelDateTime(value.year, value.month, value.day);
+    const hint = {
+      date: ' Write a date as "2026-01-31".',
+      time: ' Write a time as "13:45:00".',
+      "date and time": ' Write it as "2026-01-31T13:45:00".',
+      "days and time duration": ' Write it as "P1DT2H".',
+      "years and months duration": ' Write it as "P2Y6M".'
+    };
+    report("INPUT_TYPE", `The input "${label}" must be of type ${type}, but the value is ${formatValue(value)}.${hint[type] ?? ""}`, label);
+    return null;
+  }
+  /** Says why a value does not fit a type, or returns undefined when it fits. */
+  mismatch(value, typeRef, rt, depth = 0) {
+    if (value === null || !typeRef || typeRef === "Any" || depth > 20) return void 0;
+    const simple = SIMPLE_TYPES[typeRef];
+    if (simple) return typeOf(value) === simple ? void 0 : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
+    const item = this.types.get(typeRef);
+    return item ? this.itemMismatch(value, item, rt, depth, false) : void 0;
+  }
+  itemMismatch(value, item, rt, depth, element) {
+    if (value === null) return void 0;
+    if (item.isCollection && !element) {
+      if (!Array.isArray(value)) return `${formatValue(value)} is not a list`;
+      for (const x of value) {
+        const m2 = this.itemMismatch(x, item, rt, depth + 1, true);
+        if (m2) return m2;
+      }
+      return void 0;
+    }
+    if (item.components.length) {
+      if (!isContext(value)) return `${formatValue(value)} does not have the fields of ${item.name}`;
+      for (const c of item.components) {
+        const m2 = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
+        if (m2) return `field "${c.name}": ${m2}`;
+      }
+      return void 0;
+    }
+    const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+    if (m) return m;
+    for (const tests of [item.allowedValues, item.typeConstraint]) {
+      if (!tests || !tests.text.trim()) continue;
+      const c = this.compile(tests.text, "unaryTests");
+      if (!c.node) continue;
+      rt.muted++;
+      const ok = evaluateTests(c.node, value, new Scope({}), rt);
+      rt.muted--;
+      if (ok !== true) return `${formatValue(value)} is not one of the allowed values (${tests.text})`;
+    }
+    return void 0;
+  }
+  isCollectionType(typeRef) {
+    return !!typeRef && !!this.types.get(typeRef)?.isCollection;
+  }
+  // ------------------------------------------------------------ model check
+  validate() {
+    const issues = [];
+    const add = (severity, code, message, e, more = {}) => issues.push({ severity, code, message, ...e ? { elementId: e.id, elementName: e.name } : {}, ...more });
+    const ids = /* @__PURE__ */ new Map();
+    const names = /* @__PURE__ */ new Map();
+    for (const e of this.model.drgElements) {
+      ids.set(e.id, (ids.get(e.id) ?? 0) + 1);
+      if (e.kind === "knowledgeSource") continue;
+      if (!e.name.trim()) add("error", "NO_NAME", `A ${kindWord(e)} has no name.`, e);
+      else names.set(normalizeName(e.name), [...names.get(normalizeName(e.name)) ?? [], e]);
+    }
+    for (const [id, n] of ids) if (n > 1) add("error", "DUPLICATE_ID", `The id "${id}" is used ${n} times. Each element needs its own id.`);
+    for (const [name, els] of names) {
+      if (els.length > 1) for (const e of els) add("error", "DUPLICATE_NAME", `The name "${name}" is used by ${els.length} elements. Names must be different, because expressions refer to elements by name.`, e);
+    }
+    const checkType = (typeRef, what, e) => {
+      if (typeRef && typeRef !== "Any" && !SIMPLE_TYPES[typeRef] && !this.types.has(typeRef) && !typeRef.includes(".") && !/^(list|context|function|range)</.test(typeRef))
+        add("warning", "UNKNOWN_TYPE", `The type "${typeRef}" of ${what} is not defined in this model.`, e);
+    };
+    const typeNames = /* @__PURE__ */ new Set();
+    const visitType = (t, top, path) => {
+      const ref = { id: t.id, name: path };
+      if (top) {
+        if (typeNames.has(t.name)) add("error", "DUPLICATE_NAME", `The type name "${t.name}" is used more than once.`, ref);
+        typeNames.add(t.name);
+        if (SIMPLE_TYPES[t.name]) add("error", "DUPLICATE_NAME", `"${t.name}" is a built-in type. Give the type another name.`, ref);
+      }
+      checkType(t.typeRef, `type "${path}"`, ref);
+      for (const tests of [t.allowedValues, t.typeConstraint]) {
+        if (tests?.text.trim()) {
+          const c = this.compile(tests.text, "unaryTests");
+          if (c.error) issues.push({ ...c.error, message: `Allowed values of type "${path}": ${c.error.message}`, elementId: t.id, elementName: path });
+        }
+      }
+      t.components.forEach((c) => visitType(c, false, `${path}.${c.name}`));
+    };
+    this.model.itemDefinitions.forEach((t) => visitType(t, true, t.name));
+    for (const e of this.model.drgElements) {
+      if (e.kind === "inputData") checkType(e.variable.typeRef, `input "${e.name}"`, e);
+      if (e.kind !== "decision" && e.kind !== "bkm") continue;
+      checkType(e.variable.typeRef, `${kindWord(e)} "${e.name}"`, e);
+      const scope = /* @__PURE__ */ new Set();
+      const link = (ref, kinds, what) => {
+        if (ref === void 0) return;
+        if (ref.includes("#")) return;
+        const target = this.byId.get(ref);
+        if (!target) add("error", "BROKEN_LINK", `"${e.name}" has a requirement line to "${ref}", but there is no element with this id.`, e);
+        else if (!kinds.includes(target.kind)) add("error", "BROKEN_LINK", `"${e.name}" has ${what} to "${target.name}", but that is a ${kindWord(target)}.`, e);
+        else scope.add(normalizeName(target.name));
+      };
+      if (e.kind === "decision") {
+        for (const r of e.informationRequirements) {
+          link(r.requiredInput, ["inputData"], "an input line");
+          link(r.requiredDecision, ["decision"], "a decision line");
+          if (r.requiredInput === void 0 && r.requiredDecision === void 0) add("error", "BROKEN_LINK", `"${e.name}" has a requirement line without a target.`, e);
+        }
+      } else scope.add(normalizeName(e.name));
+      for (const k of e.knowledgeRequirements) link(k.requiredKnowledge, ["bkm", "decisionService"], "a knowledge line");
+      const expr = e.kind === "decision" ? e.expression : e.encapsulatedLogic;
+      if (!expr || expr.kind === "function" && !expr.body) {
+        add("warning", "NO_LOGIC", `The ${kindWord(e)} "${e.name}" has no logic yet.`, e);
+        continue;
+      }
+      this.checkExpression(expr, scope, e, issues);
+    }
+    const state = /* @__PURE__ */ new Map();
+    const visit = (id, path) => {
+      const e = this.byId.get(id);
+      if (!e || e.kind !== "decision") return;
+      if (state.get(id) === 2) return;
+      if (state.get(id) === 1) {
+        const loop = [...path.slice(path.indexOf(e.name)), e.name];
+        add("error", "CYCLE", `There is a loop in the requirements: ${loop.join(" \u2192 ")}. A decision cannot need itself.`, e);
+        return;
+      }
+      state.set(id, 1);
+      for (const r of e.informationRequirements) if (r.requiredDecision) visit(r.requiredDecision, [...path, e.name]);
+      state.set(id, 2);
+    };
+    for (const d of this.decisions()) visit(d.id, []);
+    return issues;
+  }
+  checkExpression(expr, scope, e, issues) {
+    const where = { elementId: e.id, elementName: e.name };
+    const check = (text, mode, cell, names, emptyOk = true) => {
+      if (!text.trim()) {
+        if (!emptyOk) issues.push({ severity: "warning", code: "EMPTY_EXPRESSION", message: `"${e.name}" has an empty expression.`, ...where, ...cell ? { cell } : {} });
+        return;
+      }
+      const c = this.compile(text, mode);
+      if (c.error) {
+        issues.push({ ...c.error, ...where, ...cell ? { cell } : {}, message: `${cellLabel(cell)}${c.error.message}` });
+        return;
+      }
+      for (const u of findUnknownNames(c.node, (n) => names.has(n) || isBuiltinName(n))) {
+        const target = this.byName.get(u.name);
+        const hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : "";
+        issues.push({
+          severity: "error",
+          code: "UNKNOWN_NAME",
+          message: `${cellLabel(cell)}The name "${u.name}" is not known here.${hint}`,
+          ...where,
+          ...cell ? { cell } : {},
+          span: u.span,
+          source: text
+        });
+      }
+    };
+    const visit = (x, names) => {
+      switch (x.kind) {
+        case "literal":
+          check(x.text, "expression", void 0, names, false);
+          break;
+        case "decisionTable": {
+          if (!x.outputs.length) issues.push({ severity: "error", code: "TABLE_SHAPE", message: `The decision table of "${e.name}" has no output column.`, ...where });
+          if (x.outputs.length > 1 && x.outputs.some((o) => !o.name?.trim()))
+            issues.push({ severity: "error", code: "TABLE_SHAPE", message: `The decision table of "${e.name}" has more than one output, so each output column needs a name.`, ...where });
+          if (x.hitPolicy === "COLLECT" && x.aggregation && x.outputs.length > 1)
+            issues.push({ severity: "error", code: "TABLE_SHAPE", message: `Hit policy COLLECT with ${x.aggregation} works only with one output column.`, ...where });
+          if ((x.hitPolicy === "PRIORITY" || x.hitPolicy === "OUTPUT ORDER") && !x.outputs.some((o) => o.outputValues?.text.trim()))
+            issues.push({ severity: "error", code: "TABLE_SHAPE", message: `Hit policy ${x.hitPolicy} needs a list of output values on an output column. The order of the list is the priority.`, ...where });
+          x.inputs.forEach((i, column) => {
+            check(i.expression.text, "expression", { column, part: "inputExpression" }, names, false);
+            if (i.inputValues) check(i.inputValues.text, "unaryTests", { column, part: "inputExpression" }, names);
+          });
+          x.outputs.forEach((o, column) => {
+            if (o.outputValues) check(o.outputValues.text, "unaryTests", { column, part: "defaultOutput" }, names);
+            if (o.defaultOutputEntry) check(o.defaultOutputEntry.text, "expression", { column, part: "defaultOutput" }, names);
+          });
+          x.rules.forEach((r, rule) => {
+            if (r.inputEntries.length !== x.inputs.length || r.outputEntries.length !== x.outputs.length)
+              issues.push({
+                severity: "error",
+                code: "TABLE_SHAPE",
+                message: `Rule ${rule + 1} has ${r.inputEntries.length} input cells and ${r.outputEntries.length} output cells, but the table has ${x.inputs.length} input columns and ${x.outputs.length} output columns.`,
+                ...where,
+                cell: { rule, part: "input" }
+              });
+            r.inputEntries.forEach((c, column) => check(c.text, "unaryTests", { rule, column, part: "input" }, names));
+            r.outputEntries.forEach((c, column) => check(c.text, "expression", { rule, column, part: "output" }, names));
+          });
+          break;
+        }
+        case "function": {
+          if (x.functionKind && x.functionKind !== "FEEL")
+            issues.push({ severity: "warning", code: "UNSUPPORTED", message: `"${e.name}" is a ${x.functionKind} function. Only FEEL functions can be evaluated.`, ...where });
+          const inner = new Set(names);
+          x.parameters.forEach((p) => inner.add(normalizeName(p.name)));
+          if (x.body) visit(x.body, inner);
+          break;
+        }
+        case "context": {
+          const inner = new Set(names);
+          for (const entry of x.entries) {
+            if (entry.expression) visit(entry.expression, inner);
+            if (entry.variable) inner.add(normalizeName(entry.variable.name));
+          }
+          break;
+        }
+        case "invocation":
+          if (x.callee) visit(x.callee, names);
+          x.bindings.forEach((b) => b.expression && visit(b.expression, names));
+          break;
+        case "list":
+          x.items.forEach((i) => visit(i, names));
+          break;
+        case "relation":
+          x.rows.forEach((r) => r.cells.forEach((c) => visit(c, names)));
+          break;
+        case "unsupported":
+          if (!BOXED_KINDS.includes(x.elementName))
+            issues.push({ severity: "warning", code: "UNSUPPORTED", message: `"${e.name}" uses a boxed "${x.elementName}" expression. It is kept in the file, but it cannot be evaluated yet.`, ...where });
+          break;
+      }
+    };
+    visit(expr, scope);
+  }
+};
+var isBuiltinName = (n) => Object.prototype.hasOwnProperty.call(BUILTINS, n);
+var BOXED_KINDS = ["conditional", "filter", "for", "some", "every"];
+var boxedCache = /* @__PURE__ */ new WeakMap();
+function boxedPart(xml, name) {
+  const holder = xml.children.find((c) => isElement(c) && c.name === name);
+  const inner = holder?.children.find(isElement);
+  if (!inner) return void 0;
+  if (!boxedCache.has(inner)) {
+    const doc = el("definitions", { xmlns: DMN16.model, id: "x", name: "x", namespace: "x" }, [el("decision", { id: "d", name: "d" }, [el("variable", { name: "d" }), inner])]);
+    const d = parseDmn(writeXml(doc)).model?.drgElements[0];
+    boxedCache.set(inner, d && d.kind === "decision" ? d.expression ?? null : null);
+  }
+  return boxedCache.get(inner) ?? void 0;
+}
+function kindWord(e) {
+  return { inputData: "input data element", decision: "decision", bkm: "BKM", decisionService: "decision service", knowledgeSource: "knowledge source" }[e.kind];
+}
+function cellLabel(cell) {
+  if (!cell) return "";
+  const col = cell.column !== void 0 ? `column ${cell.column + 1}` : "";
+  switch (cell.part) {
+    case "input":
+      return `Rule ${(cell.rule ?? 0) + 1}, input ${col}: `;
+    case "output":
+      return `Rule ${(cell.rule ?? 0) + 1}, output ${col}: `;
+    case "inputExpression":
+      return `Input ${col}: `;
+    default:
+      return `Output ${col}: `;
+  }
+}
+function collectExpressionNames(x, into) {
+  switch (x.kind) {
+    case "function":
+      x.parameters.forEach((p) => into.add(p.name));
+      if (x.body) collectExpressionNames(x.body, into);
+      break;
+    case "context":
+      for (const e of x.entries) {
+        if (e.variable) into.add(e.variable.name);
+        if (e.expression) collectExpressionNames(e.expression, into);
+      }
+      break;
+    case "invocation":
+      if (x.callee) collectExpressionNames(x.callee, into);
+      for (const b of x.bindings) {
+        into.add(b.parameter.name);
+        if (b.expression) collectExpressionNames(b.expression, into);
+      }
+      break;
+    case "list":
+      x.items.forEach((i) => collectExpressionNames(i, into));
+      break;
+    case "relation":
+      x.columns.forEach((c) => into.add(c.name));
+      x.rows.forEach((r) => r.cells.forEach((c) => collectExpressionNames(c, into)));
+      break;
+    case "decisionTable":
+      x.outputs.forEach((o) => o.name && into.add(o.name));
+      break;
+    case "unsupported": {
+      const walk = (n) => {
+        if (n.attributes.iteratorVariable) into.add(n.attributes.iteratorVariable);
+        if (n.attributes.name) into.add(n.attributes.name);
+        n.children.forEach((c) => isElement(c) && walk(c));
+      };
+      walk(x.xml);
+      break;
+    }
+  }
+}
+var Run = class _Run {
+  constructor(engine2, rt) {
+    this.engine = engine2;
+    this.rt = rt;
+    this.inputs = /* @__PURE__ */ new Map();
+    this.overrides = /* @__PURE__ */ new Map();
+    this.results = /* @__PURE__ */ new Map();
+    this.visiting = [];
+    this.invocations = [];
+    this.functions = /* @__PURE__ */ new Map();
+    this.depth = 0;
+    rt.resolveType = (name) => engine2.types.has(name) ? (v) => engine2.mismatch(v, name, rt) === void 0 : void 0;
+  }
+  loadInputs(values, issues) {
+    const known = /* @__PURE__ */ new Set();
+    for (const e of this.engine.model.drgElements) {
+      if (e.kind !== "inputData") continue;
+      known.add(e.name);
+      known.add(e.id);
+      const raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+      const value = this.engine.coerce(
+        raw,
+        e.variable.typeRef,
+        e.name,
+        (code, message, path) => issues.push({ severity: "error", code, message, elementId: e.id, elementName: e.name, ...path ? { path } : {} }),
+        this.rt
+      );
+      this.inputs.set(e.id, value);
+    }
+    for (const key of Object.keys(values)) {
+      if (!known.has(key) && !this.engine.find(key))
+        issues.push({ severity: "warning", code: "UNKNOWN_INPUT", message: `The input value "${key}" is not used: the model has no input data element with this name.` });
+    }
+  }
+  /** Runs `fn` and marks the warnings it adds with the place they come from. */
+  at(where, source, fn) {
+    const start = this.rt.warnings.length;
+    try {
+      return fn();
+    } finally {
+      for (let i = start; i < this.rt.warnings.length; i++) {
+        const w = this.rt.warnings[i];
+        if (!w.where) {
+          w.where = where;
+          if (source !== void 0) w.source = source;
+        }
+      }
+    }
+  }
+  issuesSince(start, self) {
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const w of this.rt.warnings.slice(start)) {
+      const where = w.where ?? { elementId: self.id, elementName: self.name };
+      let message = w.message;
+      if (w.code === "UNKNOWN_NAME") {
+        const m = /^The name "(.*)" is not known here\.$/.exec(message);
+        if (m && this.engine.byName.has(m[1])) message += ` Draw a requirement line from "${m[1]}" to "${where.elementName}".`;
+      }
+      if (where.cell) message = cellLabel(where.cell) + message;
+      const issue = warningToIssue({ ...w, message }, where);
+      const key = JSON.stringify([issue.code, issue.message, issue.elementId, issue.cell, issue.span]);
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(issue);
+      }
+    }
+    return out;
+  }
+  feel(text, mode, where) {
+    const c = this.engine.compile(text, mode);
+    if (c.error) this.at(where, text, () => this.rt.warn(c.error.code, c.error.message, c.error.span));
+    return c;
+  }
+  expr(text, scope, where) {
+    if (!text.trim()) return null;
+    const c = this.feel(text, "expression", where);
+    return c.node ? this.at(where, text, () => evaluate(c.node, scope, this.rt)) : null;
+  }
+  // ------------------------------------------------------------ DRG
+  decision(id) {
+    if (this.overrides.has(id)) return this.overrides.get(id);
+    const done = this.results.get(id);
+    if (done) return done.value;
+    const d = this.engine.byId.get(id);
+    const where = { elementId: d.id, elementName: d.name };
+    const result = { id: d.id, name: d.name, value: null, json: null, issues: [] };
+    if (this.visiting.includes(id)) return null;
+    this.visiting.push(id);
+    const structural = [];
+    const vars = {};
+    try {
+      for (const r of d.informationRequirements) {
+        const ref = r.requiredInput ?? r.requiredDecision;
+        if (ref === void 0) continue;
+        const target = this.engine.byId.get(ref);
+        if (!target || target.kind !== "inputData" && target.kind !== "decision") {
+          structural.push({
+            severity: "error",
+            code: "BROKEN_LINK",
+            message: ref.includes("#") ? `"${d.name}" needs "${ref}" from another model. Imported models are not supported yet.` : `"${d.name}" has a requirement line to "${ref}", but there is no input or decision with this id.`,
+            ...where
+          });
+          continue;
+        }
+        if (target.kind === "decision" && this.visiting.includes(ref)) {
+          const loop = [...this.visiting.slice(this.visiting.indexOf(ref)), ref].map((x) => this.engine.byId.get(x)?.name ?? x);
+          structural.push({ severity: "error", code: "CYCLE", message: `There is a loop in the requirements: ${loop.join(" \u2192 ")}. A decision cannot need itself.`, ...where });
+          vars[normalizeName(target.name)] = null;
+          continue;
+        }
+        vars[normalizeName(target.name)] = target.kind === "inputData" ? this.overrides.has(ref) ? this.overrides.get(ref) : this.inputs.get(ref) ?? null : this.decision(ref);
+      }
+      this.knowledge(d, vars, structural);
+      const start = this.rt.warnings.length;
+      let value = null;
+      if (!d.expression) structural.push({ severity: "error", code: "NO_LOGIC", message: `The decision "${d.name}" has no logic yet, so it has no result.`, ...where });
+      else {
+        const trace = {};
+        const outer = this.caller;
+        this.caller = d.id;
+        try {
+          value = this.at(where, void 0, () => this.expression(d.expression, new Scope(vars), where, trace));
+        } finally {
+          this.caller = outer;
+        }
+        if (trace.table) result.table = trace.table;
+        if (trace.entries) result.entries = trace.entries;
+        value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
+      }
+      result.value = value;
+      result.json = toJson(value);
+      result.issues = [...structural, ...this.issuesSince(start, d)];
+    } finally {
+      this.visiting.pop();
+    }
+    this.results.set(id, result);
+    return result.value;
+  }
+  fitType(value, typeRef, what, where) {
+    if (value === null || !typeRef) return value;
+    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.types.has(typeRef))) {
+      if (this.engine.mismatch(value[0], typeRef, this.rt) === void 0) return value[0];
+    }
+    const m = this.engine.mismatch(value, typeRef, this.rt);
+    if (!m) return value;
+    if (this.engine.isCollectionType(typeRef) && !Array.isArray(value) && this.engine.mismatch([value], typeRef, this.rt) === void 0) return [value];
+    return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, void 0));
+  }
+  /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
+  knowledge(e, vars, structural) {
+    for (const k of e.knowledgeRequirements) {
+      const target = this.engine.byId.get(k.requiredKnowledge);
+      if (!target || target.kind !== "bkm" && target.kind !== "decisionService") {
+        structural.push({
+          severity: "error",
+          code: "BROKEN_LINK",
+          message: k.requiredKnowledge.includes("#") ? `"${e.name}" needs "${k.requiredKnowledge}" from another model. Imported models are not supported yet.` : `"${e.name}" has a knowledge line to "${k.requiredKnowledge}", but there is no BKM or decision service with this id.`,
+          elementId: e.id,
+          elementName: e.name
+        });
+        continue;
+      }
+      vars[normalizeName(target.name)] = this.callable(target);
+    }
+  }
+  /** Wraps a BKM or decision service function so that each call is written to the trace. */
+  recorded(e, params, invoke) {
+    return new FeelFunction(e.name, params, (args) => {
+      const value = invoke(args);
+      if (this.invocations.length < 500) {
+        const named = {};
+        params.forEach((p, i) => named[p] = toJson(args[i] ?? null));
+        this.invocations.push({ elementId: e.id, elementName: e.name, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value) });
+      }
+      return value;
+    });
+  }
+  callable(e) {
+    const cached = this.functions.get(e.id);
+    if (cached !== void 0) return cached;
+    const where = { elementId: e.id, elementName: e.name };
+    let fn;
+    if (e.kind === "bkm") {
+      const logic = e.encapsulatedLogic;
+      if (!logic || !logic.body) {
+        fn = this.recorded(e, [], () => this.at(where, void 0, () => this.rt.warn("NO_LOGIC", `The BKM "${e.name}" has no logic yet, so a call gives null.`, void 0)));
+      } else {
+        const vars = {};
+        const structural = [];
+        const holder = {};
+        const self = this.recorded(e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn.invoke(args));
+        this.functions.set(e.id, self);
+        vars[normalizeName(e.name)] = self;
+        this.knowledge(e, vars, structural);
+        for (const s of structural) this.at(where, void 0, () => this.rt.warn(s.code, s.message, void 0));
+        holder.fn = this.functionValue(e.name, logic, new Scope(vars), where);
+        return self;
+      }
+    } else {
+      const params = [...e.inputDecisions, ...e.inputData].map((id) => normalizeName(this.engine.byId.get(id)?.name ?? id));
+      const ids = [...e.inputDecisions, ...e.inputData];
+      fn = this.recorded(e, params, (args) => {
+        const inner = new _Run(this.engine, this.rt);
+        inner.inputs = this.inputs;
+        inner.invocations = this.invocations;
+        inner.caller = this.caller;
+        ids.forEach((id, i) => inner.overrides.set(id, args[i] ?? null));
+        const out = {};
+        for (const id of e.outputDecisions) {
+          const target = this.engine.byId.get(id);
+          if (!target || target.kind !== "decision") {
+            this.at(where, void 0, () => this.rt.warn("BROKEN_LINK", `The decision service "${e.name}" has an output decision "${id}" that does not exist.`, void 0));
+            continue;
+          }
+          out[target.name] = inner.decision(id);
+        }
+        const keys = Object.keys(out);
+        return keys.length === 1 ? out[keys[0]] : out;
+      });
+    }
+    this.functions.set(e.id, fn);
+    return fn;
+  }
+  functionValue(name, def, scope, where) {
+    const params = def.parameters.map((p) => normalizeName(p.name));
+    return new FeelFunction(name, params, (args) => {
+      if (def.functionKind && def.functionKind !== "FEEL")
+        return this.at(where, void 0, () => this.rt.warn("UNSUPPORTED", `"${name}" is a ${def.functionKind} function. Only FEEL functions can be evaluated.`, void 0));
+      if (!def.body) return null;
+      if (this.depth > 150) return this.at(where, void 0, () => this.rt.warn("RECURSION", `"${name}" calls itself too many times (more than 150 levels).`, void 0));
+      const vars = {};
+      params.forEach((p, i) => vars[p] = args[i] ?? null);
+      this.depth++;
+      try {
+        return this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));
+      } finally {
+        this.depth--;
+      }
+    });
+  }
+  // ------------------------------------------------------------ boxed expressions
+  expression(x, scope, where, trace) {
+    switch (x.kind) {
+      case "literal":
+        if (!x.text.trim()) return this.at(where, void 0, () => this.rt.warn("EMPTY_EXPRESSION", `"${where.elementName}" has an empty expression, so the result is null.`, void 0));
+        return this.expr(x.text, scope, where);
+      case "decisionTable":
+        return this.table(x, scope, where, trace);
+      case "function":
+        return this.functionValue(where.elementName ?? "function", x, scope, where);
+      case "context": {
+        const ctx = {};
+        const inner = new Scope(ctx, scope);
+        const entries = trace.entries = [];
+        for (const entry of x.entries) {
+          const v = entry.expression ? this.expression(entry.expression, inner, where, {}) : null;
+          if (!entry.variable) {
+            entries.push({ name: "", value: v, json: toJson(v) });
+            return v;
+          }
+          const fitted = this.fitType(v, entry.variable.typeRef, `The context entry "${entry.variable.name}"`, where);
+          ctx[normalizeName(entry.variable.name)] = fitted;
+          entries.push({ name: entry.variable.name, value: fitted, json: toJson(fitted) });
+        }
+        return ctx;
+      }
+      case "invocation": {
+        const fn = x.callee ? this.expression(x.callee, scope, where, {}) : null;
+        if (!(fn instanceof FeelFunction)) {
+          const name = x.callee?.kind === "literal" ? x.callee.text : "the function";
+          return this.at(where, void 0, () => this.rt.warn("NOT_A_FUNCTION", `The invocation in "${where.elementName}" calls "${name}", but that is not a function that is known here.`, void 0));
+        }
+        const args = fn.parameters.map(() => null);
+        for (const b of x.bindings) {
+          const at = fn.parameters.indexOf(normalizeName(b.parameter.name));
+          const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
+          if (at < 0)
+            this.at(where, void 0, () => this.rt.warn("BAD_ARGUMENT", `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${fn.parameters.join(", ") || "(none)"}.`, void 0));
+          else args[at] = v;
+        }
+        return fn.invoke(args);
+      }
+      case "list":
+        return x.items.map((i) => this.expression(i, scope, where, {}));
+      case "relation":
+        return x.rows.map((r) => {
+          const row = {};
+          x.columns.forEach((c, i) => row[normalizeName(c.name)] = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null);
+          return row;
+        });
+      case "unsupported": {
+        const part = (name) => boxedPart(x.xml, name);
+        const run = (e, s) => e ? this.expression(e, s, where, {}) : null;
+        const variable = normalizeName(x.xml.attributes.iteratorVariable ?? "item");
+        const items = () => {
+          const v = run(part("in"), scope);
+          return v === null ? null : Array.isArray(v) ? v : [v];
+        };
+        switch (x.elementName) {
+          case "conditional":
+            return run(run(part("if"), scope) === true ? part("then") : part("else"), scope);
+          case "filter": {
+            const list2 = items();
+            return list2 && list2.filter((item) => run(part("match"), new Scope(isContext(item) ? { item, ...item } : { item }, scope)) === true);
+          }
+          case "for": {
+            const list2 = items();
+            return list2 && list2.map((item) => run(part("return"), new Scope({ [variable]: item }, scope)));
+          }
+          case "some":
+          case "every": {
+            const list2 = items();
+            if (!list2) return null;
+            const results = list2.map((item) => run(part("satisfies"), new Scope({ [variable]: item }, scope)));
+            const want = x.elementName === "every";
+            if (results.some((r) => r === !want)) return !want;
+            return results.every((r) => r === want) ? want : null;
+          }
+        }
+        return this.at(where, void 0, () => this.rt.warn("UNSUPPORTED", `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, void 0));
+      }
+    }
+  }
+  // ------------------------------------------------------------ decision tables
+  table(t, scope, where, trace) {
+    const rt = this.rt;
+    const cell = (c) => ({ ...where, cell: c });
+    const inputValues = t.inputs.map((i, column) => this.expr(i.expression.text, scope, cell({ column, part: "inputExpression" })));
+    const cellMatches = [];
+    const matched = [];
+    t.rules.forEach((rule, r) => {
+      const row = [];
+      let all = true;
+      for (let column = 0; column < t.inputs.length; column++) {
+        const text = rule.inputEntries[column]?.text ?? "";
+        let m = true;
+        if (text.trim() !== "" && text.trim() !== "-") {
+          const w = cell({ rule: r, column, part: "input" });
+          const c = this.feel(text, "unaryTests", w);
+          m = c.node ? this.at(w, text, () => evaluateTests(c.node, inputValues[column], scope, rt)) : null;
+        }
+        row.push(m);
+        if (m !== true) all = false;
+      }
+      cellMatches.push(row);
+      if (all) matched.push(r);
+    });
+    const outputOf = (r) => {
+      const values = t.outputs.map((o, column) => {
+        const w = cell({ rule: r, column, part: "output" });
+        const v = this.expr(t.rules[r].outputEntries[column]?.text ?? "", scope, w);
+        return this.fitType(v, o.typeRef, "The output", w);
+      });
+      return this.combine(t.outputs, values);
+    };
+    const info = { hitPolicy: t.hitPolicy + (t.hitPolicy === "COLLECT" && t.aggregation ? ` ${t.aggregation}` : ""), inputValues, matchedRules: matched, selectedRules: matched, cellMatches, usedDefault: false };
+    trace.table = info;
+    const fail = (code, message) => {
+      info.selectedRules = [];
+      return this.at(where, void 0, () => rt.warn(code, message, void 0));
+    };
+    const multi = t.hitPolicy === "COLLECT" || t.hitPolicy === "RULE ORDER" || t.hitPolicy === "OUTPUT ORDER";
+    if (matched.length === 0) {
+      info.usedDefault = true;
+      if (t.hitPolicy === "COLLECT" && t.aggregation === "COUNT") return 0;
+      const defaults = t.outputs.map((o, column) => o.defaultOutputEntry ? this.expr(o.defaultOutputEntry.text, scope, cell({ column, part: "defaultOutput" })) : null);
+      const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
+      if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
+      if (hasDefault) return this.combine(t.outputs, defaults);
+      this.at(
+        where,
+        void 0,
+        () => rt.warn(
+          "NO_RULE_MATCHED",
+          `No rule of "${where.elementName}" matches these inputs (${t.inputs.map((i, n) => `${i.expression.text} = ${formatValue(inputValues[n])}`).join(", ")}), so the result is null.`,
+          void 0
+        )
+      );
+      return null;
+    }
+    switch (t.hitPolicy) {
+      case "UNIQUE":
+        if (matched.length > 1)
+          return fail("HIT_POLICY_UNIQUE", `Rules ${ruleNumbers(matched)} of "${where.elementName}" all match. With hit policy UNIQUE only one rule may match, so the result is null.`);
+        return outputOf(matched[0]);
+      case "FIRST":
+        info.selectedRules = [matched[0]];
+        return outputOf(matched[0]);
+      case "ANY": {
+        const outputs = matched.map(outputOf);
+        if (outputs.some((o) => feelEquals(o, outputs[0]) !== true))
+          return fail("HIT_POLICY_ANY", `Rules ${ruleNumbers(matched)} of "${where.elementName}" match but give different outputs. With hit policy ANY all matching rules must give the same output, so the result is null.`);
+        return outputs[0];
+      }
+      case "PRIORITY":
+      case "OUTPUT ORDER": {
+        const order = this.priorityOrder(t, matched, scope, where, outputOf);
+        if (!order) return fail("HIT_POLICY_PRIORITY", `Hit policy ${t.hitPolicy} of "${where.elementName}" needs a list of output values. The order of the list is the priority.`);
+        if (t.hitPolicy === "PRIORITY") {
+          info.selectedRules = [order[0].rule];
+          return order[0].value;
+        }
+        info.selectedRules = order.map((o) => o.rule);
+        return order.map((o) => o.value);
+      }
+      case "RULE ORDER":
+        return matched.map(outputOf);
+      case "COLLECT": {
+        const outputs = matched.map(outputOf);
+        if (!t.aggregation) return outputs;
+        if (t.aggregation === "COUNT") return outputs.length;
+        if (t.outputs.length > 1) return fail("HIT_POLICY_COLLECT", `Hit policy COLLECT with ${t.aggregation} works only with one output column.`);
+        if (t.aggregation === "SUM") {
+          if (!outputs.every((o) => isNum(o))) return fail("HIT_POLICY_COLLECT", `COLLECT with SUM needs numbers, but the matching rules of "${where.elementName}" give ${formatValue(outputs)}.`);
+          return outputs.reduce((a, b) => a === null ? null : numAdd(a, b), 0);
+        }
+        let best = outputs[0];
+        for (const o of outputs) {
+          const c = o === null || best === null ? null : feelCompare(o, best);
+          if (c === null) return fail("HIT_POLICY_COLLECT", `COLLECT with ${t.aggregation} cannot compare the outputs ${formatValue(outputs)} of "${where.elementName}".`);
+          if (t.aggregation === "MIN" ? c < 0 : c > 0) best = o;
+        }
+        return best;
+      }
+    }
+  }
+  combine(outputs, values) {
+    if (outputs.length === 1) return values[0];
+    const ctx = {};
+    outputs.forEach((o, i) => ctx[normalizeName(o.name ?? `output ${i + 1}`)] = values[i]);
+    return ctx;
+  }
+  /** Sorts the matching rules by the priority of their outputs (the order of the output values lists). */
+  priorityOrder(t, matched, scope, where, outputOf) {
+    const lists = t.outputs.map((o, column) => {
+      const text = o.outputValues?.text ?? "";
+      if (!text.trim()) return void 0;
+      const w = { ...where, cell: { column, part: "defaultOutput" } };
+      const c = this.feel(text, "unaryTests", w);
+      if (!c.node || c.node.type !== "unaryTests") return void 0;
+      const tests = c.node.tests;
+      return this.at(w, text, () => tests.map((n) => evaluate(n, scope, this.rt)));
+    });
+    if (!lists.some((l) => l)) return void 0;
+    const rank = (value) => lists.map((l, i) => {
+      if (!l) return 0;
+      const v = t.outputs.length === 1 ? value : isContext(value) ? value[normalizeName(t.outputs[i].name ?? `output ${i + 1}`)] ?? null : null;
+      const at = l.findIndex((x) => feelEquals(x, v) === true);
+      return at < 0 ? Number.MAX_SAFE_INTEGER : at;
+    });
+    return matched.map((rule) => {
+      const value = outputOf(rule);
+      return { rule, value, rank: rank(value) };
+    }).sort((a, b) => {
+      for (let i = 0; i < a.rank.length; i++) if (a.rank[i] !== b.rank[i]) return a.rank[i] - b.rank[i];
+      return a.rule - b.rule;
+    });
+  }
+};
+function expressionType(x) {
+  return x.typeRef;
+}
+
+// ../engine/src/analysis.ts
+var MAX_COMBINATIONS = 6e4;
+var MAX_REPORTED = 25;
+var SAFE_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration", "number", "string"]);
+function unknown(reason) {
+  return { status: "unknown", summary: "Cannot be checked", reason, gaps: [], overlaps: [] };
+}
+function isStatic(n) {
+  switch (n.type) {
+    case "num":
+    case "str":
+    case "bool":
+    case "null":
+    case "temporal":
+    case "any":
+      return true;
+    case "neg":
+    case "unaryCmp":
+      return isStatic(n.expr);
+    case "list":
+      return n.items.every(isStatic);
+    case "range":
+      return isStatic(n.low) && isStatic(n.high);
+    case "unaryTests":
+      return n.tests.every(isStatic);
+    case "call":
+      return n.fn.type === "name" && SAFE_CALLS.has(n.fn.name) && n.args.every(isStatic);
+    case "binary":
+      return ["+", "-", "*", "/"].includes(n.op) && isStatic(n.left) && isStatic(n.right);
+    default:
+      return false;
+  }
+}
+function limits(n, rt, into) {
+  const value = (x) => {
+    const v = evaluate(x, new Scope({}), rt);
+    if (v !== null) into.push(v);
+  };
+  switch (n.type) {
+    case "any":
+    case "null":
+      return;
+    case "unaryTests":
+      n.tests.forEach((t) => limits(t, rt, into));
+      return;
+    case "unaryCmp":
+      value(n.expr);
+      return;
+    case "range":
+      value(n.low);
+      value(n.high);
+      return;
+    case "list":
+      n.items.forEach((t) => limits(t, rt, into));
+      return;
+    default:
+      value(n);
+  }
+}
+function between(a, b) {
+  if (typeof a === "number" && typeof b === "number") return (a + b) / 2;
+  if (a instanceof FeelDate && b instanceof FeelDate) {
+    const da = daysFromCivil(a.year, a.month, a.day);
+    const db = daysFromCivil(b.year, b.month, b.day);
+    if (db - da < 2) return void 0;
+    const c = civilFromDays(Math.floor((da + db) / 2));
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  return void 0;
+}
+function beyond(a, step) {
+  if (typeof a === "number") return a + step;
+  if (a instanceof FeelDate) {
+    const c = civilFromDays(daysFromCivil(a.year, a.month, a.day) + step);
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  return void 0;
+}
+function typeOfPath(engine2, text, parameters) {
+  const c = engine2.compile(text, "expression");
+  if (!c.node) return void 0;
+  const path = [];
+  let n = c.node;
+  while (n.type === "path") {
+    path.unshift(n.name);
+    n = n.expr;
+  }
+  if (n.type !== "name") return void 0;
+  let typeRef;
+  if (parameters.has(n.name)) typeRef = parameters.get(n.name);
+  else {
+    const e = engine2.byName.get(n.name);
+    if (e && (e.kind === "inputData" || e.kind === "decision")) typeRef = e.variable.typeRef;
+  }
+  let item = typeRef ? engine2.types.get(typeRef) : void 0;
+  if (!item) return path.length ? void 0 : typeRef;
+  for (const step of path) {
+    while (item && !item.components.length && item.typeRef && engine2.types.has(item.typeRef)) item = engine2.types.get(item.typeRef);
+    item = item?.components.find((x) => normalizeName(x.name) === step);
+    if (!item) return void 0;
+  }
+  return item;
+}
+function analyzeTable(model, elementId) {
+  const engine2 = new EngineImpl(model, {});
+  const element = engine2.find(elementId);
+  let table;
+  const parameters = /* @__PURE__ */ new Map();
+  if (element?.kind === "decision" && element.expression?.kind === "decisionTable") table = element.expression;
+  if (element?.kind === "bkm" && element.encapsulatedLogic?.body?.kind === "decisionTable") {
+    table = element.encapsulatedLogic.body;
+    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
+  }
+  if (!table || !element) return unknown("This element has no decision table.");
+  if (!table.rules.length) return { status: "problems", summary: "The table has no rules", gaps: [{ description: "The table has no rules, so no input gives a result.", example: {}, cells: table.inputs.map(() => "-") }], overlaps: [] };
+  const rt = new Runtime();
+  rt.muted++;
+  const empty = new Scope({});
+  const cells = [];
+  for (let r = 0; r < table.rules.length; r++) {
+    const row = [];
+    for (let c = 0; c < table.inputs.length; c++) {
+      const text = table.rules[r].inputEntries[c]?.text ?? "";
+      const compiled = engine2.compile(text, "unaryTests");
+      if (!compiled.node) return unknown(`Rule ${r + 1}, input column ${c + 1} has a syntax error.`);
+      if (!isStatic(compiled.node)) return unknown(`Rule ${r + 1}, input column ${c + 1} ("${text.trim()}") uses other values, so the check cannot know when it matches.`);
+      row.push(compiled.node.type === "any" ? void 0 : compiled.node);
+    }
+    cells.push(row);
+  }
+  const columns = [];
+  for (let c = 0; c < table.inputs.length; c++) {
+    const input = table.inputs[c];
+    const title = input.expression.text.trim() || input.label || `Input ${c + 1}`;
+    const points = [];
+    for (const row of cells) if (row[c]) limits(row[c], rt, points);
+    const allowedTexts = [];
+    if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
+    const type = typeOfPath(engine2, input.expression.text, parameters);
+    let baseType = typeof type === "string" ? type : void 0;
+    if (type && typeof type !== "string") {
+      let t = type;
+      for (let guard = 0; t && guard < 10; guard++) {
+        if (t.allowedValues?.text.trim()) allowedTexts.push(t.allowedValues.text);
+        if (t.typeConstraint?.text.trim()) allowedTexts.push(t.typeConstraint.text);
+        baseType = t.typeRef;
+        t = t.typeRef ? engine2.types.get(t.typeRef) : void 0;
+      }
+    }
+    const allowed = [];
+    const allowedPoints = [];
+    for (const text of allowedTexts) {
+      const compiled = engine2.compile(text, "unaryTests");
+      if (compiled.node && isStatic(compiled.node)) {
+        allowed.push(compiled.node);
+        limits(compiled.node, rt, allowedPoints);
+      }
+    }
+    const all = [...points, ...allowedPoints];
+    const kinds = new Set(all.map((p) => typeOf(p)));
+    if (kinds.size > 1) return unknown(`Input column ${c + 1} ("${title}") mixes values of different types (${[...kinds].join(", ")}).`);
+    const kind = kinds.size ? [...kinds][0] : baseType === "boolean" ? "boolean" : void 0;
+    let samples = [];
+    let columnKind = "any";
+    const distinct2 = [];
+    for (const p of all) if (!distinct2.some((d) => feelEquals(d, p) === true)) distinct2.push(p);
+    if (kind === void 0) {
+      samples = [{ value: null, slot: 0, label: "any value" }];
+    } else if (kind === "boolean") {
+      columnKind = "set";
+      samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
+    } else if (kind === "string") {
+      columnKind = "set";
+      samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
+      if (!allowed.length) {
+        let other = "(other)";
+        while (distinct2.includes(other)) other += "*";
+        samples.push({ value: other, slot: samples.length, label: "any other value" });
+      }
+    } else if (kind === "number" || kind === "date") {
+      columnKind = "ordered";
+      distinct2.sort((a, b) => feelCompare(a, b) ?? 0);
+      const below = beyond(distinct2[0], -1);
+      if (below !== void 0) samples.push({ value: below, slot: 0, label: `< ${formatValue(distinct2[0])}` });
+      distinct2.forEach((p, k) => {
+        samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
+        const next = k + 1 < distinct2.length ? between(p, distinct2[k + 1]) : beyond(p, 1);
+        if (next !== void 0)
+          samples.push({ value: next, slot: 2 * k + 2, label: k + 1 < distinct2.length ? `(${formatValue(p)}..${formatValue(distinct2[k + 1])})` : `> ${formatValue(p)}` });
+      });
+    } else {
+      return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
+    }
+    if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
+    if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
+    columns.push({ title, kind: columnKind, samples, points: distinct2 });
+  }
+  let total = 1;
+  for (const col of columns) total *= col.samples.length;
+  if (total > MAX_COMBINATIONS) return unknown(`The table has too many combinations of input regions to check (${total}).`);
+  const hit = cells.map(
+    (row) => row.map((cell, c) => columns[c].samples.map((s) => cell ? evaluateTests(cell, s.value, empty, rt) === true : true))
+  );
+  const gapBoxes = [];
+  const overlapBoxes = /* @__PURE__ */ new Map();
+  const index = columns.map(() => 0);
+  for (let n = 0; n < total; n++) {
+    const matched = [];
+    for (let r = 0; r < cells.length; r++) {
+      let ok = true;
+      for (let c = 0; c < columns.length && ok; c++) ok = hit[r][c][index[c]];
+      if (ok) matched.push(r);
+    }
+    if (matched.length !== 1) {
+      const box = { sets: index.map((i) => /* @__PURE__ */ new Set([i])), first: [...index] };
+      if (matched.length === 0) gapBoxes.push(box);
+      else {
+        const key = matched.join(",");
+        if (!overlapBoxes.has(key)) overlapBoxes.set(key, { rules: matched, boxes: [] });
+        overlapBoxes.get(key).boxes.push(box);
+      }
+    }
+    for (let c = columns.length - 1; c >= 0; c--) {
+      if (++index[c] < columns[c].samples.length) break;
+      index[c] = 0;
+    }
+  }
+  const merge = (boxes) => {
+    let list2 = boxes;
+    for (let c = 0; c < columns.length; c++) {
+      const groups = /* @__PURE__ */ new Map();
+      for (const b of list2) {
+        const key = b.sets.map((s, i) => i === c ? "" : [...s].sort((x, y) => x - y).join(".")).join("|");
+        const g = groups.get(key);
+        if (g) b.sets[c].forEach((x) => g.sets[c].add(x));
+        else groups.set(key, b);
+      }
+      list2 = [...groups.values()];
+    }
+    return list2;
+  };
+  const describeColumn = (col, set) => {
+    if (set.size === col.samples.length) return void 0;
+    const picked = [...set].sort((a, b) => a - b).map((i) => col.samples[i]);
+    if (col.kind !== "ordered") return `${col.title} = ${picked.map((s) => s.label).join(" or ")}`;
+    const runs = [];
+    for (const s of picked) {
+      const last = runs[runs.length - 1];
+      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      else runs.push([s]);
+    }
+    const lastSlot = 2 * col.points.length;
+    const point = (k) => formatValue(col.points[k]);
+    const text = runs.map((run) => {
+      const a = run[0].slot;
+      const b = run[run.length - 1].slot;
+      if (a === b && a % 2) return `= ${point((a - 1) / 2)}`;
+      const noLow = a === 0;
+      const noHigh = b === lastSlot;
+      const low = a % 2 ? { op: ">=", open: "[", k: (a - 1) / 2 } : { op: ">", open: "(", k: a / 2 - 1 };
+      const high = b % 2 ? { op: "<=", close: "]", k: (b - 1) / 2 } : { op: "<", close: ")", k: b / 2 };
+      if (noLow && noHigh) return "any value";
+      if (noLow) return `${high.op} ${point(high.k)}`;
+      if (noHigh) return `${low.op} ${point(low.k)}`;
+      return `in ${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
+    });
+    return `${col.title} ${text.join(" or ")}`;
+  };
+  const cellOf = (col, set) => {
+    if (set.size === col.samples.length) return "-";
+    const picked = [...set].sort((a, b) => a - b).map((i) => col.samples[i]);
+    if (col.kind !== "ordered") {
+      const named = picked.filter((s) => s.label !== "any other value").map((s) => s.label);
+      if (named.length === picked.length) return named.join(", ");
+      const others = col.samples.filter((s) => s.label !== "any other value" && !picked.includes(s)).map((s) => s.label);
+      return others.length ? `not(${others.join(", ")})` : "-";
+    }
+    const runs = [];
+    for (const s of picked) {
+      const last = runs[runs.length - 1];
+      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      else runs.push([s]);
+    }
+    const lastSlot = 2 * col.points.length;
+    const point = (k) => formatValue(col.points[k]);
+    return runs.map((run) => {
+      const a = run[0].slot;
+      const b = run[run.length - 1].slot;
+      if (a === b && a % 2) return point((a - 1) / 2);
+      const low = a % 2 ? { op: ">=", open: "[", k: (a - 1) / 2 } : { op: ">", open: "(", k: a / 2 - 1 };
+      const high = b % 2 ? { op: "<=", close: "]", k: (b - 1) / 2 } : { op: "<", close: ")", k: b / 2 };
+      if (a === 0 && b === lastSlot) return "-";
+      if (a === 0) return `${high.op} ${point(high.k)}`;
+      if (b === lastSlot) return `${low.op} ${point(low.k)}`;
+      return `${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
+    }).join(", ");
+  };
+  const cellsOf = (box) => columns.map((col, c) => cellOf(col, box.sets[c]));
+  const describe3 = (box) => {
+    const parts = columns.map((col, c) => describeColumn(col, box.sets[c])).filter((p) => !!p);
+    return parts.length ? parts.join(" and ") : "any input";
+  };
+  const example = (box) => {
+    const out = {};
+    columns.forEach((col, c) => {
+      const s = col.samples[box.first[c]];
+      if (col.kind !== "any" && s.label !== "any other value") out[col.title] = toJson(s.value);
+    });
+    return out;
+  };
+  const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
+  const gaps = hasDefault ? [] : merge(gapBoxes).map((b) => ({ description: `No rule matches when ${describe3(b)}.`, example: example(b), cells: cellsOf(b) }));
+  const outputsOf = (r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("");
+  const overlaps = [];
+  const policy = table.hitPolicy;
+  if (policy === "UNIQUE" || policy === "ANY") {
+    for (const group of overlapBoxes.values()) {
+      const conflict = new Set(group.rules.map(outputsOf)).size > 1;
+      if (policy === "ANY" && !conflict) continue;
+      for (const b of merge(group.boxes)) {
+        const rules = group.rules.map((r) => r + 1);
+        const names = rules.length === 2 ? `Rules ${rules[0]} and ${rules[1]} both match` : `Rules ${rules.slice(0, -1).join(", ")} and ${rules[rules.length - 1]} all match`;
+        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe3(b)}${conflict ? ", and they give different outputs" : ""}.`, example: example(b), cells: cellsOf(b) });
+      }
+    }
+  }
+  if (!gaps.length && !overlaps.length) return { status: "complete", summary: "No gaps or overlaps", gaps: [], overlaps: [] };
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
+  return { status: "problems", summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+}
+
+// ../engine/src/index.ts
+var ENGINE_VERSION = "0.1.0";
+
+// ../wizard/src/sidecar.ts
+var import_yaml = __toESM(require_dist(), 1);
+
+// ../wizard/src/types.ts
+var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
+function modeOf(sidecar) {
+  if (!sidecar) return "form";
+  if (sidecar.mode === "guided" || sidecar.mode === "form") return sidecar.mode;
+  const model = sidecar.model;
+  return model && typeof model === "object" && "intakeDecision" in model ? "guided" : "form";
+}
+
+// ../wizard/src/runtime.ts
+var RESERVED_NAMES = ["constructor", "prototype", "__proto__"];
+var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+function terminalActions(sidecar) {
+  return Object.keys(sidecar.results ?? {}).filter((k) => !RESULT_RESERVED_KEYS.includes(k));
+}
+function createGuidedEvaluator(engine2, model, sidecar) {
+  let parsed;
+  let broken;
+  if (typeof model === "string") {
+    const read = engine2.parseDmn(model);
+    parsed = read.model;
+    if (!parsed) broken = `The DMN model cannot be read: ${read.issues.map((i) => i.message).join(" ")}`;
+  } else parsed = model;
+  const instance = parsed ? engine2.createEngine(parsed) : void 0;
+  const { intakeDecision, intakeInput } = sidecar.model;
+  return (input) => {
+    if (!instance) return { problem: broken };
+    try {
+      const run = instance.evaluate({ [intakeInput]: input }, intakeDecision);
+      const errors = run.issues.filter((i) => i.severity === "error");
+      if (errors.length) return { problem: errors.map((i) => i.message).join(" ") };
+      const decision = Object.values(run.decisions).find((d) => d.name === intakeDecision);
+      return { value: decision ? decision.json : run.values[intakeDecision] };
+    } catch (e) {
+      return { problem: `The model failed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+  };
+}
+var FINDING_LISTS = ["scenarioOptions", "failedGates", "unknownGates", "openItems", "mitigationGates", "evidenceRequiredFor", "skippedGates"];
+function readGuidedResult(value, sidecar) {
+  const fail = (problem) => ({ problem });
+  if (!isObj(value)) return fail(`the model must return a context with "action", but it returned ${value === null || value === void 0 ? "nothing (null)" : JSON.stringify(value)}.`);
+  const v = value;
+  if (typeof v.action !== "string" || !v.action) return fail('the result has no "action" text.');
+  const optionalText = (key) => v[key] === void 0 || v[key] === null || typeof v[key] === "string";
+  let question = null;
+  if (v.action === "ASK") {
+    const q = v.question;
+    if (!isObj(q) || typeof q.key !== "string") return fail('the action is ASK, but "question" has no "key".');
+    if (!has(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(", ")}.`);
+    for (const k of ["candidateId", "gateId"]) {
+      if (q[k] !== void 0 && q[k] !== null && typeof q[k] !== "string") return fail(`"question.${k}" must be a text or null.`);
+    }
+    if (q.optionIds !== void 0 && q.optionIds !== null && !isTextList(q.optionIds)) return fail('"question.optionIds" must be a list of texts.');
+    question = {
+      key: q.key,
+      candidateId: q.candidateId ?? null,
+      gateId: q.gateId ?? null,
+      optionIds: q.optionIds ?? null
+    };
+  } else {
+    if (!terminalActions(sidecar).includes(v.action)) return fail(`the model returned the action "${v.action}", but "results" in the sidecar has no such entry. The entries are: ${terminalActions(sidecar).join(", ")}.`);
+    if (v.question !== null && v.question !== void 0) return fail(`the terminal action "${v.action}" must have "question: null".`);
+  }
+  if (String(v.modelVersion) !== sidecar.model.version || typeof v.modelVersion !== "string") {
+    return fail(`the model says modelVersion ${JSON.stringify(v.modelVersion ?? null)}, but the sidecar is for version "${sidecar.model.version}" ("model.version").`);
+  }
+  if (v.validation !== "SELF_REPORTED") return fail(`"validation" must be SELF_REPORTED, but it is ${JSON.stringify(v.validation ?? null)}.`);
+  if (v.placementApproval !== "OUTSIDE_MODEL") return fail(`"placementApproval" must be OUTSIDE_MODEL, but it is ${JSON.stringify(v.placementApproval ?? null)}.`);
+  if (!Array.isArray(v.candidateFindings)) return fail('"candidateFindings" must be a list.');
+  for (const [i, f] of v.candidateFindings.entries()) {
+    const where = `"candidateFindings[${i + 1}]"`;
+    if (!isObj(f)) return fail(`${where} must be a context.`);
+    for (const k of ["candidateId", "kind", "status"]) if (typeof f[k] !== "string") return fail(`${where} needs a text "${k}".`);
+    if (f.blockingReason !== void 0 && f.blockingReason !== null && typeof f.blockingReason !== "string") return fail(`${where}: "blockingReason" must be a text or null.`);
+    for (const k of FINDING_LISTS) if (!isTextList(f[k])) return fail(`${where} needs the list "${k}" (it can be empty).`);
+  }
+  if (!isTextList(v.provisionalCandidateIds)) return fail('"provisionalCandidateIds" must be a list of texts.');
+  if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
+  if (!optionalText("basis")) return fail('"basis" must be a text or null.');
+  if (!optionalText("preferredCandidateId")) return fail('"preferredCandidateId" must be a text or null.');
+  return {
+    result: {
+      action: v.action,
+      question,
+      modelVersion: v.modelVersion,
+      validation: v.validation,
+      placementApproval: v.placementApproval,
+      candidateFindings: v.candidateFindings.map((f) => ({
+        candidateId: f.candidateId,
+        kind: f.kind,
+        status: f.status,
+        blockingReason: f.blockingReason ?? null,
+        scenarioOptions: [...f.scenarioOptions],
+        failedGates: [...f.failedGates],
+        unknownGates: [...f.unknownGates],
+        openItems: [...f.openItems],
+        mitigationGates: [...f.mitigationGates],
+        evidenceRequiredFor: [...f.evidenceRequiredFor],
+        skippedGates: [...f.skippedGates]
+      })),
+      provisionalCandidateIds: [...v.provisionalCandidateIds],
+      basis: v.basis ?? null,
+      preferredCandidateId: v.preferredCandidateId ?? null,
+      comparisonLenses: [...v.comparisonLenses]
+    }
+  };
+}
+var findCandidate = (input, id) => Array.isArray(input.candidates) ? input.candidates.find((c) => isObj(c) && c.candidateId === id) : void 0;
+function candidateLabel(sidecar, input, candidateId) {
+  const c = findCandidate(input, candidateId);
+  const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : void 0;
+  return kind ? `${kind} (${candidateId})` : candidateId;
+}
+var choiceLabel = (c) => typeof c === "string" ? c : c.label;
+function assembleOptions(sidecar, question, input) {
+  const def = sidecar.questions[question.key];
+  const options = [];
+  const seen = /* @__PURE__ */ new Set();
+  let problem;
+  const push = (o) => {
+    if (seen.has(o.id)) problem ??= `the option ID "${o.id}" is offered twice for the question "${question.key}". Option IDs must be unique across "choices", the model's options and "extraChoices".`;
+    seen.add(o.id);
+    options.push(o);
+  };
+  const fixed = (source) => {
+    const m = def[source] ?? {};
+    for (const id of Object.keys(m)) {
+      const c = m[id];
+      push({ id, label: choiceLabel(c), source, ...typeof c === "object" && c.description ? { description: c.description } : {} });
+    }
+  };
+  fixed("choices");
+  if (def.choicesFrom) {
+    if (!question.optionIds) problem ??= `the question "${question.key}" takes options from the model ("choicesFrom"), but the model sent no "optionIds".`;
+    for (const id of question.optionIds ?? []) {
+      let label;
+      if (def.labelsFrom === "candidateKinds") label = sidecar.candidateKinds && has(sidecar.candidateKinds, id) ? sidecar.candidateKinds[id] : void 0;
+      else if (def.labelsFrom === "gateLabels") label = sidecar.gateLabels && has(sidecar.gateLabels, id) ? sidecar.gateLabels[id] : void 0;
+      else if (def.labelsFrom === "candidates") label = findCandidate(input, id) ? candidateLabel(sidecar, input, id) : void 0;
+      if (label === void 0) {
+        problem ??= def.labelsFrom === "candidates" ? `the model offers the design "${id}" for the question "${question.key}", but there is no design with this ID.` : `the model offers the option "${id}" for the question "${question.key}", but "${def.labelsFrom}" in the sidecar has no label for it.`;
+        label = id;
+      }
+      push({ id, label, source: "dynamic" });
+    }
+  } else if (question.optionIds) {
+    problem ??= `the model sent "optionIds" for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question.`;
+  }
+  fixed("extraChoices");
+  if (!options.length) problem ??= `the question "${question.key}" has no options to choose from.`;
+  return { options, ...problem ? { problem } : {} };
+}
+function checkAsk(result, sidecar, input) {
+  const q = result.question;
+  if (!q) return null;
+  const def = sidecar.questions[q.key];
+  const binds = [def.bind];
+  for (const source of [def.choices, def.extraChoices]) for (const c of Object.values(source ?? {})) if (typeof c === "object" && c.bind) binds.push(c.bind);
+  for (const b of binds) {
+    if (b.op === "setCandidate" || b.op === "setCandidateMapValue") {
+      if (!q.candidateId) return `the question "${q.key}" writes to a design ("${b.op}"), but the model sent no "candidateId".`;
+      if (!findCandidate(input, q.candidateId)) return `the model asks about the design "${q.candidateId}", but there is no design with this ID.`;
+    }
+    if (b.op === "setCandidateMapValue") {
+      if (!q.gateId) return `the question "${q.key}" writes an answer for a check ("setCandidateMapValue"), but the model sent no "gateId".`;
+      if (RESERVED_NAMES.includes(q.gateId)) return `the check ID "${q.gateId}" is a reserved object name and cannot be used.`;
+    }
+  }
+  return assembleOptions(sidecar, q, input).problem ?? null;
+}
+
+// ../wizard/src/form.ts
+var SIMPLE = {
+  number: "number",
+  string: "text",
+  boolean: "boolean",
+  date: "date",
+  time: "time",
+  "date and time": "datetime",
+  dateTime: "datetime",
+  "days and time duration": "duration",
+  "years and months duration": "duration",
+  dayTimeDuration: "duration",
+  yearMonthDuration: "duration"
+};
+var has2 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+function parseAllowedValues(text) {
+  if (!text || !text.trim()) return null;
+  const parts = [];
+  let current = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted && ch === "\\") {
+      current += ch + (text[++i] ?? "");
+      continue;
+    }
+    if (ch === '"') quoted = !quoted;
+    if (ch === "," && !quoted) {
+      parts.push(current);
+      current = "";
+    } else current += ch;
+  }
+  parts.push(current);
+  const out = [];
+  for (const raw of parts) {
+    const p = raw.trim();
+    if (/^"(?:[^"\\]|\\.)*"$/.test(p)) {
+      try {
+        out.push(JSON.parse(p));
+      } catch {
+        return null;
+      }
+    } else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(Number(p));
+    else if (p === "true" || p === "false") out.push(p === "true");
+    else return null;
+  }
+  return out.length ? out : null;
+}
+function pickDecision(model, sidecar, notes) {
+  const decisions = model.drgElements.filter((e) => e.kind === "decision");
+  const wanted = sidecar?.model?.decision;
+  const named = wanted ? decisions.find((d) => d.name === wanted) ?? decisions.find((d) => d.id === wanted) : void 0;
+  if (named) return named;
+  const required = /* @__PURE__ */ new Set();
+  for (const d of decisions) for (const r of d.informationRequirements ?? []) if (r.requiredDecision) required.add(r.requiredDecision);
+  const tops = decisions.filter((d) => !required.has(d.id));
+  const chosen = tops[0] ?? decisions[0];
+  if (tops.length > 1) {
+    notes.push(`The model has ${tops.length} top decisions (${tops.map((d) => `"${d.name}"`).join(", ")}). The wizard answers "${chosen.name}". Set "model.decision" in the sidecar to choose another one.`);
+  }
+  return chosen;
+}
+function buildFormPlan(engine2, model, sidecar) {
+  const notes = [];
+  const decision = pickDecision(model, sidecar, notes);
+  const types = /* @__PURE__ */ new Map();
+  for (const t of model.itemDefinitions) types.set(t.name, t);
+  const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
+    let list2 = !!def.isCollection;
+    let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
+    let components = def.components ?? [];
+    let typeRef = def.typeRef;
+    let description = def.description;
+    for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
+      const t = types.get(typeRef);
+      list2 = list2 || t.isCollection;
+      allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
+      components = t.components;
+      description = description ?? t.description;
+      typeRef = t.typeRef;
+    }
+    const copy = has2(copies2, path) ? copies2[path] : {};
+    const values = parseAllowedValues(allowed);
+    let kind = components.length ? "group" : typeRef && has2(SIMPLE, typeRef) ? SIMPLE[typeRef] : "any";
+    if (kind !== "group" && values) kind = "choice";
+    const out = {
+      path,
+      name,
+      label: copy.label ?? def.label ?? fallbackLabel,
+      kind,
+      widget: "",
+      list: list2,
+      children: [],
+      ...copy.help ?? description ? { help: copy.help ?? description } : {},
+      ...copy.unit ? { unit: copy.unit } : {},
+      ...copy.placeholder ? { placeholder: copy.placeholder } : {}
+    };
+    if (kind === "choice") {
+      out.choices = values.map((value) => ({ value, label: has2(copy.choices, String(value)) ? copy.choices[String(value)] : String(value) }));
+    }
+    if (kind === "group" && depth < 12) {
+      out.children = components.map((c) => field(c.name, path === "value" ? c.name : `${path}.${c.name}`, c, copies2, sentence(c.name), depth + 1));
+    }
+    const fallback = kind === "choice" ? out.choices.length <= 5 ? "radio" : "select" : kind === "boolean" ? "toggle" : kind === "number" ? "number" : kind === "date" ? "date" : kind === "any" ? "textarea" : "text";
+    const wanted = copy.widget;
+    const fits = wanted && (kind === "choice" && (wanted === "radio" || wanted === "select") || kind === "boolean" && (wanted === "toggle" || wanted === "radio") || kind !== "choice" && kind !== "boolean" && kind !== "group" && ["textarea", "text", "number", "date"].includes(wanted));
+    out.widget = fits ? wanted : fallback;
+    return out;
+  };
+  const instance = engine2.createEngine(model);
+  const inputs = instance.inputsOf(decision.id);
+  const copies = sidecar?.steps ?? [];
+  const ordered = [
+    ...copies.map((c) => inputs.find((i) => i.name === c.input)).filter((i) => !!i),
+    ...inputs.filter((i) => !copies.some((c) => c.input === i.name))
+  ];
+  const steps = ordered.map((input) => {
+    const copy = copies.find((c) => c.input === input.name);
+    const title = copy?.title ?? input.label ?? sentence(input.name);
+    const root = field("", "value", { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
+    const paths = [];
+    const walk = (f) => {
+      if (f.kind !== "group" || f.path !== "value") paths.push(f.path);
+      f.children.forEach(walk);
+    };
+    walk(root);
+    return { input: input.name, title, root, paths, ...copy?.intro ? { intro: copy.intro } : {} };
+  });
+  return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, steps, notes };
+}
+function sentence(name) {
+  const s = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim();
+  if (!s) return name;
+  return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
+}
+
+// ../wizard/src/validate.ts
+var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+var CONTROLS = ["single", "multiple-or-exclusive"];
+var LABEL_SOURCES = ["candidateKinds", "gateLabels", "candidates"];
+var MAP_SECTIONS = ["scope", "handover", "requirements", "roster", "comparison"];
+var GATE_STATES = ["met", "mitigated", "failed", "unknown", "waiting", "skipped"];
+var ROUTE_NODES = ["scope", "handover", "requirements", "roster", "designs", "comparison"];
+var ROUTE_TEXTS = ["title", "here", "notApproved", "empty", "compared", "preferred", "mitigation", "boundary"];
+var PRESENTATION_TEXTS = ["title", "intro", "disclaimer", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle", "back", "restart"];
+var ADR_LISTS = ["decisionContext", "tradeOffReview", "deliveryReview", "governanceReview", "sources"];
+var EXPORT_ACTIONS = ["print", "download-markdown", "copy"];
+var GUIDED_KEYS = [
+  "schemaVersion",
+  "mode",
+  "contentVersion",
+  "model",
+  "presentation",
+  "replay",
+  "questions",
+  "candidateKinds",
+  "gateLabels",
+  "gateGuidance",
+  "recoveryGuidance",
+  "results",
+  "trace",
+  "routeMap",
+  "export",
+  "adr",
+  "formalHandoff",
+  "labels"
+];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels"];
+var TONES = ["positive", "caution", "negative", "neutral"];
+var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
+var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var has3 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var quote = (items) => items.map((s) => `"${s}"`).join(", ");
+var join = (path, key) => path ? `${path}.${key}` : key;
+var Check = class {
+  constructor(positions) {
+    this.positions = positions;
+    this.problems = [];
+  }
+  add(severity, path, message) {
+    let pos;
+    for (let p = path; this.positions && !pos; p = p.replace(/(\.[^.[\]]+|\[\d+\])$/, "")) {
+      pos = this.positions.get(p);
+      if (!/[.[]/.test(p)) break;
+    }
+    pos ??= this.positions?.get("");
+    this.problems.push({ severity, path, message, ...pos ? { line: pos.line, column: pos.column } : {} });
+  }
+  error(path, message) {
+    this.add("error", path, message);
+  }
+  warn(path, message) {
+    this.add("warning", path, message);
+  }
+  /** A required or optional non-empty text. */
+  text(o, key, path, required = true) {
+    const p = join(path, key);
+    if (!has3(o, key) || o[key] === void 0) {
+      if (required) this.error(p, `"${key}" is missing. Add a text.`);
+      return void 0;
+    }
+    const v = o[key];
+    if (typeof v !== "string") {
+      this.error(p, `"${key}" must be text, but it is ${describe2(v)}. If you mean text, put it in quotes.`);
+      return void 0;
+    }
+    if (!v.trim()) {
+      this.error(p, `"${key}" is empty. Add a text.`);
+      return void 0;
+    }
+    return v;
+  }
+  /** A required or optional map. */
+  map(o, key, path, required = true) {
+    const p = join(path, key);
+    if (!has3(o, key) || o[key] === void 0) {
+      if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
+      return void 0;
+    }
+    if (!isObj2(o[key])) {
+      this.error(p, `"${key}" must be a map (key: value lines), but it is ${describe2(o[key])}.`);
+      return void 0;
+    }
+    return o[key];
+  }
+  /** A map where every value is a non-empty text. */
+  textMap(o, key, path, required = true) {
+    const m = this.map(o, key, path, required);
+    if (!m) return void 0;
+    for (const k of Object.keys(m)) this.text(m, k, join(path, key));
+    return m;
+  }
+  /** A list of non-empty texts with at least one entry. */
+  textList(o, key, path, required = true) {
+    const p = join(path, key);
+    if (!has3(o, key) || o[key] === void 0) {
+      if (required) this.error(p, `"${key}" is missing. Add a list with at least one text.`);
+      return void 0;
+    }
+    const v = o[key];
+    if (!Array.isArray(v)) {
+      this.error(p, `"${key}" must be a list, but it is ${describe2(v)}.`);
+      return void 0;
+    }
+    if (!v.length) this.error(p, `"${key}" is an empty list. Add at least one text, or remove the key.`);
+    v.forEach((x, i) => {
+      if (typeof x !== "string" || !x.trim()) this.error(`${p}[${i}]`, `Entry ${i + 1} of "${key}" must be a non-empty text, but it is ${describe2(x)}.`);
+    });
+    return v;
+  }
+  /** Warns about keys that the wizard does not use. */
+  unknownKeys(o, known, path) {
+    for (const k of Object.keys(o)) if (!known.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known.join(", ")}.`);
+  }
+};
+function describe2(v) {
+  if (v === null) return "empty (null)";
+  if (Array.isArray(v)) return "a list";
+  if (typeof v === "object") return "a map";
+  if (typeof v === "string") return v ? `the text "${v}"` : "an empty text";
+  if (typeof v === "boolean") return `the Boolean ${v}`;
+  return `the ${typeof v} ${String(v)}`;
+}
+function fieldNameProblem(name) {
+  if (typeof name !== "string" || !name) return "It must be a text.";
+  if (RESERVED_NAMES.includes(name)) return `"${name}" is a reserved object name and is not allowed.`;
+  if (!FIELD_NAME.test(name)) return `"${name}" is not a plain field name. Start with a letter and use only letters, digits and underscores (no dots, spaces or hyphens).`;
+  return null;
+}
+function validateSidecarShape(data, positions) {
+  const c = new Check(positions);
+  if (!isObj2(data)) {
+    c.error("", `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe2(data)}.`);
+    return { mode: "form", problems: c.problems };
+  }
+  if (has3(data, "mode") && data.mode !== "guided" && data.mode !== "form") c.error("mode", `"mode" must be guided or form, but it is ${describe2(data.mode)}.`);
+  const mode = modeOf(data);
+  if (mode === "guided") guidedShape(data, c);
+  else formShape(data, c);
+  return { mode, problems: c.problems };
+}
+function guidedShape(d, c) {
+  c.unknownKeys(d, GUIDED_KEYS, "");
+  if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has3(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
+  c.text(d, "contentVersion", "", false);
+  const model = c.map(d, "model", "");
+  if (model) {
+    const file = c.text(model, "file", "model");
+    if (file && /[\\/]/.test(file)) c.error("model.file", `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
+    const spec = c.text(model, "specification", "model");
+    if (spec && spec !== "OMG DMN 1.6") c.error("model.specification", `"specification" must be 'OMG DMN 1.6', but it is "${spec}".`);
+    c.text(model, "version", "model");
+    const intake = c.text(model, "intakeDecision", "model");
+    const input = c.text(model, "intakeInput", "model");
+    if (input && fieldNameProblem(input)) c.error("model.intakeInput", `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
+    const formal = c.text(model, "formalDecision", "model");
+    if (intake && formal && intake === formal) c.error("model.formalDecision", `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
+    if (has3(model, "formalInputs")) c.textList(model, "formalInputs", "model");
+  }
+  const pres = c.map(d, "presentation", "");
+  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, "presentation");
+  const replay = c.map(d, "replay", "");
+  if (replay) {
+    const initial = c.map(replay, "initial", "replay");
+    if (initial) {
+      if (!Array.isArray(initial.candidates) || initial.candidates.length) c.error("replay.initial.candidates", '"replay.initial" must include "candidates: []" (an empty list).');
+      for (const k of Object.keys(initial)) {
+        const why = fieldNameProblem(k);
+        if (why) c.error(`replay.initial.${k}`, `The start value "${k}" is not a valid field name. ${why}`);
+      }
+    }
+  }
+  const kinds = c.textMap(d, "candidateKinds", "", false);
+  const gateLabels = c.textMap(d, "gateLabels", "", false);
+  for (const id of Object.keys(gateLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`gateLabels.${id}`, `"${id}" is a reserved object name and cannot be a check ID.`);
+  const guidance = c.map(d, "gateGuidance", "", false);
+  let usesRecovery = false;
+  if (guidance) {
+    for (const id of Object.keys(guidance)) {
+      const p = `gateGuidance.${id}`;
+      if (!gateLabels || !has3(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
+      const g = c.map(guidance, id, "gateGuidance");
+      if (!g) continue;
+      whyBlock(g, p, c);
+      for (const k of ["check", "evidence", "source"]) c.text(g, k, p);
+      if (has3(g, "conditions")) c.textList(g, "conditions", p);
+      if (has3(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
+      if (g.recovery === true) usesRecovery = true;
+    }
+  }
+  for (const id of Object.keys(gateLabels ?? {})) {
+    if (!guidance || !has3(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
+  }
+  const recovery = c.map(d, "recoveryGuidance", "", false);
+  if (recovery) for (const k of ["check", "evidence", "source"]) c.text(recovery, k, "recoveryGuidance");
+  else if (usesRecovery && !has3(d, "recoveryGuidance")) c.error("recoveryGuidance", 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
+  const questions = c.map(d, "questions", "");
+  if (questions) {
+    if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
+  }
+  const results = c.map(d, "results", "");
+  let actions = [];
+  if (results) {
+    actions = Object.keys(results).filter((k) => !RESULT_RESERVED_KEYS.includes(k));
+    if (!actions.length) c.error("results", '"results" has no terminal action. Add at least one, with "title" and "next".');
+    for (const a of actions) {
+      const r = c.map(results, a, "results");
+      if (!r) continue;
+      c.text(r, "title", `results.${a}`);
+      c.text(r, "next", `results.${a}`);
+      if (a === "ASK") c.error("results.ASK", '"ASK" is the action for a question. It cannot be a result.');
+    }
+    c.textMap(results, "reasons", "results", false);
+    c.textMap(results, "openItems", "results", false);
+  }
+  const trace = c.map(d, "trace", "", false);
+  if (trace) {
+    for (const k of ["inProgressTitle", "resultTitle", "boundary"]) c.text(trace, k, "trace");
+    const states = c.map(trace, "gateStates", "trace");
+    if (states) {
+      for (const k of GATE_STATES) c.text(states, k, "trace.gateStates");
+      c.unknownKeys(states, GATE_STATES, "trace.gateStates");
+    }
+    const reasons = c.textMap(trace, "routeReasons", "trace", false);
+    for (const a of Object.keys(reasons ?? {})) {
+      if (results && !actions.includes(a)) c.error(`trace.routeReasons.${a}`, `"${a}" is not a terminal action in "results". The actions are: ${quote(actions)}.`);
+    }
+  }
+  const routeMap = c.map(d, "routeMap", "", false);
+  if (routeMap) {
+    for (const k of ROUTE_TEXTS) c.text(routeMap, k, "routeMap");
+    const nodes = c.map(routeMap, "nodes", "routeMap");
+    if (nodes) {
+      for (const k of ROUTE_NODES) c.text(nodes, k, "routeMap.nodes");
+      c.unknownKeys(nodes, ROUTE_NODES, "routeMap.nodes");
+    }
+  }
+  const exp = c.map(d, "export", "", false);
+  if (exp) exportShape(exp, c, true);
+  const adr = c.map(d, "adr", "", false);
+  if (adr) {
+    c.text(adr, "scopeBoundary", "adr");
+    for (const k of ADR_LISTS) c.textList(adr, k, "adr");
+    const route = c.map(adr, "routeActions", "adr", false);
+    for (const a of Object.keys(route ?? {})) {
+      if (results && !actions.includes(a)) c.error(`adr.routeActions.${a}`, `"${a}" is not a terminal action in "results". The actions are: ${quote(actions)}.`);
+      c.textList(route, a, "adr.routeActions");
+    }
+  }
+  c.textMap(d, "labels", "", false);
+}
+function exportShape(exp, c, required) {
+  const p = "export.explicitActions";
+  if (!has3(exp, "explicitActions")) {
+    if (required) c.error(p, '"explicitActions" is missing. Add a list, for example [print, download-markdown]. Use [] for no extra actions.');
+    return;
+  }
+  const list2 = exp.explicitActions;
+  if (!Array.isArray(list2)) return c.error(p, `"explicitActions" must be a list, but it is ${describe2(list2)}.`);
+  list2.forEach((a, i) => {
+    if (typeof a !== "string") c.error(`${p}[${i}]`, `Entry ${i + 1} of "explicitActions" must be text, but it is ${describe2(a)}.`);
+    else if (!EXPORT_ACTIONS.includes(a)) c.warn(`${p}[${i}]`, `"${a}" is not a known export action, so it does nothing. Known actions: ${EXPORT_ACTIONS.join(", ")}.`);
+  });
+}
+function whyBlock(o, path, c) {
+  const why = c.map(o, "why", path);
+  if (!why) return;
+  c.text(why, "matters", `${path}.why`);
+  c.text(why, "strategy", `${path}.why`);
+}
+function questionShape(questions, key, maps, c) {
+  const p = `questions.${key}`;
+  const q = c.map(questions, key, "questions");
+  if (!q) return;
+  for (const k of ["stage", "title", "source", "help"]) c.text(q, k, p);
+  whyBlock(q, p, c);
+  const control = c.text(q, "control", p);
+  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
+  if (has3(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
+  else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
+  const fixedIds = /* @__PURE__ */ new Map();
+  for (const source of ["choices", "extraChoices"]) {
+    const m = c.map(q, source, p, false);
+    if (!m) continue;
+    for (const id of Object.keys(m)) {
+      const cp = `${p}.${source}.${id}`;
+      if (fixedIds.has(id)) c.error(cp, `The option ID "${id}" is used in both "choices" and "extraChoices". Option IDs must be unique.`);
+      fixedIds.set(id, source);
+      choiceShape(m[id], cp, c);
+    }
+  }
+  let dynamicIds;
+  if (has3(q, "choicesFrom")) {
+    if (q.choicesFrom !== "question.optionIds") c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe2(q.choicesFrom)}.`);
+    const from = c.text(q, "labelsFrom", p);
+    if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(", ")}, but it is "${from}".`);
+    if (from === "candidateKinds") {
+      if (!maps.kinds) c.error(`${p}.labelsFrom`, 'This question takes its labels from "candidateKinds", but the sidecar has no "candidateKinds" map.');
+      dynamicIds = Object.keys(maps.kinds ?? {});
+    }
+    if (from === "gateLabels") {
+      if (!maps.gateLabels) c.error(`${p}.labelsFrom`, 'This question takes its labels from "gateLabels", but the sidecar has no "gateLabels" map.');
+      dynamicIds = Object.keys(maps.gateLabels ?? {});
+    }
+  } else if (has3(q, "labelsFrom")) {
+    c.error(`${p}.labelsFrom`, '"labelsFrom" is only used together with "choicesFrom: question.optionIds". Add "choicesFrom" or remove "labelsFrom".');
+  }
+  for (const id of dynamicIds ?? []) {
+    if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
+  }
+  if (!fixedIds.size && !has3(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (control === "multiple-or-exclusive" && !has3(q, "choicesFrom")) {
+    c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
+  }
+  const guidance = c.map(q, "guidance", p, false);
+  if (guidance) {
+    if (has3(guidance, "consider")) c.textList(guidance, "consider", `${p}.guidance`);
+    c.text(guidance, "example", `${p}.guidance`, false);
+    c.unknownKeys(guidance, ["consider", "example"], `${p}.guidance`);
+  }
+  const helpByGate = c.textMap(q, "helpByGate", p, false);
+  for (const id of Object.keys(helpByGate ?? {})) {
+    if (!maps.gateLabels || !has3(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
+  }
+  if (has3(q, "displayContext")) {
+    const list2 = q.displayContext;
+    if (!Array.isArray(list2) || list2.some((x) => x !== "comparisonLenses")) c.error(`${p}.displayContext`, '"displayContext" must be the list [comparisonLenses]. No other context can be shown.');
+  }
+  c.textMap(q, "comparisonGuidance", p, false);
+  c.text(q, "mapLabel", p, false);
+  const section = c.text(q, "mapSection", p, false);
+  if (section && !MAP_SECTIONS.includes(section)) c.error(`${p}.mapSection`, `"mapSection" must be one of ${MAP_SECTIONS.join(", ")}, but it is "${section}".`);
+  c.unknownKeys(
+    q,
+    ["stage", "title", "control", "bind", "why", "source", "help", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices"],
+    p
+  );
+}
+function choiceShape(choice, path, c) {
+  if (typeof choice === "string") {
+    if (!choice.trim()) c.error(path, "The label of this option is empty.");
+    return;
+  }
+  if (!isObj2(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
+  c.text(choice, "label", path);
+  c.text(choice, "description", path, false);
+  if (has3(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
+  c.unknownKeys(choice, ["label", "description", "value", "bind"], path);
+}
+function bindShape(bind, path, c) {
+  if (!isObj2(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
+  const op = bind.op;
+  const field = (forbidden) => {
+    if (!has3(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
+    const why = fieldNameProblem(bind.field);
+    if (why) return c.error(`${path}.field`, `"field" is not a valid field name. ${why}`);
+    if (forbidden.includes(bind.field)) c.error(`${path}.field`, `The field "${bind.field}" is managed by the guide and cannot be written by "${op}". Use another field name.`);
+  };
+  const only = (keys) => {
+    for (const k of Object.keys(bind)) if (!keys.includes(k)) c.error(`${path}.${k}`, `The binding "${op}" does not use "${k}". It uses: ${keys.join(", ")}.`);
+  };
+  switch (op) {
+    case "set":
+      field(["candidates"]);
+      only(["op", "field"]);
+      break;
+    case "setConstant":
+      field(["candidates"]);
+      if (!has3(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
+      only(["op", "field", "value"]);
+      break;
+    case "addCandidate":
+      if (bind.list !== "candidates") c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has3(bind, "list") ? `, but "list" is ${describe2(bind.list)}` : ""}.`);
+      if (!Array.isArray(bind.fields) || bind.fields.length !== 2 || bind.fields[0] !== "candidateId" || bind.fields[1] !== "kind") {
+        c.error(`${path}.fields`, 'The binding "addCandidate" needs "fields: [candidateId, kind]".');
+      }
+      only(["op", "list", "fields"]);
+      break;
+    case "setCandidate":
+      field(["candidateId"]);
+      only(["op", "field"]);
+      break;
+    case "setCandidateMapValue":
+      field(["candidateId", "kind"]);
+      if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has3(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
+      only(["op", "field", "keyFrom"]);
+      break;
+    default:
+      c.error(`${path}.op`, `${has3(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+  }
+}
+function formShape(d, c) {
+  c.unknownKeys(d, FORM_KEYS, "");
+  if (has3(d, "schemaVersion") && d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe2(d.schemaVersion)}.`);
+  c.text(d, "contentVersion", "", false);
+  const model = c.map(d, "model", "", false);
+  if (model) {
+    const file = c.text(model, "file", "model", false);
+    if (file && /[\\/]/.test(file)) c.error("model.file", `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
+    c.text(model, "decision", "model", false);
+    c.text(model, "version", "model", false);
+    c.unknownKeys(model, ["file", "decision", "version", "specification"], "model");
+  }
+  const pres = c.map(d, "presentation", "", false);
+  if (pres) {
+    const keys = ["title", "intro", "disclaimer", "back", "restart", "next", "showResult"];
+    for (const k of keys) c.text(pres, k, "presentation", false);
+    c.unknownKeys(pres, keys, "presentation");
+  }
+  if (has3(d, "steps")) {
+    if (!Array.isArray(d.steps)) c.error("steps", `"steps" must be a list, but it is ${describe2(d.steps)}.`);
+    else {
+      const seen = /* @__PURE__ */ new Set();
+      d.steps.forEach((s, i) => {
+        const p = `steps[${i}]`;
+        if (!isObj2(s)) return c.error(p, `A step must be a map with "input", but it is ${describe2(s)}.`);
+        const input = c.text(s, "input", p);
+        if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
+        if (input) seen.add(input);
+        c.text(s, "title", p, false);
+        c.text(s, "intro", p, false);
+        const fields = c.map(s, "fields", p, false);
+        for (const f of Object.keys(fields ?? {})) {
+          const fp = `${p}.fields.${f}`;
+          const copy = c.map(fields, f, `${p}.fields`);
+          if (!copy) continue;
+          for (const k of ["label", "help", "unit", "placeholder"]) c.text(copy, k, fp, false);
+          const widget = c.text(copy, "widget", fp, false);
+          if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(", ")}.`);
+          c.textMap(copy, "choices", fp, false);
+          c.unknownKeys(copy, ["label", "help", "unit", "placeholder", "widget", "choices"], fp);
+        }
+        c.unknownKeys(s, ["input", "title", "intro", "fields"], p);
+      });
+    }
+  }
+  const results = c.map(d, "results", "", false);
+  if (results) {
+    const copy = (o, key, path) => {
+      const r = c.map(o, key, path);
+      if (!r) return;
+      const p = join(path, key);
+      const tone = c.text(r, "tone", p, false);
+      if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(", ")}.`);
+      c.text(r, "title", p, false);
+      c.text(r, "message", p, false);
+      c.unknownKeys(r, ["tone", "title", "message"], p);
+    };
+    c.text(results, "title", "results", false);
+    c.text(results, "reasonsTitle", "results", false);
+    const values = c.map(results, "values", "results", false);
+    for (const k of Object.keys(values ?? {})) copy(values, k, "results.values");
+    if (has3(results, "default")) copy(results, "default", "results");
+    const decisions = c.map(results, "decisions", "results", false);
+    for (const k of Object.keys(decisions ?? {})) {
+      const dd = c.map(decisions, k, "results.decisions");
+      if (!dd) continue;
+      c.text(dd, "label", `results.decisions.${k}`, false);
+      if (has3(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
+    }
+    c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions"], "results");
+  }
+  const record = c.map(d, "record", "", false);
+  if (record) {
+    c.text(record, "title", "record", false);
+    c.text(record, "note", "record", false);
+    if (has3(record, "sections")) {
+      const list2 = record.sections;
+      if (!Array.isArray(list2)) c.error("record.sections", `"sections" must be a list, but it is ${describe2(list2)}.`);
+      else list2.forEach((s, i) => {
+        if (!RECORD_SECTIONS.includes(s)) c.error(`record.sections[${i}]`, `${describe2(s)} is not a record section. Use: ${RECORD_SECTIONS.join(", ")}.`);
+      });
+    }
+    c.unknownKeys(record, ["title", "sections", "note"], "record");
+  }
+  const exp = c.map(d, "export", "", false);
+  if (exp) exportShape(exp, c, false);
+  c.textMap(d, "labels", "", false);
+}
+var baseName = (path) => path.split(/[\\/]/).pop() ?? path;
+function checkSidecarAgainstModel(sidecar, source, engine2, positions) {
+  const c = new Check(positions);
+  const parsed = engine2.parseDmn(source.xml);
+  for (const i of parsed.issues) if (i.severity === "error") c.error("model.file", `The DMN file cannot be read: ${i.message}`);
+  const model = parsed.model;
+  if (!model) {
+    if (!c.problems.length) c.error("model.file", "The DMN file cannot be read.");
+    return c.problems;
+  }
+  for (const i of engine2.validateModel(model)) {
+    if (i.severity === "error") c.error("model.file", `The DMN model has an error${i.elementName ? ` in "${i.elementName}"` : ""}: ${i.message}`);
+  }
+  const wanted = sidecar?.model?.file;
+  if (wanted && source.fileName && baseName(source.fileName) !== wanted) {
+    c.error("model.file", `The sidecar is for the model file "${wanted}", but the DMN file is "${baseName(source.fileName)}".`);
+  }
+  if (c.problems.length) return c.problems;
+  if (modeOf(sidecar) === "guided") guidedModelCheck(sidecar, model, engine2, c);
+  else formModelCheck(sidecar, model, engine2, c);
+  return c.problems;
+}
+function guidedModelCheck(s, model, engine2, c) {
+  const decisions = model.drgElements.filter((e) => e.kind === "decision");
+  const names = quote(decisions.map((d) => d.name));
+  const intake = decisions.find((d) => d.name === s.model.intakeDecision);
+  if (!intake) c.error("model.intakeDecision", `The model has no decision with the name "${s.model.intakeDecision}". The decisions are: ${names}.`);
+  const formal = decisions.find((d) => d.name === s.model.formalDecision);
+  if (!formal) c.error("model.formalDecision", `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
+  else {
+    const inputs = engine2.createEngine(model).inputsOf(formal.id).map((i) => i.name);
+    const missing = (s.model.formalInputs ?? []).filter((n) => !inputs.includes(n));
+    if (missing.length) c.warn("model.formalInputs", `"formalInputs" names ${quote(missing)}, but the decision "${formal.name}" does not use ${missing.length > 1 ? "them" : "it"}. Its inputs are: ${quote(inputs)}.`);
+  }
+  if (model.sourceVersion !== "1.6") c.warn("model.specification", `The sidecar says OMG DMN 1.6, but the DMN file is version ${model.sourceVersion}.`);
+  if (!intake) return;
+  if (intake.expression?.kind !== "literal") {
+    c.error("model.intakeDecision", `The decision "${intake.name}" must be a literal expression (FEEL text), but it is ${intake.expression ? `a ${intake.expression.kind}` : "empty"}.`);
+    return;
+  }
+  const direct = (intake.informationRequirements ?? []).filter((r) => r.requiredInput);
+  const all = engine2.createEngine(model).inputsOf(intake.id);
+  if (direct.length !== 1 || all.length !== 1 || all[0].name !== s.model.intakeInput) {
+    c.error("model.intakeInput", `The decision "${intake.name}" must have exactly one input, "${s.model.intakeInput}". In the model it uses: ${all.length ? quote(all.map((i) => i.name)) : "no input"}${direct.length !== 1 ? ` (${direct.length} direct input links)` : ""}.`);
+    return;
+  }
+  const evaluate2 = createGuidedEvaluator(engine2, model, s);
+  const out = evaluate2(JSON.parse(JSON.stringify(s.replay.initial)));
+  if (out.problem) return c.error("replay.initial", `The model cannot be evaluated with the start value: ${out.problem}`);
+  const read = readGuidedResult(out.value, s);
+  if (!read.result) {
+    const where = /modelVersion/.test(read.problem ?? "") ? "model.version" : /"results"/.test(read.problem ?? "") ? "results" : /"questions"/.test(read.problem ?? "") ? "questions" : "replay.initial";
+    return c.error(where, `The first evaluation of "${intake.name}" does not fit the sidecar: ${read.problem}`);
+  }
+  if (read.result.question) {
+    const bad2 = checkAsk(read.result, s, s.replay.initial);
+    if (bad2) c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad2}`);
+  }
+}
+function formModelCheck(s, model, engine2, c) {
+  const decisions = model.drgElements.filter((e) => e.kind === "decision");
+  if (!decisions.length) return c.error("model.decision", "The model has no decision, so there is nothing to answer.");
+  const wanted = s?.model?.decision;
+  if (wanted && !decisions.some((d) => d.name === wanted || d.id === wanted)) {
+    return c.error("model.decision", `The model has no decision with the name "${wanted}". The decisions are: ${quote(decisions.map((d) => d.name))}.`);
+  }
+  const plan = buildFormPlan(engine2, model, s);
+  for (const note of plan.notes) c.warn("model.decision", note);
+  if (!plan.steps.length) c.warn("model.decision", `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
+  const inputs = plan.steps.map((st) => st.input);
+  (s?.steps ?? []).forEach((step, i) => {
+    const planStep = plan.steps.find((st) => st.input === step.input);
+    if (!planStep) {
+      const exists = model.drgElements.some((e) => e.kind === "inputData" && e.name === step.input);
+      return c.error(`steps[${i}].input`, exists ? `The decision "${plan.decision.name}" does not use the input "${step.input}". It uses: ${quote(inputs)}.` : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+    }
+    const paths = planStep.paths;
+    for (const f of Object.keys(step.fields ?? {})) {
+      if (!paths.includes(f)) c.error(`steps[${i}].fields.${f}`, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+    }
+  });
+  const known = Object.values(engine2.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
+  for (const k of Object.keys(s?.results?.decisions ?? {})) {
+    if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+  }
+}
+
+// ../wizard/src/sidecar.ts
+var hasErrors = (problems) => problems.some((p) => p.severity === "error");
+function parseSidecarYaml(text) {
+  const problems = [];
+  const positions = /* @__PURE__ */ new Map();
+  const lineCounter = new import_yaml.LineCounter();
+  const doc = (0, import_yaml.parseDocument)(text, { uniqueKeys: true, lineCounter, prettyErrors: false, merge: false, version: "1.2", schema: "core" });
+  const at = (offset) => {
+    if (offset === void 0) return {};
+    const p = lineCounter.linePos(offset);
+    return { line: p.line, column: p.col };
+  };
+  for (const e of doc.errors) {
+    const duplicate = e.code === "DUPLICATE_KEY";
+    problems.push({
+      severity: "error",
+      path: "",
+      message: duplicate ? `A key is used twice in the same map. ${e.message} Remove or rename one of them.` : `The YAML cannot be read: ${e.message}`,
+      ...at(e.pos?.[0])
+    });
+  }
+  for (const w of doc.warnings) problems.push({ severity: "error", path: "", message: `The YAML uses something that is not allowed: ${w.message}`, ...at(w.pos?.[0]) });
+  if (problems.length) return { problems, positions };
+  const convert = (node, path) => {
+    const range = node?.range;
+    if (range && !positions.has(path)) positions.set(path, at(range[0]));
+    const tag = node?.tag;
+    if (tag && !tag.startsWith("tag:yaml.org,2002:")) {
+      problems.push({ severity: "error", path, message: `The tag "${tag}" is not allowed. Use plain values only.`, ...at(range?.[0]) });
+    }
+    if (node?.anchor || (0, import_yaml.isAlias)(node)) {
+      problems.push({ severity: "error", path, message: "Anchors and aliases (& and *) are not allowed. Write the value out in each place.", ...at(range?.[0]) });
+      return null;
+    }
+    if ((0, import_yaml.isMap)(node)) {
+      const out = {};
+      for (const pair of node.items) {
+        const k = pair.key;
+        const keyPos = at(k?.range?.[0]);
+        if (!(0, import_yaml.isScalar)(k) || typeof k.value !== "string") {
+          const shown = (0, import_yaml.isScalar)(k) ? String(k.source ?? k.value) : "a list or map";
+          problems.push({ severity: "error", path, message: `The key ${shown} is not a text. Put it in quotes, for example '${(0, import_yaml.isScalar)(k) ? String(k.source ?? k.value) : "key"}'.`, ...keyPos });
+          continue;
+        }
+        const childPath = path ? `${path}.${k.value}` : k.value;
+        if (keyPos.line) positions.set(childPath, keyPos);
+        const value = convert(pair.value, childPath);
+        Object.defineProperty(out, k.value, { value, enumerable: true, writable: true, configurable: true });
+      }
+      return out;
+    }
+    if ((0, import_yaml.isSeq)(node)) return node.items.map((item, i) => convert(item, `${path}[${i}]`));
+    if ((0, import_yaml.isScalar)(node)) {
+      const v = node.value;
+      if (v === null || typeof v === "string" || typeof v === "boolean") return v;
+      if (typeof v === "number" && Number.isFinite(v)) return v;
+      problems.push({ severity: "error", path, message: `The value ${String(node.source ?? v)} cannot be used. Use text, a number, true, false, a list or a map.`, ...at(range?.[0]) });
+      return null;
+    }
+    return null;
+  };
+  const data = convert(doc.contents, "");
+  return { data, problems, positions };
+}
+function loadSidecar(yamlText) {
+  const parsed = parseSidecarYaml(yamlText);
+  if (hasErrors(parsed.problems)) return { mode: "form", problems: parsed.problems, positions: parsed.positions };
+  const shape = validateSidecarShape(parsed.data, parsed.positions);
+  const problems = sortProblems([...parsed.problems, ...shape.problems]);
+  return { sidecar: hasErrors(problems) ? void 0 : parsed.data, mode: shape.mode, problems, data: parsed.data, positions: parsed.positions };
+}
+function validateWizard(input, engine2) {
+  let sidecar = null;
+  let problems = [];
+  let positions;
+  let mode = "form";
+  if (input.sidecarText !== void 0) {
+    const loaded = loadSidecar(input.sidecarText);
+    problems = loaded.problems;
+    mode = loaded.mode;
+    positions = loaded.positions;
+    if (!loaded.sidecar) return { ok: false, mode, problems };
+    sidecar = loaded.sidecar;
+  }
+  problems = sortProblems([...problems, ...checkSidecarAgainstModel(sidecar, input, engine2, positions)]);
+  const ok = !hasErrors(problems);
+  return { ok, mode, problems, ...ok ? { sidecar } : {} };
+}
+function sortProblems(problems) {
+  return problems.map((p, i) => ({ p, i })).sort((a, b) => (a.p.line ?? 1e9) - (b.p.line ?? 1e9) || (a.p.column ?? 0) - (b.p.column ?? 0) || a.i - b.i).map((x) => x.p);
+}
+function formatProblems(problems, fileName = "sidecar") {
+  return problems.map((p) => `${fileName}${p.line ? `:${p.line}:${p.column}` : ""}  ${p.severity}  ${p.path ? `${p.path}: ` : ""}${p.message}`).join("\n");
+}
+
+// ../wizard/src/styles.ts
+var WIZARD_CSS = (
+  /* css */
+  `
+.wz {
+  color-scheme: light;
+  --wz-cerulean-50: #E6F6FC; --wz-cerulean-100: #C3E9F8; --wz-cerulean-500: #009EDC; --wz-cerulean-700: #0077A4; --wz-cerulean-800: #005F82;
+  --wz-prussian-50: #E6EDF1; --wz-prussian-100: #C3D2DB; --wz-prussian-300: #5C7F96; --wz-prussian-500: #003755; --wz-prussian-600: #002E48;
+  --wz-progress-light: #C3E0EB; --wz-pampas: #F6F4F2; --wz-pampas-2: #EEEAE5;
+  --wz-n-100: #F3F4F6; --wz-n-200: #E5E7EB; --wz-n-300: #D1D5DB; --wz-n-500: #6B7280; --wz-n-600: #4B5563; --wz-ink: #222222;
+  --wz-success: #2E7D4F; --wz-success-bg: #E8F3EC; --wz-warning: #8A5714; --wz-warning-bg: #FBF1E1; --wz-danger: #B3261E; --wz-danger-bg: #FBE9E8;
+  --wz-font: "Danske Text", "Inter", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --wz-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --wz-shadow: 0 1px 2px rgba(0, 55, 85, 0.06), 0 4px 16px rgba(0, 55, 85, 0.05);
+  box-sizing: border-box; min-height: 100%; background: var(--wz-pampas); color: var(--wz-ink);
+  font: 16px/24px var(--wz-font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  padding: 0 16px 48px; overflow-wrap: anywhere;
+}
+.wz *, .wz *::before, .wz *::after { box-sizing: border-box; }
+.wz :where(h1, h2, h3, h4, p, ul, ol, dl, dd, fieldset, legend) { margin: 0; padding: 0; }
+.wz :where(fieldset) { border: 0; min-width: 0; }
+.wz :where(ul, ol) { list-style: none; }
+.wz :where(button, input, select, textarea) { font: inherit; color: inherit; }
+.wz :where(button) { cursor: pointer; }
+.wz button:disabled { cursor: not-allowed; }
+.wz [hidden] { display: none !important; }
+.wz :focus-visible { outline: 2px solid var(--wz-cerulean-500); outline-offset: 2px; border-radius: 2px; }
+.wz .wz-title:focus, .wz .wz-alert:focus { outline: none; }
+.wz ::selection { background: var(--wz-cerulean-100); color: var(--wz-prussian-500); }
+.wz code { font: 13px/20px var(--wz-mono); background: var(--wz-n-100); border-radius: 3px; padding: 1px 5px; color: var(--wz-prussian-500); }
+.wz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wz-muted { color: var(--wz-n-600); }
+.wz-icon { flex: none; }
+
+/* ------------------------------------------------------------ header */
+.wz-top { max-width: 1120px; margin: 0 auto; padding: 20px 0 16px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; }
+.wz-top-text { min-width: 0; flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.wz-app-title { font-size: 18px; line-height: 28px; font-weight: 700; color: var(--wz-prussian-500); letter-spacing: -0.005em; }
+.wz-disclaimer { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
+.wz-disclaimer .wz-icon { margin-top: 2px; color: var(--wz-prussian-300); }
+
+/* ------------------------------------------------------------ layout */
+.wz-body { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.wz-body-single { max-width: 680px; }
+.wz-body-single ~ .wz-top, .wz:has(.wz-body-single) .wz-top { max-width: 680px; }
+.wz-main, .wz-side { min-width: 0; }
+.wz-side { display: flex; flex-direction: column; gap: 16px; }
+@media (min-width: 960px) {
+  .wz { padding: 0 32px 64px; }
+  .wz-body:not(.wz-body-single) { grid-template-columns: minmax(0, 1fr) 368px; gap: 24px; }
+  .wz-side { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; padding-bottom: 2px; }
+}
+
+/* ------------------------------------------------------------ card */
+.wz-card { background: #fff; border-radius: 8px; box-shadow: var(--wz-shadow); overflow: hidden; }
+.wz-card-body { padding: 20px 16px 24px; display: flex; flex-direction: column; gap: 20px; }
+@media (min-width: 600px) { .wz-card-body { padding: 28px 32px 32px; gap: 24px; } }
+.wz-progress { display: flex; gap: 3px; }
+.wz-seg { flex: 1; height: 8px; background: var(--wz-progress-light); }
+.wz-seg.is-done { background: var(--wz-cerulean-700); }
+.wz-seg.is-current { background: var(--wz-cerulean-500); }
+.wz-intro { font-size: 16px; line-height: 24px; color: var(--wz-n-600); padding-bottom: 20px; border-bottom: 1px solid var(--wz-n-200); }
+.wz-kicker { font-size: 13px; line-height: 20px; color: var(--wz-n-600); margin-bottom: -16px; }
+.wz-title { font-size: 24px; line-height: 32px; font-weight: 500; color: var(--wz-prussian-500); letter-spacing: -0.01em; text-wrap: balance; }
+@media (min-width: 600px) { .wz-title { font-size: 28px; line-height: 36px; } }
+.wz-about { display: flex; flex-wrap: wrap; gap: 8px; margin-top: -8px; }
+.wz-about-item { display: inline-flex; align-items: baseline; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--wz-prussian-50); font-size: 14px; line-height: 20px; }
+.wz-about dt { color: var(--wz-n-600); font-size: 12px; }
+.wz-about dd { color: var(--wz-prussian-500); font-weight: 500; }
+.wz-h3 { font-size: 13px; line-height: 20px; font-weight: 700; color: var(--wz-prussian-500); letter-spacing: 0.02em; margin-bottom: 6px; }
+.wz-h4 { font-size: 13px; line-height: 20px; font-weight: 700; color: var(--wz-prussian-500); margin: 12px 0 4px; }
+.wz-h4:first-child { margin-top: 0; }
+.wz-why { display: flex; flex-direction: column; gap: 4px; color: var(--wz-n-600); font-size: 15px; }
+.wz-why .wz-h3 { margin-bottom: 2px; }
+.wz-source { font-size: 13px; line-height: 20px; color: var(--wz-n-600); margin-top: 2px; }
+.wz-source-label { font-weight: 500; color: var(--wz-prussian-500); }
+.wz-before { background: var(--wz-pampas); border-radius: 6px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.wz-before .wz-h3 { margin-bottom: 0; }
+.wz-check-text { font-weight: 500; color: var(--wz-ink); }
+.wz-recovery { color: var(--wz-ink); }
+.wz-help { color: var(--wz-n-600); }
+.wz-list { display: flex; flex-direction: column; gap: 4px; padding-left: 0; }
+.wz-list > li { position: relative; padding-left: 18px; }
+.wz-list > li::before { content: ""; position: absolute; left: 4px; top: 10px; width: 5px; height: 5px; border-radius: 50%; background: var(--wz-prussian-300); }
+.wz-lens-list { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.wz-lens { border: 1px solid var(--wz-n-200); border-radius: 6px; padding: 10px 12px; font-size: 14px; line-height: 20px; }
+.wz-lens dt { font-weight: 500; color: var(--wz-prussian-500); }
+.wz-lens dd { color: var(--wz-n-600); }
+.wz-alert { background: var(--wz-danger-bg); color: var(--wz-danger); border-radius: 6px; padding: 10px 14px; font-size: 14px; line-height: 20px; font-weight: 500; }
+
+/* ------------------------------------------------------------ options */
+.wz-options { display: flex; flex-direction: column; gap: 8px; }
+.wz-fieldset { display: flex; flex-direction: column; gap: 8px; }
+.wz-hint { font-size: 14px; line-height: 20px; color: var(--wz-n-600); padding-bottom: 8px !important; }
+.wz-option { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 12px 14px 12px 16px; text-align: left; background: #fff; border: 1px solid var(--wz-n-300); border-radius: 6px; color: var(--wz-prussian-500); transition: background 120ms, border-color 120ms, box-shadow 120ms; }
+.wz-option:hover { background: var(--wz-cerulean-50); border-color: var(--wz-cerulean-500); }
+.wz-option:active { background: var(--wz-cerulean-100); }
+.wz-option .wz-icon-chevron { color: var(--wz-prussian-300); margin-left: auto; }
+.wz-option:hover .wz-icon-chevron { color: var(--wz-cerulean-700); }
+.wz-option.is-before { border-color: var(--wz-cerulean-700); box-shadow: inset 0 0 0 1px var(--wz-cerulean-700); background: var(--wz-cerulean-50); }
+.wz-option .wz-tag { margin-left: auto; }
+.wz-option .wz-tag + .wz-icon-chevron { margin-left: 0; }
+.wz-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wz-option-label { font-size: 16px; line-height: 24px; font-weight: 500; }
+.wz-option-desc { font-size: 14px; line-height: 20px; color: var(--wz-n-600); font-weight: 400; }
+.wz-option-check { cursor: pointer; }
+.wz-option-check:has(.wz-check:checked) { border-color: var(--wz-cerulean-700); box-shadow: inset 0 0 0 1px var(--wz-cerulean-700); background: var(--wz-cerulean-50); }
+.wz-option-check:has(.wz-check:focus-visible) { outline: 2px solid var(--wz-cerulean-500); outline-offset: 2px; }
+.wz-check, .wz-radio { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--wz-cerulean-700); }
+.wz-or { display: flex; flex-direction: column; gap: 8px; }
+.wz-or-label { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--wz-n-600); margin: 4px 0; }
+.wz-or-label::before, .wz-or-label::after { content: ""; flex: 1; height: 1px; background: var(--wz-n-200); }
+.wz-tag { flex: none; font-size: 12px; line-height: 16px; padding: 2px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--wz-cerulean-700); color: var(--wz-cerulean-800); font-weight: 500; white-space: nowrap; }
+
+/* ------------------------------------------------------------ buttons */
+.wz-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: #fff; color: var(--wz-prussian-500); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background 120ms, border-color 120ms; }
+.wz-btn:hover:not(:disabled) { background: var(--wz-n-100); }
+.wz-btn:disabled { color: #8a919c; border-color: var(--wz-n-200); background: var(--wz-n-100); }
+.wz-btn-primary { border-color: transparent; background: var(--wz-cerulean-700); color: #fff; padding: 0 22px; }
+.wz-btn-primary:hover:not(:disabled) { background: var(--wz-cerulean-800); }
+.wz-btn-ghost { border-color: transparent; background: transparent; }
+.wz-btn-ghost:hover:not(:disabled) { background: var(--wz-prussian-50); }
+.wz-btn-sm { min-height: 36px; padding: 0 12px; font-size: 14px; }
+.wz-restart { margin-right: -12px; }
+.wz-link { border: 0; background: none; padding: 4px 0; color: var(--wz-cerulean-700); font-size: 14px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }
+.wz-link:hover { color: var(--wz-cerulean-800); }
+.wz-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding-top: 4px; }
+.wz-actions:has(> span:first-child:empty):not(:has(.wz-actions-right > *)) { display: none; }
+.wz-actions-right { display: flex; gap: 12px; margin-left: auto; }
+.wz-options + .wz-actions { margin-top: 20px; }
+
+/* ------------------------------------------------------------ disclosure */
+.wz-disclosure-button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; color: var(--wz-cerulean-700); font-size: 15px; font-weight: 500; }
+.wz-disclosure-button:hover { color: var(--wz-cerulean-800); }
+.wz-disclosure-button .wz-icon { transition: transform 120ms; }
+.wz-disclosure-button[aria-expanded="true"] .wz-icon { transform: rotate(90deg); }
+.wz-details { border-top: 1px solid var(--wz-n-200); }
+.wz-details .wz-disclosure-body { padding: 4px 0 8px 24px; font-size: 15px; color: var(--wz-n-600); display: flex; flex-direction: column; gap: 4px; }
+.wz-details .wz-disclosure-body > div { display: flex; flex-direction: column; gap: 4px; }
+
+/* ------------------------------------------------------------ pills and states */
+.wz-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.wz-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; min-height: 24px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 500; background: var(--wz-n-100); color: var(--wz-n-600); white-space: nowrap; }
+.wz-status-provisional, .wz-pill-value { background: var(--wz-prussian-50); color: var(--wz-prussian-500); }
+.wz-status-blocked { background: var(--wz-danger-bg); color: var(--wz-danger); }
+.wz-pill-compared { background: var(--wz-cerulean-50); color: var(--wz-cerulean-800); }
+.wz-pill-preferred { background: var(--wz-prussian-500); color: #fff; }
+.wz-pill-mitigation, .wz-pill-warn { background: var(--wz-warning-bg); color: var(--wz-warning); }
+.wz-pill-here { background: var(--wz-cerulean-700); color: #fff; }
+.wz-proposed { display: inline-block; padding: 1px 10px; border: 1px dashed var(--wz-prussian-300); border-radius: 999px; background: var(--wz-pampas); color: var(--wz-prussian-500); font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.wz-state { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 7px; min-height: 24px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; border: 1px solid transparent; }
+.wz-state-met { background: var(--wz-success-bg); color: var(--wz-success); }
+.wz-state-mitigated { background: var(--wz-warning-bg); color: var(--wz-warning); border-style: dashed; border-color: currentColor; }
+.wz-state-failed { background: var(--wz-danger-bg); color: var(--wz-danger); }
+.wz-state-unknown { background: var(--wz-n-100); color: var(--wz-n-600); border-color: var(--wz-n-300); }
+.wz-state-waiting { background: #fff; color: var(--wz-n-600); border-color: var(--wz-n-300); }
+.wz-state-skipped { background: #fff; color: var(--wz-n-500); border-style: dashed; border-color: var(--wz-n-300); }
+.wz-gates { display: flex; flex-direction: column; }
+.wz-gate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 7px 0; border-top: 1px solid var(--wz-n-200); font-size: 14px; line-height: 20px; }
+.wz-gate:first-child { border-top: 0; }
+.wz-gate-label { min-width: 0; }
+
+/* ------------------------------------------------------------ result */
+.wz-callout { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px dashed var(--wz-prussian-300); border-radius: 6px; background: var(--wz-pampas); font-size: 14px; line-height: 20px; color: var(--wz-prussian-500); }
+.wz-callout .wz-icon { margin-top: 2px; }
+.wz-next { font-size: 17px; line-height: 26px; }
+.wz-preferred p { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wz-designs { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.wz-design { border: 1px solid var(--wz-n-200); border-radius: 6px; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 8px; }
+.wz-design.is-compared { border-color: var(--wz-prussian-100); }
+.wz-design-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.wz-design-title, .wz-finding-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-prussian-500); margin: 0; }
+.wz-blocked { font-size: 14px; line-height: 20px; color: var(--wz-danger); }
+.wz-design .wz-details { margin-top: auto; }
+.wz-export { display: flex; flex-direction: column; gap: 10px; margin-top: -18px; }
+.wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }
+.wz-export-status:empty { display: none; }
+.wz-note { font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
+.wz-record-panel { display: flex; flex-direction: column; gap: 6px; }
+.wz-record-text { width: 100%; padding: 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: var(--wz-pampas); font: 12px/18px var(--wz-mono); color: var(--wz-ink); resize: vertical; }
+
+/* ------------------------------------------------------------ side panels */
+.wz-panel { background: #fff; border-radius: 8px; box-shadow: var(--wz-shadow); }
+.wz-panel-disclosure > .wz-disclosure-button { padding: 0 16px; min-height: 48px; color: var(--wz-prussian-500); }
+.wz-panel-title { font-size: 15px; font-weight: 700; }
+.wz-panel-disclosure > .wz-disclosure-body { padding: 0 16px 16px; font-size: 14px; line-height: 20px; }
+.wz-trail { display: flex; flex-direction: column; counter-reset: wz-trail; }
+.wz-trail-item { counter-increment: wz-trail; border-top: 1px solid var(--wz-n-200); }
+.wz-trail-item:first-child { border-top: 0; }
+.wz-trail-button { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 6px; width: 100%; padding: 8px 4px 8px 0; border: 0; background: none; text-align: left; border-radius: 4px; }
+.wz-trail-button::before { content: counter(wz-trail); grid-row: 1 / span 2; font-size: 12px; line-height: 20px; color: var(--wz-n-500); font-variant-numeric: tabular-nums; text-align: right; padding-right: 4px; }
+.wz-trail-button:hover { background: var(--wz-cerulean-50); }
+.wz-trail-q { grid-column: 2; color: var(--wz-n-600); font-size: 13px; line-height: 20px; }
+.wz-trail-a { grid-column: 2; color: var(--wz-prussian-500); font-weight: 500; }
+.wz-trail-change { grid-column: 3; grid-row: 1 / span 2; align-self: center; font-size: 13px; color: var(--wz-cerulean-700); font-weight: 500; opacity: 0; padding: 0 4px; }
+.wz-trail-button:hover .wz-trail-change, .wz-trail-button:focus-visible .wz-trail-change { opacity: 1; }
+.wz-trail-button .wz-tag { grid-column: 2; justify-self: start; margin-top: 4px; }
+.wz-trail-item.is-kept .wz-trail-q, .wz-trail-item.is-kept .wz-trail-a { color: var(--wz-n-500); font-weight: 400; }
+.wz-trail-item.is-here { box-shadow: inset 3px 0 0 var(--wz-cerulean-500); }
+.wz-trail-item.is-here .wz-trail-button { padding-left: 6px; }
+.wz-finding { border: 1px solid var(--wz-n-200); border-radius: 6px; padding: 10px 12px 4px; margin-top: 8px; }
+.wz-boundary { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--wz-n-200); font-size: 12px; line-height: 18px; color: var(--wz-n-600); }
+
+/* ------------------------------------------------------------ route map */
+.wz-map { display: flex; flex-direction: column; }
+.wz-node { position: relative; padding: 0 0 16px 28px; }
+.wz-node::before { content: ""; position: absolute; left: 7px; top: 12px; bottom: -6px; width: 2px; background: var(--wz-n-300); }
+.wz-node:last-child { padding-bottom: 0; }
+.wz-node:last-child::before { display: none; }
+.wz-node::after { content: ""; position: absolute; left: 2px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--wz-n-300); }
+.wz-node.is-done::before { background: var(--wz-cerulean-700); }
+.wz-node.is-done::after { background: var(--wz-cerulean-700); border-color: var(--wz-cerulean-700); }
+.wz-node.is-here::after { border-color: var(--wz-cerulean-500); box-shadow: 0 0 0 4px var(--wz-cerulean-100); background: var(--wz-cerulean-500); }
+.wz-node-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 20px; }
+.wz-node-label { font-weight: 700; font-size: 14px; color: var(--wz-prussian-500); }
+.wz-node:not(.is-done):not(.is-here) .wz-node-label { color: var(--wz-n-600); font-weight: 500; }
+.wz-node-answers, .wz-node-text { font-size: 13px; line-height: 20px; margin-top: 2px; }
+.wz-node-text .wz-pill { margin-top: 4px; white-space: normal; }
+.wz-map-empty { font-size: 13px; margin-top: 2px; }
+.wz-map-designs { display: flex; flex-direction: column; margin-top: 8px; }
+.wz-map-design { display: grid; grid-template-columns: minmax(0, 1fr) 20px; }
+.wz-map-card { border: 1px dashed var(--wz-n-300); border-radius: 6px; padding: 8px 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; background: #fff; }
+.wz-map-design.is-compared .wz-map-card { border: 1px solid var(--wz-cerulean-700); }
+.wz-map-design.is-stopped .wz-map-card { background: var(--wz-n-100); }
+.wz-rail { position: relative; }
+.wz-rail::before { content: ""; position: absolute; left: 9px; width: 2px; background: var(--wz-cerulean-700); top: 0; bottom: 0; }
+.wz-rail::after { content: ""; position: absolute; left: 0; top: 18px; width: 11px; height: 2px; background: var(--wz-cerulean-700); }
+.wz-rail-none::before, .wz-rail-none::after, .wz-rail-pass::after { display: none; }
+.wz-rail-start::before { top: 18px; border-top-right-radius: 2px; }
+.wz-node-comparison.has-rail { margin-right: 0; }
+.wz-node-comparison.has-rail .wz-node-head::after { content: ""; flex: 1; height: 2px; min-width: 16px; margin-right: 9px; background: var(--wz-cerulean-700); align-self: center; }
+.wz-node[data-node="designs"]:has(.wz-rail-start, .wz-rail-join, .wz-rail-pass) { padding-bottom: 0; }
+.wz-node[data-node="designs"]:has(.wz-rail-start) .wz-map-designs::after { content: ""; display: block; width: 2px; height: 26px; margin-left: calc(100% - 11px); margin-top: -8px; background: var(--wz-cerulean-700); }
+.wz-dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.wz-dot { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid transparent; }
+
+/* ------------------------------------------------------------ form mode */
+.wz-form { display: flex; flex-direction: column; gap: 20px; }
+.wz-fields { display: flex; flex-direction: column; gap: 20px; }
+.wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wz-label { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-ink); }
+.wz-input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: #fff; font-size: 16px; line-height: 24px; color: var(--wz-ink); }
+.wz-input::placeholder { color: #8a919c; }
+.wz-input:hover { border-color: var(--wz-prussian-300); }
+.wz-input:focus-visible { outline: none; border-color: var(--wz-cerulean-500); box-shadow: 0 0 0 1px var(--wz-cerulean-500); border-radius: 4px; }
+.wz-input[aria-invalid="true"] { border-color: var(--wz-danger); box-shadow: 0 0 0 1px var(--wz-danger); }
+.wz-textarea { resize: vertical; }
+.wz-input-unit { display: flex; align-items: center; gap: 10px; }
+.wz-input-unit .wz-input { max-width: 240px; }
+.wz-unit { font-size: 15px; color: var(--wz-n-600); }
+.wz-field-help { font-size: 14px; line-height: 20px; color: var(--wz-n-600); }
+.wz-field-error { font-size: 14px; line-height: 20px; color: var(--wz-danger); font-weight: 500; }
+.wz-radios { display: flex; flex-direction: column; gap: 8px; }
+.wz-radios-inline { flex-direction: row; flex-wrap: wrap; }
+.wz-radio-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--wz-n-300); border-radius: 6px; cursor: pointer; font-size: 16px; color: var(--wz-prussian-500); background: #fff; }
+.wz-radios-inline .wz-radio-row { min-width: 112px; }
+.wz-radio-row:hover { background: var(--wz-cerulean-50); border-color: var(--wz-cerulean-500); }
+.wz-radio-row:has(.wz-radio:checked) { border-color: var(--wz-cerulean-700); box-shadow: inset 0 0 0 1px var(--wz-cerulean-700); background: var(--wz-cerulean-50); font-weight: 500; }
+.wz-radio-row:has(.wz-radio:focus-visible) { outline: 2px solid var(--wz-cerulean-500); outline-offset: 2px; }
+.wz-group { border: 1px solid var(--wz-n-200) !important; border-radius: 6px; padding: 12px 16px 16px !important; display: flex; flex-direction: column; gap: 12px; }
+.wz-group > legend { padding: 0 6px !important; margin-left: -6px; color: var(--wz-prussian-500); }
+.wz-list-item { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.wz-list-item > :first-child { flex: 1 1 220px; }
+.wz-list-group > .wz-btn { align-self: flex-start; }
+.wz-outcome { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 6px; background: var(--wz-prussian-50); border-left: 0; }
+.wz-outcome-positive { background: var(--wz-success-bg); }
+.wz-outcome-positive .wz-title { color: #1f5c39; }
+.wz-outcome-caution { background: var(--wz-warning-bg); }
+.wz-outcome-caution .wz-title { color: #6b430e; }
+.wz-outcome-negative { background: var(--wz-danger-bg); }
+.wz-outcome-negative .wz-title { color: #8c1d17; }
+.wz-reasons { display: flex; flex-direction: column; }
+.wz-reason { padding: 10px 0; border-top: 1px solid var(--wz-n-200); display: flex; flex-direction: column; gap: 6px; }
+.wz-reason:first-of-type { border-top: 0; padding-top: 2px; }
+.wz-reason-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.wz-reason-label { font-weight: 500; color: var(--wz-prussian-500); }
+.wz-rules { display: flex; flex-direction: column; gap: 4px; }
+.wz-rule { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; line-height: 22px; color: var(--wz-n-600); }
+.wz-rule-no { font-size: 12px; font-weight: 700; color: var(--wz-prussian-300); white-space: nowrap; }
+.wz-summary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.wz-summary-group { border: 1px solid var(--wz-n-200); border-radius: 6px; padding: 12px 16px; }
+.wz-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wz-summary-head .wz-h4 { margin: 0; }
+.wz-summary-row { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--wz-n-200); font-size: 14px; line-height: 20px; }
+.wz-summary-row:first-child { border-top: 0; }
+.wz-summary-row dt { color: var(--wz-n-600); }
+.wz-summary-row dd { text-align: right; font-weight: 500; }
+.wz-summary-row dd.wz-muted { font-weight: 400; font-style: italic; }
+.wz-depth-1 dt { padding-left: 12px; } .wz-depth-2 dt { padding-left: 24px; } .wz-depth-3 dt { padding-left: 36px; }
+
+@media (prefers-reduced-motion: reduce) { .wz * { transition: none !important; } }
+
+/* ------------------------------------------------------------ print */
+@media print {
+  .wz { background: #fff; padding: 0; font-size: 11pt; line-height: 1.45; }
+  .wz-top, .wz-body { max-width: none; }
+  .wz-body, .wz-body:not(.wz-body-single) { display: block; }
+  .wz-card, .wz-panel { box-shadow: none; border: 1px solid var(--wz-n-300); margin-bottom: 12pt; break-inside: auto; }
+  .wz-side { position: static; max-height: none; overflow: visible; display: block; }
+  .wz-progress, .wz-actions, .wz-restart, .wz-export, .wz-trail-change, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron { display: none !important; }
+  .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
+  .wz .wz-disclosure-body[hidden] { display: flex !important; }
+  .wz .wz-panel-disclosure > .wz-disclosure-body[hidden] { display: block !important; }
+  .wz-disclosure-button { min-height: 0; padding-top: 8pt !important; padding-bottom: 4pt !important; color: var(--wz-prussian-500); }
+  .wz-design, .wz-finding, .wz-map-design, .wz-reason, .wz-summary-group, .wz-gate, .wz-trail-item { break-inside: avoid; }
+  .wz-title { font-size: 18pt; line-height: 1.25; }
+  .wz * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+`
+);
+
+// ../wizard/src/compile.ts
+var engine = src_exports;
+var here = dirname(fileURLToPath(import.meta.url));
+var cachedAssets;
+async function loadWizardAssets() {
+  if (cachedAssets) return cachedAssets;
+  const prebuilt = resolve(here, "assets.json");
+  if (existsSync(prebuilt)) return cachedAssets = JSON.parse(readFileSync(prebuilt, "utf8"));
+  const standalone = resolve(here, "standalone.ts");
+  const engineEntry = resolve(here, "../../engine/src/index.ts");
+  if (!existsSync(standalone) || !existsSync(engineEntry)) {
+    throw new Error('The wizard scripts are not built. Run "npm run build -w @dmn-workbench/wizard" first.');
+  }
+  const { build } = await import("esbuild");
+  const bundle = async (entry, globalName) => {
+    const out = await build({ entryPoints: [entry], bundle: true, format: "iife", target: "es2020", minify: true, write: false, legalComments: "none", ...globalName ? { globalName } : {} });
+    return out.outputFiles[0].text;
+  };
+  cachedAssets = { engineIife: await bundle(engineEntry, "DmnEngine"), runtimeJs: await bundle(standalone) };
+  return cachedAssets;
+}
+var sha256 = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
+var safeScript = (js) => js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
+var escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
+function buildWizardHtml(bundle, assets) {
+  const css = PAGE_CSS + WIZARD_CSS;
+  const engineJs = safeScript(assets.engineIife);
+  const runtimeJs = safeScript(assets.runtimeJs);
+  const data = JSON.stringify(bundle).replace(/</g, "\\u003c");
+  const title = bundle.sidecar?.presentation?.title ?? bundle.meta.modelFile ?? "Wizard";
+  const csp = [`default-src 'none'`, `script-src ${sha256(engineJs)} ${sha256(runtimeJs)}`, `style-src ${sha256(css)}`, `img-src data:`, `base-uri 'none'`, `form-action 'none'`].join("; ");
+  return [
+    "<!doctype html>",
+    '<html lang="en">',
+    "<head>",
+    '<meta charset="utf-8">',
+    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    '<meta name="referrer" content="no-referrer">',
+    '<meta name="generator" content="DMN Workbench wizard">',
+    `<title>${escapeHtml(title)}</title>`,
+    `<style>${css}</style>`,
+    "</head>",
+    "<body>",
+    '<div id="wizard-root"><noscript>This guide needs JavaScript. Open the file in a browser with JavaScript on.</noscript></div>',
+    `<script type="application/json" id="wizard-data">${data}</script>`,
+    `<script>${engineJs}</script>`,
+    `<script>${runtimeJs}</script>`,
+    "</body>",
+    "</html>",
+    ""
+  ].join("\n");
+}
+async function compileWizard(input) {
+  const fail = (message, path = "") => ({ ok: false, mode: "form", problems: [{ severity: "error", path, message }] });
+  let sidecarText = input.sidecarText;
+  if (sidecarText === void 0 && input.sidecarPath) {
+    if (!existsSync(input.sidecarPath)) return fail(`The sidecar file "${input.sidecarPath}" does not exist.`);
+    sidecarText = readFileSync(input.sidecarPath, "utf8");
+  }
+  if (sidecarText === void 0 && input.dmnText === void 0 && !input.dmnPath) return fail("Give a sidecar file or a DMN file.");
+  let dmnPath = input.dmnPath;
+  let dmnText = input.dmnText;
+  if (dmnText === void 0 && !dmnPath && sidecarText !== void 0) {
+    const parsed = parseSidecarYaml(sidecarText);
+    if (hasErrors(parsed.problems)) return { ok: false, mode: "form", problems: parsed.problems };
+    const named = parsed.data?.model?.file;
+    if (typeof named !== "string" || !named.trim()) return fail('The sidecar does not name its DMN file. Add "model.file", or give the DMN file.', "model.file");
+    dmnPath = resolve(dirname(input.sidecarPath ?? "."), basename(named.trim()));
+  }
+  if (dmnText === void 0) {
+    if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, "model.file");
+    dmnText = readFileSync(dmnPath, "utf8");
+  }
+  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath }, engine);
+  if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
+  const bundle = {
+    mode: checked.mode,
+    sidecar: checked.sidecar ?? null,
+    dmnXml: dmnText,
+    meta: {
+      ...dmnPath ? { modelFile: basename(dmnPath) } : {},
+      ...input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {},
+      builtAt: input.builtAt ?? (/* @__PURE__ */ new Date()).toISOString()
+    }
+  };
+  const html = buildWizardHtml(bundle, input.assets ?? await loadWizardAssets());
+  const result = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, "utf8") };
+  if (input.outPath) {
+    mkdirSync(dirname(resolve(input.outPath)), { recursive: true });
+    writeFileSync(input.outPath, html, "utf8");
+    result.outPath = resolve(input.outPath);
+  }
+  return result;
+}
+export {
+  buildWizardHtml,
+  compileWizard,
+  formatProblems,
+  loadWizardAssets,
+  validateWizard
+};
