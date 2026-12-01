@@ -1,0 +1,61 @@
+# Form mode sidecar for loan-pre-approval.dmn. Every key is optional.
+# The model gives the steps (its inputs), the fields (its types) and the result.
+# This file only adds wording and look.
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+
+model:
+  file: loan-pre-approval.dmn
+  decision: Pre-approval
+
+presentation:
+  title: Loan pre-approval
+  intro: Answer a few questions about the loan and the applicant. You get a proposed answer and the reasons for it.
+  disclaimer: The answer is a proposal on the values you typed. It is not a credit decision.
+  showResult: Show the answer
+
+steps:
+  - input: Loan request
+    title: The loan
+    intro: Use the numbers from the loan request.
+    fields:
+      amount: {label: Loan amount, unit: DKK, placeholder: '180000'}
+      rate: {label: Yearly interest rate, help: 'Write it as a decimal number: 0.041 is 4.1 %.', placeholder: '0.041'}
+      months: {label: Term, unit: months, placeholder: '240'}
+  - input: Applicant
+    title: The applicant
+    fields:
+      age: {label: Age, unit: years}
+      monthly income: {label: Monthly income, unit: DKK, help: Income after tax.}
+      credit score: {label: Credit score, help: You can find it in the credit report.}
+      employment:
+        label: Employment
+        widget: radio
+        choices:
+          Self-employed: Self-employed
+          Student: Student
+
+results:
+  title: Pre-approval
+  reasonsTitle: Why this answer
+  values:
+    Approved:
+      tone: positive
+      title: The loan can be pre-approved
+      message: You can continue with the application.
+    Referred:
+      tone: caution
+      title: A person must review this loan
+      message: Send the application to manual review. The reasons below say what the model found.
+  decisions:
+    Affordability: {label: Can pay the monthly instalment}
+    Credit risk category: {label: Credit risk}
+
+record:
+  title: Loan pre-approval record
+  sections: [result, reasons, inputs, problems]
+  note: Made with the fictional sample model. Not a credit decision.
+
+export:
+  explicitActions: [print]

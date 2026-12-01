@@ -1,0 +1,66 @@
+/**
+ * Starts a wizard in a page. This is the same code for the live preview in the workbench and for
+ * the compiled HTML file. It does not add the style: see `mountWizard` in render.ts for that.
+ */
+import { createFormWizard, type FormWizard } from './form';
+import { formRecord, guidedRecord } from './record';
+import { renderForm } from './render-form';
+import { renderGuided } from './render-guided';
+import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './runtime';
+import { modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
+
+export interface MountOptions {
+  /** The checked sidecar. Null or missing gives a form wizard with the names from the model. */
+  sidecar?: Sidecar | null;
+  /** The DMN XML text. */
+  dmnXml: string;
+  /** The engine: the `@dmn-workbench/engine` module or the `DmnEngine` global. */
+  engine: EngineApi;
+  /** File names and build time for the exported record. */
+  meta?: WizardMeta;
+  /** The clock for the record date. Default: the real time. */
+  now?: () => Date;
+}
+
+export interface WizardHandle {
+  mode: WizardMode;
+  /** The state machine. Use it to read the answers, to replay a log (`load`) or to listen (`subscribe`). */
+  wizard: GuidedWizard | FormWizard;
+  /** The proposed record as Markdown, for the state that is shown. */
+  record(): string;
+  /** Removes the wizard from the page. */
+  destroy(): void;
+}
+
+export function mountWizardCore(container: HTMLElement, options: MountOptions): WizardHandle {
+  const mode = modeOf(options.sidecar);
+  const meta = options.meta ?? {};
+  const now = options.now ?? (() => new Date());
+  const root = container.ownerDocument.createElement('div');
+  root.className = `wz wz-mode-${mode}`;
+  container.appendChild(root);
+  let stop: () => void;
+  let wizard: GuidedWizard | FormWizard;
+  let record: () => string;
+  if (mode === 'guided') {
+    const sidecar = options.sidecar as GuidedSidecar;
+    const guided = createGuidedWizard(sidecar, createGuidedEvaluator(options.engine, options.dmnXml, sidecar));
+    wizard = guided;
+    record = () => guidedRecord(guided, { meta, date: now() });
+    stop = renderGuided(root, guided, { meta, now });
+  } else {
+    const form = createFormWizard(options.engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
+    wizard = form;
+    record = () => formRecord(form, { meta, date: now() });
+    stop = renderForm(root, form, { meta, now });
+  }
+  return {
+    mode,
+    wizard,
+    record,
+    destroy() {
+      stop();
+      root.remove();
+    },
+  };
+}
