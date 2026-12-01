@@ -7,7 +7,7 @@ import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRu
 import { useStore, update, select, openFocus, openTypes, show, currentCase, currentResult, setState, openAsk, type State } from '../store';
 import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
-  KIND_LABEL, HIT_POLICIES, type AnyNode, type ScopeName,
+  KIND_LABEL, type AnyNode, type ScopeName,
 } from '../model-ops';
 import { KINDS, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
 import { whyText, toFeel } from '../describe';
@@ -364,22 +364,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
                 </select>
               </label>
             ) : <span class="pill"><KindGlyph kind={node.kind} />{expr ? kindLabel(expr) : KIND_LABEL[node.kind]}</span>}
-            {expr?.kind === 'decisionTable' && (
-              <label class="pill select" title={HIT_POLICIES.find(h => h.value === expr.hitPolicy)?.hint}>
-                <span>Hit policy</span>
-                <select aria-label="Hit policy" disabled={readOnly} value={expr.hitPolicy} onChange={e => { const v = (e.target as HTMLSelectElement).value as DecisionTable['hitPolicy']; mutateExpr<DecisionTable>('Change hit policy', t => { t.hitPolicy = v; if (v !== 'COLLECT') t.aggregation = undefined; }); }}>
-                  {HIT_POLICIES.map(h => <option value={h.value}>{h.label}</option>)}
-                </select>
-              </label>
-            )}
-            {expr?.kind === 'decisionTable' && expr.hitPolicy === 'COLLECT' && (
-              <label class="pill select">
-                <span>Collect as</span>
-                <select aria-label="Aggregation" disabled={readOnly} value={expr.aggregation ?? ''} onChange={e => { const v = (e.target as HTMLSelectElement).value; mutateExpr<DecisionTable>('Change aggregation', t => { t.aggregation = (v || undefined) as DecisionTable['aggregation']; }); }}>
-                  <option value="">List</option><option value="SUM">Sum</option><option value="COUNT">Count</option><option value="MIN">Minimum</option><option value="MAX">Maximum</option>
-                </select>
-              </label>
-            )}
+            {/* the hit policy is in the corner cell of the table, as in the DMN notation */}
             {'variable' in node && (readOnly
               ? <span class="pill">{node.kind === 'inputData' ? 'Type' : 'Result type'}: {typeRef ?? 'Any'}</span>
               : <TypeSelect pill model={model} value={typeRef} label={node.kind === 'inputData' ? 'Type' : 'Result type'} onChange={v => mutateNode('Change type', el => { el.variable.typeRef = v; })} />)}
@@ -417,7 +402,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         )}
 
         {expr?.kind === 'decisionTable' && (
-          <DecisionTableGrid model={viewModel} elementId={id} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
+          <DecisionTableGrid model={viewModel} elementId={id} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
             mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>Why {show(result.value, 60)}?</b> {whyText(expr, result.table, result.value)}</p>}
