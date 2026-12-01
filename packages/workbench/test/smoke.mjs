@@ -28,6 +28,8 @@ const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
 // a model with an intake decision and no sidecar, for "Create guided sidecar"
 await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws, 'models', 'intake-only.dmn'));
+// a model without tests and without a sidecar, that the other parts of this test do not change
+await copyFile(resolve(here, '../samples/order-price.dmn'), join(ws, 'models', 'plain.dmn'));
 const ONLY = process.env.ONLY;
 const startServer = async (port, extra = []) => {
   const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', ws, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });

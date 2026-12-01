@@ -212,7 +212,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForFunction(() => window.__workbench.getState().sidecar?.includes('Loan check from disk'), null, { timeout: 8000 }).then(() => check('a change of the sidecar file on disk loads into the workbench', true), () => check('a change of the sidecar file on disk loads into the workbench', false));
 
   // ---------------------------------------------------------------- a model without a sidecar
-  await open('order-price.dmn');
+  await open('plain.dmn');
   await inFrame('.wz-title').waitFor();
   await waitStatus('ok');
   check('a model without a sidecar gives a form wizard from the names in the model', (await count('[data-no-sidecar]')) === 1 && /Works without a sidecar/.test(await text('[data-wizard-status]')) && /Order/.test(await inFrame('.wz-title').textContent()) && (await st()).sidecar === null);

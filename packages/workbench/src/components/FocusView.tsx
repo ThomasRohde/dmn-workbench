@@ -427,7 +427,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             onChange={text => update('Edit expression', m => { const e = exprOf(findNode(m, id)); if (e?.kind !== 'literal' || e.text === text) return; e.text = text; }, { key: 'expr:' + id })} />
         )}
         {boxed && boxed.kind === 'unsupported' && (
-          <div class="notice"><b>This logic is a boxed {boxed.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it, and the engine does not evaluate it. You can write the same logic as a FEEL expression.</div>
+          <div class="notice"><b>This logic is a boxed {boxed.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>
         )}
         {boxed && boxed.kind !== 'unsupported' && (
           <>

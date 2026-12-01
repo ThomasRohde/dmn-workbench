@@ -112,6 +112,7 @@ export function suggestionsAt(text: string, pos: number, model: DmnModel): Sugge
   return options.length ? { from: ctx.from + (ctx.prefix.length - ctx.prefix.trimStart().length), options } : null;
 }
 
+const a = (words: string) => (/^[aeiou]/i.test(words) ? 'an ' : 'a ') + words;
 const shape = (node: KeyNode) => (node.item ? 'list' : node.keys || node.each ? 'map' : node.values && node.values.length <= 4 ? node.values.join(' | ') : node.ref ? REF_WORDS[node.ref] : undefined);
 
 export interface KeyHelp {
@@ -141,7 +142,7 @@ export function helpAt(text: string, pos: number): KeyHelp | null {
   return {
     path: pathText(path), key: String(last), doc: node.doc,
     ...(node.values ? { values: node.values } : {}),
-    ...(free && parent?.eachRef ? { ref: `This key is a ${REF_WORDS[parent.eachRef]}${parent.eachRef === 'label' ? '' : ' from the model'}.` } : node.ref ? { ref: `The value is a ${REF_WORDS[node.ref]} from the model.` } : {}),
+    ...(free && parent?.eachRef ? { ref: `This key is ${a(REF_WORDS[parent.eachRef])}${parent.eachRef === 'label' ? '' : ' from the model'}.` } : node.ref ? { ref: `The value is ${a(REF_WORDS[node.ref])} from the model.` } : {}),
     ...(node.required ? { required: true } : {}),
   };
 }

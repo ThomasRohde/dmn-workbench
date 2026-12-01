@@ -134,7 +134,7 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
   if (expr.kind === 'literal') return <Feel ctx={ctx} path={path} expr={expr} label="FEEL expression" />;
 
   if (expr.kind === 'unsupported') {
-    return <div class="notice"><b>This part is a boxed {expr.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it, and the engine does not evaluate it. You can write the same logic as a FEEL expression.</div>;
+    return <div class="notice"><b>This part is a boxed {expr.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>;
   }
 
   if (expr.kind === 'decisionTable') {

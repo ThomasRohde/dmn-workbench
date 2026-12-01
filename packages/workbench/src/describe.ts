@@ -105,7 +105,7 @@ export function exprText(e: Expression | undefined, indent = ''): string {
     case 'relation': return [indent + `relation with the columns ${e.columns.map(c => c.name).join(', ')}`, ...e.rows.map((r, i) => `${pad}${i + 1}: ${r.cells.map(c => (c.kind === 'literal' ? c.text.trim() : `(${c.kind})`)).join(' | ')}`)].join('\n');
     case 'invocation': return [indent + `call of${nested(e.callee)}`, ...e.bindings.map(b => `${pad}${b.parameter.name}:${nested(b.expression)}`)].join('\n');
     case 'function': return [indent + `function (${e.parameters.map(p => p.name + (p.typeRef ? ': ' + p.typeRef : '')).join(', ')})`, `${pad}body:${nested(e.body)}`].join('\n');
-    case 'unsupported': return indent + `boxed ${e.elementName} (the workbench keeps it but cannot evaluate or edit it)`;
+    case 'unsupported': return indent + `boxed ${e.elementName} (the workbench keeps it but cannot show or edit it)`;
   }
 }
 
