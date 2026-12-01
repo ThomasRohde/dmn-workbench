@@ -925,7 +925,8 @@ class Run {
       try {
         const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
         // A function body with a declared type: the result must fit it, as for a decision.
-        return this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where);
+        // The type can be written on the body or on the function itself.
+        return this.fitType(this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;
       }
