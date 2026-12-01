@@ -354,7 +354,30 @@ export class FormWizard {
     for (const l of [...this.listeners]) l();
   }
   private run(): EngineEvaluation {
-    return this.instance.evaluate(prune(this.values) as Record<string, unknown>, this.plan.decision.id);
+    return this.instance.evaluate(this.engineValues(), this.plan.decision.id);
+  }
+
+  /**
+   * The values as the engine gets them: empty texts are "not given", and a list that the page shows
+   * as empty ("No claims yet") is an empty list, not a missing value.
+   */
+  engineValues(): Record<string, unknown> {
+    const out = prune(this.values) as Record<string, unknown>;
+    const fill = (f: FormField, v: unknown): unknown => {
+      if (f.list) return Array.isArray(v) ? v.map((item) => fill({ ...f, list: false }, item)) : v === null || v === undefined ? [] : v;
+      if (f.kind === 'group' && isObj(v)) {
+        for (const c of f.children) {
+          const next = fill(c, has(v, c.name) ? v[c.name] : undefined);
+          if (next !== undefined && !RESERVED.includes(c.name)) Object.defineProperty(v, c.name, { value: next, enumerable: true, writable: true, configurable: true });
+        }
+      }
+      return v;
+    };
+    for (const step of this.plan.steps) {
+      if (!has(out, step.input) && !step.root.list) continue;
+      Object.defineProperty(out, step.input, { value: fill(step.root, has(out, step.input) ? out[step.input] : undefined), enumerable: true, writable: true, configurable: true });
+    }
+    return out;
   }
 
   get atResult(): boolean {
@@ -506,7 +529,8 @@ export class FormWizard {
     const step = this.plan.steps[stepIndex];
     const segments = step ? FormWizard.segmentsOf(step.input, path) : null;
     const field = segments ? this.fieldAt(stepIndex, segments) : undefined;
-    return field && field.label ? message.split(`"${path}"`).join(`"${field.label}"`) : message;
+    if (!field || !field.label) return message;
+    return message.split(`The input "${path}"`).join(`"${field.label}"`).split(`"${path}"`).join(`"${field.label}"`);
   }
 
   /** The engine's name for a place in an input, as it appears in its messages: `Applicant.monthly income`, `Items[2].price`. */
@@ -708,10 +732,16 @@ export class FormWizard {
     });
     const answer = s?.results?.title ?? this.plan.decision.name;
     const n = steps.length;
+    // The question of the decision, when the model has one, says what is answered.
+    const question = this.plan.decision.question?.trim();
+    const count = n === 1 ? 'one step' : `${n} steps`;
     const lead =
       s?.presentation?.intro ??
-      this.plan.decision.question ??
-      (n === 0 ? `This gives a proposed answer for "${answer}". It needs no input.` : `Answer ${n === 1 ? 'one step' : `${n} steps`} and get a proposed answer for "${answer}", with the reasons behind it.`);
+      (n === 0
+        ? `${question ? `${question} ` : ''}This gives a proposed answer for "${answer}". It needs no input.`
+        : question
+          ? `${question} Answer ${count} and get a proposed answer, with the reasons behind it.`
+          : `Answer ${count} and get a proposed answer for "${answer}", with the reasons behind it.`);
     return { title: s?.presentation?.title ?? (this.plan.modelName || this.plan.decision.name), lead, answer, steps };
   }
 

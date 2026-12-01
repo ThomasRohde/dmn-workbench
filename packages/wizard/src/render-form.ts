@@ -31,6 +31,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   let first = true;
   let drawnPage = '';
   let redrawWanted = false;
+  let drawnExample = wizard.example;
   /** Which item of each list is open, by the place of the list. */
   const openItems = new Map<string, number>();
   /** What to focus after the next redraw of the same page. */
@@ -44,8 +45,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const draw = () => {
     const key = pageKey();
+    // New example values from the host add or remove a button: the page is built again.
+    if (drawnExample !== wizard.example) redrawWanted = true;
+    drawnExample = wizard.example;
     // Typing changes the values but must not rebuild the page: the field would lose the cursor.
-    if (key === drawnPage && !redrawWanted && !first && key !== 'result') {
+    if (key === drawnPage && !redrawWanted && !first && key.startsWith('step-')) {
       refreshLive();
       return;
     }
@@ -108,7 +112,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   };
 
   const backButton = () =>
-    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.started = false; draw(); } else wizard.back(); } }, icon('back'), L.back);
+    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: L.back, onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.started = false; draw(); } else wizard.back(); } }, icon('back'), h('span', { class: 'wz-btn-label' }, L.back));
 
   const exampleButton = (stepIndex?: number) =>
     wizard.hasExample(stepIndex)
@@ -352,9 +356,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       /** Alt+ArrowUp and Alt+ArrowDown move an item, also where there is no button for it. */
       const moveKeys = (i: number) => (e: KeyboardEvent) => {
         if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+        // the innermost list takes the keys: a claim moves, not the driver around it
+        e.stopPropagation();
+        e.preventDefault();
         const to = i + (e.key === 'ArrowUp' ? -1 : 1);
         if (to < 0 || to >= items.length) return;
-        e.preventDefault();
         if (openItems.get(path) === i) openItems.set(path, to);
         const focused = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-field]')?.getAttribute('data-field');
         const suffix = focused && focused.startsWith(at(i)) ? focused.slice(at(i).length) : null;

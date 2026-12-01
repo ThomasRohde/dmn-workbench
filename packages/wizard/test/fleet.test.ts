@@ -239,6 +239,21 @@ describe('a large model with no sidecar', () => {
     });
   });
 
+  it('a list that was left empty goes to the engine as an empty list, not as a missing value', () => {
+    const w = createFormWizard(api, FLEET_DMN);
+    const c = CASES[1].inputs as any;
+    w.setValue('Policy', [], c.Policy);
+    w.setValue('Company', [], c.Company);
+    // the driver has no "claims" at all: the page shows "No claims yet"
+    w.setValue('Fleet', [], { vehicles: c.Fleet.vehicles, drivers: [{ name: 'Anna', 'birth date': '1980-05-20', 'licence date': '1999-01-10', points: '0' }] });
+    expect((w.engineValues().Fleet as any).drivers[0].claims).toEqual([]);
+    expect((w.values.Fleet as any).drivers[0].claims).toBeUndefined();
+    const r = w.result();
+    expect(r.reasons.find((x) => x.name === 'Worst driver score')!.json).toBe(CASES[1].expect['Worst driver score']);
+    expect(r.reasons.find((x) => x.name === 'Gross premium')!.json).toBe(CASES[1].expect['Gross premium']);
+    expect(r.problems).toEqual([]);
+  });
+
   it('the first screen is part of the state of the wizard', () => {
     const w = createFormWizard(api, FLEET_DMN);
     expect(captureState(w)).toMatchObject({ cursor: 0, started: false });
