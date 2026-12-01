@@ -16,9 +16,13 @@ interface Props {
   readOnly?: boolean;
   valueOf?: (path: string[]) => string | undefined;
   onChange: (text: string) => void;
+  /** A small editor without line numbers, for one part of a boxed expression. */
+  compact?: boolean;
+  label?: string;
+  placeholder?: string;
 }
 
-export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange }: Props) {
+export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const live = useRef({ scope, valueOf, onChange, text });
@@ -31,10 +35,10 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     const commit = onChange; // bound to this element: a late flush must not go to the next one
     const flush = () => { clearTimeout(timer.current); if (pending.current !== null) { const t = pending.current; pending.current = null; commit(t); } };
     const v = createFeelEditor({
-      parent: host.current!, doc: text, mode: 'expression', multiline: true, ariaLabel: 'FEEL expression',
+      parent: host.current!, doc: text, mode: 'expression', multiline: true, gutter: !compact, ariaLabel: label ?? 'FEEL expression',
       scope: () => live.current.scope, valueOf: p => live.current.valueOf?.(p),
       lint: t => checkFeel(t, { mode: 'expression', names: scopeNamesOnly(live.current.scope) }),
-      placeholder: 'Type a FEEL expression. Ctrl Space shows the names you can use.',
+      placeholder: placeholder ?? (compact ? 'FEEL' : 'Type a FEEL expression. Ctrl Space shows the names you can use.'),
       onChange: t => { if (readOnly || external.current) return; pending.current = t; clearTimeout(timer.current); timer.current = setTimeout(flush, 350); },
     });
     view.current = v;
@@ -52,5 +56,5 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     if (now !== text) { external.current = true; try { v.dispatch({ changes: { from: 0, to: now.length, insert: text } }); } finally { external.current = false; } }
   }, [text]);
 
-  return <div class={`feel-editor${readOnly ? ' read-only' : ''}`} ref={host} />;
+  return <div class={`feel-editor${compact ? ' compact' : ''}${readOnly ? ' read-only' : ''}`} ref={host} />;
 }

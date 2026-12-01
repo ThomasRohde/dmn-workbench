@@ -3,11 +3,12 @@
  * The selected case drives the value chips on the Map and the highlight in Focus.
  */
 import { useMemo, useRef } from 'preact/hooks';
-import type { DmnModel } from '../engine';
-import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, type CaseResult, type State } from '../store';
+import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
+import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, openAsk, type CaseResult, type State } from '../store';
 import { decisionsOf, inputsOf, linksOf } from '../model-ops';
+import { callsOf } from '../insight';
 import { ValueField, DraftInput, looseText } from './InputFields';
-import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose } from './icons';
+import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
 
 /** Decisions in the order of the flow: the ones that others need first, the final ones last. */
 export function orderedDecisions(model: DmnModel) {
@@ -21,6 +22,24 @@ export function orderedDecisions(model: DmnModel) {
     return v;
   };
   return decisionsOf(model).map((x, i) => ({ x, i, depth: d(x.id) })).sort((a, b) => a.depth - b.depth || a.i - b.i).map(o => o.x);
+}
+
+/** The columns of the rail: every decision in the order of the flow, and each BKM just before the first decision that calls it. */
+export function railColumns(model: DmnModel): (Decision | BusinessKnowledgeModel)[] {
+  const calls = linksOf(model).filter(l => l.kind === 'knowledge');
+  const seen = new Set<string>();
+  const out: (Decision | BusinessKnowledgeModel)[] = [];
+  const addFunctions = (callerId: string, depth = 0) => {
+    for (const l of calls.filter(x => x.target === callerId)) {
+      const fn = model.drgElements.find(e => e.id === l.source);
+      if (fn?.kind !== 'bkm' || seen.has(fn.id) || depth > 6) continue;
+      seen.add(fn.id);
+      addFunctions(fn.id, depth + 1);
+      out.push(fn);
+    }
+  };
+  for (const d of orderedDecisions(model)) { addFunctions(d.id); out.push(d); }
+  return out;
 }
 
 export function Segments({ results, onPick, current }: { results: CaseResult[]; onPick?: (i: number) => void; current?: number }) {
@@ -45,7 +64,7 @@ function failureSentence(s: State): { index: number; text: string; name: string 
 export function TestRail({ narrow }: { narrow: boolean }) {
   const s = useStore();
   const model = s.model!;
-  const decisions = useMemo(() => orderedDecisions(model), [model]);
+  const columns = useMemo(() => railColumns(model), [model]);
   const counts = testCounts(s.results);
   const cases = s.tests.cases;
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -86,6 +105,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
         {fail && (
           <div class="rail-fail">
             <span><b>{fail.name}.</b> {fail.text}</span>
+            <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask Copilot why</button>
             <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
           </div>
         )}
@@ -108,7 +128,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
             <thead>
               <tr>
                 <th class="c-name" scope="col">Case</th>
-                {decisions.map(d => <th scope="col" class={s.selectedId === d.id ? 'cur' : ''}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={`Open "${d.name}"`}>{d.name}</button></th>)}
+                {columns.map(d => <th scope="col" class={`${s.selectedId === d.id ? 'cur' : ''}${d.kind === 'bkm' ? ' fn' : ''}`}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={d.kind === 'bkm' ? `Function "${d.name}": the result of its first call in each case. Click to open.` : `Open "${d.name}"`}>{d.name}</button></th>)}
                 <th scope="col" class="c-result">Result</th>
                 <th class="c-actions"><span class="sr-only">Actions</span></th>
               </tr>
@@ -121,7 +141,16 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                   <tr key={i} class={`${on ? 'on' : ''} ${r?.pass === false ? 'failed' : ''}`} data-case={i} tabIndex={on ? 0 : -1} aria-selected={on}
                     onClick={() => selectCase(i)} onDblClick={() => setState({ editCase: i })}>
                     <th scope="row" class="c-name">{c.name}</th>
-                    {decisions.map(d => {
+                    {columns.map(d => {
+                      if (d.kind === 'bkm') {
+                        const calls = callsOf(r?.evaluation, d.id);
+                        return (
+                          <td class={`fn${s.selectedId === d.id ? ' cur' : ''}`} data-fn={d.id}>
+                            {calls.first ? <><span class="val" title={`${d.name}(${Object.entries(calls.first.arguments).map(([k, v]) => `${k}: ${show(v)}`).join(', ')}) = ${show(calls.first.value)}`}>{show(calls.first.value, 24)}</span>{calls.count > 1 && <span class="times" title={`Called ${calls.count} times in this case. This is the first result.`}>×{calls.count}</span>}</>
+                              : <span class="muted" title="No decision called this function in this case">{r?.error ? 'error' : '–'}</span>}
+                          </td>
+                        );
+                      }
                       const dr = r?.evaluation?.decisions[d.id];
                       const check = r?.checks[d.name];
                       return (
@@ -134,6 +163,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                     })}
                     <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}</td>
                     <td class="c-actions">
+                      {r?.pass === false && <button class="btn ghost sm icon" aria-label={`Ask Copilot why the case ${c.name} fails`} title="Ask Copilot why this case fails" onClick={e => { e.stopPropagation(); selectCase(i); openAsk({ caseIndex: i, preset: 'why-fail' }); }}><IconSpark /></button>}
                       <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
                       <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>
                       <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>

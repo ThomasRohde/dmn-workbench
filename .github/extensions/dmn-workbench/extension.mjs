@@ -4,14 +4,17 @@
 //   - serves the built workbench UI from ./ui (built by packages/workbench/build.mjs),
 //   - reads and writes .dmn and .tests.yaml files inside the workspace (never outside it),
 //   - pushes events to the page (server-sent events) and gets the page state back,
-//   - gives the agent actions: read the model, see the selection, open a file, propose a change, run the tests.
+//   - gives the agent actions in four groups: Build, Check, Test and Explain,
+//   - sends "Ask Copilot" requests from the page to the agent (session.sendAndWait of the Copilot SDK).
 //
 // The decision engine runs in the page. The agent actions that need it are sent to the page and answered there.
 //
 // Development without the Copilot app:
-//   node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>]
-//   then open http://127.0.0.1:5173/ . In dev mode the actions are also reachable with
-//   POST http://127.0.0.1:5173/dev/action/<name>  (JSON body = the action input).
+//   node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
+//   then open http://127.0.0.1:5173/ . In dev mode
+//     POST /dev/action/<name>   runs an agent action (JSON body = the action input),
+//     GET  /dev/asks            lists the "Ask Copilot" requests that the page sent (they go nowhere in dev mode),
+//     POST /dev/answer          {id, text} answers one of them, as Copilot would.
 import { createServer } from 'node:http';
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
@@ -24,10 +27,13 @@ const uiDir = join(here, 'ui');
 const argv = process.argv.slice(2);
 const DEV = argv.includes('--dev');
 const argValue = name => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const ASSET_TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.otf': 'font/otf', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.map': 'application/json' };
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'probe-output', '.claude']);
 const RPC_TIMEOUT_MS = 20000;
+const ASK_TIMEOUT_MS = 10 * 60 * 1000;
+const POLL_MS = 1500;
+const MAX_PROMPT = 60000;
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const isModelFile = p => /\.dmn$/i.test(p);
@@ -61,21 +67,77 @@ async function insideRoot(root, relativePath, { mustExist = false } = {}) {
   return full;
 }
 
-async function listModels(root, dir = root, found = [], depth = 0) {
+/** Every .dmn and .tests.yaml file of the workspace, with its change time. */
+async function walkFiles(root, dir = root, found = [], depth = 0) {
   if (depth > 8) return found;
   let entries = [];
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return found; }
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await listModels(root, full, found, depth + 1); }
-    else if (isModelFile(entry.name)) {
-      const rel = relative(root, full).split(sep).join('/');
-      const tests = full.replace(/\.dmn$/i, '') + '.tests.yaml';
-      found.push({ path: rel, hasTests: await stat(tests).then(() => true, () => false) });
+    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1); }
+    else if (isModelFile(entry.name) || isTestsFile(entry.name)) {
+      const mtime = await stat(full).then(s => s.mtimeMs, () => 0);
+      found.push({ path: relative(root, full).split(sep).join('/'), mtime });
     }
   }
-  return found.sort((a, b) => a.path.localeCompare(b.path));
+  return found;
+}
+
+async function listModels(root) {
+  const all = await walkFiles(root);
+  const paths = new Set(all.map(f => f.path));
+  return all.filter(f => isModelFile(f.path))
+    .map(f => ({ path: f.path, hasTests: paths.has(f.path.replace(/\.dmn$/i, '') + '.tests.yaml') }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
+/**
+ * Tell `onChange(path)` when a model or test file changes on disk. Uses fs.watch where the platform
+ * can watch a folder tree, and looks at the change times every 1.5 seconds where it cannot.
+ */
+function watchFiles(root, mode, onChange) {
+  const timers = new Map();
+  const later = rel => {
+    clearTimeout(timers.get(rel));
+    timers.set(rel, setTimeout(() => { timers.delete(rel); onChange(rel); }, 150));
+  };
+  let watcher = null, poll = null, closed = false;
+  const startPolling = () => {
+    if (poll || closed) return;
+    let known = null, busy = false;
+    const scan = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const now = new Map((await walkFiles(root)).map(f => [f.path, f.mtime]));
+        if (known) {
+          for (const [rel, mtime] of now) if (known.get(rel) !== mtime) onChange(rel);
+          for (const rel of known.keys()) if (!now.has(rel)) onChange(rel);
+        }
+        known = now;
+      } finally { busy = false; }
+    };
+    scan();
+    poll = setInterval(scan, POLL_MS);
+    poll.unref?.();
+  };
+  if (mode === 'poll') startPolling();
+  else {
+    try {
+      watcher = watch(root, { recursive: true }, (_type, name) => {
+        if (!name) return;
+        const rel = String(name).split(sep).join('/');
+        if (!(isModelFile(rel) || isTestsFile(rel)) || rel.split('/').some(part => SKIP_DIRS.has(part))) return;
+        later(rel);
+      });
+      watcher.on('error', () => { try { watcher.close(); } catch { /* closed already */ } watcher = null; startPolling(); });
+    } catch { startPolling(); } // for example: recursive watching is not supported on this platform
+  }
+  return {
+    mode: () => (poll ? 'poll' : watcher ? 'watch' : 'off'),
+    close() { closed = true; try { watcher?.close(); } catch { /* ignore */ } clearInterval(poll); for (const t of timers.values()) clearTimeout(t); },
+  };
 }
 
 async function readBody(req, limit = 8 * 1024 * 1024) {
@@ -90,11 +152,98 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail(400, 'The request body is not JSON.'); }
 }
 
+// ------------------------------------------------------------------ the actions the agent sees
+
+const text = { type: 'string' };
+const elementRef = { ...text, description: 'Name or id of a decision, BKM, input data or decision service, for example "Credit risk category".' };
+const caseShape = {
+  type: 'object',
+  properties: {
+    name: { ...text, description: 'A short name that says what the case tests, for example "Score at limit 620".' },
+    description: { ...text, description: 'Optional: why this case exists.' },
+    inputs: { type: 'object', description: 'A value for each input data element, by its name. A structure is an object with the field names of its type, for example {"Applicant": {"age": 34, "credit score": 668}}. Dates are ISO text ("2026-01-31").' },
+    expect: { type: 'object', description: 'The expected result of each decision that the case checks, by decision name, for example {"Pre-approval": "Approved"}. Decisions that are not listed are not checked. A number is compared at the precision you write (1100.26 accepts 1100.2567).' },
+  },
+  required: ['name', 'inputs'],
+};
+const OPERATIONS =
+  'add_rule {decision, when: [one unary test text for each input column, "-" for any] or {"<input expression>": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; ' +
+  'update_rule {decision, rule (1-based), when?, then?, note?}; remove_rule {decision, rule}; duplicate_rule {decision, rule}; set_hit_policy {decision, hitPolicy: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER}; ' +
+  'set_table {element, hitPolicy?, inputs: [{expression (FEEL), typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; ' +
+  'set_expression {element, text (FEEL)} replaces the logic with one FEEL expression; ' +
+  'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; ' +
+  'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; ' +
+  'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; remove_type {name}; ' +
+  'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}.';
+
+const ACTIONS = [
+  // ---- read the state
+  { name: 'get_model_summary', group: 'Explain', description: 'Start here. Describes the DMN model that is open in the workbench: every decision, input data, BKM and data type, how they connect, the problems the engine found, and pass or fail of every test case. Includes changes that are not saved yet.' },
+  { name: 'get_selection', group: 'Explain', description: 'Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says "this decision", "this table" or "this case".' },
+  { name: 'get_element', group: 'Explain', description: 'Returns one element in full: its type, what it reads, calls and is used by, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. Use it before you explain or change an element.', inputSchema: { type: 'object', properties: { element: elementRef }, required: ['element'] } },
+  { name: 'get_model_xml', group: 'Explain', description: 'Returns the DMN 1.6 XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes. Use it only when you need the raw files, for example to rewrite a boxed expression.' },
+  { name: 'list_models', group: 'Build', description: 'Lists the .dmn files in the workspace and says which have a tests file next to them.' },
+  { name: 'open_file', group: 'Build', description: 'Opens a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes: ask the user to save first.', inputSchema: { type: 'object', properties: { path: { ...text, description: 'Path of the .dmn file, relative to the workspace root, for example "models/loan.dmn".' } }, required: ['path'] } },
+  { name: 'select', group: 'Explain', description: 'Selects an element and/or a test case in the workbench, so that the user sees what you talk about. It changes nothing in the model.', inputSchema: { type: 'object', properties: { element: elementRef, testCase: { ...text, description: 'Name of a test case.' } } } },
+
+  // ---- check
+  { name: 'validate_model', group: 'Check', description: 'Checks the whole model: FEEL syntax, unknown names, broken links, loops, table shape, plus the gap and overlap check of every decision table, input data that no decision reads, and decisions without logic. Returns a list of problems in plain English with the element and table cell.' },
+  { name: 'analyze_table', group: 'Check', description: 'Gap and overlap check of one decision table. Returns status (complete, problems or unknown), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example of input values. To fix a gap or overlap, call propose_change with add_rule or update_rule.', inputSchema: { type: 'object', properties: { element: elementRef }, required: ['element'] } },
+
+  // ---- test
+  { name: 'run_tests', group: 'Test', description: 'Runs all test cases of the open model on the engine. Returns pass or fail for each case, and expected and actual values for the failures.' },
+  {
+    name: 'evaluate_case', group: 'Test',
+    description: 'Evaluates the model for one set of input values and explains the result. Give "testCase" (the name of an existing case) or "inputs" (new values). For every decision it returns the value, the matched rules of its decision table with the reason in plain English, the BKM calls with arguments and results, and problems. Use it to answer "why this result?", to see why a case fails, and to find the expected values before you write a test case. It changes nothing.',
+    inputSchema: { type: 'object', properties: { testCase: { ...text, description: 'Name of an existing test case.' }, inputs: caseShape.properties.inputs, decisions: { type: 'array', items: text, description: 'Optional: names of the decisions to return. Default: all.' } } },
+  },
+  {
+    name: 'propose_test_cases', group: 'Test',
+    description: 'Proposes new test cases, or new content for existing cases with the same name. The workbench shows them as a proposal; they are part of the tests only after the user accepts. The answer says what the model gives for each case now, so you see at once if a case would pass. Good cases test the limits: a value exactly at each limit of a rule, one just below and one just above.',
+    inputSchema: { type: 'object', properties: { title: { ...text, description: 'A few words, for example "Test cases for the score limits".' }, description: { ...text, description: 'One or two plain sentences for the user.' }, cases: { type: 'array', items: caseShape, minItems: 1 } }, required: ['cases'] },
+  },
+
+  // ---- build
+  {
+    name: 'propose_change', group: 'Build',
+    description: 'The only way to change the model or the tests. Never edit the .dmn or .tests.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can; use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text or a boxed expression. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        title: { ...text, description: 'A few words: what the change is, for example "Refer scores of exactly 620".' },
+        description: { ...text, description: 'One or two plain sentences for the user: what changes and why.' },
+        operations: {
+          type: 'array',
+          description: 'Operations, applied in order. Each is an object with "op" and its fields. All FEEL goes in as text: a string value needs its quotes ("\\"High\\""). ' + OPERATIONS,
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['add_rule', 'update_rule', 'remove_rule', 'duplicate_rule', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case'] },
+              decision: { ...text, description: 'Name of the decision or BKM that has the decision table (rule operations).' },
+              element: { ...text, description: 'Name of the element to change.' },
+              rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' },
+              when: { description: 'Input cells: an array in column order, or an object by input expression.' },
+              then: { description: 'Output cells: an array in column order, or an object by output name.' },
+              note: text, name: text, kind: text, typeRef: text, text: text, hitPolicy: text,
+            },
+            required: ['op'],
+          },
+        },
+        dmn: { ...text, description: 'The full new DMN XML of the model. Keep the ids of elements that stay, so that the workbench can show what changed.' },
+        tests: { ...text, description: 'The full new content of the tests YAML file (model, cases with name, inputs, expect).' },
+      },
+      required: ['title'],
+    },
+  },
+  { name: 'get_proposal_status', group: 'Build', description: 'Says if a proposal is still waiting for the user, and which proposals the user accepted or rejected.' },
+];
+
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-async function startWorkbench({ root, port = 0, base = '/' }) {
+async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMode = 'auto' }) {
   const clients = new Set();
   const pending = new Map();
   const ownWrites = new Map();
+  const devAsks = [];
   let pageState = null;
   let nextId = 1;
 
@@ -114,47 +263,45 @@ async function startWorkbench({ root, port = 0, base = '/' }) {
   }
 
   // tell the page when a model or test file changes on disk (for example when the agent edits the file)
-  let watcher;
-  const changed = new Map();
-  try {
-    watcher = watch(root, { recursive: true }, (_type, name) => {
-      if (!name) return;
-      const rel = String(name).split(sep).join('/');
-      if (!(isModelFile(rel) || isTestsFile(rel)) || rel.split('/').some(part => SKIP_DIRS.has(part))) return;
-      clearTimeout(changed.get(rel));
-      changed.set(rel, setTimeout(async () => {
-        changed.delete(rel);
-        const mtime = await stat(join(root, rel)).then(s => s.mtimeMs, () => 0);
-        if (ownWrites.get(rel) && Math.abs(ownWrites.get(rel) - mtime) < 5) return;
-        send('file-changed', { path: rel, mtime });
-      }, 150));
-    });
-    watcher.on('error', () => {});
-  } catch { /* watching is a convenience only */ }
+  const watcher = watchFiles(root, watchMode, async rel => {
+    const mtime = await stat(join(root, rel)).then(s => s.mtimeMs, () => 0);
+    if (ownWrites.get(rel) && Math.abs(ownWrites.get(rel) - mtime) < 5) return;
+    send('file-changed', { path: rel, mtime });
+  });
 
+  const needState = () => { if (!pageState) throw new Error('The DMN Workbench canvas is not open, or it has not loaded a model yet.'); return pageState; };
   const actions = {
-    async get_model_summary() {
-      if (!pageState) throw new Error('The DMN Workbench canvas is not open, or it has not loaded a model yet.');
-      return { file: pageState.file, unsavedChanges: pageState.unsavedChanges, engine: pageState.engine, ...pageState.summary, tests: pageState.tests, proposal: pageState.proposal, decidedProposals: pageState.decidedProposals };
-    },
-    async get_selection() {
-      if (!pageState) throw new Error('The DMN Workbench canvas is not open, or it has not loaded a model yet.');
-      return { file: pageState.file, view: pageState.view, ...pageState.selection };
-    },
+    async get_model_summary() { const s = needState(); return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals }; },
+    async get_selection() { const s = needState(); return { file: s.file, view: s.view, ...s.selection }; },
+    async get_proposal_status() { const s = needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
     async list_models() { return { workspace: root, models: await listModels(root) }; },
     async open_file(input) {
       const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true });
       return askPage('open_file', { path: relative(root, full).split(sep).join('/') });
     },
-    async select(input) { return askPage('select', input); },
-    async propose_change(input) { return askPage('propose_change', input); },
-    async get_proposal_status() {
-      if (!pageState) throw new Error('The DMN Workbench canvas is not open.');
-      return { waiting: pageState.proposal, decided: pageState.decidedProposals };
-    },
-    async run_tests() { return askPage('run_tests', {}); },
-    async get_model_xml() { return askPage('get_model_xml', {}); },
   };
+  // everything else is answered by the page, where the model and the engine are
+  for (const a of ACTIONS) if (!actions[a.name]) actions[a.name] = input => askPage(a.name, input);
+
+  /** Send an "Ask Copilot" request of the page to the agent. The answer comes back to the page as an event. */
+  function startAsk(prompt, title) {
+    const id = 'ask' + (nextId++);
+    if (!ask) {
+      devAsks.push({ id, title, prompt, at: Date.now() });
+      if (devAsks.length > 50) devAsks.shift();
+      return { id, connected: false };
+    }
+    Promise.resolve()
+      .then(() => ask(prompt))
+      .then(answer => send('ask-update', { id, status: answer ? 'answered' : 'chat', text: answer || '' }))
+      .catch(error => {
+        const message = String(error?.message ?? error);
+        // a timeout does not stop the agent: it is still working and will answer in the chat
+        if (/time(d)? ?out/i.test(message)) send('ask-update', { id, status: 'chat', text: '' });
+        else send('ask-update', { id, status: 'error', text: message });
+      });
+    return { id, connected: true };
+  }
 
   const server = createServer(async (req, res) => {
     const json = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(body)); };
@@ -168,7 +315,7 @@ async function startWorkbench({ root, port = 0, base = '/' }) {
       if (!url.pathname.startsWith(base)) return json(404, { error: 'Not found.' });
       const resource = url.pathname.slice(base.length);
 
-      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev: DEV, version: VERSION });
+      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev: DEV, version: VERSION, copilot: !!ask, watching: watcher.mode() });
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
       if (req.method === 'GET' && resource === 'api/file') {
         const rel = url.searchParams.get('path') ?? '';
@@ -207,10 +354,24 @@ async function startWorkbench({ root, port = 0, base = '/' }) {
         }
         return json(200, { ok: true });
       }
+      if (req.method === 'POST' && resource === 'api/ask') {
+        const body = await readBody(req, 512 * 1024);
+        const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        if (!prompt) throw fail(400, 'The request for Copilot is empty.');
+        if (prompt.length > MAX_PROMPT) throw fail(413, 'The request for Copilot is too long.');
+        return json(200, startAsk(prompt, String(body.title ?? '').slice(0, 200)));
+      }
       if (DEV && req.method === 'POST' && resource.startsWith('dev/action/')) {
         const action = actions[resource.slice('dev/action/'.length)];
         if (!action) return json(404, { error: 'There is no such action.' });
         try { return json(200, { result: await action(await readBody(req)) }); } catch (error) { return json(200, { error: error.message }); }
+      }
+      if (DEV && req.method === 'GET' && resource === 'dev/asks') return json(200, { asks: devAsks });
+      if (DEV && req.method === 'GET' && resource === 'dev/actions') return json(200, { actions: ACTIONS });
+      if (DEV && req.method === 'POST' && resource === 'dev/answer') {
+        const body = await readBody(req);
+        send('ask-update', { id: String(body.id), status: body.status ?? 'answered', text: String(body.text ?? '') });
+        return json(200, { ok: true });
       }
       if (req.method === 'GET') {
         const name = resource === '' ? 'index.html' : resource;
@@ -234,7 +395,7 @@ async function startWorkbench({ root, port = 0, base = '/' }) {
     url: `http://127.0.0.1:${server.address().port}${base}`,
     actions,
     close() {
-      watcher?.close();
+      watcher.close();
       for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('The workbench was closed.')); }
       for (const res of clients) res.end();
       server.close();
@@ -243,53 +404,25 @@ async function startWorkbench({ root, port = 0, base = '/' }) {
   };
 }
 
-// ------------------------------------------------------------------ the actions the agent sees
-
-const text = { type: 'string' };
-const ACTIONS = [
-  { name: 'get_model_summary', description: 'Describe the DMN model that is open in the workbench: decisions, input data, BKMs, data types, problems found by the engine, and the result of every test case. Includes unsaved changes.' },
-  { name: 'get_selection', description: 'Return what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave).' },
-  { name: 'list_models', description: 'List the .dmn files in the workspace and say which have a tests file next to them.' },
-  { name: 'open_file', description: 'Open a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes.', inputSchema: { type: 'object', properties: { path: { ...text, description: 'Path of the .dmn file, relative to the workspace root.' } }, required: ['path'] } },
-  { name: 'select', description: 'Select an element and/or a test case in the workbench, so that the user sees it.', inputSchema: { type: 'object', properties: { element: { ...text, description: 'Name or id of a decision, input data or BKM.' }, testCase: { ...text, description: 'Name of a test case.' } } } },
-  {
-    name: 'propose_change',
-    description: 'Propose a change of the model or of the tests. The workbench shows it as a proposal. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model and the test results with the change. Use small operations when you can; use "dmn" (the full new DMN XML) for large changes. Call get_proposal_status later to see if the user accepted.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        title: { ...text, description: 'A few words: what the change is.' },
-        description: { ...text, description: 'One or two plain sentences for the user: what changes and why.' },
-        operations: {
-          type: 'array',
-          description: 'Operations, applied in order. Each is an object with "op" and its fields: ' +
-            'add_rule {decision, when: [cell texts by input column] or {inputExpression: text}, then: [cell texts by output column], note?, index? (1-based)}; ' +
-            'update_rule {decision, rule (1-based), when?, then?, note?}; remove_rule {decision, rule}; set_hit_policy {decision, hitPolicy}; ' +
-            'set_expression {element, text (FEEL)}; ' +
-            'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, requires?: [names], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}]}; ' +
-            'add_requirement {element, requires}; remove_element {element}; rename_element {element, name}; ' +
-            'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}}; update_test_case {name, inputs?, expect?}; remove_test_case {name}.',
-          items: { type: 'object', properties: { op: text }, required: ['op'] },
-        },
-        dmn: { ...text, description: 'The full new DMN XML of the model. Keep the ids of elements that stay, so that the workbench can show what changed.' },
-        tests: { ...text, description: 'The full new content of the tests YAML file (model, cases with name, inputs, expect).' },
-      },
-      required: ['title'],
-    },
-  },
-  { name: 'get_proposal_status', description: 'Say if a proposal is still waiting, and which proposals the user accepted or rejected.' },
-  { name: 'run_tests', description: 'Run all test cases of the open model on the engine and return pass or fail for each case, with expected and actual values for the failures.' },
-  { name: 'get_model_xml', description: 'Return the DMN XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes.' },
-];
-
 if (DEV) {
   const root = cleanRoot(argValue('--root') ?? process.cwd());
-  const instance = await startWorkbench({ root, port: Number(argValue('--port') ?? 5173), base: '/' });
+  const instance = await startWorkbench({ root, port: Number(argValue('--port') ?? 5173), base: '/', watchMode: argValue('--watch') ?? 'auto' });
   console.log(`DMN Workbench dev server: ${instance.url}  (workspace: ${root})`);
 } else {
   const { createCanvas, joinSession } = await import('@microsoft/copilot-sdk/extension');
   const instances = new Map();
   const rootFromLocation = resolve(here, '..', '..', '..');
+  let session = null;
+  /**
+   * Give the agent a full turn with the request from the page. `sendAndWait` puts the request in the chat
+   * as a user message, lets the agent work (it can call the canvas actions below) and returns its last
+   * message. When that takes longer than the timeout, the agent goes on and the answer is in the chat only.
+   */
+  const ask = async prompt => {
+    if (!session) throw new Error('The workbench is not connected to a Copilot session yet. Try again in a moment.');
+    const reply = await session.sendAndWait({ prompt }, ASK_TIMEOUT_MS);
+    return typeof reply?.data?.content === 'string' ? reply.data.content : '';
+  };
   const find = async ctx => {
     const pending = instances.get(ctx?.instanceId) ?? [...instances.values()].pop();
     if (!pending) throw new Error('The DMN Workbench canvas is not open. Open the canvas first.');
@@ -298,14 +431,14 @@ if (DEV) {
   const canvas = createCanvas({
     id: 'dmn-workbench',
     displayName: 'DMN Workbench',
-    description: 'Build, test and manage DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results.',
+    description: 'Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary and get_element, change only with propose_change.',
     inputSchema: { type: 'object', properties: { file: { ...text, description: 'Optional: path of a .dmn file to open, relative to the workspace root.' } } },
     async open(ctx) {
       const { instanceId } = ctx;
       if (!instances.has(instanceId)) {
         const root = cleanRoot(ctx.session?.workingDirectory ?? rootFromLocation);
         const base = '/' + randomBytes(24).toString('hex') + '/';
-        instances.set(instanceId, startWorkbench({ root, base }).catch(error => { instances.delete(instanceId); throw error; }));
+        instances.set(instanceId, startWorkbench({ root, base, ask }).catch(error => { instances.delete(instanceId); throw error; }));
       }
       const instance = await instances.get(instanceId);
       const file = typeof ctx.input?.file === 'string' && ctx.input.file ? '?file=' + encodeURIComponent(ctx.input.file.replace(/\\/g, '/')) : '';
@@ -316,7 +449,7 @@ if (DEV) {
       instances.delete(instanceId);
       if (pending) (await pending).close();
     },
-    actions: ACTIONS.map(a => ({ ...a, handler: async ctx => (await find(ctx)).actions[a.name](ctx.input ?? {}) })),
+    actions: ACTIONS.map(({ group, description, ...a }) => ({ ...a, description: `[${group}] ${description}`, handler: async ctx => (await find(ctx)).actions[a.name](ctx.input ?? {}) })),
   });
-  await joinSession({ canvases: { definitions: [canvas] } });
+  session = await joinSession({ canvases: { definitions: [canvas] } });
 }

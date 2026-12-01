@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  useStore, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile,
+  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
   type State, type View,
 } from '../store';
 import { MapView } from './MapView';
@@ -12,7 +12,8 @@ import { FocusView } from './FocusView';
 import { TestRail, CaseDialog } from './TestRail';
 import { GoTo } from './GoTo';
 import { Wizard } from './Wizard';
-import { IconRedo, IconSave, IconSearch, IconUndo, KindGlyph } from './icons';
+import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
+import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
 
 const NARROW = 900;
 
@@ -23,15 +24,16 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
   const tabs: [View, string][] = narrow ? [['map', 'Map'], ['focus', 'Focus'], ['wizard', 'Wizard']] : [['map', 'Map'], ['focus', 'Focus'], ['split', 'Split'], ['wizard', 'Wizard']];
   const nav = (
     <nav class="views" aria-label="View">
-      {tabs.map(([v, label]) => <button key={v} aria-current={view === v ? 'page' : undefined} disabled={!s.model} onClick={() => setView(v)}>{label}</button>)}
+      {tabs.map(([v, label], i) => <button key={v} aria-current={view === v ? 'page' : undefined} disabled={!s.model} title={`${label} (Alt ${narrow && v === 'wizard' ? 4 : i + 1})`} onClick={() => setView(v)}>{label}</button>)}
     </nav>
   );
+  const waiting = s.asks.some(a => a.status === 'waiting');
   return (
     <>
       <header class="topbar">
         <div class="brand">
           <span class="brand-name">DMN Workbench</span>
-          <button class="file" title={`${s.filePath ?? ''}${dirty ? ' (changes not saved)' : ''}. Click to open another model.`} onClick={() => setState({ goTo: true })}>
+          <button class="file" title={`${s.filePath ?? 'No model is open'}${dirty ? ' (changes not saved)' : ''}. Click to open another model.`} onClick={() => setState({ goTo: true })}>
             <span class="file-name">{file}</span>{dirty && <span class="dirty" aria-label="Changes not saved" />}
           </button>
         </div>
@@ -43,12 +45,15 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
         {s.model && (
           <div class="tools">
             <button class="btn ghost icon" aria-label="Undo" title={s.undo.length ? `Undo: ${s.undo[s.undo.length - 1].label} (Ctrl Z)` : 'Nothing to undo'} disabled={!s.undo.length} onClick={undo}><IconUndo /></button>
-            <button class="btn ghost icon" aria-label="Redo" title="Redo (Ctrl Y)" disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
-            <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title="Save the model and the tests (Ctrl S)" disabled={!dirty || s.saving} onClick={save}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
+            <button class="btn ghost icon" aria-label="Redo" title={s.redo.length ? `Redo: ${s.redo[s.redo.length - 1].label} (Ctrl Y)` : 'Nothing to redo'} disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
+            <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model and the tests (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
           </div>
         )}
-        <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
-        {s.model && <button class="btn primary" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
+        {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconHelp /></button>}
+        <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
+        {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
+        <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>
+        {s.model && <button class="btn primary" title="Run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
       </header>
       {narrow && nav}
     </>
@@ -69,7 +74,7 @@ function ProposalBar({ s }: { s: State }) {
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>
           {errors > 0 && <span class="bad-text">· {errors} {errors === 1 ? 'error' : 'errors'} in the proposed model</span>}
         </span>
-        {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
+        {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
       <button class="btn dark" onClick={acceptProposal}>Accept</button>
       <button class="btn" onClick={rejectProposal}>Reject</button>
@@ -82,16 +87,16 @@ function Welcome({ s }: { s: State }) {
   return (
     <main class="welcome">
       <h1>{s.loadError ? 'The model could not be opened' : 'Open a model'}</h1>
-      {s.loadError && <p class="expect-fail">{s.loadError}</p>}
+      {s.loadError && <p class="expect-fail" role="alert">{s.loadError}</p>}
       {s.files.length > 0 && (
         <div class="pick-list">
           {s.files.map(f => <button class="pick" onClick={() => openFile(f.path)}><KindGlyph kind="file" /><span>{f.path}</span><small>{f.hasTests ? 'with tests' : ''}</small></button>)}
         </div>
       )}
-      {!s.files.length && !s.loadError && <p class="muted">This workspace has no .dmn files yet.</p>}
+      {!s.files.length && !s.loadError && <p class="muted">This workspace has no .dmn files yet. Make the first model here.</p>}
       <form class="row" onSubmit={e => { e.preventDefault(); if (name.trim()) newModel(name, ''); }}>
         <input class="input mono" aria-label="File name of a new model" placeholder="models/my-decision.dmn" value={name} onInput={e => setName((e.target as HTMLInputElement).value)} />
-        <button class="btn primary" type="submit">Make a new model</button>
+        <button class="btn primary" type="submit" disabled={!name.trim()}>Make a new model</button>
       </form>
     </main>
   );
@@ -111,15 +116,31 @@ export function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const s = getState(); // the state of this moment, not of the last paint
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
-      if (mod && key === 'k') { e.preventDefault(); setState({ goTo: !s.goTo }); return; }
+      // Esc closes the window on top, also when the focus is not inside it (yet)
+      if (e.key === 'Escape' && !e.defaultPrevented && (s.confirm || s.help || s.ask || s.goTo)) {
+        e.preventDefault();
+        setState(s.confirm ? { confirm: null } : s.help ? { help: false } : s.ask ? { ask: null } : { goTo: false });
+        return;
+      }
+      if (mod && key === 'k') { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
+      if (mod && key === 'i' && !e.shiftKey) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }
+      if (mod && key === '/') { e.preventDefault(); setState({ help: !s.help }); return; }
+      if (e.altKey && !mod && ['1', '2', '3', '4'].includes(e.key) && s.model) {
+        e.preventDefault();
+        const v = (['map', 'focus', 'split', 'wizard'] as View[])[Number(e.key) - 1];
+        setView(v === 'split' && narrow ? 'focus' : v);
+        return;
+      }
       const t = e.target as HTMLElement;
       const typing = t.closest?.('input, textarea, select, .cm-editor, [contenteditable="true"]');
       if (typing) return;
       if (mod && key === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); }
       else if (mod && key === 'y') { e.preventDefault(); redo(); }
+      else if (e.key === '?' && !mod && !e.altKey && !t.closest?.('.dt')) { e.preventDefault(); setState({ help: true }); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -132,13 +153,13 @@ export function App() {
   useEffect(() => { document.title = `${isDirty(s) ? '• ' : ''}${s.filePath?.replace(/^.*\//, '') ?? 'DMN Workbench'}`; }, [s.filePath, s.rev, s.savedRev]);
 
   return (
-    <div class={`app${narrow ? ' narrow' : ''} view-${view}`} ref={rootRef}>
+    <div class={`app${narrow ? ' narrow' : ''} view-${view}${width >= 1800 ? ' wide' : ''}`} ref={rootRef}>
       <TopBar s={s} narrow={narrow} view={view} />
-      {!s.ready ? <main class="welcome"><p class="muted">Loading…</p></main> : !s.model ? <Welcome s={s} /> : (
+      {!s.ready ? <main class="welcome loading" aria-busy="true"><span class="spinner" aria-hidden="true" /><p class="muted">Loading the workbench…</p></main> : !s.model ? <Welcome s={s} /> : (
         <>
           {s.engine === 'stub' && <div class="banner warn">The stub engine is in use. Results are rough. Build with the real engine before you trust them.</div>}
           {s.diskChanged && (
-            <div class="banner warn">
+            <div class="banner warn" role="alert">
               <span>The file changed on disk while you have changes that are not saved.</span>
               <button class="btn sm" onClick={() => openFileKeepingPlace(s.filePath!)}>Load the file from disk</button>
               <button class="btn sm" onClick={() => setState({ diskChanged: false })}>Keep my version</button>
@@ -157,7 +178,11 @@ export function App() {
           {s.editCase !== null && <CaseDialog />}
         </>
       )}
+      {s.answerOpen && <AnswerPanel />}
       {s.goTo && <GoTo narrow={narrow} />}
+      {s.ask && <AskDialog />}
+      {s.help && <HelpSheet />}
+      {s.confirm && <ConfirmDialog />}
       {s.toast && <div class={`toast ${s.toast.kind}`} role="status">{s.toast.text}</div>}
     </div>
   );

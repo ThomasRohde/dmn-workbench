@@ -2,21 +2,24 @@
  * The decision table grid. Built for the keyboard: arrows move, Enter or F2 edits, Tab goes on,
  * Esc cancels. Only the active cell has a live CodeMirror editor; the other cells are plain text.
  */
+import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { DecisionTable, DmnModel, Issue, TableTrace } from '../engine';
+import type { DecisionTable, DmnModel, Issue, TableRule, TableTrace } from '../engine';
 import { checkFeel } from '../engine';
 import { createFeelEditor, highlightFeel, type FeelMode } from '../feel-editor';
 import {
   addColumn, allowedList, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression,
   type ColumnPart, type ScopeName,
 } from '../model-ops';
-import { show, toast } from '../store';
+import { show, toast, openAsk } from '../store';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
 interface Pos { r: number; c: number }
 type EditorKind = 'feel-expression' | 'feel-unary' | 'text' | 'type';
 const HEAD = -2, TYPE = -1;
+/** From this number of rules on, only the rules near the visible part are drawn. All rows then have one fixed height. */
+const BIG = 80, ROW = 41;
 
 export interface GridProps {
   model: DmnModel;
@@ -28,6 +31,12 @@ export interface GridProps {
   readOnly?: boolean;
   /** Rows that a proposal adds or changes. */
   marks?: Map<number, 'added' | 'changed'>;
+  /** Rules that a proposal removes, by the row number that they stand before (the number of rules = at the end). */
+  removed?: Map<number, TableRule[]>;
+  /** Rules to point out, for example the rules of an overlap. */
+  flagged?: Set<number>;
+  /** A nested table inside a boxed expression: no "ask Copilot" link, and it scrolls with the page it is in. */
+  nested?: boolean;
   valueOf?: (path: string[]) => string | undefined;
   /** Change the table as one undo step. Return a text to stop with an error. */
   mutate: (label: string, fn: (t: DecisionTable) => string | null | void, key?: string) => void;
@@ -73,7 +82,7 @@ function CellEditor(props: {
   );
 }
 
-export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, valueOf, mutate }: GridProps) {
+export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, nested, valueOf, mutate }: GridProps) {
   const cols = useMemo<Col[]>(() => [
     ...table.inputs.map((_, i) => ({ part: 'input' as const, i })),
     ...table.outputs.map((_, i) => ({ part: 'output' as const, i })),
@@ -88,8 +97,39 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   // keep the active cell inside the table when rows or columns go away, or another table is shown
   const a: Pos = { r: Math.min(Math.max(active.r, HEAD), rows - 1), c: Math.min(Math.max(active.c, 0), Math.max(cols.length - 1, 0)) };
   useEffect(() => { setEditing(null); setActive({ r: rows ? 0 : HEAD, c: 0 }); }, [elementId]);
+  // a large table draws only the rules near the visible part
+  const big = rows > BIG && !removed?.size;
+  const [win, setWin] = useState<[number, number]>([0, 60]);
+  const startRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!big) return;
+    const scroller = gridRef.current?.closest('.focus') as HTMLElement | null;
+    if (!scroller) return;
+    const calc = () => {
+      const anchor = startRef.current;
+      if (!anchor) return;
+      const top = anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const from = Math.max(0, Math.floor(-top / ROW) - 12);
+      const to = Math.min(rows, Math.max(from + 20, Math.ceil((scroller.clientHeight - top) / ROW) + 12));
+      setWin(w => (w[0] === from && w[1] === to ? w : [from, to]));
+    };
+    calc();
+    scroller.addEventListener('scroll', calc, { passive: true });
+    const ro = new ResizeObserver(calc);
+    ro.observe(scroller);
+    return () => { scroller.removeEventListener('scroll', calc); ro.disconnect(); };
+  }, [big, rows]);
+  const [from, to] = big ? [Math.min(win[0], Math.max(0, rows - 1)), Math.min(win[1], rows)] : [0, rows];
+
   useEffect(() => {
-    gridRef.current?.querySelector(`[data-r="${a.r}"][data-c="${a.c}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const cellEl = gridRef.current?.querySelector(`[data-r="${a.r}"][data-c="${a.c}"]`);
+    if (cellEl) { cellEl.scrollIntoView({ block: 'nearest', inline: 'nearest' }); return; }
+    // the active rule is outside the part that is drawn: scroll there, the rows follow
+    const scroller = gridRef.current?.closest('.focus') as HTMLElement | null;
+    if (big && a.r >= 0 && scroller && startRef.current) {
+      const top = startRef.current.getBoundingClientRect().top - scroller.getBoundingClientRect().top + a.r * ROW;
+      scroller.scrollTop += top - scroller.clientHeight / 2;
+    }
   }, [a.r, a.c]);
 
   const text = (r: number, col: Col): string | null => {
@@ -242,6 +282,17 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     );
   };
 
+  /** A rule that the open proposal takes out: shown struck through, in the proposal colour. It cannot be selected. */
+  const removedRow = (gone: TableRule) => (
+    <div role="row" class="dt-row prop-removed" key={'gone:' + (gone.id ?? gone.inputEntries.map(c => c.text).join('|'))} aria-label="Rule that the proposal removes">
+      <div class="idx" title="The proposal removes this rule">−</div>
+      {cols.map((column, c) => {
+        const value = column.part === 'input' ? gone.inputEntries[column.i]?.text : column.part === 'output' ? gone.outputEntries[column.i]?.text : gone.annotationEntries[column.i];
+        return <div key={c} role="gridcell" class={`cell body gone p-${column.part}${column.i === 0 ? ' first' : ''}`}><span>{value || (column.part === 'input' ? '-' : '')}</span></div>;
+      })}
+    </div>
+  );
+
   const groupHead = (label: string, part: ColumnPart, span: number) => span > 0 && <div class={`group p-${part}`} style={{ gridColumn: `span ${span}` }}>{label}</div>;
 
   return (
@@ -268,7 +319,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
         </div>
       )}
       <div class="dt-scroll">
-        <div class="dt" role="grid" aria-label="Decision table" aria-rowcount={rows + 2} tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} style={{ gridTemplateColumns: template }}>
+        <div class={`dt${big ? ' big' : ''}`} role="grid" aria-label="Decision table" aria-rowcount={rows + 2} tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} style={{ gridTemplateColumns: template }}>
           <div class="group corner" />
           {groupHead('When', 'input', table.inputs.length)}
           {groupHead(table.inputs.length ? 'Then' : 'Result', 'output', table.outputs.length)}
@@ -277,22 +328,35 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           {cols.map((_, c) => cell(HEAD, c))}
           <div class="idx type" />
           {cols.map((_, c) => cell(TYPE, c))}
-          {table.rules.map((rule, r) => {
+          {big && <div class="dt-gap" ref={startRef} style={{ height: `${from * ROW}px` }} aria-hidden="true" />}
+          {table.rules.slice(from, to).map((rule, k) => {
+            const r = from + k;
             const hit = trace?.selectedRules.includes(r) ? 'hit' : trace?.matchedRules.includes(r) ? 'hit-other' : '';
             const mark = marks?.get(r);
+            const flag = flagged?.has(r);
             return (
-              <div role="row" class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${a.r === r ? ' current' : ''}`} key={rule.id ?? r}>
-                <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: a.c }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : undefined}>
-                  {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+              <Fragment key={rule.id ?? r}>
+                {removed?.get(r)?.map(gone => removedRow(gone))}
+                <div role="row" aria-rowindex={r + 3} class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${flag ? ' flag' : ''}${a.r === r ? ' current' : ''}`}>
+                  <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: a.c }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : flag ? 'One of the rules that overlap' : undefined}>
+                    {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+                  </div>
+                  {cols.map((_, c) => cell(r, c))}
                 </div>
-                {cols.map((_, c) => cell(r, c))}
-              </div>
+              </Fragment>
             );
           })}
+          {removed?.get(rows)?.map(gone => removedRow(gone))}
+          {big && <div class="dt-gap" style={{ height: `${(rows - to) * ROW}px` }} aria-hidden="true" />}
         </div>
       </div>
       {!rows && <p class="dt-empty">This table has no rules. {!readOnly && <button class="link" onClick={() => ruleCmd.add(true)}>Add the first rule</button>}</p>}
-      {activeIssue && <p class="dt-issue" role="status"><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</p>}
+      {activeIssue && (
+        <p class="dt-issue" role="status">
+          <span><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</span>
+          {!nested && !readOnly && <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>}
+        </p>
+      )}
     </div>
   );
 }

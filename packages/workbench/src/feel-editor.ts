@@ -44,8 +44,19 @@ function configured(mode: FeelMode, names: string[]) {
 
 export interface Piece { text: string; cls?: string }
 /** Colour a FEEL text without an editor (for the cells of a table that are not in edit mode). */
+const pieceCache = new Map<string, Piece[]>();
 export function highlightFeel(text: string, mode: FeelMode, names: string[] = []): Piece[] {
   if (!text) return [];
+  // a table shows the same few texts in many cells and on every repaint: parse each text once
+  const key = mode + '\u0001' + names.join('\u0002') + '\u0001' + text;
+  const cached = pieceCache.get(key);
+  if (cached) return cached;
+  const pieces = highlightNow(text, mode, names);
+  if (pieceCache.size > 4000) pieceCache.clear();
+  pieceCache.set(key, pieces);
+  return pieces;
+}
+function highlightNow(text: string, mode: FeelMode, names: string[]): Piece[] {
   const pieces: Piece[] = [];
   let pos = 0;
   try {
@@ -87,6 +98,8 @@ export interface FeelEditorOptions {
   mode: FeelMode;
   /** true: a full editor with line numbers. false: one line in a table cell. */
   multiline: boolean;
+  /** Line numbers. Default: as `multiline`. */
+  gutter?: boolean;
   scope: () => ScopeName[];
   /** Values of the selected test case by path, shown next to completions. */
   valueOf?: (path: string[]) => string | undefined;
@@ -147,7 +160,7 @@ function completionSource(opts: FeelEditorOptions) {
         options.push({ label: s.name, type: 'function', detail: `(${(s.params ?? []).join(', ')})`, boost: 20, apply: applyName(s.name, s.name + '()', s.params?.length ? 1 : 0) });
       } else {
         const value = s.path && opts.valueOf?.(s.path);
-        options.push({ label: s.name, type: 'variable', detail: [s.kind === 'parameter' ? 'parameter' : s.typeRef, value].filter(Boolean).join(' · '), boost: 25, apply: applyName(s.name) });
+        options.push({ label: s.name, type: 'variable', detail: [s.kind === 'parameter' ? 'parameter' : s.kind === 'entry' ? 'entry above' : s.typeRef, value].filter(Boolean).join(' · '), boost: 25, apply: applyName(s.name) });
       }
     }
     if (opts.mode === 'expression' || word) {
@@ -207,7 +220,7 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
     EditorView.updateListener.of(u => { if (u.docChanged) opts.onChange?.(u.state.doc.toString()); }),
     EditorView.domEventHandlers({ blur: (_e, view) => { if (!opts.multiline) opts.onCommit?.(view.state.doc.toString(), 'blur'); } }),
   ];
-  if (opts.multiline) extensions.push(lineNumbers(), highlightActiveLine());
+  if (opts.multiline && opts.gutter !== false) extensions.push(lineNumbers(), highlightActiveLine());
   else extensions.push(EditorState.transactionFilter.of(tr => (tr.newDoc.lines > 1 ? [] : tr)));
   if (opts.placeholder) extensions.push(placeholderExt(opts.placeholder));
   const view = new EditorView({

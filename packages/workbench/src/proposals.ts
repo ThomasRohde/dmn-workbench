@@ -2,7 +2,7 @@
  * Proposals from the agent. A proposal is a changed copy of the model (and tests) that the user
  * sees next to the current one and then accepts or rejects. Nothing here touches the live model.
  */
-import type { DmnModel, DecisionTable, DrgElement } from './engine';
+import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engine';
 import type { TestsDoc } from './tests-file';
 import { connect, createNode, exprOf, findByName, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
 
@@ -70,7 +70,50 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         setExprOf(el, { kind: 'literal', id: exprOf(el)?.id ?? uid('expr'), text: String(op.text ?? '') });
         break;
       }
-      case 'set_hit_policy': { tableOf(model, op.decision ?? op.element).hitPolicy = String(op.hitPolicy).toUpperCase() as any; break; }
+      case 'set_table': {
+        const el = need(model, op.element ?? op.decision);
+        if (el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${el.name}" has no logic.`);
+        if (!Array.isArray(op.outputs) || !op.outputs.length) throw new Error('set_table needs at least one output.');
+        const old = exprOf(el);
+        const t: DecisionTable = {
+          kind: 'decisionTable', id: old?.id ?? uid('table'), hitPolicy: String(op.hitPolicy ?? 'UNIQUE').toUpperCase() as DecisionTable['hitPolicy'],
+          inputs: (Array.isArray(op.inputs) ? op.inputs : []).map((i: any) => ({ id: uid('in'), label: typeof i === 'object' ? i.label : undefined, expression: { kind: 'literal' as const, text: String(typeof i === 'string' ? i : i.expression ?? ''), typeRef: typeof i === 'object' ? i.typeRef : undefined } })),
+          outputs: op.outputs.map((o: any, n: number) => ({ id: uid('out'), name: typeof o === 'string' ? o : o.name ?? (op.outputs.length === 1 ? el.name : `Output ${n + 1}`), typeRef: typeof o === 'object' ? o.typeRef : undefined })),
+          annotations: [{ name: 'Note' }],
+          rules: [],
+        };
+        for (const r of Array.isArray(op.rules) ? op.rules : []) { const rule = newRule(t); fillRule(t, rule, r); t.rules.push(rule); }
+        setExprOf(el, t);
+        break;
+      }
+      case 'set_type': {
+        const el = need(model, op.element);
+        if (!('variable' in el)) throw new Error(`"${el.name}" has no type.`);
+        el.variable.typeRef = op.typeRef ? String(op.typeRef) : undefined;
+        break;
+      }
+      case 'set_description': {
+        const el = need(model, op.element);
+        if (op.description !== undefined) el.description = String(op.description) || undefined;
+        if (op.question !== undefined && el.kind === 'decision') el.question = String(op.question) || undefined;
+        break;
+      }
+      case 'add_type': {
+        if (!op.name) throw new Error('add_type needs a name.');
+        if (model.itemDefinitions.some(d => d.name === op.name)) throw new Error(`The data type "${op.name}" exists already.`);
+        const field = (f: any): ItemDefinition => ({ id: uid('type'), name: String(f.name), typeRef: f.typeRef ? String(f.typeRef) : undefined, isCollection: !!f.isCollection, allowedValues: f.allowedValues ? { text: String(f.allowedValues) } : undefined, components: Array.isArray(f.fields) ? f.fields.map(field) : [] });
+        const def = field(op);
+        if (!def.components.length && !def.typeRef) def.typeRef = 'string';
+        model.itemDefinitions.push(def);
+        break;
+      }
+      case 'remove_type': {
+        const i = model.itemDefinitions.findIndex(d => d.name === op.name);
+        if (i < 0) throw new Error(`There is no data type with the name "${op.name}".`);
+        model.itemDefinitions.splice(i, 1);
+        break;
+      }
+      case 'set_hit_policy': { tableOf(model, op.decision ?? op.element).hitPolicy = String(op.hitPolicy).toUpperCase() as DecisionTable['hitPolicy']; break; }
       case 'add_element': {
         const kind = ({ decision: 'decision', inputData: 'inputData', input: 'inputData', bkm: 'bkm', businessKnowledgeModel: 'bkm', knowledgeSource: 'knowledgeSource' } as Record<string, NodeKind>)[op.kind];
         if (!kind) throw new Error(`The kind "${op.kind}" is not known. Use decision, inputData, bkm or knowledgeSource.`);
@@ -79,6 +122,7 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         const el = createNode(model, kind, String(op.name)) as DrgElement;
         if (op.typeRef && 'variable' in el) el.variable.typeRef = String(op.typeRef);
         if (op.description) el.description = String(op.description);
+        if (op.question && el.kind === 'decision') el.question = String(op.question);
         if (el.kind === 'bkm' && Array.isArray(op.parameters)) el.encapsulatedLogic!.parameters = op.parameters.map((p: any) => (typeof p === 'string' ? { name: p } : { name: String(p.name), typeRef: p.typeRef }));
         if (op.expression !== undefined && (el.kind === 'decision' || el.kind === 'bkm')) setExprOf(el, { kind: 'literal', id: uid('expr'), text: String(op.expression) });
         for (const r of Array.isArray(op.requires) ? op.requires : []) { const err = connect(model, need(model, r).id, el.id); if (err) throw new Error(err); }
@@ -90,7 +134,8 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
       case 'rename_element': { const err = renameNode(model, tests, need(model, op.element).id, String(op.name ?? '')); if (err) throw new Error(err); break; }
       case 'add_test_case': {
         if (!op.name) throw new Error('add_test_case needs a name.');
-        tests.cases.push({ name: String(op.name), inputs: op.inputs ?? {}, expect: op.expect ?? op.expected ?? {} });
+        if (tests.cases.some(x => x.name === op.name)) throw new Error(`A test case with the name "${op.name}" exists already. Use update_test_case.`);
+        tests.cases.push({ name: String(op.name), ...(op.description ? { description: String(op.description) } : {}), inputs: op.inputs ?? {}, expect: op.expect ?? op.expected ?? {} });
         break;
       }
       case 'update_test_case': {
@@ -98,6 +143,8 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         if (!c) throw new Error(`There is no test case with the name "${op.name}".`);
         if (op.inputs) c.inputs = op.inputs;
         if (op.expect ?? op.expected) c.expect = op.expect ?? op.expected;
+        if (op.description !== undefined) c.description = String(op.description) || undefined;
+        if (op.newName) c.name = String(op.newName);
         break;
       }
       case 'remove_test_case': {
@@ -111,7 +158,7 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
   }
 }
 
-const strip = (v: unknown) => JSON.stringify(v, (k, val) => (k === 'id' ? undefined : val));
+const strip = (v: unknown) => JSON.stringify(v, (k, val) => (k === 'id' || k === 'origin' ? undefined : val));
 const cellsOf = (r: DecisionTable['rules'][number]) => [...r.inputEntries.map(c => c.text || '-'), '→', ...r.outputEntries.map(c => c.text)].join(' ');
 
 /** A short, readable list of what is different between two versions. */
@@ -137,7 +184,9 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
     } else if (strip(a) !== strip(b)) {
       out.push({ kind: 'change', elementId: el.id, text: b?.kind === 'literal' ? `${el.name}: the expression changes to ${b.text.length > 80 ? b.text.slice(0, 80) + '…' : b.text}` : `${el.name}: the logic changes` });
     }
-    const reqs = (e: any) => strip([e.informationRequirements, e.knowledgeRequirements, e.authorityRequirements]);
+    const reqs = (e: DrgElement) => { const r = e as Partial<Record<'informationRequirements' | 'knowledgeRequirements' | 'authorityRequirements', unknown>>; return strip([r.informationRequirements, r.knowledgeRequirements, r.authorityRequirements]); };
+    const facts = (e: DrgElement) => strip(['variable' in e ? e.variable.typeRef : '', e.description, e.kind === 'decision' ? e.question : '', e.kind === 'bkm' ? e.encapsulatedLogic?.parameters : '', e.kind === 'decisionService' ? [e.outputDecisions, e.encapsulatedDecisions] : '']);
+    if (facts(prev) !== facts(el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the type, the description or the parameters change` });
     if (reqs(prev) !== reqs(el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the connections change` });
   }
   const kept = new Set(after.drgElements.map(e => e.id));
