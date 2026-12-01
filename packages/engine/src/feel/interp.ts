@@ -240,16 +240,28 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
 // ---------------------------------------------------------------- operators
 
 function binary(node: Node & { type: 'binary' }, scope: Scope, rt: Runtime): FeelValue {
+  // A long chain such as a + b + c + ... is a deep tree on its left side. It is walked in a loop,
+  // so that a chain of thousands of terms does not fill the stack.
+  const chain: (Node & { type: 'binary' })[] = [];
+  let first: Node = node;
+  while (first.type === 'binary') {
+    chain.push(first);
+    first = first.left;
+  }
+  let value = evaluate(first, scope, rt);
+  for (let i = chain.length - 1; i >= 0; i--) value = applyBinary(chain[i], value, scope, rt);
+  return value;
+}
+
+function applyBinary(node: Node & { type: 'binary' }, l: FeelValue, scope: Scope, rt: Runtime): FeelValue {
   const op = node.op;
   if (op === 'and' || op === 'or') {
-    const l = evaluate(node.left, scope, rt);
     const stop = op === 'or';
     if (l === stop) return stop;
     const r = evaluate(node.right, scope, rt);
     if (r === stop) return stop;
     return typeof l === 'boolean' && typeof r === 'boolean' ? !stop : null;
   }
-  const l = evaluate(node.left, scope, rt);
   const r = evaluate(node.right, scope, rt);
   if (op === '=' || op === '!=') {
     const eq = feelEquals(l, r);
@@ -462,7 +474,10 @@ function filter(node: Node & { type: 'filter' }, scope: Scope, rt: Runtime): Fee
 
 function call(node: Node & { type: 'call' }, scope: Scope, rt: Runtime): FeelValue {
   const fnName = node.fn.type === 'name' ? node.fn.name : node.fn.type === 'path' ? node.fn.name : 'the function';
-  const fn = evaluate(node.fn, scope, rt);
+  let fn = evaluate(node.fn, scope, rt);
+  // A value with the name of a built-in function (a context entry `count`, an input `date`) hides the
+  // function. In a call, the function is meant, so the built-in function is used.
+  if (!(fn instanceof FeelFunction) && fn !== null && node.fn.type === 'name') fn = rt.builtin(node.fn.name) ?? fn;
   const args = node.args.map((a) => evaluate(a, scope, rt));
   if (!(fn instanceof FeelFunction)) {
     if (fn !== null) rt.warn('NOT_A_FUNCTION', `"${fnName}" is not a function, it is ${describe(fn)}.`, node.fn);

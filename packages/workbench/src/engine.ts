@@ -13,10 +13,8 @@ export {
   serializeDmn,
   createModel,
   validateModel,
-  createEngine,
   evaluateFeel,
   evaluateUnaryTests,
-  checkFeel,
   toJson,
   BUILTIN_NAMES,
 } from '@dmn-workbench/engine';
@@ -31,6 +29,27 @@ export type FeelValue = unknown;
 // The stub engine does not have every function. Read the newer ones by name, so that both engines build.
 const optional = real as unknown as Record<string, unknown>;
 const pick = <T>(name: string): T | undefined => (typeof optional[name] === 'function' ? (optional[name] as T) : undefined);
+
+// The editors check FEEL text while the user types. A name with spaces (a field such as "start date",
+// a key of a context in another decision) is only read correctly when the check knows it. So the names
+// of the model that is in use are kept here, and every check gets them.
+let namesOfModel: string[] = [];
+let namesFor: DmnModel | null = null;
+
+/** Makes an engine for a model. The names of this model are then used by `checkFeel`. */
+export function createEngine(model: DmnModel, options?: Parameters<typeof real.createEngine>[1]) {
+  if (namesFor !== model) {
+    const fn = pick<(m: DmnModel) => string[]>('modelNames');
+    namesOfModel = fn ? fn(model) : [];
+    namesFor = model;
+  }
+  return real.createEngine(model as never, options);
+}
+
+/** Checks the syntax of FEEL text, with the names of the current model and the names given. */
+export function checkFeel(text: string, opts: { mode?: 'expression' | 'unaryTests'; names?: string[] } = {}) {
+  return real.checkFeel(text, { ...opts, names: [...(opts.names ?? []), ...namesOfModel] });
+}
 
 /** The engine's text for a value, for example `"Medium"`, `1100.26` or `date("2026-01-01")`. */
 export function formatValue(value: unknown): string {

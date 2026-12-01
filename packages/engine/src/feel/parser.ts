@@ -98,18 +98,48 @@ export function normalizeName(name: string): string {
 export interface ParseOptions {
   /** Names in scope: variables, functions and member names. Needed for names with spaces. */
   names?: Iterable<string>;
+  /** The same names as a ready index (see `buildNameIndex`). Faster when many expressions share one set of names. */
+  index?: NameIndex;
 }
+
+/** Names with spaces by their first word, longest first. */
+export type NameIndex = Map<string, string[][]>;
+
+const SIMPLE_NAME = /^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u;
+
+/** Builds the index of names with spaces once, for many parsers. */
+export function buildNameIndex(names: Iterable<string>): NameIndex {
+  const index: NameIndex = new Map();
+  const seen = new Set<string>();
+  for (const name of [...BUILTIN_MEMBERS, ...BUILTIN_TYPES, ...names]) {
+    const norm = normalizeName(name);
+    if (seen.has(norm) || SIMPLE_NAME.test(norm)) continue;
+    seen.add(norm);
+    const first = firstWord(norm);
+    if (!first) continue;
+    const list = index.get(first);
+    if (list) list.push(norm.split(' '));
+    else index.set(first, [norm.split(' ')]);
+  }
+  for (const list of index.values()) list.sort((a, b) => b.join(' ').length - a.join(' ').length);
+  return index;
+}
+
+/** How deep expressions may be nested. Deeper text gives a clear error and not a crash. */
+const MAX_DEPTH = 250;
 
 export class Parser {
   private pos = 0;
   private tok!: Token;
+  /** Names that the expression itself defines (context keys, loop variables, parameters). */
   private known = new Map<string, string[][]>();
+  /** Names from outside. Shared and never changed. */
+  private base: NameIndex;
   private noFilter = false;
+  private depth = 0;
 
   constructor(private src: string, options: ParseOptions = {}) {
-    for (const n of BUILTIN_MEMBERS) this.addName(n);
-    for (const n of BUILTIN_TYPES) this.addName(n);
-    if (options.names) for (const n of options.names) this.addName(n);
+    this.base = options.index ?? buildNameIndex(options.names ?? []);
     this.advance();
   }
 
@@ -118,9 +148,10 @@ export class Parser {
   private addName(name: string): boolean {
     const norm = normalizeName(name);
     // Simple one-word names need no entry: the lexer reads them.
-    if (/^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u.test(norm)) return false;
+    if (SIMPLE_NAME.test(norm)) return false;
     const first = firstWord(norm);
     if (!first) return false;
+    if (this.base.get(first)?.some((p) => p.join(' ') === norm)) return false;
     const list = this.known.get(first) ?? [];
     if (list.some((p) => p.join(' ') === norm)) return false;
     list.push(norm.split(' '));
@@ -152,8 +183,16 @@ export class Parser {
   /** If a known name with spaces starts at the current token, returns it and where it ends. */
   private matchKnown(): { name: string; end: number } | undefined {
     if (this.tok.type !== 'name') return undefined;
-    const list = this.known.get(this.tok.text);
-    if (!list) return undefined;
+    const local = this.known.get(this.tok.text);
+    const shared = this.base.get(this.tok.text);
+    if (!local && !shared) return undefined;
+    // Both lists have the longest name first; the longest match of the two wins.
+    const a = local ? this.matchIn(local) : undefined;
+    const b = shared ? this.matchIn(shared) : undefined;
+    return a && b ? (a.end >= b.end ? a : b) : a ?? b;
+  }
+
+  private matchIn(list: string[][]): { name: string; end: number } | undefined {
     const src = this.src;
     outer: for (const parts of list) {
       let p = this.tok.start;
@@ -350,7 +389,12 @@ export class Parser {
   // ------------------------------------------------------------ expressions
 
   private expression(): Node {
-    return this.orExpr();
+    if (++this.depth > MAX_DEPTH) this.fail(`The expression is nested too deeply (more than ${MAX_DEPTH} levels)`);
+    try {
+      return this.orExpr();
+    } finally {
+      this.depth--;
+    }
   }
 
   private orExpr(): Node {
@@ -448,8 +492,13 @@ export class Parser {
   private unary(): Node {
     if (this.isOp('-')) {
       const t = this.advance();
-      const expr = this.unary();
-      return { type: 'neg', expr, start: t.start, end: expr.end };
+      if (++this.depth > MAX_DEPTH) this.fail(`The expression is nested too deeply (more than ${MAX_DEPTH} levels)`);
+      try {
+        const expr = this.unary();
+        return { type: 'neg', expr, start: t.start, end: expr.end };
+      } finally {
+        this.depth--;
+      }
     }
     return this.postfix();
   }

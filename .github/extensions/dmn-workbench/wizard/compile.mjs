@@ -7393,6 +7393,7 @@ __export(src_exports, {
   feelEquals: () => feelEquals,
   formatValue: () => formatValue,
   fromJson: () => fromJson,
+  modelNames: () => modelNames,
   parseDmn: () => parseDmn,
   serializeDmn: () => serializeDmn,
   toJson: () => toJson,
@@ -8713,23 +8714,42 @@ function firstWord(name) {
 function normalizeName(name) {
   return name.trim().replace(/\s+/g, " ");
 }
+var SIMPLE_NAME = /^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u;
+function buildNameIndex(names) {
+  const index = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  for (const name of [...BUILTIN_MEMBERS, ...BUILTIN_TYPES, ...names]) {
+    const norm = normalizeName(name);
+    if (seen.has(norm) || SIMPLE_NAME.test(norm)) continue;
+    seen.add(norm);
+    const first = firstWord(norm);
+    if (!first) continue;
+    const list2 = index.get(first);
+    if (list2) list2.push(norm.split(" "));
+    else index.set(first, [norm.split(" ")]);
+  }
+  for (const list2 of index.values()) list2.sort((a, b) => b.join(" ").length - a.join(" ").length);
+  return index;
+}
+var MAX_DEPTH = 250;
 var Parser = class {
   constructor(src, options = {}) {
     this.src = src;
     this.pos = 0;
+    /** Names that the expression itself defines (context keys, loop variables, parameters). */
     this.known = /* @__PURE__ */ new Map();
     this.noFilter = false;
-    for (const n of BUILTIN_MEMBERS) this.addName(n);
-    for (const n of BUILTIN_TYPES) this.addName(n);
-    if (options.names) for (const n of options.names) this.addName(n);
+    this.depth = 0;
+    this.base = options.index ?? buildNameIndex(options.names ?? []);
     this.advance();
   }
   // ------------------------------------------------------------ names with spaces
   addName(name) {
     const norm = normalizeName(name);
-    if (/^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u.test(norm)) return false;
+    if (SIMPLE_NAME.test(norm)) return false;
     const first = firstWord(norm);
     if (!first) return false;
+    if (this.base.get(first)?.some((p) => p.join(" ") === norm)) return false;
     const list2 = this.known.get(first) ?? [];
     if (list2.some((p) => p.join(" ") === norm)) return false;
     list2.push(norm.split(" "));
@@ -8758,8 +8778,14 @@ var Parser = class {
   /** If a known name with spaces starts at the current token, returns it and where it ends. */
   matchKnown() {
     if (this.tok.type !== "name") return void 0;
-    const list2 = this.known.get(this.tok.text);
-    if (!list2) return void 0;
+    const local = this.known.get(this.tok.text);
+    const shared = this.base.get(this.tok.text);
+    if (!local && !shared) return void 0;
+    const a = local ? this.matchIn(local) : void 0;
+    const b = shared ? this.matchIn(shared) : void 0;
+    return a && b ? a.end >= b.end ? a : b : a ?? b;
+  }
+  matchIn(list2) {
     const src = this.src;
     outer: for (const parts of list2) {
       let p = this.tok.start;
@@ -8942,7 +8968,12 @@ var Parser = class {
   }
   // ------------------------------------------------------------ expressions
   expression() {
-    return this.orExpr();
+    if (++this.depth > MAX_DEPTH) this.fail(`The expression is nested too deeply (more than ${MAX_DEPTH} levels)`);
+    try {
+      return this.orExpr();
+    } finally {
+      this.depth--;
+    }
   }
   orExpr() {
     let left = this.andExpr();
@@ -9032,8 +9063,13 @@ var Parser = class {
   unary() {
     if (this.isOp("-")) {
       const t = this.advance();
-      const expr = this.unary();
-      return { type: "neg", expr, start: t.start, end: expr.end };
+      if (++this.depth > MAX_DEPTH) this.fail(`The expression is nested too deeply (more than ${MAX_DEPTH} levels)`);
+      try {
+        const expr = this.unary();
+        return { type: "neg", expr, start: t.start, end: expr.end };
+      } finally {
+        this.depth--;
+      }
     }
     return this.postfix();
   }
@@ -10694,16 +10730,25 @@ function evaluate(node, scope, rt) {
   }
 }
 function binary(node, scope, rt) {
+  const chain = [];
+  let first = node;
+  while (first.type === "binary") {
+    chain.push(first);
+    first = first.left;
+  }
+  let value = evaluate(first, scope, rt);
+  for (let i = chain.length - 1; i >= 0; i--) value = applyBinary(chain[i], value, scope, rt);
+  return value;
+}
+function applyBinary(node, l, scope, rt) {
   const op = node.op;
   if (op === "and" || op === "or") {
-    const l2 = evaluate(node.left, scope, rt);
     const stop = op === "or";
-    if (l2 === stop) return stop;
+    if (l === stop) return stop;
     const r2 = evaluate(node.right, scope, rt);
     if (r2 === stop) return stop;
-    return typeof l2 === "boolean" && typeof r2 === "boolean" ? !stop : null;
+    return typeof l === "boolean" && typeof r2 === "boolean" ? !stop : null;
   }
-  const l = evaluate(node.left, scope, rt);
   const r = evaluate(node.right, scope, rt);
   if (op === "=" || op === "!=") {
     const eq = feelEquals(l, r);
@@ -10904,7 +10949,8 @@ function filter(node, scope, rt) {
 }
 function call(node, scope, rt) {
   const fnName = node.fn.type === "name" ? node.fn.name : node.fn.type === "path" ? node.fn.name : "the function";
-  const fn = evaluate(node.fn, scope, rt);
+  let fn = evaluate(node.fn, scope, rt);
+  if (!(fn instanceof FeelFunction) && fn !== null && node.fn.type === "name") fn = rt.builtin(node.fn.name) ?? fn;
   const args = node.args.map((a) => evaluate(a, scope, rt));
   if (!(fn instanceof FeelFunction)) {
     if (fn !== null) rt.warn("NOT_A_FUNCTION", `"${fnName}" is not a function, it is ${describe(fn)}.`, node.fn);
@@ -11104,6 +11150,10 @@ var NameSet = class _NameSet {
   static {
     this.ids = /* @__PURE__ */ new Map();
   }
+  /** The names with spaces as an index for the parser. Built once. */
+  get index() {
+    return this.built ??= buildNameIndex(this.names);
+  }
   constructor(names) {
     const set = new Set(BUILTIN_NAMES);
     for (const n of names) {
@@ -11129,17 +11179,20 @@ function compile(source, mode, names) {
   if (hit) return hit;
   const out = { mode, source };
   try {
-    const p = new Parser(source, { names: names.names });
+    const p = new Parser(source, { index: names.index });
     out.node = mode === "expression" ? p.parseExpression() : p.parseUnaryTests();
   } catch (e) {
-    if (!(e instanceof FeelSyntaxError)) throw e;
-    out.error = {
-      severity: "error",
-      code: "FEEL_SYNTAX",
-      message: e.message.endsWith(".") ? e.message : e.message + ".",
-      span: { start: e.start, end: e.end },
-      source
-    };
+    if (e instanceof RangeError) {
+      out.error = { severity: "error", code: "FEEL_SYNTAX", message: "The expression is nested too deeply.", span: { start: 0, end: source.length }, source };
+    } else if (!(e instanceof FeelSyntaxError)) throw e;
+    else
+      out.error = {
+        severity: "error",
+        code: "FEEL_SYNTAX",
+        message: e.message.endsWith(".") ? e.message : e.message + ".",
+        span: { start: e.start, end: e.end },
+        source
+      };
   }
   if (cache.size > 2e4) cache.clear();
   cache.set(key, out);
@@ -11155,6 +11208,7 @@ var ERROR_CODES = /* @__PURE__ */ new Set([
   "CYCLE",
   "BROKEN_LINK",
   "RECURSION",
+  "TOO_DEEP",
   "HIT_POLICY_UNIQUE",
   "HIT_POLICY_ANY",
   "HIT_POLICY_PRIORITY",
@@ -11191,12 +11245,20 @@ function runtime(options) {
   const now = options?.now;
   return new Runtime(now ? () => now : void 0);
 }
+function safely(run, rt) {
+  try {
+    return run();
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    return rt.warn("TOO_DEEP", "The expression is nested too deeply, or a function calls itself too many times. The result is null.");
+  }
+}
 function evaluateFeel(text, context, options) {
   const { vars, names } = prepare(context);
   const c = compile(text, "expression", names);
   if (!c.node) return { value: null, json: null, issues: [c.error] };
   const rt = runtime(options);
-  const value = evaluate(c.node, new Scope(vars), rt);
+  const value = safely(() => evaluate(c.node, new Scope(vars), rt), rt);
   return { value, json: toJson(value), issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
 function evaluateUnaryTests(text, input, context, options) {
@@ -11204,7 +11266,7 @@ function evaluateUnaryTests(text, input, context, options) {
   const c = compile(text, "unaryTests", names);
   if (!c.node) return { matches: null, issues: [c.error] };
   const rt = runtime(options);
-  const matches = evaluateTests(c.node, fromJson(input), new Scope(vars), rt);
+  const matches = safely(() => evaluateTests(c.node, fromJson(input), new Scope(vars), rt), rt);
   return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
 function checkFeel(text, opts = {}) {
@@ -11313,6 +11375,9 @@ var list = (items) => items.length <= 1 ? items.join("") : `${items.slice(0, -1)
 var ruleNumbers = (rules) => list(rules.map((r) => String(r + 1)));
 function createEngine(model, options = {}) {
   return new EngineImpl(model, options);
+}
+function modelNames(model) {
+  return new EngineImpl(model, {}).names.names;
 }
 function validateModel(model) {
   return new EngineImpl(model, {}).validate();
@@ -11749,8 +11814,16 @@ function cellLabel(cell) {
       return `Output ${col}: `;
   }
 }
+function collectContextKeys(text, into) {
+  if (!text.includes(":")) return;
+  for (const m of text.matchAll(/"((?:[^"\\\n]|\\.)+)"\s*:/g)) into.add(m[1].replace(/\\(.)/g, "$1"));
+  for (const m of text.matchAll(/[{,]\s*([\p{L}_][\p{L}\p{N}_]*(?:[ \t]+[\p{L}\p{N}_]+)+)\s*:/gu)) into.add(m[1]);
+}
 function collectExpressionNames(x, into) {
   switch (x.kind) {
+    case "literal":
+      collectContextKeys(x.text, into);
+      break;
     case "function":
       x.parameters.forEach((p) => into.add(p.name));
       if (x.body) collectExpressionNames(x.body, into);
@@ -11776,13 +11849,18 @@ function collectExpressionNames(x, into) {
       x.rows.forEach((r) => r.cells.forEach((c) => collectExpressionNames(c, into)));
       break;
     case "decisionTable":
-      x.outputs.forEach((o) => o.name && into.add(o.name));
+      x.outputs.forEach((o) => {
+        if (o.name) into.add(o.name);
+        if (o.defaultOutputEntry) collectContextKeys(o.defaultOutputEntry.text, into);
+      });
+      x.inputs.forEach((i) => collectContextKeys(i.expression.text, into));
+      x.rules.forEach((r) => [...r.inputEntries, ...r.outputEntries].forEach((c) => collectContextKeys(c.text, into)));
       break;
     case "unsupported": {
       const walk = (n) => {
         if (n.attributes.iteratorVariable) into.add(n.attributes.iteratorVariable);
         if (n.attributes.name) into.add(n.attributes.name);
-        n.children.forEach((c) => isElement(c) && walk(c));
+        n.children.forEach((c) => isElement(c) ? walk(c) : "text" in c && collectContextKeys(c.text, into));
       };
       walk(x.xml);
       break;
@@ -11866,7 +11944,7 @@ var Run = class _Run {
   expr(text, scope, where) {
     if (!text.trim()) return null;
     const c = this.feel(text, "expression", where);
-    return c.node ? this.at(where, text, () => evaluate(c.node, scope, this.rt)) : null;
+    return c.node ? this.at(where, text, () => safely(() => evaluate(c.node, scope, this.rt), this.rt)) : null;
   }
   // ------------------------------------------------------------ DRG
   decision(id) {

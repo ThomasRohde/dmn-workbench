@@ -3,7 +3,7 @@
  */
 import type { Issue } from '../model';
 import type { EvaluateOptions, FeelResult } from '../api';
-import { FeelSyntaxError, Node, Parser } from './parser';
+import { FeelSyntaxError, NameIndex, Node, Parser, buildNameIndex } from './parser';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './interp';
 import { BUILTIN_NAMES } from './builtins';
 import { FeelValue, fromJson, isContext, toJson } from './values';
@@ -22,6 +22,11 @@ export class NameSet {
   private static ids = new Map<string, number>();
   readonly names: string[];
   readonly id: number;
+  private built?: NameIndex;
+  /** The names with spaces as an index for the parser. Built once. */
+  get index(): NameIndex {
+    return (this.built ??= buildNameIndex(this.names));
+  }
   constructor(names: Iterable<string>) {
     const set = new Set<string>(BUILTIN_NAMES);
     for (const n of names) {
@@ -50,17 +55,21 @@ export function compile(source: string, mode: FeelMode, names: NameSet): Compile
   if (hit) return hit;
   const out: Compiled = { mode, source };
   try {
-    const p = new Parser(source, { names: names.names });
+    const p = new Parser(source, { index: names.index });
     out.node = mode === 'expression' ? p.parseExpression() : p.parseUnaryTests();
   } catch (e) {
-    if (!(e instanceof FeelSyntaxError)) throw e;
-    out.error = {
-      severity: 'error',
-      code: 'FEEL_SYNTAX',
-      message: e.message.endsWith('.') ? e.message : e.message + '.',
-      span: { start: e.start, end: e.end },
-      source,
-    };
+    if (e instanceof RangeError) {
+      // The JavaScript stack is full. This must be an error for the user, never a crash.
+      out.error = { severity: 'error', code: 'FEEL_SYNTAX', message: 'The expression is nested too deeply.', span: { start: 0, end: source.length }, source };
+    } else if (!(e instanceof FeelSyntaxError)) throw e;
+    else
+      out.error = {
+        severity: 'error',
+        code: 'FEEL_SYNTAX',
+        message: e.message.endsWith('.') ? e.message : e.message + '.',
+        span: { start: e.start, end: e.end },
+        source,
+      };
   }
   if (cache.size > 20000) cache.clear();
   cache.set(key, out);
@@ -77,6 +86,7 @@ const ERROR_CODES = new Set([
   'CYCLE',
   'BROKEN_LINK',
   'RECURSION',
+  'TOO_DEEP',
   'HIT_POLICY_UNIQUE',
   'HIT_POLICY_ANY',
   'HIT_POLICY_PRIORITY',
@@ -119,13 +129,26 @@ function runtime(options?: EvaluateOptions): Runtime {
   return new Runtime(now ? () => now : undefined);
 }
 
+/**
+ * Runs an evaluation. If the JavaScript stack gets full (an expression that is nested or that
+ * calls itself too deeply), the result is null with a clear problem, and never a crash.
+ */
+export function safely<T>(run: () => T, rt: Runtime): T | null {
+  try {
+    return run();
+  } catch (e) {
+    if (!(e instanceof RangeError)) throw e;
+    return rt.warn('TOO_DEEP', 'The expression is nested too deeply, or a function calls itself too many times. The result is null.');
+  }
+}
+
 /** Evaluates a FEEL expression. `context` gives the variables. */
 export function evaluateFeel(text: string, context?: Record<string, unknown>, options?: EvaluateOptions): FeelResult {
   const { vars, names } = prepare(context);
   const c = compile(text, 'expression', names);
   if (!c.node) return { value: null, json: null, issues: [c.error!] };
   const rt = runtime(options);
-  const value = evaluate(c.node, new Scope(vars), rt);
+  const value = safely(() => evaluate(c.node!, new Scope(vars), rt), rt);
   return { value, json: toJson(value), issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
 
@@ -140,7 +163,7 @@ export function evaluateUnaryTests(
   const c = compile(text, 'unaryTests', names);
   if (!c.node) return { matches: null, issues: [c.error!] };
   const rt = runtime(options);
-  const matches = evaluateTests(c.node, fromJson(input), new Scope(vars), rt);
+  const matches = safely(() => evaluateTests(c.node!, fromJson(input), new Scope(vars), rt), rt);
   return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
 

@@ -26,6 +26,8 @@ try { ({ chromium } = await import('playwright')); } catch {
 const extension = resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs');
 const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
+// the large stress model would be opened first (it comes first by name); this test starts on the loan model
+for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
 // a model with an intake decision and no sidecar, for "Create guided sidecar"
 await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws, 'models', 'intake-only.dmn'));
 // a model without tests and without a sidecar, that the other parts of this test do not change

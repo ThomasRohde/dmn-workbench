@@ -18,7 +18,7 @@ import type {
   TableOutput,
 } from './model';
 import type { DecisionResult, EvaluateOptions, EvaluationResult, InputValues, InvocationTrace, TableTrace } from './api';
-import { Compiled, FeelMode, NameSet, compile, warningToIssue } from './feel';
+import { Compiled, FeelMode, NameSet, compile, safely, warningToIssue } from './feel';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp';
 import { findUnknownNames } from './feel/names';
 import { Num, isNum, numAdd, parseNum } from './feel/decimal';
@@ -89,6 +89,14 @@ export interface Engine {
 
 export function createEngine(model: DmnModel, options: EvaluateOptions = {}): Engine {
   return new EngineImpl(model, options);
+}
+
+/**
+ * All names of a model that FEEL text can use: elements, fields of types, parameters, and the keys of
+ * context literals. Pass them as `names` to `checkFeel`, so that names with spaces are read correctly.
+ */
+export function modelNames(model: DmnModel): string[] {
+  return new EngineImpl(model, {}).names.names;
 }
 
 export function validateModel(model: DmnModel): Issue[] {
@@ -560,8 +568,22 @@ function cellLabel(cell: Issue['cell'] | undefined): string {
 }
 
 /** Names that boxed expressions define (parameters, context entries, columns), so that the parser knows them. */
+/**
+ * Finds the keys of context literals in FEEL text, such as `{"recent claims": 1}` or `{net amount: 2}`.
+ * Another expression can read such a key (`Profile.recent claims`), and the parser can only read a
+ * name with spaces when it knows the name. So the keys of all expressions of the model are collected.
+ */
+function collectContextKeys(text: string, into: Set<string>) {
+  if (!text.includes(':')) return;
+  for (const m of text.matchAll(/"((?:[^"\\\n]|\\.)+)"\s*:/g)) into.add(m[1].replace(/\\(.)/g, '$1'));
+  for (const m of text.matchAll(/[{,]\s*([\p{L}_][\p{L}\p{N}_]*(?:[ \t]+[\p{L}\p{N}_]+)+)\s*:/gu)) into.add(m[1]);
+}
+
 function collectExpressionNames(x: Expression, into: Set<string>) {
   switch (x.kind) {
+    case 'literal':
+      collectContextKeys(x.text, into);
+      break;
     case 'function':
       x.parameters.forEach((p) => into.add(p.name));
       if (x.body) collectExpressionNames(x.body, into);
@@ -587,13 +609,18 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
       x.rows.forEach((r) => r.cells.forEach((c) => collectExpressionNames(c, into)));
       break;
     case 'decisionTable':
-      x.outputs.forEach((o) => o.name && into.add(o.name));
+      x.outputs.forEach((o) => {
+        if (o.name) into.add(o.name);
+        if (o.defaultOutputEntry) collectContextKeys(o.defaultOutputEntry.text, into);
+      });
+      x.inputs.forEach((i) => collectContextKeys(i.expression.text, into));
+      x.rules.forEach((r) => [...r.inputEntries, ...r.outputEntries].forEach((c) => collectContextKeys(c.text, into)));
       break;
     case 'unsupported': {
       const walk = (n: XmlElement) => {
         if (n.attributes.iteratorVariable) into.add(n.attributes.iteratorVariable);
         if (n.attributes.name) into.add(n.attributes.name);
-        n.children.forEach((c) => isElement(c) && walk(c));
+        n.children.forEach((c) => (isElement(c) ? walk(c) : 'text' in c && collectContextKeys(c.text, into)));
       };
       walk(x.xml);
       break;
@@ -685,7 +712,7 @@ class Run {
   private expr(text: string, scope: Scope, where: Where): FeelValue {
     if (!text.trim()) return null;
     const c = this.feel(text, 'expression', where);
-    return c.node ? this.at(where, text, () => evaluate(c.node!, scope, this.rt)) : null;
+    return c.node ? this.at(where, text, () => safely(() => evaluate(c.node!, scope, this.rt), this.rt)) : null;
   }
 
   // ------------------------------------------------------------ DRG

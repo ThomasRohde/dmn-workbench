@@ -12,7 +12,7 @@ export * from './api';
 export type { XmlElement, XmlNode, XmlText, XmlComment } from './xml';
 export { parseDmn } from './dmn-read';
 export { serializeDmn, createModel, DMN16 } from './dmn-write';
-export { createEngine, validateModel } from './engine';
+export { createEngine, validateModel, modelNames } from './engine';
 export type { Engine } from './engine';
 export { analyzeTable } from './analysis';
 export { evaluateFeel, evaluateUnaryTests, checkFeel } from './feel';
