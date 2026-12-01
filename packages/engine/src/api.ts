@@ -22,6 +22,8 @@ export interface EvaluationResult {
   values: Record<string, unknown>;
   /** All issues of this run (input problems and decision problems). */
   issues: Issue[];
+  /** Every call of a BKM or decision service in this run, in call order (at most 500). */
+  invocations: InvocationTrace[];
 }
 
 export interface DecisionResult {
@@ -60,4 +62,34 @@ export interface FeelResult {
 export interface EvaluateOptions {
   /** Fixed "now" for `now()` and `today()`, so that tests give the same result each time. */
   now?: Date;
+}
+
+/** One call of a BKM or decision service during an evaluation. */
+export interface InvocationTrace {
+  /** id and name of the BKM or decision service that was called. */
+  elementId: string;
+  elementName: string;
+  /** id of the decision that (directly or through other BKMs) made the call. */
+  callerId?: string;
+  /** Argument values by parameter name, as plain JSON. */
+  arguments: Record<string, unknown>;
+  value: FeelValue;
+  json: unknown;
+}
+
+/** Result of the gap and overlap check of one decision table. */
+export interface TableAnalysis {
+  /**
+   * 'complete': no gaps and no overlaps that break the hit policy.
+   * 'problems': see `gaps` and `overlaps`.
+   * 'unknown': the table cannot be checked (see `reason`), for example because a cell uses a variable.
+   */
+  status: 'complete' | 'problems' | 'unknown';
+  /** Plain-English text for the status, ready to show. */
+  summary: string;
+  reason?: string;
+  /** Input combinations that no rule covers. */
+  gaps: { description: string; example: Record<string, unknown> }[];
+  /** Input combinations that more than one rule covers. `conflict` is true when those rules give different outputs. */
+  overlaps: { rules: number[]; conflict: boolean; description: string; example: Record<string, unknown> }[];
 }

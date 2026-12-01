@@ -17,7 +17,7 @@ import type {
   ItemDefinition,
   TableOutput,
 } from './model';
-import type { DecisionResult, EvaluateOptions, EvaluationResult, InputValues, TableTrace } from './api';
+import type { DecisionResult, EvaluateOptions, EvaluationResult, InputValues, InvocationTrace, TableTrace } from './api';
 import { Compiled, FeelMode, NameSet, compile, warningToIssue } from './feel';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp';
 import { findUnknownNames } from './feel/names';
@@ -140,7 +140,7 @@ class EngineImpl implements Engine {
       }
     }
     for (const d of targets) run.decision(d.id);
-    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues };
+    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
       out.values[r.name] = r.json;
@@ -556,6 +556,8 @@ class Run {
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
+  invocations: InvocationTrace[] = [];
+  private caller: string | undefined;
   private functions = new Map<string, FeelValue>();
   private depth = 0;
 
@@ -677,7 +679,13 @@ class Run {
       if (!d.expression) structural.push({ severity: 'error', code: 'NO_LOGIC', message: `The decision "${d.name}" has no logic yet, so it has no result.`, ...where });
       else {
         const trace: { table?: TableTrace } = {};
-        value = this.at(where, undefined, () => this.expression(d.expression!, new Scope(vars), where, trace));
+        const outer = this.caller;
+        this.caller = d.id;
+        try {
+          value = this.at(where, undefined, () => this.expression(d.expression!, new Scope(vars), where, trace));
+        } finally {
+          this.caller = outer;
+        }
         if (trace.table) result.table = trace.table;
         value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
       }
@@ -722,6 +730,19 @@ class Run {
     }
   }
 
+  /** Wraps a BKM or decision service function so that each call is written to the trace. */
+  private recorded(e: BusinessKnowledgeModel | DecisionService, params: string[], invoke: (args: FeelValue[]) => FeelValue): FeelFunction {
+    return new FeelFunction(e.name, params, (args) => {
+      const value = invoke(args);
+      if (this.invocations.length < 500) {
+        const named: Record<string, unknown> = {};
+        params.forEach((p, i) => (named[p] = toJson(args[i] ?? null)));
+        this.invocations.push({ elementId: e.id, elementName: e.name, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value) });
+      }
+      return value;
+    });
+  }
+
   private callable(e: BusinessKnowledgeModel | DecisionService): FeelValue {
     const cached = this.functions.get(e.id);
     if (cached !== undefined) return cached;
@@ -730,13 +751,13 @@ class Run {
     if (e.kind === 'bkm') {
       const logic = e.encapsulatedLogic;
       if (!logic || !logic.body) {
-        fn = new FeelFunction(e.name, [], () => this.at(where, undefined, () => this.rt.warn('NO_LOGIC', `The BKM "${e.name}" has no logic yet, so a call gives null.`, undefined)));
+        fn = this.recorded(e, [], () => this.at(where, undefined, () => this.rt.warn('NO_LOGIC', `The BKM "${e.name}" has no logic yet, so a call gives null.`, undefined)));
       } else {
         const vars: Record<string, FeelValue> = {};
         const structural: Issue[] = [];
         // Register first, so that a BKM can call itself.
         const holder: { fn?: FeelFunction } = {};
-        const self = new FeelFunction(e.name, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn!.invoke(args));
+        const self = this.recorded(e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn!.invoke(args));
         this.functions.set(e.id, self);
         vars[normalizeName(e.name)] = self;
         this.knowledge(e, vars, structural);
@@ -747,9 +768,11 @@ class Run {
     } else {
       const params = [...e.inputDecisions, ...e.inputData].map((id) => normalizeName(this.engine.byId.get(id)?.name ?? id));
       const ids = [...e.inputDecisions, ...e.inputData];
-      fn = new FeelFunction(e.name, params, (args) => {
+      fn = this.recorded(e, params, (args) => {
         const inner = new Run(this.engine, this.rt);
         inner.inputs = this.inputs;
+        inner.invocations = this.invocations;
+        inner.caller = this.caller;
         ids.forEach((id, i) => inner.overrides.set(id, args[i] ?? null));
         const out: FeelContext = {};
         for (const id of e.outputDecisions) {

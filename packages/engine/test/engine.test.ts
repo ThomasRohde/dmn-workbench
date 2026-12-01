@@ -70,6 +70,9 @@ describe('the loan model', () => {
     expect(r.issues).toEqual([]);
     expect(r.ok).toBe(true);
     expect(r.values).toEqual({ Affordability: true, 'Credit risk category': 'Medium', 'Pre-approval': 'Approved' });
+    expect(r.invocations).toHaveLength(1);
+    expect(r.invocations[0]).toMatchObject({ elementId: 'bkm_instalment', elementName: 'Monthly instalment', callerId: 'd_affordability', arguments: { amount: 100000, rate: 0.05, months: 120 } });
+    expect(r.invocations[0].json).toBeCloseTo(1060.66, 2);
   });
 
   it('says why a table gave its result', () => {
