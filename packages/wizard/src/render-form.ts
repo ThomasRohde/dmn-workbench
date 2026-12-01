@@ -112,7 +112,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   };
 
   const backButton = () =>
-    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: L.back, onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.started = false; draw(); } else wizard.back(); } }, icon('back'), h('span', { class: 'wz-btn-label' }, L.back));
+    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: L.back, onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.showStart(); } else wizard.back(); } }, icon('back'), h('span', { class: 'wz-btn-label' }, L.back));
 
   const exampleButton = (stepIndex?: number) =>
     wizard.hasExample(stepIndex)

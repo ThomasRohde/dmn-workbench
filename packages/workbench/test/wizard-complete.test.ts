@@ -21,7 +21,7 @@ describe('completion and help in the sidecar editor', () => {
   it('offers the keys that fit and are not there yet', () => {
     expect(offer('schemaVersion: 1\n|')).toEqual(expect.arrayContaining(['model', 'presentation', 'steps', 'results', 'labels']));
     expect(offer('schemaVersion: 1\n|')).not.toContain('schemaVersion');
-    expect(offer('presentation:\n  title: x\n  |')).toEqual(['intro', 'disclaimer', 'back', 'restart', 'next', 'showResult']);
+    expect(offer('presentation:\n  title: x\n  |')).toEqual(['intro', 'start', 'disclaimer', 'back', 'restart', 'next', 'showResult']);
     expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['title', 'intro', 'fields']);
     expect(offer('# a comment |')).toEqual([]);
   });
