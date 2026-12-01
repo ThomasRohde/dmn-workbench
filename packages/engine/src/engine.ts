@@ -962,7 +962,10 @@ class Run {
       case 'relation':
         return x.rows.map((r) => {
           const row: FeelContext = {};
-          x.columns.forEach((c, i) => (row[normalizeName(c.name)] = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null));
+          x.columns.forEach((c, i) => {
+            const v = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null;
+            row[normalizeName(c.name)] = this.fitType(v, c.typeRef, `The value in the relation column "${c.name}"`, where);
+          });
           return row;
         });
       case 'unsupported': {

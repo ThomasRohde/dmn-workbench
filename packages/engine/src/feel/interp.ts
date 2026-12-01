@@ -227,7 +227,19 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
       const params = node.params.map((p) => p.name);
       return new FeelFunction('function', params, (args) => {
         const vars: Record<string, FeelValue> = {};
-        params.forEach((p, i) => (vars[p] = args[i] ?? null));
+        for (let i = 0; i < params.length; i++) {
+          let value = args[i] ?? null;
+          const type = node.params[i].type;
+          if (value !== null && type) {
+            // One item for a list of one, and a list of one for one item, as for the parameters of a BKM.
+            if (Array.isArray(value) && value.length === 1 && type.kind !== 'list' && conformsTo(value, type, rt) === false && conformsTo(value[0], type, rt) === true) value = value[0];
+            else if (!Array.isArray(value) && type.kind === 'list' && conformsTo([value], type, rt) === true) value = [value];
+            // A value that does not fit the declared type of the parameter: the call gives null.
+            if (conformsTo(value, type, rt) === false)
+              return rt.warn('BAD_ARGUMENT', `The function was called with ${describe(value)} for the parameter "${params[i]}", which does not fit its declared type. So the call gives null.`, node);
+          }
+          vars[params[i]] = value;
+        }
         return evaluate(node.body, new Scope(vars, scope), rt);
       });
     }

@@ -433,6 +433,17 @@ describe('errors are clear', () => {
     expect(r.issues[0]).toMatchObject({ severity: 'error', code: 'UNKNOWN_NAME', span: { start: 0, end: 5 } });
     expect(r.issues[0].message).toBe('The name "Incom" is not known here.');
   });
+  it('checks the declared types of the parameters of a function', () => {
+    expect(evaluateFeel('(function(x: number) x + 1)(2)').json).toBe(3);
+    expect(evaluateFeel('(function(x: number) x + 1)([2])').json).toBe(3);
+    expect(evaluateFeel('(function(x: list<number>) count(x))(5)').json).toBe(1);
+    expect(evaluateFeel('(function(x: Any, y) [x, y])("a", 1)').json).toEqual(['a', 1]);
+    const bad = evaluateFeel('(function(x: number) x)("oops")');
+    expect(bad.value).toBe(null);
+    expect(bad.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT' });
+    expect(bad.issues[0].message).toBe('The function was called with "oops" (string) for the parameter "x", which does not fit its declared type. So the call gives null.');
+  });
+
   it('says when types do not fit', () => {
     const r = evaluateFeel('"a" * 2');
     expect(r.issues[0].message).toBe(`'*' cannot multiply "a" (string) and 2 (number).`);
