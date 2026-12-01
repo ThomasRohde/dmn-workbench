@@ -7,7 +7,7 @@
  * the width of the whole panel. The workbench page calls `DmnWizardFrame.mount` and hands in its
  * own engine module, so both use one engine.
  */
-import { mountWizard, type MountOptions, type WizardHandle } from '../../wizard/src/render';
+import { mountWizard, type MountOptions, type WizardHandle } from '@dmn-workbench/wizard/render';
 
 let current: WizardHandle | null = null;
 const root = () => document.getElementById('wizard-root')!;

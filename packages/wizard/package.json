@@ -6,6 +6,7 @@
   "description": "Turns a DMN model and a YAML sidecar into a guided questionnaire: validator, runtime, renderer and a compiler that writes one self-contained HTML file.",
   "exports": {
     ".": "./src/index.ts",
+    "./render": "./src/render.ts",
     "./compile": "./src/compile.ts"
   },
   "types": "./src/index.ts",

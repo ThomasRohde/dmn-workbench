@@ -39,6 +39,8 @@ export interface Proposal {
   /** The sidecar text with the proposal. The same text as now when the proposal does not change it. */
   sidecar: string | null;
   changes: Change[]; results: CaseResult[]; issues: Issue[];
+  /** The revision of the model, tests and sidecar that the proposal was made from. */
+  baseRev: number;
 }
 /** The check of the wizard: the model as XML, the sidecar as data, and the problems. */
 export interface WizardCheck {
@@ -475,7 +477,7 @@ export function propose(input: { title?: string; description?: string; dmn?: str
   if (!changes.length) throw new Error('The proposal does not change anything.');
   const proposal: Proposal = {
     id: 'p' + Date.now().toString(36), title: input.title?.trim() || 'Change from Copilot', description: input.description?.trim() ?? '',
-    model, tests, sidecar, changes, ...evaluateAll(model, tests),
+    model, tests, sidecar, changes, ...evaluateAll(model, tests), baseRev: state.rev,
   };
   const wizard = sidecar !== state.sidecar || changes.some(c => !c.sidecar && c.kind !== 'test') ? checkWizard(model, sidecar, state.filePath) : null;
   const focusId = changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
@@ -494,6 +496,13 @@ export function propose(input: { title?: string; description?: string; dmn?: str
 export function acceptProposal() {
   const p = state.proposal;
   if (!p) return;
+  // The proposal holds the whole model, tests and sidecar as they were when it was made. If something changed
+  // since then, accepting it would throw those changes away without a word. So it is not applied.
+  if (state.rev !== p.baseRev) {
+    setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+    toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask Copilot for the change again.', 'error');
+    return;
+  }
   setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
   update('Accept: ' + p.title, (model, tests, side) => {
     for (const k of Object.keys(model)) delete (model as any)[k];

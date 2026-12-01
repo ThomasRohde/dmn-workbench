@@ -220,3 +220,19 @@ describe('line diff', () => {
   });
 });
 
+
+describe('review fixes', () => {
+  it('a rename also changes the default output of a table', async () => {
+    const { eachFeelText, replaceName } = await import('../src/model-ops');
+    const table: any = {
+      kind: 'decisionTable', hitPolicy: 'UNIQUE', annotations: [],
+      inputs: [{ expression: { kind: 'literal', text: 'A' } }],
+      outputs: [{ name: 'out', defaultOutputEntry: { kind: 'literal', text: 'A * 2' } }],
+      rules: [{ inputEntries: [{ text: '> 100' }], outputEntries: [{ text: 'A' }], annotationEntries: [] }],
+    };
+    eachFeelText(table, text => replaceName(text, 'A', 'B'));
+    expect(table.inputs[0].expression.text).toBe('B');
+    expect(table.outputs[0].defaultOutputEntry.text).toBe('B * 2');
+    expect(table.rules[0].outputEntries[0].text).toBe('B');
+  });
+});

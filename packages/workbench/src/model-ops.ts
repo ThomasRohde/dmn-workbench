@@ -219,6 +219,7 @@ export function eachFeelText(expr: Expression | undefined, fn: (text: string) =>
   if (expr.kind === 'literal') expr.text = fn(expr.text);
   else if (expr.kind === 'decisionTable') {
     for (const i of expr.inputs) i.expression.text = fn(i.expression.text);
+    for (const o of expr.outputs) if (o.defaultOutputEntry) o.defaultOutputEntry.text = fn(o.defaultOutputEntry.text);
     for (const r of expr.rules) { for (const c of r.inputEntries) c.text = fn(c.text); for (const c of r.outputEntries) c.text = fn(c.text); }
   } else if (expr.kind === 'function') eachFeelText(expr.body, fn);
   else if (expr.kind === 'context') for (const e of expr.entries) eachFeelText(e.expression, fn);
