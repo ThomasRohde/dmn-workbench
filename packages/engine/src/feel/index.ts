@@ -85,6 +85,7 @@ const ERROR_CODES = new Set([
   'BAD_EXPRESSION',
   'CYCLE',
   'BROKEN_LINK',
+  'NO_LOGIC',
   'RECURSION',
   'TOO_DEEP',
   'HIT_POLICY_UNIQUE',

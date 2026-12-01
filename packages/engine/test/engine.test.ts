@@ -215,6 +215,14 @@ describe('hit policies', () => {
     expect(r.decisions.d_Result.table?.usedDefault).toBe(true);
   });
 
+  it('checks the type of a default output, as for a rule output', () => {
+    const m = scoreTable('UNIQUE', [['> 100', '1']], undefined, [{ name: 'Result', default: '"oops"' }]);
+    ((m.drgElements[1] as Decision).expression as DecisionTable).outputs[0].typeRef = 'number';
+    const r = run(m, { Score: 1 });
+    expect(r.values.Result).toBe(null);
+    expect(r.issues[0]).toMatchObject({ code: 'TYPE_MISMATCH', cell: { column: 0, part: 'defaultOutput' } });
+  });
+
   it('gives a context when the table has more than one output', () => {
     const m = model(
       input('Score', 'number'),
@@ -397,6 +405,18 @@ describe('BKMs and boxed expressions', () => {
     const r = run(m, { A: 100 });
     expect(r.issues).toEqual([]);
     expect(r.values).toMatchObject({ Double: 200, 'Plus one': 201, Caller: 24 });
+  });
+
+  it('reports a broken link inside a decision service to the caller', () => {
+    const broken = decision('Answer', '42', ['d_missing']);
+    const m = model(broken, { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Answer'], encapsulatedDecisions: [], inputDecisions: [], inputData: [] });
+    const caller = decision('Caller', 'Service()');
+    caller.knowledgeRequirements = [{ requiredKnowledge: 'ds' }];
+    m.drgElements.push(caller);
+    const r = createEngine(m).evaluate({}, 'Caller');
+    expect(r.values.Caller).toBe(42);
+    expect(r.ok).toBe(false);
+    expect(r.issues[0]).toMatchObject({ severity: 'error', code: 'BROKEN_LINK', elementId: 'd_Answer' });
   });
 });
 

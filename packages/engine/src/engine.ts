@@ -637,6 +637,8 @@ class Run {
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
   invocations: InvocationTrace[] = [];
+  /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
+  structural: Issue[] = [];
   private caller: string | undefined;
   private functions = new Map<string, FeelValue>();
   private depth = 0;
@@ -773,6 +775,7 @@ class Run {
       result.value = value;
       result.json = toJson(value);
       result.issues = [...structural, ...this.issuesSince(start, d)];
+      this.structural.push(...structural);
     } finally {
       this.visiting.pop();
     }
@@ -867,6 +870,9 @@ class Run {
           }
           out[target.name] = inner.decision(id);
         }
+        // The decisions inside the service ran in a run of their own. Their graph problems must reach the caller,
+        // or a service with a broken link would look fine.
+        for (const s of inner.structural) this.at({ elementId: s.elementId, elementName: s.elementName }, undefined, () => this.rt.warn(s.code, s.message, undefined));
         const keys = Object.keys(out);
         return keys.length === 1 ? out[keys[0]] : out;
       });
@@ -1038,7 +1044,11 @@ class Run {
     if (matched.length === 0) {
       info.usedDefault = true;
       if (t.hitPolicy === 'COLLECT' && t.aggregation === 'COUNT') return 0;
-      const defaults = t.outputs.map((o, column) => (o.defaultOutputEntry ? this.expr(o.defaultOutputEntry.text, scope, cell({ column, part: 'defaultOutput' })) : null));
+      const defaults = t.outputs.map((o, column) => {
+        if (!o.defaultOutputEntry) return null;
+        const w = cell({ column, part: 'defaultOutput' });
+        return this.fitType(this.expr(o.defaultOutputEntry.text, scope, w), o.typeRef, 'The default output', w);
+      });
       const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
       if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
       if (hasDefault) return this.combine(t.outputs, defaults);
