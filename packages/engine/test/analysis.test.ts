@@ -90,6 +90,13 @@ describe('gap and overlap check', () => {
     expect(a.gaps[0].description).toBe('No rule matches when Kind = any other value.');
   });
 
+  it('does not certify a table that puts texts in order', () => {
+    const a = analyzeTable(model('UNIQUE', ['Name'], [['<= "m"', '1'], ['>= "n"', '2']]), 'd');
+    expect(a.status).toBe('unknown');
+    expect(a.reason).toBe('Input column 1 ("Name") compares text with <, > or a range. The check works with text only as separate values.');
+    expect(analyzeTable(model('UNIQUE', ['Name'], [['["a".."f"]', '1'], ['"x"', '2']]), 'd').status).toBe('unknown');
+  });
+
   it('says when a table cannot be checked', () => {
     const a = analyzeTable(model('UNIQUE', ['Score', 'Limit'], [['> Limit', '-', '1']]), 'd');
     expect(a).toMatchObject({ status: 'unknown', summary: 'Cannot be checked' });

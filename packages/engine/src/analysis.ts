@@ -220,6 +220,12 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
       columnKind = 'set';
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === 'string') {
+      // Texts are checked as a set of separate values. A test that puts texts in order (< "m", ["a".."f"])
+      // cuts the texts into regions that this check does not sample, so it must not say that the table is complete.
+      const ordered = (n: Node): boolean =>
+        n.type === 'range' || (n.type === 'unaryCmp' && n.op !== '=' && n.op !== '!=') || (n.type === 'unaryTests' && n.tests.some(ordered)) || (n.type === 'list' && n.items.some(ordered));
+      if (cells.some((row) => row[c] && ordered(row[c]!)) || allowed.some(ordered))
+        return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = 'set';
       samples = distinct.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       // Other text is possible too, unless the allowed values are a plain list of texts ("a", "b").
