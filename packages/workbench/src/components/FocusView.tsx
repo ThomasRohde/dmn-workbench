@@ -273,7 +273,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             <span class="muted">{currentCase(s) ? `Case: ${currentCase(s)!.name}` : 'No test case is selected'}</span>
           </div>
           {live.rows.length > 0 && <dl class="values">{live.rows.map(r => <><dt>{r.name}</dt><dd>{r.value === undefined ? <span class="muted">no value</span> : show(r.value, 28)}</dd></>)}</dl>}
-          {reqDecisions.length > 0 && <dl class="values sep">{reqDecisions.map(d => <><dt>{d.name}</dt><dd>{show(results[s.caseIndex]?.evaluation?.decisions[d.id]?.value, 28)}</dd></>)}</dl>}
+          {reqDecisions.some(d => !live.rows.some(r => r.name === d.name)) && <dl class="values sep">{reqDecisions.filter(d => !live.rows.some(r => r.name === d.name)).map(d => <><dt>{d.name}</dt><dd>{show(results[s.caseIndex]?.evaluation?.decisions[d.id]?.value, 28)}</dd></>)}</dl>}
           <div class="stack-4 sep">
             <span class="cap">Result</span>
             <span class={`big-value${check && !check.pass ? ' bad' : ''}`}>{result ? show(result.value, 80) : '—'}</span>
