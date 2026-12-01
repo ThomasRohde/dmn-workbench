@@ -34,6 +34,8 @@ export interface DecisionResult {
   /** The value as plain JSON (dates and durations as ISO strings). */
   json: unknown;
   issues: Issue[];
+  /** Present when the decision logic is a boxed context: the value of each entry, in order. */
+  entries?: { name: string; value: FeelValue; json: unknown }[];
   /** Present when the decision logic is a decision table: why this result came out. */
   table?: TableTrace;
 }
@@ -89,7 +91,8 @@ export interface TableAnalysis {
   summary: string;
   reason?: string;
   /** Input combinations that no rule covers. */
-  gaps: { description: string; example: Record<string, unknown> }[];
+  gaps: { description: string; example: Record<string, unknown>; cells: string[] }[];
   /** Input combinations that more than one rule covers. `conflict` is true when those rules give different outputs. */
-  overlaps: { rules: number[]; conflict: boolean; description: string; example: Record<string, unknown> }[];
+  /** `cells` has one unary test text for each input column (`-` for any value): ready to use as the input cells of a new rule. */
+  overlaps: { rules: number[]; conflict: boolean; description: string; example: Record<string, unknown>; cells: string[] }[];
 }

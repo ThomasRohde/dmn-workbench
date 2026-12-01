@@ -356,6 +356,8 @@ export interface Issue {
   elementName?: string;
   /** Where inside a decision table. Indexes start at 0. */
   cell?: { rule?: number; column?: number; part: 'input' | 'output' | 'inputExpression' | 'defaultOutput' };
+  /** For a problem with an input value: the field, for example `Applicant.age` or `Orders[2].amount`. */
+  path?: string;
   /** Character range in the FEEL source text (start inclusive, end exclusive). */
   span?: { start: number; end: number };
   /** The FEEL source text the span refers to. */

@@ -153,7 +153,7 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
   }
   if (!table || !element) return unknown('This element has no decision table.');
-  if (!table.rules.length) return { status: 'problems', summary: 'The table has no rules', gaps: [{ description: 'The table has no rules, so no input gives a result.', example: {} }], overlaps: [] };
+  if (!table.rules.length) return { status: 'problems', summary: 'The table has no rules', gaps: [{ description: 'The table has no rules, so no input gives a result.', example: {}, cells: table.inputs.map(() => '-') }], overlaps: [] };
 
   const rt = new Runtime();
   rt.muted++;
@@ -327,6 +327,40 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     return `${col.title} ${text.join(' or ')}`;
   };
 
+  /** The region of one column as the text of a table cell. */
+  const cellOf = (col: Column, set: Set<number>): string => {
+    if (set.size === col.samples.length) return '-';
+    const picked = [...set].sort((a, b) => a - b).map((i) => col.samples[i]);
+    if (col.kind !== 'ordered') {
+      const named = picked.filter((s) => s.label !== 'any other value').map((s) => s.label);
+      if (named.length === picked.length) return named.join(', ');
+      const others = col.samples.filter((s) => s.label !== 'any other value' && !picked.includes(s)).map((s) => s.label);
+      return others.length ? `not(${others.join(', ')})` : '-';
+    }
+    const runs: Sample[][] = [];
+    for (const s of picked) {
+      const last = runs[runs.length - 1];
+      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      else runs.push([s]);
+    }
+    const lastSlot = 2 * col.points.length;
+    const point = (k: number) => formatValue(col.points[k]);
+    return runs
+      .map((run) => {
+        const a = run[0].slot;
+        const b = run[run.length - 1].slot;
+        if (a === b && a % 2) return point((a - 1) / 2);
+        const low = a % 2 ? { op: '>=', open: '[', k: (a - 1) / 2 } : { op: '>', open: '(', k: a / 2 - 1 };
+        const high = b % 2 ? { op: '<=', close: ']', k: (b - 1) / 2 } : { op: '<', close: ')', k: b / 2 };
+        if (a === 0 && b === lastSlot) return '-';
+        if (a === 0) return `${high.op} ${point(high.k)}`;
+        if (b === lastSlot) return `${low.op} ${point(low.k)}`;
+        return `${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
+      })
+      .join(', ');
+  };
+  const cellsOf = (box: Box): string[] => columns.map((col, c) => cellOf(col, box.sets[c]));
+
   const describe = (box: Box): string => {
     const parts = columns.map((col, c) => describeColumn(col, box.sets[c])).filter((p): p is string => !!p);
     return parts.length ? parts.join(' and ') : 'any input';
@@ -341,7 +375,7 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
   };
 
   const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
-  const gaps = hasDefault ? [] : merge(gapBoxes).map((b) => ({ description: `No rule matches when ${describe(b)}.`, example: example(b) }));
+  const gaps = hasDefault ? [] : merge(gapBoxes).map((b) => ({ description: `No rule matches when ${describe(b)}.`, example: example(b), cells: cellsOf(b) }));
 
   const outputsOf = (r: number) => table!.rules[r].outputEntries.map((o) => o.text.trim()).join('\u0001');
   const overlaps: TableAnalysis['overlaps'] = [];
@@ -353,7 +387,7 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
       for (const b of merge(group.boxes)) {
         const rules = group.rules.map((r) => r + 1);
         const names = rules.length === 2 ? `Rules ${rules[0]} and ${rules[1]} both match` : `Rules ${rules.slice(0, -1).join(', ')} and ${rules[rules.length - 1]} all match`;
-        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe(b)}${conflict ? ', and they give different outputs' : ''}.`, example: example(b) });
+        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe(b)}${conflict ? ', and they give different outputs' : ''}.`, example: example(b), cells: cellsOf(b) });
       }
     }
   }

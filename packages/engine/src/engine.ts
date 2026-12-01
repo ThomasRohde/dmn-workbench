@@ -77,6 +77,11 @@ export interface Engine {
   validate(): Issue[];
   /** The input data elements that a decision needs, directly or through other decisions. */
   inputsOf(decision?: string): InputData[];
+  /**
+   * Calls a BKM or decision service with arguments (a list, or values by parameter name).
+   * `inputs` gives input data values, for a BKM that needs them through a decision service.
+   */
+  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] };
 }
 
 export function createEngine(model: DmnModel, options: EvaluateOptions = {}): Engine {
@@ -151,6 +156,23 @@ export class EngineImpl implements Engine {
     return out;
   }
 
+  invoke(name: string, args: unknown[] | Record<string, unknown>, inputs: InputValues = {}): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] } {
+    const e = this.find(name);
+    if (!e || (e.kind !== 'bkm' && e.kind !== 'decisionService'))
+      return { value: null, json: null, issues: [{ severity: 'error', code: 'UNKNOWN_FUNCTION', message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    const issues: Issue[] = [];
+    run.loadInputs(inputs, issues);
+    const fn = run.callable(e) as FeelFunction;
+    const report = (code: string, message: string, path?: string) => issues.push({ severity: 'error', code, message, elementId: e.id, elementName: e.name, ...(path ? { path } : {}) });
+    const typeOfParam = (i: number) => (e.kind === 'bkm' ? e.encapsulatedLogic?.parameters[i]?.typeRef : undefined);
+    const list = Array.isArray(args) ? args : fn.parameters.map((p) => (args as Record<string, unknown>)[p]);
+    const values = fn.parameters.map((p, i) => this.coerce(list[i], typeOfParam(i), p, report, run.rt));
+    const value = fn.invoke(values);
+    issues.push(...run.issuesSince(0, e));
+    return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+
   inputsOf(decision?: string): InputData[] {
     const seen = new Set<string>();
     const found = new Set<string>();
@@ -173,7 +195,7 @@ export class EngineImpl implements Engine {
   // ------------------------------------------------------------ types
 
   /** Converts a JSON input value to the declared type. Reports values that do not fit. */
-  coerce(v: unknown, typeRef: string | undefined, label: string, report: (code: string, message: string) => void, rt: Runtime, depth = 0): FeelValue {
+  coerce(v: unknown, typeRef: string | undefined, label: string, report: (code: string, message: string, path?: string) => void, rt: Runtime, depth = 0): FeelValue {
     if (v === null || v === undefined) return null;
     if (!typeRef || typeRef === 'Any' || depth > 20) return fromJson(v);
     const simple = SIMPLE_TYPES[typeRef];
@@ -182,11 +204,11 @@ export class EngineImpl implements Engine {
     return item ? this.coerceItem(v, item, label, report, rt, depth, false) : fromJson(v);
   }
 
-  private coerceItem(v: unknown, item: ItemDefinition, label: string, report: (code: string, message: string) => void, rt: Runtime, depth: number, element: boolean): FeelValue {
+  private coerceItem(v: unknown, item: ItemDefinition, label: string, report: (code: string, message: string, path?: string) => void, rt: Runtime, depth: number, element: boolean): FeelValue {
     if (v === null || v === undefined) return null;
     if (item.isCollection && !element) {
       if (!Array.isArray(v)) {
-        report('INPUT_TYPE', `The input "${label}" must be a list, but the value is ${formatValue(fromJson(v))}.`);
+        report('INPUT_TYPE', `The input "${label}" must be a list, but the value is ${formatValue(fromJson(v))}.`, label);
         return null;
       }
       return v.map((x, i) => this.coerceItem(x, item, `${label}[${i + 1}]`, report, rt, depth + 1, true));
@@ -194,7 +216,7 @@ export class EngineImpl implements Engine {
     let value: FeelValue;
     if (item.components.length) {
       if (typeof v !== 'object' || Array.isArray(v)) {
-        report('INPUT_TYPE', `The input "${label}" must have the fields ${list(item.components.map((c) => c.name))}, but the value is ${formatValue(fromJson(v))}.`);
+        report('INPUT_TYPE', `The input "${label}" must have the fields ${list(item.components.map((c) => c.name))}, but the value is ${formatValue(fromJson(v))}.`, label);
         return null;
       }
       const ctx: FeelContext = {};
@@ -210,13 +232,13 @@ export class EngineImpl implements Engine {
         rt.muted++;
         const ok = evaluateTests(c.node, value, new Scope({}), rt);
         rt.muted--;
-        if (ok !== true) report('INPUT_NOT_ALLOWED', `The value ${formatValue(value)} is not allowed for "${label}". Allowed values: ${tests.text}.`);
+        if (ok !== true) report('INPUT_NOT_ALLOWED', `The value ${formatValue(value)} is not allowed for "${label}". Allowed values: ${tests.text}.`, label);
       }
     }
     return value;
   }
 
-  private coerceSimple(v: unknown, type: string, label: string, report: (code: string, message: string) => void): FeelValue {
+  private coerceSimple(v: unknown, type: string, label: string, report: (code: string, message: string, path?: string) => void): FeelValue {
     const value = fromJson(v);
     const actual = typeOf(value);
     if (actual === type) return value;
@@ -257,7 +279,7 @@ export class EngineImpl implements Engine {
       'days and time duration': ' Write it as "P1DT2H".',
       'years and months duration': ' Write it as "P2Y6M".',
     };
-    report('INPUT_TYPE', `The input "${label}" must be of type ${type}, but the value is ${formatValue(value)}.${hint[type] ?? ''}`);
+    report('INPUT_TYPE', `The input "${label}" must be of type ${type}, but the value is ${formatValue(value)}.${hint[type] ?? ''}`, label);
     return null;
   }
 
@@ -562,7 +584,7 @@ class Run {
   private functions = new Map<string, FeelValue>();
   private depth = 0;
 
-  constructor(private engine: EngineImpl, private rt: Runtime) {
+  constructor(private engine: EngineImpl, public rt: Runtime) {
     rt.resolveType = (name) => (engine.types.has(name) ? (v) => engine.mismatch(v, name, rt) === undefined : undefined);
   }
 
@@ -577,7 +599,7 @@ class Run {
         raw,
         e.variable.typeRef,
         e.name,
-        (code, message) => issues.push({ severity: 'error', code, message, elementId: e.id, elementName: e.name }),
+        (code, message, path) => issues.push({ severity: 'error', code, message, elementId: e.id, elementName: e.name, ...(path ? { path } : {}) }),
         this.rt,
       );
       this.inputs.set(e.id, value);
@@ -604,7 +626,7 @@ class Run {
     }
   }
 
-  private issuesSince(start: number, self: DrgElement): Issue[] {
+  issuesSince(start: number, self: DrgElement): Issue[] {
     const out: Issue[] = [];
     const seen = new Set<string>();
     for (const w of this.rt.warnings.slice(start) as StampedWarning[]) {
@@ -679,7 +701,7 @@ class Run {
       let value: FeelValue = null;
       if (!d.expression) structural.push({ severity: 'error', code: 'NO_LOGIC', message: `The decision "${d.name}" has no logic yet, so it has no result.`, ...where });
       else {
-        const trace: { table?: TableTrace } = {};
+        const trace: { table?: TableTrace; entries?: { name: string; value: FeelValue; json: unknown }[] } = {};
         const outer = this.caller;
         this.caller = d.id;
         try {
@@ -688,6 +710,7 @@ class Run {
           this.caller = outer;
         }
         if (trace.table) result.table = trace.table;
+        if (trace.entries) result.entries = trace.entries;
         value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
       }
       result.value = value;
@@ -744,7 +767,7 @@ class Run {
     });
   }
 
-  private callable(e: BusinessKnowledgeModel | DecisionService): FeelValue {
+  callable(e: BusinessKnowledgeModel | DecisionService): FeelValue {
     const cached = this.functions.get(e.id);
     if (cached !== undefined) return cached;
     const where: Where = { elementId: e.id, elementName: e.name };
@@ -812,7 +835,7 @@ class Run {
 
   // ------------------------------------------------------------ boxed expressions
 
-  private expression(x: Expression, scope: Scope, where: Where, trace: { table?: TableTrace }): FeelValue {
+  private expression(x: Expression, scope: Scope, where: Where, trace: { table?: TableTrace; entries?: { name: string; value: FeelValue; json: unknown }[] }): FeelValue {
     switch (x.kind) {
       case 'literal':
         if (!x.text.trim()) return this.at(where, undefined, () => this.rt.warn('EMPTY_EXPRESSION', `"${where.elementName}" has an empty expression, so the result is null.`, undefined));
@@ -824,10 +847,16 @@ class Run {
       case 'context': {
         const ctx: FeelContext = {};
         const inner = new Scope(ctx, scope);
+        const entries: { name: string; value: FeelValue; json: unknown }[] = (trace.entries = []);
         for (const entry of x.entries) {
           const v = entry.expression ? this.expression(entry.expression, inner, where, {}) : null;
-          if (!entry.variable) return v;
-          ctx[normalizeName(entry.variable.name)] = this.fitType(v, entry.variable.typeRef, `The context entry "${entry.variable.name}"`, where);
+          if (!entry.variable) {
+            entries.push({ name: '', value: v, json: toJson(v) });
+            return v;
+          }
+          const fitted = this.fitType(v, entry.variable.typeRef, `The context entry "${entry.variable.name}"`, where);
+          ctx[normalizeName(entry.variable.name)] = fitted;
+          entries.push({ name: entry.variable.name, value: fitted, json: toJson(fitted) });
         }
         return ctx;
       }
