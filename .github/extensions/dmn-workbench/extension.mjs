@@ -23,7 +23,7 @@
 // instead when it is newer.
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { existsSync, statSync, watch } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -74,7 +74,27 @@ async function insideRoot(root, relativePath, { mustExist = false, allow = isTex
       probe = up;
     }
   }
+  // A file that will be written must not be a link: a write through a link could change a file outside the workspace.
+  if (!mustExist) {
+    let info = null;
+    try { info = await lstat(full); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (info?.isSymbolicLink()) throw fail(400, 'This file is a link to another place. The workbench does not write through links.');
+    if (info && !info.isFile()) throw fail(400, 'This path is not a file.');
+  }
   return full;
+}
+
+/** Writes a file so that an existing file is replaced, never followed: write a temporary file, then rename it. */
+async function writeReplacing(full, content) {
+  await mkdir(dirname(full), { recursive: true });
+  const temp = full + '.' + randomBytes(4).toString('hex') + '.tmp';
+  try {
+    await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
+    await rename(temp, full);
+  } catch (error) {
+    await unlink(temp).catch(() => {});
+    throw error;
+  }
 }
 
 /** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. */
@@ -174,12 +194,14 @@ async function buildWizard(root, relativeModel, built) {
   const rel = p => relative(root, p).split(sep).join('/');
   const out = await insideRoot(root, rel(base + '.wizard.html'), { allow: isWizardHtml, kinds: '.wizard.html' });
   const { compileWizard } = await loadCompiler();
-  const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), outPath: out });
+  // The compiler gives the text; this process writes it, so that the write cannot follow a link.
+  const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}) });
+  if (result.ok && result.html) await writeReplacing(out, result.html);
   if (result.ok && result.html) built.set(rel(out), createHash('sha256').update(result.html, 'utf8').digest('hex'));
   return {
     ok: result.ok, mode: result.mode, problems: result.problems,
     model: rel(model), sidecar: sidecar ? rel(sidecar) : null,
-    ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes } : {}),
+    ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? '', 'utf8') } : {}),
   };
 }
 
@@ -389,13 +411,19 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
         const body = await readBody(req);
         if (typeof body.content !== 'string') throw fail(400, 'The content is missing.');
         const full = await insideRoot(root, body.path);
-        await mkdir(dirname(full), { recursive: true });
-        const temp = full + '.' + randomBytes(4).toString('hex') + '.tmp';
-        await writeFile(temp, body.content, 'utf8');
-        await rename(temp, full);
+        await writeReplacing(full, body.content);
         const info = await stat(full);
         ownWrites.set(relative(root, full).split(sep).join('/'), info.mtimeMs);
         return json(200, { path: body.path, mtime: info.mtimeMs });
+      }
+      if (req.method === 'POST' && resource === 'api/file/remove') {
+        // Only a wizard sidecar can be removed: this is what "undo the creation of the sidecar, then save" needs.
+        const body = await readBody(req);
+        const full = await insideRoot(root, body.path, { allow: isSidecarFile, kinds: '.wizard.yaml' });
+        let removed = true;
+        try { await unlink(full); } catch (error) { if (error.code !== 'ENOENT') throw error; removed = false; }
+        ownWrites.delete(relative(root, full).split(sep).join('/'));
+        return json(200, { path: body.path, removed });
       }
       if (req.method === 'POST' && resource === 'api/wizard/build') {
         const body = await readBody(req);

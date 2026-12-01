@@ -21,6 +21,8 @@ export async function readFileOrNull(path: string) {
   try { return await readFile(path); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }
 }
 export const writeFile = (path: string, content: string) => post<{ path: string; mtime: number }>('api/file', { path, content });
+/** Removes a wizard sidecar file. The extension refuses other kinds of files. */
+export const removeSidecarFile = (path: string) => post<{ path: string; removed: boolean }>('api/file/remove', { path });
 export const pushState = (state: unknown) => post('api/state', state).catch(() => {});
 /** Send a request to the Copilot agent. `connected` is false in the standalone dev server. */
 export const askCopilot = (prompt: string, title: string) => post<{ id: string; connected: boolean }>('api/ask', { prompt, title });

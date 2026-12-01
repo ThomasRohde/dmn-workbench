@@ -354,15 +354,20 @@ export async function save(): Promise<boolean> {
     const testsPath = testsPathFor(filePath);
     const hasTestsFile = state.files.find(f => f.path === filePath)?.hasTests;
     let saved: TestsDoc | null = null;
-    if (tests.cases.length || hasTestsFile) {
+    // A tests file that could not be read is left as it is: writing now would replace it with an empty list.
+    const testsUnreadable = state.testsError !== null;
+    if (!testsUnreadable && (tests.cases.length || hasTestsFile)) {
       const text = stringifyTests(tests, filePath.replace(/^.*\//, ''));
       await api.writeFile(testsPath, text);
       // from now on the text that was written is the source that the next save changes in place
       saved = { ...tests, source: text, cases: tests.cases.map((c, origin) => ({ ...c, origin })) };
     }
     if (sidecar !== null && sidecar !== state.sidecarSaved) await api.writeFile(sidecarPathFor(filePath), sidecar);
-    setState({ saving: false, savedRev: rev, diskChanged: false, ...(sidecar !== null ? { sidecarSaved: sidecar } : {}), ...(saved && state.tests === tests ? { tests: saved } : {}) });
-    toast('Saved ' + filePath.replace(/^.*\//, ''));
+    // The sidecar was saved before and is gone now (its creation was undone): remove the file too.
+    if (sidecar === null && state.sidecarSaved !== null) await api.removeSidecarFile(sidecarPathFor(filePath));
+    setState({ saving: false, savedRev: rev, diskChanged: false, sidecarSaved: sidecar, ...(saved && state.tests === tests ? { tests: saved } : {}) });
+    if (testsUnreadable) toast('Saved ' + filePath.replace(/^.*\//, '') + '. The tests file was not changed, because it has an error. Fix the file, then open the model again.', 'error');
+    else toast('Saved ' + filePath.replace(/^.*\//, ''));
     refreshFiles();
     return true;
   } catch (e: any) {
