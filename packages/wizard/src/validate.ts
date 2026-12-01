@@ -1,0 +1,653 @@
+/**
+ * Checks the shape of a sidecar (plain data, already parsed) and checks it against the DMN model.
+ * No YAML code here: `sidecar.ts` reads the YAML text and calls these functions.
+ */
+import {
+  RESULT_RESERVED_KEYS,
+  modeOf,
+  type EngineApi,
+  type EngineDrgElement,
+  type EngineModel,
+  type FormSidecar,
+  type GuidedSidecar,
+  type Problem,
+  type Sidecar,
+  type WizardMode,
+} from './types';
+import { RESERVED_NAMES, checkAsk, createGuidedEvaluator, readGuidedResult, terminalActions } from './runtime';
+import { buildFormPlan } from './form';
+
+/** Place of a path in the YAML text. */
+export type Positions = Map<string, { line: number; column: number }>;
+
+const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
+const CONTROLS = ['single', 'multiple-or-exclusive'];
+const LABEL_SOURCES = ['candidateKinds', 'gateLabels', 'candidates'];
+const MAP_SECTIONS = ['scope', 'handover', 'requirements', 'roster', 'comparison'];
+const GATE_STATES = ['met', 'mitigated', 'failed', 'unknown', 'waiting', 'skipped'];
+const ROUTE_NODES = ['scope', 'handover', 'requirements', 'roster', 'designs', 'comparison'];
+const ROUTE_TEXTS = ['title', 'here', 'notApproved', 'empty', 'compared', 'preferred', 'mitigation', 'boundary'];
+const PRESENTATION_TEXTS = ['title', 'intro', 'disclaimer', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle', 'back', 'restart'];
+const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'governanceReview', 'sources'];
+const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy'];
+const GUIDED_KEYS = [
+  'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
+  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels',
+];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels'];
+const TONES = ['positive', 'caution', 'negative', 'neutral'];
+const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
+const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const has = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
+const quote = (items: readonly string[]) => items.map((s) => `"${s}"`).join(', ');
+const join = (path: string, key: string) => (path ? `${path}.${key}` : key);
+
+/** Collects problems and knows where each path is in the file. */
+class Check {
+  problems: Problem[] = [];
+  constructor(private positions?: Positions) {}
+
+  add(severity: Problem['severity'], path: string, message: string) {
+    let pos: { line: number; column: number } | undefined;
+    // Use the place of the nearest parent that is in the file (a missing key has no place of its own).
+    for (let p = path; this.positions && !pos; p = p.replace(/(\.[^.[\]]+|\[\d+\])$/, '')) {
+      pos = this.positions.get(p);
+      if (!/[.[]/.test(p)) break;
+    }
+    pos ??= this.positions?.get('');
+    this.problems.push({ severity, path, message, ...(pos ? { line: pos.line, column: pos.column } : {}) });
+  }
+  error(path: string, message: string) {
+    this.add('error', path, message);
+  }
+  warn(path: string, message: string) {
+    this.add('warning', path, message);
+  }
+
+  /** A required or optional non-empty text. */
+  text(o: Obj, key: string, path: string, required = true): string | undefined {
+    const p = join(path, key);
+    if (!has(o, key) || o[key] === undefined) {
+      if (required) this.error(p, `"${key}" is missing. Add a text.`);
+      return undefined;
+    }
+    const v = o[key];
+    if (typeof v !== 'string') {
+      this.error(p, `"${key}" must be text, but it is ${describe(v)}. If you mean text, put it in quotes.`);
+      return undefined;
+    }
+    if (!v.trim()) {
+      this.error(p, `"${key}" is empty. Add a text.`);
+      return undefined;
+    }
+    return v;
+  }
+
+  /** A required or optional map. */
+  map(o: Obj, key: string, path: string, required = true): Obj | undefined {
+    const p = join(path, key);
+    if (!has(o, key) || o[key] === undefined) {
+      if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
+      return undefined;
+    }
+    if (!isObj(o[key])) {
+      this.error(p, `"${key}" must be a map (key: value lines), but it is ${describe(o[key])}.`);
+      return undefined;
+    }
+    return o[key] as Obj;
+  }
+
+  /** A map where every value is a non-empty text. */
+  textMap(o: Obj, key: string, path: string, required = true): Record<string, string> | undefined {
+    const m = this.map(o, key, path, required);
+    if (!m) return undefined;
+    for (const k of Object.keys(m)) this.text(m, k, join(path, key));
+    return m as Record<string, string>;
+  }
+
+  /** A list of non-empty texts with at least one entry. */
+  textList(o: Obj, key: string, path: string, required = true): string[] | undefined {
+    const p = join(path, key);
+    if (!has(o, key) || o[key] === undefined) {
+      if (required) this.error(p, `"${key}" is missing. Add a list with at least one text.`);
+      return undefined;
+    }
+    const v = o[key];
+    if (!Array.isArray(v)) {
+      this.error(p, `"${key}" must be a list, but it is ${describe(v)}.`);
+      return undefined;
+    }
+    if (!v.length) this.error(p, `"${key}" is an empty list. Add at least one text, or remove the key.`);
+    v.forEach((x, i) => {
+      if (typeof x !== 'string' || !x.trim()) this.error(`${p}[${i}]`, `Entry ${i + 1} of "${key}" must be a non-empty text, but it is ${describe(x)}.`);
+    });
+    return v as string[];
+  }
+
+  /** Warns about keys that the wizard does not use. */
+  unknownKeys(o: Obj, known: readonly string[], path: string) {
+    for (const k of Object.keys(o)) if (!known.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known.join(', ')}.`);
+  }
+}
+
+function describe(v: unknown): string {
+  if (v === null) return 'empty (null)';
+  if (Array.isArray(v)) return 'a list';
+  if (typeof v === 'object') return 'a map';
+  if (typeof v === 'string') return v ? `the text "${v}"` : 'an empty text';
+  if (typeof v === 'boolean') return `the Boolean ${v}`;
+  return `the ${typeof v} ${String(v)}`;
+}
+
+/** Null when the name is fine, else the reason in plain English. */
+export function fieldNameProblem(name: unknown): string | null {
+  if (typeof name !== 'string' || !name) return 'It must be a text.';
+  if (RESERVED_NAMES.includes(name)) return `"${name}" is a reserved object name and is not allowed.`;
+  if (!FIELD_NAME.test(name)) return `"${name}" is not a plain field name. Start with a letter and use only letters, digits and underscores (no dots, spaces or hyphens).`;
+  return null;
+}
+
+export { RESERVED_NAMES, terminalActions };
+
+// ------------------------------------------------------------------ shape
+
+export interface ShapeResult {
+  mode: WizardMode;
+  problems: Problem[];
+}
+
+/** Checks the whole shape of a parsed sidecar. The data is not changed. */
+export function validateSidecarShape(data: unknown, positions?: Positions): ShapeResult {
+  const c = new Check(positions);
+  if (!isObj(data)) {
+    c.error('', `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe(data)}.`);
+    return { mode: 'form', problems: c.problems };
+  }
+  if (has(data, 'mode') && data.mode !== 'guided' && data.mode !== 'form') c.error('mode', `"mode" must be guided or form, but it is ${describe(data.mode)}.`);
+  const mode = modeOf(data as Sidecar);
+  if (mode === 'guided') guidedShape(data, c);
+  else formShape(data, c);
+  return { mode, problems: c.problems };
+}
+
+function guidedShape(d: Obj, c: Check) {
+  c.unknownKeys(d, GUIDED_KEYS, '');
+  if (d.schemaVersion !== 1) c.error('schemaVersion', `"schemaVersion" must be the integer 1 (without quotes), but it is ${has(d, 'schemaVersion') ? describe(d.schemaVersion) : 'missing'}.`);
+  c.text(d, 'contentVersion', '', false);
+
+  // model
+  const model = c.map(d, 'model', '');
+  if (model) {
+    const file = c.text(model, 'file', 'model');
+    if (file && /[\\/]/.test(file)) c.error('model.file', `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
+    const spec = c.text(model, 'specification', 'model');
+    if (spec && spec !== 'OMG DMN 1.6') c.error('model.specification', `"specification" must be 'OMG DMN 1.6', but it is "${spec}".`);
+    c.text(model, 'version', 'model');
+    const intake = c.text(model, 'intakeDecision', 'model');
+    const input = c.text(model, 'intakeInput', 'model');
+    if (input && fieldNameProblem(input)) c.error('model.intakeInput', `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
+    const formal = c.text(model, 'formalDecision', 'model');
+    if (intake && formal && intake === formal) c.error('model.formalDecision', `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
+    if (has(model, 'formalInputs')) c.textList(model, 'formalInputs', 'model');
+  }
+
+  // presentation
+  const pres = c.map(d, 'presentation', '');
+  if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, 'presentation');
+
+  // replay
+  const replay = c.map(d, 'replay', '');
+  if (replay) {
+    const initial = c.map(replay, 'initial', 'replay');
+    if (initial) {
+      if (!Array.isArray(initial.candidates) || initial.candidates.length) c.error('replay.initial.candidates', '"replay.initial" must include "candidates: []" (an empty list).');
+      for (const k of Object.keys(initial)) {
+        const why = fieldNameProblem(k);
+        if (why) c.error(`replay.initial.${k}`, `The start value "${k}" is not a valid field name. ${why}`);
+      }
+    }
+  }
+
+  const kinds = c.textMap(d, 'candidateKinds', '', false);
+  const gateLabels = c.textMap(d, 'gateLabels', '', false);
+  for (const id of Object.keys(gateLabels ?? {})) if (RESERVED_NAMES.includes(id)) c.error(`gateLabels.${id}`, `"${id}" is a reserved object name and cannot be a check ID.`);
+
+  // gate guidance
+  const guidance = c.map(d, 'gateGuidance', '', false);
+  let usesRecovery = false;
+  if (guidance) {
+    for (const id of Object.keys(guidance)) {
+      const p = `gateGuidance.${id}`;
+      if (!gateLabels || !has(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
+      const g = c.map(guidance, id, 'gateGuidance');
+      if (!g) continue;
+      whyBlock(g, p, c);
+      for (const k of ['check', 'evidence', 'source']) c.text(g, k, p);
+      if (has(g, 'conditions')) c.textList(g, 'conditions', p);
+      if (has(g, 'recovery') && typeof g.recovery !== 'boolean') c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe(g.recovery)}.`);
+      if (g.recovery === true) usesRecovery = true;
+    }
+  }
+  for (const id of Object.keys(gateLabels ?? {})) {
+    if (!guidance || !has(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
+  }
+  const recovery = c.map(d, 'recoveryGuidance', '', false);
+  if (recovery) for (const k of ['check', 'evidence', 'source']) c.text(recovery, k, 'recoveryGuidance');
+  else if (usesRecovery && !has(d, 'recoveryGuidance')) c.error('recoveryGuidance', 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
+
+  // questions
+  const questions = c.map(d, 'questions', '');
+  if (questions) {
+    if (!Object.keys(questions).length) c.error('questions', '"questions" is empty. Add at least one question.');
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
+  }
+
+  // results
+  const results = c.map(d, 'results', '');
+  let actions: string[] = [];
+  if (results) {
+    actions = Object.keys(results).filter((k) => !RESULT_RESERVED_KEYS.includes(k));
+    if (!actions.length) c.error('results', '"results" has no terminal action. Add at least one, with "title" and "next".');
+    for (const a of actions) {
+      const r = c.map(results, a, 'results');
+      if (!r) continue;
+      c.text(r, 'title', `results.${a}`);
+      c.text(r, 'next', `results.${a}`);
+      if (a === 'ASK') c.error('results.ASK', '"ASK" is the action for a question. It cannot be a result.');
+    }
+    c.textMap(results, 'reasons', 'results', false);
+    c.textMap(results, 'openItems', 'results', false);
+  }
+
+  // trace
+  const trace = c.map(d, 'trace', '', false);
+  if (trace) {
+    for (const k of ['inProgressTitle', 'resultTitle', 'boundary']) c.text(trace, k, 'trace');
+    const states = c.map(trace, 'gateStates', 'trace');
+    if (states) {
+      for (const k of GATE_STATES) c.text(states, k, 'trace.gateStates');
+      c.unknownKeys(states, GATE_STATES, 'trace.gateStates');
+    }
+    const reasons = c.textMap(trace, 'routeReasons', 'trace', false);
+    for (const a of Object.keys(reasons ?? {})) {
+      if (results && !actions.includes(a)) c.error(`trace.routeReasons.${a}`, `"${a}" is not a terminal action in "results". The actions are: ${quote(actions)}.`);
+    }
+  }
+
+  // route map
+  const routeMap = c.map(d, 'routeMap', '', false);
+  if (routeMap) {
+    for (const k of ROUTE_TEXTS) c.text(routeMap, k, 'routeMap');
+    const nodes = c.map(routeMap, 'nodes', 'routeMap');
+    if (nodes) {
+      for (const k of ROUTE_NODES) c.text(nodes, k, 'routeMap.nodes');
+      c.unknownKeys(nodes, ROUTE_NODES, 'routeMap.nodes');
+    }
+  }
+
+  // export
+  const exp = c.map(d, 'export', '', false);
+  if (exp) exportShape(exp, c, true);
+
+  // adr
+  const adr = c.map(d, 'adr', '', false);
+  if (adr) {
+    c.text(adr, 'scopeBoundary', 'adr');
+    for (const k of ADR_LISTS) c.textList(adr, k, 'adr');
+    const route = c.map(adr, 'routeActions', 'adr', false);
+    for (const a of Object.keys(route ?? {})) {
+      if (results && !actions.includes(a)) c.error(`adr.routeActions.${a}`, `"${a}" is not a terminal action in "results". The actions are: ${quote(actions)}.`);
+      c.textList(route!, a, 'adr.routeActions');
+    }
+  }
+  c.textMap(d, 'labels', '', false);
+}
+
+function exportShape(exp: Obj, c: Check, required: boolean) {
+  const p = 'export.explicitActions';
+  if (!has(exp, 'explicitActions')) {
+    if (required) c.error(p, '"explicitActions" is missing. Add a list, for example [print, download-markdown]. Use [] for no extra actions.');
+    return;
+  }
+  const list = exp.explicitActions;
+  if (!Array.isArray(list)) return c.error(p, `"explicitActions" must be a list, but it is ${describe(list)}.`);
+  list.forEach((a, i) => {
+    if (typeof a !== 'string') c.error(`${p}[${i}]`, `Entry ${i + 1} of "explicitActions" must be text, but it is ${describe(a)}.`);
+    else if (!EXPORT_ACTIONS.includes(a)) c.warn(`${p}[${i}]`, `"${a}" is not a known export action, so it does nothing. Known actions: ${EXPORT_ACTIONS.join(', ')}.`);
+  });
+}
+
+function whyBlock(o: Obj, path: string, c: Check) {
+  const why = c.map(o, 'why', path);
+  if (!why) return;
+  c.text(why, 'matters', `${path}.why`);
+  c.text(why, 'strategy', `${path}.why`);
+}
+
+function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj }, c: Check) {
+  const p = `questions.${key}`;
+  const q = c.map(questions, key, 'questions');
+  if (!q) return;
+  for (const k of ['stage', 'title', 'source', 'help']) c.text(q, k, p);
+  whyBlock(q, p, c);
+
+  const control = c.text(q, 'control', p);
+  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
+  if (has(q, 'bind')) bindShape(q.bind, `${p}.bind`, c);
+  else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
+
+  // options
+  const fixedIds = new Map<string, string>();
+  for (const source of ['choices', 'extraChoices']) {
+    const m = c.map(q, source, p, false);
+    if (!m) continue;
+    for (const id of Object.keys(m)) {
+      const cp = `${p}.${source}.${id}`;
+      if (fixedIds.has(id)) c.error(cp, `The option ID "${id}" is used in both "choices" and "extraChoices". Option IDs must be unique.`);
+      fixedIds.set(id, source);
+      choiceShape(m[id], cp, c);
+    }
+  }
+  let dynamicIds: string[] | undefined;
+  if (has(q, 'choicesFrom')) {
+    if (q.choicesFrom !== 'question.optionIds') c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe(q.choicesFrom)}.`);
+    const from = c.text(q, 'labelsFrom', p);
+    if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(', ')}, but it is "${from}".`);
+    if (from === 'candidateKinds') {
+      if (!maps.kinds) c.error(`${p}.labelsFrom`, 'This question takes its labels from "candidateKinds", but the sidecar has no "candidateKinds" map.');
+      dynamicIds = Object.keys(maps.kinds ?? {});
+    }
+    if (from === 'gateLabels') {
+      if (!maps.gateLabels) c.error(`${p}.labelsFrom`, 'This question takes its labels from "gateLabels", but the sidecar has no "gateLabels" map.');
+      dynamicIds = Object.keys(maps.gateLabels ?? {});
+    }
+  } else if (has(q, 'labelsFrom')) {
+    c.error(`${p}.labelsFrom`, '"labelsFrom" is only used together with "choicesFrom: question.optionIds". Add "choicesFrom" or remove "labelsFrom".');
+  }
+  for (const id of dynamicIds ?? []) {
+    if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
+  }
+  if (!fixedIds.size && !has(q, 'choicesFrom')) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (control === 'multiple-or-exclusive' && !has(q, 'choicesFrom')) {
+    c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
+  }
+
+  // guidance
+  const guidance = c.map(q, 'guidance', p, false);
+  if (guidance) {
+    if (has(guidance, 'consider')) c.textList(guidance, 'consider', `${p}.guidance`);
+    c.text(guidance, 'example', `${p}.guidance`, false);
+    c.unknownKeys(guidance, ['consider', 'example'], `${p}.guidance`);
+  }
+  const helpByGate = c.textMap(q, 'helpByGate', p, false);
+  for (const id of Object.keys(helpByGate ?? {})) {
+    if (!maps.gateLabels || !has(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
+  }
+  if (has(q, 'displayContext')) {
+    const list = q.displayContext;
+    if (!Array.isArray(list) || list.some((x) => x !== 'comparisonLenses')) c.error(`${p}.displayContext`, '"displayContext" must be the list [comparisonLenses]. No other context can be shown.');
+  }
+  c.textMap(q, 'comparisonGuidance', p, false);
+  c.text(q, 'mapLabel', p, false);
+  const section = c.text(q, 'mapSection', p, false);
+  if (section && !MAP_SECTIONS.includes(section)) c.error(`${p}.mapSection`, `"mapSection" must be one of ${MAP_SECTIONS.join(', ')}, but it is "${section}".`);
+  c.unknownKeys(
+    q,
+    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],
+    p,
+  );
+}
+
+function choiceShape(choice: unknown, path: string, c: Check) {
+  if (typeof choice === 'string') {
+    if (!choice.trim()) c.error(path, 'The label of this option is empty.');
+    return;
+  }
+  if (!isObj(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe(choice)}.`);
+  c.text(choice, 'label', path);
+  c.text(choice, 'description', path, false);
+  if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c);
+  c.unknownKeys(choice, ['label', 'description', 'value', 'bind'], path);
+}
+
+function bindShape(bind: unknown, path: string, c: Check) {
+  if (!isObj(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe(bind)}.`);
+  const op = bind.op;
+  const field = (forbidden: string[]) => {
+    if (!has(bind, 'field')) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
+    const why = fieldNameProblem(bind.field);
+    if (why) return c.error(`${path}.field`, `"field" is not a valid field name. ${why}`);
+    if (forbidden.includes(bind.field as string)) c.error(`${path}.field`, `The field "${bind.field}" is managed by the guide and cannot be written by "${op}". Use another field name.`);
+  };
+  const only = (keys: string[]) => {
+    for (const k of Object.keys(bind)) if (!keys.includes(k)) c.error(`${path}.${k}`, `The binding "${op}" does not use "${k}". It uses: ${keys.join(', ')}.`);
+  };
+  switch (op) {
+    case 'set':
+      field(['candidates']);
+      only(['op', 'field']);
+      break;
+    case 'setConstant':
+      field(['candidates']);
+      if (!has(bind, 'value')) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
+      only(['op', 'field', 'value']);
+      break;
+    case 'addCandidate':
+      if (bind.list !== 'candidates') c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has(bind, 'list') ? `, but "list" is ${describe(bind.list)}` : ''}.`);
+      if (!Array.isArray(bind.fields) || bind.fields.length !== 2 || bind.fields[0] !== 'candidateId' || bind.fields[1] !== 'kind') {
+        c.error(`${path}.fields`, 'The binding "addCandidate" needs "fields: [candidateId, kind]".');
+      }
+      only(['op', 'list', 'fields']);
+      break;
+    case 'setCandidate':
+      field(['candidateId']);
+      only(['op', 'field']);
+      break;
+    case 'setCandidateMapValue':
+      field(['candidateId', 'kind']);
+      if (bind.keyFrom !== 'question.gateId') c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has(bind, 'keyFrom') ? `, but "keyFrom" is ${describe(bind.keyFrom)}` : ''}.`);
+      only(['op', 'field', 'keyFrom']);
+      break;
+    default:
+      c.error(`${path}.op`, `${has(bind, 'op') ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+  }
+}
+
+function formShape(d: Obj, c: Check) {
+  c.unknownKeys(d, FORM_KEYS, '');
+  if (has(d, 'schemaVersion') && d.schemaVersion !== 1) c.error('schemaVersion', `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe(d.schemaVersion)}.`);
+  c.text(d, 'contentVersion', '', false);
+  const model = c.map(d, 'model', '', false);
+  if (model) {
+    const file = c.text(model, 'file', 'model', false);
+    if (file && /[\\/]/.test(file)) c.error('model.file', `"file" must be the file name only, without a folder: "${file.split(/[\\/]/).pop()}".`);
+    c.text(model, 'decision', 'model', false);
+    c.text(model, 'version', 'model', false);
+    c.unknownKeys(model, ['file', 'decision', 'version', 'specification'], 'model');
+  }
+  const pres = c.map(d, 'presentation', '', false);
+  if (pres) {
+    const keys = ['title', 'intro', 'disclaimer', 'back', 'restart', 'next', 'showResult'];
+    for (const k of keys) c.text(pres, k, 'presentation', false);
+    c.unknownKeys(pres, keys, 'presentation');
+  }
+  if (has(d, 'steps')) {
+    if (!Array.isArray(d.steps)) c.error('steps', `"steps" must be a list, but it is ${describe(d.steps)}.`);
+    else {
+      const seen = new Set<string>();
+      d.steps.forEach((s, i) => {
+        const p = `steps[${i}]`;
+        if (!isObj(s)) return c.error(p, `A step must be a map with "input", but it is ${describe(s)}.`);
+        const input = c.text(s, 'input', p);
+        if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
+        if (input) seen.add(input);
+        c.text(s, 'title', p, false);
+        c.text(s, 'intro', p, false);
+        const fields = c.map(s, 'fields', p, false);
+        for (const f of Object.keys(fields ?? {})) {
+          const fp = `${p}.fields.${f}`;
+          const copy = c.map(fields!, f, `${p}.fields`);
+          if (!copy) continue;
+          for (const k of ['label', 'help', 'unit', 'placeholder']) c.text(copy, k, fp, false);
+          const widget = c.text(copy, 'widget', fp, false);
+          if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(', ')}.`);
+          c.textMap(copy, 'choices', fp, false);
+          c.unknownKeys(copy, ['label', 'help', 'unit', 'placeholder', 'widget', 'choices'], fp);
+        }
+        c.unknownKeys(s, ['input', 'title', 'intro', 'fields'], p);
+      });
+    }
+  }
+  const results = c.map(d, 'results', '', false);
+  if (results) {
+    const copy = (o: Obj, key: string, path: string) => {
+      const r = c.map(o, key, path);
+      if (!r) return;
+      const p = join(path, key);
+      const tone = c.text(r, 'tone', p, false);
+      if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(', ')}.`);
+      c.text(r, 'title', p, false);
+      c.text(r, 'message', p, false);
+      c.unknownKeys(r, ['tone', 'title', 'message'], p);
+    };
+    c.text(results, 'title', 'results', false);
+    c.text(results, 'reasonsTitle', 'results', false);
+    const values = c.map(results, 'values', 'results', false);
+    for (const k of Object.keys(values ?? {})) copy(values!, k, 'results.values');
+    if (has(results, 'default')) copy(results, 'default', 'results');
+    const decisions = c.map(results, 'decisions', 'results', false);
+    for (const k of Object.keys(decisions ?? {})) {
+      const dd = c.map(decisions!, k, 'results.decisions');
+      if (!dd) continue;
+      c.text(dd, 'label', `results.decisions.${k}`, false);
+      if (has(dd, 'hide') && typeof dd.hide !== 'boolean') c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe(dd.hide)}.`);
+    }
+    c.unknownKeys(results, ['title', 'values', 'default', 'reasonsTitle', 'decisions'], 'results');
+  }
+  const record = c.map(d, 'record', '', false);
+  if (record) {
+    c.text(record, 'title', 'record', false);
+    c.text(record, 'note', 'record', false);
+    if (has(record, 'sections')) {
+      const list = record.sections;
+      if (!Array.isArray(list)) c.error('record.sections', `"sections" must be a list, but it is ${describe(list)}.`);
+      else list.forEach((s, i) => {
+        if (!RECORD_SECTIONS.includes(s as string)) c.error(`record.sections[${i}]`, `${describe(s)} is not a record section. Use: ${RECORD_SECTIONS.join(', ')}.`);
+      });
+    }
+    c.unknownKeys(record, ['title', 'sections', 'note'], 'record');
+  }
+  const exp = c.map(d, 'export', '', false);
+  if (exp) exportShape(exp, c, false);
+  c.textMap(d, 'labels', '', false);
+}
+
+// ------------------------------------------------------------------ against the model
+
+export interface ModelSource {
+  /** File name or path of the DMN file. Only the last part is compared with `model.file`. */
+  fileName?: string;
+  xml: string;
+}
+
+const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/**
+ * Checks a sidecar with a valid shape against its DMN model: file name, decisions, inputs, and the
+ * first question. This does not prove that every route works: walk the routes with tests.
+ */
+export function checkSidecarAgainstModel(sidecar: Sidecar | null, source: ModelSource, engine: EngineApi, positions?: Positions): Problem[] {
+  const c = new Check(positions);
+  const parsed = engine.parseDmn(source.xml);
+  for (const i of parsed.issues) if (i.severity === 'error') c.error('model.file', `The DMN file cannot be read: ${i.message}`);
+  const model = parsed.model as EngineModel | undefined;
+  if (!model) {
+    if (!c.problems.length) c.error('model.file', 'The DMN file cannot be read.');
+    return c.problems;
+  }
+  for (const i of engine.validateModel(model)) {
+    if (i.severity === 'error') c.error('model.file', `The DMN model has an error${i.elementName ? ` in "${i.elementName}"` : ''}: ${i.message}`);
+  }
+  const wanted = sidecar?.model?.file;
+  if (wanted && source.fileName && baseName(source.fileName) !== wanted) {
+    c.error('model.file', `The sidecar is for the model file "${wanted}", but the DMN file is "${baseName(source.fileName)}".`);
+  }
+  if (c.problems.length) return c.problems;
+  if (modeOf(sidecar) === 'guided') guidedModelCheck(sidecar as GuidedSidecar, model, engine, c);
+  else formModelCheck(sidecar as FormSidecar | null, model, engine, c);
+  return c.problems;
+}
+
+function guidedModelCheck(s: GuidedSidecar, model: EngineModel, engine: EngineApi, c: Check) {
+  const decisions = model.drgElements.filter((e) => e.kind === 'decision');
+  const names = quote(decisions.map((d) => d.name));
+  const intake = decisions.find((d) => d.name === s.model.intakeDecision);
+  if (!intake) c.error('model.intakeDecision', `The model has no decision with the name "${s.model.intakeDecision}". The decisions are: ${names}.`);
+  const formal = decisions.find((d) => d.name === s.model.formalDecision);
+  if (!formal) c.error('model.formalDecision', `The model has no decision with the name "${s.model.formalDecision}". The decisions are: ${names}.`);
+  else {
+    const inputs = engine.createEngine(model).inputsOf(formal.id).map((i) => i.name);
+    const missing = (s.model.formalInputs ?? []).filter((n) => !inputs.includes(n));
+    if (missing.length) c.warn('model.formalInputs', `"formalInputs" names ${quote(missing)}, but the decision "${formal.name}" does not use ${missing.length > 1 ? 'them' : 'it'}. Its inputs are: ${quote(inputs)}.`);
+  }
+  if (model.sourceVersion !== '1.6') c.warn('model.specification', `The sidecar says OMG DMN 1.6, but the DMN file is version ${model.sourceVersion}.`);
+  if (!intake) return;
+
+  if (intake.expression?.kind !== 'literal') {
+    c.error('model.intakeDecision', `The decision "${intake.name}" must be a literal expression (FEEL text), but it is ${intake.expression ? `a ${intake.expression.kind}` : 'empty'}.`);
+    return;
+  }
+  const direct = (intake.informationRequirements ?? []).filter((r) => r.requiredInput);
+  const all = engine.createEngine(model).inputsOf(intake.id);
+  if (direct.length !== 1 || all.length !== 1 || all[0].name !== s.model.intakeInput) {
+    c.error('model.intakeInput', `The decision "${intake.name}" must have exactly one input, "${s.model.intakeInput}". In the model it uses: ${all.length ? quote(all.map((i) => i.name)) : 'no input'}${direct.length !== 1 ? ` (${direct.length} direct input links)` : ''}.`);
+    return;
+  }
+
+  // Probe the first question.
+  const evaluate = createGuidedEvaluator(engine, model, s);
+  const out = evaluate(JSON.parse(JSON.stringify(s.replay.initial)));
+  if (out.problem) return c.error('replay.initial', `The model cannot be evaluated with the start value: ${out.problem}`);
+  const read = readGuidedResult(out.value, s);
+  if (!read.result) {
+    const where = /modelVersion/.test(read.problem ?? '') ? 'model.version' : /"results"/.test(read.problem ?? '') ? 'results' : /"questions"/.test(read.problem ?? '') ? 'questions' : 'replay.initial';
+    return c.error(where, `The first evaluation of "${intake.name}" does not fit the sidecar: ${read.problem}`);
+  }
+  if (read.result.question) {
+    const bad = checkAsk(read.result, s, s.replay.initial);
+    if (bad) c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad}`);
+  }
+}
+
+function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: EngineApi, c: Check) {
+  const decisions = model.drgElements.filter((e) => e.kind === 'decision');
+  if (!decisions.length) return c.error('model.decision', 'The model has no decision, so there is nothing to answer.');
+  const wanted = s?.model?.decision;
+  if (wanted && !decisions.some((d) => d.name === wanted || d.id === wanted)) {
+    return c.error('model.decision', `The model has no decision with the name "${wanted}". The decisions are: ${quote(decisions.map((d) => d.name))}.`);
+  }
+  const plan = buildFormPlan(engine, model, s);
+  for (const note of plan.notes) c.warn('model.decision', note);
+  if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
+  const inputs = plan.steps.map((st) => st.input);
+  (s?.steps ?? []).forEach((step, i) => {
+    const planStep = plan.steps.find((st) => st.input === step.input);
+    if (!planStep) {
+      const exists = model.drgElements.some((e: EngineDrgElement) => e.kind === 'inputData' && e.name === step.input);
+      return c.error(`steps[${i}].input`, exists
+        ? `The decision "${plan.decision.name}" does not use the input "${step.input}". It uses: ${quote(inputs)}.`
+        : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+    }
+    const paths = planStep.paths;
+    for (const f of Object.keys(step.fields ?? {})) {
+      if (!paths.includes(f)) c.error(`steps[${i}].fields.${f}`, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+    }
+  });
+  const known = Object.values(engine.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
+  for (const k of Object.keys(s?.results?.decisions ?? {})) {
+    if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+  }
+}

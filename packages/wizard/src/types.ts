@@ -1,0 +1,395 @@
+/**
+ * Shared types of the wizard: the sidecar (as written in YAML), problems, and the small part of
+ * the engine API that the wizard needs. The engine is always passed in, never imported, so the
+ * same code runs in the workbench, in Node and inside the single HTML file.
+ */
+
+// ------------------------------------------------------------------ problems
+
+export interface Problem {
+  severity: 'error' | 'warning';
+  /** Where in the sidecar, for example `questions.schedule-needed.bind.field`. Empty for the whole file. */
+  path: string;
+  /** Plain English: what is wrong and how to fix it. */
+  message: string;
+  /** 1-based place in the YAML text, when known. */
+  line?: number;
+  column?: number;
+}
+
+// ------------------------------------------------------------------ engine API (the part we use)
+
+export interface EngineIssue {
+  severity: 'error' | 'warning';
+  code: string;
+  message: string;
+  elementId?: string;
+  elementName?: string;
+}
+
+export interface EngineItemDefinition {
+  name: string;
+  typeRef?: string;
+  isCollection: boolean;
+  allowedValues?: { text: string };
+  typeConstraint?: { text: string };
+  components: EngineItemDefinition[];
+  label?: string;
+  description?: string;
+}
+
+export interface EngineDrgElement {
+  kind: string;
+  id: string;
+  name: string;
+  label?: string;
+  description?: string;
+  question?: string;
+  variable?: { name: string; typeRef?: string };
+  informationRequirements?: { requiredInput?: string; requiredDecision?: string }[];
+  expression?: {
+    kind: string;
+    hitPolicy?: string;
+    inputs?: { label?: string; expression: { text: string } }[];
+    outputs?: { name?: string; label?: string }[];
+    annotations?: { name: string }[];
+    rules?: { inputEntries: { text: string }[]; outputEntries: { text: string }[]; annotationEntries: string[] }[];
+  };
+}
+
+export interface EngineModel {
+  name: string;
+  sourceVersion: string;
+  itemDefinitions: EngineItemDefinition[];
+  drgElements: EngineDrgElement[];
+}
+
+export interface EngineDecisionResult {
+  id: string;
+  name: string;
+  value: unknown;
+  json: unknown;
+  issues: EngineIssue[];
+  table?: { hitPolicy: string; matchedRules: number[]; selectedRules: number[]; usedDefault: boolean };
+}
+
+export interface EngineEvaluation {
+  ok: boolean;
+  decisions: Record<string, EngineDecisionResult>;
+  values: Record<string, unknown>;
+  issues: EngineIssue[];
+}
+
+export interface EngineInstance {
+  evaluate(inputs: Record<string, unknown>, decisions?: string | string[]): EngineEvaluation;
+  inputsOf(decision?: string): EngineDrgElement[];
+}
+
+/** The functions of `@dmn-workbench/engine` that the wizard calls. Pass the engine module or the `DmnEngine` global. */
+export interface EngineApi {
+  parseDmn(xml: string): { model?: any; issues: EngineIssue[] };
+  createEngine(model: any): EngineInstance;
+  validateModel(model: any): EngineIssue[];
+  formatValue(value: any): string;
+}
+
+// ------------------------------------------------------------------ guided sidecar
+
+export type Control = 'single' | 'multiple-or-exclusive';
+export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates';
+export type MapSection = 'scope' | 'handover' | 'requirements' | 'roster' | 'comparison';
+export type GateState = 'met' | 'mitigated' | 'failed' | 'unknown' | 'waiting' | 'skipped';
+
+export type Bind =
+  | { op: 'set'; field: string }
+  | { op: 'setConstant'; field: string; value: unknown }
+  | { op: 'addCandidate'; list: 'candidates'; fields: ['candidateId', 'kind'] }
+  | { op: 'setCandidate'; field: string }
+  | { op: 'setCandidateMapValue'; field: string; keyFrom: 'question.gateId' };
+
+export interface ChoiceObject {
+  label: string;
+  description?: string;
+  /** When the key is present (even with `false` or `null`), this value is bound instead of the choice ID. */
+  value?: unknown;
+  bind?: Bind;
+}
+export type Choice = string | ChoiceObject;
+
+export interface Why {
+  matters: string;
+  strategy: string;
+}
+
+export interface QuestionDef {
+  stage: string;
+  title: string;
+  control: Control;
+  bind: Bind;
+  why: Why;
+  source: string;
+  help: string;
+  guidance?: { consider?: string[]; example?: string };
+  helpByGate?: Record<string, string>;
+  displayContext?: 'comparisonLenses'[];
+  comparisonGuidance?: Record<string, string>;
+  mapLabel?: string;
+  mapSection?: MapSection;
+  choices?: Record<string, Choice>;
+  choicesFrom?: 'question.optionIds';
+  labelsFrom?: LabelsFrom;
+  extraChoices?: Record<string, Choice>;
+}
+
+export interface GateGuidance {
+  why: Why;
+  check: string;
+  evidence: string;
+  source: string;
+  conditions?: string[];
+  recovery?: boolean;
+}
+
+export interface ResultCopy {
+  title: string;
+  next: string;
+  [descriptive: string]: unknown;
+}
+
+export interface GuidedSidecar {
+  schemaVersion: 1;
+  mode?: 'guided';
+  contentVersion?: string;
+  model: {
+    file: string;
+    specification: string;
+    version: string;
+    intakeDecision: string;
+    intakeInput: string;
+    formalDecision: string;
+    formalInputs?: string[];
+  };
+  presentation: {
+    title: string;
+    intro: string;
+    disclaimer: string;
+    helpDisclosure: string;
+    whyTitle: string;
+    sourceLabel: string;
+    conditionsTitle: string;
+    back: string;
+    restart: string;
+    [descriptive: string]: unknown;
+  };
+  replay: { initial: Record<string, unknown>; [descriptive: string]: unknown };
+  questions: Record<string, QuestionDef>;
+  candidateKinds?: Record<string, string>;
+  gateLabels?: Record<string, string>;
+  gateGuidance?: Record<string, GateGuidance>;
+  recoveryGuidance?: { check: string; evidence: string; source: string };
+  /** Terminal actions by code, plus the reserved keys `reasons` and `openItems` (see RESULT_RESERVED_KEYS). */
+  results: Record<string, unknown>;
+  trace?: {
+    inProgressTitle: string;
+    resultTitle: string;
+    boundary: string;
+    gateStates: Record<GateState, string>;
+    routeReasons?: Record<string, string>;
+  };
+  routeMap?: {
+    title: string;
+    here: string;
+    notApproved: string;
+    empty: string;
+    compared: string;
+    preferred: string;
+    mitigation: string;
+    boundary: string;
+    nodes: Record<'scope' | 'handover' | 'requirements' | 'roster' | 'designs' | 'comparison', string>;
+  };
+  export?: { explicitActions: string[]; [descriptive: string]: unknown };
+  adr?: {
+    scopeBoundary: string;
+    decisionContext: string[];
+    tradeOffReview: string[];
+    deliveryReview: string[];
+    governanceReview: string[];
+    sources: string[];
+    routeActions?: Record<string, string[]>;
+  };
+  formalHandoff?: unknown;
+  /** Addition to the spec: other words for the built-in buttons and headings (see DEFAULT_LABELS). */
+  labels?: Record<string, string>;
+}
+
+/** Keys of `results` that are not terminal actions. */
+export const RESULT_RESERVED_KEYS = ['reasons', 'openItems', 'designConditionsFrom', 'gapsFrom', 'whyFrom', 'note'];
+
+// ------------------------------------------------------------------ form sidecar (every key is optional)
+
+export type Tone = 'positive' | 'caution' | 'negative' | 'neutral';
+
+export interface FormFieldCopy {
+  label?: string;
+  help?: string;
+  unit?: string;
+  placeholder?: string;
+  /** How to show the field: `radio`, `select`, `toggle`, `textarea`, `number`, `text`, `date`. */
+  widget?: string;
+  /** Labels for the allowed values, by value. */
+  choices?: Record<string, string>;
+}
+
+export interface FormStepCopy {
+  /** Name of the input data element in the model. */
+  input: string;
+  title?: string;
+  intro?: string;
+  /** By field path inside the input, with dots for nested fields: `address.city`. Use `value` for an input without fields. */
+  fields?: Record<string, FormFieldCopy>;
+}
+
+export interface FormResultCopy {
+  tone?: Tone;
+  title?: string;
+  message?: string;
+}
+
+export interface FormSidecar {
+  schemaVersion?: 1;
+  mode?: 'form';
+  contentVersion?: string;
+  model?: { file?: string; decision?: string; version?: string };
+  presentation?: {
+    title?: string;
+    intro?: string;
+    disclaimer?: string;
+    back?: string;
+    restart?: string;
+    next?: string;
+    showResult?: string;
+  };
+  steps?: FormStepCopy[];
+  results?: {
+    title?: string;
+    /** Copy for each result value, by the value as text (`Approved`, `true`, `42`). */
+    values?: Record<string, FormResultCopy>;
+    /** Copy when no entry in `values` fits. */
+    default?: FormResultCopy;
+    reasonsTitle?: string;
+    /** Labels for the sub-decisions in the reasons list, by decision name. `hide: true` leaves one out. */
+    decisions?: Record<string, { label?: string; hide?: boolean }>;
+  };
+  record?: { title?: string; sections?: ('result' | 'reasons' | 'inputs' | 'problems')[]; note?: string };
+  export?: { explicitActions?: string[] };
+  labels?: Record<string, string>;
+}
+
+export type Sidecar = GuidedSidecar | FormSidecar;
+export type WizardMode = 'guided' | 'form';
+
+export function modeOf(sidecar: Sidecar | undefined | null): WizardMode {
+  if (!sidecar) return 'form';
+  if (sidecar.mode === 'guided' || sidecar.mode === 'form') return sidecar.mode;
+  const model = (sidecar as GuidedSidecar).model;
+  return model && typeof model === 'object' && 'intakeDecision' in model ? 'guided' : 'form';
+}
+
+/** Facts about the build that go into the exported record. */
+export interface WizardMeta {
+  /** File name of the DMN model. */
+  modelFile?: string;
+  /** File name of the sidecar. */
+  sidecarFile?: string;
+  /** When the HTML file was built (ISO text). */
+  builtAt?: string;
+}
+
+/** Everything a wizard needs to run. This is what the compiler embeds in the HTML file as JSON. */
+export interface WizardBundle {
+  mode: WizardMode;
+  sidecar: Sidecar | null;
+  dmnXml: string;
+  meta: WizardMeta;
+}
+
+// ------------------------------------------------------------------ built-in words
+
+export const DEFAULT_LABELS = {
+  confirm: 'Confirm',
+  next: 'Next',
+  showResult: 'Show result',
+  back: 'Back',
+  restart: 'Start again',
+  step: 'Step',
+  of: 'of',
+  result: 'Result',
+  proposed: 'Proposed',
+  proposedNote: 'This result is a proposal. It is not verified and it is not an approval.',
+  selectHint: 'Select all that apply, or choose one of the other answers.',
+  or: 'Or',
+  kept: 'Kept from before',
+  change: 'Change',
+  changeAnswer: 'Change this answer',
+  answers: 'Your answers',
+  findings: 'What the model says',
+  noAnswers: 'No answers yet.',
+  design: 'Design',
+  check: 'Check',
+  checks: 'Checks',
+  noChecks: 'No checks yet.',
+  openItems: 'Open points',
+  reasons: 'Why this result',
+  nextStep: 'What to do next',
+  designs: 'Designs',
+  preferredDesign: 'Preferred design',
+  noPreferred: 'No preferred design.',
+  notAnApproval: 'A preference is not an approval.',
+  lenses: 'Compare the designs on',
+  evidence: 'Evidence to bring',
+  recovery: 'If it goes wrong',
+  consider: 'Points to consider',
+  example: 'Example',
+  record: 'Record',
+  copy: 'Copy record',
+  copied: 'Copied.',
+  copyManual: 'Copy is blocked here. The text below is selected: press Ctrl+C (or Cmd+C) to copy it.',
+  download: 'Download Markdown',
+  downloadBlocked: 'If the download does not start, copy the text below.',
+  print: 'Print',
+  printBlocked: 'Print is not available in this embedded view. Open the file in its own tab to print.',
+  recordText: 'Record text',
+  close: 'Close',
+  trace: 'Trace',
+  routeMap: 'Route map',
+  rejected: 'This answer cannot be used.',
+  modelProblem: 'The guide cannot continue',
+  unanswered: 'Not answered',
+  uncertain: 'Uncertain',
+  inputs: 'Your inputs',
+  notGiven: 'not given',
+  problems: 'Problems',
+  add: 'Add',
+  remove: 'Remove',
+  yes: 'Yes',
+  no: 'No',
+  choose: 'Choose',
+  rule: 'Rule',
+  noRule: 'No rule matched.',
+  noResult: 'No result yet',
+  noResultMessage: 'The model gave no value. Check the inputs and the problems below.',
+  fixFirst: 'Check the marked fields first.',
+  optional: 'optional',
+  item: 'Item',
+} as const;
+
+export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
+
+export function labelsOf(sidecar: Sidecar | null | undefined): Labels {
+  const out: Record<string, string> = { ...DEFAULT_LABELS };
+  const p = (sidecar?.presentation ?? {}) as Record<string, unknown>;
+  for (const k of ['back', 'restart', 'next', 'showResult']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
+  const own = sidecar?.labels;
+  if (own && typeof own === 'object') for (const k of Object.keys(own)) if (k in DEFAULT_LABELS && typeof own[k] === 'string' && own[k]) out[k] = own[k];
+  return out as Labels;
+}

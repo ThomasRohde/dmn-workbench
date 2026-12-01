@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+             id="example_report_delivery" name="Example report delivery" namespace="https://example.org/dmn/example-report-delivery">
+  <description>Fictional example for the wizard sidecar. The decision "reportIntake" drives a guided questionnaire about report delivery designs. It works on declared answers only. The decision "reportEvidenceReview" is the separate review of verified evidence; the questionnaire never evaluates it.</description>
+
+  <itemDefinition id="t_report" name="tReport">
+    <itemComponent id="t_report_checks" name="checksPassed"><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_evidence" name="tEvidence">
+    <itemComponent id="t_evidence_sample" name="sampleReviewed"><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+
+  <!-- ====================================================== inputs -->
+  <inputData id="in_intake" name="intake">
+    <description>The declared answers so far: a context with the list "candidates" (the delivery designs) and one field for each answered scope question.</description>
+    <variable name="intake"/>
+  </inputData>
+  <inputData id="in_report" name="report">
+    <variable name="report" typeRef="tReport"/>
+  </inputData>
+  <inputData id="in_evidence" name="evidence">
+    <variable name="evidence" typeRef="tEvidence"/>
+  </inputData>
+
+  <!-- ====================================================== check lists -->
+  <businessKnowledgeModel id="bkm_required_checks" name="requiredChecks">
+    <description>The checks that every design must answer, given the scope of the report.</description>
+    <variable name="requiredChecks"/>
+    <encapsulatedLogic>
+      <formalParameter name="scheduled" typeRef="boolean"/>
+      <formalParameter name="restricted" typeRef="boolean"/>
+      <decisionTable id="dt_required" hitPolicy="COLLECT">
+        <input id="dt_required_i1" label="Scheduled">
+          <inputExpression id="dt_required_i1e" typeRef="boolean"><text>scheduled</text></inputExpression>
+        </input>
+        <input id="dt_required_i2" label="Restricted">
+          <inputExpression id="dt_required_i2e" typeRef="boolean"><text>restricted</text></inputExpression>
+        </input>
+        <output id="dt_required_o1" name="check" typeRef="string"/>
+        <annotation name="Why"/>
+        <rule id="dt_required_r1">
+          <inputEntry id="dt_required_r1_i1"><text>-</text></inputEntry>
+          <inputEntry id="dt_required_r1_i2"><text>-</text></inputEntry>
+          <outputEntry id="dt_required_r1_o1"><text>"REQUIRED-COLUMNS"</text></outputEntry>
+          <annotationEntry><text>Every report needs its columns.</text></annotationEntry>
+        </rule>
+        <rule id="dt_required_r2">
+          <inputEntry id="dt_required_r2_i1"><text>true</text></inputEntry>
+          <inputEntry id="dt_required_r2_i2"><text>-</text></inputEntry>
+          <outputEntry id="dt_required_r2_o1"><text>"DELIVERY-WINDOW"</text></outputEntry>
+          <annotationEntry><text>A scheduled report must arrive on time.</text></annotationEntry>
+        </rule>
+        <rule id="dt_required_r3">
+          <inputEntry id="dt_required_r3_i1"><text>-</text></inputEntry>
+          <inputEntry id="dt_required_r3_i2"><text>true</text></inputEntry>
+          <outputEntry id="dt_required_r3_o1"><text>"ACCESS-CONTROL"</text></outputEntry>
+          <annotationEntry><text>External readers or personal data need controlled access.</text></annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <businessKnowledgeModel id="bkm_additional_checks" name="additionalChecks">
+    <description>The extra checks that can apply to a delivery method. The user says which of them apply.</description>
+    <variable name="additionalChecks"/>
+    <encapsulatedLogic>
+      <formalParameter name="kind" typeRef="string"/>
+      <decisionTable id="dt_additional" hitPolicy="COLLECT">
+        <input id="dt_additional_i1" label="Delivery method">
+          <inputExpression id="dt_additional_i1e" typeRef="string"><text>kind</text></inputExpression>
+        </input>
+        <output id="dt_additional_o1" name="check" typeRef="string"/>
+        <rule id="dt_additional_r1">
+          <inputEntry id="dt_additional_r1_i1"><text>"file", "email"</text></inputEntry>
+          <outputEntry id="dt_additional_r1_o1"><text>"LARGE-VOLUME"</text></outputEntry>
+        </rule>
+        <rule id="dt_additional_r2">
+          <inputEntry id="dt_additional_r2_i1"><text>"dashboard", "email"</text></inputEntry>
+          <outputEntry id="dt_additional_r2_o1"><text>"MOBILE-VIEW"</text></outputEntry>
+        </rule>
+        <rule id="dt_additional_r3">
+          <inputEntry id="dt_additional_r3_i1"><text>"file"</text></inputEntry>
+          <outputEntry id="dt_additional_r3_o1"><text>"ARCHIVE-COPY"</text></outputEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <!-- ====================================================== one design -->
+  <businessKnowledgeModel id="bkm_design_state" name="designState">
+    <description>Reads the answers for one design. Gives the next question for that design (or null) and the finding for that design.</description>
+    <variable name="designState"/>
+    <encapsulatedLogic>
+      <formalParameter name="design"/>
+      <formalParameter name="required"/>
+      <formalParameter name="scopeOpenItems"/>
+      <literalExpression id="expr_design_state">
+        <text>{
+  // What the user said about this design
+  scenarios: get value(design, "applicableScenarios"),
+  outcomes: get value(design, "declaredOutcomes"),
+  outcome: function(check) if outcomes = null then null else get value(outcomes, check),
+
+  // The checks of this design: the required ones, then the extra ones the user selected
+  options: additionalChecks(design.kind),
+  selected: if scenarios instance of list&lt;string&gt; then scenarios else [],
+  checks: concatenate(required, selected),
+
+  met: checks[outcome(item) = "met"],
+  mitigated: checks[outcome(item) = "mitigated"],
+  failed: checks[outcome(item) = "not-met"],
+  unknown: checks[outcome(item) = "unknown"],
+  unanswered: checks[outcome(item) = null],
+  blocked: count(failed) > 0,
+
+  // One failed check blocks the design. The checks that are left are then skipped.
+  next:
+    if scenarios = null then
+      {key: "report-checks", candidateId: design.candidateId, optionIds: options}
+    else if not(blocked) and count(unanswered) > 0 then
+      {key: "gate-feasibility", candidateId: design.candidateId, gateId: unanswered[1]}
+    else null,
+
+  result: {
+    next: next,
+    finding: {
+      candidateId: design.candidateId,
+      kind: design.kind,
+      status: if blocked then "BLOCKED" else if next != null then "INCOMPLETE" else "PROVISIONAL",
+      blockingReason: if blocked then "CHECK_NOT_MET" else null,
+      scenarioOptions: options,
+      failedGates: failed,
+      unknownGates: unknown,
+      openItems: concatenate(
+        scopeOpenItems,
+        if scenarios instance of string then ["CHECKS_NOT_CONFIRMED"] else [],
+        if count(unknown) > 0 then ["CHECK_UNKNOWN"] else [],
+        if count(mitigated) > 0 then ["MITIGATION_UNPROVEN"] else []),
+      mitigationGates: mitigated,
+      evidenceRequiredFor: concatenate(met, mitigated),
+      skippedGates: if blocked then unanswered else []
+    }
+  }
+}.result</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="kr_state_1"><requiredKnowledge href="#bkm_additional_checks"/></knowledgeRequirement>
+  </businessKnowledgeModel>
+
+  <!-- ====================================================== decisions -->
+  <decision id="d_scope" name="scopeFindings">
+    <question>What do the scope answers say, and which scope question is next?</question>
+    <variable name="scopeFindings"/>
+    <informationRequirement id="ir_scope_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <literalExpression id="expr_scope">
+      <text>{
+  schedule: get value(intake, "scheduleRequired"),
+  audience: get value(intake, "audience"),
+  owner: get value(intake, "ownerNamed"),
+  personalData: get value(intake, "personalData"),
+  cover: get value(intake, "failureCover"),
+
+  // "Not sure yet" counts as not scheduled here, and stays an open point
+  scheduled: if schedule instance of boolean then schedule else false,
+  // If we do not know about personal data, we ask for controlled access
+  restricted: audience = "external" or personalData = "yes" or personalData = "unknown",
+
+  next:
+    if schedule = null then "schedule-needed"
+    else if audience = null then "report-audience"
+    else if owner = null then "handover-owner"
+    else if personalData = null then "personal-data"
+    else if scheduled and cover = null then "failure-cover"
+    else null,
+
+  openItems: concatenate(
+    if schedule instance of string then ["SCHEDULE_UNKNOWN"] else [],
+    if audience = "unknown" then ["AUDIENCE_UNKNOWN"] else [],
+    if owner = "not-named" or owner = "unknown" then ["OWNER_NOT_NAMED"] else [],
+    if personalData = "unknown" then ["PERSONAL_DATA_UNKNOWN"] else [],
+    if cover = "not-covered" or cover = "unknown" then ["FAILURE_COVER_MISSING"] else [])
+}</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_design_states" name="designStates">
+    <question>For each design: what is the next question, and what is the finding?</question>
+    <variable name="designStates"/>
+    <informationRequirement id="ir_states_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <informationRequirement id="ir_states_2"><requiredDecision href="#d_scope"/></informationRequirement>
+    <knowledgeRequirement id="kr_states_1"><requiredKnowledge href="#bkm_design_state"/></knowledgeRequirement>
+    <knowledgeRequirement id="kr_states_2"><requiredKnowledge href="#bkm_required_checks"/></knowledgeRequirement>
+    <literalExpression id="expr_design_states">
+      <text>for design in intake.candidates return
+  designState(
+    design,
+    requiredChecks(scopeFindings.scheduled, scopeFindings.restricted),
+    scopeFindings.openItems)</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_intake" name="reportIntake">
+    <question>What does the guide ask next, or which result does it give?</question>
+    <allowedAnswers>action "ASK" with a question, or one of "REPORT_REVIEW", "CLARIFY_FIRST", "REDESIGN", "NO_DESIGN"</allowedAnswers>
+    <variable name="reportIntake"/>
+    <informationRequirement id="ir_intake_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <informationRequirement id="ir_intake_2"><requiredDecision href="#d_scope"/></informationRequirement>
+    <informationRequirement id="ir_intake_3"><requiredDecision href="#d_design_states"/></informationRequirement>
+    <literalExpression id="expr_intake">
+      <text>{
+  findings: for state in designStates return state.finding,
+  waiting: designStates[next != null],
+  provisional: findings[status = "PROVISIONAL"].candidateId,
+  comparing: count(provisional) > 1,
+  openItems: flatten(findings[status = "PROVISIONAL"].openItems),
+
+  kinds: ["file", "dashboard", "email"],
+  freeKinds: kinds[not(list contains(intake.candidates.kind, item))],
+  designsEntered: get value(intake, "designsEntered") = true,
+  preference: get value(intake, "preferredChoice"),
+
+  lenses: concatenate(
+    ["Open checks", "Effort to run"],
+    if scopeFindings.scheduled then ["Delivery on time"] else [],
+    if scopeFindings.restricted then ["Control of access"] else []),
+
+  step:
+    // 1. The scope questions
+    if scopeFindings.next != null then
+      {action: "ASK", question: {key: scopeFindings.next}}
+    // 2. Finish the design that is in progress
+    else if count(waiting) > 0 then
+      {action: "ASK", question: waiting[1].next}
+    // 3. Add another design, or stop adding
+    else if not(designsEntered) and count(freeKinds) > 0 then
+      {action: "ASK", question: {key: "delivery-design", optionIds: freeKinds}}
+    // 4. Nothing to assess
+    else if count(findings) = 0 then
+      {action: "NO_DESIGN", basis: "NO_DESIGN_ENTERED"}
+    else if count(provisional) = 0 then
+      {action: "REDESIGN", basis: "ALL_DESIGNS_BLOCKED"}
+    // 5. More than one design is left: ask for a preference
+    else if comparing and preference = null then
+      {action: "ASK", question: {key: "compare-designs", optionIds: provisional}}
+    // 6. The result. A preference is not an approval.
+    else {
+      action: if count(openItems) > 0 then "CLARIFY_FIRST" else "REPORT_REVIEW",
+      basis:
+        if not(comparing) then "SOLE_REMAINING_DESIGN"
+        else if preference = "undecided" then "NO_PREFERENCE"
+        else "STATED_PREFERENCE",
+      preferred:
+        if not(comparing) then provisional[1]
+        else if preference = "undecided" then null
+        else preference
+    },
+
+  result: {
+    action: step.action,
+    question: get value(step, "question"),
+    modelVersion: "1.0",
+    validation: "SELF_REPORTED",
+    placementApproval: "OUTSIDE_MODEL",
+    candidateFindings: findings,
+    provisionalCandidateIds: provisional,
+    basis: get value(step, "basis"),
+    preferredCandidateId: get value(step, "preferred"),
+    comparisonLenses: if comparing then lenses else []
+  }
+}.result</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_review" name="reportEvidenceReview">
+    <description>The separate evidence review. It needs verified inputs. The questionnaire does not call it.</description>
+    <question>Can the report design be approved on the verified evidence?</question>
+    <allowedAnswers>"APPROVED", "MORE_EVIDENCE", "REJECTED"</allowedAnswers>
+    <variable name="reportEvidenceReview" typeRef="string"/>
+    <informationRequirement id="ir_review_1"><requiredInput href="#in_report"/></informationRequirement>
+    <informationRequirement id="ir_review_2"><requiredInput href="#in_evidence"/></informationRequirement>
+    <decisionTable id="dt_review" hitPolicy="FIRST">
+      <input id="dt_review_i1" label="Sample reviewed">
+        <inputExpression id="dt_review_i1e" typeRef="boolean"><text>evidence.sampleReviewed</text></inputExpression>
+      </input>
+      <input id="dt_review_i2" label="Checks passed">
+        <inputExpression id="dt_review_i2e" typeRef="boolean"><text>report.checksPassed</text></inputExpression>
+      </input>
+      <output id="dt_review_o1" name="reportEvidenceReview" typeRef="string"/>
+      <rule id="dt_review_r1">
+        <inputEntry id="dt_review_r1_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_review_r1_i2"><text>true</text></inputEntry>
+        <outputEntry id="dt_review_r1_o1"><text>"APPROVED"</text></outputEntry>
+      </rule>
+      <rule id="dt_review_r2">
+        <inputEntry id="dt_review_r2_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_review_r2_i2"><text>false</text></inputEntry>
+        <outputEntry id="dt_review_r2_o1"><text>"REJECTED"</text></outputEntry>
+      </rule>
+      <rule id="dt_review_r3">
+        <inputEntry id="dt_review_r3_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_review_r3_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_review_r3_o1"><text>"MORE_EVIDENCE"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:DMNShape id="s_intake" dmnElementRef="d_intake"><dc:Bounds x="220" y="30" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_states" dmnElementRef="d_design_states"><dc:Bounds x="330" y="150" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_scope" dmnElementRef="d_scope"><dc:Bounds x="100" y="270" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_bkm_state" dmnElementRef="bkm_design_state"><dc:Bounds x="560" y="153" width="160" height="46"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_bkm_additional" dmnElementRef="bkm_additional_checks"><dc:Bounds x="560" y="273" width="160" height="46"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_bkm_required" dmnElementRef="bkm_required_checks"><dc:Bounds x="340" y="273" width="160" height="46"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_in_intake" dmnElementRef="in_intake"><dc:Bounds x="245" y="400" width="130" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_review" dmnElementRef="d_review"><dc:Bounds x="800" y="150" width="200" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_in_report" dmnElementRef="in_report"><dc:Bounds x="760" y="280" width="120" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="s_in_evidence" dmnElementRef="in_evidence"><dc:Bounds x="920" y="280" width="120" height="40"/></dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
