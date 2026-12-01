@@ -240,6 +240,12 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
       columnKind = 'set';
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === 'string') {
+      // Texts are checked as a set of separate values. A test that puts texts in order (< "m", ["a".."f"])
+      // cuts the texts into regions that this check does not sample, so it must not say that the table is complete.
+      const ordered = (n: Node): boolean =>
+        n.type === 'range' || (n.type === 'unaryCmp' && n.op !== '=' && n.op !== '!=') || (n.type === 'unaryTests' && n.tests.some(ordered)) || (n.type === 'list' && n.items.some(ordered));
+      if (cells.some((row) => row[c] && ordered(row[c]!)) || allowed.some(ordered))
+        return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = 'set';
       samples = distinct.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       // Other text is possible too, unless the allowed values are a plain list of texts ("a", "b").
@@ -251,6 +257,10 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         samples.push({ value: other, slot: samples.length, label: 'any other value' });
       }
     } else if (kind === 'number' || kind === 'date') {
+      // The values between the limits are made with ordinary numbers. A limit with more than 15 digits
+      // cannot be sampled that way, so the check does not say that such a table is complete.
+      if (kind === 'number' && distinct.some((p) => typeof p !== 'number'))
+        return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
       columnKind = 'ordered';
       distinct.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct[0], -1);

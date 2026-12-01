@@ -10720,7 +10720,17 @@ function evaluate(node, scope, rt) {
       const params = node.params.map((p) => p.name);
       return new FeelFunction("function", params, (args) => {
         const vars = {};
-        params.forEach((p, i) => vars[p] = args[i] ?? null);
+        for (let i = 0; i < params.length; i++) {
+          let value = args[i] ?? null;
+          const type = node.params[i].type;
+          if (value !== null && type) {
+            if (Array.isArray(value) && value.length === 1 && type.kind !== "list" && conformsTo(value, type, rt) === false && conformsTo(value[0], type, rt) === true) value = value[0];
+            else if (!Array.isArray(value) && type.kind === "list" && conformsTo([value], type, rt) === true) value = [value];
+            if (conformsTo(value, type, rt) === false)
+              return rt.warn("BAD_ARGUMENT", `The function was called with ${describe(value)} for the parameter "${params[i]}", which does not fit its declared type. So the call gives null.`, node);
+          }
+          vars[params[i]] = value;
+        }
         return evaluate(node.body, new Scope(vars, scope), rt);
       });
     }
@@ -11010,7 +11020,7 @@ function iterate(iterators, index, scope, rt, extra, body) {
         }
         return true;
       }
-      if (typeof first !== "number" || typeof last !== "number" || !Number.isInteger(first) || !Number.isInteger(last)) {
+      if (typeof first !== "number" || typeof last !== "number" || !Number.isSafeInteger(first) || !Number.isSafeInteger(last)) {
         rt.warn("BAD_ITERATION", `A range in a loop needs two whole numbers, but got ${describe(first)} and ${describe(last)}.`, it.in);
         return false;
       }
@@ -11023,6 +11033,14 @@ function iterate(iterators, index, scope, rt, extra, body) {
       else for (let n = first; n >= last; n--) values.push(n);
     } else if (Array.isArray(first)) values = first;
     else if (first instanceof FeelRange && typeof first.low === "number" && typeof first.high === "number") {
+      if (!Number.isSafeInteger(Math.floor(first.low)) || !Number.isSafeInteger(Math.ceil(first.high))) {
+        rt.warn("BAD_ITERATION", `A range in a loop needs numbers that are not larger than 9007199254740991, but got ${describe(first.low)} and ${describe(first.high)}.`, it.in);
+        return false;
+      }
+      if (first.high - first.low > 1e6) {
+        rt.warn("BAD_ITERATION", "The range in the loop is too large (more than 1,000,000 steps).", it.in);
+        return false;
+      }
       values = [];
       for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
     } else if (first === null) {
@@ -11207,6 +11225,7 @@ var ERROR_CODES = /* @__PURE__ */ new Set([
   "BAD_EXPRESSION",
   "CYCLE",
   "BROKEN_LINK",
+  "NO_LOGIC",
   "RECURSION",
   "TOO_DEEP",
   "HIT_POLICY_UNIQUE",
@@ -11576,21 +11595,21 @@ var EngineImpl = class {
     if (item.isCollection && !element) {
       if (!Array.isArray(value)) return `${formatValue(value)} is not a list`;
       for (const x of value) {
-        const m2 = this.itemMismatch(x, item, rt, depth + 1, true);
-        if (m2) return m2;
+        const m = this.itemMismatch(x, item, rt, depth + 1, true);
+        if (m) return m;
       }
       return void 0;
     }
     if (item.components.length) {
       if (!isContext(value)) return `${formatValue(value)} does not have the fields of ${item.name}`;
       for (const c of item.components) {
-        const m2 = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
-        if (m2) return `field "${c.name}": ${m2}`;
+        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
+        if (m) return `field "${c.name}": ${m}`;
       }
-      return void 0;
+    } else {
+      const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+      if (m) return m;
     }
-    const m = this.mismatch(value, item.typeRef, rt, depth + 1);
-    if (m) return m;
     for (const tests of [item.allowedValues, item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, "unaryTests");
@@ -11877,6 +11896,8 @@ var Run = class _Run {
     this.results = /* @__PURE__ */ new Map();
     this.visiting = [];
     this.invocations = [];
+    /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
+    this.structural = [];
     this.functions = /* @__PURE__ */ new Map();
     this.depth = 0;
     rt.resolveType = (name) => engine2.types.has(name) ? (v) => engine2.mismatch(v, name, rt) === void 0 : void 0;
@@ -12001,6 +12022,7 @@ var Run = class _Run {
       result.value = value;
       result.json = toJson(value);
       result.issues = [...structural, ...this.issuesSince(start, d)];
+      this.structural.push(...structural);
     } finally {
       this.visiting.pop();
     }
@@ -12075,7 +12097,23 @@ var Run = class _Run {
         inner.inputs = this.inputs;
         inner.invocations = this.invocations;
         inner.caller = this.caller;
-        ids.forEach((id, i) => inner.overrides.set(id, args[i] ?? null));
+        for (let i = 0; i < ids.length; i++) {
+          let value = args[i] ?? null;
+          const target = this.engine.byId.get(ids[i]);
+          const typeRef = target && (target.kind === "inputData" || target.kind === "decision") ? target.variable.typeRef : void 0;
+          if (value !== null && typeRef) {
+            if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === void 0) value = value[0];
+            else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === void 0) value = [value];
+            const m = this.engine.mismatch(value, typeRef, this.rt);
+            if (m)
+              return this.at(
+                where,
+                void 0,
+                () => this.rt.warn("BAD_ARGUMENT", `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, void 0)
+              );
+          }
+          inner.overrides.set(ids[i], value);
+        }
         const out = {};
         for (const id of e.outputDecisions) {
           const target = this.engine.byId.get(id);
@@ -12085,6 +12123,7 @@ var Run = class _Run {
           }
           out[target.name] = inner.decision(id);
         }
+        for (const s of inner.structural) this.at({ elementId: s.elementId, elementName: s.elementName }, void 0, () => this.rt.warn(s.code, s.message, void 0));
         const keys = Object.keys(out);
         return keys.length === 1 ? out[keys[0]] : out;
       });
@@ -12118,14 +12157,20 @@ var Run = class _Run {
       }
       this.depth++;
       try {
-        return this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));
+        const result = this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));
+        return this.fitType(this.fitType(result, def.body.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;
       }
     });
   }
   // ------------------------------------------------------------ boxed expressions
+  /** Evaluates an expression and checks the result against the type that the expression declares for itself. */
   expression(x, scope, where, trace) {
+    const value = this.expressionValue(x, scope, where, trace);
+    return x.typeRef && x.kind !== "function" ? this.fitType(value, x.typeRef, `The value of an expression in "${where.elementName}"`, where) : value;
+  }
+  expressionValue(x, scope, where, trace) {
     switch (x.kind) {
       case "literal":
         if (!x.text.trim()) return this.at(where, void 0, () => this.rt.warn("EMPTY_EXPRESSION", `"${where.elementName}" has an empty expression, so the result is null.`, void 0));
@@ -12171,7 +12216,10 @@ var Run = class _Run {
       case "relation":
         return x.rows.map((r) => {
           const row = {};
-          x.columns.forEach((c, i) => row[normalizeName(c.name)] = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null);
+          x.columns.forEach((c, i) => {
+            const v = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null;
+            row[normalizeName(c.name)] = this.fitType(v, c.typeRef, `The value in the relation column "${c.name}"`, where);
+          });
           return row;
         });
       case "unsupported": {
@@ -12249,7 +12297,11 @@ var Run = class _Run {
     if (matched.length === 0) {
       info.usedDefault = true;
       if (t.hitPolicy === "COLLECT" && t.aggregation === "COUNT") return 0;
-      const defaults = t.outputs.map((o, column) => o.defaultOutputEntry ? this.expr(o.defaultOutputEntry.text, scope, cell({ column, part: "defaultOutput" })) : null);
+      const defaults = t.outputs.map((o, column) => {
+        if (!o.defaultOutputEntry) return null;
+        const w = cell({ column, part: "defaultOutput" });
+        return this.fitType(this.expr(o.defaultOutputEntry.text, scope, w), o.typeRef, "The default output", w);
+      });
       const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
       if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
       if (hasDefault) return this.combine(t.outputs, defaults);
@@ -12521,7 +12573,8 @@ function analyzeTable(model, elementId) {
     } else if (kind === "string") {
       columnKind = "set";
       samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
-      if (!allowed.length) {
+      const plainList = (n) => n.type === "str" || n.type === "list" && n.items.every(plainList) || n.type === "unaryTests" && !n.negate && n.tests.every(plainList);
+      if (!allowed.length || !allowed.some(plainList)) {
         let other = "(other)";
         while (distinct2.includes(other)) other += "*";
         samples.push({ value: other, slot: samples.length, label: "any other value" });

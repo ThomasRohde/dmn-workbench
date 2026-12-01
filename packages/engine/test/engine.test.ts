@@ -343,6 +343,12 @@ describe('BKMs and boxed expressions', () => {
     expect(r.values.R).toBe(null);
     expect(r.issues[0]).toMatchObject({ code: 'TYPE_MISMATCH', elementId: 'bkm_F' });
     expect(createEngine(m).invoke('F', [1]).value).toBe(null);
+    // the type can also be written on the function and not on its body
+    const onFunction = withBkm({ kind: 'literal', text: '"oops"' }, ['p'], 'F(1)');
+    (onFunction.drgElements[1] as any).encapsulatedLogic.typeRef = 'number';
+    const again = createEngine(onFunction).invoke('F', [1]);
+    expect(again.value).toBe(null);
+    expect(again.issues[0].code).toBe('TYPE_MISMATCH');
   });
 
   it('checks the allowed values of a structure for a result too', () => {

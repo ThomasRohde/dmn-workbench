@@ -43,6 +43,11 @@ const ICONS: Record<string, string> = {
   restart: 'M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.8h2.8',
   info: 'M8 7.2v4M8 4.6v.1M14 8A6 6 0 1 1 2 8a6 6 0 0 1 12 0Z',
   star: 'M8 2.2l1.8 3.6 4 .6-2.9 2.8.7 4L8 11.3l-3.6 1.9.7-4L2.2 6.4l4-.6z',
+  up: 'M8 12.5v-9M4.5 7 8 3.5 11.5 7',
+  down: 'M8 3.5v9M4.5 9 8 12.5 11.5 9',
+  trash: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9M6.8 7.2v3.6M9.2 7.2v3.6',
+  wand: 'M2.5 13.5 9.5 6.5M11 2.5v2M10 3.5h2M13 7v2M12 8h2M5.5 2.5v1.6M4.7 3.3h1.6',
+  text: 'M3 4h10M3 8h10M3 12h6',
 };
 
 /** A small line icon. It is decoration: the text next to it carries the meaning. */

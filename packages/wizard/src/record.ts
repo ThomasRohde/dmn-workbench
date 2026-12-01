@@ -9,6 +9,7 @@ import { labelsOf, type GuidedSidecar, type WizardMeta } from './types';
 import type { GuidedWizard } from './runtime';
 import { answerTrail, designViews, resultView, type DesignView } from './view';
 import type { FormWizard } from './form';
+import { countOf, formatNumber, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
 
 export interface RecordOptions {
   meta?: WizardMeta;
@@ -174,35 +175,59 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
     ]),
     '',
   );
+  const words: MdWords = { none: `_${L.noResult}_`, yes: L.yes, no: L.no, row: L.row, rows: L.rows, value: L.value, values: L.values };
+  const format = (path: string[]) => wizard.formatOf(path);
   for (const section of sections) {
     if (section === 'result') {
       line(`## ${L.result}`, '');
       if (r.value === null) line(`**${L.noResult}.** ${L.noResultMessage}`, '');
-      else {
+      else if (isStructured(r.value)) {
+        // A list or a group of values: the title, then the values as a list or a table.
+        line(`**${md(r.title)}**${r.title !== r.decision ? ` (${md(r.decision)})` : ''}`, '');
+        if (r.message) line(md(r.message), '');
+        line(...mdValue(r.value, { path: [r.decision], format, words }), '');
+      } else {
         line(`**${md(r.title)}**${r.title !== r.valueText ? ` (${md(r.decision)}: ${code(r.valueText)})` : ` (${md(r.decision)})`}`, '');
         if (r.message) line(md(r.message), '');
       }
     }
-    if (section === 'reasons') {
+    if (section === 'reasons' && r.why.length) {
       line(`## ${md(s?.results?.reasonsTitle ?? L.reasons)}`, '');
-      for (const reason of r.reasons) {
-        line(`- ${md(reason.label)}: **${reason.valueText ? md(reason.valueText) : L.noResult}**`);
+      const rules = (reason: (typeof r.why)[number]) => {
         for (const rule of reason.rules ?? []) {
           const when = rule.conditions.map((c) => `${md(c.label)} ${code(c.test)}`).join(' and ');
           line(`  - ${L.rule} ${rule.number}${when ? `: ${when}` : ''} → ${rule.outputs.map(code).join(', ')}${rule.notes.length ? ` (${rule.notes.map(md).join('; ')})` : ''}`);
         }
         if (reason.rules && !reason.rules.length) line(`  - ${L.noRule}`);
         for (const p of reason.problems) line(`  - ${md(p)}`);
+      };
+      // Single values first, as one list. Then each list or group of values under its own heading.
+      const big = r.why.filter((x) => isStructured(x.json) && x.name !== r.decision);
+      for (const reason of r.why.filter((x) => !big.includes(x))) {
+        const value = isStructured(reason.json) ? '' : scalar(reason.json, format([reason.name]) ?? {}, words);
+        line(`- ${md(reason.label)}${isStructured(reason.json) ? '' : `: **${reason.json === null || reason.json === undefined ? L.noResult : md(value)}**`}`);
+        rules(reason);
       }
       line('');
+      for (const reason of big) {
+        line(`### ${md(reason.label)}`, '', ...mdValue(reason.json, { path: [reason.name], format, words }), '');
+        if (reason.rules || reason.problems.length) {
+          line(`- ${L.rule}:`);
+          rules(reason);
+          line('');
+        }
+      }
     }
     if (section === 'inputs') {
       line(`## ${L.inputs}`, '');
-      for (const group of r.inputs) {
-        line(`### ${md(group.title)}`, '');
-        for (const row of group.rows) line(`${'  '.repeat(row.depth)}- ${md(row.label)}${row.value || !isHeading(group.rows, row) ? `: ${row.value ? md(row.value) : `_${L.notGiven}_`}` : ''}`);
-        line('');
-      }
+      const inputWords = { ...words, none: `_${L.notGiven}_` };
+      wizard.plan.steps.forEach((step, i) => {
+        const shown = wizard.inputDisplay(i, false);
+        line(`### ${md(step.title)}`, '');
+        // an input that is one value: a line with its label
+        if (!isStructured(shown)) line(`- ${md(step.root.label)}: ${scalar(shown, {}, inputWords)}`, '');
+        else line(...mdValue(shown, { path: [], format: () => undefined, words: inputWords, keepKeys: true }), '');
+      });
     }
     if (section === 'problems' && r.problems.length) {
       line(`## ${L.problems}`, '', ...r.problems.map((p) => `- ${md(p)}`), '');
@@ -212,10 +237,101 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
 
-/** A row without a value that is followed by deeper rows is a heading of a group. */
-function isHeading(rows: { depth: number }[], row: { depth: number }): boolean {
-  const next = rows[rows.indexOf(row) + 1];
-  return !!next && next.depth > row.depth;
+// ------------------------------------------------------------------ values as Markdown
+
+interface MdWords {
+  none: string;
+  yes: string;
+  no: string;
+  row: string;
+  rows: string;
+  value: string;
+  values: string;
+}
+
+interface MdContext {
+  /** Where the value is in the result: the decision name first, then field names. */
+  path: string[];
+  format: (path: string[]) => NumberFormat | undefined;
+  words: MdWords;
+  /** Keys are labels already: do not change them. */
+  keepKeys?: boolean;
+}
+
+const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isStructured = (v: unknown): boolean => Array.isArray(v) || isGroup(v);
+
+/** One value as record text: exact, no digit groups, dates as the model gives them. */
+function scalar(v: unknown, format: NumberTextOptions, words: MdWords): string {
+  if (v === null || v === undefined || v === '') return words.none;
+  if (typeof v === 'boolean') return v ? words.yes : words.no;
+  if (typeof v === 'number') return formatNumber(v, { ...format, group: false }).replace(/\u00A0/g, ' ');
+  return md(String(v));
+}
+
+const numbersOf = (list: unknown[]) => list.filter((x): x is number => typeof x === 'number');
+function formatFor(ctx: MdContext, path: string[], numbers: number[]): NumberTextOptions {
+  return numberFormatFor(ctx.format(path), numbers);
+}
+
+/**
+ * A value of the model as Markdown lines: a list of single values as a list, a group of values as
+ * a list of "name: value", a list of groups as a table. Values inside values follow under a line
+ * that says where they belong. No FEEL text.
+ */
+export function mdValue(value: unknown, ctx: MdContext, title = ''): string[] {
+  const { words } = ctx;
+  const key = (k: string) => md(ctx.keepKeys ? k : labelOf(k));
+  const short = (v: unknown) => (Array.isArray(v) ? (v.length && v.every(isGroup) ? countOf(v.length, words.row, words.rows) : countOf(v.length, words.value, words.values)) : countOf(Object.keys(v as object).length, words.value, words.values));
+  const under = (name: string) => (title ? `${title}, ${name}` : name);
+
+  if (!isStructured(value)) return [scalar(value, typeof value === 'number' ? formatFor(ctx, ctx.path, [value]) : {}, words)];
+
+  if (Array.isArray(value)) {
+    if (!value.length) return [words.none];
+    if (value.every(isGroup)) {
+      const rows = value as Record<string, unknown>[];
+      const columns: string[] = [];
+      for (const row of rows) for (const k of Object.keys(row)) if (!columns.includes(k)) columns.push(k);
+      const formats = new Map(columns.map((c) => [c, formatFor(ctx, [...ctx.path, c], numbersOf(rows.map((r) => r[c])))]));
+      const numeric = (c: string) => rows.some((r) => typeof r[c] === 'number') && rows.every((r) => typeof r[c] === 'number' || r[c] === null || r[c] === undefined);
+      const cell = (v: unknown, c: string) => (isStructured(v) ? short(v) : v === null || v === undefined || v === '' ? '' : scalar(v, formats.get(c) ?? {}, words));
+      const out = [`| # | ${columns.map(key).join(' | ')} |`, `|---:|${columns.map((c) => (numeric(c) ? '---:' : '---')).join('|')}|`, ...rows.map((row, i) => `| ${i + 1} | ${columns.map((c) => cell(row[c], c)).join(' | ')} |`)];
+      // values inside a row follow the table
+      rows.forEach((row, i) => {
+        for (const c of columns) {
+          const v = row[c];
+          if (!isStructured(v) || (Array.isArray(v) && !v.length)) continue;
+          const name = under(`${key(c)} of row ${i + 1}`);
+          out.push('', `**${name}**`, '', ...mdValue(v, { ...ctx, path: [...ctx.path, c] }, name));
+        }
+      });
+      return out;
+    }
+    if (value.every((v) => !isStructured(v))) {
+      const format = formatFor(ctx, ctx.path, numbersOf(value));
+      return value.map((v) => `- ${scalar(v, format, words)}`);
+    }
+    return value.flatMap((v, i) => [`**${under(`${i + 1}`)}**`, '', ...mdValue(v, ctx, under(`${i + 1}`)), '']);
+  }
+
+  const group = value as Record<string, unknown>;
+  const keys = Object.keys(group);
+  if (!keys.length) return [words.none];
+  const out: string[] = [];
+  const later: string[] = [];
+  for (const k of keys) {
+    const v = group[k];
+    const path = [...ctx.path, k];
+    if (!isStructured(v)) out.push(`- ${key(k)}: ${scalar(v, typeof v === 'number' ? formatFor(ctx, path, [v]) : {}, words)}`);
+    else if (Array.isArray(v) && !v.length) out.push(`- ${key(k)}: ${words.none}`);
+    else if (Array.isArray(v) && v.every((x) => !isStructured(x)) && v.every((x) => String(x ?? '').length <= 28)) out.push(`- ${key(k)}: ${v.map((x) => scalar(x, formatFor(ctx, path, numbersOf(v)), words)).join(', ')}`);
+    else {
+      out.push(`- ${key(k)}: ${short(v)} (below)`);
+      later.push('', `**${under(key(k))}**`, '', ...mdValue(v, { ...ctx, path }, under(key(k))));
+    }
+  }
+  return [...out, ...later];
 }
 
 /** A safe file name for the record: `report-delivery-guide-2026-12-01.md`. */

@@ -2,7 +2,7 @@
  * Starts a wizard in a page. This is the same code for the live preview in the workbench and for
  * the compiled HTML file. It does not add the style: see `mountWizard` in render.ts for that.
  */
-import { createFormWizard, type FormWizard } from './form';
+import { createFormWizard, type ExampleValues, type FormWizard } from './form';
 import { formRecord, guidedRecord } from './record';
 import { renderForm } from './render-form';
 import { renderGuided } from './render-guided';
@@ -23,6 +23,11 @@ export interface MountOptions {
   now?: () => Date;
   /** Answers to start with: what `state()` of an earlier wizard gave. What no longer fits is dropped. */
   restore?: WizardState | null;
+  /**
+   * Form mode: example values by input name, for the button "Use example values". The workbench
+   * passes the selected test case: `{ name: case.name, values: case.inputs }`. Ignored in guided mode.
+   */
+  example?: ExampleValues | null;
 }
 
 export interface WizardHandle {
@@ -35,6 +40,8 @@ export interface WizardHandle {
   state(): WizardState;
   /** What was taken over from `restore`. */
   restored: RestoreOutcome;
+  /** Form mode: sets or removes (null) the example values while the wizard runs. Does nothing in guided mode. */
+  setExample(example: ExampleValues | null): void;
   /** Removes the wizard from the page. */
   destroy(): void;
 }
@@ -50,6 +57,7 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   let wizard: GuidedWizard | FormWizard;
   let record: () => string;
   let restored: RestoreOutcome;
+  let setExample: (example: ExampleValues | null) => void = () => {};
   if (mode === 'guided') {
     const sidecar = options.sidecar as GuidedSidecar;
     const guided = createGuidedWizard(sidecar, createGuidedEvaluator(options.engine, options.dmnXml, sidecar));
@@ -61,6 +69,8 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
     const form = createFormWizard(options.engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
     wizard = form;
     restored = restoreState(form, options.restore);
+    if (options.example) form.setExample(options.example);
+    setExample = (example) => form.setExample(example);
     record = () => formRecord(form, { meta, date: now() });
     stop = renderForm(root, form, { meta, now });
   }
@@ -70,6 +80,7 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
     record,
     state: () => captureState(wizard),
     restored,
+    setExample,
     destroy() {
       stop();
       root.remove();

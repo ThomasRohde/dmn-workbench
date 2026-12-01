@@ -1,0 +1,77 @@
+# Form mode sidecar for fleet-insurance.dmn. Every key is optional: the wizard also works with the model alone.
+# This file shows the keys that steer a large model: item labels for lists, which decisions to
+# show under "Why", the headline fields of a result that is a group of values, and number formats.
+# It has no rules: the model decides everything.
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+
+model:
+  file: fleet-insurance.dmn
+  decision: Quote summary
+
+presentation:
+  title: Fleet insurance quote
+  intro: Enter the fleet, the policy and the company. You get a proposed quote decision, the premium and the reasons.
+  disclaimer: The quote is a proposal on the values you typed. It is not an offer of insurance.
+  start: Start the quote
+  showResult: Show the quote
+
+steps:
+  - input: Company
+    title: The company
+    fields:
+      name: {label: Company name, required: true}
+      founded: {label: Founded}
+      sector: {label: Sector, placeholder: logistics, help: 'For example logistics, construction or retail.'}
+  - input: Policy
+    title: The policy
+    fields:
+      start date: {label: Start date, required: true}
+      months: {label: Length, unit: months, required: true}
+      cover: {label: Cover, choices: {third party: Third party only, comprehensive: Comprehensive}}
+      excess: {label: Excess, unit: EUR, help: 'From 500 the premium is lower. From 1000 it is lower again.'}
+      region: {label: Region, placeholder: city, help: 'north, south or city. Any other region has no extra factor.'}
+  - input: Fleet
+    title: The fleet
+    intro: Add every vehicle and every driver. Add the claims of the last years to each driver.
+    fields:
+      vehicles: {label: Vehicles, itemName: vehicle, item: '{id} · {kind}'}
+      vehicles.id: {label: ID}
+      vehicles.value: {label: Value, unit: EUR}
+      vehicles.year: {label: Year}
+      vehicles.mileage: {label: Mileage, unit: km}
+      vehicles.garaged: {label: Garaged}
+      drivers: {label: Drivers, item: '{name}'}
+      drivers.points: {label: Licence points}
+      drivers.claims: {label: Claims, required: false, item: '{date} · {amount}'}
+      drivers.claims.amount: {label: Amount, unit: EUR}
+
+results:
+  title: Quote
+  reasonsTitle: Why this quote
+  headline: [decision, first due, last due]
+  values:
+    Accept: {tone: positive, message: The fleet can be insured on these terms.}
+    Refer: {tone: caution, message: A person must look at this quote. The reasons below say why.}
+    Decline: {tone: negative, message: The fleet cannot be insured on these terms. The reasons below say why.}
+  why: [Quote decision, Referral reasons, Gross premium, Vehicle premiums, Payment schedule, Driver profiles]
+  decisions:
+    Quote decision: {label: Decision}
+    Referral reasons: {label: Reasons to refer or decline}
+    Gross premium: {label: Premium for the whole policy}
+    Vehicle premiums: {label: Premium for each vehicle}
+    Payment schedule: {label: Monthly payments}
+    Driver profiles: {label: Risk of each driver}
+  format:
+    Gross premium: {decimals: 2, unit: EUR}
+    Vehicle premiums.premium: {decimals: 2, unit: EUR}
+    Payment schedule.amount: {decimals: 2, unit: EUR}
+    Quote summary.company age: {unit: years}
+
+record:
+  title: Fleet insurance quote record
+  note: Made with a fictional sample model. Not an offer of insurance.
+
+export:
+  explicitActions: [print]
