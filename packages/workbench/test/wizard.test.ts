@@ -236,3 +236,14 @@ describe('review fixes', () => {
     expect(table.rules[0].outputEntries[0].text).toBe('B');
   });
 });
+
+describe('rename keeps fields of other values', () => {
+  it('does not touch a field or a context key with the same name', async () => {
+    const { replaceName } = await import('../src/model-ops');
+    expect(replaceName('Applicant.age + age', 'age', 'years')).toBe('Applicant.years + years'.replace('Applicant.years', 'Applicant.age'));
+    expect(replaceName('Applicant . age > age', 'age', 'years')).toBe('Applicant . age > years');
+    expect(replaceName('{age: age + 1}.age', 'age', 'years')).toBe('{age: years + 1}.age');
+    expect(replaceName('"age" + string(age)', 'age', 'years')).toBe('"age" + string(years)');
+    expect(replaceName('age.value + page', 'age', 'years')).toBe('years.value + page');
+  });
+});

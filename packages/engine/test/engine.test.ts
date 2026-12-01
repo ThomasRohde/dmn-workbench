@@ -309,6 +309,17 @@ describe('BKMs and boxed expressions', () => {
     expect(r.values.R).toBe(14);
   });
 
+  it('checks the types of the arguments of a BKM call', () => {
+    const m = withBkm({ kind: 'literal', text: 'p' }, ['p'], 'F("oops")');
+    (m.drgElements[1] as any).encapsulatedLogic.parameters[0].typeRef = 'number';
+    const r = run(m, { N: 1 });
+    expect(r.values.R).toBe(null);
+    expect(r.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT', elementId: 'bkm_F' });
+    expect(r.issues[0].message).toBe('"F" was called with a value that does not fit the parameter "p" of type number: "oops" is of type string, not number. So the call gives null.');
+    (m.drgElements[2] as Decision).expression = { kind: 'literal', text: 'F(N) + F([2])' };
+    expect(run(m, { N: 1 }).values.R).toBe(3);
+  });
+
   it('lets a BKM call itself', () => {
     const m = withBkm({ kind: 'literal', text: 'if n <= 1 then 1 else n * F(n - 1)' }, ['n'], 'F(N)');
     expect(run(m, { N: 10 }).values.R).toBe(3628800);

@@ -12021,7 +12021,22 @@ var Run = class _Run {
       if (!def.body) return null;
       if (this.depth > 150) return this.at(where, void 0, () => this.rt.warn("RECURSION", `"${name}" calls itself too many times (more than 150 levels).`, void 0));
       const vars = {};
-      params.forEach((p, i) => vars[p] = args[i] ?? null);
+      for (let i = 0; i < params.length; i++) {
+        let value = args[i] ?? null;
+        const typeRef = def.parameters[i].typeRef;
+        if (value !== null && typeRef) {
+          if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === void 0) value = value[0];
+          else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === void 0) value = [value];
+          const m = this.engine.mismatch(value, typeRef, this.rt);
+          if (m)
+            return this.at(
+              where,
+              void 0,
+              () => this.rt.warn("BAD_ARGUMENT", `"${name}" was called with a value that does not fit the parameter "${def.parameters[i].name}" of type ${typeRef}: ${m}. So the call gives null.`, void 0)
+            );
+        }
+        vars[params[i]] = value;
+      }
       this.depth++;
       try {
         return this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));

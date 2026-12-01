@@ -208,10 +208,13 @@ export function removeNode(model: DmnModel, id: string) {
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** Replace a name in FEEL text, but not inside string literals and not as part of a longer word. */
+/**
+ * Replace a name in FEEL text, but not inside string literals, not as part of a longer word, and not
+ * where it is a field of something else (`Applicant.age` keeps its `age` when the element `age` is renamed).
+ */
 export function replaceName(text: string, from: string, to: string): string {
   if (!text || !from || !text.includes(from)) return text;
-  const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w])${escapeRe(from)}(?![\\w])`, 'g');
+  const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w]|\\.\\s*)${escapeRe(from)}(?![\\w])(?!\\s*:(?!:))`, 'g');
   return text.replace(re, m => (m.startsWith('"') && from[0] !== '"' ? m : to));
 }
 export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {

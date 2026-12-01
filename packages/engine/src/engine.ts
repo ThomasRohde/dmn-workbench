@@ -855,7 +855,22 @@ class Run {
       if (!def.body) return null;
       if (this.depth > 150) return this.at(where, undefined, () => this.rt.warn('RECURSION', `"${name}" calls itself too many times (more than 150 levels).`, undefined));
       const vars: Record<string, FeelValue> = {};
-      params.forEach((p, i) => (vars[p] = args[i] ?? null));
+      for (let i = 0; i < params.length; i++) {
+        let value = args[i] ?? null;
+        const typeRef = def.parameters[i].typeRef;
+        if (value !== null && typeRef) {
+          // The same conversions as for a result: one item for a list of one, and a list of one for one item.
+          if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
+          else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === undefined) value = [value];
+          const m = this.engine.mismatch(value, typeRef, this.rt);
+          // The DMN standard says: a call with an argument that does not fit its parameter type gives null.
+          if (m)
+            return this.at(where, undefined, () =>
+              this.rt.warn('BAD_ARGUMENT', `"${name}" was called with a value that does not fit the parameter "${def.parameters[i].name}" of type ${typeRef}: ${m}. So the call gives null.`, undefined),
+            );
+        }
+        vars[params[i]] = value;
+      }
       this.depth++;
       try {
         return this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
