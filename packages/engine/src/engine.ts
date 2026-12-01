@@ -22,6 +22,9 @@ import { Compiled, FeelMode, NameSet, compile, warningToIssue } from './feel';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp';
 import { findUnknownNames } from './feel/names';
 import { Num, isNum, numAdd, parseNum } from './feel/decimal';
+import { parseDmn } from './dmn-read';
+import { DMN16 } from './dmn-write';
+import { XmlElement, el, isElement, writeXml } from './xml';
 import { normalizeName } from './feel/parser';
 import {
   FeelContext,
@@ -509,7 +512,8 @@ export class EngineImpl implements Engine {
           x.rows.forEach((r) => r.cells.forEach((c) => visit(c, names)));
           break;
         case 'unsupported':
-          issues.push({ severity: 'warning', code: 'UNSUPPORTED', message: `"${e.name}" uses a boxed "${x.elementName}" expression. It is kept in the file, but it cannot be evaluated yet.`, ...where });
+          if (!BOXED_KINDS.includes(x.elementName))
+            issues.push({ severity: 'warning', code: 'UNSUPPORTED', message: `"${e.name}" uses a boxed "${x.elementName}" expression. It is kept in the file, but it cannot be evaluated yet.`, ...where });
           break;
       }
     };
@@ -519,6 +523,22 @@ export class EngineImpl implements Engine {
 
 import { BUILTINS } from './feel/builtins';
 const isBuiltinName = (n: string) => Object.prototype.hasOwnProperty.call(BUILTINS, n);
+
+const BOXED_KINDS = ['conditional', 'filter', 'for', 'some', 'every'];
+const boxedCache = new WeakMap<XmlElement, Expression | null>();
+
+/** Reads one part of a boxed conditional, filter or iterator (kept as raw XML in the model) as an expression. */
+function boxedPart(xml: XmlElement, name: string): Expression | undefined {
+  const holder = xml.children.find((c): c is XmlElement => isElement(c) && c.name === name);
+  const inner = holder?.children.find(isElement);
+  if (!inner) return undefined;
+  if (!boxedCache.has(inner)) {
+    const doc = el('definitions', { xmlns: DMN16.model, id: 'x', name: 'x', namespace: 'x' }, [el('decision', { id: 'd', name: 'd' }, [el('variable', { name: 'd' }), inner])]);
+    const d = parseDmn(writeXml(doc)).model?.drgElements[0];
+    boxedCache.set(inner, d && d.kind === 'decision' ? d.expression ?? null : null);
+  }
+  return boxedCache.get(inner) ?? undefined;
+}
 
 function kindWord(e: DrgElement): string {
   return { inputData: 'input data element', decision: 'decision', bkm: 'BKM', decisionService: 'decision service', knowledgeSource: 'knowledge source' }[e.kind];
@@ -569,6 +589,15 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
     case 'decisionTable':
       x.outputs.forEach((o) => o.name && into.add(o.name));
       break;
+    case 'unsupported': {
+      const walk = (n: XmlElement) => {
+        if (n.attributes.iteratorVariable) into.add(n.attributes.iteratorVariable);
+        if (n.attributes.name) into.add(n.attributes.name);
+        n.children.forEach((c) => isElement(c) && walk(c));
+      };
+      walk(x.xml);
+      break;
+    }
   }
 }
 
@@ -730,8 +759,11 @@ class Run {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === undefined) return value[0];
     }
     const m = this.engine.mismatch(value, typeRef, this.rt);
-    if (m) this.at(where, undefined, () => this.rt.warn('TYPE_MISMATCH', `${what} does not fit its type ${typeRef}: ${m}.`, undefined));
-    return value;
+    if (!m) return value;
+    // One item counts as a list of one when the type is a list.
+    if (this.engine.isCollectionType(typeRef) && !Array.isArray(value) && this.engine.mismatch([value], typeRef, this.rt) === undefined) return [value];
+    // The DMN standard says: a value that does not fit its type becomes null.
+    return this.at(where, undefined, () => this.rt.warn('TYPE_MISMATCH', `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, undefined));
   }
 
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
@@ -884,8 +916,37 @@ class Run {
           x.columns.forEach((c, i) => (row[normalizeName(c.name)] = r.cells[i] ? this.expression(r.cells[i], scope, where, {}) : null));
           return row;
         });
-      case 'unsupported':
+      case 'unsupported': {
+        const part = (name: string) => boxedPart(x.xml, name);
+        const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
+        const variable = normalizeName(x.xml.attributes.iteratorVariable ?? 'item');
+        const items = (): FeelValue[] | null => {
+          const v = run(part('in'), scope);
+          return v === null ? null : Array.isArray(v) ? v : [v];
+        };
+        switch (x.elementName) {
+          case 'conditional':
+            return run(run(part('if'), scope) === true ? part('then') : part('else'), scope);
+          case 'filter': {
+            const list = items();
+            return list && list.filter((item) => run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope)) === true);
+          }
+          case 'for': {
+            const list = items();
+            return list && list.map((item) => run(part('return'), new Scope({ [variable]: item }, scope)));
+          }
+          case 'some':
+          case 'every': {
+            const list = items();
+            if (!list) return null;
+            const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
+            const want = x.elementName === 'every';
+            if (results.some((r) => r === !want)) return !want;
+            return results.every((r) => r === want) ? want : null;
+          }
+        }
         return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, undefined));
+      }
     }
   }
 

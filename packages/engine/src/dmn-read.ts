@@ -161,7 +161,9 @@ class Reader {
   href(e: XmlElement | undefined): string | undefined {
     const h = e?.attributes.href;
     if (h === undefined) return undefined;
-    return h.startsWith('#') ? h.slice(1) : h;
+    if (h.startsWith('#')) return h.slice(1);
+    const at = h.indexOf('#');
+    return at > 0 && h.slice(0, at) === this.modelNamespace ? h.slice(at + 1) : h;
   }
 
   /** Reads the fields shared by all named elements. `known` lists attribute and child names that the caller handles. */

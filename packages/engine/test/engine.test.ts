@@ -269,9 +269,9 @@ describe('the requirements graph', () => {
   it('warns when a result does not fit its type', () => {
     const m = model(input('A', 'number'), decision('B', 'string(A)', ['in_A'], 'number'));
     const r = run(m, { A: 1 });
-    expect(r.values.B).toBe('1');
+    expect(r.values.B).toBe(null);
     expect(r.issues[0]).toMatchObject({ severity: 'warning', code: 'TYPE_MISMATCH' });
-    expect(r.issues[0].message).toBe('The result of "B" does not fit its type number: "1" is of type string, not number.');
+    expect(r.issues[0].message).toBe('The result of "B" does not fit its type number: "1" is of type string, not number. So the result is null.');
     expect(r.ok).toBe(true);
   });
 

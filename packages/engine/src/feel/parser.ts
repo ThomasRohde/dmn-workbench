@@ -79,8 +79,8 @@ const KEYWORDS = new Set([
   'true', 'false', 'null', 'function', 'external', 'not',
 ]);
 
-const NAME_START = /[\p{L}_?]/u;
-const NAME_PART = /[\p{L}\p{N}_?]/u;
+const NAME_START = /[\p{L}_?\p{Extended_Pictographic}\u{D800}-\u{DBFF}]/u;
+const NAME_PART = /[\p{L}\p{N}_?\p{Extended_Pictographic}\u{D800}-\u{DFFF}\u{FE0F}\u{200D}]/u;
 const OPS = ['**', '<=', '>=', '!=', '..', '->', '+', '-', '*', '/', '(', ')', '[', ']', '{', '}', ',', ':', '.', '<', '>', '=', '@'];
 
 /** Property names with spaces that are part of FEEL itself. */
@@ -88,7 +88,7 @@ const BUILTIN_MEMBERS = ['start included', 'end included', 'time offset'];
 const BUILTIN_TYPES = ['date and time', 'days and time duration', 'years and months duration'];
 
 function firstWord(name: string): string | undefined {
-  return /^[\p{L}_?][\p{L}\p{N}_?]*/u.exec(name)?.[0];
+  return /^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*/u.exec(name)?.[0];
 }
 
 export function normalizeName(name: string): string {
@@ -118,7 +118,7 @@ export class Parser {
   private addName(name: string): boolean {
     const norm = normalizeName(name);
     // Simple one-word names need no entry: the lexer reads them.
-    if (/^[\p{L}_?][\p{L}\p{N}_?]*$/u.test(norm)) return false;
+    if (/^[\p{L}_?\p{Extended_Pictographic}][\p{L}\p{N}_?\p{Extended_Pictographic}\u{FE0F}\u{200D}]*$/u.test(norm)) return false;
     const first = firstWord(norm);
     if (!first) return false;
     const list = this.known.get(first) ?? [];
@@ -626,6 +626,7 @@ export class Parser {
       }
       case '{':
         return this.contextLiteral();
+      case '=':
       case '<':
       case '<=':
       case '>':

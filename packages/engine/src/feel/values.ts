@@ -124,7 +124,7 @@ function padYear(y: number): string {
 }
 function formatClock(h: number, m: number, s: number): string {
   const whole = Math.floor(s);
-  const frac = roundNumber(s - whole);
+  const frac = Number((s - whole).toFixed(9));
   return `${pad2(h)}:${pad2(m)}:${pad2(whole)}${frac ? String(frac).slice(1) : ''}`;
 }
 function formatOffset(offset: number): string {
@@ -249,7 +249,7 @@ export function timeFromSeconds(total: number, offset: number | null, zone: stri
 
 const DATE_RE = /^(-?\d{4,9})-(\d{2})-(\d{2})$/;
 const TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$/;
-const DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/;
+const DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$/;
 
 export function parseDate(s: string): FeelDate | null {
   const m = DATE_RE.exec(s);
@@ -257,7 +257,7 @@ export function parseDate(s: string): FeelDate | null {
   const y = Number(m[1]);
   const mo = Number(m[2]);
   const d = Number(m[3]);
-  return isValidDate(y, mo, d) ? new FeelDate(y, mo, d) : null;
+  return isValidDate(y, mo, d) && Math.abs(y) <= 999999999 ? new FeelDate(y, mo, d) : null;
 }
 
 export function parseTime(s: string): FeelTime | null {
@@ -290,8 +290,15 @@ export function parseDateTime(s: string): FeelDateTime | null {
     const d = parseDate(s);
     return d ? new FeelDateTime(d.year, d.month, d.day) : null;
   }
-  const d = parseDate(s.slice(0, i));
-  const t = parseTime(s.slice(i + 1));
+  let d = parseDate(s.slice(0, i));
+  let rest = s.slice(i + 1);
+  // 24:00:00 is the start of the next day.
+  if (d && /^24:00:00(\.0+)?/.test(rest)) {
+    const c = civilFromDays(daysFromCivil(d.year, d.month, d.day) + 1);
+    d = new FeelDate(c.year, c.month, c.day);
+    rest = '00' + rest.slice(2);
+  }
+  const t = parseTime(rest);
   return d && t ? new FeelDateTime(d.year, d.month, d.day, t.hour, t.minute, t.second, t.offset, t.zone) : null;
 }
 

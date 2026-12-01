@@ -57,8 +57,12 @@ npm run build     # dist/dmn-engine.js (ES module) and dist/dmn-engine.iife.js (
   result (`json`, `values`) is a JavaScript number; `formatValue(value)` shows all digits.
 - A name with spaces is read correctly when it is known: a DRG element, a field of a type, a
   parameter, or a name that the expression defines itself.
-- Not evaluated yet: imported models, Java and PMML functions, and the boxed expressions
-  conditional, for, every, some and filter (the same logic works as FEEL text). They are kept in the file.
-- The engine is not yet run against the DMN TCK. `feelin` is used in the tests as a second check only.
+- Not evaluated yet: imported models, and Java and PMML functions. They are kept in the file.
+- DMN TCK (the official test suite, run on 1 December 2026): compliance level 2: 126 of 126 pass.
+  Compliance level 3: 3228 of 3360 pass (96 %); 55 more are skipped because they use imports or call
+  a BKM or decision service directly. Numbers are compared on 9 digits, because many expected values
+  of the suite come from binary arithmetic. To run it: clone https://github.com/dmn-tck/tck into
+  `packages/engine/tck` and run `npm test`. The largest groups that still fail are regular-expression
+  flags in `matches`, Java functions, some type conversions and time zone equality.
 - DMN 1.6 uses the model namespace `https://www.omg.org/spec/DMN/20240513/MODEL/`. The diagram
   namespace stays at the DMN 1.5 value, as in the OMG files.

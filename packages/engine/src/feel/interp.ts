@@ -5,6 +5,7 @@
  * still learns what went wrong, each such case is reported as a warning through `Runtime.warn`.
  */
 import type { BinaryOp, CompareOp, Iterator, Node, Span, TypeNode } from './parser';
+import { Parser } from './parser';
 import {
   FeelContext,
   FeelDate,
@@ -57,6 +58,26 @@ export class Runtime {
 
   constructor(public now: () => Date = () => new Date()) {}
 
+  /** Reads a range from text, for the function range(). Only fixed values are allowed. */
+  parseRange(text: string): FeelValue {
+    try {
+      const node = new Parser(text).parseExpression();
+      if (node.type !== 'range' && node.type !== 'unaryCmp') return null;
+      const ends = node.type === 'range' ? [node.low, node.high] : [node.expr];
+      const fixed = (n: Node): boolean =>
+        ['num', 'str', 'temporal'].includes(n.type) || (n.type === 'neg' && n.expr.type === 'num') || (n.type === 'call' && n.fn.type === 'name' && ['date', 'time', 'date and time', 'duration'].includes(n.fn.name) && n.args.every((x) => x.type === 'str'));
+      if (!ends.every(fixed)) return null;
+      this.muted++;
+      try {
+        return evaluate(node, new Scope({}), this);
+      } finally {
+        this.muted--;
+      }
+    } catch {
+      return null;
+    }
+  }
+
   warn(code: string, message: string, span?: Span): null {
     if (this.muted === 0) this.warnings.push({ code, message, span: span ?? this.span });
     return null;
@@ -67,7 +88,12 @@ export class Runtime {
     if (f) return f;
     const b = BUILTINS[name];
     if (!b || !Object.prototype.hasOwnProperty.call(BUILTINS, name)) return undefined;
-    f = new FeelFunction(name, b.params[0] ?? [], (args) => b.fn(args, this));
+    const open = b.params.some((sig) => sig.some((p) => p.endsWith('...')));
+    const most = Math.max(...b.params.map((sig) => sig.length));
+    f = new FeelFunction(name, b.params[0] ?? [], (args) => {
+      if (!open && args.length > most) return this.warn('BAD_ARGUMENT', `${name}: takes ${most} argument${most === 1 ? '' : 's'} at most, but got ${args.length}.`);
+      return b.fn(args, this);
+    });
     (f as FeelFunction & { signatures?: string[][] }).signatures = b.params;
     this.builtinCache.set(name, f);
     return f;
@@ -132,7 +158,7 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
         case '>=':
           return new FeelRange(v, true, null, false);
         default:
-          return v;
+          return node.op === '=' ? new FeelRange(v, true, v, true) : v;
       }
     }
     case 'neg': {
@@ -423,7 +449,7 @@ function filter(node: Node & { type: 'filter' }, scope: Scope, rt: Runtime): Fee
   }
   const out: FeelValue[] = [];
   for (const item of list) {
-    const vars: Record<string, FeelValue> = isContext(item) ? { ...item, item } : { item };
+    const vars: Record<string, FeelValue> = isContext(item) ? { item, ...item } : { item };
     const r = evaluate(node.filter, new Scope(vars, scope), rt);
     if (typeof r === 'number' && Number.isInteger(r) && r !== 0) {
       const i = r > 0 ? r - 1 : list.length + r;
@@ -487,6 +513,24 @@ function iterate(
     const first = evaluate(it.in, s, rt);
     if (it.to) {
       const last = evaluate(it.to, s, rt);
+      if (first instanceof FeelDate && last instanceof FeelDate) {
+        const from = daysFromCivil(first.year, first.month, first.day);
+        const to = daysFromCivil(last.year, last.month, last.day);
+        if (Math.abs(to - from) > 1_000_000) {
+          rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', it.in);
+          return false;
+        }
+        const days: FeelValue[] = [];
+        for (let n = from; from <= to ? n <= to : n >= to; n += from <= to ? 1 : -1) {
+          const c = civilFromDays(n);
+          days.push(new FeelDate(c.year, c.month, c.day));
+        }
+        for (const v of days) {
+          if (!step(i + 1, new Scope({ [it.name]: v }, s))) return false;
+          if (stopped) return true;
+        }
+        return true;
+      }
       if (typeof first !== 'number' || typeof last !== 'number' || !Number.isInteger(first) || !Number.isInteger(last)) {
         rt.warn('BAD_ITERATION', `A range in a loop needs two whole numbers, but got ${describe(first)} and ${describe(last)}.`, it.in);
         return false;

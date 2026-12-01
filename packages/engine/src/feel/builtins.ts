@@ -63,8 +63,24 @@ function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.
         if (i < min) return null;
         continue;
       }
-      const t = typeOf(v);
-      const ok = want === 'integer' ? isInt(v) : want === 'date' ? t === 'date' || t === 'date and time' : want === 'any' ? true : t === want;
+      let t = typeOf(v);
+      // A list with one item counts as that item, and one item counts as a list of one.
+      if (want !== 'list' && want !== 'any' && Array.isArray(v) && v.length === 1) {
+        a = a.slice();
+        a[i] = v[0];
+        t = typeOf(a[i]);
+      } else if (want === 'list' && t !== 'list') {
+        a = a.slice();
+        a[i] = [v];
+        t = 'list';
+      }
+      // A position or a count with decimals loses the decimals.
+      if (want === 'integer' && t === 'number' && !isInt(a[i])) {
+        a = a.slice();
+        a[i] = Math.trunc(numToNumber(a[i] as Num));
+      }
+      const x = a[i];
+      const ok = want === 'integer' ? isInt(x) : want === 'date' ? t === 'date' || t === 'date and time' : want === 'any' ? true : t === want;
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === 'integer' ? 'a whole number' : `of type ${want}`}, but it is ${show(v)}.`);
     }
     // Functions that work in binary get ordinary numbers.
@@ -106,8 +122,8 @@ const rounding = (name: string, mode: RoundingMode, scaleOptional: boolean): Bui
     const scale = a[1] ?? null;
     if (n === null || (scale === null && !scaleOptional)) return a.length < (scaleOptional ? 1 : 2) ? bad(rt, name, `needs ${scaleOptional ? 1 : 2} argument${scaleOptional ? '' : 's'}, but got ${a.length}.`) : null;
     if (!isNumber(n)) return bad(rt, name, `argument 1 must be of type number, but it is ${show(n)}.`);
-    if (scale !== null && (!isInt(scale) || Math.abs(scale) > 6111)) return bad(rt, name, `argument 2 must be a whole number, but it is ${show(scale)}.`);
-    return numRound(n, scale ?? 0, mode);
+    if (scale !== null && (!isNumber(scale) || Math.abs(numToNumber(scale)) > 6111)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6111, but it is ${show(scale)}.`);
+    return numRound(n, scale === null ? 0 : Math.trunc(numToNumber(scale)), mode);
   },
 });
 
@@ -373,7 +389,8 @@ const B: Record<string, Builtin> = {
       ['string', 'string', 'string', 'string'],
       (a, rt) => {
         const re = toRegExp(rt, 'replace', a[1] as string, a[3] ?? null, true);
-        return re ? (a[0] as string).replace(re, a[2] as string) : null;
+        // XPath writes the whole match as $0, JavaScript as $&.
+        return re ? (a[0] as string).replace(re, (a[2] as string).replace(/\$0/g, '$$&')) : null;
       },
       3,
     ),
@@ -401,7 +418,7 @@ const B: Record<string, Builtin> = {
     }),
   },
   'string join': {
-    params: [['list', 'delimiter', 'prefix', 'suffix']],
+    params: [['list', 'delimiter']],
     fn: typed(
       'string join',
       ['list', 'string', 'string', 'string'],
@@ -537,8 +554,10 @@ const B: Record<string, Builtin> = {
       const where = a[1] ?? null;
       if (!Array.isArray(list) || where === null) return list === null || where === null ? null : bad(rt, 'list replace', 'the first argument must be a list.');
       if (where instanceof FeelFunction) return list.map((item) => (where.invoke([item, a[2] ?? null]) === true ? a[2] ?? null : item));
-      if (!isInt(where) || where === 0 || Math.abs(where) > list.length) return bad(rt, 'list replace', `the position ${formatValue(where)} is outside the list (${list.length} items).`);
-      const i = where > 0 ? where - 1 : list.length + where;
+      if (!isNumber(where)) return bad(rt, 'list replace', `the position must be a number or a function, but it is ${show(where)}.`);
+      const at = Math.trunc(numToNumber(where));
+      if (at === 0 || Math.abs(at) > list.length) return bad(rt, 'list replace', `the position ${formatValue(where)} is outside the list (${list.length} items).`);
+      const i = at > 0 ? at - 1 : list.length + at;
       return list.map((item, n) => (n === i ? a[2] ?? null : item));
     },
   },
@@ -656,6 +675,15 @@ const B: Record<string, Builtin> = {
   },
 
   // ---- ranges
+  range: {
+    params: [['from']],
+    fn: (a, rt) => {
+      const text = a[0] ?? null;
+      if (text === null) return null;
+      if (!isStr(text)) return bad(rt, 'range', `needs a text such as "[1..5)", but got ${show(text)}.`);
+      return rt.parseRange(text) ?? bad(rt, 'range', `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+    },
+  },
   before: rangeFn('before', before),
   after: rangeFn('after', flip(before)),
   meets: rangeFn('meets', meets),

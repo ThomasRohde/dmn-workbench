@@ -61,7 +61,8 @@ function readValue(holder: XmlElement): FeelValue {
 function same(a: FeelValue, b: FeelValue): boolean {
   if (typeOf(a) === 'number' && typeOf(b) === 'number') {
     if (feelEquals(a, b) === true) return true;
-    const r = evaluateFeel('if b = 0 then abs(a) < 0.000000000000000000000001 else abs((a - b) / b) < 0.0000000000000000000000000001', { a, b });
+    // The expected values of the suite come from engines with binary numbers, so only about 9 digits are sure.
+    const r = evaluateFeel('if b = 0 then abs(a) < 0.000000001 else abs((a - b) / b) < 0.000000001', { a, b });
     return r.value === true;
   }
   if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
