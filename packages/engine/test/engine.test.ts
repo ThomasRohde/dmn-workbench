@@ -409,6 +409,13 @@ describe('BKMs and boxed expressions', () => {
     expect(validateModel(m)).toEqual([]);
   });
 
+  it('checks the declared type of an expression that is inside another one', () => {
+    const d = decision('Items', { kind: 'list', items: [{ kind: 'literal', text: '"oops"', typeRef: 'number' }, { kind: 'literal', text: '2', typeRef: 'number' }] });
+    const r = run(model(d), {});
+    expect(r.values.Items).toEqual([null, 2]);
+    expect(r.issues.map((i) => i.code)).toEqual(['TYPE_MISMATCH']);
+  });
+
   it('checks the cells of a relation against the column types', () => {
     const d = decision('Rows', { kind: 'relation', columns: [{ name: 'amount', typeRef: 'number' }, { name: 'note' }], rows: [{ cells: [{ kind: 'literal', text: '5' }, { kind: 'literal', text: '"ok"' }] }, { cells: [{ kind: 'literal', text: '"oops"' }, { kind: 'literal', text: '1' }] }] });
     const r = run(model(d), {});

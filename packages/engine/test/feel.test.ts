@@ -448,6 +448,10 @@ describe('errors are clear', () => {
     expect(evaluateFeel('some i in [1..1000002] satisfies true').issues[0].code).toBe('BAD_ITERATION');
     expect(evaluateFeel('for i in [1..1000000000] return i').issues[0].message).toBe('The range in the loop is too large (more than 1,000,000 steps).');
     expect(evaluateFeel('count(for i in [1..1000] return i)').json).toBe(1000);
+    // beyond 2^53 a number cannot be counted up by one: a clear problem, not a loop without end
+    expect(evaluateFeel('for i in 1e20..1e20 return i').issues[0].code).toBe('BAD_ITERATION');
+    expect(evaluateFeel('for i in [1e20..1e20] return i').issues[0].code).toBe('BAD_ITERATION');
+    expect(evaluateFeel('some i in 9007199254740993..9007199254740995 satisfies true').issues[0].code).toBe('BAD_ITERATION');
   });
 
   it('says when types do not fit', () => {

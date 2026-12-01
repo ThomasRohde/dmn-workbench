@@ -558,7 +558,8 @@ function iterate(
         }
         return true;
       }
-      if (typeof first !== 'number' || typeof last !== 'number' || !Number.isInteger(first) || !Number.isInteger(last)) {
+      // Whole numbers that JavaScript can count with: beyond 2^53, n + 1 is n again and the loop would never end.
+      if (typeof first !== 'number' || typeof last !== 'number' || !Number.isSafeInteger(first) || !Number.isSafeInteger(last)) {
         rt.warn('BAD_ITERATION', `A range in a loop needs two whole numbers, but got ${describe(first)} and ${describe(last)}.`, it.in);
         return false;
       }
@@ -571,6 +572,10 @@ function iterate(
       else for (let n = first; n >= last; n--) values.push(n);
     } else if (Array.isArray(first)) values = first;
     else if (first instanceof FeelRange && typeof first.low === 'number' && typeof first.high === 'number') {
+      if (!Number.isSafeInteger(Math.floor(first.low)) || !Number.isSafeInteger(Math.ceil(first.high))) {
+        rt.warn('BAD_ITERATION', `A range in a loop needs numbers that are not larger than 9007199254740991, but got ${describe(first.low)} and ${describe(first.high)}.`, it.in);
+        return false;
+      }
       if (first.high - first.low > 1_000_000) {
         rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', it.in);
         return false;

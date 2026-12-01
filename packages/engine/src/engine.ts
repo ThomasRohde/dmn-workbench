@@ -934,7 +934,14 @@ class Run {
 
   // ------------------------------------------------------------ boxed expressions
 
+  /** Evaluates an expression and checks the result against the type that the expression declares for itself. */
   private expression(x: Expression, scope: Scope, where: Where, trace: { table?: TableTrace; entries?: { name: string; value: FeelValue; json: unknown }[] }): FeelValue {
+    const value = this.expressionValue(x, scope, where, trace);
+    // For a function the declared type is the type of its result, which is checked when it is called.
+    return x.typeRef && x.kind !== 'function' ? this.fitType(value, x.typeRef, `The value of an expression in "${where.elementName}"`, where) : value;
+  }
+
+  private expressionValue(x: Expression, scope: Scope, where: Where, trace: { table?: TableTrace; entries?: { name: string; value: FeelValue; json: unknown }[] }): FeelValue {
     switch (x.kind) {
       case 'literal':
         if (!x.text.trim()) return this.at(where, undefined, () => this.rt.warn('EMPTY_EXPRESSION', `"${where.elementName}" has an empty expression, so the result is null.`, undefined));
