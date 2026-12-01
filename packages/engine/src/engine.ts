@@ -266,11 +266,12 @@ export class EngineImpl implements Engine {
         case 'date':
           parsed = parseDate(s);
           break;
+        // A time without seconds ("13:45", as a browser time field gives it) is accepted for input values.
         case 'time':
-          parsed = parseTime(s);
+          parsed = parseTime(/^\d{2}:\d{2}(?![:\d])/.test(s) ? s.slice(0, 5) + ':00' + s.slice(5) : s);
           break;
         case 'date and time':
-          parsed = parseDateTime(s);
+          parsed = parseDateTime(s.replace(/(T\d{2}:\d{2})(?![:\d])/, '$1:00'));
           break;
         case 'days and time duration':
         case 'years and months duration': {

@@ -275,6 +275,15 @@ describe('the requirements graph', () => {
     expect(r.ok).toBe(true);
   });
 
+  it('accepts a time without seconds as an input value, as a browser field gives it', () => {
+    const m = model(input('At', 'time'), input('When', 'date and time'), decision('Out', '[At.minute, When.hour, string(When)]', ['in_At', 'in_When']));
+    const r = run(m, { At: '13:45', When: '2026-12-01T13:45' });
+    expect(r.issues).toEqual([]);
+    expect(r.values.Out).toEqual([45, 13, '2026-12-01T13:45:00']);
+    expect(run(m, { At: '13:45+02:00', When: '2026-12-01T13:45Z' }).issues).toEqual([]);
+    expect(run(m, { At: '13:4', When: '2026-12-01T13' }).issues.map((i) => i.code)).toEqual(['INPUT_TYPE', 'INPUT_TYPE']);
+  });
+
   it('works with dates as inputs', () => {
     const m = model(input('Birth date', 'date'), decision('Age', 'years and months duration(Birth date, today()).years', ['in_Birth date']));
     const r = createEngine(m, { now: new Date(2026, 11, 1) }).evaluate({ 'Birth date': '1990-12-02' });

@@ -247,3 +247,30 @@ describe('rename keeps fields of other values', () => {
     expect(replaceName('age.value + page', 'age', 'years')).toBe('years.value + page');
   });
 });
+
+describe('rename of a data type', () => {
+  it('reaches type names at any depth of the logic', async () => {
+    const { renameType } = await import('../src/components/TypesEditor');
+    const model: any = {
+      itemDefinitions: [{ id: 't', name: 'tMoney', typeRef: 'number', isCollection: false, components: [] }, { id: 'u', name: 'tOrder', isCollection: false, components: [{ id: 'c', name: 'amount', typeRef: 'tMoney', isCollection: false, components: [] }] }],
+      drgElements: [
+        { kind: 'inputData', id: 'i', name: 'In', variable: { name: 'In', typeRef: 'tMoney' } },
+        {
+          kind: 'decision', id: 'd', name: 'D', variable: { name: 'D', typeRef: 'tMoney' }, informationRequirements: [], knowledgeRequirements: [], authorityRequirements: [],
+          expression: {
+            kind: 'context',
+            entries: [
+              { variable: { name: 'Net', typeRef: 'tMoney' }, expression: { kind: 'literal', text: '1', typeRef: 'tMoney' } },
+              { variable: { name: 'F' }, expression: { kind: 'function', parameters: [{ name: 'p', typeRef: 'tMoney' }], body: { kind: 'decisionTable', hitPolicy: 'UNIQUE', annotations: [], rules: [], inputs: [{ expression: { kind: 'literal', text: 'p', typeRef: 'tMoney' } }], outputs: [{ name: 'o', typeRef: 'tMoney' }] } } },
+              { expression: { kind: 'relation', columns: [{ name: 'x', typeRef: 'tMoney' }], rows: [] } },
+            ],
+          },
+        },
+      ],
+    };
+    renameType(model, 'tMoney', 'tAmount');
+    expect(JSON.stringify(model).match(/"typeRef":"tMoney"/g)).toBe(null);
+    expect(JSON.stringify(model).match(/"typeRef":"tAmount"/g)).toHaveLength(9);
+    expect(model.itemDefinitions[0].typeRef).toBe('number');
+  });
+});

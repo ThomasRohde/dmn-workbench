@@ -7,22 +7,30 @@ import { useStore, update } from '../store';
 import { BUILTIN_TYPES, uid } from '../model-ops';
 import { IconClose, IconPlus, IconTrash } from './icons';
 
+/**
+ * Calls `fn` for every object of the model that can name a type in `typeRef`: types and their fields,
+ * variables of elements, parameters, expressions at any depth (context entries, table columns,
+ * nested functions, relation columns, invocation parameters). Kept XML is not looked into.
+ */
+export function eachTypeRef(model: DmnModel, fn: (holder: { typeRef?: string }) => void) {
+  const skip = new Set(['xml', 'extensionElements', 'extra', 'functionItem']);
+  const walk = (value: unknown, depth: number) => {
+    if (!value || typeof value !== 'object' || depth > 60) return;
+    if (Array.isArray(value)) { for (const item of value) walk(item, depth + 1); return; }
+    const obj = value as Record<string, unknown>;
+    if (typeof obj.typeRef === 'string') fn(obj as { typeRef?: string });
+    for (const key of Object.keys(obj)) if (!skip.has(key)) walk(obj[key], depth + 1);
+  };
+  walk(model.itemDefinitions, 0);
+  walk(model.drgElements, 0);
+}
 function usesOf(model: DmnModel, name: string): number {
   let n = 0;
-  const walk = (d: ItemDefinition) => { if (d.typeRef === name) n++; d.components.forEach(walk); };
-  model.itemDefinitions.forEach(walk);
-  for (const el of model.drgElements) if ('variable' in el && el.variable.typeRef === name) n++;
+  eachTypeRef(model, holder => { if (holder.typeRef === name) n++; });
   return n;
 }
-function renameType(model: DmnModel, from: string, to: string) {
-  const walk = (d: ItemDefinition) => { if (d.typeRef === from) d.typeRef = to; d.components.forEach(walk); };
-  model.itemDefinitions.forEach(walk);
-  for (const el of model.drgElements) {
-    if ('variable' in el && el.variable.typeRef === from) el.variable.typeRef = to;
-    if (el.kind === 'bkm') for (const p of el.encapsulatedLogic?.parameters ?? []) if (p.typeRef === from) p.typeRef = to;
-    const e: any = el.kind === 'decision' ? el.expression : el.kind === 'bkm' ? el.encapsulatedLogic?.body : undefined;
-    if (e?.kind === 'decisionTable') { for (const i of e.inputs) if (i.expression.typeRef === from) i.expression.typeRef = to; for (const o of e.outputs) if (o.typeRef === from) o.typeRef = to; }
-  }
+export function renameType(model: DmnModel, from: string, to: string) {
+  eachTypeRef(model, holder => { if (holder.typeRef === from) holder.typeRef = to; });
 }
 
 export function TypesEditor() {
