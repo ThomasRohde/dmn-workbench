@@ -86,7 +86,7 @@ export function validateModel(model: DmnModel): Issue[] {
   return new EngineImpl(model, {}).validate();
 }
 
-class EngineImpl implements Engine {
+export class EngineImpl implements Engine {
   byId = new Map<string, DrgElement>();
   byName = new Map<string, DrgElement>();
   types = new Map<string, ItemDefinition>();

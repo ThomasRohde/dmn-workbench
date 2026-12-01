@@ -1,0 +1,365 @@
+/**
+ * Gap and overlap check of a decision table.
+ *
+ * The check takes the limits that the cells of each input column use (for example 620 and 720),
+ * cuts each column into regions (below 620, exactly 620, between, exactly 720, above), and tries
+ * one value from each region in every combination. Because the cells only compare with those
+ * limits, all values inside one region give the same result, so the check is exact.
+ * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
+ */
+import type { DecisionTable, DmnModel, ItemDefinition } from './model';
+import type { TableAnalysis } from './api';
+import { EngineImpl } from './engine';
+import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
+import type { Node } from './feel/parser';
+import { normalizeName } from './feel/parser';
+import { FeelDate, FeelValue, civilFromDays, daysFromCivil, feelCompare, feelEquals, formatValue, toJson, typeOf } from './feel/values';
+
+interface Sample {
+  value: FeelValue;
+  /** For ordered columns: position on the line. 2k+1 is point k, 2k is the gap before point k. */
+  slot: number;
+  label: string;
+}
+
+interface Column {
+  title: string;
+  kind: 'ordered' | 'set' | 'any';
+  samples: Sample[];
+  points: FeelValue[];
+}
+
+const MAX_COMBINATIONS = 60000;
+const MAX_REPORTED = 25;
+const SAFE_CALLS = new Set(['date', 'time', 'date and time', 'duration', 'number', 'string']);
+
+function unknown(reason: string): TableAnalysis {
+  return { status: 'unknown', summary: 'Cannot be checked', reason, gaps: [], overlaps: [] };
+}
+
+/** True when the expression has a fixed value: only literals, ranges, lists and date or duration constructors. */
+function isStatic(n: Node): boolean {
+  switch (n.type) {
+    case 'num':
+    case 'str':
+    case 'bool':
+    case 'null':
+    case 'temporal':
+    case 'any':
+      return true;
+    case 'neg':
+    case 'unaryCmp':
+      return isStatic(n.expr);
+    case 'list':
+      return n.items.every(isStatic);
+    case 'range':
+      return isStatic(n.low) && isStatic(n.high);
+    case 'unaryTests':
+      return n.tests.every(isStatic);
+    case 'call':
+      return n.fn.type === 'name' && SAFE_CALLS.has(n.fn.name) && n.args.every(isStatic);
+    case 'binary':
+      return ['+', '-', '*', '/'].includes(n.op) && isStatic(n.left) && isStatic(n.right);
+    default:
+      return false;
+  }
+}
+
+/** Collects the limit values that a test compares with. */
+function limits(n: Node, rt: Runtime, into: FeelValue[]) {
+  const value = (x: Node) => {
+    const v = evaluate(x, new Scope({}), rt);
+    if (v !== null) into.push(v);
+  };
+  switch (n.type) {
+    case 'any':
+    case 'null':
+      return;
+    case 'unaryTests':
+      n.tests.forEach((t) => limits(t, rt, into));
+      return;
+    case 'unaryCmp':
+      value(n.expr);
+      return;
+    case 'range':
+      value(n.low);
+      value(n.high);
+      return;
+    case 'list':
+      n.items.forEach((t) => limits(t, rt, into));
+      return;
+    default:
+      value(n);
+  }
+}
+
+function between(a: FeelValue, b: FeelValue): FeelValue | undefined {
+  if (typeof a === 'number' && typeof b === 'number') return (a + b) / 2;
+  if (a instanceof FeelDate && b instanceof FeelDate) {
+    const da = daysFromCivil(a.year, a.month, a.day);
+    const db = daysFromCivil(b.year, b.month, b.day);
+    if (db - da < 2) return undefined;
+    const c = civilFromDays(Math.floor((da + db) / 2));
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  return undefined;
+}
+
+function beyond(a: FeelValue, step: number): FeelValue | undefined {
+  if (typeof a === 'number') return a + step;
+  if (a instanceof FeelDate) {
+    const c = civilFromDays(daysFromCivil(a.year, a.month, a.day) + step);
+    return new FeelDate(c.year, c.month, c.day);
+  }
+  return undefined;
+}
+
+/** Finds the type definition behind an input expression such as `Applicant.age`. */
+function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): ItemDefinition | string | undefined {
+  const c = engine.compile(text, 'expression');
+  if (!c.node) return undefined;
+  const path: string[] = [];
+  let n: Node = c.node;
+  while (n.type === 'path') {
+    path.unshift(n.name);
+    n = n.expr;
+  }
+  if (n.type !== 'name') return undefined;
+  let typeRef: string | undefined;
+  if (parameters.has(n.name)) typeRef = parameters.get(n.name);
+  else {
+    const e = engine.byName.get(n.name);
+    if (e && (e.kind === 'inputData' || e.kind === 'decision')) typeRef = e.variable.typeRef;
+  }
+  let item: ItemDefinition | undefined = typeRef ? engine.types.get(typeRef) : undefined;
+  if (!item) return path.length ? undefined : typeRef;
+  for (const step of path) {
+    // Follow references to named types.
+    while (item && !item.components.length && item.typeRef && engine.types.has(item.typeRef)) item = engine.types.get(item.typeRef);
+    item = item?.components.find((x) => normalizeName(x.name) === step);
+    if (!item) return undefined;
+  }
+  return item;
+}
+
+export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis {
+  const engine = new EngineImpl(model, {});
+  const element = engine.find(elementId);
+  let table: DecisionTable | undefined;
+  const parameters = new Map<string, string | undefined>();
+  if (element?.kind === 'decision' && element.expression?.kind === 'decisionTable') table = element.expression;
+  if (element?.kind === 'bkm' && element.encapsulatedLogic?.body?.kind === 'decisionTable') {
+    table = element.encapsulatedLogic.body;
+    element.encapsulatedLogic.parameters.forEach((p) => parameters.set(normalizeName(p.name), p.typeRef));
+  }
+  if (!table || !element) return unknown('This element has no decision table.');
+  if (!table.rules.length) return { status: 'problems', summary: 'The table has no rules', gaps: [{ description: 'The table has no rules, so no input gives a result.', example: {} }], overlaps: [] };
+
+  const rt = new Runtime();
+  rt.muted++;
+  const empty = new Scope({});
+
+  // Parse every input cell.
+  const cells: (Node | undefined)[][] = [];
+  for (let r = 0; r < table.rules.length; r++) {
+    const row: (Node | undefined)[] = [];
+    for (let c = 0; c < table.inputs.length; c++) {
+      const text = table.rules[r].inputEntries[c]?.text ?? '';
+      const compiled = engine.compile(text, 'unaryTests');
+      if (!compiled.node) return unknown(`Rule ${r + 1}, input column ${c + 1} has a syntax error.`);
+      if (!isStatic(compiled.node)) return unknown(`Rule ${r + 1}, input column ${c + 1} ("${text.trim()}") uses other values, so the check cannot know when it matches.`);
+      row.push(compiled.node.type === 'any' ? undefined : compiled.node);
+    }
+    cells.push(row);
+  }
+
+  // Build the regions of each column.
+  const columns: Column[] = [];
+  for (let c = 0; c < table.inputs.length; c++) {
+    const input = table.inputs[c];
+    const title = input.expression.text.trim() || input.label || `Input ${c + 1}`;
+    const points: FeelValue[] = [];
+    for (const row of cells) if (row[c]) limits(row[c]!, rt, points);
+
+    // Allowed values of the input: from the column itself or from its type.
+    const allowedTexts: string[] = [];
+    if (input.inputValues?.text.trim()) allowedTexts.push(input.inputValues.text);
+    const type = typeOfPath(engine, input.expression.text, parameters);
+    let baseType = typeof type === 'string' ? type : undefined;
+    if (type && typeof type !== 'string') {
+      let t: ItemDefinition | undefined = type;
+      for (let guard = 0; t && guard < 10; guard++) {
+        if (t.allowedValues?.text.trim()) allowedTexts.push(t.allowedValues.text);
+        if (t.typeConstraint?.text.trim()) allowedTexts.push(t.typeConstraint.text);
+        baseType = t.typeRef;
+        t = t.typeRef ? engine.types.get(t.typeRef) : undefined;
+      }
+    }
+    const allowed: Node[] = [];
+    const allowedPoints: FeelValue[] = [];
+    for (const text of allowedTexts) {
+      const compiled = engine.compile(text, 'unaryTests');
+      if (compiled.node && isStatic(compiled.node)) {
+        allowed.push(compiled.node);
+        limits(compiled.node, rt, allowedPoints);
+      }
+    }
+    const all = [...points, ...allowedPoints];
+    const kinds = new Set(all.map((p) => typeOf(p)));
+    if (kinds.size > 1) return unknown(`Input column ${c + 1} ("${title}") mixes values of different types (${[...kinds].join(', ')}).`);
+    const kind = kinds.size ? [...kinds][0] : baseType === 'boolean' ? 'boolean' : undefined;
+
+    let samples: Sample[] = [];
+    let columnKind: Column['kind'] = 'any';
+    const distinct: FeelValue[] = [];
+    for (const p of all) if (!distinct.some((d) => feelEquals(d, p) === true)) distinct.push(p);
+
+    if (kind === undefined) {
+      samples = [{ value: null, slot: 0, label: 'any value' }];
+    } else if (kind === 'boolean') {
+      columnKind = 'set';
+      samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
+    } else if (kind === 'string') {
+      columnKind = 'set';
+      samples = distinct.map((value, slot) => ({ value, slot, label: formatValue(value) }));
+      // Without a list of allowed values, any other text is possible too.
+      if (!allowed.length) {
+        let other = '(other)';
+        while (distinct.includes(other)) other += '*';
+        samples.push({ value: other, slot: samples.length, label: 'any other value' });
+      }
+    } else if (kind === 'number' || kind === 'date') {
+      columnKind = 'ordered';
+      distinct.sort((a, b) => feelCompare(a, b) ?? 0);
+      const below = beyond(distinct[0], -1);
+      if (below !== undefined) samples.push({ value: below, slot: 0, label: `< ${formatValue(distinct[0])}` });
+      distinct.forEach((p, k) => {
+        samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
+        const next = k + 1 < distinct.length ? between(p, distinct[k + 1]) : beyond(p, 1);
+        if (next !== undefined)
+          samples.push({ value: next, slot: 2 * k + 2, label: k + 1 < distinct.length ? `(${formatValue(p)}..${formatValue(distinct[k + 1])})` : `> ${formatValue(p)}` });
+      });
+    } else {
+      return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
+    }
+    if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
+    if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
+    columns.push({ title, kind: columnKind, samples, points: distinct });
+  }
+
+  let total = 1;
+  for (const col of columns) total *= col.samples.length;
+  if (total > MAX_COMBINATIONS) return unknown(`The table has too many combinations of input regions to check (${total}).`);
+
+  // Which rule matches which region of each column?
+  const hit: boolean[][][] = cells.map((row) =>
+    row.map((cell, c) => columns[c].samples.map((s) => (cell ? evaluateTests(cell, s.value, empty, rt) === true : true))),
+  );
+
+  type Box = { sets: Set<number>[]; first: number[] };
+  const gapBoxes: Box[] = [];
+  const overlapBoxes = new Map<string, { rules: number[]; boxes: Box[] }>();
+  const index = columns.map(() => 0);
+  for (let n = 0; n < total; n++) {
+    const matched: number[] = [];
+    for (let r = 0; r < cells.length; r++) {
+      let ok = true;
+      for (let c = 0; c < columns.length && ok; c++) ok = hit[r][c][index[c]];
+      if (ok) matched.push(r);
+    }
+    if (matched.length !== 1) {
+      const box: Box = { sets: index.map((i) => new Set([i])), first: [...index] };
+      if (matched.length === 0) gapBoxes.push(box);
+      else {
+        const key = matched.join(',');
+        if (!overlapBoxes.has(key)) overlapBoxes.set(key, { rules: matched, boxes: [] });
+        overlapBoxes.get(key)!.boxes.push(box);
+      }
+    }
+    for (let c = columns.length - 1; c >= 0; c--) {
+      if (++index[c] < columns[c].samples.length) break;
+      index[c] = 0;
+    }
+  }
+
+  /** Joins boxes that differ in one column only, so that the report is short. */
+  const merge = (boxes: Box[]): Box[] => {
+    let list = boxes;
+    for (let c = 0; c < columns.length; c++) {
+      const groups = new Map<string, Box>();
+      for (const b of list) {
+        const key = b.sets.map((s, i) => (i === c ? '' : [...s].sort((x, y) => x - y).join('.'))).join('|');
+        const g = groups.get(key);
+        if (g) b.sets[c].forEach((x) => g.sets[c].add(x));
+        else groups.set(key, b);
+      }
+      list = [...groups.values()];
+    }
+    return list;
+  };
+
+  const describeColumn = (col: Column, set: Set<number>): string | undefined => {
+    if (set.size === col.samples.length) return undefined;
+    const picked = [...set].sort((a, b) => a - b).map((i) => col.samples[i]);
+    if (col.kind !== 'ordered') return `${col.title} = ${picked.map((s) => s.label).join(' or ')}`;
+    // Join neighbouring regions into ranges.
+    const runs: Sample[][] = [];
+    for (const s of picked) {
+      const last = runs[runs.length - 1];
+      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      else runs.push([s]);
+    }
+    const lastSlot = 2 * col.points.length;
+    const point = (k: number) => formatValue(col.points[k]);
+    const text = runs.map((run) => {
+      const a = run[0].slot;
+      const b = run[run.length - 1].slot;
+      if (a === b && a % 2) return `= ${point((a - 1) / 2)}`;
+      const noLow = a === 0;
+      const noHigh = b === lastSlot;
+      const low = a % 2 ? { op: '>=', open: '[', k: (a - 1) / 2 } : { op: '>', open: '(', k: a / 2 - 1 };
+      const high = b % 2 ? { op: '<=', close: ']', k: (b - 1) / 2 } : { op: '<', close: ')', k: b / 2 };
+      if (noLow && noHigh) return 'any value';
+      if (noLow) return `${high.op} ${point(high.k)}`;
+      if (noHigh) return `${low.op} ${point(low.k)}`;
+      return `in ${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
+    });
+    return `${col.title} ${text.join(' or ')}`;
+  };
+
+  const describe = (box: Box): string => {
+    const parts = columns.map((col, c) => describeColumn(col, box.sets[c])).filter((p): p is string => !!p);
+    return parts.length ? parts.join(' and ') : 'any input';
+  };
+  const example = (box: Box): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    columns.forEach((col, c) => {
+      const s = col.samples[box.first[c]];
+      if (col.kind !== 'any' && s.label !== 'any other value') out[col.title] = toJson(s.value);
+    });
+    return out;
+  };
+
+  const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
+  const gaps = hasDefault ? [] : merge(gapBoxes).map((b) => ({ description: `No rule matches when ${describe(b)}.`, example: example(b) }));
+
+  const outputsOf = (r: number) => table!.rules[r].outputEntries.map((o) => o.text.trim()).join('\u0001');
+  const overlaps: TableAnalysis['overlaps'] = [];
+  const policy = table.hitPolicy;
+  if (policy === 'UNIQUE' || policy === 'ANY') {
+    for (const group of overlapBoxes.values()) {
+      const conflict = new Set(group.rules.map(outputsOf)).size > 1;
+      if (policy === 'ANY' && !conflict) continue;
+      for (const b of merge(group.boxes)) {
+        const rules = group.rules.map((r) => r + 1);
+        const names = rules.length === 2 ? `Rules ${rules[0]} and ${rules[1]} both match` : `Rules ${rules.slice(0, -1).join(', ')} and ${rules[rules.length - 1]} all match`;
+        overlaps.push({ rules: group.rules, conflict, description: `${names} when ${describe(b)}${conflict ? ', and they give different outputs' : ''}.`, example: example(b) });
+      }
+    }
+  }
+
+  if (!gaps.length && !overlaps.length) return { status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] };
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
+  return { status: 'problems', summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+}

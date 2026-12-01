@@ -14,6 +14,7 @@ export { parseDmn } from './dmn-read';
 export { serializeDmn, createModel, DMN16 } from './dmn-write';
 export { createEngine, validateModel } from './engine';
 export type { Engine } from './engine';
+export { analyzeTable } from './analysis';
 export { evaluateFeel, evaluateUnaryTests, checkFeel } from './feel';
 export type { FeelMode } from './feel';
 export { BUILTIN_NAMES } from './feel/builtins';
