@@ -215,6 +215,10 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     for (const p of all) if (!distinct.some((d) => feelEquals(d, p) === true)) distinct.push(p);
 
     if (kind === undefined) {
+      // No cell gives a value to make regions from. That is fine when every cell is "-" (any value).
+      // A cell that tests only for null leaves all other values untested, so the check cannot answer.
+      if (cells.some((row) => row[c]))
+        return unknown(`Input column ${c + 1} ("${title}") has a test with no fixed value to compare with (for example null). The check cannot make test values for it.`);
       samples = [{ value: null, slot: 0, label: 'any value' }];
     } else if (kind === 'boolean') {
       columnKind = 'set';

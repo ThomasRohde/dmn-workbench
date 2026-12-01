@@ -103,6 +103,14 @@ describe('gap and overlap check', () => {
     expect(a.reason).toBe('Input column 1 ("Score") uses a number with more than 15 digits. The check cannot make test values around it.');
   });
 
+  it('does not certify a table that only tests for null', () => {
+    const a = analyzeTable(model('UNIQUE', ['A'], [['null', '1']]), 'd');
+    expect(a.status).toBe('unknown');
+    expect(a.reason).toBe('Input column 1 ("A") has a test with no fixed value to compare with (for example null). The check cannot make test values for it.');
+    // a column where every cell is "-" is still fine
+    expect(analyzeTable(model('UNIQUE', ['A', 'B'], [['-', '< 5', '1'], ['-', '>= 5', '2']]), 'd').status).toBe('complete');
+  });
+
   it('says when a table cannot be checked', () => {
     const a = analyzeTable(model('UNIQUE', ['Score', 'Limit'], [['> Limit', '-', '1']]), 'd');
     expect(a).toMatchObject({ status: 'unknown', summary: 'Cannot be checked' });
