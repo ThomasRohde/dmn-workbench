@@ -17,7 +17,7 @@ function start() {
     if (!bundle) throw new Error('The file has no wizard data.');
     if (typeof DmnEngine === 'undefined') throw new Error('The decision engine is missing from the file.');
     root.replaceChildren();
-    const handle = mountWizardCore(root, { sidecar: bundle.sidecar, dmnXml: bundle.dmnXml, engine: DmnEngine, meta: bundle.meta });
+    const handle = mountWizardCore(root, { sidecar: bundle.sidecar, dmnXml: bundle.dmnXml, engine: DmnEngine, meta: bundle.meta, ...(bundle.imports?.length ? { imports: bundle.imports } : {}) });
     // For tests and for a host page that embeds the file.
     (window as unknown as { dmnWizard?: unknown }).dmnWizard = handle;
   } catch (e) {

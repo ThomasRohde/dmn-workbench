@@ -37,10 +37,10 @@ export function findNode(model: DmnModel | null, id: string | null | undefined):
 }
 export function findByName(model: DmnModel, nameOrId: string): DrgElement | undefined {
   return model.drgElements.find(e => e.name === nameOrId) ?? model.drgElements.find(e => e.id === nameOrId)
-    ?? model.drgElements.find(e => e.name.toLowerCase() === String(nameOrId).toLowerCase())
-    // an element of an imported model, by its qualified name (`rates.Base rate`)
-    ?? importedByName(model, String(nameOrId));
+    ?? model.drgElements.find(e => e.name.toLowerCase() === String(nameOrId).toLowerCase());
 }
+/** As `findByName`, and also an element of an imported model by its qualified name (`rates.Base rate`). It cannot be changed. */
+export const findByNameOrImported = (model: DmnModel, nameOrId: string): DrgElement | undefined => findByName(model, nameOrId) ?? importedByName(model, String(nameOrId));
 /** True for an element of an imported model. It is shown, but it cannot be changed here. */
 export const isImported = (node: AnyNode | undefined): boolean => !!importedInfo(node);
 export const nodeLabel = (n: AnyNode) => (n.kind === 'textAnnotation' ? n.text : n.name);

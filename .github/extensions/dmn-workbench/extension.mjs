@@ -124,6 +124,25 @@ async function listModels(root) {
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
+/** What is inside a quoted attribute value of the root element. */
+const unescapeXml = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-fA-F]+);/g, (_m, hex, n) => String.fromCodePoint(parseInt(n, hex ? 16 : 10))).replace(/&amp;/g, '&');
+/** The namespace and the name of the model in a DMN file, read from its root element. Empty texts when it has none. */
+function modelHead(xml) {
+  const root = /<(?:[A-Za-z_][\w.-]*:)?definitions\b[^>]*>/.exec(xml.replace(/<!--[\s\S]*?-->/g, ''))?.[0] ?? '';
+  const attr = name => { const m = new RegExp('\\s' + name + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')').exec(root); return m ? unescapeXml(m[1] ?? m[2] ?? '') : ''; };
+  return { namespace: attr('namespace'), name: attr('name') };
+}
+
+/** Every .dmn file of the workspace with the namespace and the name of its model. The page uses it to find imported models. */
+async function modelIndex(root) {
+  const out = [];
+  for (const f of (await walkFiles(root)).filter(x => isModelFile(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
+    const xml = await readFile(join(root, f.path), 'utf8').catch(() => '');
+    out.push({ path: f.path, ...modelHead(xml) });
+  }
+  return out;
+}
+
 /**
  * Tell `onChange(path)` when a model or test file changes on disk. Uses fs.watch where the platform
  * can watch a folder tree, and looks at the change times every 1.5 seconds where it cannot.
@@ -195,14 +214,18 @@ async function buildWizard(root, relativeModel, built) {
   const sidecar = [base + '.wizard.yaml', base + '.wizard.yml'].find(p => existsSync(p));
   const rel = p => relative(root, p).split(sep).join('/');
   const out = await insideRoot(root, rel(base + '.wizard.html'), { allow: isWizardHtml, kinds: '.wizard.html' });
-  const { compileWizard } = await loadCompiler();
+  const { compileWizard, findImportedModels } = await loadCompiler();
+  // The models that the model imports go into the HTML file too: the file that locationURI names, else a .dmn file
+  // of the workspace with the namespace of the import. (An older compiler finds nothing: the check then says what is missing.)
+  const others = (await walkFiles(root)).filter(f => isModelFile(f.path)).map(f => join(root, f.path));
+  const imports = typeof findImportedModels === 'function' ? findImportedModels(await readFile(model, 'utf8'), model, others) : undefined;
   // The compiler gives the text; this process writes it, so that the write cannot follow a link.
-  const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}) });
+  const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), ...(imports ? { imports } : {}) });
   if (result.ok && result.html) await writeReplacing(out, result.html);
   if (result.ok && result.html) built.set(rel(out), createHash('sha256').update(result.html, 'utf8').digest('hex'));
   return {
     ok: result.ok, mode: result.mode, problems: result.problems,
-    model: rel(model), sidecar: sidecar ? rel(sidecar) : null,
+    model: rel(model), sidecar: sidecar ? rel(sidecar) : null, importedModels: imports?.length ?? 0,
     ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? '', 'utf8') } : {}),
   };
 }
@@ -222,7 +245,7 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
 // ------------------------------------------------------------------ the actions the agent sees
 
 const text = { type: 'string' };
-const elementRef = { ...text, description: 'Name or id of a decision, BKM, input data or decision service, for example "Credit risk category".' };
+const elementRef = { ...text, description: 'Name or id of a decision, BKM, input data or decision service, for example "Credit risk category". An element of an imported model has a qualified name, for example "rates.Base rate".' };
 const caseShape = {
   type: 'object',
   properties: {
@@ -246,11 +269,13 @@ const OPERATIONS =
   'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; ' +
   'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? ("" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names]}; remove_type {name}; ' +
   'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; ' +
-  'set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: ["steps", 0, "fields", "monthly income", "label"], value: "Income per month"} or {path: "presentation.title", value: "Loan check"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar.';
+  'set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: ["steps", 0, "fields", "monthly income", "label"], value: "Income per month"} or {path: "presentation.title", value: "Loan check"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar; ' +
+  'add_import {file (path of a .dmn file from the workspace root, see list_imports), name? (default: from the name of that model)} imports another model: its elements then have qualified names such as rates.Base rate, usable in the same proposal (add_requirement {element: "Price", requires: "rates.Base rate"}, then use rates.Base rate in the FEEL); ' +
+  'rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true).';
 
 const ACTIONS = [
   // ---- read the state
-  { name: 'get_model_summary', group: 'Explain', description: 'Start here. Describes the DMN model that is open in the workbench: every decision, input data, BKM and data type, how they connect, the problems the engine found, and pass or fail of every test case. Includes changes that are not saved yet.' },
+  { name: 'get_model_summary', group: 'Explain', description: 'Start here. Describes the DMN model that is open in the workbench: every decision, input data, BKM and data type, the models it imports (with the qualified names of their elements), how they connect, the problems the engine found, and pass or fail of every test case. Includes changes that are not saved yet.' },
   { name: 'get_selection', group: 'Explain', description: 'Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says "this decision", "this table" or "this case".' },
   { name: 'get_element', group: 'Explain', description: 'Returns one element in full: its type, what it reads, calls and is used by, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. Use it before you explain or change an element.', inputSchema: { type: 'object', properties: { element: elementRef }, required: ['element'] } },
   { name: 'get_neighbourhood', group: 'Explain', description: 'Returns one element with the elements around it: what it reads and calls (towards the inputs) and what uses it (towards the final decisions), each with its logic as text, plus its knowledge sources and notes. Use it before you explain how elements work together, split a decision, suggest a type for an input, or add the next decision.', inputSchema: { type: 'object', properties: { element: elementRef, depth: { type: 'integer', minimum: 1, maximum: 3, description: 'How many steps to go in each direction. Default 1.' } }, required: ['element'] } },
@@ -258,6 +283,7 @@ const ACTIONS = [
   { name: 'get_data_types', group: 'Explain', description: 'Returns the data types of the model (base type, allowed values, fields), the type of every element, the elements without a type, the values that the test cases give to each input and field, and the values that the decision tables compare with. Use it before you suggest types or allowed values.' },
   { name: 'get_test_cases', group: 'Test', description: 'Returns the test cases with their inputs, their expected results, pass or fail, and the values that the model gives. Give "names" to get only some cases. Use it before you write a test plan, look for missing cases or change an expectation.', inputSchema: { type: 'object', properties: { names: { type: 'array', items: text, description: 'Optional: names of the cases to return. Default: all.' } } } },
   { name: 'get_model_xml', group: 'Explain', description: 'Returns the DMN 1.6 XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes. Use it only when you need the raw files, for example to rewrite a boxed expression.' },
+  { name: 'list_imports', group: 'Explain', description: 'Lists the models that the open model imports: the name of each import, its file and namespace, if it is loaded, its elements with their qualified names (for example rates.Base rate), its data types (rates.tCustomer), and where the model uses them. Also lists the other .dmn files of the workspace that could be imported. Imported elements are read only: to change one, open its own model with open_file. Use get_element with a qualified name to read an imported element.' },
   { name: 'list_models', group: 'Build', description: 'Lists the .dmn files in the workspace and says which have a tests file next to them.' },
   { name: 'open_file', group: 'Build', description: 'Opens a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes: ask the user to save first.', inputSchema: { type: 'object', properties: { path: { ...text, description: 'Path of the .dmn file, relative to the workspace root, for example "models/loan.dmn".' } }, required: ['path'] } },
   { name: 'select', group: 'Explain', description: 'Selects an element and/or a test case in the workbench, so that the user sees what you talk about. It changes nothing in the model.', inputSchema: { type: 'object', properties: { element: elementRef, testCase: { ...text, description: 'Name of a test case.' } } } },
@@ -294,7 +320,7 @@ const ACTIONS = [
           items: {
             type: 'object',
             properties: {
-              op: { type: 'string', enum: ['add_rule', 'update_rule', 'set_cell', 'remove_rule', 'duplicate_rule', 'move_rule', 'set_column', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_input', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'update_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar'] },
+              op: { type: 'string', enum: ['add_rule', 'update_rule', 'set_cell', 'remove_rule', 'duplicate_rule', 'move_rule', 'set_column', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_input', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'update_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar', 'add_import', 'rename_import', 'remove_import'] },
               decision: { ...text, description: 'Name of the decision or BKM that has the decision table (rule operations).' },
               element: { ...text, description: 'Name of the element to change.' },
               rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' },
@@ -431,6 +457,7 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
 
       if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev: DEV, version: VERSION, copilot: !!ask, watching: watcher.mode(), wizardCompiler: !!compilerPath() });
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
+      if (req.method === 'GET' && resource === 'api/models') return json(200, { models: await modelIndex(root) });
       if (req.method === 'GET' && resource === 'api/file') {
         const rel = url.searchParams.get('path') ?? '';
         const full = await insideRoot(root, rel, { mustExist: true });

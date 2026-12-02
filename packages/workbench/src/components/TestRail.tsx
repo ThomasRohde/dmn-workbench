@@ -5,7 +5,11 @@
 import { useMemo, useRef } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
 import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, openAsk, type CaseResult, type State } from '../store';
-import { decisionsOf, inputsOf, linksOf } from '../model-ops';
+import { decisionsOf, linksOf } from '../model-ops';
+import * as engine from '../engine';
+import { importedNode } from '../imports/registry';
+import { importedDecisions } from '../imports/state';
+import { RailImportedMenu } from '../imports/ImportsUI';
 import { callsOf } from '../insight';
 import { ValueField, DraftInput, looseText } from './InputFields';
 import { CopilotButton } from '../copilot/CopilotUI';
@@ -68,7 +72,8 @@ function failureSentence(s: State): { index: number; text: string; name: string 
 export function TestRail({ narrow }: { narrow: boolean }) {
   const s = useStore();
   const model = s.model!;
-  const columns = useMemo(() => railColumns(model), [model]);
+  // the decisions and functions of the model, then the decisions of imported models that the user asked for
+  const columns = useMemo(() => [...railColumns(model), ...s.railImported.map(id => importedNode(model, id)).filter((n): n is NonNullable<typeof n> & Decision => n?.kind === 'decision')], [model, s.railImported, s.importsRev]);
   const counts = testCounts(s.results);
   const cases = s.tests.cases;
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -116,6 +121,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
       {!s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
       <span class="grow" />
       <CopilotButton label={narrow ? undefined : 'Copilot'} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
+      <RailImportedMenu s={s} />
       <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
       <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>
     </div>
@@ -210,6 +216,9 @@ export function CaseDialog() {
   const i = s.editCase!;
   const c = s.tests.cases[i];
   const decisions = useMemo(() => orderedDecisions(model), [model]);
+  const inputs = engine.inputsFor(model);
+  // results of imported decisions can be checked too: the ones with a column in the rail, and the ones this case checks already
+  const importedResults = importedDecisions(s).filter(d => s.railImported.includes(d.id) || (!!s.tests.cases[i]?.expect && d.name in s.tests.cases[i].expect));
   if (!c) return null;
   const r = s.results[i];
   const close = () => setState({ editCase: null });
@@ -232,16 +241,16 @@ export function CaseDialog() {
           <div class="dialog-cols">
             <div class="stack-12">
               <h3>Inputs</h3>
-              {inputsOf(model).map(inp => (
+              {inputs.map(inp => (
                 <ValueField key={inp.id} model={model} typeRef={inp.variable.typeRef} label={inp.name} value={c.inputs?.[inp.name]}
                   onChange={v => change('Edit test input', tc => { tc.inputs[inp.name] = v; }, 'in:' + inp.name)} />
               ))}
-              {!inputsOf(model).length && <p class="muted">The model has no input data yet.</p>}
+              {!inputs.length && <p class="muted">The model has no input data yet.</p>}
             </div>
             <div class="stack-12">
               <h3>Expected results</h3>
               <p class="muted small">Leave a field empty when the case does not check that decision.</p>
-              {decisions.map(d => {
+              {[...decisions, ...importedResults].map(d => {
                 const actual = r?.evaluation?.decisions[d.id];
                 const has = c.expect && d.name in c.expect;
                 const check = r?.checks[d.name];

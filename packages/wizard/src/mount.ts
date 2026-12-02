@@ -8,6 +8,7 @@ import { renderForm } from './render-form';
 import { renderGuided } from './render-guided';
 import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './runtime';
 import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
+import { engineWithImports, type WizardImports } from './imports';
 import { modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
@@ -17,6 +18,8 @@ export interface MountOptions {
   dmnXml: string;
   /** The engine: the `@dmn-workbench/engine` module or the `DmnEngine` global. */
   engine: EngineApi;
+  /** The models that the model imports: DMN XML texts or parsed models. Models that those import must be in the list too. */
+  imports?: WizardImports;
   /** File names and build time for the exported record. */
   meta?: WizardMeta;
   /** The clock for the record date. Default: the real time. */
@@ -48,6 +51,7 @@ export interface WizardHandle {
 
 export function mountWizardCore(container: HTMLElement, options: MountOptions): WizardHandle {
   const mode = modeOf(options.sidecar);
+  const engine = engineWithImports(options.engine, options.imports);
   const meta = options.meta ?? {};
   const now = options.now ?? (() => new Date());
   const root = container.ownerDocument.createElement('div');
@@ -60,13 +64,13 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   let setExample: (example: ExampleValues | null) => void = () => {};
   if (mode === 'guided') {
     const sidecar = options.sidecar as GuidedSidecar;
-    const guided = createGuidedWizard(sidecar, createGuidedEvaluator(options.engine, options.dmnXml, sidecar));
+    const guided = createGuidedWizard(sidecar, createGuidedEvaluator(engine, options.dmnXml, sidecar));
     wizard = guided;
     restored = restoreState(guided, options.restore);
     record = () => guidedRecord(guided, { meta, date: now() });
     stop = renderGuided(root, guided, { meta, now });
   } else {
-    const form = createFormWizard(options.engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
+    const form = createFormWizard(engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
     wizard = form;
     restored = restoreState(form, options.restore);
     if (options.example) form.setExample(options.example);

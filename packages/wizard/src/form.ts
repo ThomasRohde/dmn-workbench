@@ -145,6 +145,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
   const notes: string[] = [];
   const decision = pickDecision(model, sidecar, notes);
   const types = new Map<string, EngineItemDefinition>();
+  // the types of imported models first, under their qualified names (rates.tCustomer); a type of the model itself wins
+  for (const t of engine.importedTypes?.(model) ?? []) types.set(t.name, t);
   for (const t of model.itemDefinitions) types.set(t.name, t);
 
   const field = (name: string, path: string, def: { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: EngineItemDefinition[]; label?: string; description?: string }, copies: Record<string, FormFieldCopy>, fallbackLabel: string, depth = 0): FormField => {
@@ -212,7 +214,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
   ];
   const steps = ordered.map((input): FormStep => {
     const copy = copies.find((c) => c.input === input.name);
-    const title = copy?.title ?? input.label ?? sentence(input.name);
+    // an input of an imported model has the name "rates.Customer": its title is "Customer"
+    const title = copy?.title ?? input.label ?? sentence((input as { localName?: string }).localName ?? input.name);
     const root = field('', 'value', { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
     const paths: string[] = [];
     const walk = (f: FormField) => {

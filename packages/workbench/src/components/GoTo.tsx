@@ -4,6 +4,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
+import { dmnImports, importedElements, importedTypeNames } from '../imports/registry';
+import { openImports } from '../imports/state';
 import { KindGlyph } from './icons';
 import { paletteItems } from '../copilot/ui';
 import { openHelp } from '../help/nav';
@@ -25,6 +27,10 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       for (const e of m.drgElements) out.push({ key: e.id, kind: e.kind, label: e.name, hint: KIND_LABEL[e.kind], run: () => openFocus(e.id, narrow) });
       out.push({ key: 'types', kind: 'type', label: 'Data types', hint: `${m.itemDefinitions.length} types`, run: () => openTypes(narrow) });
       for (const d of m.itemDefinitions) out.push({ key: 'type:' + d.name, kind: 'type', label: d.name, hint: 'Data type', run: () => openTypes(narrow) });
+      // the elements and types of imported models, by their qualified names
+      for (const imp of dmnImports(m)) for (const e of importedElements(m, imp)) out.push({ key: e.id, kind: e.kind, label: e.name, hint: 'Imported ' + KIND_LABEL[e.kind].toLowerCase(), run: () => openFocus(e.id, narrow) });
+      for (const name of importedTypeNames(m)) out.push({ key: 'type:' + name, kind: 'type', label: name, hint: 'Imported data type', run: () => openTypes(narrow) });
+      out.push({ key: 'cmd:imports', kind: 'command', label: 'Imports…', hint: s.imports.length ? `${s.imports.length} imported ${s.imports.length === 1 ? 'model' : 'models'}` : 'Import another model', run: openImports });
       s.tests.cases.forEach((c, i) => out.push({ key: 'case:' + i, kind: 'case', label: c.name, hint: s.results[i]?.pass === false ? 'Test case, fails' : 'Test case', run: () => { selectCase(i); setState({ railOpen: true }); } }));
     }
     for (const f of s.files) {
@@ -51,7 +57,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       if (s.sidecar === null) out.push({ key: 'cmd:create-sidecar', kind: 'command', label: 'Create wizard sidecar', hint: 'Wizard', run: () => { setView('wizard'); createSidecar('form'); } });
     }
     return out;
-  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow, s.selectedId, s.selectedIds, s.selectedLink, s.caseIndex, s.view, s.showTypes]);
+  }, [s.model, s.importsRev, s.imports, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow, s.selectedId, s.selectedIds, s.selectedLink, s.caseIndex, s.view, s.showTypes]);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {

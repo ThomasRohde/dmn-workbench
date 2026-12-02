@@ -22,6 +22,17 @@
     </literalExpression>
   </decision>
 
+  <decision id="d_price" name="Price">
+    <question>What does the customer pay for the order?</question>
+    <variable name="Price" typeRef="number"/>
+    <informationRequirement id="ir_price_order"><requiredInput href="#in_order"/></informationRequirement>
+    <informationRequirement id="ir_price_rate"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <informationRequirement id="ir_price_discount"><requiredDecision href="#d_discount"/></informationRequirement>
+    <literalExpression id="expr_price" typeRef="number">
+      <text>Order.amount * (1 + rates.Base rate) * (1 - Discount) + (if Order.express then 15 else 0)</text>
+    </literalExpression>
+  </decision>
+
   <decision id="d_band" name="Customer band">
     <variable name="Customer band" typeRef="string"/>
     <informationRequirement id="ir_band_customer"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
@@ -32,16 +43,5 @@
       <rule id="band_silver"><inputEntry><text>[2..5)</text></inputEntry><outputEntry><text>"Silver"</text></outputEntry></rule>
       <rule id="band_standard"><inputEntry><text>&lt; 2</text></inputEntry><outputEntry><text>"Standard"</text></outputEntry></rule>
     </decisionTable>
-  </decision>
-
-  <decision id="d_price" name="Price">
-    <question>What does the customer pay for the order?</question>
-    <variable name="Price" typeRef="number"/>
-    <informationRequirement id="ir_price_order"><requiredInput href="#in_order"/></informationRequirement>
-    <informationRequirement id="ir_price_rate"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
-    <informationRequirement id="ir_price_discount"><requiredDecision href="#d_discount"/></informationRequirement>
-    <literalExpression id="expr_price" typeRef="number">
-      <text>Order.amount * (1 + rates.Base rate) * (1 - Discount) + (if Order.express then 15 else 0)</text>
-    </literalExpression>
   </decision>
 </definitions>

@@ -6,13 +6,17 @@
 import * as engine from './engine';
 import type { DecisionTable, DmnModel, EvaluationResult, InvocationTrace, Issue, TableAnalysis } from './engine';
 import { exprOf, findNode, inputsOf, linksOf } from './model-ops';
+import { importsVersion } from './imports/registry';
 
 // ------------------------------------------------------------------ gaps and overlaps
 
-const checks = new WeakMap<DmnModel, Map<string, TableAnalysis>>();
+let checks = new WeakMap<DmnModel, Map<string, TableAnalysis>>();
+/** A table can use names of imported models: when those models are loaded again, the checks are made again. */
+let checksVersion = importsVersion();
 
 /** The gap and overlap check of the table of a decision or BKM. The result is kept as long as the model object lives. */
 export function tableCheck(model: DmnModel, elementId: string): TableAnalysis {
+  if (checksVersion !== importsVersion()) { checksVersion = importsVersion(); checks = new WeakMap(); }
   let byId = checks.get(model);
   if (!byId) checks.set(model, (byId = new Map()));
   let result = byId.get(elementId);

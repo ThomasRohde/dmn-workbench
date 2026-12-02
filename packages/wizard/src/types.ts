@@ -91,9 +91,12 @@ export interface EngineInstance {
 /** The functions of `@dmn-workbench/engine` that the wizard calls. Pass the engine module or the `DmnEngine` global. */
 export interface EngineApi {
   parseDmn(xml: string): { model?: any; issues: EngineIssue[] };
-  createEngine(model: any): EngineInstance;
-  validateModel(model: any): EngineIssue[];
+  /** `options.imports`: the imported models by namespace (see imports.ts). */
+  createEngine(model: any, options?: any): EngineInstance;
+  validateModel(model: any, options?: any): EngineIssue[];
   formatValue(value: any): string;
+  /** Only on an engine from `engineWithImports`: the types of the imported models, by their qualified names (`rates.tCustomer`). */
+  importedTypes?(model: any): EngineItemDefinition[];
 }
 
 // ------------------------------------------------------------------ guided sidecar
@@ -335,6 +338,8 @@ export interface WizardBundle {
   mode: WizardMode;
   sidecar: Sidecar | null;
   dmnXml: string;
+  /** The DMN XML of the models that the model imports (and that those import). Left out when there are none. */
+  imports?: string[];
   meta: WizardMeta;
 }
 

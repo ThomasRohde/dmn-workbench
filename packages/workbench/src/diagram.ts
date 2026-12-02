@@ -5,6 +5,7 @@
 import dagre from '@dagrejs/dagre';
 import type { DmnModel, Diagram, Bounds, Point, DiagramShape, DecisionService, XmlElement } from './engine';
 import { ensureRequirementIds, linksOf, uid, type NodeKind, type Link } from './model-ops';
+import { importedOnDiagram } from './imports/registry';
 
 export const DEFAULT_SIZE: Record<NodeKind, { width: number; height: number }> = {
   decision: { width: 180, height: 52 },
@@ -24,9 +25,14 @@ export function mainDiagram(model: DmnModel): Diagram {
 export function shapeOf(model: DmnModel, id: string): DiagramShape | undefined {
   return model.diagrams[0]?.shapes.find(s => s.dmnElementRef === id);
 }
+/** The size of a new shape. An imported decision service is a plain box: its decisions are not on this diagram. */
+export const IMPORTED_SERVICE_SIZE = { width: 190, height: 52 };
+const sizeOf = (n: { id: string; kind: NodeKind }) => (n.kind === 'decisionService' && n.id.includes('#') ? IMPORTED_SERVICE_SIZE : DEFAULT_SIZE[n.kind]);
 function allNodes(model: DmnModel): { id: string; kind: NodeKind }[] {
   return [
     ...model.drgElements.map(e => ({ id: e.id, kind: e.kind as NodeKind })),
+    // elements of imported models that are on this diagram (their id is namespace#id)
+    ...importedOnDiagram(model).map(e => ({ id: e.id, kind: e.kind as NodeKind })),
     ...model.artifacts.filter(a => a.kind === 'textAnnotation').map(a => ({ id: a.id, kind: 'textAnnotation' as NodeKind })),
   ];
 }
@@ -212,13 +218,13 @@ export function syncDiagram(model: DmnModel, opts: SyncOptions = {}) {
   d.shapes = d.shapes.filter(s => ids.has(s.dmnElementRef));
   const missing = nodes.filter(n => !d.shapes.some(s => s.dmnElementRef === n.id));
   if (missing.length && !hadShapes && nodes.length > 1 && !opts.place) {
-    for (const n of missing) d.shapes.push({ id: uid('shape'), dmnElementRef: n.id, bounds: { x: 0, y: 0, ...DEFAULT_SIZE[n.kind] } });
+    for (const n of missing) d.shapes.push({ id: uid('shape'), dmnElementRef: n.id, bounds: { x: 0, y: 0, ...sizeOf(n) } });
     autoLayout(model);
     return;
   }
   // services last, so that a new service can take its place around decisions that were placed just now
   for (const n of [...missing.filter(m => m.kind !== 'decisionService'), ...missing.filter(m => m.kind === 'decisionService')]) {
-    const size = DEFAULT_SIZE[n.kind];
+    const size = sizeOf(n);
     const at = opts.place?.[n.id];
     d.shapes.push({ id: uid('shape'), dmnElementRef: n.id, bounds: at ? { x: snap(at.x - size.width / 2), y: snap(at.y - size.height / 2), ...size } : freeSpot(d, size) });
     if (n.kind === 'decisionService') fitService(model, n.id);
@@ -275,7 +281,7 @@ export function autoLayout(model: DmnModel) {
   for (const n of allNodes(model)) {
     if (framed.has(n.id)) continue;
     const s = shapeOf(model, n.id);
-    const size = s && n.kind !== 'decisionService' ? { width: s.bounds.width, height: s.bounds.height } : DEFAULT_SIZE[n.kind];
+    const size = s && (n.kind !== 'decisionService' || n.id.includes('#')) ? { width: s.bounds.width, height: s.bounds.height } : sizeOf(n);
     g.setNode(n.id, { ...size });
   }
   for (const l of linksOf(model)) if (g.hasNode(l.source) && g.hasNode(l.target)) g.setEdge(l.source, l.target);

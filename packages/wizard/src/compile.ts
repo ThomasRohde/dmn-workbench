@@ -4,7 +4,7 @@
  * sidecar (as JSON) inline. It needs no network and runs from file:// and in a sandboxed iframe.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
@@ -23,6 +23,12 @@ export interface CompileInput {
   dmnPath?: string;
   /** The DMN XML text, when it is not read from `dmnPath`. */
   dmnText?: string;
+  /**
+   * The DMN XML texts of the models that the model imports (and that those import). Without it, the
+   * compiler looks for them itself when `dmnPath` is given: the file that `locationURI` of the import
+   * names, seen from the folder of the model, else a .dmn file in that folder with the namespace of the import.
+   */
+  imports?: string[];
   /** Where to write the HTML file. Without it, nothing is written and the HTML is only returned. */
   outPath?: string;
   /** Build time for the record (ISO text). Default: now. Set it for a build that must give the same bytes each time. */
@@ -72,6 +78,52 @@ export async function loadWizardAssets(): Promise<WizardAssets> {
   };
   cachedAssets = { engineIife: await bundle(engineEntry, 'DmnEngine'), runtimeJs: await bundle(standalone) };
   return cachedAssets;
+}
+
+interface ImportLike { namespace?: string; locationURI?: string; importType?: string }
+interface ModelLike { namespace?: string; imports?: ImportLike[] }
+
+/**
+ * Reads the models that a DMN file imports, and the models that those import, from the files next to it.
+ * An import that is not found is left out: the check of the model then reports it. Never throws.
+ * `otherFiles`: more .dmn files (full paths) to look in for a namespace, for example all models of a workspace.
+ */
+export function findImportedModels(dmnText: string, dmnPath: string, otherFiles: string[] = []): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const parse = (text: string): ModelLike | undefined => { try { return engine.parseDmn(text).model as ModelLike | undefined; } catch { return undefined; } };
+  const main = parse(dmnText);
+  if (!main) return out;
+  seen.add(main.namespace ?? '');
+  const byNamespace = (folder: string, namespace: string): { path: string; text: string } | undefined => {
+    let names: string[] = [];
+    try { names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort(); } catch { /* only the other files */ }
+    for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
+      try { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
+    }
+    return undefined;
+  };
+  const queue: { model: ModelLike; path: string }[] = [{ model: main, path: resolve(dmnPath) }];
+  for (let item = queue.shift(); item; item = queue.shift()) {
+    for (const imp of item.model.imports ?? []) {
+      const ns = imp.namespace ?? '';
+      if (!ns || seen.has(ns)) continue;
+      const folder = dirname(item.path);
+      let found: { path: string; text: string } | undefined;
+      const uri = (imp.locationURI ?? '').trim();
+      if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
+        const path = resolve(folder, uri);
+        try { if (existsSync(path)) { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
+      }
+      found ??= byNamespace(folder, ns);
+      if (!found) continue;
+      seen.add(ns);
+      out.push(found.text);
+      const model = parse(found.text);
+      if (model) queue.push({ model, path: found.path });
+    }
+  }
+  return out;
 }
 
 const sha256 = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
@@ -143,13 +195,15 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     dmnText = readFileSync(dmnPath, 'utf8');
   }
 
-  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath }, engine);
+  const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
+  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
 
   const bundle: WizardBundle = {
     mode: checked.mode,
     sidecar: (checked.sidecar ?? null) as Sidecar | null,
     dmnXml: dmnText,
+    ...(imports.length ? { imports } : {}),
     meta: {
       ...(dmnPath ? { modelFile: basename(dmnPath) } : {}),
       ...(input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {}),

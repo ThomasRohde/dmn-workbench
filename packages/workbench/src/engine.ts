@@ -34,9 +34,6 @@ const pick = <T>(name: string): T | undefined => (typeof optional[name] === 'fun
 /** The imported models go to every engine call that takes them. */
 const withImports = () => ({ imports: importedModels() });
 
-/** The namespace that marks an import as a DMN model (DMN 1.6). */
-export const DMN_IMPORT_TYPE = 'https://www.omg.org/spec/DMN/20240513/MODEL/';
-
 // ------------------------------------------------------------------ files
 // On the Map, an imported element has the id `namespace#id`. In the file, the shape of an imported element is
 // written as the standard asks: `dmnElementRef="prefix:id"`, with `xmlns:prefix="namespace"` on the root element.

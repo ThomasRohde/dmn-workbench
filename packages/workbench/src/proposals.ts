@@ -5,7 +5,8 @@
 import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engine';
 import type { TestsDoc } from './tests-file';
 import { applyExtraOperation, boxedTarget, normalizeOperation } from './copilot/ops';
-import { connect, createNode, exprOf, findByName, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
+import { applyImportOperation } from './imports/ops';
+import { connect, createNode, exprOf, findByName, findByNameOrImported, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
 
 export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
 
@@ -14,6 +15,12 @@ export interface Operation { op: string; [key: string]: any }
 function need(model: DmnModel, ref: unknown): DrgElement {
   const el = typeof ref === 'string' ? findByName(model, ref) : undefined;
   if (!el) throw new Error(`There is no element with the name "${ref}" in the model.`);
+  return el;
+}
+/** An element that another one requires: it can be an element of an imported model (`rates.Base rate`). */
+function needRequired(model: DmnModel, ref: unknown): DrgElement {
+  const el = typeof ref === 'string' ? findByNameOrImported(model, ref) : undefined;
+  if (!el) throw new Error(`There is no element with the name "${ref}" in the model or in its imported models.`);
   return el;
 }
 function tableOf(model: DmnModel, ref: unknown): DecisionTable {
@@ -130,12 +137,12 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         if (op.question && el.kind === 'decision') el.question = String(op.question);
         if (el.kind === 'bkm' && Array.isArray(op.parameters)) el.encapsulatedLogic!.parameters = op.parameters.map((p: any) => (typeof p === 'string' ? { name: p } : { name: String(p.name), typeRef: p.typeRef }));
         if (op.expression !== undefined && (el.kind === 'decision' || el.kind === 'bkm')) setExprOf(el, { kind: 'literal', id: uid('expr'), text: String(op.expression) });
-        for (const r of Array.isArray(op.requires) ? op.requires : []) { const err = connect(model, need(model, r).id, el.id); if (err) throw new Error(err); }
+        for (const r of Array.isArray(op.requires) ? op.requires : []) { const err = connect(model, needRequired(model, r).id, el.id); if (err) throw new Error(err); }
         for (const r of Array.isArray(op.usedBy) ? op.usedBy : []) { const err = connect(model, el.id, need(model, r).id); if (err) throw new Error(err); }
         break;
       }
-      case 'add_requirement': { const err = connect(model, need(model, op.requires).id, need(model, op.element ?? op.decision).id); if (err) throw new Error(err); break; }
-      case 'remove_element': removeNode(model, need(model, op.element).id); break;
+      case 'add_requirement': { const err = connect(model, needRequired(model, op.requires).id, need(model, op.element ?? op.decision).id); if (err) throw new Error(err); break; }
+      case 'remove_element': removeNode(model, needRequired(model, op.element).id); break; // for an imported element: only its node on the Map and the lines to it
       case 'rename_element': { const err = renameNode(model, tests, need(model, op.element).id, String(op.name ?? '')); if (err) throw new Error(err); break; }
       case 'add_test_case': {
         if (!op.name) throw new Error('add_test_case needs a name.');
@@ -158,7 +165,7 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         tests.cases.splice(i, 1);
         break;
       }
-      default: if (!applyExtraOperation(model, op)) throw new Error(`The operation "${op.op}" is not known.`);
+      default: if (!applyExtraOperation(model, op) && !applyImportOperation(model, tests, op)) throw new Error(`The operation "${op.op}" is not known.`);
     }
   }
 }

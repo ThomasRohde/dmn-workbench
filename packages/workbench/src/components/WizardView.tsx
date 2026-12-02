@@ -81,7 +81,7 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
     state.forced = null;
     state.stop?.();
     try {
-      const handle = frame.mount({ sidecar: check.sidecar ?? null, dmnXml: check.xml, engine: engine.wizardEngine, meta, restore: from });
+      const handle = frame.mount({ sidecar: check.sidecar ?? null, dmnXml: check.xml, engine: engine.wizardEngine, meta, restore: from, ...(check.imports.length ? { imports: check.imports as never } : {}) });
       const dropped = handle.restored.dropped;
       const note = !dropped ? null : handle.mode === 'form' ? 'Some inputs are gone from the model. Their values were dropped.'
         : `${handle.restored.kept ? `Only the first ${count(handle.restored.kept, 'answer')} still fit` : 'The answers no longer fit'} the model and the sidecar. The later answers were dropped.`;
