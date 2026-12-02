@@ -167,6 +167,18 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('1e-400 ** 2 = 1e-800').json).toBe(true);
   });
 
+  it('adds a duration to a date and time in a named zone as time that passes', () => {
+    // the clocks go forward in Berlin on 29 March 2026
+    expect(evaluateFeel('string(date and time("2026-03-28T12:00:00@Europe/Berlin") + duration("PT24H"))').json).toBe('2026-03-29T13:00:00@Europe/Berlin');
+    expect(evaluateFeel('(date and time("2026-03-28T12:00:00@Europe/Berlin") + duration("PT24H")) - date and time("2026-03-28T12:00:00@Europe/Berlin") = duration("PT24H")').json).toBe(true);
+    expect(evaluateFeel('string(date and time("2026-03-29T13:00:00@Europe/Berlin") - duration("PT24H"))').json).toBe('2026-03-28T12:00:00@Europe/Berlin');
+    // the clocks go back on 25 October 2026
+    expect(evaluateFeel('string(date and time("2026-10-24T12:00:00@Europe/Berlin") + duration("P1D"))').json).toBe('2026-10-25T11:00:00@Europe/Berlin');
+    // a fixed offset and no zone stay as before
+    expect(evaluateFeel('string(date and time("2026-03-28T12:00:00+01:00") + duration("PT24H"))').json).toBe('2026-03-29T12:00:00+01:00');
+    expect(evaluateFeel('string(date and time("2026-03-28T12:00:00") + duration("PT24H"))').json).toBe('2026-03-29T12:00:00');
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

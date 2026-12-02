@@ -178,11 +178,12 @@ export function isValidDate(y: number, m: number, d: number): boolean {
 }
 
 /** The offset (seconds east of UTC) of an IANA zone at a local wall-clock time. Null when the zone is not known. */
-export function zoneOffset(zone: string, localSeconds: number): number | null {
+export function zoneOffset(zone: string, localSeconds: number, atInstant = false): number | null {
   try {
     const fmt = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
+      era: 'short',
       year: 'numeric',
       month: 'numeric',
       day: 'numeric',
@@ -192,10 +193,18 @@ export function zoneOffset(zone: string, localSeconds: number): number | null {
     });
     const offsetAt = (utcSeconds: number): number => {
       const parts: Record<string, number> = {};
-      for (const p of fmt.formatToParts(new Date(utcSeconds * 1000))) if (p.type !== 'literal') parts[p.type] = Number(p.value);
+      let beforeChrist = false;
+      for (const p of fmt.formatToParts(new Date(utcSeconds * 1000))) {
+        if (p.type === 'era') beforeChrist = p.value.startsWith('B');
+        else if (p.type !== 'literal') parts[p.type] = Number(p.value);
+      }
+      // the year before year 1 is year 0 here, and 1 BC in the calendar of the formatter
+      if (beforeChrist) parts.year = 1 - parts.year;
       const local = daysFromCivil(parts.year, parts.month, parts.day) * 86400 + (parts.hour % 24) * 3600 + parts.minute * 60 + parts.second;
       return local - Math.floor(utcSeconds);
     };
+    // with atInstant the number is a point on the timeline (seconds in UTC), not a wall-clock time
+    if (atInstant) return offsetAt(localSeconds);
     let offset = offsetAt(localSeconds);
     offset = offsetAt(localSeconds - offset);
     return offset;

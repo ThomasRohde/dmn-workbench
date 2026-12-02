@@ -27,6 +27,7 @@ import {
   isContext,
   localSeconds,
   offsetOf,
+  zoneOffset,
   parseDate,
   parseDateTime,
   parseDuration,
@@ -327,6 +328,13 @@ function addSeconds(d: FeelDate | FeelDateTime | FeelTime, seconds: number): Fee
     return new FeelDate(c.year, c.month, c.day);
   }
   if (d instanceof FeelTime) return timeFromSeconds(timeSeconds(d) + seconds, d.offset, d.zone);
+  // In a named time zone the duration is time that passes: over a change to or from summer time,
+  // 24 hours later is not the same clock time on the next day.
+  if (d.zone) {
+    const instant = localSeconds(d) - offsetOf(d) + seconds;
+    const offset = zoneOffset(d.zone, Math.floor(instant), true);
+    if (offset !== null) return dateTimeFromLocalSeconds(instant + offset, d.offset, d.zone);
+  }
   return dateTimeFromLocalSeconds(localSeconds(d) + seconds, d.offset, d.zone);
 }
 
