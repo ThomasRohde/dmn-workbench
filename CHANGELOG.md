@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- The extension program `extension.mjs` is now built from two packages: `host-core` (the local server, the
+  file rules and the agent actions) and `host-canvas` (the Copilot part). A user sees no difference.
+- The agent action `open_file` opens a `.dmn` file only.
+
 ## [0.3.0] - 2026-12-02
 
 The first version. It contains all work up to now.
