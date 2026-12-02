@@ -1,35 +1,49 @@
 # TODO
 
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
-and remove it when it is done. Newest decisions are at the top of each list.
+and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 2 December 2026.
+Last update: 2 December 2026 (triage after the work on the repository).
 
-## In work now
+State: everything is merged into `main`. No pull request and no other branch is open. All packages
+have version 0.3.0. No release is published yet.
 
-- Nothing at the moment. (Imported models in the workbench are done: see the list under "Workbench"
-  for what is missing or weak.)
+## Now
 
-## Next
-
-- **Make the repository production grade.** Asked for by Thomas on 2 December 2026. Done: the
-  clean-up, the reference documents in `docs`, one version for all packages, the release workflow,
-  the browser tests in CI, dependency updates (Dependabot, one pull request a month), and the root `README.md`,
-  `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `LICENSE` (MIT). Still open:
-  - The first release: give the changelog the version and the date, then push the tag `v0.3.0`.
-  - Lint and format rules, test coverage, and a check of the size of the bundle.
-  - Dependabot does not propose new major versions of the libraries. Look for them by hand from
-    time to time (`npm outdated`).
-- **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
+- **See the workbench in the Copilot app after the library updates** (Thomas). The libraries moved
+  to new major versions on 2 December 2026 (Preact 11, dagre 3, lezer-feel 3). All tests pass, but
+  the last look inside the Copilot app was before that. Open a model, edit a table, look at the Map.
+- **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
   proposal with several choices (`alternatives`).
+- **The first release.** After the two checks above: give `CHANGELOG.md` the version 0.3.0 and
+  the date, then push the tag `v0.3.0`. The release workflow builds, tests, and publishes the
+  extension as a zip file.
+
+## Next
+
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
+- **More quality gates.** Lint and format rules, test coverage, and a check of the size of the
+  bundle (app.js is 1375 KB).
+- **The browser tests of the wizard in CI.** CI runs the browser smoke tests of the workbench. The
+  wizard tests (`npm run test:browser -w @dmn-workbench/wizard`) still run by hand.
+- **Watch the browser tests on Linux.** Three timing faults showed in CI on 2 December 2026 and are
+  corrected. If a check fails now and then, find the cause; do not only run it again.
+- **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
+  renames: the model can break without a message at the place of the change.)
+- **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty
+  field does not stop a step.
+- **New major versions of the libraries.** Dependabot proposes minor and patch versions only, once
+  a month. Look for new major versions by hand from time to time (`npm outdated`).
 
-## Engine
+## Later
 
-- Rename of a type field does not update FEEL text or test files.
+Known limits and gaps, by part. None of them stops the use of the product.
+
+### Engine
+
 - DMN TCK, level 3: 124 results still fail (the largest groups: regular-expression flags in
   `matches`, Java functions, some type conversions, time zone equality). 18 are skipped because
   they call a BKM or decision service directly.
@@ -47,7 +61,7 @@ Last update: 2 December 2026.
   them as XML and the workbench cannot edit them.
 - Static types for FEEL expressions (to show type errors while typing) do not exist.
 
-## Workbench
+### Workbench
 
 - Imported models, what is missing or weak:
   - Imported elements are read only, and lines between two imported elements are not drawn on the Map.
@@ -76,9 +90,8 @@ Last update: 2 December 2026.
   "delete file" in the workbench.
 - The fleet insurance sample has no diagram positions, so the Map uses auto layout and is crowded.
 
-## Wizard
+### Wizard
 
-- Without `required` in the sidecar no field is marked, and an empty field does not stop a step.
 - Lists: rows move with the keyboard only (Alt+Arrow); no drag and drop; no search in long lists.
 - Without a sidecar the item line and the headline of the result are guesses from field names.
 - No saving between visits. The record carries the answer log, but there is no "paste a log" screen
