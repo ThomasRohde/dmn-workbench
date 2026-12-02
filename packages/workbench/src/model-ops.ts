@@ -310,11 +310,21 @@ export function fieldsOf(model: DmnModel, typeRef: string | undefined, depth = 0
   if (def.components.length) return def.components;
   return def.typeRef ? fieldsOf(model, def.typeRef, depth + 1) : [];
 }
+/** The parts of a list of permitted values, as they are written. */
+const allowedParts = (text: string) => text.match(/"(?:[^"\\]|\\.)*"|[^,]+/g)?.map(s => s.trim()).filter(Boolean) ?? [];
+/**
+ * The permitted values as FEEL literals, as the model writes them ("Low" with its quotes, 1234567890123456 without).
+ * For a place that offers FEEL text: a long number that `allowedList` keeps as text is still a number here.
+ */
+export function allowedLiterals(model: DmnModel, typeRef: string | undefined, own?: string): string[] {
+  const text = own ?? allowedText(model, typeRef);
+  return text && allowedList(model, typeRef, own) ? allowedParts(text) : [];
+}
 /** The permitted values of a type as a plain list, when they are simple literals ("Low", "Medium" or 1, 2, 3). */
 export function allowedList(model: DmnModel, typeRef: string | undefined, own?: string): unknown[] | null {
   const text = own ?? allowedText(model, typeRef);
   if (!text) return null;
-  const parts = text.match(/"(?:[^"\\]|\\.)*"|[^,]+/g)?.map(s => s.trim()).filter(Boolean) ?? [];
+  const parts = allowedParts(text);
   const out: unknown[] = [];
   for (const p of parts) {
     if (/^".*"$/.test(p)) { try { out.push(JSON.parse(p)); } catch { return null; } }

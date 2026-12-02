@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import type { DmnModel } from '../src/engine';
-import { connect, fieldsOf, findByName, findByNameOrImported, findNode, findType, linksOf, neighbours, removeNode, renameNode, scopeFor, typeNames, allowedList, baseType } from '../src/model-ops';
+import { connect, fieldsOf, findByName, findByNameOrImported, findNode, findType, linksOf, neighbours, removeNode, renameNode, scopeFor, typeNames, allowedList, allowedLiterals, baseType } from '../src/model-ops';
 import { syncDiagram, shapeOf } from '../src/diagram';
 import { applyOperations } from '../src/proposals';
 import { parseTests } from '../src/tests-file';
@@ -53,6 +53,9 @@ describe('elements of an imported model', () => {
     expect(allowedList(m, 'rates.tRegion')).toEqual(['North', 'South', 'West']);
     // a number that a JavaScript number cannot keep stays as it is written
     expect(allowedList(m, undefined, '9007199254740993, 5')).toEqual(['9007199254740993', 5]);
+    // as FEEL text it is still a number, and a text keeps its quotes
+    expect(allowedLiterals(m, undefined, '1234567890123456, 5, "Low"')).toEqual(['1234567890123456', '5', '"Low"']);
+    expect(allowedLiterals(m, undefined, '>= 18')).toEqual([]);
     expect(baseType(m, 'rates.tRegion')).toBe('string');
     expect(findType(m, 'tCustomer')).toBeUndefined();
     expect(importedTypeNames(m)).toEqual(['rates.tRegion', 'rates.tCustomer']);
