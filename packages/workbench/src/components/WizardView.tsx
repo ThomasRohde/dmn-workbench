@@ -23,6 +23,7 @@ import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizar
 import type { WizardFrameApi } from '../wizard-frame';
 import { Dialog } from './Dialogs';
 import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn } from './icons';
+import { HelpLink } from '../help/nav';
 
 type Pane = 'preview' | 'sidecar';
 type InfoTab = 'problems' | 'help' | 'sources';
@@ -479,6 +480,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     <section class="wv" aria-label="Wizard">
       <header class="wv-bar">
         <h1>Wizard</h1>
+        <HelpLink section="wizards" about="wizards" />
         <span class="pill" data-wizard-mode={check.mode} title={check.mode === 'guided' ? 'Guided: an intake decision of the model decides what to ask.' : 'Form: one step for each input data element of the model.'}>{check.mode === 'guided' ? 'Guided mode' : 'Form mode'}</span>
         {s.sidecar === null && !proposedSidecar && statusPill}
         {narrow && (

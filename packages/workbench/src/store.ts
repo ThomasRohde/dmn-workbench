@@ -23,7 +23,7 @@ import { formatReference } from './wizard/schema';
 
 declare const __ENGINE__: string;
 
-export type View = 'map' | 'focus' | 'split' | 'wizard';
+export type View = 'map' | 'focus' | 'split' | 'wizard' | 'help';
 export interface Check { expected: unknown; actual: unknown; pass: boolean }
 export interface CaseResult {
   evaluation: EvaluationResult | null;
@@ -275,9 +275,9 @@ export function selectLink(id: string | null) { setState({ selectedLink: id, sel
 export function setView(view: View) { setState({ view }); try { localStorage.setItem('dmnwb.view', view); } catch { /* private mode */ } }
 /** Select a node and make sure the Focus editor shows it. */
 export function openFocus(id: string, narrow = false) {
-  setState({ selectedId: id, selectedIds: [id], selectedLink: null, showTypes: false, view: narrow || state.view === 'map' || state.view === 'wizard' ? 'focus' : state.view });
+  setState({ selectedId: id, selectedIds: [id], selectedLink: null, showTypes: false, view: narrow || state.view === 'map' || state.view === 'wizard' || state.view === 'help' ? 'focus' : state.view });
 }
-export function openTypes(narrow = false) { setState({ showTypes: true, view: narrow || state.view === 'map' || state.view === 'wizard' ? 'focus' : state.view }); }
+export function openTypes(narrow = false) { setState({ showTypes: true, view: narrow || state.view === 'map' || state.view === 'wizard' || state.view === 'help' ? 'focus' : state.view }); }
 export function selectCase(i: number) { setState({ caseIndex: i }); }
 
 // ------------------------------------------------------------------ files

@@ -5,6 +5,8 @@ import { useMemo, useState } from 'preact/hooks';
 import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { KindGlyph } from './icons';
+import { openHelp } from '../help/nav';
+import { SECTIONS } from '../help/sections';
 
 interface Item { key: string; kind: string; label: string; hint: string; run: () => void }
 
@@ -30,6 +32,8 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     out.push({ key: 'cmd:new', kind: 'command', label: 'New model…', hint: 'Command', run: () => setNaming(true) });
     out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
+    out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
+    for (const sec of SECTIONS) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
     if (m) {
       out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: () => { save(); } });
       if (s.asks.length) out.push({ key: 'cmd:answers', kind: 'command', label: 'Show the answers from Copilot', hint: 'Command', run: () => setState({ answerOpen: true }) });

@@ -9,6 +9,7 @@ import { decisionsOf, inputsOf, linksOf } from '../model-ops';
 import { callsOf } from '../insight';
 import { ValueField, DraftInput, looseText } from './InputFields';
 import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
+import { HelpLink } from '../help/nav';
 
 /** Decisions in the order of the flow: the ones that others need first, the final ones last. */
 export function orderedDecisions(model: DmnModel) {
@@ -85,6 +86,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
   const head = (
     <div class="rail-head">
       <h2>Test cases</h2>
+      <HelpLink section="tests" about="tests" />
       <Segments results={s.results} onPick={selectCase} current={s.caseIndex} />
       {cases.length > 0 && (
         <span class="counts" aria-live="polite">
