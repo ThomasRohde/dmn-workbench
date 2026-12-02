@@ -19,8 +19,9 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
 
 - **A second host, phase 2: a desktop app.** An Electron app that uses the host core, with an MCP
   server so that an assistant can use the actions. Without an assistant the workbench shows no
-  Copilot buttons. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done: it is
-  merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts when Thomas says so.
+  Copilot buttons. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done:
+  it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
+  when Thomas says so.
 
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
