@@ -1,0 +1,37 @@
+name: Release
+
+# A tag such as v0.3.0 makes a release with the built extension as a zip file.
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish the extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: The tag is the version of every part
+        run: node scripts/check-versions.mjs "$GITHUB_REF_NAME"
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - name: The committed extension is the build of this source
+        run: git diff --exit-code -- .github/extensions/dmn-workbench
+      - name: Pack the extension
+        run: |
+          cd .github/extensions
+          zip -r "$GITHUB_WORKSPACE/dmn-workbench-$GITHUB_REF_NAME.zip" dmn-workbench
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag

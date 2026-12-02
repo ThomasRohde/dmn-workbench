@@ -1,6 +1,6 @@
 {
   "name": "@dmn-workbench/workbench",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "The DMN Workbench canvas UI (Studio layout): Map, Focus and the test rail. Bundled into .github/extensions/dmn-workbench/ui.",
@@ -22,7 +22,7 @@
     "@codemirror/view": "^6.26.0",
     "@dagrejs/dagre": "^1.1.4",
     "@dmn-workbench/engine": "*",
-    "@dmn-workbench/wizard": "^0.1.0",
+    "@dmn-workbench/wizard": "*",
     "@lezer/highlight": "^1.2.0",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",

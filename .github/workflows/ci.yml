@@ -24,6 +24,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run check:versions
       # The engine is built first: the wizard and the workbench use its bundle.
       - run: npm run build
       - run: npm run typecheck
