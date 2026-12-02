@@ -111,6 +111,13 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .views button:disabled { color: var(--color-neutral-400); }
 .counts { font-size: 13px; color: var(--fg-2); white-space: nowrap; }
 .tools { display: flex; gap: 4px; align-items: center; }
+/* At a normal panel width the top bar has little room: the file name comes before the shortcut hint and the test counts (the test rail shows the counts too). */
+@media (max-width: 1640px) {
+  .app:not(.narrow) .topbar { gap: 12px 10px; }
+  .app:not(.narrow) .topbar > .btn kbd, .app:not(.narrow) .topbar .counts { display: none; }
+  .app:not(.narrow) .views { margin-left: 0; gap: 0; }
+  .app:not(.narrow) .views button { padding: 0 10px; }
+}
 .app.narrow { --pad: 16px; }
 .app.narrow .topbar { padding: 8px 16px; gap: 8px; }
 .app.narrow .brand { flex-direction: column; align-items: flex-start; gap: 0; }

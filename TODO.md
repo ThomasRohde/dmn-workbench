@@ -33,7 +33,6 @@ Last update: 2 December 2026.
   Playwright, which is not a dependency of the project.
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
-- **Top bar at normal width.** With five views the file name is cut short at 1360 px.
 
 ## Engine
 
