@@ -7792,6 +7792,11 @@ var Reader = class {
     if (e.attributes.label !== void 0) b.label = e.attributes.label;
     const d = this.text(e, "description");
     if (d !== void 0) b.description = d;
+    const ext = this.kid(e, "extensionElements");
+    if (ext) b.extensionElements = this.raw(ext);
+    const other = {};
+    for (const key of Object.keys(e.attributes)) if (key.includes(":") && !key.startsWith("xmlns:")) other[key] = e.attributes[key];
+    if (Object.keys(other).length) b.otherAttributes = other;
     return b;
   }
   findExpression(e) {
@@ -8248,7 +8253,7 @@ function unary(name, u) {
   return u ? el(name, { id: u.id }, [textEl("text", u.text)]) : void 0;
 }
 function exprAttrs(x, more = {}) {
-  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more };
+  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more, ...x.otherAttributes ?? {} };
 }
 function literal(name, x) {
   return el(name, exprAttrs(x, { expressionLanguage: x.expressionLanguage }), [...baseKids(x), textEl("text", x.text)]);
@@ -12006,7 +12011,12 @@ var EngineImpl = class _EngineImpl {
     return void 0;
   }
   isCollectionType(typeRef) {
-    return !!typeRef && !!this.lookupType(typeRef)?.item.isCollection;
+    let found = this.lookupType(typeRef);
+    for (let i = 0; found && i < 20; i++) {
+      if (found.item.isCollection) return true;
+      found = found.item.components.length || !found.item.typeRef ? void 0 : found.unit.lookupType(found.item.typeRef);
+    }
+    return false;
   }
   // ------------------------------------------------------------ model check
   validate() {

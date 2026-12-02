@@ -147,6 +147,20 @@ describe('writing DMN 1.6', () => {
     expect(parseDmn(out).model!.drgElements).toEqual(m.drgElements);
   });
 
+  it('keeps vendor data on an expression', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:v="https://example.org/v" id="m" name="M" namespace="n">
+      <decision id="d" name="D"><variable name="D"/>
+        <literalExpression id="e" v:colour="red"><extensionElements><v:setting value="keep me"/></extensionElements><text>1</text></literalExpression>
+      </decision>
+    </definitions>`;
+    const m = parseDmn(xml).model!;
+    const out = serializeDmn(m);
+    expect(out).toContain('<v:setting value="keep me"/>');
+    expect(out).toContain('v:colour="red"');
+    expect(parseDmn(out).model!.drgElements).toEqual(m.drgElements);
+    expect(createEngine(m).evaluate({}).values.D).toBe(1);
+  });
+
   it('makes a new empty model', () => {
     const m = createModel('My model');
     const again = parseDmn(serializeDmn(m));

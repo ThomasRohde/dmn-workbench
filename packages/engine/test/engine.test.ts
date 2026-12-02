@@ -292,6 +292,17 @@ describe('the requirements graph', () => {
     expect(run(m, { At: '13:4', When: '2026-12-01T13' }).issues.map((i) => i.code)).toEqual(['INPUT_TYPE', 'INPUT_TYPE']);
   });
 
+  it('treats another name for a list type as a list type', () => {
+    const m = model(decision('One', '2', [], 'Numbers'), decision('Two', '2', [], 'Alias'));
+    m.itemDefinitions = [
+      { id: 't1', name: 'Numbers', typeRef: 'number', isCollection: true, components: [] },
+      { id: 't2', name: 'Alias', typeRef: 'Numbers', isCollection: false, components: [] },
+    ];
+    const r = run(m, {});
+    expect(r.issues).toEqual([]);
+    expect(r.values).toEqual({ One: [2], Two: [2] });
+  });
+
   it('works with dates as inputs', () => {
     const m = model(input('Birth date', 'date'), decision('Age', 'years and months duration(Birth date, today()).years', ['in_Birth date']));
     const r = createEngine(m, { now: new Date(2026, 11, 1) }).evaluate({ 'Birth date': '1990-12-02' });

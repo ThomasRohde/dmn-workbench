@@ -166,6 +166,10 @@ export interface ExpressionBase {
   typeRef?: string;
   label?: string;
   description?: string;
+  /** Raw `<extensionElements>` block of the expression, kept and written back unchanged. */
+  extensionElements?: XmlElement;
+  /** Vendor attributes of the expression (attributes with a namespace prefix), kept and written back. */
+  otherAttributes?: Record<string, string>;
 }
 
 /** FEEL text. */

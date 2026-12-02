@@ -656,7 +656,13 @@ export class EngineImpl implements Engine {
   }
 
   isCollectionType(typeRef: string | undefined): boolean {
-    return !!typeRef && !!this.lookupType(typeRef)?.item.isCollection;
+    // A type can be another name for a list type (an alias): follow the chain, with a limit against loops.
+    let found = this.lookupType(typeRef);
+    for (let i = 0; found && i < 20; i++) {
+      if (found.item.isCollection) return true;
+      found = found.item.components.length || !found.item.typeRef ? undefined : found.unit.lookupType(found.item.typeRef);
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ model check

@@ -218,6 +218,12 @@ class Reader {
     if (e.attributes.label !== undefined) b.label = e.attributes.label;
     const d = this.text(e, 'description');
     if (d !== undefined) b.description = d;
+    // Vendor data on the expression itself is kept: an extension block, and attributes with a prefix.
+    const ext = this.kid(e, 'extensionElements');
+    if (ext) b.extensionElements = this.raw(ext);
+    const other: Record<string, string> = {};
+    for (const key of Object.keys(e.attributes)) if (key.includes(':') && !key.startsWith('xmlns:')) other[key] = e.attributes[key];
+    if (Object.keys(other).length) b.otherAttributes = other;
     return b;
   }
 
