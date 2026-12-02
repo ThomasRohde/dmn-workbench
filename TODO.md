@@ -12,10 +12,10 @@ Last update: 2 December 2026.
 
 ## Next
 
-- **Check Copilot actions that change the model inside the Copilot app.** "Explain this decision"
-  works in the app (confirmed by Thomas on 2 December 2026). Still to check with the real agent: it
-  answers a change request through `propose_change`, passes `requestRef`, uses `alternatives` for
-  choices, and makes small changes (`set_cell`) where a small change is asked for.
+- **Copilot in the app: two checks left.** Confirmed by Thomas in the Copilot app on 2 December
+  2026: "Explain this decision" works, and "Add test cases for the limits" comes back as a proposal
+  linked to the request, with Accept and Reject. Still to check with the real agent: it uses
+  `alternatives` when asked for choices, and makes a small change (`set_cell`) for "Fix this cell".
 - **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
   line in the shortcuts).
 - **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
