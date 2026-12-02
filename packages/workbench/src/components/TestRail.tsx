@@ -8,6 +8,9 @@ import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, 
 import { decisionsOf, inputsOf, linksOf } from '../model-ops';
 import { callsOf } from '../insight';
 import { ValueField, DraftInput, looseText } from './InputFields';
+import { CopilotButton } from '../copilot/CopilotUI';
+import type { Target } from '../copilot/actions';
+import { isMenuKey, openMenu } from '../copilot/ui';
 import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
 
 /** Decisions in the order of the flow: the ones that others need first, the final ones last. */
@@ -71,8 +74,25 @@ export function TestRail({ narrow }: { narrow: boolean }) {
   const fail = failureSentence(s);
   const selected = cases[s.caseIndex];
 
+  /** The menu of a test case: edit, copy, delete, and the Copilot actions for the case. */
+  const caseMenu = (at: { x: number; y: number } | Element, i: number, returnTo: HTMLElement | null) => {
+    selectCase(i);
+    return openMenu(at, {
+      label: `Menu for the test case ${cases[i]?.name ?? ''}`, title: cases[i]?.name, returnTo, targets: [{ place: 'case', caseIndex: i }],
+      items: [
+        { key: 'edit', label: 'Edit', icon: <IconEdit />, kbd: 'Enter', run: () => setState({ editCase: i }) },
+        { key: 'copy', label: 'Copy', icon: <IconCopy />, run: () => addCase(i) },
+        { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => deleteCase(i) },
+      ],
+    });
+  };
+  const columnTarget = (id: string): Target[] => [{ place: 'railColumn', elementId: id }];
+  const selectedColumn = columns.find(d => d.id === s.selectedId && d.kind === 'decision');
+
   const onKey = (e: KeyboardEvent) => {
+    if (isMenuKey(e) && (e.target as Element).closest('th')) { const th = (e.target as Element).closest('th') as HTMLElement; const id = th.dataset.col; if (id && openMenu(th, { label: 'Copilot actions for this column', targets: columnTarget(id), returnTo: e.target as HTMLElement })) e.preventDefault(); return; }
     if ((e.target as Element).closest('button, input')) return;
+    if (isMenuKey(e)) { const row = bodyRef.current?.querySelector(`[data-case="${s.caseIndex}"]`) as HTMLElement | null; if (row && cases[s.caseIndex]) { e.preventDefault(); caseMenu(row.querySelector('th') ?? row, s.caseIndex, row); } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const i = Math.min(cases.length - 1, Math.max(0, s.caseIndex + (e.key === 'ArrowDown' ? 1 : -1)));
@@ -93,6 +113,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
       )}
       {!s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
       <span class="grow" />
+      <CopilotButton label={narrow ? undefined : 'Copilot'} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
       <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
       <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>
     </div>
@@ -128,7 +149,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
             <thead>
               <tr>
                 <th class="c-name" scope="col">Case</th>
-                {columns.map(d => <th scope="col" class={`${s.selectedId === d.id ? 'cur' : ''}${d.kind === 'bkm' ? ' fn' : ''}`}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={d.kind === 'bkm' ? `Function "${d.name}": the result of its first call in each case. Click to open.` : `Open "${d.name}"`}>{d.name}</button></th>)}
+                {columns.map(d => <th scope="col" data-col={d.id} class={`${s.selectedId === d.id ? 'cur' : ''}${d.kind === 'bkm' ? ' fn' : ''}`} onContextMenu={e => { if (openMenu({ x: e.clientX, y: e.clientY }, { label: `Copilot actions for the column ${d.name}`, title: d.name, targets: columnTarget(d.id), items: [{ key: 'open', label: 'Open in Focus', run: () => openFocus(d.id, narrow) }] })) e.preventDefault(); }}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={d.kind === 'bkm' ? `Function "${d.name}": the result of its first call in each case. Click to open.` : `Open "${d.name}"`}>{d.name}</button></th>)}
                 <th scope="col" class="c-result">Result</th>
                 <th class="c-actions"><span class="sr-only">Actions</span></th>
               </tr>
@@ -139,7 +160,8 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                 const on = i === s.caseIndex;
                 return (
                   <tr key={i} class={`${on ? 'on' : ''} ${r?.pass === false ? 'failed' : ''}`} data-case={i} tabIndex={on ? 0 : -1} aria-selected={on}
-                    onClick={() => selectCase(i)} onDblClick={() => setState({ editCase: i })}>
+                    onClick={() => selectCase(i)} onDblClick={() => setState({ editCase: i })}
+                    onContextMenu={e => { if (caseMenu({ x: e.clientX, y: e.clientY }, i, e.currentTarget as HTMLElement)) e.preventDefault(); }}>
                     <th scope="row" class="c-name">{c.name}</th>
                     {columns.map(d => {
                       if (d.kind === 'bkm') {
@@ -163,7 +185,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                     })}
                     <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}</td>
                     <td class="c-actions">
-                      {r?.pass === false && <button class="btn ghost sm icon" aria-label={`Ask Copilot why the case ${c.name} fails`} title="Ask Copilot why this case fails" onClick={e => { e.stopPropagation(); selectCase(i); openAsk({ caseIndex: i, preset: 'why-fail' }); }}><IconSpark /></button>}
+                      <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? 'Copilot: why did this case fail, fix the model, or fix the expectation' : 'Copilot: why this result, and cases near this one'} />
                       <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
                       <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>
                       <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>

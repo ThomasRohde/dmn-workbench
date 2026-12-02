@@ -20,6 +20,7 @@ import { applySidecarOperations, diffCounts, isSidecarOperation, lineDiff, nameC
 import { formStarter, guidedStarter } from './wizard/starter';
 import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
 import { formatReference } from './wizard/schema';
+import { agentExtras } from './copilot/agent';
 
 declare const __ENGINE__: string;
 
@@ -41,6 +42,8 @@ export interface Proposal {
   changes: Change[]; results: CaseResult[]; issues: Issue[];
   /** The revision of the model, tests and sidecar that the proposal was made from. */
   baseRev: number;
+  /** The request from the canvas that this proposal answers, when the workbench knows it. */
+  source?: { title: string; actionId?: string };
 }
 /** The check of the wizard: the model as XML, the sidecar as data, and the problems. */
 export interface WizardCheck {
@@ -59,7 +62,12 @@ export interface AskEntry {
   /** waiting: the agent works. answered: `text` is its answer. chat: the answer is in the chat. offline: not connected (dev server). */
   status: 'waiting' | 'answered' | 'chat' | 'error' | 'offline';
   text: string;
+  /** Set when the request came from a Copilot action of the canvas: the action, what it was about, and what kind of answer it expects. */
+  actionId?: string; about?: string; expects?: string;
+  /** A short name that the agent passes back with its proposal (requestRef). */
+  ref?: string;
 }
+export type AskMeta = Pick<AskEntry, 'actionId' | 'about' | 'expects' | 'ref'>;
 export interface ConfirmAction { label: string; kind?: 'primary' | 'danger'; run?: () => void | Promise<unknown> }
 export interface Confirm { title: string; text: string; actions: ConfirmAction[] }
 interface Snapshot { model: DmnModel; tests: TestsDoc; sidecar: string | null; rev: number; label: string; key?: string; at: number }
@@ -95,6 +103,8 @@ export interface State {
   results: CaseResult[];
   issues: Issue[];
   proposal: Proposal | null;
+  /** All choices, when Copilot proposed more than one way. `proposal` is the one that is shown. */
+  proposalOptions: Proposal[];
   decided: { id: string; title: string; status: 'accepted' | 'rejected' }[];
   goTo: boolean;
   editCase: number | null;
@@ -116,7 +126,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, decided: [], goTo: false, editCase: null, railOpen: true, toast: null,
+  proposal: null, proposalOptions: [], decided: [], goTo: false, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
 };
@@ -442,7 +452,16 @@ export function deleteCase(i: number) {
 
 // ------------------------------------------------------------------ proposals from the agent
 
-export function propose(input: { title?: string; description?: string; dmn?: string; operations?: Operation[]; tests?: string; sidecar?: string }) {
+interface ProposalInput { title?: string; description?: string; dmn?: string; operations?: Operation[]; tests?: string; sidecar?: string; requestRef?: string; alternatives?: ProposalInput[] }
+
+/** The request of the canvas that a proposal answers: the one with the same requestRef, or the one that Copilot works on now. */
+function sourceOf(ref: unknown): Proposal['source'] {
+  const ask = (typeof ref === 'string' && ref ? state.asks.find(a => a.ref === ref) : undefined) ?? [...state.asks].reverse().find(a => a.status === 'waiting');
+  return ask ? { title: ask.title, actionId: ask.actionId } : undefined;
+}
+
+/** Make one proposal from the input of the agent. It changes nothing in the state. */
+function makeProposal(input: ProposalInput, id: string) {
   if (!state.model) throw new Error('No model is open in the workbench.');
   let model = structuredClone(state.model), tests = structuredClone(state.tests);
   let sidecar = state.sidecar;
@@ -476,15 +495,12 @@ export function propose(input: { title?: string; description?: string; dmn?: str
   }
   if (!changes.length) throw new Error('The proposal does not change anything.');
   const proposal: Proposal = {
-    id: 'p' + Date.now().toString(36), title: input.title?.trim() || 'Change from Copilot', description: input.description?.trim() ?? '',
-    model, tests, sidecar, changes, ...evaluateAll(model, tests), baseRev: state.rev,
+    id, title: input.title?.trim() || 'Change from Copilot', description: input.description?.trim() ?? '',
+    model, tests, sidecar, changes, ...evaluateAll(model, tests), baseRev: state.rev, source: sourceOf(input.requestRef),
   };
   const wizard = sidecar !== state.sidecar || changes.some(c => !c.sidecar && c.kind !== 'test') ? checkWizard(model, sidecar, state.filePath) : null;
-  const focusId = changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
-  const onlySidecar = changes.every(c => c.sidecar);
-  setState({ proposal, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
   const counts = testCounts(proposal.results);
-  return {
+  const answer = {
     proposalId: proposal.id, status: 'waiting for the user to accept or reject',
     changes: changes.map(c => c.text),
     issues: proposal.issues.map(i => `${i.severity}: ${i.message}`),
@@ -492,6 +508,44 @@ export function propose(input: { title?: string; description?: string; dmn?: str
     testsWithThisChange: { passed: counts.passed, failed: counts.failed, failedCases: tests.cases.filter((_c, i) => proposal.results[i]?.pass === false).map(c => c.name) },
     ...(wizard ? { wizardWithThisChange: { mode: wizard.mode, ok: wizard.ok, problems: wizard.problems.map(problemLine) } } : {}),
   };
+  return { proposal, answer };
+}
+
+/** Show a proposal: select the element that it changes, or the Wizard view when it changes only the sidecar. */
+function showProposal(proposal: Proposal, options: Proposal[]) {
+  const focusId = proposal.changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
+  const onlySidecar = proposal.changes.every(c => c.sidecar);
+  setState({ proposal, proposalOptions: options, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
+}
+
+/**
+ * A proposal from the agent. With "alternatives" the agent gives several ways to do the same thing:
+ * each one is a proposal of its own, the user sees them as choices and accepts one.
+ */
+export function propose(input: ProposalInput) {
+  const stamp = 'p' + Date.now().toString(36);
+  const alts = Array.isArray(input.alternatives) ? input.alternatives.filter(a => a && typeof a === 'object') : [];
+  if (!alts.length) {
+    const { proposal, answer } = makeProposal(input, stamp);
+    showProposal(proposal, [proposal]);
+    return answer;
+  }
+  if (alts.length > 4) throw new Error('Give at most 4 alternatives.');
+  const made = alts.map((a, i) => {
+    try { return makeProposal({ ...a, title: a.title?.trim() || `Way ${i + 1}`, requestRef: input.requestRef }, `${stamp}-${i + 1}`); }
+    catch (e: any) { throw new Error(`Alternative ${i + 1}${a.title ? ` ("${a.title}")` : ''}: ${e.message}`); }
+  });
+  showProposal(made[0].proposal, made.map(m => m.proposal));
+  return {
+    status: 'waiting for the user to choose one of the alternatives, or to reject them all', shown: made[0].proposal.id,
+    ...(input.title ? { title: input.title } : {}),
+    alternatives: made.map(m => ({ title: m.proposal.title, ...m.answer })),
+  };
+}
+/** Show another one of the choices that Copilot gave. */
+export function pickProposal(index: number) {
+  const p = state.proposalOptions[index];
+  if (p && state.proposal && state.proposalOptions.includes(state.proposal)) showProposal(p, state.proposalOptions);
 }
 export function acceptProposal() {
   const p = state.proposal;
@@ -499,11 +553,11 @@ export function acceptProposal() {
   // The proposal holds the whole model, tests and sidecar as they were when it was made. If something changed
   // since then, accepting it would throw those changes away without a word. So it is not applied.
   if (state.rev !== p.baseRev) {
-    setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+    setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
     toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask Copilot for the change again.', 'error');
     return;
   }
-  setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
+  setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
   update('Accept: ' + p.title, (model, tests, side) => {
     for (const k of Object.keys(model)) delete (model as any)[k];
     Object.assign(model, structuredClone(p.model));
@@ -516,7 +570,7 @@ export function acceptProposal() {
 export function rejectProposal() {
   const p = state.proposal;
   if (!p) return;
-  setState({ proposal: null, decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
+  setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
 }
 
 // ------------------------------------------------------------------ the wizard
@@ -611,14 +665,17 @@ function describeWizard(s: State, draft?: string) {
 export function openAsk(ctx: AskContext = {}) { setState({ ask: ctx, goTo: false }); }
 
 /** Send a request to the Copilot agent, with the context of the selection. The answer comes back as an event. */
-export async function sendAsk(title: string, request: string, ctx: AskContext = {}, pasted = '') {
-  const prompt = buildPrompt(state, request, ctx, pasted);
+export function sendAsk(title: string, request: string, ctx: AskContext = {}, pasted = '') {
+  return sendPrompt(title, buildPrompt(state, request, ctx, pasted));
+}
+/** Send a finished text to the Copilot agent. `meta` says which Copilot action of the canvas made it. */
+export async function sendPrompt(title: string, prompt: string, meta: AskMeta = {}) {
   const add = (entry: AskEntry) => setState({ ask: null, asks: [...state.asks.slice(-9), entry], answerOpen: true });
   try {
     const sent = await api.askCopilot(prompt, title);
-    add({ id: sent.id, title, prompt, at: Date.now(), status: sent.connected ? 'waiting' : 'offline', text: '' });
+    add({ ...meta, id: sent.id, title, prompt, at: Date.now(), status: sent.connected ? 'waiting' : 'offline', text: '' });
   } catch (e: any) {
-    add({ id: 'local' + Date.now(), title, prompt, at: Date.now(), status: 'error', text: 'The request could not be sent. ' + e.message });
+    add({ ...meta, id: 'local' + Date.now(), title, prompt, at: Date.now(), status: 'error', text: 'The request could not be sent. ' + e.message });
   }
 }
 function onAskUpdate(update: api.AskUpdate) {
@@ -721,7 +778,7 @@ export function buildSnapshot(s: State = state) {
     } : null,
     tests: describeTests(s),
     wizard: model && s.filePath ? { sidecarFile: sidecarPathFor(s.filePath), hasSidecar: s.sidecar !== null } : null,
-    proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting' } : null,
+    proposal: s.proposal ? { id: s.proposal.id, title: s.proposal.title, status: 'waiting', ...(s.proposalOptions.length > 1 ? { alternatives: s.proposalOptions.map(p => p.title) } : {}) } : null,
     decidedProposals: s.decided,
   };
 }
@@ -750,7 +807,7 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
       const known = new Set(state.tests.cases.map(c => c.name));
       const operations: Operation[] = input.cases.map((c: Record<string, unknown>) => ({ ...c, op: known.has(String(c.name)) ? 'update_test_case' : 'add_test_case' }));
       const n = operations.length;
-      const answer = propose({ title: input.title ?? `${n} test ${n === 1 ? 'case' : 'cases'}`, description: input.description, operations });
+      const answer = propose({ title: input.title ?? `${n} test ${n === 1 ? 'case' : 'cases'}`, description: input.description, operations, requestRef: input.requestRef });
       const p = state.proposal!;
       return {
         ...answer,
@@ -818,7 +875,11 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
       if (input.testCase !== undefined) { const i = state.tests.cases.findIndex(c => c.name === input.testCase); if (i < 0) throw new Error(`There is no test case with the name "${input.testCase}".`); selectCase(i); }
       return buildSnapshot().selection;
     }
-    default: throw new Error(`The workbench does not know the action "${req.action}".`);
+    default: {
+      const extra = agentExtras(state, req.action, input, { needElement, describeElement });
+      if (extra !== undefined) return extra;
+      throw new Error(`The workbench does not know the action "${req.action}".`);
+    }
   }
 }
 

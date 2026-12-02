@@ -7,6 +7,9 @@ import type { EditorView } from '@codemirror/view';
 import { checkFeel } from '../engine';
 import { createFeelEditor } from '../feel-editor';
 import { scopeNamesOnly, type ScopeName } from '../model-ops';
+import { CopilotButton } from '../copilot/CopilotUI';
+import type { Target } from '../copilot/actions';
+import { isMenuKey, openMenu } from '../copilot/ui';
 
 interface Props {
   /** Changes when another element or another version of the scope needs a new editor. */
@@ -20,9 +23,11 @@ interface Props {
   compact?: boolean;
   label?: string;
   placeholder?: string;
+  /** Show the Copilot actions for this expression: the element it belongs to, and where the expression is in its logic. */
+  copilot?: { elementId: string; where: string; entry?: string; path?: string };
 }
 
-export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder }: Props) {
+export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder, copilot }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const live = useRef({ scope, valueOf, onChange, text });
@@ -30,6 +35,18 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const pending = useRef<string | null>(null);
   const external = useRef(false);
+  /** What a Copilot action is about: the text as it is in the editor now, the selected part, and the first error. */
+  const copilotTarget = (): Target[] => {
+    if (!copilot) return [];
+    const v = view.current;
+    const now = v ? v.state.doc.toString() : text;
+    const sel = v?.state.selection.main;
+    const selection = v && sel && !sel.empty ? v.state.sliceDoc(sel.from, sel.to) : undefined;
+    let issue: string | undefined;
+    try { issue = now.trim() ? checkFeel(now, { mode: 'expression', names: scopeNamesOnly(live.current.scope) }).find(i => i.severity === 'error')?.message : undefined; } catch { /* no check, no error text */ }
+    return [{ place: 'feel', elementId: copilot.elementId, issue, feel: { text: now, selection, where: copilot.where, entry: copilot.entry, path: copilot.path } }];
+  };
+  const targetRef = useRef(copilotTarget); targetRef.current = copilotTarget;
 
   useLayoutEffect(() => {
     const commit = onChange; // bound to this element: a late flush must not go to the next one
@@ -44,8 +61,11 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     view.current = v;
     const blur = () => flush();
     v.contentDOM.addEventListener('blur', blur);
+    // the menu key and Shift F10 open the Copilot actions for this expression
+    const menuKey = (e: KeyboardEvent) => { if (!isMenuKey(e) || readOnly) return; const at = v.coordsAtPos(v.state.selection.main.head); flush(); if (openMenu(at ? { x: at.left, y: at.bottom + 4 } : host.current!, { label: 'Copilot actions for this expression', targets: targetRef.current(), returnTo: v.contentDOM })) { e.preventDefault(); e.stopPropagation(); } };
+    v.contentDOM.addEventListener('keydown', menuKey, true);
     if (readOnly) v.contentDOM.setAttribute('contenteditable', 'false');
-    return () => { flush(); v.contentDOM.removeEventListener('blur', blur); v.destroy(); view.current = null; };
+    return () => { flush(); v.contentDOM.removeEventListener('blur', blur); v.contentDOM.removeEventListener('keydown', menuKey, true); v.destroy(); view.current = null; };
   }, [editorKey, readOnly]);
 
   // the model changed from outside (undo, a proposal, a rename): show the new text
@@ -56,5 +76,9 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     if (now !== text) { external.current = true; try { v.dispatch({ changes: { from: 0, to: now.length, insert: text } }); } finally { external.current = false; } }
   }, [text]);
 
-  return <div class={`feel-editor${compact ? ' compact' : ''}${readOnly ? ' read-only' : ''}`} ref={host} />;
+  return (
+    <div class={`feel-editor${compact ? ' compact' : ''}${readOnly ? ' read-only' : ''}`} ref={host}>
+      {copilot && !readOnly && <CopilotButton cls="btn ghost sm" targets={() => copilotTarget()} about={`${copilot.where}`} title="Copilot actions for this expression, or for the part that you selected (Shift F10)" />}
+    </div>
+  );
 }

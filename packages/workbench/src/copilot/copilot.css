@@ -1,0 +1,118 @@
+/* Copilot in the workbench: one icon (the spark) and one colour for every place where Copilot can be asked. */
+:root { --copilot: #6B4BC8; --copilot-ink: #4A2FA0; --copilot-bg: #F3EFFC; --copilot-line: #D9CEF5; }
+
+/* the spark has the Copilot colour everywhere: the top bar, the Focus header, the dialogs, the panel */
+.ask-btn > svg, .ask-here > svg, .dialog-head > svg, .answer-head > svg, .map-empty .btn.outline > svg, .focus-empty .btn.outline > svg, .wv-none .btn.outline > svg,
+.rail-fail .btn > svg:first-child, .wv-problems .btn.icon > svg, .cases .c-actions .btn[aria-label^="Ask Copilot"] > svg { color: var(--copilot); }
+.topbar .btn.ask-btn { border-color: var(--copilot); }
+.answer { border-top-color: var(--copilot); }
+
+/* the setting "show Copilot actions in menus" is off: only the Ask Copilot button of the top bar stays */
+.copilot-off .cp-btn, .copilot-off .cp-inline, .copilot-off .cp-section, .copilot-off .cp-next { display: none !important; }
+
+/* ---------------------------------------------------------------- the button that opens the Copilot menu */
+.btn.cp-btn { color: var(--copilot-ink); gap: 6px; }
+.btn.cp-btn > svg:first-child { color: var(--copilot); }
+.btn.cp-btn:hover:not(:disabled), .btn.cp-btn[aria-expanded="true"] { background: var(--copilot-bg); }
+.btn.cp-btn.outline { border-color: var(--copilot); }
+.cp-split { display: inline-flex; margin-left: auto; flex: none; }
+.cp-split .ask-here { margin-left: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.cp-split .btn.cp-btn { border: 1px solid var(--color-prussian-500); border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; width: 30px; }
+.app.narrow .cp-split { margin-left: 0; }
+
+/* one action in the page: a button or a link, and the small "show the text" button next to it */
+.cp-inline { display: inline-flex; align-items: center; gap: 2px; flex: none; vertical-align: middle; }
+.cp-inline .cp-go { gap: 6px; }
+.cp-inline .cp-go > svg { color: var(--copilot); flex: none; }
+.cp-inline .link.cp-go { display: inline-flex; align-items: center; color: var(--copilot-ink); white-space: nowrap; }
+.cp-inline .btn.cp-go { color: var(--copilot-ink); border-color: var(--copilot-line); }
+.cp-inline .btn.cp-go:hover:not(:disabled) { background: var(--copilot-bg); }
+.cp-peek { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg-3); flex: none; }
+.cp-peek:hover, .cp-peek:focus-visible { background: var(--copilot-bg); color: var(--copilot-ink); }
+.cp-inline .cp-peek { opacity: 0; }
+.cp-inline:hover .cp-peek, .cp-inline:focus-within .cp-peek, .app.narrow .cp-inline .cp-peek { opacity: 1; }
+
+/* ---------------------------------------------------------------- the menu */
+.cp-menu { position: fixed; z-index: 60; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--bg-surface); border: 1px solid var(--border-1); border-radius: 6px; box-shadow: var(--shadow-lg); font-size: 14px; }
+.cp-menu-title { padding: 6px 10px 4px; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cp-menu button.cp-plain, .cp-menu button.cp-item, .menu button.cp-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg-brand); text-align: left; width: 100%; min-width: 0; }
+.cp-menu button.cp-plain:hover:not(:disabled), .cp-menu button.cp-plain:focus-visible, .cp-menu button.cp-item:hover, .cp-menu button.cp-item:focus-visible { background: var(--color-cerulean-50); outline: none; }
+.cp-menu button.cp-item:hover, .cp-menu button.cp-item:focus-visible, .menu button.cp-item:hover, .menu button.cp-item:focus-visible { background: var(--copilot-bg); }
+.cp-menu button:disabled { color: var(--color-neutral-400); }
+.cp-menu button.danger { color: var(--color-danger); }
+.cp-menu button > svg { flex: none; color: var(--color-prussian-300); }
+.cp-menu button.danger > svg { color: currentColor; }
+.cp-menu button > span:not(.cp-noicon) { flex: 1 1 auto; min-width: 0; }
+.cp-menu kbd { margin-left: 12px; flex: none; }
+.cp-noicon { width: 16px; flex: none; }
+.cp-section { display: flex; flex-direction: column; }
+.cp-section.sep { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border-1); }
+.cp-section-head { display: flex; align-items: center; gap: 10px; padding: 6px 10px 4px; font-size: 12px; line-height: 16px; color: var(--fg-3); min-width: 0; }
+.cp-section-head svg { color: var(--copilot); flex: none; }
+.cp-section-head b { font-weight: 500; color: var(--copilot-ink); }
+.cp-about { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cp-row { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.cp-row .cp-item { flex: 1 1 auto; }
+.cp-row .cp-item > svg, .menu button.cp-item > svg { color: var(--copilot); }
+.cp-row .cp-peek, .menu .cp-row button.cp-peek { width: 30px; height: 30px; padding: 0; justify-content: center; display: inline-grid; opacity: .55; }
+.cp-row:hover .cp-peek, .cp-row:focus-within .cp-peek { opacity: 1; }
+.cp-more small { color: var(--fg-3); font-size: 12px; }
+.cp-other { color: var(--fg-2) !important; }
+/* the Copilot entry of the "next node" menu of the Map */
+.menu .cp-next { border-top: 1px solid var(--border-1); margin-top: 4px; padding-top: 4px; }
+.menu .cp-next .cp-item { color: var(--copilot-ink); }
+
+/* ---------------------------------------------------------------- the request box */
+.cp-dialog { width: min(640px, 100%); }
+.cp-what { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 13px; color: var(--fg-2); }
+.pill.cp-pill { border-color: var(--copilot-line); background: var(--copilot-bg); color: var(--copilot-ink); flex: none; }
+.cp-dialog .field label .muted { font-weight: 400; margin-left: 6px; }
+
+/* ---------------------------------------------------------------- the proposal bar */
+.cp-source { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--copilot-ink); }
+.cp-source svg { color: var(--copilot); flex: none; }
+.cp-choices { flex: 1 0 100%; display: flex; flex-direction: column; gap: 6px; order: 5; }
+.cp-choices-text { font-size: 12px; color: var(--fg-2); }
+.cp-choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.cp-choice { flex: 1 1 220px; max-width: 420px; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-surface); text-align: left; min-width: 0; }
+.cp-choice b { display: flex; align-items: baseline; gap: 8px; font-weight: 500; font-size: 13px; color: var(--fg-brand); }
+.cp-choice-n { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--bg-muted); color: var(--fg-2); font-size: 11px; flex: none; }
+.cp-choice > span { font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.cp-choice:hover { border-color: var(--copilot-line); }
+.cp-choice.on { border-color: var(--copilot); background: var(--copilot-bg); box-shadow: 0 0 0 1px var(--copilot); }
+.cp-choice.on .cp-choice-n { background: var(--copilot); color: #fff; }
+
+/* ---------------------------------------------------------------- the answer panel, the settings */
+.cp-ask-source { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cp-ask-source p { display: flex; gap: 6px; align-items: flex-start; }
+.cp-ask-source p svg { color: var(--copilot); flex: none; margin-top: 1px; }
+.cp-ask-source .ask-pre { align-self: stretch; }
+.cp-setting { margin-right: auto; }
+.goto-list li[data-kind="copilot"] .glyph { color: var(--copilot); }
+
+/* ---------------------------------------------------------------- places */
+/* Map */
+.node-actions .btn.cp-btn { padding: 0 8px; }
+/* decision table */
+.dt-toolbar .btn.cp-btn { padding: 0 8px; }
+.dt-issue .cp-inline { margin-left: 4px; }
+.check-panel li .cp-inline { margin-left: 8px; }
+.check-panel li { flex-wrap: wrap; }
+/* FEEL editor: the button sits in the top right corner, over the editor */
+.feel-editor { position: relative; }
+.feel-editor > .cp-btn { position: absolute; top: 4px; right: 4px; z-index: 2; width: 28px; height: 28px; background: var(--bg-surface); border-color: var(--border-1); }
+.feel-editor.compact > .cp-btn { top: 2px; right: 2px; width: 24px; height: 24px; opacity: 0; border-color: transparent; background: transparent; }
+.feel-editor.compact:hover > .cp-btn, .feel-editor.compact:focus-within > .cp-btn, .feel-editor.compact > .cp-btn:focus-visible { opacity: 1; background: var(--bg-surface); }
+.feel-editor:not(.compact) .cm-line { padding-right: 40px; }
+/* test rail */
+.cases .c-actions .btn.cp-btn > svg { color: var(--copilot); }
+.cases th .cp-btn { opacity: 0; width: 24px; height: 24px; vertical-align: middle; margin-left: 2px; }
+.cases th:hover .cp-btn, .cases th .cp-btn:focus-visible, .cases th.cur .cp-btn { opacity: 1; }
+/* data types */
+.types .focus-head .cp-btn { margin-left: auto; }
+/* wizard */
+.wv-problems li { flex-wrap: wrap; }
+.wv-problems .cp-inline { flex: 1 0 100%; padding: 0 8px 6px 10px; }
+.wv-src li { grid-template-columns: 10px minmax(0, 5fr) minmax(0, 6fr) auto; }
+.wv-src li .cp-inline .btn.icon { width: 24px; height: 24px; opacity: .45; }
+.wv-src li:hover .cp-inline .btn.icon, .wv-src li .cp-inline .btn.icon:focus-visible { opacity: 1; }

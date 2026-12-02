@@ -14,6 +14,9 @@ import {
   KIND_LABEL, HIT_POLICIES, type AnyNode, type NodeKind, type LinkKind,
 } from '../model-ops';
 import { callsOf, tableCheck, checkLabel } from '../insight';
+import { CopilotButton, CopilotItem } from '../copilot/CopilotUI';
+import { actionById } from '../copilot/actions';
+import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
 
 interface T { x: number; y: number; k: number }
@@ -214,6 +217,46 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     update('Rename', (m, tests) => renameNode(m, tests, id, value));
   };
 
+  // ---------------------------------------------------------------- context menus (right-click, the menu key, Shift F10)
+
+  const menuAt = (e: MouseEvent | Element) => ('clientX' in e ? { x: e.clientX, y: e.clientY } : (() => { const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.bottom + 4 }; })());
+  const nodeMenu = (at: MouseEvent | Element, n: AnyNode, returnTo: Element | null) => {
+    const group = s.selectedIds.includes(n.id) && s.selectedIds.length > 1 ? s.selectedIds : null;
+    if (!group && !s.selectedIds.includes(n.id)) select(n.id);
+    setMenu(null);
+    const items: MenuItem[] = group
+      ? [{ key: 'delete', label: `Delete ${group.length} nodes`, icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany(group) }]
+      : [
+        ...(n.kind !== 'textAnnotation' ? [{ key: 'open', label: 'Open in Focus', icon: <IconOpen />, kbd: 'Enter', run: () => openFocus(n.id, narrow) }] : []),
+        { key: 'rename', label: n.kind === 'textAnnotation' ? 'Edit the text' : 'Rename', icon: <IconEdit />, kbd: 'F2', run: () => setRenaming(n.id) },
+        ...(n.kind === 'decisionService' ? [{ key: 'fit', label: 'Fit around its decisions', icon: <IconFit />, run: () => { update('Fit the decision service', m => fitService(m, n.id)); } }] : []),
+        { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany([n.id]) },
+      ];
+    return openMenu(menuAt(at), { label: group ? `Menu for ${group.length} selected nodes` : `Menu for ${nodeLabel(n)}`, title: group ? `${group.length} nodes selected` : nodeLabel(n), items, targets: group ? [{ place: 'nodes', elementIds: group }] : [{ place: 'node', elementId: n.id }], returnTo: returnTo as SVGGElement | null });
+  };
+  const linkMenu = (at: MouseEvent | Element, linkId: string, returnTo: Element | null) => {
+    selectLink(linkId);
+    const bends = bendsOf(linkId).length;
+    return openMenu(menuAt(at), {
+      label: 'Menu for the connection', title: 'Connection', returnTo: returnTo as SVGGElement | null, targets: [{ place: 'link', linkId }],
+      items: [
+        { key: 'bend', label: 'Add bend', run: () => addBendInMiddle(linkId) },
+        ...(bends ? [{ key: 'straight', label: 'Make the line straight', run: () => { saveBends(linkId, [], 'Make the line straight'); } }] : []),
+        { key: 'delete', label: 'Delete connection', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => { update('Delete connection', m => removeLink(m, linkId)); } },
+      ],
+    });
+  };
+  const canvasMenu = (e: MouseEvent) => openMenu(menuAt(e), {
+    label: 'Menu for the Map', returnTo: null, targets: [{ place: 'canvas' }],
+    items: [
+      { key: 'add-decision', label: 'Add decision', icon: <KindGlyph kind="decision" />, run: () => addFree('decision') },
+      { key: 'add-input', label: 'Add input data', icon: <KindGlyph kind="inputData" />, run: () => addFree('inputData') },
+      { key: 'all', label: 'Select all nodes', icon: <IconSelect />, kbd: 'Ctrl A', disabled: !nodes.length, run: () => selectMany(nodes.map(n => n.id)) },
+      { key: 'layout', label: 'Auto layout', icon: <IconLayout />, disabled: !nodes.length, run: layoutNow },
+      { key: 'fit', label: 'Show the whole diagram', icon: <IconFit />, run: () => fit() },
+    ],
+  });
+
   // ---------------------------------------------------------------- pointer handling: nodes
 
   const nodeAt = (p: Point, except?: string) => [...nodes].reverse().find(n => { const b = boundsOf(n.id); return n.id !== except && n.kind !== 'decisionService' && b && p.x >= b.x && p.x <= b.x + b.width && p.y >= b.y && p.y <= b.y + b.height; })
@@ -370,6 +413,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const onNodeKey = (e: KeyboardEvent, n: AnyNode) => {
     if (renaming) return;
     const group = s.selectedIds.includes(n.id) ? s.selectedIds : [n.id];
+    if (isMenuKey(e)) { e.preventDefault(); e.stopPropagation(); nodeMenu(e.currentTarget as Element, n, e.currentTarget as Element); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (n.kind === 'textAnnotation') setRenaming(n.id); else openFocus(n.id, narrow); }
     else if (e.key === ' ' && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); select(n.id, true); }
     else if (e.key === 'F2') { e.preventDefault(); setRenaming(n.id); }
@@ -416,6 +460,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
         tabindex={isGhost ? -1 : 0} role="button" aria-label={`${KIND_LABEL[n.kind]}: ${label}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
         onDblClick={isGhost ? undefined : () => (n.kind === 'textAnnotation' ? setRenaming(n.id) : openFocus(n.id, narrow))}
+        onContextMenu={isGhost || renaming === n.id ? undefined : (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); nodeMenu(e, n, e.currentTarget as Element); }}
         onFocus={isGhost ? undefined : () => { if (!byPointer.current && !s.selectedIds.includes(n.id) && !dragRef.current) select(n.id); }}
         onKeyDown={isGhost ? undefined : (e: KeyboardEvent) => onNodeKey(e, n)}>
         {shapePath(n.kind, b.width, b.height, shape ? dividerY(shape) - shape.bounds.y : undefined)}
@@ -473,7 +518,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
       </div>
       <div class="map-body">
         <div class="map-stage" ref={wrapRef} tabIndex={-1}>
-          <svg ref={svgRef} class={`map-svg${conn ? ' connecting' : ''}${boxMode || box ? ' boxing' : ''}`} onPointerDown={onStageDown} onPointerMove={onStageMove} onPointerUp={onStageUp} onPointerCancel={onStageUp}>
+          <svg ref={svgRef} class={`map-svg${conn ? ' connecting' : ''}${boxMode || box ? ' boxing' : ''}`} onPointerDown={onStageDown} onPointerMove={onStageMove} onPointerUp={onStageUp} onPointerCancel={onStageUp}
+            onContextMenu={(e: MouseEvent) => { if (e.target === svgRef.current && canvasMenu(e)) e.preventDefault(); }}>
             <defs>
               {['base', 'hot', 'sel', 'ghost'].map(tone => (
                 <>
@@ -494,7 +540,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                       aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}`}
                       onPointerDown={ev => { ev.stopPropagation(); selectLink(e.link.id); }}
                       onDblClick={ev => { ev.stopPropagation(); addBendAt(e.link.id, toWorld(ev.clientX, ev.clientY)); }}
-                      onKeyDown={(ev: KeyboardEvent) => { if (ev.target !== ev.currentTarget) return; if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectLink(e.link.id); } }}>
+                      onContextMenu={(ev: MouseEvent) => { ev.preventDefault(); ev.stopPropagation(); linkMenu(ev, e.link.id, ev.currentTarget as Element); }}
+                      onKeyDown={(ev: KeyboardEvent) => { if (ev.target !== ev.currentTarget) return; if (isMenuKey(ev)) { ev.preventDefault(); linkMenu(ev.currentTarget as Element, e.link.id, ev.currentTarget as Element); } else if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectLink(e.link.id); } }}>
                       <path class="edge-hit" d={d} />
                       <path class="edge-line" d={d} marker-end={marker(e.link.kind, tone)} />
                     </g>
@@ -533,7 +580,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               <div class="row">
                 <button class="btn primary" onClick={() => addFree('decision')}>Add a decision</button>
                 <button class="btn" onClick={() => addFree('inputData')}>Add input data</button>
-                <button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconSpark />Ask Copilot</button>
+                <button class="btn outline" data-action="build-model" title="Paste the text of a policy. Copilot proposes the decisions, the tables and the tests." onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>
               </div>
             </div>
           )}
@@ -544,6 +591,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             return (
               <div class="node-actions" style={{ left: `${x * t.k + t.x}px`, top: `${y * t.k + t.y + 10}px` }} role="toolbar" aria-label="Actions for the selected nodes">
                 <span class="node-actions-text">{s.selectedIds.length} selected</span>
+                <CopilotButton cls="btn sm" label="Copilot" targets={[{ place: 'nodes', elementIds: s.selectedIds }]} />
                 <button class="btn sm" onClick={() => removeMany(s.selectedIds)} title="Delete the selected nodes (Del)"><IconTrash />Delete</button>
               </div>
             );
@@ -553,6 +601,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
               <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>
               {selected.kind === 'decisionService' && <button class="btn sm" onClick={() => update('Fit the decision service', m => fitService(m, selected.id))} title="Make the frame fit around its decisions"><IconFit />Fit</button>}
+              <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: 'node', elementId: selected.id }]} />
               <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label="Delete" title="Delete (Del)"><IconTrash /></button>
             </div>
           )}
@@ -565,6 +614,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               <div class="node-actions" style={{ left: `${pos.left}px`, top: `${pos.top + 14}px` }} role="toolbar" aria-label="Actions for the connection">
                 <button class="btn sm" onClick={() => addBendInMiddle(id)} title="Add a bend to the line. You can also double-click the line.">Add bend</button>
                 {pts.length > 2 && <button class="btn sm" onClick={() => saveBends(id, [], 'Make the line straight')} title="Remove all bends">Straight</button>}
+                <CopilotButton cls="btn sm" targets={[{ place: 'link', linkId: id }]} />
                 <button class="btn sm icon" onClick={() => update('Delete connection', m => removeLink(m, id))} aria-label="Delete connection" title="Delete connection (Del)"><IconTrash /></button>
               </div>
             );
@@ -583,6 +633,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                     <KindGlyph kind={k} />{KIND_LABEL[k]}
                   </button>
                 ))}
+                {from.kind !== 'textAnnotation' && <div class="cp-next" role="none"><CopilotItem action={actionById('suggest-next')!} target={{ place: 'next', elementId: from.id }} onDone={() => setMenu(null)} /></div>}
               </div>
             );
           })()}
