@@ -20,7 +20,7 @@
     "@codemirror/lint": "^6.8.0",
     "@codemirror/state": "^6.4.0",
     "@codemirror/view": "^6.26.0",
-    "@dagrejs/dagre": "^1.1.4",
+    "@dagrejs/dagre": "^3.1.4",
     "@dmn-workbench/engine": "*",
     "@dmn-workbench/wizard": "*",
     "@lezer/highlight": "^1.2.0",
