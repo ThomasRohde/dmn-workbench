@@ -57,8 +57,10 @@ export function placeToolbar(selected: Rect, others: Rect[], size: { width: numb
     const box: Rect = { x: place.centerX - size.width / 2, y: place.top, width: size.width, height: size.height };
     let cost = 0;
     for (const other of others) cost += overlap(box, other);
-    // the toolbar must not be moved onto the node that it belongs to
-    cost += 4 * overlap(box, selected);
+    // The toolbar must not be moved onto the node that it belongs to. Such a place is taken only when every place
+    // is on the node (a node that fills the panel).
+    const onOwnNode = overlap(box, selected);
+    if (onOwnNode > 0) cost += 1e9 + onOwnNode;
     // a toolbar that is partly outside the panel is as bad as one that covers a node
     const inside = overlap(box, panel);
     cost += box.width * box.height - inside;

@@ -81,7 +81,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
 
   // the toolbar of each node, in Split view (the Map is narrow there): inside the Map, and not over another node
   // with its tag and its values (seen in the Copilot app)
-  const viewBefore = await page.locator('.views button[aria-current="page"]').first().textContent();
+  const viewBefore = (await page.locator('.views button[aria-current="page"]').first().textContent())?.trim() || 'Map';
   await page.click('.views button:has-text("Split")');
   await page.waitForTimeout(400);
   const barFaults = [];
@@ -104,7 +104,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   }
   check('in Split view the toolbar of each node is inside the Map and covers no other node', barFaults.length === 0, barFaults.join('; '));
   await page.keyboard.press('Escape');
-  await page.click(`.views button:has-text("${viewBefore.trim()}")`);
+  await page.click(`.views button:has-text("${viewBefore}")`);
   await page.waitForTimeout(300);
 
   // ---------------------------------------------------------------- 2. an imported element in Focus

@@ -37,6 +37,14 @@ describe('the place of the toolbar of the selected node', () => {
     const q = placeToolbar(node(830, 300), [], size, view);
     expect(q).toEqual({ side: 'below', centerX: 1000 - 8 - 120, top: 370 });
   });
+  it('is not put on its own node, also when all free places cover other nodes', () => {
+    // a large node in a corner of the panel: below and right are outside, and nodes are above and at the left
+    const big = { x: 700, y: 500, width: 300, height: 300 };
+    const others = [{ x: 380, y: 400, width: 620, height: 90 }, { x: 380, y: 500, width: 310, height: 300 }];
+    const p = placeToolbar(big, others, size, view);
+    const onNode = p.centerX + 120 > big.x && p.centerX - 120 < big.x + big.width && p.top + 36 > big.y && p.top < big.y + big.height;
+    expect(onNode).toBe(false);
+  });
   it('is not moved when the selected node is outside the panel', () => {
     // the place nearest to the panel is at the right of the node; it is not pulled into the panel
     expect(placeToolbar(node(-400, 300), [], size, view)).toMatchObject({ side: 'right', centerX: -400 + 160 + 10 + 120 });
