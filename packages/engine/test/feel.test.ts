@@ -110,6 +110,13 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
   });
 
+  it('counts the mode on exact numbers', () => {
+    expect(formatValue(evaluateFeel('mode([9007199254740992, 9007199254740993, 1, 1])').value)).toBe('[1]');
+    expect(formatValue(evaluateFeel('mode([0.1234567890123456781, 0.1234567890123456781, 0.1234567890123456782])').value)).toBe('[0.1234567890123456781]');
+    expect(evaluateFeel('mode([6, 1, 9, 6, 1])').json).toEqual([1, 6]);
+    expect(evaluateFeel('mode([])').json).toEqual([]);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

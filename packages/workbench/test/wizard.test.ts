@@ -286,3 +286,20 @@ describe('rename of a BKM that calls itself', () => {
     expect(model.drgElements[0].encapsulatedLogic.body.text).toBe('if n <= 1 then 1 else n * Fact(n - 1)');
   });
 });
+
+describe('rename reaches boxed conditionals, filters and loops', () => {
+  it('changes the name in the FEEL of the kept XML', async () => {
+    const { eachFeelText, replaceName } = await import('../src/model-ops');
+    const text = (t: string) => ({ name: 'text', attributes: {}, children: [{ text: t }] });
+    const lit = (t: string) => ({ name: 'literalExpression', attributes: {}, children: [text(t)] });
+    const expr: any = { kind: 'unsupported', elementName: 'conditional', xml: { name: 'conditional', attributes: {}, children: [
+      { name: 'if', attributes: {}, children: [lit('A > 10')] },
+      { name: 'then', attributes: {}, children: [lit('A * 2')] },
+      { name: 'else', attributes: {}, children: [lit('"A"')] },
+    ] } };
+    eachFeelText(expr, t => replaceName(t, 'A', 'B'));
+    expect(JSON.stringify(expr.xml)).toContain('"text":"B > 10"');
+    expect(JSON.stringify(expr.xml)).toContain('"text":"B * 2"');
+    expect(JSON.stringify(expr.xml)).toContain('"text":"\\"A\\""');
+  });
+});
