@@ -112,9 +112,10 @@ Run these commands in the repository root.
 
 Build before you test. Some tests use the built files.
 
-**Browser tests.** The browser tests use Playwright with Microsoft Edge. Playwright is not a
-dependency of the project. Install it outside the project, for example with
-`npm i -g playwright`. CI does not run the browser tests.
+**Browser tests.** The browser tests use Playwright with Microsoft Edge, or with Chromium when
+Edge is not there. Playwright is not a dependency of the project. Install it outside the project,
+for example with `npm i -g playwright`. CI runs the browser smoke tests of the workbench on every
+pull request.
 
 **DMN TCK (optional).** The DMN TCK is the official test suite for DMN. It is not in the
 repository. To run it, clone https://github.com/dmn-tck/tck into `packages/engine/tck`, so that
@@ -140,8 +141,8 @@ bundle is the build of the source.
 
 ## Status
 
-The product is in development. The version of the workbench package is 0.2.0. No release is
-published.
+The product is in development. All packages have the version 0.3.0. No release is
+published yet. A tag `v0.3.0` makes a release with the extension as a zip file.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
 - **DMN TCK, compliance level 3:** 3273 of 3397 tests pass (96 %). 18 more tests are skipped,
@@ -149,7 +150,7 @@ published.
 - These TCK numbers are from the run on 1 December 2026. They are in the
   [engine README](packages/engine/README.md).
 - The engine does not evaluate Java functions and PMML functions. It keeps them in the file.
-- The browser tests do not run in CI.
+- The browser tests of the wizard do not run in CI.
 
 [TODO.md](TODO.md) has the full list of open work and known limits. See also
 [CHANGELOG.md](CHANGELOG.md).

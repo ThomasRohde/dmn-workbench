@@ -82,10 +82,11 @@ Build before you test. Some tests use the built files.
 Notes:
 
 - The unit tests use vitest. The test files are in the `test` folder of each package.
-- The browser tests use Playwright with Microsoft Edge. Playwright is not a dependency of the
-  project. Install it outside the project, for example with `npm i -g playwright`.
-- CI does not run the browser tests. Run them by hand when you change the user interface or the
-  wizard.
+- The browser tests use Playwright with Microsoft Edge, or with Chromium when Edge is not there.
+  Playwright is not a dependency of the project. Install it outside the project, for example with
+  `npm i -g playwright`.
+- CI runs the browser smoke tests of the workbench (`npm run check`) on every pull request. It
+  does not run the browser tests of the wizard. Run those by hand when you change the wizard.
 - The browser smoke test of the workbench has parts. To run one part alone, set the environment
   variable `ONLY` to `wizard`, `copilot`, `help` or `imports`. Set `PORT` to use another port. Set
   `SHOTS` to a folder to get screenshots.

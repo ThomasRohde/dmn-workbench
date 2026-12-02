@@ -4,9 +4,9 @@ This file lists the changes that a user can notice.
 
 The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [0.2.0] - 2026-12-02
+## [Unreleased]
 
-The first version. It contains the work of the first two merged pull requests.
+The first version will be 0.3.0. It contains all work up to now.
 
 ### Added
 
