@@ -1,0 +1,472 @@
+{
+  "version": 1,
+  "initialization": "module",
+  "canvases": [
+    {
+      "id": "dmn-workbench",
+      "displayName": "DMN Workbench",
+      "description": "Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.",
+      "icon": "icon.svg",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "Optional: path of a .dmn file to open, relative to the workspace root."
+          }
+        }
+      },
+      "actions": [
+        {
+          "name": "get_model_summary",
+          "description": "[Explain] Start here. Describes the DMN model that is open in the workbench: every decision, input data, BKM and data type, the models it imports (with the qualified names of their elements), how they connect, the problems the engine found, and pass or fail of every test case. Includes changes that are not saved yet."
+        },
+        {
+          "name": "get_selection",
+          "description": "[Explain] Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says \"this decision\", \"this table\" or \"this case\"."
+        },
+        {
+          "name": "get_element",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "element": {
+                "type": "string",
+                "description": "Name or id of a decision, BKM, input data or decision service, for example \"Credit risk category\". An element of an imported model has a qualified name, for example \"rates.Base rate\"."
+              }
+            },
+            "required": [
+              "element"
+            ]
+          },
+          "description": "[Explain] Returns one element in full: its type, what it reads, calls and is used by, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. Use it before you explain or change an element."
+        },
+        {
+          "name": "get_neighbourhood",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "element": {
+                "type": "string",
+                "description": "Name or id of a decision, BKM, input data or decision service, for example \"Credit risk category\". An element of an imported model has a qualified name, for example \"rates.Base rate\"."
+              },
+              "depth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3,
+                "description": "How many steps to go in each direction. Default 1."
+              }
+            },
+            "required": [
+              "element"
+            ]
+          },
+          "description": "[Explain] Returns one element with the elements around it: what it reads and calls (towards the inputs) and what uses it (towards the final decisions), each with its logic as text, plus its knowledge sources and notes. Use it before you explain how elements work together, split a decision, suggest a type for an input, or add the next decision."
+        },
+        {
+          "name": "get_rule",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "element": {
+                "type": "string",
+                "description": "Name or id of a decision, BKM, input data or decision service, for example \"Credit risk category\". An element of an imported model has a qualified name, for example \"rates.Base rate\"."
+              },
+              "rule": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Rule number, from 1."
+              }
+            },
+            "required": [
+              "element",
+              "rule"
+            ]
+          },
+          "description": "[Explain] Returns one rule of a decision table: each input cell with its column expression and type, each output cell, the note, the problems of its cells, the overlaps that the rule is part of, and the test cases that match it (with the reason in plain English). Use it when the request is about one rule."
+        },
+        {
+          "name": "get_data_types",
+          "description": "[Explain] Returns the data types of the model (base type, allowed values, fields), the type of every element, the elements without a type, the values that the test cases give to each input and field, and the values that the decision tables compare with. Use it before you suggest types or allowed values."
+        },
+        {
+          "name": "get_test_cases",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Optional: names of the cases to return. Default: all."
+              }
+            }
+          },
+          "description": "[Test] Returns the test cases with their inputs, their expected results, pass or fail, and the values that the model gives. Give \"names\" to get only some cases. Use it before you write a test plan, look for missing cases or change an expectation."
+        },
+        {
+          "name": "get_model_xml",
+          "description": "[Explain] Returns the DMN 1.6 XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes. Use it only when you need the raw files, for example to rewrite a boxed expression."
+        },
+        {
+          "name": "list_imports",
+          "description": "[Explain] Lists the models that the open model imports: the name of each import, its file and namespace, if it is loaded, its elements with their qualified names (for example rates.Base rate), its data types (rates.tCustomer), and where the model uses them. Also lists the other .dmn files of the workspace that could be imported. Imported elements are read only: to change one, open its own model with open_file. Use get_element with a qualified name to read an imported element."
+        },
+        {
+          "name": "list_models",
+          "description": "[Build] Lists the .dmn files in the workspace and says which have a tests file next to them."
+        },
+        {
+          "name": "open_file",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Path of the .dmn file, relative to the workspace root, for example \"models/loan.dmn\"."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          },
+          "description": "[Build] Opens a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes: ask the user to save first."
+        },
+        {
+          "name": "select",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "element": {
+                "type": "string",
+                "description": "Name or id of a decision, BKM, input data or decision service, for example \"Credit risk category\". An element of an imported model has a qualified name, for example \"rates.Base rate\"."
+              },
+              "testCase": {
+                "type": "string",
+                "description": "Name of a test case."
+              }
+            }
+          },
+          "description": "[Explain] Selects an element and/or a test case in the workbench, so that the user sees what you talk about. It changes nothing in the model."
+        },
+        {
+          "name": "validate_model",
+          "description": "[Check] Checks the whole model: FEEL syntax, unknown names, broken links, loops, table shape, plus the gap and overlap check of every decision table, input data that no decision reads, and decisions without logic. Returns a list of problems in plain English with the element and table cell."
+        },
+        {
+          "name": "analyze_table",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "element": {
+                "type": "string",
+                "description": "Name or id of a decision, BKM, input data or decision service, for example \"Credit risk category\". An element of an imported model has a qualified name, for example \"rates.Base rate\"."
+              }
+            },
+            "required": [
+              "element"
+            ]
+          },
+          "description": "[Check] Gap and overlap check of one decision table. Returns status (complete, problems or unknown), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example of input values. To fix a gap or overlap, call propose_change with add_rule or update_rule."
+        },
+        {
+          "name": "run_tests",
+          "description": "[Test] Runs all test cases of the open model on the engine. Returns pass or fail for each case, and expected and actual values for the failures."
+        },
+        {
+          "name": "evaluate_case",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "testCase": {
+                "type": "string",
+                "description": "Name of an existing test case."
+              },
+              "inputs": {
+                "type": "object",
+                "description": "A value for each input data element, by its name. A structure is an object with the field names of its type, for example {\"Applicant\": {\"age\": 34, \"credit score\": 668}}. Dates are ISO text (\"2026-01-31\")."
+              },
+              "decisions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Optional: names of the decisions to return. Default: all."
+              }
+            }
+          },
+          "description": "[Test] Evaluates the model for one set of input values and explains the result. Give \"testCase\" (the name of an existing case) or \"inputs\" (new values). For every decision it returns the value, the matched rules of its decision table with the reason in plain English, the BKM calls with arguments and results, and problems. Use it to answer \"why this result?\", to see why a case fails, and to find the expected values before you write a test case. It changes nothing."
+        },
+        {
+          "name": "propose_test_cases",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "A few words, for example \"Test cases for the score limits\"."
+              },
+              "description": {
+                "type": "string",
+                "description": "One or two plain sentences for the user."
+              },
+              "cases": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "A short name that says what the case tests, for example \"Score at limit 620\"."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "Optional: why this case exists."
+                    },
+                    "inputs": {
+                      "type": "object",
+                      "description": "A value for each input data element, by its name. A structure is an object with the field names of its type, for example {\"Applicant\": {\"age\": 34, \"credit score\": 668}}. Dates are ISO text (\"2026-01-31\")."
+                    },
+                    "expect": {
+                      "type": "object",
+                      "description": "The expected result of each decision that the case checks, by decision name, for example {\"Pre-approval\": \"Approved\"}. Decisions that are not listed are not checked. A number is compared at the precision you write (1100.26 accepts 1100.2567)."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "inputs"
+                  ]
+                },
+                "minItems": 1
+              },
+              "requestRef": {
+                "type": "string",
+                "description": "When the request from the canvas names a requestRef (for example \"r4k2x9\"), pass it here. The canvas then shows which request the proposal answers."
+              }
+            },
+            "required": [
+              "cases"
+            ]
+          },
+          "description": "[Test] Proposes new test cases, or new content for existing cases with the same name. The workbench shows them as a proposal; they are part of the tests only after the user accepts. The answer says what the model gives for each case now, so you see at once if a case would pass. Good cases test the limits: a value exactly at each limit of a rule, one just below and one just above."
+        },
+        {
+          "name": "propose_change",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string",
+                "description": "A few words: what the change is, for example \"Refer scores of exactly 620\"."
+              },
+              "description": {
+                "type": "string",
+                "description": "One or two plain sentences for the user: what changes and why."
+              },
+              "operations": {
+                "type": "array",
+                "description": "Operations, applied in order. Each is an object with \"op\" and its fields. All FEEL goes in as text: a string value needs its quotes (\"\\\"High\\\"\"). add_rule {decision, when: [one unary test text for each input column, \"-\" for any] or {\"<input expression>\": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; update_rule {decision, rule (1-based), when?, then?, note?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; remove_rule {decision, rule}; duplicate_rule {decision, rule}; move_rule {decision, rule, to (new position, 1-based)}; set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, \"\" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER}; set_table {element, hitPolicy?, inputs: [{expression (FEEL), typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With \"entry\" (the name of an entry of a boxed context, \"result\" for the last one) or \"path\" (as in the request, for example \"entry0/body\") it changes only that one expression inside a boxed expression; add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example \"\\\"Low\\\", \\\"Medium\\\", \\\"High\\\"\" or \">= 18\"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? (\"\" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names]}; remove_type {name}; add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: [\"steps\", 0, \"fields\", \"monthly income\", \"label\"], value: \"Income per month\"} or {path: \"presentation.title\", value: \"Loan check\"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar; add_import {file (path of a .dmn file from the workspace root, see list_imports), name? (default: from the name of that model)} imports another model: its elements then have qualified names such as rates.Base rate, usable in the same proposal (add_requirement {element: \"Price\", requires: \"rates.Base rate\"}, then use rates.Base rate in the FEEL); rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true).",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "op": {
+                      "type": "string",
+                      "enum": [
+                        "add_rule",
+                        "update_rule",
+                        "set_cell",
+                        "remove_rule",
+                        "duplicate_rule",
+                        "move_rule",
+                        "set_column",
+                        "set_hit_policy",
+                        "set_table",
+                        "set_expression",
+                        "add_element",
+                        "add_input",
+                        "add_requirement",
+                        "remove_element",
+                        "rename_element",
+                        "set_type",
+                        "set_description",
+                        "add_type",
+                        "update_type",
+                        "remove_type",
+                        "add_test_case",
+                        "update_test_case",
+                        "remove_test_case",
+                        "set_sidecar",
+                        "remove_sidecar",
+                        "add_import",
+                        "rename_import",
+                        "remove_import"
+                      ]
+                    },
+                    "decision": {
+                      "type": "string",
+                      "description": "Name of the decision or BKM that has the decision table (rule operations)."
+                    },
+                    "element": {
+                      "type": "string",
+                      "description": "Name of the element to change."
+                    },
+                    "rule": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "Rule number, from 1."
+                    },
+                    "when": {
+                      "description": "Input cells: an array in column order, or an object by input expression."
+                    },
+                    "then": {
+                      "description": "Output cells: an array in column order, or an object by output name."
+                    },
+                    "column": {
+                      "description": "set_cell and set_column: the column, as its number from 1 inside its part, or as the input expression or the output name."
+                    },
+                    "part": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output",
+                        "annotation"
+                      ],
+                      "description": "set_cell and set_column: the part of the table that the column is in. Default: found by the column name."
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "description": "move_rule: the new position of the rule, from 1."
+                    },
+                    "entry": {
+                      "type": "string",
+                      "description": "set_expression: the name of one entry of a boxed context. Only that entry changes."
+                    },
+                    "allowedValues": {
+                      "type": "string",
+                      "description": "Unary tests text, for example \"\\\"Low\\\", \\\"High\\\"\" or \"[0..100]\"."
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "typeRef": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "hitPolicy": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "Sidecar operations: where in the sidecar, as a list of keys and list positions ([\"steps\", 0, \"title\"]) or as text (\"steps[0].title\")."
+                    },
+                    "value": {
+                      "description": "Sidecar operations: the new value."
+                    }
+                  },
+                  "required": [
+                    "op"
+                  ]
+                }
+              },
+              "dmn": {
+                "type": "string",
+                "description": "The full new DMN XML of the model. Keep the ids of elements that stay, so that the workbench can show what changed."
+              },
+              "tests": {
+                "type": "string",
+                "description": "The full new content of the tests YAML file (model, cases with name, inputs, expect)."
+              },
+              "sidecar": {
+                "type": "string",
+                "description": "The full new text of the wizard sidecar (<name>.wizard.yaml). Use it for a first sidecar or a large rewrite; use the set_sidecar and remove_sidecar operations for small changes. The user sees the change as a diff. Read the format with get_wizard_sidecar first."
+              },
+              "requestRef": {
+                "type": "string",
+                "description": "When the request from the canvas names a requestRef (for example \"r4k2x9\"), pass it here. The canvas then shows which request the proposal answers."
+              },
+              "alternatives": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4,
+                "description": "Two to four ways to do the same thing, instead of \"operations\", \"dmn\", \"tests\" and \"sidecar\" at the top. Each one is a full change of its own, made from the model as it is now (not on top of the one before it). The answer lists the changes, the problems and the test results of each one.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "description": "A few words that say how this way differs, for example \"Narrow rule 2\" or \"Change the hit policy to First\"."
+                    },
+                    "description": {
+                      "type": "string",
+                      "description": "One or two plain sentences: what this way means for the user."
+                    },
+                    "operations": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "The operations of this way, in the same form as \"operations\" at the top."
+                    },
+                    "dmn": {
+                      "type": "string"
+                    },
+                    "tests": {
+                      "type": "string"
+                    },
+                    "sidecar": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "title"
+            ]
+          },
+          "description": "[Build] The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can, and the smallest one that does the job: set_cell for one cell, set_expression for one expression, update_rule for one rule. Use \"dmn\" (the full new DMN XML) only for large changes such as a new model from a policy text. When there is more than one good way to do what the user asks, give two to four in \"alternatives\": the user sees them as choices, looks at each one and accepts one. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted."
+        },
+        {
+          "name": "get_proposal_status",
+          "description": "[Build] Says if a proposal is still waiting for the user (with the titles of its alternatives, when it has them), and which proposals the user accepted or rejected."
+        },
+        {
+          "name": "get_wizard_sidecar",
+          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard."
+        },
+        {
+          "name": "validate_wizard",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "sidecar": {
+                "type": "string",
+                "description": "Optional: a full sidecar text to check instead of the one in the workbench."
+              }
+            }
+          },
+          "description": "[Check] Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give \"sidecar\" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked."
+        },
+        {
+          "name": "build_wizard",
+          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems."
+        }
+      ]
+    }
+  ]
+}

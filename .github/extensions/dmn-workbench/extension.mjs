@@ -40,7 +40,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "0.3.0";
+var HOST_VERSION = "0.3.1";
 
 // ../host-core/src/actions.ts
 var text = { type: "string" };
@@ -676,6 +676,17 @@ async function startDevServer({ argv: argv2, uiDir: uiDir2, compilerPlaces: comp
   return instance;
 }
 
+// src/declaration.ts
+var canvasDeclaration = {
+  id: "dmn-workbench",
+  displayName: "DMN Workbench",
+  description: "Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.",
+  // The path is from the folder of extension.mjs. The Copilot SDK has the field; where the app shows the icon is not known.
+  icon: "icon.svg",
+  inputSchema: { type: "object", properties: { file: { ...text, description: "Optional: path of a .dmn file to open, relative to the workspace root." } } },
+  actions: ACTIONS.map(({ group, description, ...action }) => ({ ...action, description: `[${group}] ${description}` }))
+};
+
 // src/extension.ts
 var here = dirname3(fileURLToPath(import.meta.url));
 var uiDir = join4(here, "ui");
@@ -703,12 +714,7 @@ if (argv.includes("--dev")) {
     return pending;
   };
   const canvas = createCanvas({
-    id: "dmn-workbench",
-    displayName: "DMN Workbench",
-    description: "Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.",
-    // The path is from the folder of extension.mjs. The Copilot SDK has the field; where the app shows the icon is not known.
-    icon: "icon.svg",
-    inputSchema: { type: "object", properties: { file: { ...text, description: "Optional: path of a .dmn file to open, relative to the workspace root." } } },
+    ...canvasDeclaration,
     async open(ctx) {
       const { instanceId } = ctx;
       if (!instances.has(instanceId)) {
@@ -728,7 +734,7 @@ if (argv.includes("--dev")) {
       instances.delete(instanceId);
       if (pending) (await pending).close();
     },
-    actions: ACTIONS.map(({ group, description, ...a }) => ({ ...a, description: `[${group}] ${description}`, handler: async (ctx) => (await find(ctx)).actions[a.name](ctx.input ?? {}) }))
+    actions: canvasDeclaration.actions.map((a) => ({ ...a, handler: async (ctx) => (await find(ctx)).actions[a.name](ctx.input ?? {}) }))
   });
   session = await joinSession({ canvases: { definitions: [canvas] } });
 }

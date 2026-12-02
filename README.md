@@ -139,14 +139,14 @@ bundle is the build of the source.
 | `packages/workbench` | The user interface of the workbench (Preact), the sample models and the browser smoke tests. |
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
-| `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
+| `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
 | `TODO.md` | The open work, the known limits and the postponed work. |
 
 ## Status
 
-The product is in development. Version 0.3.0 is the first release. Each release has the
+The product is in development. Version 0.3.0 was the first release. Each release has the
 extension as a zip file on the Releases page of the repository.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.

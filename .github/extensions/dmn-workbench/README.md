@@ -58,6 +58,7 @@ A model is up to four files with the same name, next to each other:
 | Item | Content |
 |---|---|
 | `extension.mjs` | The extension program. The Copilot app starts it. |
+| `extension.json` | The name, the description and the actions of the canvas. With it the app starts the program only when you use the canvas. |
 | `ui/` | The user interface of the workbench. |
 | `wizard/` | The program that builds a wizard to one HTML file. |
 | `icon.svg` | The icon of the canvas. |
