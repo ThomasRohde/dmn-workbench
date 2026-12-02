@@ -79,6 +79,34 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   check('the live values show the result of the imported decision', /rates\.Base rate\s*0\.05/.test((await text('.live')).replace(/\s+/g, ' ')), (await text('.live')).slice(0, 200));
   await shot('40-imports-quote');
 
+  // the toolbar of each node, in Split view (the Map is narrow there): inside the Map, and not over another node
+  // with its tag and its values (seen in the Copilot app)
+  const viewBefore = (await page.locator('.views button[aria-current="page"]').first().textContent())?.trim() || 'Map';
+  await page.click('.views button:has-text("Split")');
+  await page.waitForTimeout(400);
+  const barFaults = [];
+  for (const id of await page.locator('.map-svg .node').evaluateAll(ns => ns.map(n => n.getAttribute('data-node')))) {
+    await page.click(node(id) + ' .shape');
+    await page.waitForSelector('.node-actions');
+    await page.waitForTimeout(120);
+    const fault = await page.evaluate(id => {
+      const r = e => e.getBoundingClientRect();
+      const bar = r(document.querySelector('.node-actions')), panel = r(document.querySelector('.map-svg'));
+      if (bar.left < panel.left - 1 || bar.right > panel.right + 1 || bar.top < panel.top - 1 || bar.bottom > panel.bottom + 1) return 'outside the Map';
+      for (const n of document.querySelectorAll('.map-svg .node')) {
+        if (n.getAttribute('data-node') === id) continue;
+        const b = r(n);
+        if (bar.left < b.right && b.left < bar.right && bar.top < b.bottom && b.top < bar.bottom) return 'over ' + n.getAttribute('data-node') + ' bar ' + [bar.left, bar.top, bar.right, bar.bottom].map(Math.round) + ' node ' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ' side ' + document.querySelector('.node-actions').dataset.side + ' panel ' + [panel.left, panel.top, panel.right, panel.bottom].map(Math.round);
+      }
+      return '';
+    }, id);
+    if (fault) barFaults.push(id + ': ' + fault);
+  }
+  check('in Split view the toolbar of each node is inside the Map and covers no other node', barFaults.length === 0, barFaults.join('; '));
+  await page.keyboard.press('Escape');
+  await page.click(`.views button:has-text("${viewBefore}")`);
+  await page.waitForTimeout(300);
+
   // ---------------------------------------------------------------- 2. an imported element in Focus
   await page.locator(node(`${NS}#d_base_rate`)).dispatchEvent('dblclick');
   await page.waitForSelector('[data-imported-banner]');
