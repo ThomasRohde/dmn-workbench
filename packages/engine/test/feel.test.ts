@@ -135,6 +135,16 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('1e-200 * 0').json).toBe(0);
   });
 
+  it('takes the modulo without a rounded quotient, and adds a tiny number to zero', () => {
+    expect(evaluateFeel('modulo(1e40, 3)').json).toBe(1);
+    expect(evaluateFeel('modulo(1e40, 7)').json).toBe(4);
+    expect(evaluateFeel('[modulo(12, 5), modulo(-12, 5), modulo(12, -5), modulo(-12, -5)]').json).toEqual([2, 3, -3, -2]);
+    expect(evaluateFeel('[modulo(5.5, 2), modulo(-5.5, 2), modulo(1, 0.3), modulo(10.1, 0)]').json).toEqual([1.5, 0.5, 0.1, null]);
+    expect(evaluateFeel('1e-5990 = (0 + 1e-5990)').json).toBe(true);
+    expect(evaluateFeel('sum([1e-5990]) = 1e-5990').json).toBe(true);
+    expect(evaluateFeel('1e-5990 - 0 = 1e-5990').json).toBe(true);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

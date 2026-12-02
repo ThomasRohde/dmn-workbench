@@ -8708,6 +8708,8 @@ function toDec(n) {
 }
 function align(a, b) {
   if (a.e === b.e) return [a.c, b.c, a.e];
+  if (a.c === ZERO) return [ZERO, b.c, b.e];
+  if (b.c === ZERO) return [a.c, ZERO, a.e];
   if (Math.abs(a.e - b.e) > 5e3) return a.e > b.e ? [a.c * pow10(80), b.c === ZERO ? ZERO : b.c < ZERO ? -ONE : ONE, a.e - 80] : [a.c === ZERO ? ZERO : a.c < ZERO ? -ONE : ONE, b.c * pow10(80), b.e - 80];
   return a.e > b.e ? [a.c * pow10(a.e - b.e), b.c, b.e] : [a.c, b.c * pow10(b.e - a.e), a.e];
 }
@@ -8796,12 +8798,17 @@ function numRound(a, scale, mode) {
   return toNum({ c: shiftRound(d.c, -scale - d.e, mode), e: -scale });
 }
 function numModulo(a, b) {
-  const q = numDivide(a, b);
-  if (q === null) return null;
-  const floor = numRound(q, 0, "floor");
-  if (floor === null) return null;
-  const product = numMultiply(b, floor);
-  return product === null ? null : numSubtract(a, product);
+  const x = toDec(a);
+  const y = toDec(b);
+  if (y.c === ZERO) return null;
+  if (x.c === ZERO) return 0;
+  if (Math.abs(x.e - y.e) > 12e3) return null;
+  const e = Math.min(x.e, y.e);
+  const top = x.c * pow10(x.e - e);
+  const bottom = y.c * pow10(y.e - e);
+  let rest = top % bottom;
+  if (rest !== ZERO && rest < ZERO !== bottom < ZERO) rest += bottom;
+  return toNum({ c: rest, e });
 }
 
 // ../engine/src/feel/parser.ts
