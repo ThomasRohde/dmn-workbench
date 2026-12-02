@@ -706,6 +706,8 @@ if (argv.includes("--dev")) {
     id: "dmn-workbench",
     displayName: "DMN Workbench",
     description: "Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.",
+    // The path is from the folder of extension.mjs. The Copilot SDK has the field; where the app shows the icon is not known.
+    icon: "icon.svg",
     inputSchema: { type: "object", properties: { file: { ...text, description: "Optional: path of a .dmn file to open, relative to the workspace root." } } },
     async open(ctx) {
       const { instanceId } = ctx;
