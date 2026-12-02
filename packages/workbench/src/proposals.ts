@@ -166,6 +166,39 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
 const strip = (v: unknown) => JSON.stringify(v, (k, val) => (k === 'id' || k === 'origin' ? undefined : val));
 const cellsOf = (r: DecisionTable['rules'][number]) => [...r.inputEntries.map(c => c.text || '-'), '→', ...r.outputEntries.map(c => c.text)].join(' ');
 
+/**
+ * Says which rule of the old table each rule of the new table comes from.
+ * Rules are matched by id when every rule has its own id. Many models have rules without ids
+ * (the DMN standard does not ask for them): then rules are matched by their content and place,
+ * so that a change of one cell shows as one changed rule and not as a table of new rules.
+ */
+export function matchRules(before: DecisionTable['rules'], after: DecisionTable['rules']): { from: (number | undefined)[]; removed: number[] } {
+  const ids = (rules: DecisionTable['rules']) => rules.every(r => !!r.id) && new Set(rules.map(r => r.id)).size === rules.length;
+  const from: (number | undefined)[] = after.map(() => undefined);
+  if (ids(before) && ids(after)) {
+    const at = new Map(before.map((r, i) => [r.id, i]));
+    after.forEach((r, i) => { from[i] = at.get(r.id); });
+  } else {
+    const a = before.map(r => strip(r)), b = after.map(r => strip(r));
+    // the longest run of rules that are the same in both tables, in order
+    const lcs: number[][] = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
+    for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    const same: [number, number][] = [];
+    for (let i = 0, j = 0; i < a.length && j < b.length;) {
+      if (a[i] === b[j]) { same.push([i, j]); i++; j++; } else if (lcs[i + 1][j] >= lcs[i][j + 1]) i++; else j++;
+    }
+    // between two rules that are the same, the rules in the same places are one rule that changed
+    let i0 = 0, j0 = 0;
+    for (const [i1, j1] of [...same, [a.length, b.length] as [number, number]]) {
+      for (let k = 0; k < Math.min(i1 - i0, j1 - j0); k++) from[j0 + k] = i0 + k;
+      if (i1 < a.length) from[j1] = i1;
+      i0 = i1 + 1; j0 = j1 + 1;
+    }
+  }
+  const used = new Set(from.filter((x): x is number => x !== undefined));
+  return { from, removed: before.map((_r, i) => i).filter(i => !used.has(i)) };
+}
+
 /** A short, readable list of what is different between two versions. */
 export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: TestsDoc, testsAfter: TestsDoc): Change[] {
   const out: Change[] = [];
@@ -176,16 +209,15 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
     if (prev.name !== el.name) out.push({ kind: 'change', elementId: el.id, text: `"${prev.name}" gets the name "${el.name}"` });
     const a = exprOf(prev), b = exprOf(el);
     if (a?.kind === 'decisionTable' && b?.kind === 'decisionTable') {
-      const prevRules = new Map(a.rules.map((r, i) => [r.id, { r, i }]));
+      const match = matchRules(a.rules, b.rules);
       b.rules.forEach((r, i) => {
-        const p = r.id ? prevRules.get(r.id) : undefined;
+        const p = match.from[i] === undefined ? undefined : a.rules[match.from[i]!];
         if (!p) out.push({ kind: 'add', elementId: el.id, text: `${el.name}: new rule ${i + 1} (${cellsOf(r)})` });
-        else if (strip(p.r) !== strip(r)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: rule ${i + 1} changes to ${cellsOf(r)}` });
+        else if (strip(p) !== strip(r)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: rule ${i + 1} changes to ${cellsOf(r)}` });
       });
-      const kept = new Set(b.rules.map(r => r.id));
-      a.rules.forEach((r, i) => { if (!kept.has(r.id)) out.push({ kind: 'remove', elementId: el.id, text: `${el.name}: rule ${i + 1} is removed (${cellsOf(r)})` }); });
-      const order = (t: DecisionTable, ids: Set<string | undefined>) => t.rules.filter(r => ids.has(r.id)).map(r => r.id).join(' ');
-      if (order(a, kept) !== order(b, new Set(a.rules.map(r => r.id)))) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the rules are in a new order` });
+      for (const i of match.removed) out.push({ kind: 'remove', elementId: el.id, text: `${el.name}: rule ${i + 1} is removed (${cellsOf(a.rules[i])})` });
+      const kept = match.from.filter((x): x is number => x !== undefined);
+      if (kept.some((x, k) => k > 0 && x < kept[k - 1])) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the rules are in a new order` });
       if (a.hitPolicy !== b.hitPolicy) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: hit policy changes to ${b.hitPolicy}` });
       if (strip(a.inputs) !== strip(b.inputs) || strip(a.outputs) !== strip(b.outputs)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the columns change` });
     } else if (strip(a) !== strip(b)) {

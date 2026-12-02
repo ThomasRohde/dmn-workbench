@@ -334,3 +334,21 @@ describe('the read actions for the agent', () => {
     expect(agentExtras(s, 'something_else', {}, tools)).toBeUndefined();
   });
 });
+
+describe('changes of a table whose rules have no ids', () => {
+  const rule = (...cells: string[]) => ({ inputEntries: [{ text: cells[0] }], outputEntries: [{ text: cells[1] }], annotationEntries: [] });
+  it('matches rules by content and place', async () => {
+    const { matchRules } = await import('../src/proposals');
+    const before = [rule('"a"', '1'), rule('"b"', '2'), rule('"c"', '3')];
+    // one cell changes
+    expect(matchRules(before, [rule('"a"', '1'), rule('"x"', '2'), rule('"c"', '3')])).toEqual({ from: [0, 1, 2], removed: [] });
+    // a rule is added at the end, one is added in the middle
+    expect(matchRules(before, [...before, rule('"d"', '4')])).toEqual({ from: [0, 1, 2, undefined], removed: [] });
+    expect(matchRules(before, [before[0], rule('"n"', '9'), before[1], before[2]])).toEqual({ from: [0, undefined, 1, 2], removed: [] });
+    // a rule is removed
+    expect(matchRules(before, [before[0], before[2]])).toEqual({ from: [0, 2], removed: [1] });
+    // with ids, the ids decide
+    const withIds = before.map((r, i) => ({ ...r, id: 'r' + i }));
+    expect(matchRules(withIds, [withIds[2], { ...withIds[0], outputEntries: [{ text: '7' }] }])).toEqual({ from: [2, 0], removed: [1] });
+  });
+});
