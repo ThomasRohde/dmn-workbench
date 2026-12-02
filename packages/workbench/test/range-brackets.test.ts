@@ -27,6 +27,9 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix(')', '"[1..2', ']"')).toBeNull();          // the cursor is inside a text
     expect(rangeBracketFix(']', 'x = "(1..2', ')"')).toBeNull();
     expect(rangeBracketFix('[', '"]1..2', '"')).toBeNull();
+    expect(rangeBracketFix(')', '[[1..2', ']')).toBeNull();            // the next bracket closes the outer list
+    expect(rangeBracketFix(')', '[[1..2', ']]')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(']', 'f((1..2', ')')).toBeNull();
     expect(rangeBracketFix(']', 'sum([1..2]', ')')).toBeNull();        // the range is inside the call, and it is closed
     expect(rangeBracketFix(')', '[count([1..2]), 3', ']')).toBeNull();
     expect(rangeBracketFix(']', '(max([1, 2])..10', ')')).toEqual({ kind: 'replace-next' });
