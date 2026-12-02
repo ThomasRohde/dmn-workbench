@@ -129,8 +129,9 @@ mountWizard(el, { dmnXml: quoteXml, imports, engine });
 `validation: "SELF_REPORTED"`, `placementApproval: "OUTSIDE_MODEL"`, `candidateFindings`,
 `provisionalCandidateIds`, `basis`, `preferredCandidateId` and `comparisonLenses`.
 
-The format that this package reads is in `docs/wizard-sidecar.md`. The external specification that guided mode started from is in
-`docs/background/wizard-sidecar-spec-external.md`. `examples/example-report-delivery.wizard.yaml`
+The format that this package reads is in [docs/wizard-sidecar.md](../../docs/wizard-sidecar.md). The external specification that guided mode started from is in
+[docs/background/wizard-sidecar-spec-external.md](../../docs/background/wizard-sidecar-spec-external.md).
+[examples/example-report-delivery.wizard.yaml](examples/example-report-delivery.wizard.yaml)
 uses every feature. In short:
 
 - Options are assembled as `choices`, then the model's `optionIds`, then `extraChoices`.
