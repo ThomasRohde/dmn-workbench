@@ -1,4 +1,4 @@
-// Probe for the study "Copilot as model functions in DMN Workbench" (docs/copilot-model-functions-study.md).
+// Probe for the study "Copilot as model functions in DMN Workbench" (docs/background/copilot-model-functions-study.md).
 //
 // This file ends in .txt on purpose, so that nothing loads it by accident.
 // To run it: copy it to .github/extensions/model-probe/extension.mjs, start a new Copilot session in the

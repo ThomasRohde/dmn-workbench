@@ -1,0 +1,30 @@
+# Documents
+
+This folder has two groups of documents.
+
+## Reference
+
+These documents describe the code as it is. They are written from the source.
+
+| Document | What it tells you |
+|---|---|
+| [architecture.md](architecture.md) | The three packages and the extension, how they fit, and how data moves between them. |
+| [engine-api.md](engine-api.md) | The public functions and types of the decision engine, with examples. |
+| [wizard-sidecar.md](wizard-sidecar.md) | The format of the wizard sidecar file, `<model>.wizard.yaml`. |
+| [tests-file.md](tests-file.md) | The format of the tests file, `<model>.tests.yaml`, and how results are compared. |
+| [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |
+
+Each package also has its own README:
+
+- [packages/engine/README.md](../packages/engine/README.md)
+- [packages/wizard/README.md](../packages/wizard/README.md)
+
+## Background
+
+These documents are studies and source material. They do not describe the code. Do not use them as a reference.
+
+| Document | What it is |
+|---|---|
+| [background/copilot-model-functions-study.md](background/copilot-model-functions-study.md) | A study and a design: Copilot as the function behind a BKM. The work is postponed. Nothing of it is built. |
+| [background/model-probe-extension.mjs.txt](background/model-probe-extension.mjs.txt) | A test extension that belongs to the study. It is not installed. The `.txt` ending prevents a load by accident. |
+| [background/wizard-sidecar-spec-external.md](background/wizard-sidecar-spec-external.md) | An external specification of a wizard sidecar. It was the starting point for guided mode. It is not the format that the code reads: see [wizard-sidecar.md](wizard-sidecar.md). |

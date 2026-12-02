@@ -1,0 +1,461 @@
+# The wizard sidecar file
+
+A wizard is a questionnaire that is made from a DMN model. The sidecar is a YAML file next to the model.
+It adds the wording, the order and the look. It has no business rules: the model has all the logic.
+
+This document describes the format that the code reads today.
+The code is in `packages/wizard/src/sidecar.ts`, `validate.ts` and `types.ts`.
+
+The file [background/wizard-sidecar-spec-external.md](background/wizard-sidecar-spec-external.md) is an external specification that inspired guided mode. It is not the format: where the two differ, this document and the code are right.
+
+See also [packages/wizard/README.md](../packages/wizard/README.md). It describes what the wizard pages show.
+
+## File name and place
+
+| File | Name |
+|---|---|
+| Model | `<name>.dmn` |
+| Sidecar | `<name>.wizard.yaml`, in the same folder |
+| Built wizard | `<name>.wizard.html`, in the same folder |
+
+The workbench reads and writes `<name>.wizard.yaml`. The build in the extension also accepts `<name>.wizard.yml`.
+
+## YAML rules
+
+The sidecar is read with a safe loader. These rules apply:
+
+- The file must be a map of keys.
+- Each key must be text. Put a key such as `yes` or `123` in quotes.
+- A key can be used only once in a map.
+- Anchors and aliases (`&` and `*`) are not allowed.
+- Merge keys and custom tags are not allowed.
+- A value is text, a number, `true`, `false`, a list or a map.
+
+A key that the wizard does not know gives a warning ("not used"). It is not an error.
+
+## Two modes
+
+| Mode | For | Sidecar |
+|---|---|---|
+| `form` | Any DMN model. The steps are the input data elements that the decision needs. The fields come from the data types. | Optional. Each key is optional. A model with no sidecar also gives a form wizard. |
+| `guided` | A model with an intake decision. That decision says which question comes next, or which result is reached. | Necessary. Many keys are necessary. |
+
+The mode is found in this order:
+
+1. `mode: guided` or `mode: form`, when the key is present. Another value is an error.
+2. `guided`, when `model` has the key `intakeDecision`.
+3. `form`.
+
+## Check a sidecar
+
+There are three ways to check a sidecar:
+
+- The Wizard view of the workbench shows the problems while you type.
+- The command line: `node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> --check`.
+- In code: `validateWizard({ sidecarText, xml, fileName }, engine)` from `@dmn-workbench/wizard`.
+
+Each problem has a severity (`error` or `warning`), a path in the sidecar, a message, and a line and a column.
+A wizard with an error is not built.
+
+The check has three steps: the YAML, the shape of the sidecar, and the sidecar against the model.
+For both modes, the check against the model reports an error when the DMN file cannot be read or has an error, and when `model.file` is not the name of the DMN file.
+
+## Form mode
+
+### Smallest example
+
+<!-- example: smallest -->
+```yaml
+presentation:
+  title: Loan pre-approval
+```
+
+### Full small example
+
+This sidecar is valid for `packages/wizard/examples/loan-pre-approval.dmn`.
+
+<!-- example: form -->
+```yaml
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+
+model:
+  file: loan-pre-approval.dmn
+  decision: Pre-approval
+
+presentation:
+  title: Loan pre-approval
+  intro: Answer a few questions about the loan and the applicant.
+  disclaimer: The answer is a proposal. It is not a credit decision.
+  start: Start
+  showResult: Show the answer
+
+steps:
+  - input: Loan request
+    title: The loan
+    intro: Use the numbers from the loan request.
+    fields:
+      amount: {label: Loan amount, unit: DKK, placeholder: '180000', required: true}
+      rate: {label: Yearly interest rate, help: 'Write it as a decimal number: 0.041 is 4.1 %.'}
+      months: {label: Term, unit: months}
+  - input: Applicant
+    title: The applicant
+    fields:
+      age: {label: Age, unit: years}
+      monthly income: {label: Monthly income, unit: DKK}
+      employment:
+        label: Employment
+        widget: radio
+        choices:
+          Self-employed: Works for themselves
+
+results:
+  title: Pre-approval
+  reasonsTitle: Why this answer
+  values:
+    Approved: {tone: positive, title: The loan can be pre-approved, message: You can continue with the application.}
+    Referred: {tone: caution, title: A person must review this loan}
+  default: {tone: neutral}
+  why: [Affordability, Credit risk category]
+  decisions:
+    Affordability: {label: Can pay the monthly instalment}
+    Credit risk category: {label: Credit risk}
+
+record:
+  title: Loan pre-approval record
+  sections: [result, reasons, inputs]
+  note: Made with a sample model.
+
+export:
+  explicitActions: [print]
+
+labels:
+  restart: Start a new check
+```
+
+### Top-level keys
+
+| Key | Type | What it does | Default |
+|---|---|---|---|
+| `schemaVersion` | The integer `1` | The version of the sidecar format. Another value is an error. | Can be left out. |
+| `mode` | `form` | Sets the mode. | See [Two modes](#two-modes). |
+| `contentVersion` | Text | The version of the wording. The record shows it as "Guidance version". | None. |
+| `model` | Map | Names the model file and the decision. | See below. |
+| `presentation` | Map | The texts of the first screen and the buttons. | See below. |
+| `steps` | List | The order and the wording of the steps and fields. | The steps are in model order, with the names from the model. |
+| `results` | Map | The wording of the result page. | See below. |
+| `record` | Map | The record that the user can copy, download or print. | See below. |
+| `export` | Map | The export actions. | No Print button. |
+| `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
+
+### model
+
+| Key | What it does | Default |
+|---|---|---|
+| `file` | The file name of the DMN model, without a folder. The check reports an error when it is not the name of the DMN file. | Not checked. |
+| `decision` | The decision that the wizard answers, by name or id. It must be a decision of the model. | The first top decision: a decision that no other decision reads. With more than one top decision, the check gives a warning. |
+| `version` | Text. The record shows it as "Model version". | None. |
+| `specification` | Accepted. Form mode does not use it. | None. |
+
+### presentation
+
+All keys are optional texts.
+
+| Key | What it does | Default |
+|---|---|---|
+| `title` | The title of the wizard. | The name of the model. |
+| `intro` | The text on the first screen. | A sentence that is made from the model. |
+| `disclaimer` | A disclaimer text. The page and the record show it. | The built-in note: "This result is a proposal. It is not verified and it is not an approval." |
+| `start` | The text of the Start button. | `Start` |
+| `next` | The text of the Next button. | `Next` |
+| `showResult` | The text of the button that shows the result. | `Show result` |
+| `back` | The text of the Back button. | `Back` |
+| `restart` | The text of the restart button. | `Start again` |
+
+### steps
+
+`steps` is a list. Each entry is for one input data element.
+Inputs that are not in the list follow after the listed ones, in model order.
+
+| Key | What it does |
+|---|---|
+| `input` | Necessary. The name of the input data element. The decision must use this input. Each input can have only one step. An input of an imported model has a qualified name, for example `rates.Customer`. |
+| `title` | The title of the step. |
+| `intro` | A text on the step. The first screen also shows it. |
+| `fields` | A map from a field path to the wording of that field. |
+
+A field path is the name of the field. Use dots for nested fields: `address.city`, `drivers.claims.amount`.
+For an input without fields, use the path `value`.
+The check reports an error when the input has no field with that path.
+
+Each field can have these keys:
+
+| Key | Type | What it does |
+|---|---|---|
+| `label` | Text | The label of the field. |
+| `help` | Text | A help text below the field. |
+| `unit` | Text | A unit after the value, for example `DKK`. |
+| `placeholder` | Text | An example in the empty field. |
+| `widget` | Text | How the field is shown. See the table below. |
+| `choices` | Map of texts | A label for each allowed value, by value. A value with no entry shows as it is. |
+| `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field has no mark and an empty field does not stop the step. |
+| `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
+| `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
+
+The widgets are `radio`, `select`, `toggle`, `textarea`, `number`, `text` and `date`. Another word is an error.
+A widget is used only when it fits the type of the field. If it does not fit, the default is used.
+
+| Field type | Widgets that fit | Default |
+|---|---|---|
+| A field with allowed values | `radio`, `select` | `radio` for up to five values, else `select` |
+| Boolean | `toggle`, `radio` | `toggle` |
+| Number | `number`, `text`, `textarea`, `date` | `number` |
+| Date | `date`, `text`, `textarea`, `number` | `date` |
+| A field with no type | `textarea`, `text`, `number`, `date` | `textarea` |
+| Other single values | `text`, `textarea`, `number`, `date` | `text` |
+
+### results
+
+| Key | Type | What it does | Default |
+|---|---|---|---|
+| `title` | Text | The title of the result page. | The name of the decision. |
+| `reasonsTitle` | Text | The heading above the reasons. | `Why this result` |
+| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. | None. |
+| `default` | Map | The wording when no entry of `values` fits. | Tone `neutral`. |
+| `why` | List of names | The decisions to show under the reasons, in this order. Each name must be a decision behind the result, and a name can be there only once. | All decisions behind the result. |
+| `decisions` | Map | For each decision name: `label` (another name) or `hide: true` (leave it out). | The names from the model. |
+| `headline` | List of names | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. | The wizard guesses the answer field from its name: `decision`, `result`, `outcome`, `status`, `answer`, `verdict` or `recommendation`. |
+| `format` | Map | A number format, by decision name (`Gross premium`) or by decision name and field (`Payment schedule.amount`). | The built-in number format. |
+
+An entry of `values`, and `default`, can have these keys:
+
+| Key | What it does |
+|---|---|
+| `tone` | `positive`, `caution`, `negative` or `neutral`. Another word is an error. |
+| `title` | A title for this result. |
+| `message` | A text for this result. |
+
+An entry of `format` needs one or both of these keys:
+
+| Key | What it does |
+|---|---|
+| `decimals` | A whole number from 0 to 10: the number of decimals. |
+| `unit` | A unit after the value. |
+
+### record
+
+| Key | Type | What it does | Default |
+|---|---|---|---|
+| `title` | Text | The title of the record. The file name of the download is made from it. | `presentation.title`, else the name of the decision. |
+| `sections` | List | The sections of the record, in this order. The words are `result`, `reasons`, `inputs` and `problems`. | All four, in that order. |
+| `note` | Text | A note in the record. | None. |
+
+### export
+
+| Key | Type | What it does |
+|---|---|---|
+| `explicitActions` | List of texts | The known words are `print`, `download-markdown` and `copy`. Another word gives a warning. |
+
+The renderer reads only `print` from this list: with `print`, the result page has a Print button.
+The Copy and Download buttons do not depend on this list.
+
+### labels
+
+`labels` is a map of texts. It replaces the built-in words of the wizard, for example `confirm`, `back`, `restart`, `copy`, `download`, `print`, `yes` and `no`.
+The keys are the keys of `DEFAULT_LABELS` in `packages/wizard/src/types.ts`. A key that is not in that list is not used.
+
+For `back`, `restart`, `next`, `showResult` and `start`, a text in `labels` wins over the text in `presentation`.
+
+## Guided mode
+
+In guided mode the model drives the questions.
+The decision `model.intakeDecision` gets the answers so far as one input. It returns a context with `action` and other fields.
+The action `ASK` means: ask the question in `question`. Each other action is a terminal action: the wizard shows the result for it.
+
+The sidecar says how each question looks, where each answer goes, and what each result says.
+
+A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`, with the model `example-report-delivery.dmn`. It uses each key of this section.
+
+### Top-level keys
+
+| Key | Necessary | What it does |
+|---|---|---|
+| `schemaVersion` | Yes | Must be the integer `1`. |
+| `mode` | No | `guided`. Not necessary when `model.intakeDecision` is present. |
+| `contentVersion` | No | Text. The version of the wording. The record shows it as "Guidance version". |
+| `model` | Yes | Names the model and its decisions. |
+| `presentation` | Yes | The fixed texts of the page. |
+| `replay` | Yes | The start value of the answers. |
+| `questions` | Yes | The questions, by question key. At least one. |
+| `results` | Yes | The results, by terminal action. At least one. |
+| `candidateKinds` | No | A map from a design kind id to its label. |
+| `gateLabels` | No | A map from a check id to its label. |
+| `gateGuidance` | No | The guidance for each check. |
+| `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`. |
+| `trace` | No | The texts of the trace panel. |
+| `routeMap` | No | The texts of the route map. |
+| `export` | No | The export actions. |
+| `adr` | No | Texts for the record. |
+| `formalHandoff` | No | Accepted. The check does not look inside it. |
+| `labels` | No | Other words for the built-in texts. See [labels](#labels). |
+
+### model
+
+| Key | Necessary | What it does |
+|---|---|---|
+| `file` | Yes | The file name of the DMN model, without a folder. |
+| `specification` | Yes | Must be the text `OMG DMN 1.6`. The check gives a warning when the DMN file has another version. |
+| `version` | Yes | Text. It must be equal to the `modelVersion` that the intake decision returns. |
+| `intakeDecision` | Yes | The name of the intake decision. It must be a literal FEEL expression with exactly one input. |
+| `intakeInput` | Yes | The name of that one input. It must be a plain name. |
+| `formalDecision` | Yes | The name of another decision of the model. It must not be the intake decision. The wizard does not evaluate it. |
+| `formalInputs` | No | A list of input names. A name that the formal decision does not use gives a warning. |
+
+A plain name starts with a letter and has only letters, digits and underscores.
+The names `constructor`, `prototype` and `__proto__` are not allowed.
+
+### presentation
+
+These nine texts are necessary: `title`, `intro`, `disclaimer`, `helpDisclosure`, `whyTitle`, `sourceLabel`, `conditionsTitle`, `back` and `restart`.
+Other keys in `presentation` are accepted and not used.
+
+### replay
+
+| Key | What it does |
+|---|---|
+| `initial` | Necessary. A map: the value of the intake input before the first answer. It must include `candidates: []`. Each key must be a plain name. |
+
+Other keys in `replay` are accepted and not used.
+The check evaluates the intake decision with `initial` and checks that the first question fits the sidecar. It does not walk the other routes.
+
+### questions
+
+`questions` is a map. Each key is a question key that the model returns in `question.key`.
+
+| Key | Necessary | What it does |
+|---|---|---|
+| `stage` | Yes | Text: the stage that the question belongs to. |
+| `title` | Yes | The question text. |
+| `why` | Yes | A map with two necessary texts: `matters` and `strategy`. |
+| `source` | Yes | Text: the reference for the question. |
+| `help` | Yes | The help text. |
+| `control` | Yes | `single` or `multiple-or-exclusive`. |
+| `bind` | Yes | Where the answer goes. See [Bindings](#bindings). |
+| `choices` | See below | A map from an option id to a choice. These are fixed options. |
+| `choicesFrom` | See below | Must be `question.optionIds`: the model gives the options. |
+| `labelsFrom` | With `choicesFrom` | Where the labels of the model options come from: `candidateKinds`, `gateLabels` or `candidates`. |
+| `extraChoices` | No | More fixed options. They come after the options of the model. |
+| `guidance` | No | A map with `consider` (a list of texts) and `example` (a text). |
+| `helpByGate` | No | A map from a check id to a help text. Each id must be in `gateLabels`. |
+| `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
+| `comparisonGuidance` | No | A map of texts. |
+| `mapLabel` | No | The label of the question on the route map. |
+| `mapSection` | No | `scope`, `handover`, `requirements`, `roster` or `comparison`. |
+
+Rules for the options:
+
+- A question needs options: `choices`, or `choicesFrom` with `labelsFrom`.
+- The options show in this order: `choices`, then the options of the model, then `extraChoices`.
+- An option id must be unique across `choices`, `extraChoices` and the map that `labelsFrom` names.
+- `labelsFrom` is allowed only together with `choicesFrom`.
+- With `labelsFrom: candidateKinds` the sidecar must have `candidateKinds`. With `labelsFrom: gateLabels` it must have `gateLabels`.
+- The control `multiple-or-exclusive` needs `choicesFrom`. The user selects a list of model options, or one fixed choice.
+- The control `single` goes on when the user selects one option.
+
+A choice is a label (text), or a map with these keys:
+
+| Key | What it does |
+|---|---|
+| `label` | Necessary. The text of the option. |
+| `description` | A text below the label. |
+| `value` | The value that is written in place of the option id. It can be any value, also `false` or an empty list. |
+| `bind` | A binding for this choice. It replaces the binding of the question. |
+
+### Bindings
+
+A binding says where an answer goes in the value of the intake input.
+`bind` is a map with `op` and the keys of that operation. Another key in `bind` is an error.
+
+| `op` | Other keys | Rule |
+|---|---|---|
+| `set` | `field` | The field must not be `candidates`. |
+| `setConstant` | `field`, `value` | The field must not be `candidates`. |
+| `addCandidate` | `list: candidates`, `fields: [candidateId, kind]` | Both keys must have exactly these values. |
+| `setCandidate` | `field` | The field must not be `candidateId`. |
+| `setCandidateMapValue` | `field`, `keyFrom: question.gateId` | The field must not be `candidateId` or `kind`. |
+
+Each `field` must be a plain name.
+
+### candidateKinds, gateLabels and gateGuidance
+
+`candidateKinds` and `gateLabels` are maps of texts.
+Each check in `gateLabels` must have an entry in `gateGuidance`, and each entry in `gateGuidance` must have a label in `gateLabels`.
+
+An entry of `gateGuidance` has these keys:
+
+| Key | Necessary | What it does |
+|---|---|---|
+| `why` | Yes | A map with the texts `matters` and `strategy`. |
+| `check` | Yes | Text: what to check. |
+| `evidence` | Yes | Text: what evidence to bring. |
+| `source` | Yes | Text: the reference. |
+| `conditions` | No | A list of texts, with at least one entry. |
+| `recovery` | No | `true` or `false`. With `true`, the page also shows the shared `recoveryGuidance`. |
+
+`recoveryGuidance` has three necessary texts: `check`, `evidence` and `source`.
+
+### results
+
+`results` is a map. Each key is a terminal action that the model can return, except the reserved keys.
+
+| Key | What it is |
+|---|---|
+| A terminal action, for example `REPORT_REVIEW` | A map with two necessary texts: `title` and `next`. Other keys are accepted and not used. |
+| `reasons` | A map of texts, by reason code. |
+| `openItems` | A map of texts, by code. |
+| `designConditionsFrom`, `gapsFrom`, `whyFrom`, `note` | Reserved keys. They are not terminal actions. |
+
+`ASK` cannot be a result.
+
+### trace
+
+`trace` is optional. When it is present, these keys are necessary:
+
+| Key | What it is |
+|---|---|
+| `inProgressTitle`, `resultTitle`, `boundary` | Texts. |
+| `gateStates` | A map with a text for each of these states: `met`, `mitigated`, `failed`, `unknown`, `waiting`, `skipped`. |
+
+`routeReasons` is an optional map of texts. Each key must be a terminal action in `results`.
+
+### routeMap
+
+`routeMap` is optional. When it is present, these keys are necessary:
+
+| Key | What it is |
+|---|---|
+| `title`, `here`, `notApproved`, `empty`, `compared`, `preferred`, `mitigation`, `boundary` | Texts. |
+| `nodes` | A map with a text for each of these nodes: `scope`, `handover`, `requirements`, `roster`, `designs`, `comparison`. |
+
+### export
+
+When `export` is present in guided mode, `explicitActions` is necessary. Use `[]` for no extra actions.
+The known words and the effect are the same as in form mode: see [export](#export).
+
+### adr
+
+`adr` is optional. When it is present, these keys are necessary:
+
+| Key | What it is |
+|---|---|
+| `scopeBoundary` | Text. |
+| `decisionContext`, `tradeOffReview`, `deliveryReview`, `governanceReview`, `sources` | Lists of texts, each with at least one entry. |
+
+`routeActions` is an optional map from a terminal action to a list of texts. Each key must be a terminal action in `results`.
+
+## Sidecars in the workbench
+
+- The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.
+- When you rename an element in the model, the workbench also changes the name in the sidecar text.
+- Copilot changes the sidecar only through a proposal: the full text in `sidecar`, or the operations `set_sidecar` and `remove_sidecar`. See [copilot-actions.md](copilot-actions.md).

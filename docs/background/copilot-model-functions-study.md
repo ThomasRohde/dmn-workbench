@@ -502,4 +502,4 @@ setTimeout(async () => {
 - Engine: `packages\engine\src\model.ts`, `api.ts`, `engine.ts` (499-500, 900-934), `dmn-read.ts` (309), `dmn-write.ts` (59), `feel\interp.ts` (226)
 - DMN: `packages\engine\tck\TestCases\DMN15.xsd` (21-31, 71, 469-479), `packages\engine\tck\TestCases\compliance-level-3\0076-feel-external-java\0076-feel-external-java.dmn`
 - Sidecar style to copy: `packages\workbench\samples\order-price.tests.yaml`
-- The probe: `docs\model-probe-extension.mjs.txt`
+- The probe: `docs\background\model-probe-extension.mjs.txt`
