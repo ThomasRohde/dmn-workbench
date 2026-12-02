@@ -18,7 +18,18 @@ export const getInfo = () => call<ServerInfo>('api/info');
 export const listFiles = async () => (await call<{ files: FileEntry[] }>('api/files')).files;
 /** Every .dmn file of the workspace with the namespace and the name of its model: for finding and choosing imported models. */
 export const listModelIndex = async () => (await call<{ models: { path: string; namespace: string; name: string }[] }>('api/models')).models;
-export const readFile = (path: string) => call<{ path: string; content: string; mtime: number }>('api/file?path=' + encodeURIComponent(path));
+/** By path: the change time of the version that this page read last. */
+const versions = new Map<string, number>();
+export async function readFile(path: string) {
+  const file = await call<{ path: string; content: string; mtime: number }>('api/file?path=' + encodeURIComponent(path));
+  versions.set(path, file.mtime);
+  return file;
+}
+/**
+ * True when this page read the file after the change that the message is about. Such a message comes late where
+ * the extension looks at the change times of the files (every 1.5 seconds) and does not use fs.watch.
+ */
+export const hasVersion = (path: string, mtime: number) => versions.has(path) && Math.abs(versions.get(path)! - mtime) < 5;
 export async function readFileOrNull(path: string) {
   try { return await readFile(path); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }
 }

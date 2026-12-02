@@ -35,7 +35,8 @@ const hostUrl = pathToFileURL(resolve(out, 'host.html')).href;
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
-const browser = await chromium.launch({ channel: 'msedge' });
+// Microsoft Edge when it is there, else the Chromium of Playwright
+const browser = await chromium.launch({ channel: 'msedge' }).catch(() => chromium.launch());
 
 const errors = [];
 const watch = (page, name) => {
