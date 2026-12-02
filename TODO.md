@@ -72,5 +72,8 @@ Last update: 2 December 2026.
   is in `docs/model-probe-extension.mjs.txt` (not installed, not run).
 - **Real PMML scoring** (scorecards, trees, regression from `.pmml` files). Not asked for yet; noted
   in the study as a separate, smaller feature.
-- **Danske fonts.** Decided: the font files are not added to the repository. The UI uses the font
-  when it is installed, and the system font when it is not.
+
+## Decided (not open)
+
+- **Danske fonts.** Thomas decided on 1 December 2026 not to include the font files. The UI uses the
+  font when it is installed, and the system font when it is not. Nothing is left to do.
