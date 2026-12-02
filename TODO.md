@@ -3,25 +3,28 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 2 December 2026 (triage after the work on the repository).
+Last update: 2 December 2026 (the first release, and the plan for a second host).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.3.0. No release is published yet.
+have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
 
 ## Now
 
-- **See the workbench in the Copilot app after the library updates** (Thomas). The libraries moved
-  to new major versions on 2 December 2026 (Preact 11, dagre 3, lezer-feel 3). All tests pass, but
-  the last look inside the Copilot app was before that. Open a model, edit a table, look at the Map.
+- **A second host, phase 1: a shared host core.** Move the code of `extension.mjs` that does not
+  depend on Copilot (file rules, file watch, the wizard build, the local server, the list of
+  actions) into a package `host-core`. Keep a thin canvas host that makes the same `extension.mjs`.
+  No change in behaviour. Done when CI passes, the work is merged, and the canvas is checked in the
+  Copilot app.
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
   proposal with several choices (`alternatives`).
-- **The first release.** After the two checks above: give `CHANGELOG.md` the version 0.3.0 and
-  the date, then push the tag `v0.3.0`. The release workflow builds, tests, and publishes the
-  extension as a zip file.
 
 ## Next
+
+- **A second host, phase 2: a desktop app.** An Electron app that uses the host core, with an MCP
+  server so that an assistant can use the actions. Without an assistant the workbench shows no
+  Copilot buttons. Starts only when phase 1 is fully done (Thomas, 2 December 2026).
 
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.

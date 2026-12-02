@@ -4,42 +4,46 @@
  * the user types `[1..2)` and gets `[1..2)]`. This module says what to do with a typed bracket in that case.
  */
 
-/** The opening bracket before the cursor that is not closed yet, with the text after it. */
-function openBefore(before: string): { bracket: string; inside: string } | null {
-  let depth = 0;
-  for (let i = before.length - 1; i >= 0; i--) {
-    const c = before[i];
-    if (c === '"') {
-      // a text: go to its start
-      i = before.lastIndexOf('"', i - 1);
-      if (i < 0) return null;
-    } else if (c === ')' || c === ']' || c === '}') depth++;
-    else if (c === '(' || c === '[' || c === '{') {
-      if (depth === 0) return c === '{' ? null : { bracket: c, inside: before.slice(i + 1) };
-      depth--;
+/** A bracket that is open at the cursor. `rev` is the `]` that opens a range such as `]1..2[`. */
+interface Open { bracket: '(' | '[' | '{' | 'rev'; /** `..` was seen directly inside this bracket. */ dots: boolean }
+
+/** The words after which a value starts, so that a `]` there opens a range. */
+const BEFORE_VALUE = /(^|[,(\[{:=<>+\-*/]|\b(in|not|and|or|then|else|return|satisfies|between))\s*$/;
+
+/** Texts are replaced by `""`, so that brackets, dots and quotes inside them do not count. A text that is not closed stays. */
+const withoutTexts = (text: string) => text.replace(/"(\\.|[^"\\])*"/g, '""');
+
+/** The brackets that are open at the end of the text, the outer one first. */
+function openBrackets(before: string): Open[] {
+  const text = withoutTexts(before);
+  const stack: Open[] = [];
+  const top = () => stack[stack.length - 1];
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '.' && text[i + 1] === '.') { if (top()) top().dots = true; i++; }
+    else if (c === '(' || c === '{') stack.push({ bracket: c, dots: false });
+    else if (c === '[') {
+      // the `[` that ends `]1..2[`
+      if (top()?.bracket === 'rev' && top().dots) stack.pop();
+      else stack.push({ bracket: '[', dots: false });
+    } else if (c === ']' && BEFORE_VALUE.test(text.slice(0, i)) && top()?.bracket !== '[') stack.push({ bracket: 'rev', dots: false });
+    else if (c === ')' || c === ']' || c === '}') {
+      // a range closes with either bracket: `(1..2]`. A `rev` that is still open is not a range: forget it.
+      while (top()?.bracket === 'rev') stack.pop();
+      stack.pop();
     }
   }
-  return null;
+  return stack;
 }
 
-/** True when the text has `..` outside of texts and outside of brackets that are closed: `1..2`, not `sum([1..2]`. */
-function dotsAtTopLevel(inside: string): boolean {
-  let text = inside.replace(/"(\\.|[^"\\])*"/g, '""');
-  for (let before = ''; before !== text;) {
-    before = text;
-    text = text.replace(/\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}/g, '0');
-  }
-  return text.includes('..');
-}
-
-/** How many brackets of the text have no partner in it: the opening ones, or the closing ones. Texts are left out. */
-function unmatched(text: string, which: 'openers' | 'closers'): number {
+/** How many closing brackets of the text have no opening bracket in it. Texts are left out. */
+function closersWithoutOpener(after: string): number {
   let open = 0, closers = 0;
-  for (const c of text.replace(/"(\\.|[^"\\])*"/g, '""')) {
+  for (const c of withoutTexts(after)) {
     if (c === '(' || c === '[' || c === '{') open++;
     else if (c === ')' || c === ']' || c === '}') { if (open > 0) open--; else closers++; }
   }
-  return which === 'openers' ? open : closers;
+  return closers;
 }
 
 export type BracketFix =
@@ -53,18 +57,20 @@ export type BracketFix =
  * Gives null when the editor can do what it always does.
  */
 export function rangeBracketFix(typed: string, before: string, after: string): BracketFix | null {
-  // inside a text (an odd number of quotes before the cursor) a bracket is only a character
-  // (a quote after a backslash is part of the text)
-  if ((before.replace(/\\./g, '').split('"').length - 1) % 2 === 1) return null;
+  if (typed !== ')' && typed !== ']' && typed !== '[') return null;
+  // inside a text (a quote that is not closed before the cursor) a bracket is only a character
+  if (withoutTexts(before).replace(/""/g, '').includes('"')) return null;
+  const stack = openBrackets(before);
+  const open = stack[stack.length - 1];
+  if (!open) return null;
   // `[1..2|]` + `)`  or  `(1..2|)` + `]`: the range ends with the other bracket
-  if ((typed === ')' && after[0] === ']') || (typed === ']' && after[0] === ')')) {
-    const open = openBefore(before);
-    const pair = typed === ')' ? '[' : '(';
+  if ((typed === ')' && after[0] === ']' && open.bracket === '[') || (typed === ']' && after[0] === ')' && open.bracket === '(')) {
     // The next bracket must be the partner of the open one. In `[[1..2|]` it is not: two brackets are open and
     // one is closed, so the `]` closes the outer list and must stay.
-    if (open && open.bracket === pair && dotsAtTopLevel(open.inside) && unmatched(after, 'closers') >= unmatched(before, 'openers')) return { kind: 'replace-next' };
+    const paired = stack.filter(o => o.bracket !== 'rev').length;
+    if (open.dots && closersWithoutOpener(after) >= paired) return { kind: 'replace-next' };
   }
   // `]1..2|` + `[`: the bracket ends a range that opened with `]`
-  if (typed === '[' && /(^|[^\w\])"])\s*\][^()[\]{}"]*\.\.[^()[\]{}"]*$/.test(before)) return { kind: 'insert-only' };
+  if (typed === '[' && open.bracket === 'rev' && open.dots) return { kind: 'insert-only' };
   return null;
 }

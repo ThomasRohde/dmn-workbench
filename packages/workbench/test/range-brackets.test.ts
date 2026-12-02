@@ -14,6 +14,14 @@ describe('brackets of a FEEL range in the editor', () => {
   it('a range that opens with ] closes with [ and gets no second bracket', () => {
     expect(rangeBracketFix('[', ']1..2', '')).toEqual({ kind: 'insert-only' });
     expect(rangeBracketFix('[', '< 5, ]10..20', '')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix('[', ']date("2026-01-01")..date("2026-12-31")', '')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix('[', 'x in ]a[1]..max([2, 3])', '')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix('[', ']1..2[, ]3..4', '')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix('[', ']1..2[ + list', '')).toBeNull();     // the range is closed: this is a filter
+  });
+  it('a quote after a backslash does not end a text', () => {
+    expect(rangeBracketFix(')', '["a\\"b".."z"', ']')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(']', '("a\\"(b".."z"', ')')).toEqual({ kind: 'replace-next' });
   });
   it('lists, calls and other text stay as they are', () => {
     expect(rangeBracketFix(')', '[1, 2', ']')).toBeNull();            // a list, not a range

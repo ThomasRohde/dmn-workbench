@@ -141,8 +141,8 @@ bundle is the build of the source.
 
 ## Status
 
-The product is in development. All packages have the version 0.3.0. No release is
-published yet. A tag `v0.3.0` makes a release with the extension as a zip file.
+The product is in development. Version 0.3.0 is the first release. Each release has the
+extension as a zip file on the Releases page of the repository.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
 - **DMN TCK, compliance level 3:** 3273 of 3397 tests pass (96 %). 18 more tests are skipped,
