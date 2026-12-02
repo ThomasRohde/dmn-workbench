@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { rangeBracketFix } from '../src/range-brackets';
+
+describe('brackets of a FEEL range in the editor', () => {
+  it('a range that opens with [ can close with )', () => {
+    expect(rangeBracketFix(')', '[1..2', ']')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', 'x in [date("2026-01-01")..date("2026-12-31")', ']')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', '< 5, [10..20', ']')).toEqual({ kind: 'replace-next' });
+  });
+  it('a range that opens with ( can close with ]', () => {
+    expect(rangeBracketFix(']', '(1..2', ')')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(']', '(a + (b * 2)..10', ')')).toEqual({ kind: 'replace-next' });
+  });
+  it('a range that opens with ] closes with [ and gets no second bracket', () => {
+    expect(rangeBracketFix('[', ']1..2', '')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix('[', '< 5, ]10..20', '')).toEqual({ kind: 'insert-only' });
+  });
+  it('lists, calls and other text stay as they are', () => {
+    expect(rangeBracketFix(')', '[1, 2', ']')).toBeNull();            // a list, not a range
+    expect(rangeBracketFix(']', 'sum(1, 2', ')')).toBeNull();          // a call
+    expect(rangeBracketFix(')', '[1..2', '')).toBeNull();              // nothing to replace
+    expect(rangeBracketFix(']', '[1..2', ']')).toBeNull();             // the same bracket: the editor types over it
+    expect(rangeBracketFix(')', '["a..b"', ']')).toBeNull();           // the dots are inside a text
+    expect(rangeBracketFix('[', 'list[1]', '')).toBeNull();            // a filter after a name
+    expect(rangeBracketFix('[', 'a[1] + x..', '')).toBeNull();
+    expect(rangeBracketFix('[', '', '')).toBeNull();
+    expect(rangeBracketFix(')', '{a: [1..2', ']')).toEqual({ kind: 'replace-next' });
+  });
+});

@@ -14,6 +14,7 @@ import { linter, type Diagnostic } from '@codemirror/lint';
 import { tags as t, tagHighlighter, highlightTree } from '@lezer/highlight';
 import { parser, trackVariables } from 'lezer-feel';
 import { BUILTIN_NAMES, type Issue } from './engine';
+import { rangeBracketFix } from './range-brackets';
 import type { ScopeName } from './model-ops';
 
 export type FeelMode = 'expression' | 'unaryTests';
@@ -234,6 +235,15 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
     history(),
     drawSelection(),
     bracketMatching(),
+    // before closeBrackets: a range can close with another bracket than the one that the editor added
+    Prec.high(EditorView.inputHandler.of((view, from, to, text) => {
+      if (from !== to || text.length !== 1 || view.state.readOnly) return false;
+      const line = view.state.doc.lineAt(from);
+      const fix = rangeBracketFix(text, line.text.slice(0, from - line.from), line.text.slice(from - line.from));
+      if (!fix) return false;
+      view.dispatch({ changes: { from, to: fix.kind === 'replace-next' ? from + 1 : from, insert: text }, selection: { anchor: from + 1 }, userEvent: 'input.type', scrollIntoView: true });
+      return true;
+    })),
     closeBrackets(),
     new LanguageSupport(language),
     syntaxHighlighting(feelClasses),
