@@ -53,8 +53,10 @@ The extension is the folder `.github/extensions/dmn-workbench`. The folder is co
 extension program (`extension.mjs`), the built user interface (`ui/`) and the wizard compiler
 (`wizard/`). You do not have to build it.
 
-Each [release](https://github.com/ThomasRohde/dmn-workbench/releases) has this folder as a zip
-file. The folder has its own `README.md` with the install steps and the first steps.
+The [web page of DMN Workbench](https://thomasrohde.github.io/dmn-workbench/) has this folder as a
+zip file, always of the newest release, with an introduction to DMN and FEEL. Each
+[release](https://github.com/ThomasRohde/dmn-workbench/releases) has the same zip file. The folder
+has its own `README.md` with the install steps and the first steps.
 
 This is what the repository confirms:
 
@@ -141,6 +143,7 @@ bundle is the build of the source.
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
 | `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/workflows/ci.yml` | The CI workflow. |
+| `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |
 | `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
 | `TODO.md` | The open work, the known limits and the postponed work. |
 

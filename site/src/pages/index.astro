@@ -1,0 +1,399 @@
+---
+import '@fontsource-variable/inter';
+import '../styles/site.css';
+import { getImage } from 'astro:assets';
+import Shot from '../components/Shot.astro';
+import release from '../data/release.json';
+import split from '../assets/shots/split.png';
+import map from '../assets/shots/map.png';
+import feel from '../assets/shots/feel.png';
+import wizard from '../assets/shots/wizard.png';
+import help from '../assets/shots/help.png';
+import proposal from '../assets/shots/proposal.png';
+import table from '../assets/shots/table.png';
+import tests from '../assets/shots/tests.png';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const download = `${base}download/${release.file}`;
+const repo = 'https://github.com/ThomasRohde/dmn-workbench';
+const sizeKb = Math.round(release.bytes / 1024);
+const title = 'DMN Workbench: build, test and manage decision models';
+const description = 'A canvas extension for the GitHub Copilot app. Build DMN 1.6 decision models with FEEL and BKMs, test them after every change, and make wizards from them.';
+const og = await getImage({ src: split, format: 'png', width: 1200 });
+const ogUrl = new URL(og.src, Astro.site).href;
+const pageUrl = new URL(base, Astro.site).href;
+
+const hitPolicies = [
+  ['U', 'Unique', 'Only one rule can match.'],
+  ['F', 'First', 'The first rule that matches gives the result.'],
+  ['P', 'Priority', 'The matching rule with the highest output gives the result.'],
+  ['A', 'Any', 'Many rules can match, but they must give the same result.'],
+  ['C', 'Collect', 'All matching rules give a list. C+, C<, C> and C# give the sum, the minimum, the maximum and the count.'],
+  ['R', 'Rule order', 'All matching rules give a list, in the order of the rules.'],
+  ['O', 'Output order', 'All matching rules give a list, in the order of the output values.'],
+];
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{title}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={pageUrl} />
+  <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+  <meta name="theme-color" content="#003755" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={title} />
+  <meta property="og:description" content={description} />
+  <meta property="og:url" content={pageUrl} />
+  <meta property="og:image" content={ogUrl} />
+  <meta name="twitter:card" content="summary_large_image" />
+</head>
+<body>
+  <a class="skip" href="#main">Go to the content</a>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a class="brand" href={base} aria-label="DMN Workbench, top of the page">
+        <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#003755"/><g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13.5h18M7 18.75h18M14 8v16" stroke="#8FD5F1"/><rect x="7" y="8" width="18" height="16" rx="2.5" stroke="#fff"/></g></svg>
+        <span>DMN Workbench</span>
+      </a>
+      <nav class="nav-links" aria-label="Sections">
+        <a href="#dmn">DMN and FEEL</a>
+        <a href="#tour">Tour</a>
+        <a href="#install">Install</a>
+        <a href={repo}>GitHub</a>
+      </nav>
+      <a class="btn primary sm" href={download} download>Download</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ------------------------------------------------------------ hero -->
+    <section class="hero">
+      <div class="hero-bg" aria-hidden="true"></div>
+      <div class="wrap hero-in">
+        <p class="eyebrow"><span class="dot"></span>Canvas extension for the GitHub Copilot app · version {release.version}</p>
+        <h1>Decision models that you can <em>see</em>, <em>test</em> and <em>trust</em>.</h1>
+        <p class="lead">DMN Workbench is a place to build decision models in DMN 1.6, with FEEL expressions and BKMs. You change the model on the screen. The engine runs all test cases again after every change. Copilot reads the model and proposes changes, and you decide.</p>
+        <div class="cta">
+          <a class="btn primary lg" href={download} download>
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+            Download version {release.version}
+          </a>
+          <a class="btn outline lg" href="#install">How to install</a>
+        </div>
+        <p class="cta-note">A zip file of {sizeKb} KB. No build step. MIT licence.</p>
+      </div>
+      <div class="wrap hero-shot">
+        <Shot src={split} eager sizes="(min-width: 1240px) 1160px, 94vw"
+          alt="The Split view of DMN Workbench. The Map of a loan model is at the left. The decision table of the selected decision is at the right. The test cases are below, with pass or fail for each case." />
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ facts -->
+    <section class="facts" aria-label="Facts">
+      <div class="wrap facts-in">
+        <div><b>DMN 1.6</b><span>Reads DMN 1.1 to 1.6. Writes DMN 1.6.</span></div>
+        <div><b>126 of 126</b><span>DMN TCK tests pass at compliance level 2.</span></div>
+        <div><b>96 %</b><span>of the DMN TCK tests pass at compliance level 3.</span></div>
+        <div><b>Own engine</b><span>All parts are written for this project. No dmn-js, no KIE.</span></div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ DMN and FEEL -->
+    <section class="intro" id="dmn">
+      <div class="wrap">
+        <p class="kicker">New to DMN?</p>
+        <h2>DMN and FEEL in five minutes</h2>
+        <p class="section-lead">DMN (Decision Model and Notation) is an open standard of the Object Management Group. With DMN you write a business decision as a model that people can read and a computer can run. These are the parts that you must know.</p>
+
+        <div class="bento">
+          <article class="card span-7">
+            <span class="num">1</span>
+            <h3>The decision requirements diagram</h3>
+            <p>The diagram shows which decisions there are and what each decision needs. An arrow points from the thing that is needed to the decision that needs it. A large decision becomes a group of small decisions that are easy to read and to test.</p>
+            <figure class="drd">
+              <svg viewBox="0 0 560 250" role="img" aria-label="A decision requirements diagram. The decision Pre-approval reads the decisions Affordability and Credit risk. They read the input data Loan request and Applicant. Affordability calls the BKM Monthly instalment.">
+                <defs>
+                  <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#5C7F96"/></marker>
+                  <marker id="arrow-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M1 1 9 5 1 9" fill="none" stroke="#5C7F96" stroke-width="1.5"/></marker>
+                </defs>
+                <g stroke="#5C7F96" stroke-width="1.6" fill="none">
+                  <path d="M150 104 232 60" marker-end="url(#arrow)"/>
+                  <path d="M410 104 328 60" marker-end="url(#arrow)"/>
+                  <path d="M96 196 116 148" stroke-dasharray="5 4" marker-end="url(#arrow-open)"/>
+                  <path d="M250 196 172 148" marker-end="url(#arrow)"/>
+                  <path d="M392 198 206 148" marker-end="url(#arrow)"/>
+                  <path d="M428 196 420 148" marker-end="url(#arrow)"/>
+                </g>
+                <g font-family="Inter Variable, Inter, system-ui, sans-serif" font-size="13" text-anchor="middle" fill="#003755">
+                  <rect x="200" y="16" width="160" height="42" rx="3" fill="#E6F6FC" stroke="#009EDC" stroke-width="1.8"/>
+                  <text x="280" y="42" font-weight="600">Pre-approval</text>
+                  <rect x="70" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="143" y="130">Affordability</text>
+                  <rect x="344" y="104" width="146" height="42" rx="3" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="417" y="130">Credit risk</text>
+                  <path d="M24 196H168V224L158 234H14V206Z" fill="#F6F4F2" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="91" y="220">Monthly instalment</text>
+                  <rect x="196" y="196" width="130" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="261" y="220">Loan request</text>
+                  <rect x="366" y="196" width="124" height="38" rx="19" fill="#fff" stroke="#305A76" stroke-width="1.6"/>
+                  <text x="428" y="220">Applicant</text>
+                </g>
+              </svg>
+              <figcaption>
+                <span><i class="k k-dec"></i>Decision</span>
+                <span><i class="k k-in"></i>Input data</span>
+                <span><i class="k k-bkm"></i>BKM</span>
+                <span><i class="k k-line"></i>reads</span>
+                <span><i class="k k-dash"></i>calls</span>
+              </figcaption>
+            </figure>
+          </article>
+
+          <article class="card span-5">
+            <span class="num">2</span>
+            <h3>The decision table</h3>
+            <p>Most decisions are a table. Each row is a rule: “when the inputs are like this, the output is that”. A dash means “any value”.</p>
+            <div class="dt" role="img" aria-label="A decision table with hit policy Unique. Inputs: credit score and age. Output: risk. Rule 1: score 720 or more gives Low. Rule 2: score from 620 to below 720 and age 25 or more gives Medium. Rule 3: the same score and age below 25 gives High. Rule 4: score below 620 gives High.">
+              <table>
+                <thead>
+                  <tr><th class="hp" rowspan="2">U</th><th class="in" colspan="2">Inputs</th><th class="out">Output</th></tr>
+                  <tr><th class="in name">Credit score</th><th class="in name">Age</th><th class="out name">Risk</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td class="n">1</td><td>&gt;= <b>720</b></td><td class="any">-</td><td class="s">"Low"</td></tr>
+                  <tr class="hit"><td class="n">✓</td><td>[<b>620</b>..<b>720</b>)</td><td>&gt;= <b>25</b></td><td class="s">"Medium"</td></tr>
+                  <tr><td class="n">3</td><td>[<b>620</b>..<b>720</b>)</td><td>&lt; <b>25</b></td><td class="s">"High"</td></tr>
+                  <tr><td class="n">4</td><td>&lt; <b>620</b></td><td class="any">-</td><td class="s">"High"</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="small">A score of 668 and an age of 34 match rule 2. The result is "Medium".</p>
+          </article>
+
+          <article class="card span-5">
+            <span class="num">3</span>
+            <h3>Hit policies</h3>
+            <p>The letter in the corner of the table is the hit policy. It says what happens when more than one rule matches.</p>
+            <ul class="hp-list">
+              {hitPolicies.map(([letter, name, text]) => <li><span class="hp-badge">{letter}</span><span><b>{name}.</b> {text}</span></li>)}
+            </ul>
+          </article>
+
+          <article class="card span-7 dark">
+            <span class="num">4</span>
+            <h3>FEEL expressions</h3>
+            <p>FEEL is the “Friendly Enough Expression Language” of DMN. You use it in the cells of a table and for decisions that are a formula. Names can have spaces. There are numbers, texts, dates, lists and structures.</p>
+            <div class="code" aria-label="FEEL examples with their results">
+              <div><code><span class="kw">if</span> <span class="nm">Applicant</span>.age &lt; <span class="nu">25</span> <span class="kw">then</span> <span class="st">"High"</span> <span class="kw">else</span> <span class="st">"Medium"</span></code><samp>"Medium"</samp></div>
+              <div><code><span class="nm">Applicant</span>.credit score <span class="kw">in</span> [<span class="nu">620</span>..<span class="nu">720</span>)</code><samp>true</samp></div>
+              <div><code><span class="fn">sum</span>([<span class="nu">120</span>, <span class="nu">80</span>, <span class="nu">45.5</span>])</code><samp>245.5</samp></div>
+              <div><code><span class="fn">date</span>(<span class="st">"2026-03-01"</span>) + <span class="fn">duration</span>(<span class="st">"P30D"</span>)</code><samp>2026-03-31</samp></div>
+              <div><code><span class="kw">for</span> v <span class="kw">in</span> [<span class="nu">1</span>, <span class="nu">2</span>, <span class="nu">3</span>] <span class="kw">return</span> v * v</code><samp>[1, 4, 9]</samp></div>
+              <div><code><span class="kw">some</span> d <span class="kw">in</span> <span class="nm">Drivers</span> <span class="kw">satisfies</span> d.age &lt; <span class="nu">25</span></code><samp>true</samp></div>
+            </div>
+            <p class="small">In a table cell you write only the test: <code>&gt;= 720</code>, <code>[620..720)</code>, <code>"Gold", "Silver"</code> or <code>not("Student")</code>.</p>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">5</span>
+            <h3>BKMs</h3>
+            <p>A BKM (business knowledge model) is logic with a name that you can use again: a function. Many decisions can call the same BKM, so that a formula is in one place only.</p>
+            <div class="mini-code">
+              <span class="cap">The BKM</span>
+              <code><span class="nm">Monthly instalment</span>(amount, rate, months)</code>
+              <span class="cap">A decision that calls it</span>
+              <code><span class="nm">Monthly instalment</span>(<span class="nm">Loan request</span>.amount, <span class="nu">0.041</span>, <span class="nu">240</span>) &lt;= <span class="nm">Applicant</span>.monthly income * <span class="nu">0.4</span></code>
+            </div>
+          </article>
+
+          <article class="card span-6">
+            <span class="num">6</span>
+            <h3>Imports</h3>
+            <p>A model can use the decisions, inputs, BKMs and data types of another model. So one team can keep the rates, and other teams can use them. You write the name of the import before the name of the element.</p>
+            <div class="mini-code">
+              <span class="cap">The model <b>quote</b> imports the model <b>rates</b></span>
+              <code><span class="nm">Order</span>.amount * (<span class="nu">1</span> + <span class="nm">rates.Base rate</span>) * (<span class="nu">1</span> - <span class="nm">Discount</span>)</code>
+            </div>
+            <p class="small">The workbench shows imported elements on the Map with a dashed line. They are read only.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ tour -->
+    <section class="tour" id="tour">
+      <div class="wrap">
+        <p class="kicker">Tour</p>
+        <h2>What you get</h2>
+        <p class="section-lead">Five views: Map, Focus, Split, Wizard and Help. The test cases are always at the bottom of the screen.</p>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>See the full decision on the Map</h3>
+            <p>The Map shows the decisions, the inputs, the BKMs and the lines between them. You build the structure here. Each node shows its value for the selected test case, so you see how a result came out.</p>
+            <ul class="ticks">
+              <li>Decisions, input data, BKMs, knowledge sources, decision services and notes</li>
+              <li>Automatic layout, or put the nodes where you want them</li>
+              <li>Imported elements have a dashed line and the name of their model</li>
+            </ul>
+          </div>
+          <Shot src={map} alt="The Map view. The decision Price reads the input Order, the imported decision rates.Base rate and the decision Discount. Each node shows its value for the selected test case." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>Decision tables in the standard notation</h3>
+            <p>Focus is the editor for one node. A decision table looks as the DMN standard draws it, with all hit policies. The rule that matched the selected test case is green, and one line of text says why the result came out.</p>
+            <ul class="ticks">
+              <li>All hit policies: U, F, P, A, C (with sum, minimum, maximum, count), R and O</li>
+              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers</li>
+              <li>You can do all work in the table with the keyboard</li>
+            </ul>
+          </div>
+          <Shot src={table} alt="A decision table with the hit policy Unique, two inputs and one output. Rule 2 is green, because it matched the selected test case. The check says: no gaps or overlaps." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>A FEEL editor that knows your model</h3>
+            <p>The editor has syntax colours, completion and problems while you type. It knows the names of your model, also names with spaces. The live values at the right show what each name is for the selected test case.</p>
+            <ul class="ticks">
+              <li>Boxed expressions: context, list, relation, function, invocation and more</li>
+              <li>The built-in functions of FEEL, with dates, times and durations</li>
+              <li>“Try it” runs a BKM with values that you give</li>
+            </ul>
+          </div>
+          <Shot src={feel} alt="The FEEL editor with a context expression of ten lines. Names of the model are bold. The live values of the selected test case are at the right." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>Tests that run after every change</h3>
+            <p>The test cases are in a YAML file next to the model. The test rail shows pass or fail for each case, at all times. Select a case, and its values show on the Map and in Focus.</p>
+            <ul class="ticks">
+              <li>A failed case shows the expected value and the value that the model gave</li>
+              <li>The tests file keeps your comments and your formatting</li>
+              <li>Copilot can write test cases for the limits of a table</li>
+            </ul>
+          </div>
+          <Shot src={tests} alt="The Map with the test cases below. Seven cases pass and one fails. The failed case is selected. It shows the expected value and the value that the model gave." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>Copilot proposes. You decide.</h3>
+            <p>Most things on the screen have a Copilot menu with ready-made requests: explain this decision, find gaps and overlaps, write test cases, build a model from a policy text. Copilot does not change the model. It makes a proposal, and the workbench shows the test results with that change before you accept it.</p>
+            <ul class="ticks">
+              <li>You see each change in the table before it is in the model</li>
+              <li>Accept or reject with one click. Undo works as usual</li>
+              <li>Copilot can give two to four choices for one request</li>
+            </ul>
+          </div>
+          <Shot src={proposal} alt="A proposal from Copilot above a decision table. The changed rules have a dashed line. The proposal says that 8 test cases pass with the change, where 7 passed and 1 failed before. There are two buttons: Accept and Reject." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>Make a wizard from the model</h3>
+            <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file adds the wording. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
+            <ul class="ticks">
+              <li>Send the file by e-mail, or put it in a Teams tab. It needs no server</li>
+              <li>The user copies a decision record at the end</li>
+              <li>The preview runs on the model as it is now</li>
+            </ul>
+          </div>
+          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. The YAML file with the wording is at the right." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>A manual that you can run</h3>
+            <p>The Help view is the user manual. It has FEEL examples that you can change and run, and it shows each hit policy on a small table with a value that you can change. A question mark on each part of the screen opens the correct page.</p>
+          </div>
+          <Shot src={help} alt="The Help view on the page Hit policies. A small table shows what each hit policy gives for a score that you can change." />
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ install -->
+    <section class="install" id="install">
+      <div class="wrap">
+        <p class="kicker">Install</p>
+        <h2>Three steps</h2>
+        <p class="section-lead">You need the GitHub Copilot app. The zip file is the complete extension. You do not have to build it.</p>
+        <ol class="steps">
+          <li>
+            <span class="step-n">1</span>
+            <h3>Download the zip file</h3>
+            <p>The file contains one folder with the name <code>dmn-workbench</code>.</p>
+            <a class="btn primary" href={download} download>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+              {release.file}
+            </a>
+            <p class="small">Version {release.version} of <time datetime={release.date}>{release.date}</time>, {sizeKb} KB.</p>
+          </li>
+          <li>
+            <span class="step-n">2</span>
+            <h3>Put the folder in your project</h3>
+            <p>Unzip the file. Put the folder at this path in the project that the Copilot session works in:</p>
+            <pre><code>&lt;your project&gt;/.github/extensions/dmn-workbench</code></pre>
+            <p class="small">To use the workbench in all your projects, put the folder in <code>.copilot/extensions/dmn-workbench</code> in your home folder.</p>
+          </li>
+          <li>
+            <span class="step-n">3</span>
+            <h3>Start a new Copilot session</h3>
+            <p>The app loads extensions when a session starts. Then ask Copilot:</p>
+            <pre><code>Open the DMN Workbench canvas</code></pre>
+            <p class="small">To open one model directly: <code>Open loan.dmn in the DMN Workbench</code>.</p>
+          </li>
+        </ol>
+        <div class="notes">
+          <div>
+            <h3>What the extension does on your computer</h3>
+            <p>It starts a small web server on your computer only (address 127.0.0.1). It reads and writes only <code>.dmn</code> files and their test and wizard files in your project.</p>
+          </div>
+          <div>
+            <h3>After an update</h3>
+            <p>Replace the folder with the new one. Then start a new Copilot session. This page always has the newest release.</p>
+          </div>
+          <div>
+            <h3>No Copilot app?</h3>
+            <p>You can run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ closing band -->
+    <section class="band">
+      <div class="wrap band-in">
+        <div>
+          <h2>Open source, MIT licence</h2>
+          <p>The source code, the reference documents and the list of known limits are on GitHub. Tell us about problems and ideas there.</p>
+        </div>
+        <div class="band-cta">
+          <a class="btn light lg" href={download} download>Download version {release.version}</a>
+          <a class="btn ghost-light lg" href={repo}>Source code on GitHub</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-in">
+      <span>DMN Workbench {release.version}. Copyright © 2026 Thomas Klok Rohde. MIT licence.</span>
+      <nav aria-label="More">
+        <a href={repo}>GitHub</a>
+        <a href={`${repo}/blob/main/docs/README.md`}>Documents</a>
+        <a href={`${repo}/blob/main/CHANGELOG.md`}>Changes</a>
+        <a href={`${repo}/issues`}>Problems and ideas</a>
+      </nav>
+    </div>
+    <div class="wrap foot-legal">DMN and Decision Model and Notation are trademarks of the Object Management Group. GitHub and GitHub Copilot are trademarks of GitHub, Inc. This project is not a product of these organizations.</div>
+  </footer>
+</body>
+</html>

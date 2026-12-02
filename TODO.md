@@ -23,6 +23,10 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
   it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
   when Thomas says so.
 
+- **The web page: screenshots from the Copilot app.** The web page (`site/`, on GitHub Pages) shows
+  the workbench from the development server. Add a screenshot of the canvas in the Copilot app when
+  there is one without a personal path and without a font that is not free. Make the screenshots
+  again when the look of the workbench changes (see `site/README.md`).
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
 - **More quality gates.** Lint and format rules, test coverage, and a check of the size of the
