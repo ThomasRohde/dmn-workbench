@@ -96,6 +96,11 @@ export async function walkFiles(root: string, dir = root, found: FoundFile[] = [
   return found;
 }
 
+/**
+ * The models of the workspace. `hasTests` and `hasSidecar` are about the names that the page reads and writes:
+ * <name>.tests.yaml and <name>.wizard.yaml. (A file that ends in .yml can be read and written by its path, but the
+ * page does not take it as the tests file or the sidecar of a model.)
+ */
 export async function listModels(root: string) {
   const all = await walkFiles(root);
   const paths = new Set(all.map(f => f.path));

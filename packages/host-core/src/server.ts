@@ -14,7 +14,7 @@ import { readFile, stat, unlink } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { ACTIONS, type Action } from './actions';
-import { ASSET_TYPES, fail, insideRoot, isSidecarFile, isWizardHtml, listModels, modelIndex, writeReplacing, type HttpError } from './files';
+import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml, listModels, modelIndex, writeReplacing, type HttpError } from './files';
 import { HOST_VERSION } from './version';
 import { watchFiles } from './watch';
 import { createWizardBuilder } from './wizard-build';
@@ -125,7 +125,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       return result;
     },
     async open_file(input) {
-      const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true });
+      const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true, allow: isModelFile, kinds: '.dmn' });
       return askPage('open_file', { path: relative(root, full).split(sep).join('/') });
     },
   };

@@ -91,6 +91,9 @@ describe('a workbench with the options of a host', () => {
     expect(await models.run()).toEqual({ workspace, models: [{ path: 'loan.dmn', hasTests: true, hasSidecar: false }] });
     // an action that the page answers: no page is open
     await expect(bench.actionList.find(a => a.name === 'run_tests')!.run()).rejects.toThrow('canvas is not open');
+    // open_file takes a model only
+    await expect(bench.actions.open_file({ path: 'loan.tests.yaml' })).rejects.toThrow('Only .dmn files');
+    await expect(bench.actions.open_file({ path: 'loan.dmn' })).rejects.toThrow('canvas is not open');
   });
   it('without an assistant it keeps the requests (the dev server)', async () => {
     const dev = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], dev: true });

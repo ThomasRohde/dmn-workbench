@@ -452,7 +452,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       return result;
     },
     async open_file(input) {
-      const full = await insideRoot(root, String(input?.path ?? ""), { mustExist: true });
+      const full = await insideRoot(root, String(input?.path ?? ""), { mustExist: true, allow: isModelFile, kinds: ".dmn" });
       return askPage("open_file", { path: relative3(root, full).split(sep4).join("/") });
     }
   };
