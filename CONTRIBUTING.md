@@ -1,0 +1,130 @@
+# Contributing
+
+This document says how to work on DMN Workbench.
+
+## Set up
+
+You need Git, Node.js 22.12 or newer, and npm. CI uses Node.js 22.
+
+```
+git clone https://github.com/ThomasRohde/dmn-workbench.git
+cd dmn-workbench
+npm ci
+npm run build
+npm test
+```
+
+To see the workbench in a browser:
+
+```
+npm run dev -w @dmn-workbench/workbench
+```
+
+Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
+
+## Workflow
+
+1. Make a branch from `main`.
+2. Make one small pull request for each feature or each correction.
+3. Run the build, the type check and the tests before you push.
+4. Commit the built extension bundle together with the source (see below).
+5. Open a pull request to `main`.
+6. Automated reviewers (Codex and Copilot, set up on GitHub for this repository) comment on each
+   push. Correct each finding, or say in the pull request why it does not apply.
+7. CI must pass before the merge.
+8. Update `TODO.md` in the same pull request.
+
+### The built extension bundle
+
+The folder `.github/extensions/dmn-workbench` contains built files: `ui/` and `wizard/`. They are
+in the repository, so that the extension works without a build. They must be the build of the
+source in the same commit.
+
+After each change of the source:
+
+```
+npm run build
+git add .github/extensions/dmn-workbench
+```
+
+CI builds the project again and runs `git diff --exit-code -- .github/extensions/dmn-workbench`.
+The check fails when the committed bundle is different from the build.
+
+Do not change the files in `ui/` and `wizard/` by hand. `extension.mjs` in the same folder is
+source: change it directly.
+
+### TODO.md
+
+`TODO.md` is the list of open work, known limits and postponed work. Keep it up to date:
+
+- Add an item when you put something off.
+- Remove an item when it is done.
+- Change the date in the line "Last update".
+
+### Commit messages
+
+Write one plain sentence that says what changed for the user. Start with the part when it helps,
+for example `Engine:`, `Wizard:`, `Workbench:` or `CI:`. `git log --oneline` shows examples.
+
+## Tests
+
+Build before you test. Some tests use the built files.
+
+| Kind of test | Command |
+|---|---|
+| All unit tests | `npm test` |
+| Unit tests of one package | `npm test -w @dmn-workbench/engine` (or `wizard`, `workbench`) |
+| Type check of all packages | `npm run typecheck` |
+| Type check of one package | `npm run typecheck -w @dmn-workbench/engine` (or `wizard`, `workbench`) |
+| Browser smoke tests of the workbench | `npm run check` |
+| Browser tests of the wizard | `npm run test:browser -w @dmn-workbench/wizard` |
+| DMN TCK | Clone https://github.com/dmn-tck/tck into `packages/engine/tck`, then run `npm test` |
+
+Notes:
+
+- The unit tests use vitest. The test files are in the `test` folder of each package.
+- The browser tests use Playwright with Microsoft Edge, or with Chromium when Edge is not there.
+  Playwright is not a dependency of the project. Install it outside the project, for example with
+  `npm i -g playwright`.
+- CI runs the browser smoke tests of the workbench (`npm run check`) on every pull request. It
+  does not run the browser tests of the wizard. Run those by hand when you change the wizard.
+- The browser smoke test of the workbench has parts. To run one part alone, set the environment
+  variable `ONLY` to `wizard`, `copilot`, `help` or `imports`. Set `PORT` to use another port. Set
+  `SHOTS` to a folder to get screenshots.
+- The TCK test is skipped when `packages/engine/tck` does not exist. Git ignores this folder.
+- Add a test with each change of behaviour. For a correction, add a test that fails without the
+  correction.
+
+## Code rules
+
+The code base follows these rules.
+
+- **The engine has no dependencies.** `packages/engine` is TypeScript with development
+  dependencies only. Do not add a runtime dependency to the engine. The same engine code runs in
+  the workbench and inside a built wizard file.
+- **No business rules outside the model.** The wizard package and the sidecar contain wording and
+  layout only. The DMN model makes the decisions.
+- **Plain, simple English.** Write the comments, the messages to the user, the Help text and the
+  documents in short sentences with common words. One idea for each sentence. Use the active voice.
+- **Problems are data.** The engine gives a problem with a code, a plain text and the place in the
+  model. `parseDmn` does not throw for a file with errors.
+- **Keep what you do not know.** The DMN reader keeps XML that it does not know, and the writer
+  writes it back.
+- **Line ends are LF.** `.gitattributes` makes Git store and check out all text files with LF line
+  ends. Do not change this.
+- **Files stay inside the workspace.** The extension reads and writes only `.dmn`, `.tests.yaml`
+  and `.wizard.yaml` files inside the workspace. Keep the checks in `extension.mjs` when you add an
+  endpoint. [SECURITY.md](SECURITY.md) describes the safety model.
+- **Copilot proposes, the user accepts.** A new Copilot action that changes the model, the tests or
+  the sidecar must make a proposal. It must not change them directly.
+- **Update the Help text.** When a feature changes what the user sees, change
+  `packages/workbench/src/help/sections.tsx` too.
+
+## Security problems
+
+Do not open a public issue for a security problem. [SECURITY.md](SECURITY.md) says how to report
+it.
+
+## Licence
+
+The project has the MIT licence. See [LICENSE](LICENSE). Your contribution gets the same licence.

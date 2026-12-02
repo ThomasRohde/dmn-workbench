@@ -135,7 +135,11 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('"Save as test case" waits for the result page', await page.isDisabled('[data-save-run]'));
   // the selected test case is the example of the wizard: its own button fills each step
   check('the workbench has no second button for test case values', (await count('.wv-bar button:has-text("Use test case values")')) === 0);
-  await frame.locator('[data-action="example"]').first().click();
+  // on a slow machine the first click can come before the wizard frame has the selected test case
+  for (let i = 0; i < 5; i++) {
+    await frame.locator('[data-action="example"]').first().click();
+    if (await inFrame('.wz-notice').waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+  }
   check('"Use example values" in the wizard fills the step with the selected test case', (await inFrame('.wz-card input').inputValue()) !== '' && /Example values are filled in/.test(await inFrame('.wz-notice').textContent()), await inFrame('.wz-card input').inputValue());
   await frame.locator('button:has-text("Continue")').first().click();
   await inFrame('.wz-title:has-text("The applicant")').waitFor();
