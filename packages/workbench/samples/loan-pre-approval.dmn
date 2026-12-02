@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="loan_pre_approval" name="Loan pre-approval" namespace="https://example.org/dmn/loan-pre-approval">
+  <description>Sample model: decides if a loan can be approved at once.</description>
+  <itemDefinition id="t_applicant" name="tApplicant">
+    <itemComponent id="t_applicant_age" name="age">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_applicant_income" name="monthly income">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_applicant_score" name="credit score">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_applicant_employment" name="employment">
+      <typeRef>tEmployment</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_employment" name="tEmployment">
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Employed", "Self-employed", "Student", "Retired"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_loan" name="tLoan">
+    <itemComponent id="t_loan_amount" name="amount">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_loan_rate" name="rate">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_loan_months" name="months">
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_risk" name="tRisk">
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Low", "Medium", "High"</text>
+    </allowedValues>
+  </itemDefinition>
+  <inputData id="in_loan" name="Loan request">
+    <variable name="Loan request" typeRef="tLoan"/>
+  </inputData>
+  <inputData id="in_applicant" name="Applicant">
+    <variable name="Applicant" typeRef="tApplicant"/>
+  </inputData>
+  <knowledgeSource id="ks_policy" name="Credit policy 4.2">
+    <type>Policy document</type>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_instalment" name="Monthly instalment">
+    <variable name="Monthly instalment"/>
+    <encapsulatedLogic>
+      <formalParameter name="amount" typeRef="number"/>
+      <formalParameter name="rate" typeRef="number"/>
+      <formalParameter name="months" typeRef="number"/>
+      <literalExpression id="expr_instalment" typeRef="number">
+        <text>(amount * rate / 12) / (1 - (1 + rate / 12) ** -months)</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="d_affordability" name="Affordability">
+    <question>Can the applicant pay the monthly instalment?</question>
+    <variable name="Affordability" typeRef="boolean"/>
+    <informationRequirement id="ir_1">
+      <requiredInput href="#in_loan"/>
+    </informationRequirement>
+    <informationRequirement id="ir_2">
+      <requiredInput href="#in_applicant"/>
+    </informationRequirement>
+    <knowledgeRequirement id="kr_1">
+      <requiredKnowledge href="#bkm_instalment"/>
+    </knowledgeRequirement>
+    <literalExpression id="expr_affordability">
+      <text>// The instalment must be 35% of the income or less
+Monthly instalment(Loan request.amount, Loan request.rate, Loan request.months)
+  &lt;= Applicant.monthly income * 0.35</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_risk" name="Credit risk category">
+    <question>What is the credit risk of the applicant?</question>
+    <variable name="Credit risk category" typeRef="tRisk"/>
+    <informationRequirement id="ir_3">
+      <requiredInput href="#in_applicant"/>
+    </informationRequirement>
+    <authorityRequirement id="ar_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <decisionTable id="dt_risk" hitPolicy="UNIQUE">
+      <input id="dt_risk_i1" label="Credit score">
+        <inputExpression id="dt_risk_i1e" typeRef="number">
+          <text>Applicant.credit score</text>
+        </inputExpression>
+      </input>
+      <input id="dt_risk_i2" label="Age">
+        <inputExpression id="dt_risk_i2e" typeRef="number">
+          <text>Applicant.age</text>
+        </inputExpression>
+      </input>
+      <output id="dt_risk_o1" name="Credit risk category" typeRef="tRisk"/>
+      <annotation name="Note"/>
+      <rule id="r1">
+        <inputEntry id="r1_i1">
+          <text>&gt;= 720</text>
+        </inputEntry>
+        <inputEntry id="r1_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="r1_o1">
+          <text>"Low"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text/>
+        </annotationEntry>
+      </rule>
+      <rule id="r2">
+        <inputEntry id="r2_i1">
+          <text>[620..720)</text>
+        </inputEntry>
+        <inputEntry id="r2_i2">
+          <text>&gt;= 25</text>
+        </inputEntry>
+        <outputEntry id="r2_o1">
+          <text>"Medium"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text/>
+        </annotationEntry>
+      </rule>
+      <rule id="r3">
+        <inputEntry id="r3_i1">
+          <text>[620..720)</text>
+        </inputEntry>
+        <inputEntry id="r3_i2">
+          <text>&lt; 25</text>
+        </inputEntry>
+        <outputEntry id="r3_o1">
+          <text>"High"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Policy 4.2</text>
+        </annotationEntry>
+      </rule>
+      <rule id="r4">
+        <inputEntry id="r4_i1">
+          <text>&lt; 620</text>
+        </inputEntry>
+        <inputEntry id="r4_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="r4_o1">
+          <text>"High"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text/>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_pre_approval" name="Pre-approval">
+    <question>Can the loan be approved at once?</question>
+    <allowedAnswers>"Approved", "Referred"</allowedAnswers>
+    <variable name="Pre-approval" typeRef="string"/>
+    <informationRequirement id="ir_4">
+      <requiredDecision href="#d_affordability"/>
+    </informationRequirement>
+    <informationRequirement id="ir_5">
+      <requiredDecision href="#d_risk"/>
+    </informationRequirement>
+    <literalExpression id="expr_pre_approval">
+      <text>if Affordability and Credit risk category != "High" then "Approved" else "Referred"</text>
+    </literalExpression>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:DMNShape id="s_pre" dmnElementRef="d_pre_approval">
+        <dc:Bounds x="400" y="40" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_aff" dmnElementRef="d_affordability">
+        <dc:Bounds x="120" y="160" width="180" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_risk" dmnElementRef="d_risk">
+        <dc:Bounds x="590" y="160" width="200" height="52"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_bkm" dmnElementRef="bkm_instalment">
+        <dc:Bounds x="400" y="270" width="170" height="46"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_ks" dmnElementRef="ks_policy">
+        <dc:Bounds x="620" y="270" width="150" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_loan" dmnElementRef="in_loan">
+        <dc:Bounds x="40" y="280" width="130" height="40"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="s_app" dmnElementRef="in_applicant">
+        <dc:Bounds x="220" y="280" width="130" height="40"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="edge_b7prp6k" dmnElementRef="ir_1">
+        <di:waypoint x="123" y="280"/>
+        <di:waypoint x="186" y="212"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_l8bll0g" dmnElementRef="ir_2">
+        <di:waypoint x="272" y="280"/>
+        <di:waypoint x="227" y="212"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_ph0n2l8" dmnElementRef="kr_1">
+        <di:waypoint x="426" y="270"/>
+        <di:waypoint x="277" y="212"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_bdyndie" dmnElementRef="ir_3">
+        <di:waypoint x="342" y="284"/>
+        <di:waypoint x="598" y="212"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_11fl7fc" dmnElementRef="ar_1">
+        <di:waypoint x="694" y="270"/>
+        <di:waypoint x="691" y="212"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_bdt8b6t" dmnElementRef="ir_4">
+        <di:waypoint x="271" y="160"/>
+        <di:waypoint x="429" y="92"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_gv5fkbw" dmnElementRef="ir_5">
+        <di:waypoint x="647" y="160"/>
+        <di:waypoint x="533" y="92"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

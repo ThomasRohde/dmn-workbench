@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="rates" name="Rates" namespace="https://example.org/dmn/rates">
+  <description>Shared rates that other models import: data types, a customer input, a rate table and a discount function. See quote-with-rates.dmn.</description>
+  <itemDefinition id="t_region" name="tRegion">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"North", "South", "West"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_customer" name="tCustomer">
+    <itemComponent id="t_customer_name" name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_customer_region" name="region"><typeRef>tRegion</typeRef></itemComponent>
+    <itemComponent id="t_customer_years" name="loyalty years"><typeRef>number</typeRef></itemComponent>
+  </itemDefinition>
+
+  <inputData id="in_customer" name="Customer">
+    <variable name="Customer" typeRef="tCustomer"/>
+  </inputData>
+
+  <decision id="d_base_rate" name="Base rate">
+    <question>Which rate applies in the region of the customer?</question>
+    <variable name="Base rate" typeRef="number"/>
+    <informationRequirement id="ir_rate_customer"><requiredInput href="#in_customer"/></informationRequirement>
+    <decisionTable id="dt_base_rate" hitPolicy="UNIQUE">
+      <input id="dt_base_rate_in"><inputExpression typeRef="tRegion"><text>Customer.region</text></inputExpression></input>
+      <output id="dt_base_rate_out" name="Base rate" typeRef="number"/>
+      <annotation name="Note"/>
+      <rule id="rate_north"><inputEntry><text>"North"</text></inputEntry><outputEntry><text>0.05</text></outputEntry><annotationEntry><text>Short routes</text></annotationEntry></rule>
+      <rule id="rate_south"><inputEntry><text>"South"</text></inputEntry><outputEntry><text>0.07</text></outputEntry><annotationEntry><text></text></annotationEntry></rule>
+      <rule id="rate_west"><inputEntry><text>"West"</text></inputEntry><outputEntry><text>0.09</text></outputEntry><annotationEntry><text>Ferry costs</text></annotationEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <businessKnowledgeModel id="bkm_discount" name="Loyalty discount">
+    <description>The share of the price that a loyal customer does not pay.</description>
+    <variable name="Loyalty discount" typeRef="number"/>
+    <encapsulatedLogic>
+      <formalParameter name="years" typeRef="number"/>
+      <decisionTable id="dt_discount" hitPolicy="UNIQUE">
+        <input id="dt_discount_in"><inputExpression typeRef="number"><text>years</text></inputExpression></input>
+        <output id="dt_discount_out" name="Loyalty discount" typeRef="number"/>
+        <rule id="disc_new"><inputEntry><text>&lt; 2</text></inputEntry><outputEntry><text>0</text></outputEntry></rule>
+        <rule id="disc_some"><inputEntry><text>[2..5)</text></inputEntry><outputEntry><text>0.05</text></outputEntry></rule>
+        <rule id="disc_long"><inputEntry><text>&gt;= 5</text></inputEntry><outputEntry><text>0.1</text></outputEntry></rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+</definitions>

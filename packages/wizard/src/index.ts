@@ -1,0 +1,61 @@
+/**
+ * @dmn-workbench/wizard: a DMN model plus a YAML sidecar become a guided questionnaire.
+ *
+ * This entry is safe for the browser (the workbench UI bundles it) and for Node.
+ * The compiler that writes the HTML file is in `@dmn-workbench/wizard/compile` (Node only).
+ *
+ *   const check = validateWizard({ sidecarText, xml, fileName }, engine);   // problems with path, line, column
+ *   const handle = mountWizard(element, { sidecar: check.sidecar, dmnXml: xml, engine });
+ */
+export * from './types';
+
+// Read and check a sidecar
+export { loadSidecar, parseSidecarYaml, validateWizard, formatProblems, hasErrors } from './sidecar';
+export type { LoadedSidecar, ValidateInput, ValidatedWizard } from './sidecar';
+export { validateSidecarShape, checkSidecarAgainstModel, fieldNameProblem } from './validate';
+export type { ModelSource, Positions, ShapeResult } from './validate';
+
+// Imported models
+export { engineWithImports, importsByNamespace, importedTypes } from './imports';
+export type { WizardImports } from './imports';
+
+// Guided mode: the state machine (no DOM)
+export {
+  GuidedWizard,
+  createGuidedWizard,
+  createGuidedEvaluator,
+  readGuidedResult,
+  checkAsk,
+  assembleOptions,
+  validateAnswer,
+  resolveBinding,
+  applyBinding,
+  sameAnswer,
+  candidateLabel,
+  terminalActions,
+  questionIdentity,
+  RESERVED_NAMES,
+} from './runtime';
+export type { Answer, AnswerEvent, Candidate, CandidateFinding, Evaluate, GuidedResult, Intake, Option, Outcome, QuestionRef, Step } from './runtime';
+export { questionView, answerTrail, designViews, resultView, stagesOf, gateStateLabel, humanize } from './view';
+export type { QuestionView, TrailEntry, DesignView, GateView, ResultView } from './view';
+
+// Form mode: the state machine (no DOM)
+export { FormWizard, createFormWizard, buildFormPlan, parseAllowedValues, sentence } from './form';
+export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleView, FieldKind, Segment, ExampleValues, HeadlineView, HeadlineField, IntroView, ItemLine } from './form';
+export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFields } from './format';
+export type { NumberFormat } from './format';
+
+// The proposed record
+export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';
+export type { RecordOptions } from './record';
+
+// The answers as data, to start a wizard again where another one was
+export { captureState, restoreState } from './state';
+export type { WizardState, RestoreOutcome } from './state';
+
+// The renderer
+export { mountWizard, mountWizardCore, WIZARD_CSS, injectWizardStyles } from './render';
+export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render';
+
+export const WIZARD_VERSION = '0.1.0';

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An import without a name (DMN 1.5 and later): the names of the imported model are used as they are. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="plain" name="Plain" namespace="https://example.org/dmn/plain">
+  <import id="imp_rates" name="" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="rates.dmn"/>
+
+  <inputData id="in_second" name="Second customer">
+    <variable name="Second customer" typeRef="tCustomer"/>
+  </inputData>
+
+  <decision id="d_text" name="Rate text">
+    <variable name="Rate text" typeRef="string"/>
+    <informationRequirement id="ir_1"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <informationRequirement id="ir_2"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <informationRequirement id="ir_3"><requiredInput href="#in_second"/></informationRequirement>
+    <knowledgeRequirement id="kr_1"><requiredKnowledge href="https://example.org/dmn/rates#bkm_describe"/></knowledgeRequirement>
+    <literalExpression><text>Describe customer(Customer) + " pays " + string(Base rate) + ", like " + Second customer.name</text></literalExpression>
+  </decision>
+</definitions>

@@ -1,0 +1,79 @@
+// Bundles the workbench UI into the extension folder: .github/extensions/dmn-workbench/ui
+//   node build.mjs                 real engine if packages/engine/src/index.ts exists, else the stub
+//   node build.mjs --engine=stub   force the stub engine (src/engine-stub.ts)
+//   node build.mjs --watch         rebuild on change
+//
+// It also makes the extension folder self-contained for wizards:
+//   ui/wizard-frame.html + .js     the page inside the preview frame of the Wizard view (the wizard renderer)
+//   wizard/compile.mjs + assets.json   the wizard compiler that "Build HTML file" runs in the extension process.
+//                                  They are built by packages/wizard/scripts/build.mjs and copied here, so the
+//                                  extension works when only .github/extensions/dmn-workbench is present.
+import { build, context } from 'esbuild';
+import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const extension = resolve(here, '../../.github/extensions/dmn-workbench');
+const out = resolve(extension, 'ui');
+const args = process.argv.slice(2);
+const wanted = args.find(a => a.startsWith('--engine='))?.split('=')[1];
+const realEntry = resolve(here, '../engine/src/index.ts');
+const engine = wanted ?? (existsSync(realEntry) ? 'real' : 'stub');
+if (engine === 'real' && !existsSync(realEntry)) throw new Error('packages/engine/src/index.ts does not exist. Use --engine=stub.');
+const watch = args.includes('--watch');
+
+const shared = {
+  bundle: true,
+  target: 'es2022',
+  minify: !watch,
+  sourcemap: watch ? 'inline' : false,
+  legalComments: 'none',
+  alias: { '@dmn-workbench/engine': engine === 'real' ? realEntry : resolve(here, 'src/engine-stub.ts') },
+  define: { __ENGINE__: JSON.stringify(engine) },
+  logLevel: 'info',
+};
+const app = {
+  ...shared,
+  entryPoints: [resolve(here, 'src/main.tsx')],
+  outfile: resolve(out, 'app.js'),
+  format: 'esm',
+  jsx: 'automatic',
+  jsxImportSource: 'preact',
+  external: ['*.otf'],
+};
+// The preview frame gets the wizard renderer only. The engine is handed in by the workbench page.
+const frame = {
+  ...shared,
+  entryPoints: [resolve(here, 'src/wizard-frame.ts')],
+  outfile: resolve(out, 'wizard-frame.js'),
+  format: 'iife',
+};
+
+await mkdir(out, { recursive: true });
+await copyFile(resolve(here, 'src/index.html'), resolve(out, 'index.html'));
+await copyFile(resolve(here, 'src/wizard-frame.html'), resolve(out, 'wizard-frame.html'));
+
+/** Build the wizard package and copy its compiler into the extension folder. */
+async function copyCompiler() {
+  const script = resolve(here, '../wizard/scripts/build.mjs');
+  if (!existsSync(script)) { console.warn('packages/wizard is not here: the wizard compiler in the extension folder stays as it is.'); return; }
+  const { buildWizardPackage } = await import(pathToFileURL(script).href);
+  await buildWizardPackage({ quiet: true });
+  const target = resolve(extension, 'wizard');
+  await mkdir(target, { recursive: true });
+  for (const name of ['compile.mjs', 'assets.json']) await copyFile(resolve(here, '../wizard/dist', name), resolve(target, name));
+}
+
+if (watch) {
+  for (const options of [app, frame]) await (await context(options)).watch();
+  await copyCompiler();
+  console.log(`Watching. Engine: ${engine}.`);
+} else {
+  await build(app);
+  await build(frame);
+  await copyCompiler();
+  const kb = async name => Math.round((await stat(resolve(extension, name))).size / 1024) + ' KB';
+  console.log(`Built with the ${engine} engine: app.js ${await kb('ui/app.js')}, app.css ${await kb('ui/app.css')}, wizard-frame.js ${await kb('ui/wizard-frame.js')}, wizard compiler ${await kb('wizard/compile.mjs')} + ${await kb('wizard/assets.json')}`);
+}

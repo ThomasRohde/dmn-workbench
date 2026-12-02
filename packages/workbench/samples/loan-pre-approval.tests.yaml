@@ -1,0 +1,118 @@
+model: loan-pre-approval.dmn
+cases:
+  - name: Medium risk, can pay
+    inputs:
+      Loan request:
+        amount: 180000
+        rate: 0.041
+        months: 240
+      Applicant:
+        age: 34
+        monthly income: 5200
+        credit score: 668
+        employment: Employed
+    expect:
+      Affordability: true
+      Credit risk category: Medium
+      Pre-approval: Approved
+  - name: Low risk
+    inputs:
+      Loan request:
+        amount: 120000
+        rate: 0.038
+        months: 180
+      Applicant:
+        age: 51
+        monthly income: 6800
+        credit score: 760
+        employment: Employed
+    expect:
+      Credit risk category: Low
+      Pre-approval: Approved
+  - name: Young applicant
+    inputs:
+      Loan request:
+        amount: 60000
+        rate: 0.045
+        months: 240
+      Applicant:
+        age: 22
+        monthly income: 3100
+        credit score: 655
+        employment: Student
+    expect:
+      Affordability: true
+      Credit risk category: High
+      Pre-approval: Referred
+  - name: Score at limit 620
+    description: The policy team wants a manual review at exactly 620. The table says Medium.
+    inputs:
+      Loan request:
+        amount: 150000
+        rate: 0.045
+        months: 240
+      Applicant:
+        age: 40
+        monthly income: 4800
+        credit score: 620
+        employment: Self-employed
+    expect:
+      Pre-approval: Referred
+  - name: Score just below 620
+    inputs:
+      Loan request:
+        amount: 150000
+        rate: 0.045
+        months: 240
+      Applicant:
+        age: 40
+        monthly income: 4800
+        credit score: 619
+        employment: Employed
+    expect:
+      Credit risk category: High
+      Pre-approval: Referred
+  - name: Cannot pay
+    inputs:
+      Loan request:
+        amount: 400000
+        rate: 0.052
+        months: 180
+      Applicant:
+        age: 45
+        monthly income: 5200
+        credit score: 735
+        employment: Employed
+    expect:
+      Affordability: false
+      Credit risk category: Low
+      Pre-approval: Referred
+  - name: Age at limit 25
+    inputs:
+      Loan request:
+        amount: 90000
+        rate: 0.041
+        months: 240
+      Applicant:
+        age: 25
+        monthly income: 3900
+        credit score: 700
+        employment: Employed
+    expect:
+      Credit risk category: Medium
+      Pre-approval: Approved
+  - name: Retired, short term
+    inputs:
+      Loan request:
+        amount: 30000
+        rate: 0.049
+        months: 60
+      Applicant:
+        age: 68
+        monthly income: 2900
+        credit score: 720
+        employment: Retired
+    expect:
+      Affordability: true
+      Credit risk category: Low
+      Pre-approval: Approved

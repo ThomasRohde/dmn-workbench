@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build, type check and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The engine is built first: the wizard and the workbench use its bundle.
+      - run: npm run build
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm test
+      # The built extension is in the repository. It must be the build of this source.
+      - name: The committed extension is up to date
+        run: git diff --exit-code -- .github/extensions/dmn-workbench

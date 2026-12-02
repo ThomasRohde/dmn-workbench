@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A shared model that other models import: types, an input, a decision table, a BKM and a decision service. DMN 1.5. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="rates" name="Rates" namespace="https://example.org/dmn/rates">
+  <itemDefinition id="t_region" name="tRegion">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"North", "South"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_customer" name="tCustomer">
+    <itemComponent id="t_customer_name" name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_customer_region" name="region"><typeRef>tRegion</typeRef></itemComponent>
+    <itemComponent id="t_customer_years" name="loyalty years"><typeRef>number</typeRef></itemComponent>
+  </itemDefinition>
+
+  <inputData id="in_customer" name="Customer">
+    <variable name="Customer" typeRef="tCustomer"/>
+  </inputData>
+
+  <decision id="d_base_rate" name="Base rate">
+    <variable name="Base rate" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredInput href="#in_customer"/></informationRequirement>
+    <decisionTable id="dt_base_rate" hitPolicy="UNIQUE">
+      <input id="dt_in_1"><inputExpression typeRef="tRegion"><text>Customer.region</text></inputExpression></input>
+      <output id="dt_out_1" typeRef="number"/>
+      <rule id="r1"><inputEntry><text>"North"</text></inputEntry><outputEntry><text>0.05</text></outputEntry></rule>
+      <rule id="r2"><inputEntry><text>"South"</text></inputEntry><outputEntry><text>0.07</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <businessKnowledgeModel id="bkm_discount" name="Loyalty discount">
+    <variable name="Loyalty discount"/>
+    <encapsulatedLogic>
+      <formalParameter name="years of loyalty" typeRef="number"/>
+      <literalExpression typeRef="number">
+        <text>if years of loyalty &gt;= 5 then 0.1 else 0</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <businessKnowledgeModel id="bkm_describe" name="Describe customer">
+    <variable name="Describe customer"/>
+    <encapsulatedLogic>
+      <formalParameter name="who" typeRef="tCustomer"/>
+      <literalExpression typeRef="string">
+        <text>who.name + " (" + who.region + ")"</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <decisionService id="ds_rate" name="Rate service">
+    <variable name="Rate service"/>
+    <outputDecision href="#d_base_rate"/>
+    <inputData href="#in_customer"/>
+  </decisionService>
+</definitions>

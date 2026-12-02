@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { detachCase, matchesExpected, parseTests, stringifyTests } from '../src/tests-file';
+
+const SOURCE = `# Tests for the loan model
+model: loan.dmn
+
+cases:
+  # the normal path
+  - name: Medium risk
+    inputs:
+      Loan request: { amount: 180000, rate: 0.041, months: 240 }   # flow style stays
+      Applicant: { age: 34, credit score: 668 }
+    expect:
+      Pre-approval: Approved   # the final answer
+
+  - name: At the limit
+    description: Policy 4.2
+    inputs:
+      Applicant:
+        age: 25
+        credit score: 620
+    expected:
+      Pre-approval: Referred
+`;
+
+describe('tests file', () => {
+  it('writes the same text when nothing changed', () => {
+    const { doc, error } = parseTests(SOURCE);
+    expect(error).toBeUndefined();
+    expect(stringifyTests(doc, 'loan.dmn')).toBe(SOURCE);
+  });
+
+  it('keeps comments and formatting when one value changes', () => {
+    const { doc } = parseTests(SOURCE);
+    doc.cases[0].inputs.Applicant.age = 35;
+    doc.cases[1].expect['Pre-approval'] = 'Approved';
+    const out = stringifyTests(doc, 'loan.dmn');
+    expect(out).toContain('# Tests for the loan model');
+    expect(out).toContain('# the normal path');
+    expect(out).toContain('Loan request: { amount: 180000, rate: 0.041, months: 240 }   # flow style stays');
+    expect(out).toContain('Applicant: { age: 35, credit score: 668 }');
+    expect(out).toContain('Pre-approval: Approved   # the final answer');
+    expect(out).toContain('expected:\n      Pre-approval: Approved');
+    expect(out).not.toContain('age: 34');
+    // only the two changed lines are different
+    const before = SOURCE.split('\n'), after = out.split('\n');
+    expect(after.length).toBe(before.length);
+    expect(after.filter((line, i) => line !== before[i]).length).toBe(2);
+  });
+
+  it('adds, removes, renames and moves cases without touching the others', () => {
+    const { doc } = parseTests(SOURCE);
+    doc.cases[1].name = 'Exactly at the limit';
+    doc.cases.push({ name: 'New case', inputs: { Applicant: { age: 70 } }, expect: { 'Pre-approval': 'Referred' } });
+    doc.cases.reverse();
+    const out = stringifyTests(doc, 'loan.dmn');
+    const again = parseTests(out).doc;
+    expect(again.cases.map(c => c.name)).toEqual(['New case', 'Exactly at the limit', 'Medium risk']);
+    expect(out).toContain('# the normal path');
+    expect(out).toContain('description: Policy 4.2');
+    expect(out).toContain('# the final answer');
+    expect(again.cases[0].inputs).toEqual({ Applicant: { age: 70 } });
+
+    const { doc: d2 } = parseTests(SOURCE);
+    d2.cases.splice(0, 1);
+    const out2 = stringifyTests(d2, 'loan.dmn');
+    expect(parseTests(out2).doc.cases.map(c => c.name)).toEqual(['At the limit']);
+    expect(out2).toContain('# Tests for the loan model');
+  });
+
+  it('a copied case is a new entry and the original keeps its comments', () => {
+    const { doc } = parseTests(SOURCE);
+    const copy = detachCase(doc.cases[0]);
+    copy.name = 'Medium risk (copy)';
+    doc.cases.splice(1, 0, copy);
+    const out = stringifyTests(doc, 'loan.dmn');
+    expect(parseTests(out).doc.cases.map(c => c.name)).toEqual(['Medium risk', 'Medium risk (copy)', 'At the limit']);
+    expect(out.match(/# the final answer/g)?.length).toBe(1);
+  });
+
+  it('changes the kind of a value and removes keys', () => {
+    const { doc } = parseTests(SOURCE);
+    doc.cases[0].inputs['Loan request'] = 5;
+    delete doc.cases[0].expect['Pre-approval'];
+    doc.cases[0].expect.Affordability = true;
+    delete doc.cases[1].description;
+    const again = parseTests(stringifyTests(doc, 'loan.dmn')).doc;
+    expect(again.cases[0].inputs['Loan request']).toBe(5);
+    expect(again.cases[0].expect).toEqual({ Affordability: true });
+    expect(again.cases[1].description).toBeUndefined();
+  });
+
+  it('writes a new file from nothing and sets the model name', () => {
+    const text = stringifyTests({ cases: [{ name: 'A', inputs: { x: 1 }, expect: { y: 'b' } }] }, 'm.dmn');
+    expect(text).toBe('model: m.dmn\ncases:\n  - name: A\n    inputs:\n      x: 1\n    expect:\n      y: b\n');
+    const renamed = stringifyTests(parseTests(SOURCE).doc, 'other.dmn');
+    expect(renamed).toContain('model: other.dmn');
+    expect(renamed).toContain('# Tests for the loan model');
+  });
+
+  it('keeps a string that looks like a number as a string', () => {
+    const { doc } = parseTests('cases:\n  - name: A\n    inputs: { code: abc }\n    expect: {}\n');
+    doc.cases[0].inputs.code = '123';
+    expect(parseTests(stringifyTests(doc)).doc.cases[0].inputs.code).toBe('123');
+  });
+
+  it('compares numbers at the precision of the test', () => {
+    expect(matchesExpected(1100.26, 1100.2567)).toBe(true);
+    expect(matchesExpected(1100.26, '1100.2567000000000000000000000001')).toBe(true);
+    expect(matchesExpected(1100.26, 1100.27)).toBe(false);
+    // small numbers are not all the same number
+    expect(matchesExpected(1e-10, 0)).toBe(false);
+    expect(matchesExpected(1e-12, 9e-10)).toBe(false);
+    expect(matchesExpected(0, 1e-10)).toBe(false);
+    expect(matchesExpected(0, 0)).toBe(true);
+    expect(matchesExpected(1e-10, 1.0000000000001e-10)).toBe(true);
+    expect(matchesExpected('Approved', 'Approved')).toBe(true);
+    expect(matchesExpected({ a: [1, 2] }, { a: [1, 2], b: 3 })).toBe(true);
+  });
+});
+
+describe('a tests file in the wrong form', () => {
+  it('is reported, so that a save cannot replace it with an empty list', async () => {
+    const { parseTests } = await import('../src/tests-file');
+    const mapping = parseTests('model: m.dmn\ncases:\n  name: A\n  inputs: { X: 1 }\n');
+    expect(mapping.error).toMatch(/"cases:" must be a list/);
+    expect(parseTests('cases:\n  - name: A\n  - just text\n').error).toMatch(/case 2/);
+    expect(parseTests('cases:\n  - name: A\n    inputs: { X: 1 }\n').error).toBeUndefined();
+    expect(parseTests('model: m.dmn\n').error).toBeUndefined();
+  });
+});

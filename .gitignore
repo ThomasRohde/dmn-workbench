@@ -3,3 +3,5 @@ dist/
 probe-output/
 *.tmp
 .claude/worktrees/
+packages/engine/tck/
+packages/engine/tck-results.json

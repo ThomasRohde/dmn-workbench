@@ -1,0 +1,775 @@
+// Browser test of the compiled HTML files. Run: npm run test:browser -w @dmn-workbench/wizard
+// Uses the global Playwright install and the Edge browser of the machine.
+// It opens the files from file:// and inside a sandboxed iframe, walks routes with keyboard and
+// mouse, checks the record, checks narrow and wide screens, and fails on any console error.
+import assert from 'node:assert/strict';
+import { execSync } from 'node:child_process';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '../..');
+const out = resolve(here, 'out');
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+
+const { buildWizardPackage } = await import(pathToFileURL(resolve(root, 'scripts/build.mjs')).href);
+await buildWizardPackage({ quiet: true });
+const { compileWizard } = await import(pathToFileURL(resolve(root, 'dist/compile.mjs')).href);
+const build = async (input, name) => {
+  const r = await compileWizard({ ...input, outPath: resolve(out, name) });
+  assert.ok(r.ok, JSON.stringify(r.problems));
+  return pathToFileURL(r.outPath).href;
+};
+const guidedUrl = await build({ sidecarPath: resolve(root, 'examples/example-report-delivery.wizard.yaml') }, 'guided.html');
+const formUrl = await build({ sidecarPath: resolve(root, 'examples/loan-pre-approval.wizard.yaml') }, 'form.html');
+const bareUrl = await build({ dmnPath: resolve(root, 'examples/loan-pre-approval.dmn') }, 'form-no-sidecar.html');
+const fleetUrl = await build({ dmnPath: resolve(root, 'examples/fleet-insurance.dmn') }, 'fleet-no-sidecar.html');
+const fleetSidecarUrl = await build({ sidecarPath: resolve(root, 'examples/fleet-insurance.wizard.yaml') }, 'fleet.html');
+const text = (name) => readFileSync(resolve(root, 'examples', name), 'utf8').replace(/\r\n/g, '\n');
+const fleetCases = createRequire(resolve(root, 'x.js'))('yaml').parse(text('fleet-insurance.tests.yaml')).cases;
+writeFileSync(resolve(out, 'host.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" src="guided.html" title="Wizard"></iframe>');
+const hostUrl = pathToFileURL(resolve(out, 'host.html')).href;
+
+const globalRoot = execSync('npm root -g').toString().trim();
+const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
+const browser = await chromium.launch({ channel: 'msedge' });
+
+const errors = [];
+const watch = (page, name) => {
+  page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: console error: ${m.text()}`));
+  page.on('pageerror', (e) => errors.push(`${name}: page error: ${e.message}`));
+  page.on('request', (r) => !/^(file|blob|data|about):/.test(r.url()) && errors.push(`${name}: network request to ${r.url()}`));
+};
+let shots = 0;
+const shot = async (page, name, fullPage = true) => {
+  const path = resolve(out, `${String(++shots).padStart(2, '0')}-${name}.png`);
+  // A page with a bar that sticks to the bottom is shot in a window as high as the page, so the bar is at its end.
+  const size = page.viewportSize();
+  const tall = fullPage && size && (await page.locator('.wz-result-bar').count()) ? await page.evaluate(() => document.documentElement.scrollHeight) : 0;
+  if (tall > size.height) await page.setViewportSize({ width: size.width, height: tall });
+  await page.screenshot({ path, fullPage });
+  if (tall > size.height) await page.setViewportSize(size);
+};
+const nb = (t) => t.replace(/\u00A0/g, ' ');
+const steps = [];
+const step = async (name, fn) => {
+  await fn();
+  steps.push(name);
+  console.log(`  ok  ${name}`);
+};
+const questionOf = (scope) => scope.locator('.wz-question').getAttribute('data-question');
+const noOverflow = async (page, width) => {
+  const w = await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth));
+  assert.ok(w <= width, `the page is ${w}px wide at a ${width}px screen`);
+};
+
+/** Answers the current question with the keyboard only: Tab to the options, arrows to the option, Enter. */
+async function keyAnswer(page, optionId) {
+  for (let i = 0; i < 40; i++) {
+    const at = await page.evaluate(() => document.activeElement?.closest('[data-option]')?.getAttribute('data-option') ?? null);
+    if (at === optionId) return page.keyboard.press('Enter');
+    await page.keyboard.press(at === null ? 'Tab' : 'ArrowDown');
+  }
+  throw new Error(`The keyboard did not reach the option "${optionId}".`);
+}
+const SCOPE = ['yes', 'external', 'named', 'no', 'covered'];
+
+try {
+  // ------------------------------------------------------------------ guided, wide, keyboard
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const page = await context.newPage();
+  watch(page, 'guided');
+  await page.goto(guidedUrl);
+
+  await step('guided: the file opens from file:// with the first question of the model', async () => {
+    assert.equal(await page.title(), 'Report delivery guide');
+    assert.equal(await questionOf(page), 'schedule-needed');
+    assert.match(await page.locator('.wz-intro').innerText(), /one report delivery design at a time/);
+    const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
+    assert.match(csp, /default-src 'none'/);
+    assert.doesNotMatch(csp, /unsafe/);
+    await shot(page, 'guided-first-question-1280');
+  });
+
+  await step('guided: the page order is rationale, reference, conditions, choices, details', async () => {
+    const order = await page.evaluate(() => ['.wz-why', '.wz-source', '.wz-before', '.wz-options', '.wz-details'].map((s) => document.querySelector(s)?.getBoundingClientRect().top ?? -1));
+    assert.deepEqual([...order].sort((a, b) => a - b), order);
+    assert.ok(order.every((y) => y >= 0));
+  });
+
+  await step('guided: keyboard route through scope, a design, a multi-select and its checks', async () => {
+    for (const a of SCOPE) await keyAnswer(page, a);
+    assert.equal(await questionOf(page), 'delivery-design');
+    await keyAnswer(page, 'file');
+    assert.equal(await questionOf(page), 'report-checks');
+    assert.ok(await page.locator('[data-action="confirm"]').isDisabled(), 'Confirm is off while nothing is selected');
+    // Tab to the check boxes, select the second one with Space, then Confirm with Enter.
+    for (let i = 0; i < 20 && !(await page.evaluate(() => document.activeElement?.matches('input.wz-check'))); i++) await page.keyboard.press('Tab');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Space');
+    assert.equal(await page.evaluate(() => document.activeElement.value), 'ARCHIVE-COPY');
+    await shot(page, 'guided-multi-select-1280');
+    await page.locator('[data-action="confirm"]').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await questionOf(page), 'gate-feasibility');
+    assert.equal(await page.locator('.wz-question').getAttribute('data-gate'), 'REQUIRED-COLUMNS');
+  });
+
+  await step('guided: a check question shows the check guidance, conditions before help, and recovery', async () => {
+    // The rationale comes from the check, not from the question.
+    assert.match(await page.locator('.wz-why').innerText(), /Recipients need the specified columns/);
+    assert.match(await page.locator('.wz-about').innerText(), /File export \(c1\)[\s\S]*Required columns/);
+    const before = await page.locator('.wz-before').innerText();
+    assert.ok(before.indexOf('Compare the sample report') < before.indexOf('Use sample data'));
+    assert.ok(before.indexOf('Use sample data') < before.indexOf('Answer for this design'));
+    await keyAnswer(page, 'met');
+    assert.equal(await page.locator('.wz-question').getAttribute('data-gate'), 'DELIVERY-WINDOW');
+    assert.match(await page.locator('.wz-recovery').innerText(), /what happens when a delivery fails/);
+    assert.match(await page.locator('.wz-help').innerText(), /busiest day of the month/);
+    // Evidence advice is in the disclosure, closed at first.
+    assert.ok(await page.locator('.wz-details .wz-disclosure-body').isHidden());
+    await page.locator('.wz-details .wz-disclosure-button').click();
+    assert.match(await page.locator('.wz-details .wz-disclosure-body').innerText(), /run times of three sample runs[\s\S]*steps for a failed delivery/);
+    await shot(page, 'guided-check-question-1280');
+    for (const a of ['met', 'met', 'met']) await keyAnswer(page, a);
+    assert.equal(await questionOf(page), 'delivery-design');
+  });
+
+  await step('guided: second design, comparison lenses, and the result', async () => {
+    for (const a of ['email', 'none', 'met', 'mitigated', 'met', 'done']) await keyAnswer(page, a);
+    assert.equal(await questionOf(page), 'compare-designs');
+    assert.match(await page.locator('.wz-lenses').innerText(), /Open checks[\s\S]*Fewer open points[\s\S]*Control of access/);
+    assert.deepEqual(await page.locator('.wz-option-label').allInnerTexts(), ['File export (c1)', 'Email with the report attached (c2)', 'No preference yet']);
+    await shot(page, 'guided-comparison-1280');
+    await keyAnswer(page, 'c2');
+    const result = page.locator('.wz-result');
+    assert.equal(await result.getAttribute('data-result'), 'CLARIFY_FIRST');
+    assert.equal(await page.locator('.wz-result .wz-title').innerText(), 'Close the open points first');
+    assert.match(await result.innerText(), /PROPOSED/i);
+    assert.match(await result.innerText(), /not an approval/i);
+    assert.equal(await page.locator('[data-preferred]').getAttribute('data-preferred'), 'c2');
+    assert.equal(await page.locator('[data-basis]').getAttribute('data-basis'), 'STATED_PREFERENCE');
+    assert.equal(await page.locator('.wz-open-items [data-open-item="MITIGATION_UNPROVEN"]').count(), 1);
+    assert.equal(await page.locator('.wz-result [data-design="c2"] [data-gate="DELIVERY-WINDOW"] [data-state]').getAttribute('data-state'), 'mitigated');
+    assert.equal(await page.locator('.wz-result [data-design="c1"] [data-gate="ARCHIVE-COPY"] [data-state]').getAttribute('data-state'), 'met');
+    // The route map connects the two compared designs.
+    assert.deepEqual(await page.locator('.wz-map-design').evaluateAll((els) => els.map((e) => e.dataset.connected)), ['true', 'true']);
+    await shot(page, 'guided-result-1280');
+    await page.locator('.wz-panel-map').screenshot({ path: resolve(out, 'route-map.png') });
+  });
+
+  let record = '';
+  await step('guided: the downloaded record is Proposed and keeps the trail and where it came from', async () => {
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-action="download"]').click()]);
+    assert.match(download.suggestedFilename(), /^report-delivery-guide-proposed-\d{4}-\d\d-\d\d\.md$/);
+    const path = resolve(out, 'record-guided.md');
+    await download.saveAs(path);
+    record = readFileSync(path, 'utf8');
+    for (const text of ['**Status: Proposed.**', 'example-report-delivery.dmn', '| Model version | 1.0 |', '| Guidance version | 1.2 |', 'example-report-delivery.wizard.yaml', new Date().toISOString().slice(0, 4), 'Close the open points first', '`CLARIFY_FIRST`', 'Not an approval', 'Planned change, not proven (a proposed change, with no evidence yet that it works): Delivery window', 'Met as declared (declared, evidence still needed)', '1. Scope: Does the report need a schedule?', 'Answer: **Yes** (`yes`)', '(File export (c1), Archive copy)', 'Notes for the Architecture Decision Record', 'Give each open point an owner and a date.']) {
+      assert.ok(record.includes(text), `the record has no "${text}"`);
+    }
+    assert.equal(record, await page.evaluate(() => window.dmnWizard.record()));
+  });
+
+  await step('guided: Copy puts the same record on the clipboard, or shows it selected', async () => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await page.locator('[data-action="copy"]').click();
+    await page.waitForFunction(() => document.querySelector('.wz-export-status')?.textContent);
+    const status = await page.locator('.wz-export-status').innerText();
+    assert.match(status, /Copied|Copy is blocked/);
+    const clip = await page.evaluate(() => navigator.clipboard.readText()).catch(() => null);
+    if (clip !== null) assert.equal(clip.replace(/\r\n/g, '\n'), record);
+    else assert.equal(await page.locator('.wz-record-text').inputValue(), record);
+  });
+
+  await step('guided: Back keeps later answers, the same answer keeps them, a changed answer removes them', async () => {
+    await page.locator('[data-action="back"]').click();
+    assert.equal(await questionOf(page), 'compare-designs');
+    assert.equal(await page.locator('.wz-option.is-before').getAttribute('data-option'), 'c2');
+    await page.locator('[data-action="back"]').click();
+    assert.equal(await questionOf(page), 'delivery-design');
+    assert.equal(await page.locator('.wz-trail-item').count(), 18);
+    assert.equal(await page.locator('.wz-trail-item.is-kept').count(), 2);
+    await shot(page, 'guided-after-back-1280');
+    // The same answer again: the later answer is still there.
+    await page.locator('[data-option="done"]').click();
+    assert.equal(await page.locator('.wz-option.is-before').getAttribute('data-option'), 'c2');
+    assert.equal(await page.locator('.wz-trail-item').count(), 18);
+    // Jump to the first answer from the trace and change it.
+    await page.locator('[data-trail="0"]').click();
+    assert.equal(await questionOf(page), 'schedule-needed');
+    await page.locator('[data-option="no"]').click();
+    assert.equal(await questionOf(page), 'report-audience');
+    assert.equal(await page.locator('.wz-trail-item').count(), 1);
+    assert.equal(await page.locator('.wz-option.is-before').count(), 0);
+  });
+
+  await step('guided: mouse route to another result (REDESIGN) with a failed and a skipped check', async () => {
+    for (const a of ['external', 'named', 'no']) await page.locator(`[data-option="${a}"]`).click();
+    // Not scheduled now: the roster question is not asked.
+    assert.equal(await questionOf(page), 'delivery-design');
+    await page.locator('[data-option="dashboard"]').click();
+    await page.locator('label[data-option="MOBILE-VIEW"]').click();
+    await page.locator('[data-action="confirm"]').click();
+    await page.locator('[data-option="not-met"]').click();
+    assert.equal(await questionOf(page), 'delivery-design');
+    assert.equal(await page.locator('.wz-panel-trace [data-design="c1"] [data-gate="REQUIRED-COLUMNS"] [data-state]').getAttribute('data-state'), 'failed');
+    assert.equal(await page.locator('.wz-panel-trace [data-design="c1"] [data-gate="MOBILE-VIEW"] [data-state]').getAttribute('data-state'), 'skipped');
+    await shot(page, 'guided-blocked-design-1280');
+    await page.locator('[data-option="done"]').click();
+    assert.equal(await page.locator('.wz-result').getAttribute('data-result'), 'REDESIGN');
+    assert.equal(await page.locator('.wz-map-design').getAttribute('data-connected'), 'false');
+    const text = await page.evaluate(() => window.dmnWizard.record());
+    assert.match(text, /Cannot be met \(failed\): Required columns/);
+    assert.match(text, /Skipped \(skipped, not assessed\): .*Access control \(`ACCESS-CONTROL`\)/);
+    assert.match(text, /Skipped \(skipped, not assessed\): .*Mobile view/);
+    await shot(page, 'guided-result-redesign-1280');
+  });
+
+  await step('guided: Start again goes to the first question, and print style has no buttons', async () => {
+    await page.emulateMedia({ media: 'print' });
+    assert.equal(await page.locator('.wz-export').isVisible(), false);
+    assert.ok(await page.locator('.wz-panel-trace .wz-trail').isVisible());
+    await shot(page, 'guided-result-print');
+    await page.emulateMedia({ media: 'screen' });
+    await page.locator('[data-action="restart"]').click();
+    assert.equal(await questionOf(page), 'schedule-needed');
+    assert.equal(await page.locator('.wz-trail-item').count(), 0);
+  });
+  await context.close();
+
+  // ------------------------------------------------------------------ guided, narrow
+  for (const width of [360, 320]) {
+    const narrow = await browser.newContext({ viewport: { width, height: 740 }, deviceScaleFactor: 2 });
+    const p = await narrow.newPage();
+    watch(p, `guided-${width}`);
+    await p.goto(guidedUrl);
+    await step(`guided: ${width}px wide has no sideways scroll on question, multi-select and result pages`, async () => {
+      await noOverflow(p, width);
+      await shot(p, `guided-first-question-${width}`);
+      for (const a of [...SCOPE, 'file']) await p.locator(`[data-option="${a}"]`).click();
+      await noOverflow(p, width);
+      await shot(p, `guided-multi-select-${width}`);
+      await p.locator('label[data-option="LARGE-VOLUME"]').click();
+      await p.locator('[data-action="confirm"]').click();
+      for (const a of ['met', 'mitigated', 'unknown', 'met', 'email', 'unknown', 'met', 'met', 'met', 'done']) await p.locator(`[data-option="${a}"]`).click();
+      await noOverflow(p, width);
+      await p.locator('[data-option="undecided"]').click();
+      assert.equal(await p.locator('.wz-result').getAttribute('data-result'), 'CLARIFY_FIRST');
+      const closed = p.locator('.wz-panel-disclosure > .wz-disclosure-button[aria-expanded="false"]');
+      while (await closed.count()) await closed.first().click();
+      await noOverflow(p, width);
+      await shot(p, `guided-result-${width}`);
+    });
+    await narrow.close();
+  }
+
+  // ------------------------------------------------------------------ guided, sandboxed iframe
+  const boxed = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const host = await boxed.newPage();
+  watch(host, 'sandbox');
+  await host.goto(hostUrl);
+  const frame = host.frameLocator('#frame');
+  await step('sandboxed iframe (allow-scripts only): the wizard runs and reaches a result', async () => {
+    await frame.locator('.wz-question').waitFor();
+    assert.equal(await questionOf(frame), 'schedule-needed');
+    for (const a of ['no', 'internal', 'named', 'no', 'done']) await frame.locator(`[data-option="${a}"]`).click();
+    assert.equal(await frame.locator('.wz-result').getAttribute('data-result'), 'NO_DESIGN');
+  });
+  await step('sandboxed iframe: Copy and Download fall back to selectable text, Print is off', async () => {
+    assert.ok(await frame.locator('[data-action="print"]').isDisabled());
+    await frame.locator('[data-action="download"]').click();
+    await frame.locator('.wz-record-text').waitFor();
+    assert.match(await frame.locator('.wz-record-text').inputValue(), /\*\*Status: Proposed\.\*\*[\s\S]*No design to assess/);
+    await frame.locator('.wz-export-status', { hasText: 'copy the text below' }).waitFor();
+    await frame.locator('[data-action="copy"]').click();
+    await frame.locator('.wz-export-status', { hasText: /Copied|Copy is blocked/ }).waitFor();
+    const selected = await frame.locator('.wz-record-text').evaluate((el) => el.selectionEnd - el.selectionStart);
+    assert.ok(selected > 100, 'the record text is selected');
+    await shot(host, 'guided-sandboxed-iframe-result');
+  });
+  await boxed.close();
+
+  // ------------------------------------------------------------------ form mode
+  const formContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const form = await formContext.newPage();
+  watch(form, 'form');
+  await form.goto(formUrl);
+  await step('form: a first screen with the intro of the sidecar, then the steps', async () => {
+    assert.equal(await form.locator('.wz-start .wz-title').innerText(), 'Loan pre-approval');
+    assert.match(await form.locator('.wz-lead').innerText(), /Answer a few questions about the loan/);
+    assert.deepEqual(await form.locator('.wz-plan-title').allInnerTexts(), ['The loan', 'The applicant', 'Result']);
+    assert.match(await form.locator('.wz-start .wz-disclaimer').innerText(), /not a credit decision/);
+    await shot(form, 'form-start-1280');
+    await form.locator('[data-action="start"]').focus();
+    await form.keyboard.press('Enter');
+  });
+  await step('form: steps come from the model inputs, labels from the sidecar; keyboard entry', async () => {
+    assert.equal(await form.locator('.wz-step').getAttribute('data-step'), 'Loan request');
+    assert.equal(await form.locator('.wz-title').innerText(), 'The loan');
+    assert.deepEqual(await form.locator('.wz-label').allInnerTexts(), ['Loan amount', 'Yearly interest rate', 'Term']);
+    await form.locator('.wz-input').first().focus();
+    await form.keyboard.type('180000');
+    await form.keyboard.press('Tab');
+    await form.keyboard.type('four percent');
+    await form.keyboard.press('Tab');
+    await form.keyboard.type('240');
+    await shot(form, 'form-step-1-1280');
+    await form.keyboard.press('Enter');
+  });
+  await step('form: the engine message shows at the field and stops the step', async () => {
+    assert.equal(await form.locator('.wz-step').getAttribute('data-step'), 'Loan request');
+    const error = form.locator('[data-field="Loan request.rate"] .wz-field-error');
+    assert.match(await error.innerText(), /^"Yearly interest rate" must be of type number/);
+    assert.equal(await form.evaluate(() => document.activeElement?.getAttribute('aria-invalid')), 'true');
+    await shot(form, 'form-step-1-error-1280');
+    await form.keyboard.press('Control+A');
+    await form.keyboard.type('0.041');
+    assert.ok(await error.isHidden());
+    await form.keyboard.press('Enter');
+    assert.equal(await form.locator('.wz-step').getAttribute('data-step'), 'Applicant');
+  });
+  await step('form: allowed values become choices; the result has tone, message and reasons from the table', async () => {
+    const boxes = form.locator('.wz-input');
+    await boxes.nth(0).fill('34');
+    await boxes.nth(1).fill('5200');
+    await boxes.nth(2).fill('668');
+    assert.deepEqual(await form.locator('.wz-radio-row').allInnerTexts(), ['Employed', 'Self-employed', 'Student', 'Retired']);
+    await form.locator('.wz-radio-row', { hasText: 'Employed' }).first().click();
+    await shot(form, 'form-step-2-1280');
+    await form.locator('[data-action="next"]').click();
+    assert.equal(await form.locator('.wz-result').getAttribute('data-result'), 'Approved');
+    assert.equal(await form.locator('.wz-result .wz-title').innerText(), 'The loan can be pre-approved');
+    assert.ok(await form.locator('.wz-outcome-positive').isVisible());
+    assert.match(await form.locator('[data-decision="Credit risk category"]').innerText(), /Credit risk[\s\S]*Medium[\s\S]*Rule 2[\s\S]*Credit score[\s\S]*\[620\.\.720\)/);
+    assert.match(await form.locator('[data-decision="Affordability"]').innerText(), /Can pay the monthly instalment[\s\S]*Yes/);
+    assert.ok(await form.locator('.wz-summary').isHidden(), 'the inputs are closed at first');
+    await form.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+    assert.match(nb(await form.locator('.wz-summary').innerText()), /Loan amount[\s\S]*180 000 DKK[\s\S]*Employment[\s\S]*Employed/);
+    await shot(form, 'form-result-1280');
+    const [download] = await Promise.all([form.waitForEvent('download'), form.locator('[data-action="download"]').click()]);
+    const path = resolve(out, 'record-form.md');
+    await download.saveAs(path);
+    const text = readFileSync(path, 'utf8');
+    for (const t of ['# Loan pre-approval record', '**Status: Proposed.**', 'loan-pre-approval.dmn', 'The loan can be pre-approved', 'Rule 2', 'Loan amount: 180000 DKK', 'Not a credit decision']) assert.ok(text.includes(t), `the form record has no "${t}"`);
+  });
+  await step('form: Back keeps the values, and a changed value changes the result', async () => {
+    await form.locator('.wz-summary [data-edit="1"]').click();
+    assert.equal(await form.locator('.wz-input').nth(2).inputValue(), '668');
+    await form.locator('.wz-input').nth(2).fill('600');
+    await form.locator('[data-action="next"]').click();
+    assert.equal(await form.locator('.wz-result').getAttribute('data-result'), 'Referred');
+    assert.ok(await form.locator('.wz-outcome-caution').isVisible());
+    await shot(form, 'form-result-referred-1280');
+  });
+  await formContext.close();
+
+  const bareContext = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
+  const bare = await bareContext.newPage();
+  watch(bare, 'form-no-sidecar');
+  await bare.goto(bareUrl);
+  await step('form without a sidecar: works with the names of the model, also at 360px', async () => {
+    assert.equal(await bare.locator('.wz-start .wz-title').innerText(), 'Loan pre-approval');
+    assert.match(await bare.locator('.wz-lead').innerText(), /^Can the loan be approved at once\? Answer 2 steps and get a proposed answer, with the reasons behind it\.$/);
+    await noOverflow(bare, 360);
+    await shot(bare, 'form-no-sidecar-start-360');
+    await bare.locator('[data-action="start"]').click();
+    assert.equal(await bare.locator('.wz-app-title').innerText(), 'Loan pre-approval');
+    assert.equal(await bare.locator('.wz-title').innerText(), 'Loan request');
+    assert.deepEqual(await bare.locator('.wz-label').allInnerTexts(), ['Amount', 'Rate', 'Months']);
+    await noOverflow(bare, 360);
+    for (const [i, v] of ['120000', '0.038', '180'].entries()) await bare.locator('.wz-input').nth(i).fill(v);
+    await shot(bare, 'form-no-sidecar-step-360');
+    await bare.locator('[data-action="next"]').click();
+    for (const [i, v] of ['51', '6800', '760'].entries()) await bare.locator('.wz-input').nth(i).fill(v);
+    await bare.locator('.wz-radio-row', { hasText: 'Retired' }).click();
+    await bare.locator('[data-action="next"]').click();
+    assert.equal(await bare.locator('.wz-result').getAttribute('data-result'), 'Approved');
+    await noOverflow(bare, 360);
+    await shot(bare, 'form-no-sidecar-result-360');
+  });
+  await bareContext.close();
+
+  // ------------------------------------------------------------------ a large model: fleet insurance, no sidecar
+  const fleetContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
+  const fleet = await fleetContext.newPage();
+  watch(fleet, 'fleet');
+  await fleet.goto(fleetUrl);
+  const list = (name) => fleet.locator(`[data-list="Fleet.${name}"]`);
+  const field = (path) => fleet.locator(`[data-field="${path}"]`).locator('input, select, textarea').first();
+  const pick = (path, yes) => fleet.locator(`[data-field="${path}"] .wz-seg-option`).nth(yes ? 0 : 1).click();
+
+  await step('fleet, no sidecar: the first screen has the model name, an intro from the model and one clear action', async () => {
+    assert.equal(await fleet.locator('.wz-start .wz-title').innerText(), 'Fleet insurance quote');
+    assert.equal(await fleet.locator('.wz-lead').innerText(), 'Answer 3 steps and get a proposed answer for "Quote summary", with the reasons behind it.');
+    assert.deepEqual(await fleet.locator('.wz-plan-item').allInnerTexts().then((l) => l.map((t) => t.replace(/\s*\n\s*/g, ' | '))), ['1 | Fleet | Vehicles and drivers', '2 | Policy | Start date, months, cover, excess and region', '3 | Company | Name, founded and sector', 'Result | Quote summary']);
+    assert.equal(await fleet.locator('.wz-start .wz-btn-primary').count(), 1);
+    assert.equal(await fleet.locator('[data-action="example"]').count(), 0, 'no example button without example values');
+    await shot(fleet, 'fleet-start-1280');
+    // keyboard: the first Tab stop is Start
+    await fleet.keyboard.press('Tab');
+    assert.equal(await fleet.evaluate(() => document.activeElement?.getAttribute('data-action')), 'start');
+    await fleet.keyboard.press('Enter');
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Fleet');
+  });
+
+  await step('fleet: lists start with a friendly empty state; progress shows the step names', async () => {
+    assert.deepEqual(await fleet.locator('.wz-stepper-label').allInnerTexts(), ['Fleet', 'Policy', 'Company', 'Result']);
+    assert.equal(await fleet.locator('.wz-stepper-item.is-current').innerText().then((t) => t.replace(/\s+/g, ' ')), '1 Fleet');
+    assert.deepEqual(await fleet.locator('.wz-empty-text').allInnerTexts(), ['No vehicles yet', 'No drivers yet']);
+    assert.deepEqual(await fleet.locator('.wz-empty [data-action="add"]').allInnerTexts(), ['Add a vehicle', 'Add a driver']);
+    await shot(fleet, 'fleet-step-empty-1280');
+  });
+
+  await step('fleet: two vehicles in the row editor, the first with the keyboard only', async () => {
+    await list('vehicles').locator('[data-action="add"]').focus();
+    await fleet.keyboard.press('Enter');
+    assert.equal(await list('vehicles').getAttribute('data-mode'), 'rows');
+    // the focus is in the first field of the new row
+    assert.equal(await fleet.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Fleet.vehicles[1].id');
+    await fleet.keyboard.type('c1');
+    await fleet.keyboard.press('Tab');
+    await fleet.keyboard.press('ArrowDown');
+    assert.equal(await field('Fleet.vehicles[1].kind').evaluate((el) => el.selectedOptions[0].textContent), 'car');
+    for (const v of ['18000', '2021', '30000']) {
+      await fleet.keyboard.press('Tab');
+      await fleet.keyboard.type(v);
+    }
+    await fleet.keyboard.press('Tab');
+    await fleet.keyboard.press('Space');
+    assert.equal(await fleet.evaluate(() => window.dmnWizard.wizard.values.Fleet.vehicles[0].garaged), true);
+    // the second one with the mouse: copy the first row and change it
+    await list('vehicles').locator('[data-action="duplicate"]').click();
+    assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 2);
+    assert.equal(await fleet.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Fleet.vehicles[2].id');
+    await field('Fleet.vehicles[2].id').fill('c2');
+    await field('Fleet.vehicles[2].value').fill('52000');
+    await field('Fleet.vehicles[2].year').fill('2024');
+    await field('Fleet.vehicles[2].mileage').fill('5000');
+    assert.equal(await list('vehicles').locator('.wz-count').innerText(), '2');
+    // a third row is added and removed again
+    await list('vehicles').locator('> [data-action="add"]').click();
+    await list('vehicles').locator('.wz-row[data-item]').nth(2).locator('[data-action="remove"]').click();
+    assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 2);
+    assert.deepEqual(await fleet.evaluate(() => window.dmnWizard.wizard.values.Fleet.vehicles), [{ id: 'c1', kind: 'car', value: '18000', year: '2021', mileage: '30000', garaged: true }, { id: 'c2', kind: 'car', value: '52000', year: '2024', mileage: '5000', garaged: true }]);
+  });
+
+  await step('fleet: two drivers as cards, one claim in a list inside a driver, reorder with button and keyboard', async () => {
+    await list('drivers').locator('[data-action="add"]').click();
+    assert.equal(await list('drivers').getAttribute('data-mode'), 'cards');
+    await fleet.keyboard.type('Ben');
+    assert.equal(await list('drivers').locator('.wz-item-title').first().innerText(), 'Ben', 'the title of the card follows the name');
+    await field('Fleet.drivers[1].birth date').fill('2003-11-02');
+    await field('Fleet.drivers[1].licence date').fill('2022-06-01');
+    assert.equal(await field('Fleet.drivers[1].birth date').getAttribute('type'), 'date');
+    await field('Fleet.drivers[1].points').fill('99');
+    assert.match(await fleet.locator('[data-field="Fleet.drivers[1].points"] .wz-field-help').innerText(), /From 0 to 12/);
+    // the claim: a list inside the driver, as rows on a wide screen
+    const claims = fleet.locator('[data-list="Fleet.drivers[1].claims"]');
+    assert.equal(await claims.locator('.wz-empty-text').innerText(), 'No claims yet');
+    await claims.locator('[data-action="add"]').click();
+    assert.equal(await claims.getAttribute('data-mode'), 'rows');
+    await field('Fleet.drivers[1].claims[1].date').fill('2025-08-10');
+    await field('Fleet.drivers[1].claims[1].amount').fill('4000');
+    await pick('Fleet.drivers[1].claims[1].at fault', true);
+    await shot(fleet, 'fleet-step-driver-open-1280');
+    await list('drivers').locator('[data-action="done"]').click();
+    assert.equal(await list('drivers').locator('.wz-item-body').count(), 0);
+    assert.match(nb(await list('drivers').locator('.wz-item').first().innerText()), /Ben[\s\S]*birth date 2 Nov 2003 · licence date 1 Jun 2022 · points 99 · 1 claim/);
+    // second driver
+    await list('drivers').locator('> [data-action="add"]').click();
+    await fleet.keyboard.type('Anna');
+    await field('Fleet.drivers[2].birth date').fill('1980-05-20');
+    await field('Fleet.drivers[2].licence date').fill('1999-01-10');
+    await field('Fleet.drivers[2].points').fill('0');
+    // move Anna up with the button, then down and up again with Alt+Arrow
+    await list('drivers').locator('[data-action="up"]').click();
+    assert.deepEqual(await fleet.evaluate(() => window.dmnWizard.wizard.values.Fleet.drivers.map((d) => d.name)), ['Anna', 'Ben']);
+    assert.ok(await list('drivers').locator('[data-action="up"]').isDisabled());
+    await field('Fleet.drivers[1].name').focus();
+    await fleet.keyboard.press('Alt+ArrowDown');
+    assert.deepEqual(await fleet.evaluate(() => window.dmnWizard.wizard.values.Fleet.drivers.map((d) => d.name)), ['Ben', 'Anna']);
+    assert.equal(await fleet.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Fleet.drivers[2].name');
+    await fleet.keyboard.press('Alt+ArrowUp');
+    assert.deepEqual(await fleet.evaluate(() => window.dmnWizard.wizard.values.Fleet.drivers.map((d) => d.name)), ['Anna', 'Ben']);
+    await list('drivers').locator('[data-action="done"]').click();
+    assert.deepEqual(await list('drivers').locator('.wz-item-title').allInnerTexts(), ['Anna', 'Ben']);
+  });
+
+  await step('fleet: an engine message opens the item and shows at the field, found by its path', async () => {
+    await fleet.locator('[data-action="next"]').click();
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Fleet');
+    const error = fleet.locator('[data-field="Fleet.drivers[2].points"] .wz-field-error');
+    assert.equal(await error.innerText(), 'The value 99 is not allowed for "Points". Allowed values: [0..12].');
+    assert.equal(await fleet.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Fleet.drivers[2].points');
+    assert.equal(await fleet.evaluate(() => document.activeElement?.getAttribute('aria-invalid')), 'true');
+    await shot(fleet, 'fleet-step-error-1280');
+    // closed again: the card says that something inside needs a look
+    await list('drivers').locator('[data-action="done"]').click();
+    assert.ok(await list('drivers').locator('.wz-item').nth(1).locator('.wz-item-flag').isVisible());
+    assert.match(await fleet.locator('.wz-alert').innerText(), /Check the marked fields first/);
+    await list('drivers').locator('.wz-item-toggle').nth(1).click();
+    await field('Fleet.drivers[2].points').fill('3');
+    assert.ok(await error.isHidden());
+    await list('drivers').locator('[data-action="done"]').click();
+    await shot(fleet, 'fleet-step-filled-1280');
+    await fleet.locator('[data-action="next"]').click();
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Policy');
+  });
+
+  await step('fleet: fields by type, a summary of the earlier step, Back and step names that are links', async () => {
+    assert.equal(nb(await fleet.locator('.wz-sofar-item').innerText()).replace(/\s*\n\s*/g, ' | '), 'Fleet | 2 vehicles · 2 drivers | Change');
+    assert.equal(await field('Policy.start date').getAttribute('type'), 'date');
+    assert.equal(await field('Policy.months').getAttribute('inputmode'), 'decimal');
+    assert.deepEqual(await fleet.locator('[data-field="Policy.cover"] .wz-radio-row').allInnerTexts(), ['third party', 'comprehensive']);
+    await field('Policy.start date').fill('2026-03-01');
+    await field('Policy.months').fill('18');
+    await fleet.locator('[data-field="Policy.cover"] .wz-radio-row').nth(1).click();
+    await field('Policy.excess').fill('500');
+    await field('Policy.region').fill('city');
+    await shot(fleet, 'fleet-step-policy-1280');
+    // back to the first step by its name in the progress, and forward again: nothing is lost
+    await fleet.locator('.wz-stepper [data-goto="0"]').click();
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Fleet');
+    assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 2);
+    await fleet.locator('[data-action="next"]').click();
+    assert.equal(await field('Policy.months').inputValue(), '18');
+    await fleet.locator('[data-action="next"]').click();
+    await field('Company.name').fill('Nordic Haulage & Sons');
+    await field('Company.founded').fill('1998-06-15');
+    await field('Company.sector').fill('logistics');
+    assert.equal(await fleet.locator('.wz-sofar-item').count(), 2);
+    assert.match(nb(await fleet.locator('.wz-sofar-item').nth(1).innerText()), /1 Mar 2026 · 18 · comprehensive · 500 · city/);
+    await fleet.locator('[data-action="next"]').click();
+    assert.equal(await fleet.locator('.wz-result').count(), 1);
+  });
+
+  let fleetDecision = '';
+  await step('fleet: the result has the answer first and the same values as the engine', async () => {
+    // The engine with typed values (numbers as numbers), not through the form: the page must say the same.
+    const typed = {
+      Fleet: { vehicles: fleetCases[1].inputs.Fleet.vehicles, drivers: [fleetCases[0].inputs.Fleet.drivers[0], { name: 'Ben', 'birth date': '2003-11-02', 'licence date': '2022-06-01', points: 3, claims: [{ date: '2025-08-10', amount: 4000, 'at fault': true }] }] },
+      Policy: fleetCases[0].inputs.Policy,
+      Company: fleetCases[0].inputs.Company,
+    };
+    const engine = await fleet.evaluate((inputs) => {
+      const model = DmnEngine.parseDmn(document.getElementById('wizard-data').textContent ? JSON.parse(document.getElementById('wizard-data').textContent).dmnXml : '').model;
+      const r = DmnEngine.createEngine(model).evaluate(inputs, 'Quote summary');
+      return Object.fromEntries(Object.values(r.decisions).map((d) => [d.name, d.json]));
+    }, typed);
+    assert.deepEqual(await fleet.evaluate(() => Object.fromEntries(window.dmnWizard.wizard.result().reasons.map((r) => [r.name, r.json]))), engine);
+    fleetDecision = engine['Quote decision'];
+    assert.ok(['Accept', 'Refer', 'Decline'].includes(fleetDecision));
+    assert.equal(await fleet.locator('.wz-result').getAttribute('data-result'), fleetDecision);
+    assert.equal(await fleet.locator('.wz-result .wz-title').innerText(), 'Nordic Haulage & Sons fleet quote');
+    assert.equal(await fleet.locator('.wz-stat-main').innerText().then((t) => t.replace(/\s*\n\s*/g, ': ')), `Decision: ${fleetDecision}`);
+    assert.match(await fleet.locator('.wz-result').innerText(), /PROPOSED/);
+    const summary = engine['Quote summary'];
+    const more = nb(await fleet.locator('.wz-outcome-more').innerText());
+    assert.ok(more.includes(summary.line) && more.includes(summary.reasons) && more.includes(summary['start day']));
+    assert.match(more, /First due\s+1 Mar 2026\s+Last due\s+1 Aug 2027/);
+    // one line for each decision behind the answer, with its value
+    const lines = Object.fromEntries(await fleet.locator('.wz-reason').evaluateAll((els) => els.map((e) => [e.getAttribute('data-decision'), e.querySelector('.wz-pill').textContent.replace(/ /g, ' ')])));
+    const money = (n) => n.toFixed(2).replace(/^\d{5,}/, (whole) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ' '));
+    assert.equal(lines['Gross premium'], money(engine['Gross premium']));
+    assert.equal(lines['Worst driver score'], String(engine['Worst driver score']));
+    assert.equal(lines['Quote decision'], fleetDecision);
+    assert.equal(lines['Payment schedule'], '18 rows');
+    assert.equal(lines['Vehicle premiums'], '2 rows');
+    assert.equal(lines['Referral reasons'], `${engine['Referral reasons'].length} value${engine['Referral reasons'].length === 1 ? '' : 's'}`);
+    assert.ok(!('Quote summary' in lines), 'the answer is not repeated under Why');
+  });
+
+  await step('fleet: the result page is short; details open on click; long tables have "Show all"', async () => {
+    const height = await fleet.evaluate(() => document.documentElement.scrollHeight);
+    assert.ok(height < 1700, `the result page is ${height}px high`);
+    assert.equal(await fleet.locator('.wz-reason .wz-disclosure-button[aria-expanded="true"]').count(), 0, 'the decisions are closed at first');
+    assert.ok(await fleet.locator('.wz-summary').isHidden(), 'the inputs are closed at first');
+    // the record actions are on the screen without scrolling
+    assert.ok(await fleet.locator('.wz-result-bar [data-action="copy"]').isVisible());
+    const bar = await fleet.locator('.wz-result-bar').boundingBox();
+    assert.ok(bar.y + bar.height <= 900 + 1, 'the bar with the record actions is inside the window');
+    await shot(fleet, 'fleet-result-1280');
+    await shot(fleet, 'fleet-result-first-view-1280', false);
+    const schedule = fleet.locator('[data-decision="Payment schedule"]');
+    await schedule.locator('.wz-disclosure-button').focus();
+    await fleet.keyboard.press('Enter');
+    assert.equal(await schedule.locator('tbody tr').count(), 8);
+    assert.match(nb(await schedule.locator('tbody tr').first().innerText()), /1\s+1 Mar 2026\s+\d[\d ]*\.\d\d$/);
+    await schedule.locator('.wz-v-more').click();
+    assert.equal(await schedule.locator('tbody tr').count(), 18);
+    await schedule.locator('.wz-v-more').click();
+    assert.equal(await schedule.locator('tbody tr').count(), 8);
+    await fleet.locator('[data-decision="Quote decision"] .wz-disclosure-button').click();
+    assert.match(await fleet.locator('[data-decision="Quote decision"]').innerText(), /Rule \d/);
+    await fleet.locator('[data-decision="Vehicle premiums"] .wz-disclosure-button').click();
+    assert.match(nb(await fleet.locator('[data-decision="Vehicle premiums"]').innerText()), /c1\s+car\s+0\.027/);
+    await fleet.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+    assert.deepEqual(await fleet.locator('.wz-summary-head').allInnerTexts().then((l) => l.map((t) => t.replace(/\s*\n\s*/g, ' | '))), ['Fleet | Change', 'Policy | Change', 'Company | Change']);
+    assert.match(nb(await fleet.locator('.wz-summary').innerText()), /c1\s+car\s+18 000\s+2021\s+30 000\s+Yes[\s\S]*Ben\s+2 Nov 2003[\s\S]*10 Aug 2025\s+4000\s+Yes/);
+    await shot(fleet, 'fleet-result-open-1280');
+  });
+
+  await step('fleet: the record has Markdown tables for lists and no FEEL text', async () => {
+    const [download] = await Promise.all([fleet.waitForEvent('download'), fleet.locator('[data-action="download"]').click()]);
+    const path = resolve(out, 'record-fleet.md');
+    await download.saveAs(path);
+    const record = readFileSync(path, 'utf8');
+    for (const t of ['**Status: Proposed.**', '**Nordic Haulage & Sons fleet quote** (Quote summary)', `- Decision: ${fleetDecision}`, `- Quote decision: **${fleetDecision}**`, '### Payment schedule', '| # | Month | Due | Amount |', '| 18 | 18 | 2027-08-01 |', '**Vehicles**', '| 1 | c1 | car | 18000 | 2021 | 30000 | Yes |', '| 2 | Ben | 2003-11-02 | 2022-06-01 | 3 | 1 row |', '**Drivers, Claims of row 2**']) assert.ok(record.includes(t), `the fleet record has no "${t}"`);
+    assert.doesNotMatch(record, /\{\s*\w[\w ]*:|\[\{/);
+  });
+
+  await step('fleet: Change goes to the step and back to the result; example values from the host fill the form', async () => {
+    await fleet.locator('.wz-summary [data-edit="1"]').click();
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Policy');
+    await fleet.locator('[data-action="next"]').click();
+    await fleet.locator('[data-action="next"]').click();
+    assert.equal(await fleet.locator('.wz-result').getAttribute('data-result'), fleetDecision);
+    await fleet.locator('[data-action="restart"]').click();
+    assert.equal(await fleet.locator('.wz-start').count(), 1);
+    // the host (the workbench) hands in the selected test case
+    await fleet.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), fleetCases[0]);
+    assert.equal(await fleet.locator('.wz-start [data-action="example"]').innerText(), 'Use example values');
+    await shot(fleet, 'fleet-start-with-example-1280');
+    await fleet.locator('.wz-start [data-action="example"]').click();
+    assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Fleet');
+    assert.match(await fleet.locator('.wz-notice').innerText(), /Example values are filled in/);
+    assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 6);
+    assert.equal(await list('drivers').locator('.wz-item').count(), 3);
+    await shot(fleet, 'fleet-step-example-1280');
+    for (let i = 0; i < 3; i++) await fleet.locator('[data-action="next"]').click();
+    assert.equal(await fleet.locator('.wz-result').getAttribute('data-result'), fleetCases[0].expect['Quote decision']);
+    assert.equal(await fleet.evaluate(() => window.dmnWizard.wizard.result().reasons.find((r) => r.name === 'Gross premium').json), fleetCases[0].expect['Gross premium']);
+  });
+
+  await step('fleet: 30 vehicles stay usable, as rows on a wide screen', async () => {
+    await fleet.evaluate(() => {
+      const w = window.dmnWizard.wizard;
+      w.setValue('Fleet', ['vehicles'], Array.from({ length: 30 }, (_, i) => ({ id: `v${i + 1}`, kind: ['car', 'van', 'truck'][i % 3], value: 20000 + i * 1000, year: 2010 + (i % 15), mileage: i * 4000, garaged: i % 2 === 0 })));
+      w.goTo(0);
+    });
+    assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 30);
+    assert.equal(await list('vehicles').locator('.wz-count').innerText(), '30');
+    assert.equal(await list('vehicles').locator('[data-action="add"]').count(), 2, 'Add is at the top and at the end of a long list');
+    await noOverflow(fleet, 1280);
+    await shot(fleet, 'fleet-30-vehicles-1280');
+  });
+  await fleetContext.close();
+
+  // ------------------------------------------------------------------ fleet with a sidecar, three widths
+  for (const width of [1280, 768, 360]) {
+    const ctx = await browser.newContext({ viewport: { width, height: width === 360 ? 740 : 900 }, deviceScaleFactor: width === 360 ? 2 : 1 });
+    const p = await ctx.newPage();
+    watch(p, `fleet-sidecar-${width}`);
+    await p.goto(fleetSidecarUrl);
+    const data = (path) => p.locator(`[data-field="${path}"]`);
+    await step(`fleet with a sidecar, ${width}px: first screen, required fields, labels and units`, async () => {
+      assert.match(await p.locator('.wz-lead').innerText(), /^Enter the fleet, the policy and the company/);
+      assert.equal(await p.locator('[data-action="start"]').innerText(), 'Start the quote');
+      assert.deepEqual(await p.locator('.wz-plan-title').allInnerTexts(), ['The company', 'The policy', 'The fleet', 'Result']);
+      await noOverflow(p, width);
+      await shot(p, `fleet-sidecar-start-${width}`);
+      await p.locator('[data-action="start"]').click();
+      // a required field that is empty stops the step, with a plain message
+      await p.locator('[data-action="next"]').click();
+      assert.equal(await data('Company.name').locator('.wz-field-error').innerText(), 'Fill in this field.');
+      assert.equal(await p.evaluate(() => document.activeElement?.closest('[data-field]')?.getAttribute('data-field')), 'Company.name');
+      await p.keyboard.type('Nordic');
+      assert.ok(await data('Company.name').locator('.wz-field-error').isHidden());
+      await noOverflow(p, width);
+      await p.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), fleetCases[0]);
+      await p.locator('[data-action="example"]').click();
+      assert.equal(await data('Company.name').locator('input').inputValue(), 'Nordic Haulage & Sons');
+      await p.locator('[data-action="next"]').click();
+      await p.locator('[data-action="example"]').click();
+      assert.equal(await data('Policy.months').locator('.wz-unit').innerText(), 'months');
+      assert.deepEqual(await data('Policy.cover').locator('.wz-radio-row').allInnerTexts(), ['Third party only', 'Comprehensive']);
+      await noOverflow(p, width);
+      await shot(p, `fleet-sidecar-policy-${width}`);
+      await p.locator('[data-action="next"]').click();
+    });
+    await step(`fleet with a sidecar, ${width}px: lists with item labels; a list inside an item stays readable`, async () => {
+      await p.locator('[data-action="example"]').click();
+      const vehicles = p.locator('[data-list="Fleet.vehicles"]');
+      const drivers = p.locator('[data-list="Fleet.drivers"]');
+      assert.equal(await vehicles.getAttribute('data-mode'), width >= 1280 ? 'rows' : 'cards');
+      if (width < 1280) {
+        assert.deepEqual((await vehicles.locator('.wz-item-title').allInnerTexts()).slice(0, 2), ['t1 · truck', 't2 · truck']);
+        assert.match(nb(await vehicles.locator('.wz-item-summary').first().innerText()), /value 95 000 EUR · year 2015 · mileage 180 000 km · garaged/);
+        // open one vehicle: its fields, and the tools to move, copy and remove it
+        await vehicles.locator('.wz-item-toggle').first().click();
+        assert.equal(await vehicles.locator('.wz-item-body .wz-field').count(), 6);
+        assert.equal(await vehicles.locator('.wz-item-tools .wz-icon-btn').count(), 4);
+        await noOverflow(p, width);
+        await vehicles.locator('[data-action="done"]').click();
+      }
+      await drivers.locator('.wz-item-toggle').nth(1).click();
+      const claims = p.locator('[data-list="Fleet.drivers[2].claims"]');
+      assert.equal(await claims.getAttribute('data-mode'), width >= 768 ? 'rows' : 'cards');
+      if (width < 768) {
+        assert.match(nb(await claims.locator('.wz-item').first().innerText()), /10 Aug 2025 · 4000 EUR\s+at fault/);
+        await claims.locator('.wz-item-toggle').first().click();
+        assert.equal(await claims.locator('.wz-item-body .wz-field').count(), 3);
+      }
+      await noOverflow(p, width);
+      // nothing inside the open driver is cut off
+      const cut = await p.evaluate(() => [...document.querySelectorAll('.wz-item.is-open :is(input, select, button, label)')].filter((el) => el.getBoundingClientRect().right > document.documentElement.clientWidth || el.getBoundingClientRect().left < 0).length);
+      assert.equal(cut, 0);
+      await shot(p, `fleet-sidecar-fleet-${width}`);
+      await p.locator('[data-action="next"]').click();
+    });
+    await step(`fleet with a sidecar, ${width}px: headline fields, tone, the chosen decisions in order, number formats`, async () => {
+      const result = p.locator('.wz-result');
+      assert.equal(await result.getAttribute('data-result'), 'Decline');
+      assert.ok(await p.locator('.wz-outcome-negative').isVisible());
+      assert.match(await p.locator('.wz-next').innerText(), /cannot be insured/);
+      assert.deepEqual(await p.locator('.wz-stat').allInnerTexts().then((l) => l.map((t) => nb(t).replace(/\s*\n\s*/g, ': '))), ['Decision: Decline', 'First due: 1 Mar 2026', 'Last due: 1 Aug 2027']);
+      assert.match(nb(await p.locator('.wz-outcome-more').innerText()), /Company age\s+27 years/);
+      assert.deepEqual(await p.locator('.wz-reason-label').allInnerTexts(), ['Decision', 'Reasons to refer or decline', 'Premium for the whole policy', 'Premium for each vehicle', 'Monthly payments', 'Risk of each driver']);
+      assert.equal(nb(await p.locator('[data-decision="Gross premium"] .wz-pill').innerText()), '31 277.44 EUR');
+      await noOverflow(p, width);
+      assert.ok(await p.locator('.wz-result-bar [data-action="copy"]').isVisible());
+      const bar = await p.locator('.wz-result-bar').boundingBox();
+      assert.ok(bar.y + bar.height <= p.viewportSize().height + 1 && bar.height <= 80, `the bar is ${bar.height}px high`);
+      await shot(p, `fleet-sidecar-result-first-view-${width}`, false);
+      await shot(p, `fleet-sidecar-result-${width}`);
+      for (const b of await p.locator('.wz-reason > .wz-disclosure-button').all()) await b.click();
+      assert.match(nb(await p.locator('[data-decision="Payment schedule"]').innerText()), /1 Mar 2026\s+(Amount\s+)?1737\.64 EUR/);
+      await p.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await noOverflow(p, width);
+      await shot(p, `fleet-sidecar-result-open-${width}`);
+      await p.locator('[data-action="record-text"]').click();
+      assert.match(await p.locator('.wz-record-text').inputValue(), /\| 1 \| 1 \| 2026-03-01 \| 1737\.64 EUR \|/);
+      await noOverflow(p, width);
+    });
+    if (width === 360) {
+      await step('fleet, 360px: 30 vehicles are 30 short lines', async () => {
+        await p.evaluate(() => {
+          const w = window.dmnWizard.wizard;
+          w.setValue('Fleet', ['vehicles'], Array.from({ length: 30 }, (_, i) => ({ id: `v${i + 1}`, kind: ['car', 'van', 'truck'][i % 3], value: 20000 + i * 1000, year: 2010 + (i % 15), mileage: i * 4000, garaged: i % 2 === 0 })));
+          w.goTo(2);
+        });
+        const vehicles = p.locator('[data-list="Fleet.vehicles"]');
+        assert.equal(await vehicles.locator('.wz-item').count(), 30);
+        const heights = await vehicles.locator('.wz-item').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+        assert.ok(Math.max(...heights) <= 84, `a closed item is ${Math.max(...heights)}px high`);
+        await noOverflow(p, 360);
+        await shot(p, 'fleet-sidecar-30-vehicles-360');
+      });
+    }
+    await ctx.close();
+  }
+
+  assert.deepEqual(errors, [], 'console errors, page errors or network requests');
+  console.log(`\nBrowser test passed: ${steps.length} steps, ${shots} screenshots in ${out}`);
+} catch (e) {
+  console.error(`\nBrowser test FAILED after ${steps.length} steps.`);
+  console.error(e);
+  if (errors.length) console.error('Console:', errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

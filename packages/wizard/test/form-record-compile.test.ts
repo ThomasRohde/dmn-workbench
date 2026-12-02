@@ -1,0 +1,308 @@
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { compileWizard, loadWizardAssets } from '../src/compile';
+import { FormWizard, buildFormPlan, createFormWizard, parseAllowedValues, sentence } from '../src/form';
+import { formRecord, guidedRecord, recordFileName } from '../src/record';
+import { loadSidecar } from '../src/sidecar';
+import type { FormSidecar } from '../src/types';
+import { answerTrail, designViews, questionView } from '../src/view';
+import { LOAN_DMN, LOAN_YAML, SCOPE, answerAll, api, example, reportWizard } from './helpers';
+
+const date = new Date('2026-12-01T10:00:00Z');
+const meta = { modelFile: 'example-report-delivery.dmn', sidecarFile: 'example-report-delivery.wizard.yaml' };
+const loanSidecar = () => loadSidecar(LOAN_YAML).sidecar as FormSidecar;
+const model = () => api.parseDmn(LOAN_DMN).model;
+
+describe('views of the guided wizard', () => {
+  it('a check question takes rationale and reference from the check guidance', () => {
+    const w = reportWizard();
+    answerAll(w, [...SCOPE, 'file', 'none', 'met']);
+    const v = questionView(w.sidecar, w.current!);
+    expect(v).toMatchObject({ key: 'gate-feasibility', designLabel: 'File export (c1)', gateLabel: 'Delivery window', source: 'Example report brief, timing' });
+    expect(v.why.matters).toMatch(/arrives before people need it/);
+    expect(v.check).toEqual({ text: expect.stringMatching(/inside the agreed window/), conditions: expect.arrayContaining([expect.stringMatching(/largest sample/)]) });
+    expect(v.recovery!.check).toMatch(/delivery fails/);
+    expect(v.help).toMatch(/busiest day/);
+    expect(v.evidence).toMatch(/three sample runs/);
+  });
+
+  it('a question without a check uses its own rationale', () => {
+    const w = reportWizard();
+    const v = questionView(w.sidecar, w.current!);
+    expect(v).toMatchObject({ stage: 'Scope', stageIndex: 0, check: null, recovery: null, evidence: null, source: 'Example report brief, timing' });
+    expect(v.stages).toEqual(['Scope', 'Handover', 'Requirements', 'Designs', 'Comparison']);
+    expect(v.consider).toHaveLength(2);
+  });
+
+  it('check states come from the findings of the model', () => {
+    const w = reportWizard();
+    answerAll(w, [...SCOPE, 'file', ['LARGE-VOLUME'], 'met', 'mitigated', 'unknown']);
+    expect(designViews(w)[0].gates.map((g) => [g.id, g.state])).toEqual([['REQUIRED-COLUMNS', 'met'], ['DELIVERY-WINDOW', 'mitigated'], ['ACCESS-CONTROL', 'unknown'], ['LARGE-VOLUME', 'waiting']]);
+    answerAll(w, ['not-met']);
+    expect(designViews(w)[0].gates.map((g) => g.state)).toEqual(['met', 'mitigated', 'unknown', 'failed']);
+    expect(designViews(w)[0]).toMatchObject({ status: 'BLOCKED', statusLabel: 'Blocked', compared: false, mitigation: true });
+  });
+
+  it('the trail marks answers after the cursor as kept', () => {
+    const w = reportWizard();
+    answerAll(w, SCOPE);
+    w.goTo(3);
+    expect(answerTrail(w).map((t) => t.kept)).toEqual([false, false, false, true, true]);
+    expect(answerTrail(w)[2]).toMatchObject({ mapSection: 'handover', mapLabel: 'Owner', answerLabels: ['Yes, a team is named'] });
+  });
+});
+
+describe('the guided record', () => {
+  it('is marked Proposed and keeps the trail, versions, file names and date', () => {
+    const w = reportWizard();
+    answerAll(w, [...SCOPE, 'file', ['ARCHIVE-COPY'], 'met', 'mitigated', 'unknown', 'met', 'email', 'unknown', 'met', 'not-met', 'done']);
+    const text = guidedRecord(w, { meta, date });
+    expect(w.current!.result.action).toBe('CLARIFY_FIRST');
+    for (const part of [
+      '# Report delivery guide',
+      '**Status: Proposed.**',
+      '| Date | 2026-12-01 |',
+      '| Model file | example-report-delivery.dmn |',
+      '| Model version | 1.0 |',
+      '| Guidance file | example-report-delivery.wizard.yaml |',
+      '| Guidance version | 1.2 |',
+      'SELF\\_REPORTED (declared by the user, not verified)',
+      '**Close the open points first** (`CLARIFY_FIRST`)',
+      'Only one design is left after the checks. (`SOLE_REMAINING_DESIGN`)',
+      'Preferred design: File export (c1). Not an approval',
+      '7. Designs: Which additional checks apply to this design? (File export (c1))',
+      'Answer: **Archive copy** (`ARCHIVE-COPY`)',
+      '9. Designs: Can this design meet the check? (File export (c1), Delivery window)',
+      'Answer: **Yes, if the planned change works** (`mitigated`)',
+      '## Notes for the Architecture Decision Record',
+      'Nothing here is verified.',
+    ]) expect(text).toContain(part);
+    expect(text).toContain(`\`\`\`json\n${JSON.stringify(w.events)}\n\`\`\``);
+  });
+
+  it('keeps unanswered, uncertain, skipped and failed checks apart, and a planned change apart from evidence', () => {
+    const w = reportWizard();
+    answerAll(w, [...SCOPE, 'file', ['ARCHIVE-COPY'], 'met', 'mitigated', 'unknown', 'met', 'email', 'unknown', 'met', 'not-met', 'done']);
+    const text = guidedRecord(w, { meta, date });
+    const c1 = text.slice(text.indexOf('### File export (c1)'), text.indexOf('### Email'));
+    const c2 = text.slice(text.indexOf('### Email'), text.indexOf('## Your answers'));
+    expect(c1).toContain('Met as declared (declared, evidence still needed): Required columns (`REQUIRED-COLUMNS`); Archive copy (`ARCHIVE-COPY`)');
+    expect(c1).toContain('Planned change, not proven (a proposed change, with no evidence yet that it works): Delivery window');
+    expect(c1).toContain('Not sure (uncertain): Access control');
+    expect(c1).toContain('Show that each planned change works. (`MITIGATION_UNPROVEN`)');
+    expect(c1).toContain('Bring the steps for a failed delivery');
+    expect(c2).toContain('Cannot be met (failed): Delivery window');
+    expect(c2).toContain('Skipped (skipped, not assessed): Access control');
+    expect(c2).toContain('Confirm which additional checks apply to this design.');
+    expect(c2).toContain('Blocked because: At least one check cannot be met by this design.');
+
+    const part = reportWizard();
+    answerAll(part, [...SCOPE, 'file', ['ARCHIVE-COPY'], 'met']);
+    const early = guidedRecord(part, { meta, date });
+    expect(early).toContain('No result yet. The guide stopped at the question "Can this design meet the check?"');
+    expect(early).toContain('Not answered yet (unanswered): Delivery window (`DELIVERY-WINDOW`); Archive copy (`ARCHIVE-COPY`)');
+  });
+
+  it('leaves out answers that are only kept after Back, and escapes Markdown in texts', () => {
+    const w = reportWizard();
+    w.sidecar.presentation.title = 'Guide *one* <b>';
+    answerAll(w, SCOPE);
+    w.goTo(2);
+    const text = guidedRecord(w, { date });
+    expect(text).toContain('# Guide \\*one\\* \\<b\\>');
+    expect(text).toContain('2. Scope: Who reads the report?');
+    expect(text).not.toContain('3. Handover');
+    expect(recordFileName('Report delivery guide', date)).toBe('report-delivery-guide-proposed-2026-12-01.md');
+  });
+});
+
+describe('form mode', () => {
+  it('reads allowed values and makes labels from names', () => {
+    expect(parseAllowedValues('"Low", "Medium, high", "Q\\"x"')).toEqual(['Low', 'Medium, high', 'Q"x']);
+    expect(parseAllowedValues('1, 2.5, true')).toEqual([1, 2.5, true]);
+    // a number that a JavaScript number cannot keep stays as it is written
+    expect(parseAllowedValues('9007199254740993, 5')).toEqual(['9007199254740993', 5]);
+    expect(parseAllowedValues('>= 18')).toBeNull();
+    expect(parseAllowedValues('[1..5]')).toBeNull();
+    expect(sentence('monthly income')).toBe('Monthly income');
+    expect(sentence('creditScore')).toBe('Credit score');
+  });
+
+  it('without a sidecar: steps from the inputs of the decision, fields from the types', () => {
+    const plan = buildFormPlan(api, model(), null);
+    expect(plan.decision.name).toBe('Pre-approval');
+    expect(plan.steps.map((s) => [s.input, s.title])).toEqual([['Loan request', 'Loan request'], ['Applicant', 'Applicant']]);
+    expect(plan.steps[1].root.children.map((f) => [f.name, f.label, f.kind, f.widget])).toEqual([
+      ['age', 'Age', 'number', 'number'],
+      ['monthly income', 'Monthly income', 'number', 'number'],
+      ['credit score', 'Credit score', 'number', 'number'],
+      ['employment', 'Employment', 'choice', 'radio'],
+    ]);
+    expect(plan.steps[1].root.children[3].choices!.map((c) => c.value)).toEqual(['Employed', 'Self-employed', 'Student', 'Retired']);
+    expect(plan.steps[1].paths).toEqual(['age', 'monthly income', 'credit score', 'employment']);
+  });
+
+  it('a decision that needs fewer inputs gets fewer steps', () => {
+    const plan = buildFormPlan(api, model(), { model: { decision: 'Credit risk category' } });
+    expect(plan.steps.map((s) => s.input)).toEqual(['Applicant']);
+  });
+
+  it('the sidecar adds wording, units and order only', () => {
+    const s = loanSidecar();
+    s.steps = [s.steps![1], s.steps![0]];
+    const plan = buildFormPlan(api, model(), s);
+    expect(plan.steps.map((st) => st.title)).toEqual(['The applicant', 'The loan']);
+    expect(plan.steps[1].root.children[0]).toMatchObject({ label: 'Loan amount', unit: 'DKK', placeholder: '180000' });
+    expect(plan.steps[0].root.children[3].choices![2]).toEqual({ value: 'Student', label: 'Student' });
+  });
+
+  it('nested groups, lists, dates and true/false become fields', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tOrder">
+        <itemComponent name="placed"><typeRef>date</typeRef></itemComponent>
+        <itemComponent name="express"><typeRef>boolean</typeRef></itemComponent>
+        <itemComponent name="address"><itemComponent name="city"><typeRef>string</typeRef></itemComponent></itemComponent>
+        <itemComponent name="lines" isCollection="true"><itemComponent name="qty"><typeRef>number</typeRef></itemComponent></itemComponent>
+        <itemComponent name="tags" isCollection="true"><typeRef>string</typeRef></itemComponent>
+      </itemDefinition>
+      <inputData id="i" name="Order"><variable name="Order" typeRef="tOrder"/></inputData>
+      <inputData id="j" name="Note"><variable name="Note"/></inputData>
+      <decision id="d" name="Total"><variable name="Total"/>
+        <informationRequirement><requiredInput href="#i"/></informationRequirement>
+        <informationRequirement><requiredInput href="#j"/></informationRequirement>
+        <literalExpression><text>sum(Order.lines.qty) + (if Order.express then 10 else 0)</text></literalExpression></decision></definitions>`;
+    const w = createFormWizard(api, xml);
+    const fields = w.plan.steps[0].root.children;
+    expect(fields.map((f) => [f.name, f.kind, f.list])).toEqual([['placed', 'date', false], ['express', 'boolean', false], ['address', 'group', false], ['lines', 'group', true], ['tags', 'text', true]]);
+    expect(w.plan.steps[0].paths).toContain('address.city');
+    expect(w.plan.steps[1].root).toMatchObject({ kind: 'any', widget: 'textarea', path: 'value' });
+    w.setValue('Order', ['express'], true);
+    w.addItem('Order', ['lines']);
+    w.setValue('Order', ['lines', 0, 'qty'], '2');
+    w.addItem('Order', ['lines']);
+    w.setValue('Order', ['lines', 1, 'qty'], '3.5');
+    w.setValue('Order', ['address', 'city'], 'Odense');
+    expect(w.values.Order).toEqual({ express: true, lines: [{ qty: '2' }, { qty: '3.5' }], address: { city: 'Odense' } });
+    expect(w.result().valueText).toBe('15.5');
+    w.removeItem('Order', ['lines'], 0);
+    expect(w.result().valueText).toBe('13.5');
+    w.setValue('Order', ['lines', 0, 'qty'], 'many');
+    expect([...w.problemsOf(0).byLabel.keys()]).toEqual(['Order.lines[1].qty']);
+    w.setValue('Order', ['__proto__'], { polluted: true });
+    expect(({} as any).polluted).toBeUndefined();
+  });
+
+  it('input problems come from the engine and stop the step', () => {
+    const w = createFormWizard(api, LOAN_DMN, loanSidecar());
+    w.setValue('Loan request', ['amount'], 'a lot');
+    expect(w.next()).toMatchObject({ ok: false, problem: expect.stringMatching(/Loan request\.amount.*number/) });
+    expect(w.cursor).toBe(0);
+    expect(w.problemsOf(0).byLabel.get(FormWizard.engineLabel('Loan request', ['amount']))).toHaveLength(1);
+    w.setValue('Loan request', ['amount'], '180000');
+    expect(w.next()).toEqual({ ok: true });
+    w.setValue('Applicant', ['employment'], 'Pirate');
+    expect(w.next()).toMatchObject({ ok: false, problem: expect.stringMatching(/not allowed/) });
+  });
+
+  it('gives the result with tone and message, and the reasons with the matched rules', () => {
+    const cases = parse(example('loan-pre-approval.tests.yaml')).cases as { name: string; inputs: Record<string, Record<string, unknown>>; expect: Record<string, unknown> }[];
+    // The sample has one case that the model fails on purpose (the policy team wants a review at exactly 620).
+    for (const c of cases.filter((x) => !/at limit 620/.test(x.name))) {
+      const w = createFormWizard(api, LOAN_DMN, loanSidecar());
+      // Type the values as text, as a user does. The engine reads the numbers.
+      for (const [input, fields] of Object.entries(c.inputs)) for (const [name, value] of Object.entries(fields)) w.setValue(input, [name], String(value));
+      expect(w.next()).toEqual({ ok: true });
+      expect(w.next()).toEqual({ ok: true });
+      const r = w.result();
+      expect(r.valueText, c.name).toBe(c.expect['Pre-approval']);
+      expect(r.tone).toBe(r.valueText === 'Approved' ? 'positive' : 'caution');
+      const risk = r.reasons.find((x) => x.name === 'Credit risk category')!;
+      if (c.expect['Credit risk category']) expect(risk.valueText, c.name).toBe(c.expect['Credit risk category']);
+      expect(risk.rules).toHaveLength(1);
+      expect(risk.label).toBe('Credit risk');
+    }
+    const w = createFormWizard(api, LOAN_DMN, loanSidecar());
+    for (const [k, v] of Object.entries({ amount: '180000', rate: '0.041', months: '240' })) w.setValue('Loan request', [k], v);
+    for (const [k, v] of Object.entries({ age: '34', 'monthly income': '5200', 'credit score': '668', employment: 'Employed' })) w.setValue('Applicant', [k], v);
+    const r = w.result();
+    expect(r).toMatchObject({ title: 'The loan can be pre-approved', message: 'You can continue with the application.', problems: [] });
+    expect(r.reasons.map((x) => [x.label, x.valueText])).toEqual([['Pre-approval', 'Approved'], ['Credit risk', 'Medium'], ['Can pay the monthly instalment', 'Yes']]);
+    expect(r.reasons[1].rules![0]).toEqual({ number: 2, conditions: [{ label: 'Credit score', test: '[620..720)' }, { label: 'Age', test: '>= 25' }], outputs: ['"Medium"'], notes: [] });
+
+    const text = formRecord(w, { meta: { modelFile: 'loan-pre-approval.dmn' }, date });
+    for (const part of ['# Loan pre-approval record', '**Status: Proposed.**', '| Date | 2026-12-01 |', '| Model file | loan-pre-approval.dmn |', '| Guidance version | 1.0 |', '**The loan can be pre-approved** (Pre-approval: `Approved`)', '- Credit risk: **Medium**', 'Rule 2: Credit score `[620..720)` and Age `>= 25` → `"Medium"`', '- Monthly income: 5200 DKK', '- Employment: Employed', 'Not a credit decision.']) expect(text).toContain(part);
+  });
+
+  it('says so when there is no result yet', () => {
+    expect(formRecord(createFormWizard(api, LOAN_DMN), { date })).toContain('- Amount: _not given_');
+    const xml = '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n"><inputData id="i" name="X"><variable name="X" typeRef="number"/></inputData><decision id="d" name="Next"><variable name="Next"/><informationRequirement><requiredInput href="#i"/></informationRequirement><literalExpression><text>X + 1</text></literalExpression></decision></definitions>';
+    const w = createFormWizard(api, xml);
+    expect(w.result().value).toBeNull();
+    expect(formRecord(w, { date })).toContain('**No result yet.**');
+    w.setValue('X', [], '41');
+    expect(w.result()).toMatchObject({ valueText: '42', title: '42', tone: 'neutral' });
+  });
+});
+
+describe('the compiler', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wizard-test-'));
+  const sidecarPath = fileURLToPath(new URL('../examples/example-report-delivery.wizard.yaml', import.meta.url));
+  const loanPath = fileURLToPath(new URL('../examples/loan-pre-approval.dmn', import.meta.url));
+
+  it('writes one self-contained file with a strict policy and no outside links', async () => {
+    const out = join(dir, 'guided.html');
+    const r = await compileWizard({ sidecarPath, outPath: out, builtAt: '2026-12-01T00:00:00Z' });
+    expect(r).toMatchObject({ ok: true, mode: 'guided', problems: [] });
+    const html = readFileSync(out, 'utf8');
+    expect(html).toBe(r.html);
+    expect(html).toMatch(/<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-[^']+' 'sha256-[^']+'; style-src 'sha256-[^']+'; img-src data:; base-uri 'none'; form-action 'none'">/);
+    expect(html).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect(html).not.toMatch(/<(script|link|img|iframe)[^>]+(src|href)=/i);
+    expect(html).not.toMatch(/\b(fetch|XMLHttpRequest|localStorage|sessionStorage|WebSocket)\b\s*\(/);
+    expect(html.match(/<script/g)).toHaveLength(3);
+    expect(html).not.toMatch(/url\(/);
+    // Same input, same bytes.
+    expect((await compileWizard({ sidecarPath, builtAt: '2026-12-01T00:00:00Z' })).html).toBe(html);
+  }, 30_000);
+
+  it('embeds the checked sidecar as JSON and the DMN text, safely', async () => {
+    const r = await compileWizard({ sidecarPath, builtAt: 'x' });
+    const data = /<script type="application\/json" id="wizard-data">([\s\S]*?)<\/script>/.exec(r.html!)![1];
+    expect(data).not.toContain('<');
+    const bundle = JSON.parse(data);
+    expect(bundle.mode).toBe('guided');
+    expect(bundle.meta).toEqual({ modelFile: 'example-report-delivery.dmn', sidecarFile: 'example-report-delivery.wizard.yaml', builtAt: 'x' });
+    expect(bundle.sidecar.questions['schedule-needed'].choices.no.value).toBe(false);
+    expect(bundle.dmnXml.replace(/\r\n/g, '\n')).toBe(example('example-report-delivery.dmn'));
+  }, 30_000);
+
+  it('the two scripts run without Node and without a YAML parser', async () => {
+    const assets = await loadWizardAssets();
+    expect(assets.runtimeJs).not.toMatch(/\brequire\(|uniqueKeys|LineCounter/);
+    const sandbox: Record<string, unknown> = {};
+    vm.runInNewContext(`${assets.engineIife}; this.E = DmnEngine;`, sandbox);
+    expect(typeof (sandbox.E as { parseDmn: unknown }).parseDmn).toBe('function');
+  }, 30_000);
+
+  it('builds a form wizard from a DMN file alone', async () => {
+    const r = await compileWizard({ dmnPath: loanPath });
+    expect(r).toMatchObject({ ok: true, mode: 'form' });
+    expect(r.html).toContain('<title>loan-pre-approval.dmn</title>');
+  }, 30_000);
+
+  it('gives problems and no file for a bad sidecar', async () => {
+    const bad = example('example-report-delivery.wizard.yaml').replace("version: '1.0'", "version: '9'");
+    const r = await compileWizard({ sidecarText: bad, sidecarPath, outPath: join(dir, 'never.html') });
+    expect(r.ok).toBe(false);
+    expect(r.html).toBeUndefined();
+    expect(r.problems[0]).toMatchObject({ severity: 'error', path: 'model.version' });
+    expect(() => readFileSync(join(dir, 'never.html'))).toThrow();
+    expect((await compileWizard({ sidecarPath: join(dir, 'missing.yaml') })).problems[0].message).toMatch(/does not exist/);
+    expect((await compileWizard({ sidecarText: 'schemaVersion: 1\n' })).problems[0].path).toBe('model.file');
+  }, 30_000);
+});

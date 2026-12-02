@@ -1,0 +1,74 @@
+/**
+ * Talks to the extension process (extension.mjs). The page never touches files itself:
+ * page -> fetch -> extension server -> node:fs. All URLs are relative, so the same page works
+ * behind the random path prefix of the canvas and at the root of the dev server.
+ */
+export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean }
+export interface ServerInfo { workspace: string; dev: boolean; version: string; copilot?: boolean; watching?: string; wizardCompiler?: boolean }
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || `The request failed (${res.status}).`), { status: res.status });
+  return body as T;
+}
+const post = <T>(url: string, body: unknown) => call<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+export const getInfo = () => call<ServerInfo>('api/info');
+export const listFiles = async () => (await call<{ files: FileEntry[] }>('api/files')).files;
+/** Every .dmn file of the workspace with the namespace and the name of its model: for finding and choosing imported models. */
+export const listModelIndex = async () => (await call<{ models: { path: string; namespace: string; name: string }[] }>('api/models')).models;
+export const readFile = (path: string) => call<{ path: string; content: string; mtime: number }>('api/file?path=' + encodeURIComponent(path));
+export async function readFileOrNull(path: string) {
+  try { return await readFile(path); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }
+}
+export const writeFile = (path: string, content: string) => post<{ path: string; mtime: number }>('api/file', { path, content });
+/** Removes a wizard sidecar file. The extension refuses other kinds of files. */
+export const removeSidecarFile = (path: string) => post<{ path: string; removed: boolean }>('api/file/remove', { path });
+export const pushState = (state: unknown) => post('api/state', state).catch(() => {});
+/** Send a request to the Copilot agent. `connected` is false in the standalone dev server. */
+export const askCopilot = (prompt: string, title: string) => post<{ id: string; connected: boolean }>('api/ask', { prompt, title });
+
+/** What the extension says after it built (or could not build) the HTML file of a wizard. */
+export interface WizardBuild {
+  ok: boolean; mode: 'guided' | 'form';
+  problems: { severity: 'error' | 'warning'; path: string; message: string; line?: number; column?: number }[];
+  model: string; sidecar: string | null;
+  /** Set when the file was written: the path in the workspace, the full path on disk and the size. */
+  path?: string; fullPath?: string; bytes?: number;
+}
+/** Build <name>.wizard.html from the saved model and sidecar. */
+export const buildWizard = (path: string) => post<WizardBuild>('api/wizard/build', { path });
+/** The address that shows a built wizard file in a browser tab. */
+export const wizardHtmlUrl = (path: string) => 'api/wizard/html?path=' + encodeURIComponent(path);
+
+export interface AskUpdate { id: string; status: 'answered' | 'chat' | 'error'; text: string }
+
+export interface AgentRequest { id: string; action: string; input: any }
+export interface ServerEvents {
+  onRequest(req: AgentRequest): Promise<unknown>;
+  onFileChanged(path: string, mtime: number): void;
+  onAskUpdate(update: AskUpdate): void;
+  onWizardBuilt?(result: WizardBuild): void;
+}
+
+/** Listen for pushes from the extension: agent requests and "the file changed on disk". */
+export function connectEvents(handlers: ServerEvents): () => void {
+  const source = new EventSource('api/events');
+  source.addEventListener('request', async ev => {
+    const req = JSON.parse((ev as MessageEvent).data) as AgentRequest;
+    try {
+      const result = await handlers.onRequest(req);
+      await post('api/reply', { id: req.id, result: result ?? null });
+    } catch (e) {
+      await post('api/reply', { id: req.id, error: String((e as Error)?.message ?? e) }).catch(() => {});
+    }
+  });
+  source.addEventListener('file-changed', ev => {
+    const data = JSON.parse((ev as MessageEvent).data);
+    handlers.onFileChanged(data.path, data.mtime);
+  });
+  source.addEventListener('ask-update', ev => handlers.onAskUpdate(JSON.parse((ev as MessageEvent).data) as AskUpdate));
+  source.addEventListener('wizard-built', ev => handlers.onWizardBuilt?.(JSON.parse((ev as MessageEvent).data) as WizardBuild));
+  return () => source.close();
+}

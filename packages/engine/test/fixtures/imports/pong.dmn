@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The other half of the loop: pong imports ping. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="pong" name="Pong" namespace="https://example.org/dmn/pong">
+  <import id="imp_ping" name="ping" namespace="https://example.org/dmn/ping" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="ping.dmn"/>
+
+  <decision id="d_pong" name="Pong value">
+    <variable name="Pong value" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredDecision href="https://example.org/dmn/ping#d_ping"/></informationRequirement>
+    <literalExpression><text>ping.Ping value + 10</text></literalExpression>
+  </decision>
+</definitions>

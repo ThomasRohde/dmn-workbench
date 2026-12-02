@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A large, fictional model to stress the engine: long FEEL, lists of structures, recursion, big tables and every boxed expression. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="fleet_insurance" name="Fleet insurance quote" namespace="https://example.org/dmn/fleet-insurance">
+  <itemDefinition id="t_claim" name="tClaim">
+    <itemComponent id="t_claim_date" name="date"><typeRef>date</typeRef></itemComponent>
+    <itemComponent id="t_claim_amount" name="amount"><typeRef>number</typeRef><allowedValues><text>&gt;= 0</text></allowedValues></itemComponent>
+    <itemComponent id="t_claim_fault" name="at fault"><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_driver" name="tDriver">
+    <itemComponent id="t_driver_name" name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_driver_birth" name="birth date"><typeRef>date</typeRef></itemComponent>
+    <itemComponent id="t_driver_licence" name="licence date"><typeRef>date</typeRef></itemComponent>
+    <itemComponent id="t_driver_points" name="points"><typeRef>number</typeRef><allowedValues><text>[0..12]</text></allowedValues></itemComponent>
+    <itemComponent id="t_driver_claims" name="claims" isCollection="true"><typeRef>tClaim</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_kind" name="tKind">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"car", "van", "truck", "motorcycle"</text></allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_vehicle" name="tVehicle">
+    <itemComponent id="t_vehicle_id" name="id"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_vehicle_kind" name="kind"><typeRef>tKind</typeRef></itemComponent>
+    <itemComponent id="t_vehicle_value" name="value"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_vehicle_year" name="year"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_vehicle_mileage" name="mileage"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_vehicle_garaged" name="garaged"><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_fleet" name="tFleet">
+    <itemComponent id="t_fleet_vehicles" name="vehicles" isCollection="true"><typeRef>tVehicle</typeRef></itemComponent>
+    <itemComponent id="t_fleet_drivers" name="drivers" isCollection="true"><typeRef>tDriver</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_policy" name="tPolicy">
+    <itemComponent id="t_policy_start" name="start date"><typeRef>date</typeRef></itemComponent>
+    <itemComponent id="t_policy_months" name="months"><typeRef>number</typeRef><allowedValues><text>[1..60]</text></allowedValues></itemComponent>
+    <itemComponent id="t_policy_cover" name="cover"><typeRef>string</typeRef><allowedValues><text>"third party", "comprehensive"</text></allowedValues></itemComponent>
+    <itemComponent id="t_policy_excess" name="excess"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_policy_region" name="region"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_company" name="tCompany">
+    <itemComponent id="t_company_name" name="name"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_company_founded" name="founded"><typeRef>date</typeRef></itemComponent>
+    <itemComponent id="t_company_sector" name="sector"><typeRef>string</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_decision" name="tQuoteDecision">
+    <typeRef>string</typeRef>
+    <allowedValues><text>"Decline", "Refer", "Accept"</text></allowedValues>
+  </itemDefinition>
+
+  <inputData id="in_fleet" name="Fleet"><variable name="Fleet" typeRef="tFleet"/></inputData>
+  <inputData id="in_policy" name="Policy"><variable name="Policy" typeRef="tPolicy"/></inputData>
+  <inputData id="in_company" name="Company"><variable name="Company" typeRef="tCompany"/></inputData>
+
+  <businessKnowledgeModel id="bkm_age" name="Age in years">
+    <variable name="Age in years"/>
+    <encapsulatedLogic>
+      <formalParameter name="from" typeRef="date"/>
+      <formalParameter name="to" typeRef="date"/>
+      <literalExpression typeRef="number"><text>years and months duration(from, to).years</text></literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <businessKnowledgeModel id="bkm_rate" name="Vehicle base rate">
+    <variable name="Vehicle base rate"/>
+    <encapsulatedLogic>
+      <formalParameter name="kind" typeRef="tKind"/>
+      <formalParameter name="vehicle value" typeRef="number"/>
+      <decisionTable id="dt_rate" hitPolicy="FIRST">
+        <input label="Kind"><inputExpression typeRef="tKind"><text>kind</text></inputExpression></input>
+        <input label="Value"><inputExpression typeRef="number"><text>vehicle value</text></inputExpression></input>
+        <output name="rate" typeRef="number"/>
+        <rule><inputEntry><text>"car"</text></inputEntry><inputEntry><text>&lt; 15000</text></inputEntry><outputEntry><text>0.031</text></outputEntry></rule>
+        <rule><inputEntry><text>"car"</text></inputEntry><inputEntry><text>[15000..40000)</text></inputEntry><outputEntry><text>0.027</text></outputEntry></rule>
+        <rule><inputEntry><text>"car"</text></inputEntry><inputEntry><text>&gt;= 40000</text></inputEntry><outputEntry><text>0.035</text></outputEntry></rule>
+        <rule><inputEntry><text>"van"</text></inputEntry><inputEntry><text>&lt; 25000</text></inputEntry><outputEntry><text>0.036</text></outputEntry></rule>
+        <rule><inputEntry><text>"van"</text></inputEntry><inputEntry><text>&gt;= 25000</text></inputEntry><outputEntry><text>0.033</text></outputEntry></rule>
+        <rule><inputEntry><text>"truck"</text></inputEntry><inputEntry><text>&lt; 60000</text></inputEntry><outputEntry><text>0.042</text></outputEntry></rule>
+        <rule><inputEntry><text>"truck"</text></inputEntry><inputEntry><text>[60000..120000]</text></inputEntry><outputEntry><text>0.039</text></outputEntry></rule>
+        <rule><inputEntry><text>"truck"</text></inputEntry><inputEntry><text>&gt; 120000</text></inputEntry><outputEntry><text>0.047</text></outputEntry></rule>
+        <rule><inputEntry><text>"motorcycle"</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.058</text></outputEntry></rule>
+        <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.05</text></outputEntry></rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+
+  <businessKnowledgeModel id="bkm_compound" name="Compound">
+    <variable name="Compound"/>
+    <encapsulatedLogic>
+      <formalParameter name="amount" typeRef="number"/>
+      <formalParameter name="rate" typeRef="number"/>
+      <formalParameter name="periods" typeRef="number"/>
+      <literalExpression><text>if periods &lt;= 0 then amount else Compound(amount * (1 + rate), rate, periods - 1)</text></literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_compound"/></knowledgeRequirement>
+  </businessKnowledgeModel>
+
+  <businessKnowledgeModel id="bkm_driver" name="Driver risk">
+    <variable name="Driver risk"/>
+    <encapsulatedLogic>
+      <formalParameter name="driver" typeRef="tDriver"/>
+      <formalParameter name="on date" typeRef="date"/>
+      <context>
+        <contextEntry><variable name="Age" typeRef="number"/><literalExpression><text>Age in years(driver.birth date, on date)</text></literalExpression></contextEntry>
+        <contextEntry><variable name="Years licensed" typeRef="number"/><literalExpression><text>Age in years(driver.licence date, on date)</text></literalExpression></contextEntry>
+        <contextEntry><variable name="Recent claims"/><literalExpression><text>driver.claims[date &gt;= on date - duration("P3Y")]</text></literalExpression></contextEntry>
+        <contextEntry><variable name="At fault amount" typeRef="number"/><literalExpression><text>if count(Recent claims) = 0 then 0 else sum(for c in Recent claims return if c.at fault then c.amount else 0)</text></literalExpression></contextEntry>
+        <contextEntry><variable name="Score" typeRef="number"/><literalExpression><text>(if Age &lt; 21 then 40 else if Age &lt; 25 then 25 else if Age &gt;= 70 then 20 else 5)
+  + (if Years licensed &lt; 2 then 20 else if Years licensed &lt; 5 then 10 else 0)
+  + min([30, count(Recent claims) * 12])
+  + (if At fault amount &gt; 10000 then 25 else if At fault amount &gt; 2500 then 10 else 0)
+  + driver.points * 3</text></literalExpression></contextEntry>
+        <contextEntry><literalExpression><text>{
+  name: driver.name,
+  age: Age,
+  score: Score,
+  band: if Score &gt;= 70 then "high" else if Score &gt;= 35 then "medium" else "low",
+  "recent claims": count(Recent claims)
+}</text></literalExpression></contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_age"/></knowledgeRequirement>
+  </businessKnowledgeModel>
+
+  <decision id="d_profiles" name="Driver profiles">
+    <variable name="Driver profiles"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_driver"/></knowledgeRequirement>
+    <literalExpression><text>for d in Fleet.drivers return Driver risk(d, Policy.start date)</text></literalExpression>
+  </decision>
+
+  <decision id="d_vehicle_premiums" name="Vehicle premiums">
+    <variable name="Vehicle premiums"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_rate"/></knowledgeRequirement>
+    <literalExpression><text>for v in Fleet.vehicles return {
+  id: v.id,
+  kind: v.kind,
+  "base rate": Vehicle base rate(v.kind, v.value),
+  "age factor": if Policy.start date.year - v.year &gt; 10 then 1.25 else if Policy.start date.year - v.year &gt; 5 then 1.1 else 1,
+  "mileage factor": 1 + min([0.5, floor(v.mileage / 10000) * 0.02]),
+  "garage factor": if v.garaged then 0.95 else 1,
+  premium: decimal(v.value * base rate * age factor * mileage factor * garage factor, 2)
+}</text></literalExpression>
+  </decision>
+
+  <decision id="d_statistics" name="Fleet statistics">
+    <variable name="Fleet statistics"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <context>
+      <contextEntry><variable name="Values"/><literalExpression><text>Fleet.vehicles.value</text></literalExpression></contextEntry>
+      <contextEntry><variable name="Kinds"/><literalExpression><text>sort(distinct values(Fleet.vehicles.kind), function(a, b) a &lt; b)</text></literalExpression></contextEntry>
+      <contextEntry><literalExpression><text>{
+  count: count(Values),
+  total: sum(Values),
+  mean: decimal(mean(Values), 2),
+  median: median(Values),
+  spread: decimal(stddev(Values), 2),
+  "oldest year": min(Fleet.vehicles.year),
+  kinds: Kinds,
+  "by kind": for k in Kinds return {kind: k, count: count(Fleet.vehicles[kind = k]), value: sum(Fleet.vehicles[kind = k].value)}
+}</text></literalExpression></contextEntry>
+    </context>
+  </decision>
+
+  <decision id="d_region" name="Region factor">
+    <variable name="Region factor" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_company"/></informationRequirement>
+    <decisionTable id="dt_region" hitPolicy="UNIQUE">
+      <input label="Region"><inputExpression typeRef="string"><text>Policy.region</text></inputExpression></input>
+      <input label="Sector"><inputExpression typeRef="string"><text>Company.sector</text></inputExpression></input>
+      <output name="factor" typeRef="number"/>
+      <rule><inputEntry><text>"north"</text></inputEntry><inputEntry><text>"logistics"</text></inputEntry><outputEntry><text>1.15</text></outputEntry></rule>
+      <rule><inputEntry><text>"north"</text></inputEntry><inputEntry><text>not("logistics")</text></inputEntry><outputEntry><text>1.05</text></outputEntry></rule>
+      <rule><inputEntry><text>"south"</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.95</text></outputEntry></rule>
+      <rule><inputEntry><text>"city"</text></inputEntry><inputEntry><text>"logistics", "construction"</text></inputEntry><outputEntry><text>1.3</text></outputEntry></rule>
+      <rule><inputEntry><text>"city"</text></inputEntry><inputEntry><text>not("logistics", "construction")</text></inputEntry><outputEntry><text>1.2</text></outputEntry></rule>
+      <rule><inputEntry><text>not("north", "south", "city")</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>1</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_discount" name="Discount rate">
+    <variable name="Discount rate" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_profiles"/></informationRequirement>
+    <decisionTable id="dt_discount" hitPolicy="COLLECT" aggregation="SUM">
+      <input label="Vehicles"><inputExpression typeRef="number"><text>count(Fleet.vehicles)</text></inputExpression></input>
+      <input label="All garaged"><inputExpression typeRef="boolean"><text>every v in Fleet.vehicles satisfies v.garaged</text></inputExpression></input>
+      <input label="Months"><inputExpression typeRef="number"><text>Policy.months</text></inputExpression></input>
+      <input label="Recent claims"><inputExpression typeRef="number"><text>sum(Driver profiles.recent claims)</text></inputExpression></input>
+      <output name="discount" typeRef="number"/>
+      <rule><inputEntry><text>&gt;= 10</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.05</text></outputEntry></rule>
+      <rule><inputEntry><text>[5..10)</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.02</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>true</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.03</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>&gt;= 24</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>0.04</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>0</text></inputEntry><outputEntry><text>0.06</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_worst" name="Worst driver score">
+    <variable name="Worst driver score" typeRef="number"/>
+    <informationRequirement><requiredDecision href="#d_profiles"/></informationRequirement>
+    <literalExpression><text>max(Driver profiles.score)</text></literalExpression>
+  </decision>
+
+  <decision id="d_reasons" name="Referral reasons">
+    <variable name="Referral reasons"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_company"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_profiles"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_statistics"/></informationRequirement>
+    <literalExpression><text>concatenate(
+  for p in Driver profiles[band = "high"] return "Driver " + p.name + " has a high risk score (" + string(p.score) + ")",
+  for v in Fleet.vehicles[value &gt; 150000] return "Vehicle " + upper case(v.id) + " is worth more than 150000",
+  if Fleet statistics.count &gt; 25 then ["The fleet has more than 25 vehicles"] else [],
+  if some d in Fleet.drivers satisfies count(d.claims[at fault and amount &gt; 20000]) &gt; 0 then ["A driver has an at-fault claim above 20000"] else [],
+  if not(matches(Company.name, "^[A-Z][A-Za-z0-9 &amp;.-]{2,}$")) then ["The company name looks wrong: " + Company.name] else []
+)</text></literalExpression>
+  </decision>
+
+  <decision id="d_gross" name="Gross premium">
+    <variable name="Gross premium" typeRef="number"/>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_vehicle_premiums"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_region"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_discount"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_worst"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_compound"/></knowledgeRequirement>
+    <literalExpression><text>{
+  base: sum(Vehicle premiums.premium),
+  "driver factor": 1 + Worst driver score / 200,
+  "after factors": base * Region factor * driver factor,
+  "after discount": after factors * (1 - min([0.15, if Discount rate = null then 0 else Discount rate])),
+  years: ceiling(Policy.months / 12),
+  "with inflation": if years &lt;= 1 then after discount else Compound(after discount, 0.03, years - 1),
+  "excess credit": if Policy.excess &gt;= 1000 then 0.07 else if Policy.excess &gt;= 500 then 0.03 else 0,
+  total: decimal(with inflation * (1 - excess credit) * (if Policy.cover = "comprehensive" then 1 else 0.6), 2)
+}.total</text></literalExpression>
+  </decision>
+
+  <decision id="d_schedule" name="Payment schedule">
+    <variable name="Payment schedule"/>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_gross"/></informationRequirement>
+    <literalExpression><text>for i in 1..Policy.months return {
+  month: i,
+  due: Policy.start date + duration("P" + string(i - 1) + "M"),
+  amount: if i &lt; Policy.months
+          then decimal(Gross premium / Policy.months, 2)
+          else Gross premium - decimal(Gross premium / Policy.months, 2) * (Policy.months - 1)
+}</text></literalExpression>
+  </decision>
+
+  <decision id="d_quote" name="Quote decision">
+    <variable name="Quote decision" typeRef="tQuoteDecision"/>
+    <informationRequirement><requiredDecision href="#d_reasons"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_worst"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_gross"/></informationRequirement>
+    <decisionTable id="dt_quote" hitPolicy="PRIORITY">
+      <input label="Reasons"><inputExpression typeRef="number"><text>count(Referral reasons)</text></inputExpression></input>
+      <input label="Worst score"><inputExpression typeRef="number"><text>Worst driver score</text></inputExpression></input>
+      <input label="Premium"><inputExpression typeRef="number"><text>Gross premium</text></inputExpression></input>
+      <output name="decision" typeRef="tQuoteDecision"><outputValues><text>"Decline", "Refer", "Accept"</text></outputValues></output>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Accept"</text></outputEntry></rule>
+      <rule><inputEntry><text>[1..3)</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Refer"</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>[70..90)</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Refer"</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>&gt; 250000</text></inputEntry><outputEntry><text>"Refer"</text></outputEntry></rule>
+      <rule><inputEntry><text>&gt;= 3</text></inputEntry><inputEntry><text>-</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Decline"</text></outputEntry></rule>
+      <rule><inputEntry><text>-</text></inputEntry><inputEntry><text>&gt;= 90</text></inputEntry><inputEntry><text>-</text></inputEntry><outputEntry><text>"Decline"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_summary" name="Quote summary">
+    <variable name="Quote summary"/>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_company"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_vehicle_premiums"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_schedule"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_quote"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_reasons"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_age"/></knowledgeRequirement>
+    <literalExpression><text>{
+  title: upper case(substring(Company.name, 1, 1)) + substring(Company.name, 2) + " fleet quote",
+  line: string join(for v in Vehicle premiums return v.id + ": " + string(v.premium), "; "),
+  "first due": Payment schedule[1].due,
+  "last due": Payment schedule[-1].due,
+  "start day": day of week(Policy.start date),
+  decision: Quote decision,
+  "company age": Age in years(Company.founded, Policy.start date),
+  reasons: if count(Referral reasons) = 0 then "none" else string join(Referral reasons, " | ")
+}</text></literalExpression>
+  </decision>
+
+  <decision id="d_high_value" name="High value vehicles">
+    <variable name="High value vehicles"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <filter>
+      <in><literalExpression><text>Fleet.vehicles</text></literalExpression></in>
+      <match><literalExpression><text>item.value &gt; 50000</text></literalExpression></match>
+    </filter>
+  </decision>
+
+  <decision id="d_labels" name="Vehicle labels">
+    <variable name="Vehicle labels"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <for iteratorVariable="one vehicle">
+      <in><literalExpression><text>Fleet.vehicles</text></literalExpression></in>
+      <return><literalExpression><text>one vehicle.kind + " " + one vehicle.id</text></literalExpression></return>
+    </for>
+  </decision>
+
+  <decision id="d_young" name="Has young driver">
+    <variable name="Has young driver" typeRef="boolean"/>
+    <informationRequirement><requiredInput href="#in_fleet"/></informationRequirement>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_age"/></knowledgeRequirement>
+    <some iteratorVariable="d">
+      <in><literalExpression><text>Fleet.drivers</text></literalExpression></in>
+      <satisfies><literalExpression><text>Age in years(d.birth date, Policy.start date) &lt; 25</text></literalExpression></satisfies>
+    </some>
+  </decision>
+
+  <decision id="d_cover_note" name="Cover note">
+    <variable name="Cover note" typeRef="string"/>
+    <informationRequirement><requiredInput href="#in_policy"/></informationRequirement>
+    <informationRequirement><requiredDecision href="#d_young"/></informationRequirement>
+    <conditional>
+      <if><literalExpression><text>Policy.cover = "comprehensive" and not(Has young driver)</text></literalExpression></if>
+      <then><literalExpression><text>"Full cover, any named driver"</text></literalExpression></then>
+      <else><literalExpression><text>if Has young driver then "Young drivers need an extra excess" else "Third party only"</text></literalExpression></else>
+    </conditional>
+  </decision>
+
+  <decision id="d_excess" name="Excess options">
+    <variable name="Excess options"/>
+    <relation>
+      <column name="excess"/>
+      <column name="credit"/>
+      <row><literalExpression><text>0</text></literalExpression><literalExpression><text>0</text></literalExpression></row>
+      <row><literalExpression><text>500</text></literalExpression><literalExpression><text>0.03</text></literalExpression></row>
+      <row><literalExpression><text>1000</text></literalExpression><literalExpression><text>0.07</text></literalExpression></row>
+    </relation>
+  </decision>
+
+  <decision id="d_projection" name="Three year projection">
+    <variable name="Three year projection"/>
+    <informationRequirement><requiredDecision href="#d_gross"/></informationRequirement>
+    <knowledgeRequirement><requiredKnowledge href="#bkm_compound"/></knowledgeRequirement>
+    <list>
+      <literalExpression><text>Gross premium</text></literalExpression>
+      <invocation>
+        <literalExpression><text>Compound</text></literalExpression>
+        <binding><parameter name="amount"/><literalExpression><text>Gross premium</text></literalExpression></binding>
+        <binding><parameter name="rate"/><literalExpression><text>0.03</text></literalExpression></binding>
+        <binding><parameter name="periods"/><literalExpression><text>1</text></literalExpression></binding>
+      </invocation>
+      <invocation>
+        <literalExpression><text>Compound</text></literalExpression>
+        <binding><parameter name="amount"/><literalExpression><text>Gross premium</text></literalExpression></binding>
+        <binding><parameter name="rate"/><literalExpression><text>0.03</text></literalExpression></binding>
+        <binding><parameter name="periods"/><literalExpression><text>2</text></literalExpression></binding>
+      </invocation>
+    </list>
+  </decision>
+</definitions>

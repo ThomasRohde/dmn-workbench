@@ -1,0 +1,33 @@
+{
+  "name": "@dmn-workbench/wizard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Turns a DMN model and a YAML sidecar into a guided questionnaire: validator, runtime, renderer and a compiler that writes one self-contained HTML file.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./render": "./src/render.ts",
+    "./compile": "./src/compile.ts"
+  },
+  "types": "./src/index.ts",
+  "bin": {
+    "build-wizard": "./bin/build-wizard.mjs"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "examples": "node bin/build-wizard.mjs examples/example-report-delivery.wizard.yaml -o examples/out/example-report-delivery.html && node bin/build-wizard.mjs examples/loan-pre-approval.wizard.yaml -o examples/out/loan-pre-approval.html && node bin/build-wizard.mjs examples/fleet-insurance.wizard.yaml -o examples/out/fleet-insurance.html && node bin/build-wizard.mjs examples/fleet-insurance.dmn -o examples/out/fleet-insurance-no-sidecar.html",
+    "test": "vitest run",
+    "test:browser": "node test/browser/run.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dmn-workbench/engine": "*",
+    "esbuild": "^0.25.0",
+    "yaml": "^2.6.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0",
+    "@types/node": "^22.0.0"
+  }
+}

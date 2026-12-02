@@ -1,0 +1,354 @@
+/**
+ * The Copilot actions of the canvas: the list of actions, the request text that each one builds (with the right
+ * context for a rule, a cell, a gap, a test case, an expression, a data type and a part of the wizard), the small
+ * operations that the agent uses to answer them, and proposals with several alternatives.
+ */
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { beforeEach, describe, expect, it } from 'vitest';
+import * as engine from '../src/engine';
+import { evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { parseTests } from '../src/tests-file';
+import { exprOf, findByName } from '../src/model-ops';
+import { applyOperations } from '../src/proposals';
+import { ACTIONS, actionById, actionPrompt, actionsFor, actionsForAll, focusText, labelOf, selectionTargets, targetLabel, tipOf, type Place, type Target } from '../src/copilot/actions';
+import { findColumn, parsePath } from '../src/copilot/ops';
+import { agentExtras } from '../src/copilot/agent';
+import type { DecisionTable } from '../src/engine';
+
+const here = dirname(fileURLToPath(import.meta.url));
+// the tests must not depend on the line endings of the sample files
+const sample = (name: string) => readFileSync(resolve(here, '../samples', name), 'utf8').replace(/\r\n/g, '\n');
+
+function load(name: string, withSidecar = false): State {
+  const model = engine.parseDmn(sample(name + '.dmn')).model!;
+  const tests = parseTests(sample(name + '.tests.yaml')).doc;
+  setState({
+    ready: false, model, tests, filePath: `models/${name}.dmn`, sidecar: withSidecar ? sample(name + '.wizard.yaml') : null, ...evaluateAll(model, tests),
+    selectedId: null, selectedIds: [], selectedLink: null, caseIndex: 0, view: 'split', showTypes: false, proposal: null, proposalOptions: [], asks: [], undo: [], redo: [], rev: 0, savedRev: 0,
+  });
+  return getState();
+}
+const ids = (s: State, t: Target) => actionsFor(s, t).map(a => a.id);
+const prompt = (s: State, id: string, t: Target, typed = '') => actionPrompt(s, actionById(id)!, t, typed, 'rTEST');
+const table = (s: State, name: string) => exprOf(findByName(s.model!, name)) as DecisionTable;
+
+describe('the list of Copilot actions', () => {
+  it('has one entry for each id, with a label, a hint and a place', () => {
+    expect(new Set(ACTIONS.map(a => a.id)).size).toBe(ACTIONS.length);
+    for (const a of ACTIONS) {
+      expect(a.hint.length, a.id).toBeGreaterThan(10);
+      expect(a.places.length, a.id).toBeGreaterThan(0);
+      expect(['explanation', 'proposal', 'choices', 'either'], a.id).toContain(a.expects);
+    }
+  });
+  it('has an action for every place', () => {
+    const places: Place[] = ['node', 'nodes', 'canvas', 'next', 'link', 'rule', 'cell', 'column', 'table', 'gap', 'overlap', 'feel', 'case', 'railColumn', 'rail', 'types', 'type', 'wizardProblem', 'wizardPart', 'wizard'];
+    for (const p of places) expect(ACTIONS.some(a => a.places.includes(p)), p).toBe(true);
+  });
+  it('gives each kind of node its own actions', () => {
+    const s = load('loan-pre-approval');
+    expect(ids(s, { place: 'node', elementId: 'd_risk' })).toEqual(['explain', 'why-result', 'write-logic', 'tests-limits', 'gaps', 'simplify-table', 'split-decision', 'convert-logic', 'document']);
+    expect(labelOf(s, actionById('convert-logic')!, { place: 'node', elementId: 'd_risk' })).toBe('Convert to a FEEL expression');
+    expect(labelOf(s, actionById('convert-logic')!, { place: 'node', elementId: 'd_affordability' })).toBe('Convert to a decision table');
+    expect(ids(s, { place: 'node', elementId: 'd_affordability' })).not.toContain('gaps');
+    expect(ids(s, { place: 'node', elementId: 'in_applicant' })).toEqual(['document', 'suggest-type']);
+    expect(ids(s, { place: 'node', elementId: 'bkm_instalment' })).toEqual(['explain', 'write-logic', 'tests-limits', 'convert-logic', 'document', 'write-examples']);
+    expect(ids(s, { place: 'node', elementId: 'ks_policy' })).toEqual(['policy-to-decisions']);
+    expect(ids(s, { place: 'nodes', elementIds: ['d_risk', 'in_applicant'] })).toEqual(['explain-together', 'tidy-names']);
+    expect(ids(s, { place: 'node', elementId: 'gone' })).toEqual([]);
+  });
+  it('shows "fix" actions only where something is wrong', () => {
+    const s = load('loan-pre-approval');
+    const failing = s.results.findIndex(r => r.pass === false), passing = s.results.findIndex(r => r.pass === true);
+    expect(ids(s, { place: 'case', caseIndex: failing })).toEqual(['why-fail', 'fix-model', 'fix-expectation', 'cases-near']);
+    expect(ids(s, { place: 'case', caseIndex: passing })).toEqual(['why-case-result', 'cases-near']);
+    expect(ids(s, { place: 'cell', elementId: 'd_risk', rule: 0, column: { part: 'input', index: 0 } })).toEqual(['describe-to-feel']);
+    expect(ids(s, { place: 'cell', elementId: 'd_risk', rule: 0, column: { part: 'input', index: 0 }, issue: 'bad' })).toEqual(['fix-cell', 'describe-to-feel']);
+    expect(ids(s, { place: 'feel', elementId: 'd_affordability', feel: { text: 'a +', where: 'the FEEL expression' }, issue: 'bad' })[0]).toBe('fix-expression');
+  });
+  it('says in the tooltip what Copilot gets and what comes back', () => {
+    const tip = tipOf(actionById('explain-rule')!, { place: 'rule', elementId: 'd_risk', rule: 1 });
+    expect(tip).toMatch(/Copilot gets this rule, the whole table and the selected test case/);
+    expect(tip).toMatch(/Nothing changes/);
+    expect(tipOf(actionById('resolve-overlap')!, { place: 'overlap' })).toMatch(/you choose one/);
+  });
+  it('lists the actions of the selection for the Go to palette', () => {
+    const s = load('loan-pre-approval');
+    setState({ selectedId: 'd_risk', selectedIds: ['d_risk'], caseIndex: s.results.findIndex(r => r.pass === false) });
+    const list = actionsForAll(getState(), selectionTargets(getState())).map(x => x.action.id);
+    for (const id of ['explain', 'gaps', 'reorder-rules', 'why-fail', 'fix-expectation', 'missing-cases', 'build-model', 'suggest-types']) expect(list, id).toContain(id);
+    expect(new Set(list).size).toBe(list.length);
+    setState({ view: 'wizard' });
+    expect(actionsForAll(getState(), selectionTargets(getState())).map(x => x.action.id)).toEqual(['first-sidecar']);
+  });
+});
+
+describe('the request text of an action', () => {
+  let s: State;
+  beforeEach(() => { s = load('loan-pre-approval'); });
+
+  it('for a rule: the rule by column, the whole table, the case and "explain only"', () => {
+    const text = prompt(s, 'explain-rule', { place: 'rule', elementId: 'd_risk', rule: 1 });
+    const t = table(s, 'Credit risk category');
+    expect(text.startsWith('Explain rule 2 of the decision table of "Credit risk category"')).toBe(true);
+    expect(text).toContain(`Rule 2 of the decision table of "Credit risk category" (${t.rules.length} rules, hit policy`);
+    expect(text).toContain(`  when ${t.inputs[0].expression.text.trim()}: ${t.rules[1].inputEntries[0].text.trim()}`);
+    expect(text).toContain(`  then ${t.outputs[0].name}: ${t.rules[1].outputEntries[0].text.trim()}`);
+    expect(text).toMatch(/The selected test case ".+" (matches|does not match) this rule/);
+    expect(text).toContain('Decision table, hit policy UNIQUE');
+    expect(text).toContain('Selected test case:');
+    expect(text).toContain('Do not propose a change for this request.');
+    expect(text).not.toContain('requestRef');
+    expect(text).toContain('How to work on this:');
+  });
+  it('for a rule with a text from the user: the text, and a proposal with the request name', () => {
+    const text = prompt(s, 'rule-like', { place: 'rule', elementId: 'd_risk', rule: 0 }, 'the same for students');
+    expect(text).toContain('"""\nthe same for students\n"""');
+    expect(text).toContain('Pass requestRef "rTEST"');
+    expect(text.indexOf('"""')).toBeLessThan(text.indexOf('This request is about:'));
+    expect(text.indexOf('This request is about:')).toBeLessThan(text.indexOf('Context from the DMN Workbench canvas:'));
+  });
+  it('for a cell with an error: the cell, its text and the error', () => {
+    const text = prompt(s, 'fix-cell', { place: 'cell', elementId: 'd_risk', rule: 2, column: { part: 'input', index: 0 }, issue: 'Rule 3, score: the test is not complete' });
+    expect(text).toContain('The cell: rule 3, input column 1');
+    expect(text).toContain('Its text now:');
+    expect(text).toContain('The error of the cell: Rule 3, score: the test is not complete');
+    expect(text).toContain('Change only this cell (set_cell).');
+  });
+  it('for a column: its type, its allowed values and the cells', () => {
+    const text = prompt(s, 'allowed-values', { place: 'column', elementId: 'd_risk', column: { part: 'input', index: 0 } });
+    expect(text).toContain('The input column 1 of the decision table of "Credit risk category"');
+    expect(text).toContain('  cells of the rules: ');
+    expect(text).toContain('set_column {allowedValues}');
+  });
+  it('for a test case that fails: both ways are separate requests', () => {
+    const i = s.results.findIndex(r => r.pass === false);
+    const name = s.tests.cases[i].name;
+    const model = prompt(s, 'fix-model', { place: 'case', caseIndex: i });
+    const expectation = prompt(s, 'fix-expectation', { place: 'case', caseIndex: i });
+    expect(model).toContain(`The test case "${name}" fails, and its expected results are right.`);
+    expect(model).toContain('Do not change the test case.');
+    expect(expectation).toContain('the model is right');
+    expect(expectation).toContain('update_test_case');
+    for (const text of [model, expectation]) {
+      expect(text).toContain(`Selected test case: "${name}" (FAILS)`);
+      expect(text).toContain('  inputs: {');
+      expect(text).toContain('  expected: {');
+      expect(text).toContain('  actual results: {');
+      expect(text).toContain('  failed check: ');
+    }
+  });
+  it('for an expression: the text, the selected part and the error', () => {
+    const text = prompt(s, 'simplify-expression', { place: 'feel', elementId: 'd_affordability', feel: { text: 'if a then true else false', selection: 'a then true', where: 'the FEEL expression' } });
+    expect(text).toContain('The FEEL expression of "Affordability":\n```\nif a then true else false\n```');
+    expect(text).toContain('The part that the user selected:\n```\na then true\n```');
+    expect(text).toContain('Rewrite the selected part of this FEEL expression');
+    const entry = prompt(s, 'describe-to-feel', { place: 'feel', elementId: 'd_affordability', feel: { text: '', where: 'the entry "rate"', path: 'entry0' } }, 'the yearly rate');
+    expect(entry).toContain('set_expression with path "entry0"');
+  });
+  it('for several nodes, a line and the next decision', () => {
+    const many = prompt(s, 'explain-together', { place: 'nodes', elementIds: ['d_risk', 'd_affordability'] });
+    expect(many).toContain('2 elements that the user selected on the Map: "Credit risk category", "Affordability".');
+    expect(many).toContain('Decision "Affordability"');
+    setState({ selectedId: 'd_affordability' });
+    const link = engine.parseDmn(sample('loan-pre-approval.dmn')).model!; // the ids of the lines come from the file
+    void link;
+    const next = prompt(getState(), 'suggest-next', { place: 'next', elementId: 'd_risk' });
+    expect(next).toContain('A new decision that uses the decision "Credit risk category"');
+    expect(next).toContain('"alternatives"');
+  });
+  it('for the data types: the types, who uses them and the values of the tests', () => {
+    const text = prompt(s, 'suggest-types', { place: 'types' });
+    expect(text).toContain('Data types of the model:');
+    expect(text).toContain('  tApplicant: structure');
+    expect(text).toContain('    age: number');
+    expect(text).toContain('Values in the test cases:');
+    expect(text).toMatch(/ {2}Applicant\.credit score: \d+/);
+    expect(text).not.toContain('Selected element:');
+    const one = prompt(s, 'add-allowed-values', { place: 'type', typeName: 'tRisk' });
+    expect(one).toContain('The data type:');
+    expect(one).toContain('the data type "tRisk"');
+  });
+  it('for the wizard: the part, its value now, the sidecar and the rules of the sidecar', () => {
+    s = load('loan-pre-approval', true);
+    const text = prompt(s, 'improve-wording', { place: 'wizardPart', part: 'Title of the wizard', sidecarPath: 'presentation.title' });
+    expect(text).toContain('One part of the wizard: Title of the wizard');
+    expect(text).toContain('  in the sidecar at: presentation.title');
+    expect(text).toMatch(/its value now: ".+"/);
+    expect(text).toContain('```yaml');
+    expect(text).toContain('How to work on the wizard:');
+    const fromModel = prompt(s, 'improve-wording', { place: 'wizardPart', part: 'Label of age', source: 'field “age” of tApplicant' });
+    expect(fromModel).toContain('it comes from the model: field “age” of tApplicant');
+    const problem = prompt(s, 'fix-sidecar-problem', { place: 'wizardProblem', issue: 'nonsense: this key is not known (line 3)', line: 3 });
+    expect(problem).toContain('The sidecar around line 3:');
+    expect(problem).toMatch(/ {2}3 > /);
+  });
+  it('for a gap and an overlap: the input values, the rules and a way to choose', () => {
+    s = load('order-price');
+    const rate = s.model!.drgElements.find(e => e.id === 'd_rate')!;
+    const gap = prompt(s, 'rules-for-gap', { place: 'gap', elementId: 'd_rate', gap: 0 });
+    expect(gap).toContain(`A gap in the decision table of "${rate.name}": No rule matches when`);
+    expect(gap).toContain('  example input values: {');
+    expect(gap).toContain('  input cells of one rule that covers it: "Regular" | [500..1000)');
+    const overlap = prompt(s, 'resolve-overlap', { place: 'overlap', elementId: 'd_rate', overlap: 0 });
+    expect(overlap).toContain('Rules 1 and 5 both match');
+    expect(overlap).toContain('Rule 1:\n  when ');
+    expect(overlap).toContain('Rule 5:\n  when ');
+    expect(overlap).toContain('give two or three in ONE propose_change call: put them in "alternatives"');
+    expect(focusText(s, { place: 'gap', elementId: 'd_rate', gap: 9 })).toContain('does not report any more');
+  });
+  it('names what a request is about in a few words', () => {
+    expect(targetLabel(s, { place: 'rule', elementId: 'd_risk', rule: 2 })).toBe('rule 3 of “Credit risk category”');
+    expect(targetLabel(s, { place: 'case', caseIndex: 0 })).toBe(`test case “${s.tests.cases[0].name}”`);
+    expect(targetLabel(s, { place: 'node', elementId: 'bkm_instalment' })).toBe('function “Monthly instalment”');
+  });
+});
+
+describe('the small operations for the answers', () => {
+  it('set_cell changes one cell, by column number or name', () => {
+    const s = load('loan-pre-approval');
+    const model = structuredClone(s.model!), tests = structuredClone(s.tests);
+    const t = exprOf(findByName(model, 'Credit risk category')) as DecisionTable;
+    const before = t.rules.map(r => r.inputEntries.map(c => c.text).join('|'));
+    applyOperations(model, tests, [{ op: 'set_cell', decision: 'Credit risk category', rule: 2, column: 1, text: '[600..720)' }, { op: 'set_cell', decision: 'Credit risk category', rule: 1, column: t.outputs[0].name, text: '"Low"' }]);
+    expect(t.rules[1].inputEntries[0].text).toBe('[600..720)');
+    expect(t.rules[0].outputEntries[0].text).toBe('"Low"');
+    expect(t.rules.map(r => r.inputEntries.map(c => c.text).join('|')).filter((x, i) => x !== before[i]).length).toBe(1);
+    expect(() => applyOperations(model, tests, [{ op: 'set_cell', decision: 'Credit risk category', rule: 99, column: 1, text: 'x' }])).toThrow(/Rule 99 does not exist/);
+    expect(() => findColumn(t, 'no such column')).toThrow(/has no column "no such column"/);
+    expect(findColumn(t, t.inputs[1].expression.text)).toEqual({ part: 'input', index: 1 });
+    expect(findColumn(t, 1, 'output')).toEqual({ part: 'output', index: 0 });
+  });
+  it('move_rule, set_column and update_type do what they say', () => {
+    const s = load('loan-pre-approval');
+    const model = structuredClone(s.model!), tests = structuredClone(s.tests);
+    const t = exprOf(findByName(model, 'Credit risk category')) as DecisionTable;
+    const first = t.rules[0].id;
+    applyOperations(model, tests, [
+      { op: 'move_rule', decision: 'Credit risk category', rule: 1, to: 3 },
+      { op: 'set_column', decision: 'Credit risk category', column: 1, part: 'input', label: 'Score', allowedValues: '[300..850]' },
+      { op: 'set_column', decision: 'Credit risk category', column: 1, part: 'output', defaultOutput: '"High"' },
+      { op: 'update_type', name: 'tRisk', allowedValues: '"Low", "Medium", "High", "Very high"' },
+      { op: 'update_type', name: 'tApplicant', fields: [{ name: 'age', allowedValues: '>= 18' }, { name: 'student', typeRef: 'boolean' }] },
+      { op: 'add_input', name: 'Branch', typeRef: 'string', usedBy: ['Pre-approval'] },
+    ]);
+    expect(t.rules[2].id).toBe(first);
+    expect(t.inputs[0].label).toBe('Score');
+    expect(t.inputs[0].inputValues?.text).toBe('[300..850]');
+    expect(t.outputs[0].defaultOutputEntry?.text).toBe('"High"');
+    expect(model.itemDefinitions.find(d => d.name === 'tRisk')!.allowedValues?.text).toContain('"Very high"');
+    const applicant = model.itemDefinitions.find(d => d.name === 'tApplicant')!;
+    expect(applicant.components.find(f => f.name === 'age')!.allowedValues?.text).toBe('>= 18');
+    expect(applicant.components.find(f => f.name === 'student')!.typeRef).toBe('boolean');
+    const branch = findByName(model, 'Branch')!;
+    expect(branch.kind).toBe('inputData');
+    expect('variable' in branch && branch.variable.typeRef).toBe('string');
+    expect(() => applyOperations(model, tests, [{ op: 'update_type', name: 'tNothing', allowedValues: '1' }])).toThrow(/no data type/);
+  });
+  it('set_expression can change one entry of a boxed context', () => {
+    const s = load('loan-pre-approval');
+    const model = structuredClone(s.model!), tests = structuredClone(s.tests);
+    const el = findByName(model, 'Affordability')!;
+    (el as any).expression = { kind: 'context', id: 'c1', entries: [{ variable: { name: 'instalment' }, expression: { kind: 'literal', id: 'e1', text: '1' } }, { expression: { kind: 'literal', id: 'e2', text: 'instalment < 2' } }] };
+    applyOperations(model, tests, [{ op: 'set_expression', element: 'Affordability', entry: 'instalment', text: '100' }, { op: 'set_expression', element: 'Affordability', path: 'entry1', text: 'instalment < 200' }]);
+    const ctx = exprOf(el) as any;
+    expect(ctx.kind).toBe('context');
+    expect(ctx.entries[0].expression.text).toBe('100');
+    expect(ctx.entries[1].expression.text).toBe('instalment < 200');
+    expect(() => applyOperations(model, tests, [{ op: 'set_expression', element: 'Affordability', entry: 'nothing', text: '1' }])).toThrow(/has no entry "nothing"/);
+    expect(parsePath('entry0/body/item2/cell1.2/callee/binding0')).toEqual([{ t: 'entry', i: 0 }, { t: 'body' }, { t: 'item', i: 2 }, { t: 'cell', r: 1, c: 2 }, { t: 'callee' }, { t: 'binding', i: 0 }]);
+    expect(() => parsePath('entry0/what')).toThrow(/not valid/);
+  });
+});
+
+describe('proposals from the answers', () => {
+  it('a new order of the rules is a change that the proposal names', () => {
+    load('loan-pre-approval');
+    const answer = propose({ title: 'Order', operations: [{ op: 'move_rule', decision: 'Credit risk category', rule: 1, to: 2 }] }) as { changes: string[] };
+    expect(answer.changes).toEqual(['Credit risk category: the rules are in a new order']);
+    rejectProposal();
+  });
+  it('alternatives are choices: one is shown, another can be picked, and only the picked one is accepted', () => {
+    const s = load('loan-pre-approval');
+    setState({ asks: [{ id: 'a1', title: 'Resolve this overlap', prompt: '', at: 1, status: 'offline', text: '', actionId: 'resolve-overlap', ref: 'rABC' }] });
+    const before = table(s, 'Credit risk category').rules.map(r => r.outputEntries[0].text);
+    const answer = propose({
+      title: 'Two ways', requestRef: 'rABC',
+      alternatives: [
+        { title: 'Way A', description: 'First', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 1, column: 1, part: 'output', text: '"A"' }] },
+        { title: 'Way B', description: 'Second', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 1, column: 1, part: 'output', text: '"B"' }] },
+      ],
+    }) as { alternatives: { title: string; changes: string[] }[] };
+    expect(answer.alternatives.map(a => a.title)).toEqual(['Way A', 'Way B']);
+    let now = getState();
+    expect(now.proposalOptions.length).toBe(2);
+    expect(now.proposal?.title).toBe('Way A');
+    expect(now.proposal?.source).toEqual({ title: 'Resolve this overlap', actionId: 'resolve-overlap' });
+    expect(table(now, 'Credit risk category').rules[0].outputEntries[0].text).toBe(before[0]); // nothing is applied yet
+    pickProposal(1);
+    expect(getState().proposal?.title).toBe('Way B');
+    acceptProposal();
+    now = getState();
+    expect(now.proposal).toBeNull();
+    expect(now.proposalOptions).toEqual([]);
+    expect(table(now, 'Credit risk category').rules[0].outputEntries[0].text).toBe('"B"');
+    expect(now.undo[now.undo.length - 1].label).toBe('Accept: Way B');
+  });
+  it('a bad alternative is refused with its number', () => {
+    load('loan-pre-approval');
+    expect(() => propose({ alternatives: [{ title: 'ok', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 1, column: 1, text: '> 1' }] }, { title: 'bad', operations: [{ op: 'set_cell', decision: 'Nothing', rule: 1, column: 1, text: 'x' }] }] })).toThrow(/Alternative 2 \("bad"\)/);
+    expect(getState().proposal).toBeNull();
+  });
+});
+
+describe('the read actions for the agent', () => {
+  const tools = {
+    needElement: (model: any, ref: unknown) => { const el = findByName(model, String(ref)); if (!el) throw new Error('no element'); return el; },
+    describeElement: (_m: any, el: any) => ({ name: el.name, kind: el.kind }),
+  };
+  it('get_rule gives the cells by column and the test cases that match', () => {
+    const s = load('loan-pre-approval');
+    const r = agentExtras(s, 'get_rule', { element: 'Credit risk category', rule: 2 }, tools) as any;
+    expect(r.rule).toBe(2);
+    expect(r.when.length).toBe(table(s, 'Credit risk category').inputs.length);
+    expect(r.when[0].cell).toBe(table(s, 'Credit risk category').rules[1].inputEntries[0].text);
+    expect(r.testCases.length).toBeGreaterThan(0);
+    expect(r.testCases[0].why).toMatch(/Rule 2 matched/);
+    expect(() => agentExtras(s, 'get_rule', { element: 'Credit risk category', rule: 0 }, tools)).toThrow(/does not exist/);
+  });
+  it('get_neighbourhood, get_data_types and get_test_cases give what the requests point to', () => {
+    const s = load('loan-pre-approval');
+    const n = agentExtras(s, 'get_neighbourhood', { element: 'Affordability' }, tools) as any;
+    expect(n.readsAndCalls.map((x: any) => x.name).sort()).toEqual(['Applicant', 'Loan request', 'Monthly instalment']);
+    expect(n.usedBy.map((x: any) => x.name)).toEqual(['Pre-approval']);
+    const types = agentExtras(s, 'get_data_types', {}, tools) as any;
+    expect(types.dataTypes.map((d: any) => d.name)).toContain('tApplicant');
+    expect(types.valuesInTheTestCases['Applicant.age']).toMatch(/\d+/);
+    expect(types.valuesInTheTables.length).toBeGreaterThan(0);
+    const cases = agentExtras(s, 'get_test_cases', { names: [s.tests.cases[0].name] }, tools) as any;
+    expect(cases.total).toBe(s.tests.cases.length);
+    expect(cases.cases.length).toBe(1);
+    expect(cases.cases[0].inputs).toEqual(s.tests.cases[0].inputs);
+    expect(agentExtras(s, 'something_else', {}, tools)).toBeUndefined();
+  });
+});
+
+describe('changes of a table whose rules have no ids', () => {
+  const rule = (...cells: string[]) => ({ inputEntries: [{ text: cells[0] }], outputEntries: [{ text: cells[1] }], annotationEntries: [] });
+  it('matches rules by content and place', async () => {
+    const { matchRules } = await import('../src/proposals');
+    const before = [rule('"a"', '1'), rule('"b"', '2'), rule('"c"', '3')];
+    // one cell changes
+    expect(matchRules(before, [rule('"a"', '1'), rule('"x"', '2'), rule('"c"', '3')])).toEqual({ from: [0, 1, 2], removed: [] });
+    // a rule is added at the end, one is added in the middle
+    expect(matchRules(before, [...before, rule('"d"', '4')])).toEqual({ from: [0, 1, 2, undefined], removed: [] });
+    expect(matchRules(before, [before[0], rule('"n"', '9'), before[1], before[2]])).toEqual({ from: [0, undefined, 1, 2], removed: [] });
+    // a rule is removed
+    expect(matchRules(before, [before[0], before[2]])).toEqual({ from: [0, 2], removed: [1] });
+    // with ids, the ids decide
+    const withIds = before.map((r, i) => ({ ...r, id: 'r' + i }));
+    expect(matchRules(withIds, [withIds[2], { ...withIds[0], outputEntries: [{ text: '7' }] }])).toEqual({ from: [2, 0], removed: [1] });
+  });
+});
