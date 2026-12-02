@@ -70,7 +70,7 @@ The extension process answers these actions itself: `get_model_summary`, `get_se
 For `open_file` it checks the path, and then the page opens the file.
 The page answers all other actions, because the model and the engine are there.
 
-An action fails with a clear message when the canvas is not open, when no model is open, or when the page does not answer in 20 seconds.
+An action that comes just after the canvas opened waits up to 10 seconds for the page to load. An action fails with a clear message when the page has not loaded (the message says how to show it), when no model is open, or when the page does not answer in 20 seconds.
 
 ## propose_change
 

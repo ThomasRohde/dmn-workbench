@@ -12,6 +12,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   file rules and the agent actions) and `host-canvas` (the Copilot part). A user sees no difference.
 - The agent action `open_file` opens a `.dmn` file only.
 
+### Fixed
+
+- An agent action that comes just after the canvas opened waits up to 10 seconds for the page to load. When the
+  page does not load, the message says what to do: show the canvas tab, and close an older one.
+- The answer panel of Ask Copilot shows every message that the agent wrote for the request, not only the last one.
+
 ## [0.3.0] - 2026-12-02
 
 The first version. It contains all work up to now.

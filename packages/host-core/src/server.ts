@@ -21,6 +21,7 @@ import { createWizardBuilder } from './wizard-build';
 
 const RPC_TIMEOUT_MS = 20000;
 const MAX_PROMPT = 60000;
+const PAGE_WAIT_MS = 10000;
 
 /** The assistant of a host, for example the Copilot session of the canvas. */
 export interface AssistantPort {
@@ -52,6 +53,8 @@ export interface WorkbenchOptions {
   watchMode?: string;
   /** Opens the `dev/` routes. Only for development and tests. */
   dev?: boolean;
+  /** How long an action waits for the page of a canvas that was just opened. Default: 10 seconds. */
+  pageWaitMs?: number;
 }
 
 export interface Workbench {
@@ -76,7 +79,7 @@ async function readBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<
 }
 
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, watchMode = 'auto', dev = false }: WorkbenchOptions): Promise<Workbench> {
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS }: WorkbenchOptions): Promise<Workbench> {
   const clients = new Set<ServerResponse>();
   const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const ownWrites = new Map<string, number>();
@@ -89,9 +92,26 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
 
   const send = (event: string, data: unknown) => { for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
 
+  /**
+   * The page of a canvas that was just opened needs a moment to load, and the host loads it only when its tab shows.
+   * An action that comes before that waits here, at most `pageWaitMs`. Gives false when the page did not come.
+   */
+  const waiters = new Set<{ check: () => void; stop: () => void }>();
+  function waitForPage(ready: () => boolean): Promise<boolean> {
+    if (ready()) return Promise.resolve(true);
+    return new Promise(done => {
+      const end = (ok: boolean) => { clearTimeout(timer); waiters.delete(waiter); done(ok); };
+      const waiter = { check: () => { if (ready()) end(true); }, stop: () => end(false) };
+      const timer = setTimeout(waiter.stop, pageWaitMs);
+      waiters.add(waiter);
+    });
+  }
+  const pageChanged = () => { for (const waiter of [...waiters]) waiter.check(); };
+  const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${Math.round(pageWaitMs / 1000)} seconds). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
+
   /** Ask the page to do something and wait for its answer. */
-  function askPage(action: string, input: unknown): Promise<unknown> {
-    if (!clients.size) return Promise.reject(new Error('The DMN Workbench canvas is not open. Open the canvas first.'));
+  async function askPage(action: string, input: unknown): Promise<unknown> {
+    if (!(await waitForPage(() => clients.size > 0))) throw new Error(NOT_LOADED);
     const id = String(nextId++);
     return new Promise((done, reject) => {
       const timer = setTimeout(() => { pending.delete(id); reject(new Error('The workbench did not answer in time.')); }, RPC_TIMEOUT_MS);
@@ -110,14 +130,17 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     send('file-changed', { path: rel, mtime });
   });
 
-  const needState = () => { if (!pageState) throw new Error('The DMN Workbench canvas is not open, or it has not loaded a model yet.'); return pageState; };
+  const needState = async () => {
+    if (!(await waitForPage(() => !!pageState))) throw new Error(clients.size ? 'The DMN Workbench canvas has not loaded a model yet. Try again in a moment.' : NOT_LOADED);
+    return pageState;
+  };
   const actions: Workbench['actions'] = {
-    async get_model_summary() { const s = needState(); return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals }; },
-    async get_selection() { const s = needState(); return { file: s.file, view: s.view, ...s.selection }; },
-    async get_proposal_status() { const s = needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
+    async get_model_summary() { const s = await needState(); return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals }; },
+    async get_selection() { const s = await needState(); return { file: s.file, view: s.view, ...s.selection }; },
+    async get_proposal_status() { const s = await needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
     async list_models() { return { workspace: root, models: await listModels(root) }; },
     async build_wizard() {
-      const s = needState();
+      const s = await needState();
       if (!s.file) throw new Error('No model is open in the workbench.');
       if (s.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
       const result = await wizard.build(root, s.file, built);
@@ -209,11 +232,12 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
         res.write('retry: 1000\n\n');
         clients.add(res);
+        pageChanged();
         const beat = setInterval(() => res.write(': keep-alive\n\n'), 25000);
         req.on('close', () => { clearInterval(beat); clients.delete(res); });
         return;
       }
-      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); return json(200, { ok: true }); }
+      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); pageChanged(); return json(200, { ok: true }); }
       if (req.method === 'POST' && resource === 'api/reply') {
         const body = await readBody(req);
         const waiting = pending.get(String(body.id));
@@ -267,6 +291,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     actionList: ACTIONS.map(a => ({ ...a, run: (input?: unknown) => actions[a.name](input ?? {}) })),
     close() {
       watcher.close();
+      for (const waiter of [...waiters]) waiter.stop();
       for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('The workbench was closed.')); }
       for (const res of clients) res.end();
       server.close();

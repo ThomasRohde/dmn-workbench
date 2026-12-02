@@ -16,6 +16,7 @@
 import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { askSession } from './answer';
 import { ACTIONS, cleanRoot, startDevServer, startWorkbench, text, type AssistantPort, type Workbench } from '@dmn-workbench/host-core';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -36,15 +37,14 @@ if (argv.includes('--dev')) {
   /**
    * Give the agent a full turn with the request from the page. `sendAndWait` puts the request in the chat
    * as a user message, lets the agent work (it can call the canvas actions below) and returns its last
-   * message. When that takes longer than the timeout, the agent goes on and the answer is in the chat only.
+   * message. The page gets every message of the turn (see answer.ts). When that takes longer than the timeout, the agent goes on and the answer is in the chat only.
    */
   const assistant: AssistantPort = {
     name: 'GitHub Copilot',
     connected: () => !!session,
     async ask(prompt) {
       if (!session) throw new Error('The workbench is not connected to a Copilot session yet. Try again in a moment.');
-      const reply = await session.sendAndWait({ prompt }, ASK_TIMEOUT_MS);
-      return typeof reply?.data?.content === 'string' ? reply.data.content : '';
+      return askSession(session, prompt, ASK_TIMEOUT_MS);
     },
   };
   const find = async (ctx: any) => {
