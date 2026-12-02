@@ -456,9 +456,11 @@ export function leaveModel(what: string, go: () => void | Promise<unknown>) {
 export const requestOpen = (path: string) => leaveModel('open the other model', () => openFile(path));
 export const requestNew = (path: string) => leaveModel('make a new model', () => newModel(path, ''));
 
-function onFileChanged(path: string) {
+function onFileChanged(path: string, mtime: number) {
   if (!state.filePath) return;
   if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); onImportFileChanged(path); return; }
+  // the page opened the model after this change: it has this version, and a reload would drop an open proposal
+  if (api.hasVersion(path, mtime)) return;
   if (state.saving) return;
   if (isDirty()) setState({ diskChanged: true });
   else {

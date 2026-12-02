@@ -2,6 +2,7 @@
   "name": "@dmn-workbench/wizard",
   "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Turns a DMN model and a YAML sidecar into a guided questionnaire: validator, runtime, renderer and a compiler that writes one self-contained HTML file.",
   "exports": {

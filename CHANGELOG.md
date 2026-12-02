@@ -1,0 +1,91 @@
+# Changelog
+
+This file lists the changes that a user can notice.
+
+The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+The first version will be 0.3.0. It contains all work up to now.
+
+### Added
+
+#### Engine
+
+- Reads DMN XML, versions 1.1 to 1.6, and writes DMN 1.6. XML that the engine does not know is kept
+  and written back.
+- Evaluates FEEL, with more than 80 built-in functions.
+- Calculates with exact decimal numbers of 34 significant digits.
+- Evaluates decision tables with all hit policies.
+- Evaluates BKMs, boxed expressions (context, invocation, list, relation, conditional, filter and
+  loops) and decision services.
+- Says why each result came out: the matched rules and each BKM call.
+- Checks a decision table for gaps and overlaps.
+- Checks a model: FEEL syntax, unknown names, broken links, loops, the shape of tables, and types.
+- Gives each problem with a code, a plain text, the element and the table cell.
+- Can run against the DMN TCK, the official test suite. The suite is not in the repository.
+
+#### Imported models
+
+- A model can import other models of the workspace. It can use their inputs, decisions, BKMs,
+  decision services and data types with qualified names, for example `rates.Base rate`.
+- The workbench has an Imports panel. It shows imported nodes on the Map and in Focus. Imported
+  elements are read only.
+- Test cases and wizards work with imported models. A built wizard file contains the imported
+  models.
+
+#### Workbench
+
+- The Map, Focus, Split, Wizard and Help views.
+- The Map: add, connect, move and select nodes, bend lines, automatic layout, decision services,
+  and the values of the selected test case on the nodes.
+- Decision tables in the standard DMN notation, with an editor that works with the keyboard.
+- Allowed values in a table cell are offered as the FEEL literals of the model.
+- A FEEL editor with syntax colours, completion and problems while you type.
+- Editors for boxed expressions, BKMs (with "Try it") and data types.
+- Test cases in a YAML file next to the model, and a test rail that shows pass or fail after each
+  change.
+- Long numbers in allowed values and in test inputs stay exact.
+- Undo and redo for each change, one Save for the model, the tests and the sidecar, and a warning
+  for unsaved changes.
+- The workbench loads a file again when it changes on disk.
+- "Go to" (Ctrl K) finds a decision, a data type, a test case, a model, a command or a part of the
+  help.
+- A Help view with an introduction, FEEL examples that you can run, a search and links to each
+  part.
+- Sample models: loan pre-approval, order price, fleet insurance, report delivery, and a quote
+  model that imports a rates model.
+
+#### Wizard
+
+- A wizard is a questionnaire made from a DMN model. A YAML sidecar adds the wording.
+- Form mode works with each model, also without a sidecar. Guided mode uses an intake decision of
+  the model to select the questions.
+- The Wizard view of the workbench has a live preview and a sidecar editor.
+- "Build HTML file" compiles the wizard to one HTML file that runs alone, without a network.
+- A command-line tool, `build-wizard`, builds and checks a wizard.
+
+#### Copilot
+
+- "Ask Copilot" sends a request with the context of the selection: the file, the selected node,
+  the check results, the selected test case and the problems.
+- Copilot menus on nodes, lines, rules, cells, columns, FEEL expressions, test cases, data types
+  and the wizard, with ready-made requests.
+- Copilot actions in four groups: Build, Check, Test and Explain.
+- Copilot makes proposals. A proposal shows what changes and how the tests go with the change. The
+  model changes only when the user accepts. A proposal can give two to four choices.
+
+#### CI
+
+- A workflow builds the project, runs the type check and runs the unit tests on each pull request
+  and on each push to `main`.
+- The workflow checks that the committed extension bundle is the build of the source.
+
+### Security
+
+- The extension reads and writes only `.dmn`, `.tests.yaml` and `.wizard.yaml` files inside the
+  workspace.
+- The extension does not write through links.
+- An imported model must be a file of the workspace. A sidecar that links outside the workspace is
+  not built.
+- A built wizard file has a Content Security Policy that permits only its own inline blocks.
