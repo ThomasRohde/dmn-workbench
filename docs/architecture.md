@@ -133,6 +133,7 @@ With `--watch` the bundles are built again on each change.
 | Item | What it is |
 |---|---|
 | `extension.mjs` | The program that Copilot loads. It runs in its own Node process. Built from `packages/host-canvas` and `packages/host-core`. Committed. |
+| `extension.json` | The declaration of the canvas (name, description, icon, input, actions). The Copilot app reads it before the program runs, and starts the program when the canvas or an action is used. Built from `packages/host-canvas/src/declaration.ts`, the same source that the program registers. Committed. |
 | `ui/` | The built workbench: `index.html`, `app.js`, `app.css`, `wizard-frame.html`, `wizard-frame.js`. Committed. |
 | `wizard/` | The built wizard compiler: `compile.mjs` and `assets.json`. Committed. |
 

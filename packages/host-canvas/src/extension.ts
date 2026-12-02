@@ -17,7 +17,8 @@ import { randomBytes } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { askSession } from './answer';
-import { ACTIONS, cleanRoot, startDevServer, startWorkbench, text, type AssistantPort, type Workbench } from '@dmn-workbench/host-core';
+import { canvasDeclaration } from './declaration';
+import { cleanRoot, startDevServer, startWorkbench, type AssistantPort, type Workbench } from '@dmn-workbench/host-core';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const uiDir = join(here, 'ui');
@@ -53,12 +54,7 @@ if (argv.includes('--dev')) {
     return pending;
   };
   const canvas = createCanvas({
-    id: 'dmn-workbench',
-    displayName: 'DMN Workbench',
-    description: 'Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.',
-    // The path is from the folder of extension.mjs. The Copilot SDK has the field; where the app shows the icon is not known.
-    icon: 'icon.svg',
-    inputSchema: { type: 'object', properties: { file: { ...text, description: 'Optional: path of a .dmn file to open, relative to the workspace root.' } } },
+    ...canvasDeclaration,
     async open(ctx: any) {
       const { instanceId } = ctx;
       if (!instances.has(instanceId)) {
@@ -75,7 +71,7 @@ if (argv.includes('--dev')) {
       instances.delete(instanceId);
       if (pending) (await pending).close();
     },
-    actions: ACTIONS.map(({ group, description, ...a }) => ({ ...a, description: `[${group}] ${description}`, handler: async (ctx: any) => (await find(ctx)).actions[a.name](ctx.input ?? {}) })),
+    actions: canvasDeclaration.actions.map(a => ({ ...a, handler: async (ctx: any) => (await find(ctx)).actions[a.name](ctx.input ?? {}) })),
   });
   session = await joinSession({ canvases: { definitions: [canvas] } });
 }

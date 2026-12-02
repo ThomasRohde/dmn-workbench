@@ -3,10 +3,10 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 2 December 2026 (the first release; phase 1 of the second host is done).
+Last update: 2 December 2026 (version 0.3.1; phase 1 of the second host is done).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
+have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`).
 
 ## Now
 
@@ -41,10 +41,9 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
   2 December 2026, on a change of TODO.md only. The cause is open.
 - **Metadata of the extension.** The Copilot app shows an extension with the name of its folder; an
   extension has no field for a description. The canvas has a name, a description and an icon
-  (`icon.svg`). Open: check in the Copilot app where the icon shows. Also open: an `extension.json`
-  file (version 1, `"initialization": "module"`) lets the app list the canvas and its actions
-  without a start of the extension program. It must repeat the canvas declaration exactly, so build
-  it from the same source and test it in the app before it is added.
+  (`icon.svg`), and since 0.3.1 an `extension.json` file for a start on demand. Open: check in the
+  Copilot app where the icon shows, and that the extension shows as dormant before the canvas is
+  used and starts when the canvas opens.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty
