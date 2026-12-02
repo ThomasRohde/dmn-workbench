@@ -96,8 +96,8 @@ Last update: 2 December 2026.
 
 - **Model functions (Copilot as the engine behind a BKM).** Postponed by Thomas on 2 December 2026
   to a later project, if needed. The study and design are in
-  `docs/copilot-model-functions-study.md`; a test extension that shows which Copilot SDK routes work
-  is in `docs/model-probe-extension.mjs.txt` (not installed, not run).
+  `docs/background/copilot-model-functions-study.md`; a test extension that shows which Copilot SDK routes work
+  is in `docs/background/model-probe-extension.mjs.txt` (not installed, not run).
 - **Real PMML scoring** (scorecards, trees, regression from `.pmml` files). Not asked for yet; noted
   in the study as a separate, smaller feature.
 

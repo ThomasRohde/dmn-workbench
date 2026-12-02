@@ -12,7 +12,6 @@ The repository has three packages and one extension folder.
 
 The repository does not use dmn-js or KIE. All DMN and FEEL code is in `packages/engine`.
 
-The repository also has the folders `.github/extensions/canvas-probe`, `probe-src` and `probe-samples`. This document does not describe them.
 
 ## How the parts fit
 
