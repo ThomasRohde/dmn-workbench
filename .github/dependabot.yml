@@ -1,16 +1,23 @@
+# Dependency updates: at most one pull request a month for the npm packages, and one for the GitHub Actions.
+# A new major version is not proposed: such an update is done by hand, with a look at what changes.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+      interval: monthly
+    open-pull-requests-limit: 1
     groups:
-      codemirror:
-        patterns: ["@codemirror/*", "@lezer/*", "lezer-feel", "codemirror"]
-      build-and-test:
-        patterns: ["esbuild", "typescript", "vitest", "feelin"]
+      npm:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
