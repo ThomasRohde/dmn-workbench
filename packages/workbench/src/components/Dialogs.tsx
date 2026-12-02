@@ -8,6 +8,7 @@ import { useStore, setState, sendAsk, toast, type AskEntry, type State } from '.
 import { presetsFor, contextText, buildPrompt, type Preset } from '../ask';
 import { findNode, KIND_LABEL } from '../model-ops';
 import { IconClose, IconSpark } from './icons';
+import { openHelp } from '../help/nav';
 
 /** Keep the Tab key inside a dialog, and give the focus back to where it was when the dialog closes. */
 export function useDialogFocus() {
@@ -222,8 +223,9 @@ export function ConfirmDialog() {
 
 // ------------------------------------------------------------------ keyboard shortcuts
 
-const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
-  { title: 'Everywhere', keys: [['Ctrl|K', 'Go to a decision, a type, a test case, a model or a command'], ['Ctrl|I', 'Ask Copilot'], ['Ctrl|S', 'Save the model, the tests and the wizard sidecar'], ['Ctrl|Z', 'Undo'], ['Ctrl|Y', 'Redo'], ['Alt|1|2|3|4', 'Show Map, Focus, Split or Wizard'], ['?', 'Show this sheet'], ['Esc', 'Close a window or a menu']] },
+/** The one list of the keyboard shortcuts: this sheet and the Help view both show it. */
+export const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
+  { title: 'Everywhere', keys: [['Ctrl|K', 'Go to a decision, a type, a test case, a model or a command'], ['Ctrl|I', 'Ask Copilot'], ['Ctrl|S', 'Save the model, the tests and the wizard sidecar'], ['Ctrl|Z', 'Undo'], ['Ctrl|Y', 'Redo'], ['Alt|1|2|3|4|5', 'Show Map, Focus, Split, Wizard or Help'], ['?', 'Show this sheet'], ['Esc', 'Close a window or a menu']] },
   { title: 'Map', keys: [['Tab', 'Go to the next node or line'], ['Enter', 'Open the node in Focus'], ['F2', 'Rename the node'], ['Arrow keys', 'Move the selected nodes (Shift: larger steps)'], ['Shift click', 'Add a node to the selection'], ['Shift drag', 'Select the nodes in a box'], ['Ctrl|A', 'Select all nodes'], ['Del', 'Delete the selected nodes or line'], ['Double-click a line', 'Add a bend. Double-click a bend to remove it.']] },
   { title: 'Decision table', keys: [['Arrow keys', 'Move from cell to cell'], ['Enter or F2', 'Edit the cell. Typing starts the edit too.'], ['Tab', 'Save the cell and go to the next one'], ['Esc', 'Stop the edit without a change'], ['Ctrl|Enter', 'Add a rule below (with Shift: above)'], ['Ctrl|D', 'Copy the rule'], ['Alt|↑|↓', 'Move the rule'], ['Alt|←|→', 'Move the column'], ['Alt|Del', 'Delete the rule'], ['Ctrl|C, X, V', 'Copy, cut and paste a cell'], ['Home, End', 'First and last cell of the rule'], ['↑ or ← at the top left', 'Go to the hit policy in the corner. Enter opens its menu.'], ['Alt|M', 'Split a merged cell, or merge the cells again'], ['Page Up, Page Down', 'First and last rule']] },
   { title: 'FEEL editor', keys: [['Ctrl|Space', 'Show the names and functions you can use'], ['Tab or Enter', 'Take the suggestion'], ['Esc', 'Close the list, then leave the editor']] },
@@ -248,7 +250,7 @@ export function HelpSheet() {
           </section>
         ))}
       </div>
-      <footer class="dialog-foot"><span class="muted small">On a Mac, use Cmd where this sheet says Ctrl.</span><span class="grow" /><button class="btn primary" onClick={close}>Done</button></footer>
+      <footer class="dialog-foot"><span class="muted small">On a Mac, use Cmd where this sheet says Ctrl.</span><span class="grow" /><button class="btn" data-open-help onClick={() => { close(); openHelp('shortcuts'); }}>Open the help</button><button class="btn primary" onClick={close}>Done</button></footer>
     </Dialog>
   );
 }

@@ -2,8 +2,9 @@
 // It copies the sample models to a temp folder, starts the dev server there, and checks the main paths:
 // load, test results, the keyboard in the table, undo, save, agent proposals and actions, Ask Copilot,
 // the gap and overlap check, function (BKM) results, boxed expressions, the Map (many nodes, bends,
-// decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs) and three panel widths.
-// ONLY=wizard runs the wizard part alone.
+// decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs), the Help view
+// (smoke-help.mjs) and three panel widths.
+// ONLY=wizard runs the wizard part alone. ONLY=help runs the help part alone.
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -13,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
+import { helpChecks } from './smoke-help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // PORT=<number> runs the test on another port, for two runs at the same time
@@ -80,7 +82,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard') break core;
+  if (ONLY === 'wizard' || ONLY === 'help') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
@@ -470,6 +472,14 @@ try {
     }
   }
 
+  // ---------------------------------------------------------------- the Help view
+  if (!ONLY || ONLY === 'help') {
+    try { await helpChecks({ page, check, action, shot, count, text }); } catch (e) {
+      if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped-help.png') }).catch(() => {}); }
+      throw e;
+    }
+  }
+
   // ---------------------------------------------------------------- views and widths
   if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });
   await page.click('.views button:has-text("Split")');
@@ -485,7 +495,7 @@ try {
     await page.waitForFunction(n => document.querySelectorAll('.views button').length === n, width < 900 ? 3 : 4, { timeout: 4000 }).catch(() => {});
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const views = await count('.views button');
-    check(`width ${width}: no page overflow, ${width < 900 ? 3 : 4} views`, overflow <= 0 && views === (width < 900 ? 3 : 4), `overflow ${overflow}, views ${views}`);
+    check(`width ${width}: no page overflow, ${width < 900 ? 4 : 5} views`, overflow <= 0 && views === (width < 900 ? 4 : 5), `overflow ${overflow}, views ${views}`);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .topbar .brand')].filter(el => { const r = el.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).length);
     check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
   }
