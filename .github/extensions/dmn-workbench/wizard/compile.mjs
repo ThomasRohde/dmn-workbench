@@ -7367,7 +7367,7 @@ var require_dist = __commonJS({
 
 // ../wizard/src/compile.ts
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13353,6 +13353,60 @@ var ENGINE_VERSION = "0.1.0";
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);
 
+// ../wizard/src/imports.ts
+var SIMPLE = /* @__PURE__ */ new Set(["number", "string", "boolean", "date", "time", "date and time", "dateTime", "days and time duration", "years and months duration", "dayTimeDuration", "yearMonthDuration", "Any"]);
+var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function importsByNamespace(engine2, imports) {
+  const out = {};
+  for (const item of imports ?? []) {
+    let model;
+    if (typeof item === "string") {
+      try {
+        model = engine2.parseDmn(item).model;
+      } catch {
+        model = void 0;
+      }
+    } else model = item;
+    if (model && typeof model.namespace === "string" && model.namespace && !has(out, model.namespace)) out[model.namespace] = model;
+  }
+  return out;
+}
+function importedTypes(model, byNamespace) {
+  const out = /* @__PURE__ */ new Map();
+  const visit = (from, prefix, seen) => {
+    for (const imp of from.imports ?? []) {
+      const ns = imp.namespace ?? "";
+      if (!ns || seen.includes(ns) || !has(byNamespace, ns)) continue;
+      const owner = byNamespace[ns];
+      const name = [prefix, (imp.name ?? "").trim()].filter(Boolean).join(".");
+      const own2 = new Set((owner.itemDefinitions ?? []).map((d) => d.name));
+      const nested = /* @__PURE__ */ new Set();
+      visit(owner, name, [...seen, ns]);
+      for (const key of out.keys()) if (name && key.startsWith(name + ".")) nested.add(key.slice(name.length + 1));
+      const ref = (typeRef) => typeRef && name && !SIMPLE.has(typeRef) && (own2.has(typeRef) || nested.has(typeRef)) ? `${name}.${typeRef}` : typeRef;
+      const copy = (d, top) => ({ ...d, name: top && name ? `${name}.${d.name}` : d.name, typeRef: ref(d.typeRef), components: (d.components ?? []).map((c) => copy(c, false)) });
+      for (const d of owner.itemDefinitions ?? []) {
+        const q = copy(d, true);
+        if (!out.has(q.name)) out.set(q.name, q);
+      }
+    }
+  };
+  visit(model, "", [model.namespace ?? ""]);
+  return [...out.values()];
+}
+function engineWithImports(engine2, imports) {
+  if (!imports || !imports.length) return engine2;
+  const byNamespace = importsByNamespace(engine2, imports);
+  if (!Object.keys(byNamespace).length) return engine2;
+  return {
+    parseDmn: (xml) => engine2.parseDmn(xml),
+    formatValue: (value) => engine2.formatValue(value),
+    createEngine: (model, options) => engine2.createEngine(model, { ...options ?? {}, imports: byNamespace }),
+    validateModel: (model, options) => engine2.validateModel(model, { ...options ?? {}, imports: byNamespace }),
+    importedTypes: (model) => importedTypes(model, byNamespace)
+  };
+}
+
 // ../wizard/src/types.ts
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
 function modeOf(sidecar) {
@@ -13365,7 +13419,7 @@ function modeOf(sidecar) {
 // ../wizard/src/runtime.ts
 var RESERVED_NAMES = ["constructor", "prototype", "__proto__"];
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var has2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 function terminalActions(sidecar) {
   return Object.keys(sidecar.results ?? {}).filter((k) => !RESULT_RESERVED_KEYS.includes(k));
@@ -13404,7 +13458,7 @@ function readGuidedResult(value, sidecar) {
   if (v.action === "ASK") {
     const q = v.question;
     if (!isObj(q) || typeof q.key !== "string") return fail('the action is ASK, but "question" has no "key".');
-    if (!has(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(", ")}.`);
+    if (!has2(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(", ")}.`);
     for (const k of ["candidateId", "gateId"]) {
       if (q[k] !== void 0 && q[k] !== null && typeof q[k] !== "string") return fail(`"question.${k}" must be a text or null.`);
     }
@@ -13492,8 +13546,8 @@ function assembleOptions(sidecar, question, input) {
     if (!question.optionIds) problem ??= `the question "${question.key}" takes options from the model ("choicesFrom"), but the model sent no "optionIds".`;
     for (const id of question.optionIds ?? []) {
       let label;
-      if (def.labelsFrom === "candidateKinds") label = sidecar.candidateKinds && has(sidecar.candidateKinds, id) ? sidecar.candidateKinds[id] : void 0;
-      else if (def.labelsFrom === "gateLabels") label = sidecar.gateLabels && has(sidecar.gateLabels, id) ? sidecar.gateLabels[id] : void 0;
+      if (def.labelsFrom === "candidateKinds") label = sidecar.candidateKinds && has2(sidecar.candidateKinds, id) ? sidecar.candidateKinds[id] : void 0;
+      else if (def.labelsFrom === "gateLabels") label = sidecar.gateLabels && has2(sidecar.gateLabels, id) ? sidecar.gateLabels[id] : void 0;
       else if (def.labelsFrom === "candidates") label = findCandidate(input, id) ? candidateLabel(sidecar, input, id) : void 0;
       if (label === void 0) {
         problem ??= def.labelsFrom === "candidates" ? `the model offers the design "${id}" for the question "${question.key}", but there is no design with this ID.` : `the model offers the option "${id}" for the question "${question.key}", but "${def.labelsFrom}" in the sidecar has no label for it.`;
@@ -13571,7 +13625,7 @@ function rangeHint(allowed) {
 }
 
 // ../wizard/src/form.ts
-var SIMPLE = {
+var SIMPLE2 = {
   number: "number",
   string: "text",
   boolean: "boolean",
@@ -13584,7 +13638,7 @@ var SIMPLE = {
   dayTimeDuration: "duration",
   yearMonthDuration: "duration"
 };
-var has2 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+var has3 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
 function parseAllowedValues(text) {
   if (!text || !text.trim()) return null;
   const parts = [];
@@ -13636,6 +13690,7 @@ function buildFormPlan(engine2, model, sidecar) {
   const notes = [];
   const decision = pickDecision(model, sidecar, notes);
   const types = /* @__PURE__ */ new Map();
+  for (const t of engine2.importedTypes?.(model) ?? []) types.set(t.name, t);
   for (const t of model.itemDefinitions) types.set(t.name, t);
   const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
     let list2 = !!def.isCollection;
@@ -13652,9 +13707,9 @@ function buildFormPlan(engine2, model, sidecar) {
       description = description ?? t.description;
       typeRef = t.typeRef;
     }
-    const copy = has2(copies2, path) ? copies2[path] : {};
+    const copy = has3(copies2, path) ? copies2[path] : {};
     const values = parseAllowedValues(allowed);
-    let kind = components.length ? "group" : typeRef && has2(SIMPLE, typeRef) ? SIMPLE[typeRef] : "any";
+    let kind = components.length ? "group" : typeRef && has3(SIMPLE2, typeRef) ? SIMPLE2[typeRef] : "any";
     if (kind !== "group" && values) kind = "choice";
     const out = {
       path,
@@ -13679,7 +13734,7 @@ function buildFormPlan(engine2, model, sidecar) {
       if (copy.item && kind === "group") out.itemTemplate = copy.item;
     }
     if (kind === "choice") {
-      out.choices = values.map((value) => ({ value, label: has2(copy.choices, String(value)) ? copy.choices[String(value)] : String(value) }));
+      out.choices = values.map((value) => ({ value, label: has3(copy.choices, String(value)) ? copy.choices[String(value)] : String(value) }));
     }
     if (kind === "group" && depth < 12) {
       out.children = components.map((c) => field(c.name, path === "value" ? c.name : `${path}.${c.name}`, c, copies2, sentence(c.name), depth + 1));
@@ -13699,7 +13754,7 @@ function buildFormPlan(engine2, model, sidecar) {
   ];
   const steps = ordered.map((input) => {
     const copy = copies.find((c) => c.input === input.name);
-    const title = copy?.title ?? input.label ?? sentence(input.name);
+    const title = copy?.title ?? input.label ?? sentence(input.localName ?? input.name);
     const root = field("", "value", { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
     const paths = [];
     const walk = (f) => {
@@ -13753,7 +13808,7 @@ var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
 var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var has3 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var has4 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var quote = (items) => items.map((s) => `"${s}"`).join(", ");
 var join = (path, key) => path ? `${path}.${key}` : key;
 var Check = class {
@@ -13779,7 +13834,7 @@ var Check = class {
   /** A required or optional non-empty text. */
   text(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has3(o, key) || o[key] === void 0) {
+    if (!has4(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a text.`);
       return void 0;
     }
@@ -13797,7 +13852,7 @@ var Check = class {
   /** A required or optional map. */
   map(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has3(o, key) || o[key] === void 0) {
+    if (!has4(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
       return void 0;
     }
@@ -13817,7 +13872,7 @@ var Check = class {
   /** A list of non-empty texts with at least one entry. */
   textList(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has3(o, key) || o[key] === void 0) {
+    if (!has4(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a list with at least one text.`);
       return void 0;
     }
@@ -13857,7 +13912,7 @@ function validateSidecarShape(data, positions) {
     c.error("", `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe2(data)}.`);
     return { mode: "form", problems: c.problems };
   }
-  if (has3(data, "mode") && data.mode !== "guided" && data.mode !== "form") c.error("mode", `"mode" must be guided or form, but it is ${describe2(data.mode)}.`);
+  if (has4(data, "mode") && data.mode !== "guided" && data.mode !== "form") c.error("mode", `"mode" must be guided or form, but it is ${describe2(data.mode)}.`);
   const mode = modeOf(data);
   if (mode === "guided") guidedShape(data, c);
   else formShape(data, c);
@@ -13865,7 +13920,7 @@ function validateSidecarShape(data, positions) {
 }
 function guidedShape(d, c) {
   c.unknownKeys(d, GUIDED_KEYS, "");
-  if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has3(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
+  if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has4(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
   c.text(d, "contentVersion", "", false);
   const model = c.map(d, "model", "");
   if (model) {
@@ -13879,7 +13934,7 @@ function guidedShape(d, c) {
     if (input && fieldNameProblem(input)) c.error("model.intakeInput", `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
     const formal = c.text(model, "formalDecision", "model");
     if (intake && formal && intake === formal) c.error("model.formalDecision", `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
-    if (has3(model, "formalInputs")) c.textList(model, "formalInputs", "model");
+    if (has4(model, "formalInputs")) c.textList(model, "formalInputs", "model");
   }
   const pres = c.map(d, "presentation", "");
   if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, "presentation");
@@ -13902,22 +13957,22 @@ function guidedShape(d, c) {
   if (guidance) {
     for (const id of Object.keys(guidance)) {
       const p = `gateGuidance.${id}`;
-      if (!gateLabels || !has3(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
+      if (!gateLabels || !has4(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
       const g = c.map(guidance, id, "gateGuidance");
       if (!g) continue;
       whyBlock(g, p, c);
       for (const k of ["check", "evidence", "source"]) c.text(g, k, p);
-      if (has3(g, "conditions")) c.textList(g, "conditions", p);
-      if (has3(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
+      if (has4(g, "conditions")) c.textList(g, "conditions", p);
+      if (has4(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
       if (g.recovery === true) usesRecovery = true;
     }
   }
   for (const id of Object.keys(gateLabels ?? {})) {
-    if (!guidance || !has3(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
+    if (!guidance || !has4(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
   }
   const recovery = c.map(d, "recoveryGuidance", "", false);
   if (recovery) for (const k of ["check", "evidence", "source"]) c.text(recovery, k, "recoveryGuidance");
-  else if (usesRecovery && !has3(d, "recoveryGuidance")) c.error("recoveryGuidance", 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
+  else if (usesRecovery && !has4(d, "recoveryGuidance")) c.error("recoveryGuidance", 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
   const questions = c.map(d, "questions", "");
   if (questions) {
     if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
@@ -13976,7 +14031,7 @@ function guidedShape(d, c) {
 }
 function exportShape(exp, c, required) {
   const p = "export.explicitActions";
-  if (!has3(exp, "explicitActions")) {
+  if (!has4(exp, "explicitActions")) {
     if (required) c.error(p, '"explicitActions" is missing. Add a list, for example [print, download-markdown]. Use [] for no extra actions.');
     return;
   }
@@ -14001,7 +14056,7 @@ function questionShape(questions, key, maps, c) {
   whyBlock(q, p, c);
   const control = c.text(q, "control", p);
   if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
-  if (has3(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
+  if (has4(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
   const fixedIds = /* @__PURE__ */ new Map();
   for (const source of ["choices", "extraChoices"]) {
@@ -14015,7 +14070,7 @@ function questionShape(questions, key, maps, c) {
     }
   }
   let dynamicIds;
-  if (has3(q, "choicesFrom")) {
+  if (has4(q, "choicesFrom")) {
     if (q.choicesFrom !== "question.optionIds") c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe2(q.choicesFrom)}.`);
     const from = c.text(q, "labelsFrom", p);
     if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(", ")}, but it is "${from}".`);
@@ -14027,27 +14082,27 @@ function questionShape(questions, key, maps, c) {
       if (!maps.gateLabels) c.error(`${p}.labelsFrom`, 'This question takes its labels from "gateLabels", but the sidecar has no "gateLabels" map.');
       dynamicIds = Object.keys(maps.gateLabels ?? {});
     }
-  } else if (has3(q, "labelsFrom")) {
+  } else if (has4(q, "labelsFrom")) {
     c.error(`${p}.labelsFrom`, '"labelsFrom" is only used together with "choicesFrom: question.optionIds". Add "choicesFrom" or remove "labelsFrom".');
   }
   for (const id of dynamicIds ?? []) {
     if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
   }
-  if (!fixedIds.size && !has3(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
-  if (control === "multiple-or-exclusive" && !has3(q, "choicesFrom")) {
+  if (!fixedIds.size && !has4(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (control === "multiple-or-exclusive" && !has4(q, "choicesFrom")) {
     c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
   }
   const guidance = c.map(q, "guidance", p, false);
   if (guidance) {
-    if (has3(guidance, "consider")) c.textList(guidance, "consider", `${p}.guidance`);
+    if (has4(guidance, "consider")) c.textList(guidance, "consider", `${p}.guidance`);
     c.text(guidance, "example", `${p}.guidance`, false);
     c.unknownKeys(guidance, ["consider", "example"], `${p}.guidance`);
   }
   const helpByGate = c.textMap(q, "helpByGate", p, false);
   for (const id of Object.keys(helpByGate ?? {})) {
-    if (!maps.gateLabels || !has3(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
+    if (!maps.gateLabels || !has4(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
   }
-  if (has3(q, "displayContext")) {
+  if (has4(q, "displayContext")) {
     const list2 = q.displayContext;
     if (!Array.isArray(list2) || list2.some((x) => x !== "comparisonLenses")) c.error(`${p}.displayContext`, '"displayContext" must be the list [comparisonLenses]. No other context can be shown.');
   }
@@ -14069,14 +14124,14 @@ function choiceShape(choice, path, c) {
   if (!isObj2(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
   c.text(choice, "label", path);
   c.text(choice, "description", path, false);
-  if (has3(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
+  if (has4(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
   c.unknownKeys(choice, ["label", "description", "value", "bind"], path);
 }
 function bindShape(bind, path, c) {
   if (!isObj2(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
   const op = bind.op;
   const field = (forbidden) => {
-    if (!has3(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
+    if (!has4(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
     const why = fieldNameProblem(bind.field);
     if (why) return c.error(`${path}.field`, `"field" is not a valid field name. ${why}`);
     if (forbidden.includes(bind.field)) c.error(`${path}.field`, `The field "${bind.field}" is managed by the guide and cannot be written by "${op}". Use another field name.`);
@@ -14091,11 +14146,11 @@ function bindShape(bind, path, c) {
       break;
     case "setConstant":
       field(["candidates"]);
-      if (!has3(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
+      if (!has4(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
       only(["op", "field", "value"]);
       break;
     case "addCandidate":
-      if (bind.list !== "candidates") c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has3(bind, "list") ? `, but "list" is ${describe2(bind.list)}` : ""}.`);
+      if (bind.list !== "candidates") c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has4(bind, "list") ? `, but "list" is ${describe2(bind.list)}` : ""}.`);
       if (!Array.isArray(bind.fields) || bind.fields.length !== 2 || bind.fields[0] !== "candidateId" || bind.fields[1] !== "kind") {
         c.error(`${path}.fields`, 'The binding "addCandidate" needs "fields: [candidateId, kind]".');
       }
@@ -14107,16 +14162,16 @@ function bindShape(bind, path, c) {
       break;
     case "setCandidateMapValue":
       field(["candidateId", "kind"]);
-      if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has3(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
+      if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has4(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
       only(["op", "field", "keyFrom"]);
       break;
     default:
-      c.error(`${path}.op`, `${has3(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+      c.error(`${path}.op`, `${has4(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
   }
 }
 function formShape(d, c) {
   c.unknownKeys(d, FORM_KEYS, "");
-  if (has3(d, "schemaVersion") && d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe2(d.schemaVersion)}.`);
+  if (has4(d, "schemaVersion") && d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe2(d.schemaVersion)}.`);
   c.text(d, "contentVersion", "", false);
   const model = c.map(d, "model", "", false);
   if (model) {
@@ -14132,7 +14187,7 @@ function formShape(d, c) {
     for (const k of keys) c.text(pres, k, "presentation", false);
     c.unknownKeys(pres, keys, "presentation");
   }
-  if (has3(d, "steps")) {
+  if (has4(d, "steps")) {
     if (!Array.isArray(d.steps)) c.error("steps", `"steps" must be a list, but it is ${describe2(d.steps)}.`);
     else {
       const seen = /* @__PURE__ */ new Set();
@@ -14150,7 +14205,7 @@ function formShape(d, c) {
           const copy = c.map(fields, f, `${p}.fields`);
           if (!copy) continue;
           for (const k of ["label", "help", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
-          if (has3(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
+          if (has4(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
           if (typeof copy.item === "string" && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} \xB7 {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, "widget", fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(", ")}.`);
@@ -14177,16 +14232,16 @@ function formShape(d, c) {
     c.text(results, "reasonsTitle", "results", false);
     const values = c.map(results, "values", "results", false);
     for (const k of Object.keys(values ?? {})) copy(values, k, "results.values");
-    if (has3(results, "default")) copy(results, "default", "results");
+    if (has4(results, "default")) copy(results, "default", "results");
     const decisions = c.map(results, "decisions", "results", false);
     for (const k of Object.keys(decisions ?? {})) {
       const dd = c.map(decisions, k, "results.decisions");
       if (!dd) continue;
       c.text(dd, "label", `results.decisions.${k}`, false);
-      if (has3(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
+      if (has4(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
     }
     for (const k of ["why", "headline"]) {
-      if (!has3(results, k)) continue;
+      if (!has4(results, k)) continue;
       const list2 = results[k];
       if (!Array.isArray(list2)) {
         c.error(`results.${k}`, `"${k}" must be a list of names, but it is ${describe2(list2)}.`);
@@ -14204,9 +14259,9 @@ function formShape(d, c) {
       const f = c.map(format, k, "results.format");
       if (!f) continue;
       const fp = `results.format.${k}`;
-      if (has3(f, "decimals") && !(typeof f.decimals === "number" && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe2(f.decimals)}.`);
+      if (has4(f, "decimals") && !(typeof f.decimals === "number" && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe2(f.decimals)}.`);
       c.text(f, "unit", fp, false);
-      if (!has3(f, "decimals") && !has3(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
+      if (!has4(f, "decimals") && !has4(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
       c.unknownKeys(f, ["decimals", "unit"], fp);
     }
     c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions", "why", "headline", "format"], "results");
@@ -14215,7 +14270,7 @@ function formShape(d, c) {
   if (record) {
     c.text(record, "title", "record", false);
     c.text(record, "note", "record", false);
-    if (has3(record, "sections")) {
+    if (has4(record, "sections")) {
       const list2 = record.sections;
       if (!Array.isArray(list2)) c.error("record.sections", `"sections" must be a list, but it is ${describe2(list2)}.`);
       else list2.forEach((s, i) => {
@@ -14229,8 +14284,9 @@ function formShape(d, c) {
   c.textMap(d, "labels", "", false);
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? path;
-function checkSidecarAgainstModel(sidecar, source, engine2, positions) {
+function checkSidecarAgainstModel(sidecar, source, baseEngine, positions) {
   const c = new Check(positions);
+  const engine2 = engineWithImports(baseEngine, source.imports);
   const parsed = engine2.parseDmn(source.xml);
   for (const i of parsed.issues) if (i.severity === "error") c.error("model.file", `The DMN file cannot be read: ${i.message}`);
   const model = parsed.model;
@@ -14994,6 +15050,62 @@ async function loadWizardAssets() {
   cachedAssets = { engineIife: await bundle(engineEntry, "DmnEngine"), runtimeJs: await bundle(standalone) };
   return cachedAssets;
 }
+function findImportedModels(dmnText, dmnPath, otherFiles = []) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const parse = (text) => {
+    try {
+      return engine.parseDmn(text).model;
+    } catch {
+      return void 0;
+    }
+  };
+  const main = parse(dmnText);
+  if (!main) return out;
+  seen.add(main.namespace ?? "");
+  const byNamespace = (folder, namespace) => {
+    let names = [];
+    try {
+      names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort();
+    } catch {
+    }
+    for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
+      try {
+        const text = readFileSync(path, "utf8");
+        if (parse(text)?.namespace === namespace) return { path, text };
+      } catch {
+      }
+    }
+    return void 0;
+  };
+  const queue = [{ model: main, path: resolve(dmnPath) }];
+  for (let item = queue.shift(); item; item = queue.shift()) {
+    for (const imp of item.model.imports ?? []) {
+      const ns = imp.namespace ?? "";
+      if (!ns || seen.has(ns)) continue;
+      const folder = dirname(item.path);
+      let found;
+      const uri = (imp.locationURI ?? "").trim();
+      if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
+        const path = resolve(folder, uri);
+        try {
+          if (existsSync(path)) {
+            const text = readFileSync(path, "utf8");
+            if (parse(text)?.namespace === ns) found = { path, text };
+          }
+        } catch {
+        }
+      }
+      found ??= byNamespace(folder, ns);
+      if (!found) continue;
+      seen.add(ns);
+      out.push(found.text);
+      const model = parse(found.text);
+      if (model) queue.push({ model, path: found.path });
+    }
+  }
+  return out;
+}
 var sha256 = (text) => `'sha256-${createHash("sha256").update(text, "utf8").digest("base64")}'`;
 var safeScript = (js) => js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 var escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -15048,12 +15160,14 @@ async function compileWizard(input) {
     if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, "model.file");
     dmnText = readFileSync(dmnPath, "utf8");
   }
-  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath }, engine);
+  const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
+  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
   const bundle = {
     mode: checked.mode,
     sidecar: checked.sidecar ?? null,
     dmnXml: dmnText,
+    ...imports.length ? { imports } : {},
     meta: {
       ...dmnPath ? { modelFile: basename(dmnPath) } : {},
       ...input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {},
@@ -15072,6 +15186,7 @@ async function compileWizard(input) {
 export {
   buildWizardHtml,
   compileWizard,
+  findImportedModels,
   formatProblems,
   loadWizardAssets,
   validateWizard
