@@ -29,7 +29,7 @@ export async function readFile(path: string) {
  * True when this page read the file after the change that the message is about. Such a message comes late where
  * the extension looks at the change times of the files (every 1.5 seconds) and does not use fs.watch.
  */
-export const hasVersion = (path: string, mtime: number) => versions.has(path) && Math.abs(versions.get(path)! - mtime) < 5;
+export const hasVersion = (path: string, mtime: number) => versions.get(path) === mtime;
 export async function readFileOrNull(path: string) {
   try { return await readFile(path); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }
 }
