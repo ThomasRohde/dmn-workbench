@@ -12,10 +12,10 @@ Last update: 2 December 2026.
 
 ## Next
 
-- **Copilot in the app: two checks left.** Confirmed by Thomas in the Copilot app on 2 December
-  2026: "Explain this decision" works, and "Add test cases for the limits" comes back as a proposal
-  linked to the request, with Accept and Reject. Still to check with the real agent: it uses
-  `alternatives` when asked for choices, and makes a small change (`set_cell`) for "Fix this cell".
+- **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
+  2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
+  table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
+  proposal with several choices (`alternatives`).
 - **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
   line in the shortcuts).
 - **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
