@@ -3,16 +3,17 @@
  *
  * `@dmn-workbench/engine` is the real engine (packages/engine). `build.mjs` can point this import at
  * `./engine-stub.ts` instead (`node build.mjs --engine=stub`: same signatures, rough results).
+ *
+ * Imported models: the loaded models are kept in `imports/registry`, and every call that takes
+ * `{ imports }` gets them from there (`createEngine`, `validateModel`, `analyzeTable`, `modelNames`).
  */
 import * as real from '@dmn-workbench/engine';
-import type { DmnModel } from '../../engine/src/model';
-import type { TableAnalysis } from '../../engine/src/api';
+import type { DmnModel, Issue } from '../../engine/src/model';
+import type { TableAnalysis, EngineInput, ResolvedImports, AsyncImportLoader, ParseDmnResult } from '../../engine/src/api';
+import { importedModels, importsVersion, dmnImports } from './imports/registry';
 
 export {
-  parseDmn,
-  serializeDmn,
   createModel,
-  validateModel,
   evaluateFeel,
   evaluateUnaryTests,
   toJson,
@@ -30,20 +31,111 @@ export type FeelValue = unknown;
 const optional = real as unknown as Record<string, unknown>;
 const pick = <T>(name: string): T | undefined => (typeof optional[name] === 'function' ? (optional[name] as T) : undefined);
 
+/** The imported models go to every engine call that takes them. */
+const withImports = () => ({ imports: importedModels() });
+
+/** The namespace that marks an import as a DMN model (DMN 1.6). */
+export const DMN_IMPORT_TYPE = 'https://www.omg.org/spec/DMN/20240513/MODEL/';
+
+// ------------------------------------------------------------------ files
+// On the Map, an imported element has the id `namespace#id`. In the file, the shape of an imported element is
+// written as the standard asks: `dmnElementRef="prefix:id"`, with `xmlns:prefix="namespace"` on the root element.
+
+/** Reads DMN XML. The shapes of imported elements get the id `namespace#id`. */
+export function parseDmn(xml: string): ParseDmnResult {
+  const result = real.parseDmn(xml) as ParseDmnResult;
+  const model = result.model;
+  if (model) {
+    const namespaces = new Set(dmnImports(model).map(i => i.namespace));
+    for (const d of model.diagrams) for (const shape of d.shapes) {
+      const at = shape.dmnElementRef.indexOf(':');
+      if (at <= 0 || shape.dmnElementRef.includes('#')) continue;
+      const uri = model.namespaces?.[shape.dmnElementRef.slice(0, at)];
+      if (uri && namespaces.has(uri)) shape.dmnElementRef = uri + '#' + shape.dmnElementRef.slice(at + 1);
+    }
+  }
+  return result;
+}
+
+const RESERVED_PREFIXES = new Set(['xml', 'xmlns', 'dmndi', 'dc', 'di', 'feel', 'dmn']);
+/** Writes DMN 1.6 XML. The shapes of imported elements are written with a namespace prefix. */
+export function serializeDmn(model: DmnModel): string {
+  if (!model.diagrams.some(d => d.shapes.some(s => s.dmnElementRef.includes('#')))) return real.serializeDmn(model as never);
+  const namespaces: Record<string, string> = { ...(model.namespaces ?? {}) };
+  const prefixOf = (uri: string): string => {
+    const have = Object.keys(namespaces).find(k => namespaces[k] === uri);
+    if (have) return have;
+    const name = dmnImports(model).find(i => i.namespace === uri)?.name ?? '';
+    let base = name.trim().replace(/[^A-Za-z0-9_.-]+/g, '_').replace(/^[^A-Za-z_]+/, '');
+    if (!base || RESERVED_PREFIXES.has(base.toLowerCase())) base = 'included';
+    let prefix = base;
+    for (let n = 1; prefix in namespaces; n++) prefix = base + n;
+    namespaces[prefix] = uri;
+    return prefix;
+  };
+  const diagrams = model.diagrams.map(d => ({
+    ...d,
+    shapes: d.shapes.map(s => {
+      const at = s.dmnElementRef.lastIndexOf('#');
+      return at < 0 ? s : { ...s, dmnElementRef: prefixOf(s.dmnElementRef.slice(0, at)) + ':' + s.dmnElementRef.slice(at + 1) };
+    }),
+  }));
+  return real.serializeDmn({ ...model, namespaces, diagrams } as never);
+}
+
+// ------------------------------------------------------------------ the engine
+
+/** Checks a model. The imported models are given to the engine. */
+export function validateModel(model: DmnModel): Issue[] {
+  return real.validateModel(model as never, withImports() as never) as Issue[];
+}
+
+/** The imports of a model that are DMN models. */
+export const listImports = dmnImports;
+
+/** Loads the models that a model imports, and the models that those import. `load` gives the file of one import. */
+export async function resolveImports(model: DmnModel, load: AsyncImportLoader): Promise<ResolvedImports> {
+  const fn = pick<(m: DmnModel, l: AsyncImportLoader) => Promise<ResolvedImports>>('resolveImportsAsync');
+  if (!fn) return { imports: {}, issues: [] };
+  return fn(model, load);
+}
+
 // The editors check FEEL text while the user types. A name with spaces (a field such as "start date",
 // a key of a context in another decision) is only read correctly when the check knows it. So the names
 // of the model that is in use are kept here, and every check gets them.
 let namesOfModel: string[] = [];
 let namesFor: DmnModel | null = null;
+let namesVersion = -1;
 
 /** Makes an engine for a model. The names of this model are then used by `checkFeel`. */
 export function createEngine(model: DmnModel, options?: Parameters<typeof real.createEngine>[1]) {
-  if (namesFor !== model) {
-    const fn = pick<(m: DmnModel) => string[]>('modelNames');
-    namesOfModel = fn ? fn(model) : [];
+  if (namesFor !== model || namesVersion !== importsVersion()) {
+    const fn = pick<(m: DmnModel, o?: unknown) => string[]>('modelNames');
+    try { namesOfModel = fn ? fn(model, withImports()) : []; } catch { namesOfModel = []; }
     namesFor = model;
+    namesVersion = importsVersion();
   }
-  return real.createEngine(model as never, options);
+  return real.createEngine(model as never, { ...withImports(), ...options } as never);
+}
+
+const inputsCache = new WeakMap<DmnModel, { version: number; inputs: EngineInput[] }>();
+/**
+ * The inputs that a test case can give a value: every input data of the model, and the inputs of imported
+ * models that a decision of the model needs. An imported input has its qualified name (`rates.Customer`),
+ * and its type is written so that the type helpers find it (`rates.tCustomer`).
+ */
+export function inputsFor(model: DmnModel): EngineInput[] {
+  const known = inputsCache.get(model);
+  if (known && known.version === importsVersion()) return known.inputs;
+  const local = model.drgElements.filter(e => e.kind === 'inputData') as EngineInput[];
+  let inputs = local;
+  try {
+    const all = real.createEngine(model as never, withImports() as never).inputsOf() as EngineInput[];
+    const imported = all.filter(i => i.modelNamespace !== undefined && i.modelNamespace !== model.namespace);
+    inputs = [...local, ...imported.filter(i => !local.some(l => l.name === i.name))];
+  } catch { /* a model that the engine cannot load still shows its own inputs */ }
+  inputsCache.set(model, { version: importsVersion(), inputs });
+  return inputs;
 }
 
 /** Checks the syntax of FEEL text, with the names of the current model and the names given. */
@@ -65,10 +157,10 @@ export function typeOf(value: unknown): string {
 
 /** Gap and overlap check of the decision table of a decision or BKM. */
 export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis {
-  const fn = pick<(m: DmnModel, id: string) => TableAnalysis>('analyzeTable');
+  const fn = pick<(m: DmnModel, id: string, o?: unknown) => TableAnalysis>('analyzeTable');
   if (!fn) return { status: 'unknown', summary: 'Cannot be checked', reason: 'This engine has no table check.', gaps: [], overlaps: [] };
   try {
-    return fn(model, elementId);
+    return fn(model, elementId, withImports());
   } catch (e) {
     return { status: 'unknown', summary: 'Cannot be checked', reason: 'The check stopped with an error: ' + String((e as Error)?.message ?? e), gaps: [], overlaps: [] };
   }

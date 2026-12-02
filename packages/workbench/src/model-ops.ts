@@ -7,6 +7,7 @@ import type {
   TextAnnotation, Artifact, TableRule,
 } from './engine';
 import type { TestsDoc } from './tests-file';
+import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames } from './imports/registry';
 
 export type NodeKind = DrgElement['kind'] | 'textAnnotation';
 export type AnyNode = DrgElement | TextAnnotation;
@@ -30,12 +31,18 @@ export const uid = (prefix: string) => prefix + '_' + Math.random().toString(36)
 
 export function findNode(model: DmnModel | null, id: string | null | undefined): AnyNode | undefined {
   if (!model || !id) return undefined;
-  return model.drgElements.find(e => e.id === id) ?? (model.artifacts.find(a => a.id === id && a.kind === 'textAnnotation') as TextAnnotation | undefined);
+  return model.drgElements.find(e => e.id === id) ?? (model.artifacts.find(a => a.id === id && a.kind === 'textAnnotation') as TextAnnotation | undefined)
+    // an element of an imported model has the id `namespace#id`
+    ?? importedNode(model, id);
 }
 export function findByName(model: DmnModel, nameOrId: string): DrgElement | undefined {
   return model.drgElements.find(e => e.name === nameOrId) ?? model.drgElements.find(e => e.id === nameOrId)
-    ?? model.drgElements.find(e => e.name.toLowerCase() === String(nameOrId).toLowerCase());
+    ?? model.drgElements.find(e => e.name.toLowerCase() === String(nameOrId).toLowerCase())
+    // an element of an imported model, by its qualified name (`rates.Base rate`)
+    ?? importedByName(model, String(nameOrId));
 }
+/** True for an element of an imported model. It is shown, but it cannot be changed here. */
+export const isImported = (node: AnyNode | undefined): boolean => !!importedInfo(node);
 export const nodeLabel = (n: AnyNode) => (n.kind === 'textAnnotation' ? n.text : n.name);
 export const decisionsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'decision') as Decision[];
 export const inputsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'inputData') as Extract<DrgElement, { kind: 'inputData' }>[];
@@ -82,7 +89,7 @@ export function linksOf(model: DmnModel): Link[] {
   const links: Link[] = [];
   const ids = new Set<string>([...model.drgElements.map(e => e.id), ...model.artifacts.map(a => a.id)]);
   const add = (id: string | undefined, kind: LinkKind, source: string | undefined, target: string) => {
-    if (source && ids.has(source)) links.push({ id: id || `${kind}:${source}>${target}`, kind, source, target });
+    if (source && (ids.has(source) || importedNode(model, source))) links.push({ id: id || `${kind}:${source}>${target}`, kind, source, target });
   };
   for (const el of model.drgElements) {
     if (el.kind === 'decision') for (const r of el.informationRequirements) add(r.id, 'information', r.requiredInput ?? r.requiredDecision, el.id);
@@ -97,7 +104,7 @@ export function linksOf(model: DmnModel): Link[] {
 
 export function neighbours(model: DmnModel, id: string) {
   const links = linksOf(model);
-  const get = (ids: string[]) => ids.map(i => model.drgElements.find(e => e.id === i)).filter(Boolean) as DrgElement[];
+  const get = (ids: string[]) => ids.map(i => model.drgElements.find(e => e.id === i) ?? importedNode(model, i)).filter(Boolean) as DrgElement[];
   return {
     reads: get(links.filter(l => l.target === id && l.kind === 'information').map(l => l.source)),
     calls: get(links.filter(l => l.target === id && l.kind === 'knowledge').map(l => l.source)),
@@ -148,6 +155,13 @@ export function connect(model: DmnModel, sourceId: string, targetId: string): st
   let kind = linkKindFor(source.kind, target.kind);
   let s = source, t = target;
   if (!kind && linkKindFor(target.kind, source.kind)) { kind = linkKindFor(target.kind, source.kind); s = target; t = source; }
+  // An imported element cannot get a requirement: the line must end at an element of this model.
+  if (kind && isImported(t)) {
+    const back = isImported(s) ? null : linkKindFor(t.kind, s.kind);
+    if (!back || back === 'association') return isImported(s) ? 'Both elements are imported. A connection between them is made in their own model.' : `"${nodeLabel(t)}" is imported and cannot be changed here. Connect it to a decision of this model.`;
+    kind = back; const swap = s; s = t; t = swap;
+  }
+  if (kind === 'association' && (isImported(s) || isImported(t))) return 'A note cannot be connected to an imported element.';
   if (!kind) return `${KIND_LABEL[source.kind]} cannot connect to ${KIND_LABEL[target.kind].toLowerCase()}.`;
   if (linksOf(model).some(l => l.source === s.id && l.target === t.id)) return 'These nodes are connected already.';
   if (kind === 'association') {
@@ -205,6 +219,8 @@ export function removeNode(model: DmnModel, id: string) {
     if (el.kind === 'decisionService') for (const key of ['outputDecisions', 'encapsulatedDecisions', 'inputDecisions', 'inputData'] as const) el[key] = el[key].filter(x => x !== id);
   }
   model.artifacts = model.artifacts.filter(a => a.id !== id && !(a.kind === 'association' && (a.sourceRef === id || a.targetRef === id)));
+  // an imported element is only on the diagram: take its shape away (the element stays in its own model)
+  if (id.includes('#')) for (const d of model.diagrams) d.shapes = d.shapes.filter(s => s.dmnElementRef !== id);
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -236,6 +252,7 @@ export function renameNode(model: DmnModel, tests: TestsDoc | null, id: string, 
   const node = findNode(model, id);
   const name = newName.trim().replace(/\s+/g, ' ');
   if (!node || !name) return 'The name cannot be empty.';
+  if (isImported(node)) return 'This element is imported. Rename it in its own model.';
   if (node.kind === 'textAnnotation') { node.text = newName.trim(); return null; }
   if (node.name === name) return null;
   if (model.drgElements.some(e => e.id !== id && e.name === name)) return `The name "${name}" is used already.`;
@@ -260,7 +277,8 @@ export function renameNode(model: DmnModel, tests: TestsDoc | null, id: string, 
 
 export function findType(model: DmnModel, typeRef: string | undefined): ItemDefinition | undefined {
   if (!typeRef) return undefined;
-  return model.itemDefinitions.find(d => d.name === typeRef);
+  // a type of an imported model is written `importName.typeName`
+  return model.itemDefinitions.find(d => d.name === typeRef) ?? findImportedType(model, typeRef);
 }
 /** Follow simple aliases (tRisk -> string) to the base built-in type name, or 'structure'. */
 export function baseType(model: DmnModel, typeRef: string | undefined, depth = 0): string {
@@ -295,7 +313,7 @@ function allowedText(model: DmnModel, typeRef: string | undefined, depth = 0): s
   if (!def || depth > 8) return undefined;
   return def.allowedValues?.text || def.typeConstraint?.text || allowedText(model, def.typeRef, depth + 1);
 }
-export const typeNames = (model: DmnModel) => [...BUILTIN_TYPES, ...model.itemDefinitions.map(d => d.name)];
+export const typeNames = (model: DmnModel) => [...BUILTIN_TYPES, ...model.itemDefinitions.map(d => d.name), ...importedTypeNames(model)];
 
 // ------------------------------------------------------------------ names in scope (for completion and checks)
 

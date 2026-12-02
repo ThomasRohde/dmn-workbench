@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="quote_with_rates" name="Quote with rates" namespace="https://example.org/dmn/quote-with-rates">
+  <description>Sample model that imports another model. The rates, the customer and the discount function come from rates.dmn, under the name "rates".</description>
+  <import id="imp_rates" name="rates" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="rates.dmn"/>
+  <itemDefinition id="t_order" name="tOrder">
+    <itemComponent id="t_order_amount" name="amount"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_order_express" name="express"><typeRef>boolean</typeRef></itemComponent>
+  </itemDefinition>
+
+  <inputData id="in_order" name="Order">
+    <variable name="Order" typeRef="tOrder"/>
+  </inputData>
+
+  <decision id="d_discount" name="Discount">
+    <question>Which share of the price does the customer not pay?</question>
+    <variable name="Discount" typeRef="number"/>
+    <informationRequirement id="ir_discount_customer"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <knowledgeRequirement id="kr_discount_fn"><requiredKnowledge href="https://example.org/dmn/rates#bkm_discount"/></knowledgeRequirement>
+    <literalExpression id="expr_discount" typeRef="number">
+      <text>rates.Loyalty discount(rates.Customer.loyalty years)</text>
+    </literalExpression>
+  </decision>
+
+  <decision id="d_band" name="Customer band">
+    <variable name="Customer band" typeRef="string"/>
+    <informationRequirement id="ir_band_customer"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <decisionTable id="dt_band" hitPolicy="UNIQUE">
+      <input id="dt_band_in"><inputExpression typeRef="number"><text>rates.Customer.loyalty years</text></inputExpression></input>
+      <output id="dt_band_out" name="Customer band" typeRef="string"/>
+      <rule id="band_gold"><inputEntry><text>&gt;= 5</text></inputEntry><outputEntry><text>"Gold"</text></outputEntry></rule>
+      <rule id="band_silver"><inputEntry><text>[2..5)</text></inputEntry><outputEntry><text>"Silver"</text></outputEntry></rule>
+      <rule id="band_standard"><inputEntry><text>&lt; 2</text></inputEntry><outputEntry><text>"Standard"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+
+  <decision id="d_price" name="Price">
+    <question>What does the customer pay for the order?</question>
+    <variable name="Price" typeRef="number"/>
+    <informationRequirement id="ir_price_order"><requiredInput href="#in_order"/></informationRequirement>
+    <informationRequirement id="ir_price_rate"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <informationRequirement id="ir_price_discount"><requiredDecision href="#d_discount"/></informationRequirement>
+    <literalExpression id="expr_price" typeRef="number">
+      <text>Order.amount * (1 + rates.Base rate) * (1 - Discount) + (if Order.express then 15 else 0)</text>
+    </literalExpression>
+  </decision>
+</definitions>
