@@ -7437,7 +7437,8 @@ function escapeText(s) {
 function escapeAttribute(s) {
   return escapeText(s).replace(/"/g, "&quot;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;").replace(/\t/g, "&#9;");
 }
-function parseXml(source) {
+function parseXml(input) {
+  const source = input.indexOf("\r") < 0 ? input : input.replace(/\r\n?/g, "\n");
   let pos = 0;
   const len = source.length;
   const fail = (message, at = pos) => {
@@ -10520,8 +10521,8 @@ var B = {
     fn: typed("log", ["number"], (a, rt) => a[0] <= 0 ? bad(rt, "log", "the number must be more than 0.") : roundNumber(Math.log(a[0])))
   },
   exp: { params: [["number"]], fn: typed("exp", ["number"], (a) => roundNumber(Math.exp(a[0]))) },
-  odd: { params: [["number"]], fn: typed("odd", ["integer"], (a) => Math.abs(a[0]) % 2 === 1) },
-  even: { params: [["number"]], fn: typed("even", ["integer"], (a) => a[0] % 2 === 0) },
+  odd: { params: [["number"]], fn: (a, rt) => parity("odd", a, rt, 1) },
+  even: { params: [["number"]], fn: (a, rt) => parity("even", a, rt, 0) },
   // ---- date and time
   now: {
     params: [[]],
@@ -10628,6 +10629,13 @@ var B = {
     })
   }
 };
+function parity(name, a, rt, want) {
+  const v = a[0] ?? null;
+  if (v === null) return null;
+  if (!isNum(v) || !numIsInteger(v)) return bad(rt, name, `needs a whole number, but got ${show(v)}.`);
+  const rest = numModulo(numAbs(v), 2);
+  return rest === null ? null : numCompare(rest, want) === 0;
+}
 function extreme(name, a, rt, sign) {
   const list2 = listArg(a);
   if (list2.length === 0) return null;

@@ -117,6 +117,14 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('mode([])').json).toEqual([]);
   });
 
+  it('checks odd and even on exact whole numbers', () => {
+    expect(evaluateFeel('odd(9007199254740993)').json).toBe(true);
+    expect(evaluateFeel('even(9007199254740993)').json).toBe(false);
+    expect(evaluateFeel('even(12345678901234567890)').json).toBe(true);
+    expect(evaluateFeel('[odd(-3), even(-3), odd(0), even(0)]').json).toEqual([true, false, false, true]);
+    expect(evaluateFeel('odd(2.5)').issues[0].code).toBe('BAD_ARGUMENT');
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

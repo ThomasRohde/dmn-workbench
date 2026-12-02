@@ -30,7 +30,7 @@ import {
   valueToString,
 } from './values';
 
-import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
+import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numIsInteger, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
 
 export interface Builtin {
   /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
@@ -650,8 +650,8 @@ const B: Record<string, Builtin> = {
     fn: typed('log', ['number'], (a, rt) => ((a[0] as number) <= 0 ? bad(rt, 'log', 'the number must be more than 0.') : roundNumber(Math.log(a[0] as number)))),
   },
   exp: { params: [['number']], fn: typed('exp', ['number'], (a) => roundNumber(Math.exp(a[0] as number))) },
-  odd: { params: [['number']], fn: typed('odd', ['integer'], (a) => Math.abs(a[0] as number) % 2 === 1) },
-  even: { params: [['number']], fn: typed('even', ['integer'], (a) => (a[0] as number) % 2 === 0) },
+  odd: { params: [['number']], fn: (a, rt) => parity('odd', a, rt, 1) },
+  even: { params: [['number']], fn: (a, rt) => parity('even', a, rt, 0) },
 
   // ---- date and time
   now: {
@@ -762,6 +762,15 @@ const B: Record<string, Builtin> = {
     }),
   },
 };
+
+/** odd() and even(), on the exact value: a whole number with more than 15 digits keeps its last digit. */
+function parity(name: string, a: FeelValue[], rt: Runtime, want: number): FeelValue {
+  const v = a[0] ?? null;
+  if (v === null) return null;
+  if (!isNumber(v) || !numIsInteger(v)) return bad(rt, name, `needs a whole number, but got ${show(v)}.`);
+  const rest = numModulo(numAbs(v), 2);
+  return rest === null ? null : numCompare(rest, want) === 0;
+}
 
 function extreme(name: string, a: FeelValue[], rt: Runtime, sign: number): FeelValue {
   const list = listArg(a);

@@ -58,7 +58,10 @@ export function escapeAttribute(s: string): string {
 }
 
 /** Reads an XML document and returns its root element. Throws XmlError when the text is not well formed. */
-export function parseXml(source: string): XmlElement {
+export function parseXml(input: string): XmlElement {
+  // The XML standard says: a reader gives every line end as one line feed. A file saved on Windows
+  // has CR LF, and without this the CR would end up inside FEEL text.
+  const source = input.indexOf('\r') < 0 ? input : input.replace(/\r\n?/g, '\n');
   let pos = 0;
   const len = source.length;
 

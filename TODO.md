@@ -7,15 +7,17 @@ Last update: 2 December 2026.
 
 ## In work now
 
-- **Copilot entry points.** Copilot actions in the node menu, the decision table, the FEEL editors,
-  the test rail, the data types editor and the Go to palette.
 - **Imported models in the workbench.** Load imports, an imports panel, imported nodes on the Map,
   qualified names in editors and tests, wizards for models with imports. The engine part is done.
 
 ## Next
 
-- **Check the live "Ask Copilot" path inside the Copilot app.** It uses `session.sendAndWait` and was
-  only tested with a simulated agent outside the app.
+- **Check Copilot inside the Copilot app.** "Ask Copilot" and the 46 Copilot actions in the menus use
+  `session.sendAndWait` and were only tested with a simulated agent outside the app. Check that the
+  real agent answers through `propose_change`, passes `requestRef`, uses `alternatives` for choices,
+  and makes small changes (`set_cell`) where a small change is asked for.
+- **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
+  line in the shortcuts).
 - **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
@@ -49,6 +51,9 @@ Last update: 2 December 2026.
 - Values of context entries show only for a decision, not for a BKM body or for lists.
 - Renaming a context entry does not rename its uses in later entries.
 - The answer panel of Ask Copilot shows only simple Markdown.
+- Copilot actions: none inside nested tables of boxed expressions; a cell that is being edited has
+  no button of its own; the test rail column action has no visible button (right-click or
+  Shift F10 only); the agent cannot move nodes, so "tidy the layout" is renames only.
 - A sidecar that was created, saved and then undone is removed on save; there is no general
   "delete file" in the workbench.
 - The fleet insurance sample has no diagram positions, so the Map uses auto layout and is crowded.

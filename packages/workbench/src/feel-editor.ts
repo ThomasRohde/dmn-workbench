@@ -225,7 +225,12 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
   if (opts.placeholder) extensions.push(placeholderExt(opts.placeholder));
   const view = new EditorView({
     parent: opts.parent,
-    state: EditorState.create({ doc: opts.doc, extensions, selection: opts.selectAll ? { anchor: 0, head: opts.doc.length } : { anchor: opts.doc.length } }),
+    // The editor counts a line end as one character. Text with CR LF would be longer than the editor's own
+    // text, and a cursor at its end would be outside the document (the editor then fails to start).
+    state: (() => {
+      const doc = opts.doc.replace(/\r\n?/g, '\n');
+      return EditorState.create({ doc, extensions, selection: opts.selectAll ? { anchor: 0, head: doc.length } : { anchor: doc.length } });
+    })(),
   });
   return view;
 }
