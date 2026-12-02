@@ -3,17 +3,13 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 2 December 2026 (the first release, and the plan for a second host).
+Last update: 2 December 2026 (the first release; phase 1 of the second host is done).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
 have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
 
 ## Now
 
-- **A second host, phase 1: see the canvas in the Copilot app.** The code of `extension.mjs` that does
-  not depend on Copilot is now the package `host-core`, and `host-canvas` is the Copilot part. Tests
-  show the same behaviour in dev mode. The part that only runs in the Copilot app (open the canvas,
-  an agent action, Ask Copilot) must be seen there one time.
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
@@ -23,7 +19,9 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
 
 - **A second host, phase 2: a desktop app.** An Electron app that uses the host core, with an MCP
   server so that an assistant can use the actions. Without an assistant the workbench shows no
-  Copilot buttons. Starts only when phase 1 is fully done (Thomas, 2 December 2026).
+  Copilot buttons. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done:
+  it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
+  when Thomas says so.
 
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
@@ -91,6 +89,9 @@ Known limits and gaps, by part. None of them stops the use of the product.
 - Values of context entries show only for a decision, not for a BKM body or for lists.
 - Renaming a context entry does not rename its uses in later entries.
 - The answer panel of Ask Copilot shows only simple Markdown.
+- The Copilot app loads the page of the canvas only when the session shows in its panel. An agent action for
+  a canvas that does not show waits 10 seconds and then says what to do. An older canvas tab that the app keeps
+  after a restart must be closed by hand.
 - Copilot actions: none inside nested tables of boxed expressions; a cell that is being edited has
   no button of its own; the test rail column action has no visible button (right-click or
   Shift F10 only); the agent cannot move nodes, so "tidy the layout" is renames only.
