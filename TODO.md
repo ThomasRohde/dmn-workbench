@@ -12,10 +12,10 @@ Last update: 2 December 2026.
 
 ## Next
 
-- **Check Copilot inside the Copilot app.** "Ask Copilot" and the 46 Copilot actions in the menus use
-  `session.sendAndWait` and were only tested with a simulated agent outside the app. Check that the
-  real agent answers through `propose_change`, passes `requestRef`, uses `alternatives` for choices,
-  and makes small changes (`set_cell`) where a small change is asked for.
+- **Check Copilot actions that change the model inside the Copilot app.** "Explain this decision"
+  works in the app (confirmed by Thomas on 2 December 2026). Still to check with the real agent: it
+  answers a change request through `propose_change`, passes `requestRef`, uses `alternatives` for
+  choices, and makes small changes (`set_cell`) where a small change is asked for.
 - **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
   line in the shortcuts).
 - **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
