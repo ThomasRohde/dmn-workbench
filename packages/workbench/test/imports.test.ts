@@ -51,6 +51,8 @@ describe('elements of an imported model', () => {
     expect(customer.kind === 'inputData' && customer.variable.typeRef).toBe('rates.tCustomer');
     expect(fieldsOf(m, 'rates.tCustomer').map(f => [f.name, f.typeRef])).toEqual([['name', 'string'], ['region', 'rates.tRegion'], ['loyalty years', 'number']]);
     expect(allowedList(m, 'rates.tRegion')).toEqual(['North', 'South', 'West']);
+    // a number that a JavaScript number cannot keep stays as it is written
+    expect(allowedList(m, undefined, '9007199254740993, 5')).toEqual(['9007199254740993', 5]);
     expect(baseType(m, 'rates.tRegion')).toBe('string');
     expect(findType(m, 'tCustomer')).toBeUndefined();
     expect(importedTypeNames(m)).toEqual(['rates.tRegion', 'rates.tCustomer']);

@@ -318,7 +318,8 @@ export function allowedList(model: DmnModel, typeRef: string | undefined, own?: 
   const out: unknown[] = [];
   for (const p of parts) {
     if (/^".*"$/.test(p)) { try { out.push(JSON.parse(p)); } catch { return null; } }
-    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(Number(p));
+    // A number with more digits than a JavaScript number keeps stays text: the engine reads it as the exact number.
+    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(p.replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '').length > 15 ? p : Number(p));
     else if (p === 'true' || p === 'false') out.push(p === 'true');
     else return null;
   }
