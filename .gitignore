@@ -5,3 +5,5 @@ probe-output/
 .claude/worktrees/
 packages/engine/tck/
 packages/engine/tck-results.json
+# wizard HTML files that are built from the examples and samples
+*.wizard.html
