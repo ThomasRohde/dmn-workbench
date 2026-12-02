@@ -103,6 +103,13 @@ describe('numbers have 34 digits', () => {
     ['-0.5 + 0.5', '0'],
   ]);
 
+  it('keeps all digits of a value that a list function only compares or passes on', () => {
+    expect(evaluateFeel('list contains([0.1234567890123456789], 0.1234567890123456789)').json).toBe(true);
+    expect(evaluateFeel('index of([1, 0.1234567890123456789], 0.1234567890123456789)').json).toEqual([2]);
+    expect(formatValue(evaluateFeel('insert before([1], 1, 0.1234567890123456789)').value)).toBe('[0.1234567890123456789, 1]');
+    expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);
