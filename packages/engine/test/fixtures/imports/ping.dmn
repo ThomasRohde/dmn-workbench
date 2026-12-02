@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Two models that import each other: ping imports pong, and pong imports ping. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="ping" name="Ping" namespace="https://example.org/dmn/ping">
+  <import id="imp_pong" name="pong" namespace="https://example.org/dmn/pong" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="pong.dmn"/>
+
+  <decision id="d_ping" name="Ping value">
+    <variable name="Ping value" typeRef="number"/>
+    <literalExpression><text>1</text></literalExpression>
+  </decision>
+
+  <decision id="d_sum" name="Sum">
+    <variable name="Sum" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredDecision href="https://example.org/dmn/pong#d_pong"/></informationRequirement>
+    <literalExpression><text>pong.Pong value + 100</text></literalExpression>
+  </decision>
+</definitions>

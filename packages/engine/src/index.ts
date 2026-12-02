@@ -6,6 +6,8 @@
  *   const result = engine.evaluate({ Applicant: { age: 34, creditScore: 668 } });
  *   result.values['Pre-approval'];                         // "Approved"
  *   const xml = serializeDmn(model);                       // always DMN 1.6
+ *
+ * A model that imports other models: `createEngine(model, { imports })`, see `resolveImports`.
  */
 export * from './model';
 export * from './api';
@@ -13,6 +15,7 @@ export type { XmlElement, XmlNode, XmlText, XmlComment } from './xml';
 export { parseDmn } from './dmn-read';
 export { serializeDmn, createModel, DMN16 } from './dmn-write';
 export { createEngine, validateModel, modelNames } from './engine';
+export { listImports, resolveImports, resolveImportsAsync } from './imports';
 export type { Engine } from './engine';
 export { analyzeTable } from './analysis';
 export { evaluateFeel, evaluateUnaryTests, checkFeel } from './feel';

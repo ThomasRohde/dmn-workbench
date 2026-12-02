@@ -55,4 +55,28 @@ describe('the single-file bundle', () => {
       xml16: true,
     });
   });
+
+  it('evaluates a model with an imported model in the sandbox', () => {
+    const file = (name: string) => readFileSync(new URL(`./fixtures/imports/${name}`, import.meta.url), 'utf8');
+    const sandbox: Record<string, unknown> = { files: { 'quote.dmn': file('quote.dmn'), 'rates.dmn': file('rates.dmn') } };
+    vm.createContext(sandbox);
+    vm.runInContext(code, sandbox);
+    const json = vm.runInContext(
+      `(function () {
+        var model = DmnEngine.parseDmn(files['quote.dmn']).model;
+        var resolved = DmnEngine.resolveImports(model, function (uri) { return files[uri]; });
+        var engine = DmnEngine.createEngine(model, { imports: resolved.imports });
+        var result = engine.evaluate({ Amount: 1000, 'rates.Customer': { name: 'Ann', region: 'South', 'loyalty years': 6 } }, 'Quote');
+        return JSON.stringify({
+          imports: DmnEngine.listImports(model).map(function (i) { return i.name; }),
+          problems: resolved.issues.concat(DmnEngine.validateModel(model, { imports: resolved.imports })),
+          values: result.values,
+          issues: result.issues,
+          inputs: engine.inputsOf('Quote').map(function (i) { return i.name; })
+        });
+      })()`,
+      sandbox,
+    );
+    expect(JSON.parse(json)).toEqual({ imports: ['rates'], problems: [], values: { 'rates.Base rate': 0.07, Quote: 63 }, issues: [], inputs: ['Amount', 'rates.Customer'] });
+  });
 });

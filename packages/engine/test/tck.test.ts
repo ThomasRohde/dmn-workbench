@@ -8,7 +8,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createEngine, evaluateFeel, feelEquals, formatValue, parseDmn, typeOf } from '../src';
-import type { FeelContext, FeelValue } from '../src';
+import type { DmnModel, FeelContext, FeelValue } from '../src';
 import { XmlElement, childElements, localName, parseXml, textOf } from '../src/xml';
 
 const root = new URL('../tck/TestCases/', import.meta.url);
@@ -86,6 +86,12 @@ describe.skipIf(!present)('DMN TCK', () => {
         const folderUrl = new URL(`${folder}/`, levelUrl);
         if (!statSync(folderUrl).isDirectory()) continue;
         const files = readdirSync(folderUrl);
+        // The other DMN files of the folder are the models that a test model may import. They are found by namespace.
+        let siblings: DmnModel[] | undefined;
+        const imports = (imp: { namespace: string }) => {
+          siblings ??= files.filter((f) => f.endsWith('.dmn')).flatMap((f) => parseDmn(readFileSync(new URL(f, folderUrl), 'utf8')).model ?? []);
+          return siblings.find((m) => m.namespace === imp.namespace);
+        };
         for (const testFile of files.filter((f) => /-test-\d+\.xml$/.test(f))) {
           let cases: XmlElement;
           try {
@@ -95,27 +101,34 @@ describe.skipIf(!present)('DMN TCK', () => {
           }
           const modelName = textOf(kid(cases, 'modelName') ?? { name: '', attributes: {}, children: [] }).trim();
           const parsed = files.includes(modelName) ? parseDmn(readFileSync(new URL(modelName, folderUrl), 'utf8')) : { model: undefined, issues: [] };
-          const engine = parsed.model ? createEngine(parsed.model) : undefined;
+          const engine = parsed.model ? createEngine(parsed.model, { imports }) : undefined;
+          // A node of an imported model has the namespace of that model in the test file.
+          const qualified = (n: XmlElement) => {
+            const namespace = attr(n, 'namespace');
+            const name = attr(n, 'name') ?? '';
+            return namespace && namespace !== parsed.model?.namespace ? `${namespace}#${name}` : name;
+          };
           for (const testCase of kids(cases, 'testCase')) {
             const results = kids(testCase, 'resultNode');
             const invocable = attr(testCase, 'invocableName');
-            if (!engine || !parsed.model || parsed.model.imports.length || invocable) {
+            if (!engine || !parsed.model || invocable) {
               total.skipped += results.length;
               continue;
             }
             const inputs: Record<string, unknown> = {};
-            for (const n of kids(testCase, 'inputNode')) inputs[attr(n, 'name') ?? ''] = readValue(n);
+            for (const n of kids(testCase, 'inputNode')) inputs[qualified(n)] = readValue(n);
             let run: ReturnType<typeof engine.evaluate> | undefined;
             let crash: string | undefined;
             try {
-              run = engine.evaluate(inputs, results.map((r) => attr(r, 'name') ?? ''));
+              run = engine.evaluate(inputs, results.map(qualified));
             } catch (e) {
               crash = String(e);
             }
             for (const r of results) {
               const name = attr(r, 'name') ?? '';
               const expected = attr(r, 'errorResult') === 'true' ? null : readValue(kid(r, 'expected') ?? r);
-              const result = run && Object.values(run.decisions).find((d) => d.name === name);
+              const namespace = qualified(r) === name ? undefined : attr(r, 'namespace');
+              const result = run && Object.values(run.decisions).find((d) => d.name === name && d.modelNamespace === namespace);
               const actual = result ? result.value : null;
               if (!crash && result && same(actual, expected)) total.passed++;
               else {

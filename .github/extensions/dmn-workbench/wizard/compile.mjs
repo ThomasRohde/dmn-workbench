@@ -7393,8 +7393,11 @@ __export(src_exports, {
   feelEquals: () => feelEquals,
   formatValue: () => formatValue,
   fromJson: () => fromJson,
+  listImports: () => listImports,
   modelNames: () => modelNames,
   parseDmn: () => parseDmn,
+  resolveImports: () => resolveImports,
+  resolveImportsAsync: () => resolveImportsAsync,
   serializeDmn: () => serializeDmn,
   toJson: () => toJson,
   typeOf: () => typeOf,
@@ -8484,6 +8487,105 @@ function createModel(name = "New model") {
     artifacts: [],
     diagrams: []
   };
+}
+
+// ../engine/src/imports.ts
+function isDmnImport(imp) {
+  return imp.importType.trim() === "" || classifyNamespace(imp.importType.trim()) === "model";
+}
+function listImports(model) {
+  return model.imports.filter(isDmnImport);
+}
+function describeImport(imp) {
+  const name = imp.name.trim() ? `"${imp.name.trim()}"` : "without a name";
+  return `${name} (namespace ${imp.namespace || "(empty)"}${imp.locationURI ? `, file ${imp.locationURI}` : ""})`;
+}
+function importIssue(severity, code, message, imp) {
+  return { severity, code, message, elementId: imp.id, elementName: imp.name };
+}
+function accept(loaded, imp, from, issues) {
+  if (loaded === void 0 || loaded === null) {
+    issues.push(
+      importIssue("error", "IMPORT_MISSING", `The model "${from.name}" imports the model ${describeImport(imp)}, but that model was not found. Add the file, or correct the import.`, imp)
+    );
+    return void 0;
+  }
+  let model;
+  if (typeof loaded === "string") {
+    const parsed = parseDmn(loaded);
+    model = parsed.model;
+    if (!model) {
+      const why = parsed.issues[0]?.message ?? "It is not a DMN file.";
+      issues.push(importIssue("error", "IMPORT_UNREADABLE", `The file of the import ${describeImport(imp)} cannot be read: ${why}`, imp));
+      return void 0;
+    }
+  } else model = loaded;
+  if (model.namespace !== imp.namespace) {
+    issues.push(
+      importIssue(
+        "error",
+        "IMPORT_NAMESPACE_MISMATCH",
+        `The import ${describeImport(imp)} of the model "${from.name}" points to a model with another namespace: "${model.name}" has the namespace ${model.namespace || "(empty)"}. Correct the namespace of the import, or choose the right file.`,
+        imp
+      )
+    );
+    return void 0;
+  }
+  return model;
+}
+function resolveImports(model, load) {
+  const imports = {};
+  const issues = [];
+  const failed = /* @__PURE__ */ new Set();
+  const queue = [model];
+  for (let from = queue.shift(); from; from = queue.shift()) {
+    for (const imp of listImports(from)) {
+      if (imp.namespace === model.namespace || Object.prototype.hasOwnProperty.call(imports, imp.namespace) || failed.has(imp.namespace)) continue;
+      let loaded;
+      try {
+        loaded = load(imp.locationURI, imp.namespace, { import: imp, from });
+      } catch (e) {
+        issues.push(importIssue("error", "IMPORT_MISSING", `The model ${describeImport(imp)} that "${from.name}" imports cannot be loaded: ${e instanceof Error ? e.message : String(e)}`, imp));
+        failed.add(imp.namespace);
+        continue;
+      }
+      const before2 = issues.length;
+      const found = accept(loaded, imp, from, issues);
+      if (from !== model) for (let i = before2; i < issues.length; i++) issues[i].modelNamespace = from.namespace;
+      if (found) {
+        imports[imp.namespace] = found;
+        queue.push(found);
+      } else failed.add(imp.namespace);
+    }
+  }
+  return { imports, issues };
+}
+async function resolveImportsAsync(model, load) {
+  const imports = {};
+  const issues = [];
+  const failed = /* @__PURE__ */ new Set();
+  const queue = [model];
+  for (let from = queue.shift(); from; from = queue.shift()) {
+    for (const imp of listImports(from)) {
+      if (imp.namespace === model.namespace || Object.prototype.hasOwnProperty.call(imports, imp.namespace) || failed.has(imp.namespace)) continue;
+      let loaded;
+      try {
+        loaded = await load(imp.locationURI, imp.namespace, { import: imp, from });
+      } catch (e) {
+        issues.push(importIssue("error", "IMPORT_MISSING", `The model ${describeImport(imp)} that "${from.name}" imports cannot be loaded: ${e instanceof Error ? e.message : String(e)}`, imp));
+        failed.add(imp.namespace);
+        continue;
+      }
+      const before2 = issues.length;
+      const found = accept(loaded, imp, from, issues);
+      if (from !== model) for (let i = before2; i < issues.length; i++) issues[i].modelNamespace = from.namespace;
+      if (found) {
+        imports[imp.namespace] = found;
+        queue.push(found);
+      } else failed.add(imp.namespace);
+    }
+  }
+  return { imports, issues };
 }
 
 // ../engine/src/feel/decimal.ts
@@ -11225,6 +11327,9 @@ var ERROR_CODES = /* @__PURE__ */ new Set([
   "BAD_EXPRESSION",
   "CYCLE",
   "BROKEN_LINK",
+  "IMPORT_MISSING",
+  "IMPORT_NAMESPACE_MISMATCH",
+  "IMPORT_ELEMENT_MISSING",
   "NO_LOGIC",
   "RECURSION",
   "TOO_DEEP",
@@ -11294,7 +11399,7 @@ function checkFeel(text, opts = {}) {
 }
 
 // ../engine/src/feel/names.ts
-function findUnknownNames(root, isKnown) {
+function findUnknownNames(root, isKnown, isKnownMember) {
   const found = [];
   const walk = (node, locals) => {
     switch (node.type) {
@@ -11331,6 +11436,10 @@ function findUnknownNames(root, isKnown) {
         walk(node.expr, locals);
         return;
       case "path":
+        if (isKnownMember && node.expr.type === "name" && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
+          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
+          return;
+        }
         walk(node.expr, locals);
         return;
       case "call":
@@ -11377,6 +11486,7 @@ function findUnknownNames(root, isKnown) {
 }
 
 // ../engine/src/engine.ts
+var own = (o, key) => typeof o === "object" && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
 var SIMPLE_TYPES = {
   number: "number",
   string: "string",
@@ -11395,20 +11505,31 @@ var ruleNumbers = (rules) => list(rules.map((r) => String(r + 1)));
 function createEngine(model, options = {}) {
   return new EngineImpl(model, options);
 }
-function modelNames(model) {
-  return new EngineImpl(model, {}).names.names;
+function modelNames(model, options = {}) {
+  return new EngineImpl(model, options).names.names;
 }
-function validateModel(model) {
-  return new EngineImpl(model, {}).validate();
+function validateModel(model, options = {}) {
+  return new EngineImpl(model, options).validate();
 }
-var EngineImpl = class {
-  constructor(model, options) {
+var EngineImpl = class _EngineImpl {
+  constructor(model, options, root) {
     this.model = model;
     this.options = options;
     this.byId = /* @__PURE__ */ new Map();
     this.byName = /* @__PURE__ */ new Map();
     this.types = /* @__PURE__ */ new Map();
-    const names = /* @__PURE__ */ new Set();
+    /** All loaded models by namespace: the main model and every model it imports, directly or through other models. */
+    this.units = /* @__PURE__ */ new Map();
+    /** The DMN imports of this model, each with the engine of the imported model when that model was supplied. */
+    this.links = [];
+    /** The ways from the main model to this model, as lists of import names. The shortest way is first. */
+    this.paths = [];
+    /** The import name of this model as the main model sees it: '' for the main model, `outer.inner` for a nested import. */
+    this.importName = "";
+    /** Problems with the imports of all loaded models (kept on the main engine). */
+    this.importIssues = [];
+    this.ownNames = /* @__PURE__ */ new Set();
+    const names = this.ownNames;
     for (const e of model.drgElements) {
       this.byId.set(e.id, e);
       const name = normalizeName(e.name);
@@ -11425,7 +11546,248 @@ var EngineImpl = class {
       this.types.set(t.name, t);
       addType(t);
     }
-    this.names = new NameSet(names);
+    this.root = root ?? this;
+    if (root) this.units = root.units;
+    else this.link();
+  }
+  /** The names that FEEL text can use. All loaded models share one set, so that `rates.Base rate` can be read everywhere. */
+  get names() {
+    const root = this.root;
+    if (!root.sharedNames) {
+      const all = /* @__PURE__ */ new Set();
+      for (const unit of root.units.values()) {
+        unit.ownNames.forEach((n) => all.add(n));
+        unit.links.forEach((l) => l.name && all.add(l.name));
+      }
+      root.sharedNames = new NameSet(all);
+    }
+    return root.sharedNames;
+  }
+  // ------------------------------------------------------------ imported models
+  /** Loads the imported models (also the models that those import) and notes the problems. Only for the main model. */
+  link() {
+    this.units.set(this.model.namespace, this);
+    const source = this.options.imports;
+    const supply = (imp, from) => {
+      if (!source) return void 0;
+      if (typeof source === "function") {
+        try {
+          return source(imp, from) ?? void 0;
+        } catch {
+          return void 0;
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(source, imp.namespace)) return source[imp.namespace] ?? void 0;
+      return Object.values(source).find((m) => m && m.namespace === imp.namespace);
+    };
+    const pending = [];
+    const queue = [this];
+    for (let unit = queue.shift(); unit; unit = queue.shift()) {
+      for (const imp of unit.model.imports) {
+        if (!isDmnImport(imp)) continue;
+        let target = this.units.get(imp.namespace);
+        if (!target) {
+          const found = supply(imp, unit.model);
+          if (!found)
+            pending.push({
+              unit,
+              issue: importIssue("error", "IMPORT_MISSING", `The model "${unit.model.name}" imports the model ${describeImport(imp)}, but that model is not loaded. Add the file of that model.`, imp)
+            });
+          else if (found.namespace !== imp.namespace)
+            pending.push({
+              unit,
+              issue: importIssue(
+                "error",
+                "IMPORT_NAMESPACE_MISMATCH",
+                `The import ${describeImport(imp)} of the model "${unit.model.name}" got a model with another namespace: "${found.name}" has the namespace ${found.namespace || "(empty)"}. Correct the namespace of the import, or choose the right file.`,
+                imp
+              )
+            });
+          else {
+            target = new _EngineImpl(found, {}, this);
+            this.units.set(imp.namespace, target);
+            queue.push(target);
+          }
+        }
+        unit.links.push({ imp, name: normalizeName(imp.name), ...target ? { unit: target } : {} });
+      }
+    }
+    this.paths = [[]];
+    let count = 1;
+    const walk = (unit, path, on) => {
+      for (const l of unit.links) {
+        if (!l.unit || on.has(l.unit) || count >= 500) continue;
+        const next = [...path, l.name];
+        l.unit.paths.push(next);
+        count++;
+        on.add(l.unit);
+        walk(l.unit, next, on);
+        on.delete(l.unit);
+      }
+    };
+    walk(this, [], /* @__PURE__ */ new Set([this]));
+    for (const unit of this.units.values()) {
+      unit.paths.sort((a, b) => a.length - b.length);
+      unit.importName = (unit.paths[0] ?? []).filter((p) => p !== "").join(".");
+    }
+    const state = /* @__PURE__ */ new Map();
+    const visit = (unit, trail) => {
+      state.set(unit, 1);
+      for (const l of unit.links) {
+        if (!l.unit) continue;
+        if (state.get(l.unit) === 1) {
+          const loop = [...trail.slice(trail.indexOf(l.unit)), unit, l.unit].map((x) => `"${x.model.name}"`);
+          pending.push({
+            unit,
+            issue: importIssue(
+              "warning",
+              "IMPORT_CYCLE",
+              l.unit === unit ? `The model "${unit.model.name}" imports itself.` : `The models import each other in a loop: ${loop.join(" \u2192 ")}. Take one of these imports away.`,
+              l.imp
+            )
+          });
+        } else if (!state.has(l.unit)) visit(l.unit, [...trail, unit]);
+      }
+      state.set(unit, 2);
+    };
+    visit(this, []);
+    for (const unit of this.units.values()) {
+      const byImportName = /* @__PURE__ */ new Map();
+      const fromNameless = /* @__PURE__ */ new Map();
+      for (const l of unit.links) {
+        if (l.name !== "") {
+          const other = byImportName.get(l.name);
+          if (other !== void 0 && other !== l.imp.namespace)
+            pending.push({ unit, issue: importIssue("error", "IMPORT_NAME_CLASH", `The model "${unit.model.name}" has two imports with the name "${l.name}" for two different models. Give one of them another name.`, l.imp) });
+          byImportName.set(l.name, l.imp.namespace);
+          const clash = unit.byName.get(l.name);
+          if (clash)
+            pending.push({
+              unit,
+              issue: importIssue("error", "IMPORT_NAME_CLASH", `The import "${l.name}" of the model "${unit.model.name}" has the same name as the ${kindWord(clash)} "${clash.name}". Give one of them another name.`, l.imp)
+            });
+          continue;
+        }
+        if (!l.unit || l.unit === unit) continue;
+        for (const e of l.unit.model.drgElements) {
+          if (e.kind === "knowledgeSource" || !e.name.trim()) continue;
+          const name = normalizeName(e.name);
+          const first = fromNameless.get(name);
+          if (unit.byName.has(name))
+            pending.push({
+              unit,
+              issue: importIssue("warning", "IMPORT_NAME_CLASH", `The model "${unit.model.name}" and the model "${l.unit.model.name}", which it imports without a name, both have an element "${e.name}". The name means the element of "${unit.model.name}".`, l.imp)
+            });
+          else if (first && first !== l.unit)
+            pending.push({
+              unit,
+              issue: importIssue("warning", "IMPORT_NAME_CLASH", `The models "${first.model.name}" and "${l.unit.model.name}" are both imported without a name, and both have an element "${e.name}". The name means the element of "${first.model.name}".`, l.imp)
+            });
+          else fromNameless.set(name, l.unit);
+        }
+      }
+    }
+    this.importIssues = pending.map(({ unit, issue }) => ({ ...issue, ...unit.tag }));
+  }
+  /** The fields that say which model an element belongs to. Empty for the main model. */
+  get tag() {
+    return this === this.root ? {} : { importName: this.importName, modelNamespace: this.model.namespace };
+  }
+  /** The id of an element of this model as results show it: the plain id for the main model, `namespace#id` for an imported model. */
+  key(id) {
+    return this === this.root ? id : `${this.model.namespace}#${id}`;
+  }
+  /** The name of an element of this model as the main model sees it: `rates.Base rate`. */
+  qualify(name) {
+    return this.importName ? `${this.importName}.${name}` : name;
+  }
+  /** A typeRef of this model, written so that the main model finds the type. */
+  qualifyType(typeRef) {
+    if (!this.importName || typeRef === "Any" || SIMPLE_TYPES[typeRef] || !this.lookupType(typeRef)) return typeRef;
+    return `${this.importName}.${typeRef}`;
+  }
+  /** Finds the element that a requirement points to: an id of this model, or `namespace#id` for another model. */
+  resolve(ref) {
+    const local = this.byId.get(ref);
+    if (local) return { unit: this, e: local };
+    const at = ref.lastIndexOf("#");
+    if (at < 0) return void 0;
+    const unit = this.units.get(ref.slice(0, at));
+    const e = unit?.byId.get(ref.slice(at + 1));
+    return unit && e ? { unit, e } : void 0;
+  }
+  /** The import names under which this model sees another model ('' for an import without a name). */
+  aliasesOf(target) {
+    const out = [];
+    for (const l of this.links) if (l.unit === target && !out.includes(l.name)) out.push(l.name);
+    return out;
+  }
+  /** Says why a reference to another model (`namespace#id`) leads nowhere. */
+  missingRef(ref, owner) {
+    const at = ref.lastIndexOf("#");
+    const namespace = ref.slice(0, at);
+    const id = ref.slice(at + 1);
+    const link = this.links.find((l) => l.imp.namespace === namespace);
+    const unit = this.units.get(namespace);
+    if (unit)
+      return {
+        code: "IMPORT_ELEMENT_MISSING",
+        message: `"${owner}" needs the element with the id "${id}" of the imported model "${link?.imp.name.trim() || unit.model.name}", but that model has no element with this id.`
+      };
+    if (link) {
+      const cause = this.root.importIssues.find((i) => i.elementId === link.imp.id && (i.code === "IMPORT_MISSING" || i.code === "IMPORT_NAMESPACE_MISMATCH") && i.modelNamespace === this.tag.modelNamespace);
+      return {
+        code: cause?.code ?? "IMPORT_MISSING",
+        message: `"${owner}" needs an element of an imported model, so it has no result. ${cause?.message ?? `The model ${describeImport(link.imp)} is not loaded. Add the file of that model.`}`
+      };
+    }
+    return { code: "BROKEN_LINK", message: `"${owner}" has a requirement line to "${ref}", but this model has no import for the namespace ${namespace || "(empty)"}.` };
+  }
+  /**
+   * Finds an element by id or name, also in an imported model: by its qualified name (`rates.Base rate`),
+   * as `namespace#id` or as `namespace#name`.
+   */
+  findQualified(ref, seen = /* @__PURE__ */ new Set()) {
+    if (seen.has(this)) return void 0;
+    seen.add(this);
+    const local = this.find(ref);
+    if (local) return { unit: this, e: local };
+    const byHref = this.resolve(ref);
+    if (byHref) return byHref;
+    const at = ref.lastIndexOf("#");
+    if (at > 0) {
+      const unit = this.units.get(ref.slice(0, at));
+      const e = unit?.byName.get(normalizeName(ref.slice(at + 1)));
+      if (unit && e) return { unit, e };
+    }
+    const name = normalizeName(ref);
+    for (const l of this.links) {
+      if (!l.unit) continue;
+      const found = l.name === "" ? l.unit.findQualified(ref, seen) : name.startsWith(l.name + ".") ? l.unit.findQualified(name.slice(l.name.length + 1).trim()) : void 0;
+      if (found) return found;
+    }
+    return void 0;
+  }
+  /** Finds a type by the name in a typeRef: a type of this model, or `importName.typeName` for a type of an imported model. */
+  lookupType(typeRef, seen) {
+    if (!typeRef) return void 0;
+    const mine = this.types.get(typeRef);
+    if (mine) return { item: mine, unit: this };
+    if (!this.links.length || seen?.has(this)) return void 0;
+    for (const l of this.links) {
+      if (!l.unit) continue;
+      let found;
+      if (l.name === "") found = l.unit.lookupType(typeRef, /* @__PURE__ */ new Set([...seen ?? [], this]));
+      else if (typeRef.startsWith(l.name + ".")) found = l.unit.lookupType(typeRef.slice(l.name.length + 1).trim());
+      if (found) return found;
+    }
+    return void 0;
+  }
+  findType(typeRef, importName = "") {
+    let unit;
+    for (const u of this.units.values()) if (!unit && u.paths.some((p) => p.filter((x) => x !== "").join(".") === importName)) unit = u;
+    const found = (unit ?? this).lookupType(typeRef);
+    return found ? { type: found.item, importName: found.unit.importName, modelNamespace: found.unit.model.namespace } : void 0;
   }
   compile(text, mode) {
     return compile(text, mode, this.names);
@@ -11441,58 +11803,80 @@ var EngineImpl = class {
     const issues = [];
     run.loadInputs(inputs ?? {}, issues);
     let targets;
-    if (decisions === void 0) targets = this.decisions();
+    if (decisions === void 0) targets = this.decisions().map((e) => ({ unit: this, e }));
     else {
       targets = [];
       for (const ref of Array.isArray(decisions) ? decisions : [decisions]) {
-        const e = this.find(ref);
-        if (e && e.kind === "decision") targets.push(e);
+        const found = this.findQualified(ref);
+        if (found && found.e.kind === "decision") targets.push({ unit: found.unit, e: found.e });
         else issues.push({ severity: "error", code: "UNKNOWN_DECISION", message: `There is no decision with the name or id "${ref}" in this model.` });
       }
     }
-    for (const d of targets) run.decision(d.id);
+    for (const d of targets) run.decision(d.unit, d.e);
     const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
-      out.values[r.name] = r.json;
+      if (r.modelNamespace === void 0 || !this.byName.has(normalizeName(r.qualifiedName ?? r.name))) out.values[r.qualifiedName ?? r.name] = r.json;
       issues.push(...r.issues);
     }
     out.ok = !issues.some((i) => i.severity === "error");
     return out;
   }
   invoke(name, args, inputs = {}) {
-    const e = this.find(name);
-    if (!e || e.kind !== "bkm" && e.kind !== "decisionService")
+    const found = this.findQualified(name);
+    const e = found?.e;
+    if (!found || !e || e.kind !== "bkm" && e.kind !== "decisionService")
       return { value: null, json: null, issues: [{ severity: "error", code: "UNKNOWN_FUNCTION", message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
+    const unit = found.unit;
+    const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
     const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0));
     const issues = [];
     run.loadInputs(inputs, issues);
-    const fn = run.callable(e);
-    const report = (code, message, path) => issues.push({ severity: "error", code, message, elementId: e.id, elementName: e.name, ...path ? { path } : {} });
+    const fn = run.callable(unit, e);
+    const report = (code, message, path) => issues.push({ severity: "error", code, message, ...where, ...path ? { path } : {} });
     const typeOfParam = (i) => e.kind === "bkm" ? e.encapsulatedLogic?.parameters[i]?.typeRef : void 0;
     const list2 = Array.isArray(args) ? args : fn.parameters.map((p) => args[p]);
-    const values = fn.parameters.map((p, i) => this.coerce(list2[i], typeOfParam(i), p, report, run.rt));
+    const values = fn.parameters.map((p, i) => unit.coerce(list2[i], typeOfParam(i), p, report, run.rt));
     const value = fn.invoke(values);
-    issues.push(...run.issuesSince(0, e));
+    issues.push(...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
   }
   inputsOf(decision) {
     const seen = /* @__PURE__ */ new Set();
     const found = /* @__PURE__ */ new Set();
-    const visit = (id) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const e = this.byId.get(id);
-      if (!e) return;
-      if (e.kind === "inputData") found.add(id);
+    const imported = [];
+    const visit = (from, ref) => {
+      const target = from.resolve(ref);
+      if (!target) return;
+      const { unit, e } = target;
+      const key = unit.key(e.id);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (e.kind === "inputData") {
+        if (unit === this) found.add(e.id);
+        else {
+          const name = unit.qualify(e.name);
+          imported.push({
+            ...e,
+            id: key,
+            name,
+            variable: { ...e.variable, name, ...e.variable.typeRef ? { typeRef: unit.qualifyType(e.variable.typeRef) } : {} },
+            localName: e.name,
+            ...unit.tag
+          });
+        }
+      }
       if (e.kind === "decision") {
-        for (const r of e.informationRequirements) visit(r.requiredInput ?? r.requiredDecision ?? "");
+        for (const r of e.informationRequirements) visit(unit, r.requiredInput ?? r.requiredDecision ?? "");
       }
     };
-    if (decision === void 0) return this.model.drgElements.filter((e) => e.kind === "inputData");
-    const start = this.find(decision);
-    if (start) visit(start.id);
-    return this.model.drgElements.filter((e) => e.kind === "inputData" && found.has(e.id));
+    if (decision === void 0) {
+      for (const d of this.decisions()) visit(this, d.id);
+      return [...this.model.drgElements.filter((e) => e.kind === "inputData"), ...imported];
+    }
+    const start = this.findQualified(decision);
+    if (start) visit(start.unit, start.e.id);
+    return [...this.model.drgElements.filter((e) => e.kind === "inputData" && found.has(e.id)), ...imported];
   }
   // ------------------------------------------------------------ types
   /** Converts a JSON input value to the declared type. Reports values that do not fit. */
@@ -11501,8 +11885,8 @@ var EngineImpl = class {
     if (!typeRef || typeRef === "Any" || depth > 20) return fromJson(v);
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return this.coerceSimple(v, simple, label, report);
-    const item = this.types.get(typeRef);
-    return item ? this.coerceItem(v, item, label, report, rt, depth, false) : fromJson(v);
+    const t = this.lookupType(typeRef);
+    return t ? t.unit.coerceItem(v, t.item, label, report, rt, depth, false) : fromJson(v);
   }
   coerceItem(v, item, label, report, rt, depth, element) {
     if (v === null || v === void 0) return null;
@@ -11587,8 +11971,8 @@ var EngineImpl = class {
     if (value === null || !typeRef || typeRef === "Any" || depth > 20) return void 0;
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return typeOf(value) === simple ? void 0 : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
-    const item = this.types.get(typeRef);
-    return item ? this.itemMismatch(value, item, rt, depth, false) : void 0;
+    const t = this.lookupType(typeRef);
+    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false) : void 0;
   }
   itemMismatch(value, item, rt, depth, element) {
     if (value === null) return void 0;
@@ -11622,12 +12006,18 @@ var EngineImpl = class {
     return void 0;
   }
   isCollectionType(typeRef) {
-    return !!typeRef && !!this.types.get(typeRef)?.isCollection;
+    return !!typeRef && !!this.lookupType(typeRef)?.item.isCollection;
   }
   // ------------------------------------------------------------ model check
   validate() {
     const issues = [];
     const add = (severity, code, message, e, more = {}) => issues.push({ severity, code, message, ...e ? { elementId: e.id, elementName: e.name } : {}, ...more });
+    issues.push(...this.importIssues);
+    const imports = {
+      members: /* @__PURE__ */ new Map(),
+      open: new Set(this.links.filter((l) => !l.unit && l.name !== "").map((l) => l.name)),
+      blind: this.links.some((l) => !l.unit && l.name === "")
+    };
     const ids = /* @__PURE__ */ new Map();
     const names = /* @__PURE__ */ new Map();
     for (const e of this.model.drgElements) {
@@ -11641,8 +12031,13 @@ var EngineImpl = class {
       if (els.length > 1) for (const e of els) add("error", "DUPLICATE_NAME", `The name "${name}" is used by ${els.length} elements. Names must be different, because expressions refer to elements by name.`, e);
     }
     const checkType = (typeRef, what, e) => {
-      if (typeRef && typeRef !== "Any" && !SIMPLE_TYPES[typeRef] && !this.types.has(typeRef) && !typeRef.includes(".") && !/^(list|context|function|range)</.test(typeRef))
-        add("warning", "UNKNOWN_TYPE", `The type "${typeRef}" of ${what} is not defined in this model.`, e);
+      if (!typeRef || typeRef === "Any" || SIMPLE_TYPES[typeRef] || /^(list|context|function|range)</.test(typeRef) || this.lookupType(typeRef)) return;
+      if (typeRef.includes(".")) {
+        const link = this.links.find((l) => l.name !== "" && typeRef.startsWith(l.name + "."));
+        if (link?.unit) add("warning", "UNKNOWN_TYPE", `The type "${typeRef}" of ${what} is not defined in the imported model "${link.name}".`, e);
+        return;
+      }
+      if (!imports.blind) add("warning", "UNKNOWN_TYPE", `The type "${typeRef}" of ${what} is not defined in this model.`, e);
     };
     const typeNames = /* @__PURE__ */ new Set();
     const visitType = (t, top, path) => {
@@ -11666,14 +12061,35 @@ var EngineImpl = class {
       if (e.kind === "inputData") checkType(e.variable.typeRef, `input "${e.name}"`, e);
       if (e.kind !== "decision" && e.kind !== "bkm") continue;
       checkType(e.variable.typeRef, `${kindWord(e)} "${e.name}"`, e);
-      const scope = /* @__PURE__ */ new Set();
+      const scope = new Set(imports.open);
+      imports.members = /* @__PURE__ */ new Map();
       const link = (ref, kinds, what) => {
         if (ref === void 0) return;
-        if (ref.includes("#")) return;
-        const target = this.byId.get(ref);
-        if (!target) add("error", "BROKEN_LINK", `"${e.name}" has a requirement line to "${ref}", but there is no element with this id.`, e);
-        else if (!kinds.includes(target.kind)) add("error", "BROKEN_LINK", `"${e.name}" has ${what} to "${target.name}", but that is a ${kindWord(target)}.`, e);
-        else scope.add(normalizeName(target.name));
+        const found = this.resolve(ref);
+        if (!found) {
+          if (!ref.includes("#")) add("error", "BROKEN_LINK", `"${e.name}" has a requirement line to "${ref}", but there is no element with this id.`, e);
+          else {
+            const missing = this.missingRef(ref, e.name);
+            if (missing.code !== "IMPORT_MISSING" && missing.code !== "IMPORT_NAMESPACE_MISMATCH") add("error", missing.code, missing.message, e);
+          }
+          return;
+        }
+        const target = found.e;
+        if (!kinds.includes(target.kind)) add("error", "BROKEN_LINK", `"${e.name}" has ${what} to "${target.name}", but that is a ${kindWord(target)}.`, e);
+        else if (found.unit === this) scope.add(normalizeName(target.name));
+        else {
+          const aliases = this.aliasesOf(found.unit);
+          if (!aliases.length)
+            add("error", "BROKEN_LINK", `"${e.name}" has ${what} to "${target.name}" of the model "${found.unit.model.name}", but this model does not import that model (namespace ${found.unit.model.namespace}).`, e);
+          for (const alias of aliases) {
+            if (alias === "") scope.add(normalizeName(target.name));
+            else {
+              scope.add(alias);
+              if (!imports.members.has(alias)) imports.members.set(alias, /* @__PURE__ */ new Set());
+              imports.members.get(alias).add(normalizeName(target.name));
+            }
+          }
+        }
       };
       if (e.kind === "decision") {
         for (const r of e.informationRequirements) {
@@ -11688,40 +12104,52 @@ var EngineImpl = class {
         add("warning", "NO_LOGIC", `The ${kindWord(e)} "${e.name}" has no logic yet.`, e);
         continue;
       }
-      this.checkExpression(expr, scope, e, issues);
+      this.checkExpression(expr, scope, e, issues, imports);
     }
     const state = /* @__PURE__ */ new Map();
-    const visit = (id, path) => {
-      const e = this.byId.get(id);
-      if (!e || e.kind !== "decision") return;
+    const visit = (from, ref, path) => {
+      const found = from.resolve(ref);
+      if (!found || found.e.kind !== "decision") return;
+      const { unit, e } = found;
+      const id = unit.key(e.id);
+      const name = unit.qualify(e.name);
       if (state.get(id) === 2) return;
       if (state.get(id) === 1) {
-        const loop = [...path.slice(path.indexOf(e.name)), e.name];
-        add("error", "CYCLE", `There is a loop in the requirements: ${loop.join(" \u2192 ")}. A decision cannot need itself.`, e);
+        const loop = [...path.slice(path.indexOf(name)), name];
+        add("error", "CYCLE", `There is a loop in the requirements: ${loop.join(" \u2192 ")}. A decision cannot need itself.`, { id, name: e.name }, unit.tag);
         return;
       }
       state.set(id, 1);
-      for (const r of e.informationRequirements) if (r.requiredDecision) visit(r.requiredDecision, [...path, e.name]);
+      for (const r of e.informationRequirements) if (r.requiredDecision) visit(unit, r.requiredDecision, [...path, name]);
       state.set(id, 2);
     };
-    for (const d of this.decisions()) visit(d.id, []);
+    for (const d of this.decisions()) visit(this, d.id, []);
     return issues;
   }
-  checkExpression(expr, scope, e, issues) {
+  checkExpression(expr, scope, e, issues, imports) {
     const where = { elementId: e.id, elementName: e.name };
     const check = (text, mode, cell, names, emptyOk = true) => {
       if (!text.trim()) {
         if (!emptyOk) issues.push({ severity: "warning", code: "EMPTY_EXPRESSION", message: `"${e.name}" has an empty expression.`, ...where, ...cell ? { cell } : {} });
         return;
       }
+      if (imports.blind || [...imports.open].some((n) => text.includes(n))) return;
       const c = this.compile(text, mode);
       if (c.error) {
         issues.push({ ...c.error, ...where, ...cell ? { cell } : {}, message: `${cellLabel(cell)}${c.error.message}` });
         return;
       }
-      for (const u of findUnknownNames(c.node, (n) => names.has(n) || isBuiltinName(n))) {
+      const memberKnown = (base, member2) => {
+        if (this.byName.has(base) || !this.links.some((l) => l.name === base && l.name !== "")) return true;
+        return imports.open.has(base) || !!imports.members.get(base)?.has(member2);
+      };
+      for (const u of findUnknownNames(c.node, (n) => names.has(n) || isBuiltinName(n), memberKnown)) {
         const target = this.byName.get(u.name);
-        const hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : "";
+        let hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : "";
+        const link = target ? void 0 : this.links.find((l) => l.name !== "" && (u.name === l.name || u.name.startsWith(l.name + ".")));
+        if (link && u.name === link.name) hint = ` "${link.name}" is an imported model. Draw a requirement line from the element of "${link.name}" that is needed to "${e.name}".`;
+        else if (link?.unit)
+          hint = link.unit.byName.has(u.name.slice(link.name.length + 1)) ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : ` The imported model "${link.name}" has no element with this name.`;
         issues.push({
           severity: "error",
           code: "UNKNOWN_NAME",
@@ -11888,38 +12316,90 @@ function collectExpressionNames(x, into) {
   }
 }
 var Run = class _Run {
-  constructor(engine2, rt) {
-    this.engine = engine2;
+  constructor(engine2, rt, parent) {
     this.rt = rt;
     this.inputs = /* @__PURE__ */ new Map();
     this.overrides = /* @__PURE__ */ new Map();
     this.results = /* @__PURE__ */ new Map();
     this.visiting = [];
+    this.visitingNames = [];
     this.invocations = [];
     /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
     this.structural = [];
     this.functions = /* @__PURE__ */ new Map();
     this.depth = 0;
-    rt.resolveType = (name) => engine2.types.has(name) ? (v) => engine2.mismatch(v, name, rt) === void 0 : void 0;
+    if (parent) this.current = parent.current;
+    else {
+      const current = this.current = { engine: engine2 };
+      rt.resolveType = (name) => current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt) === void 0 : void 0;
+    }
+  }
+  get engine() {
+    return this.current.engine;
+  }
+  /** Runs `fn` as logic of the model of `unit`. */
+  within(unit, fn) {
+    const before2 = this.current.engine;
+    this.current.engine = unit;
+    try {
+      return fn();
+    } finally {
+      this.current.engine = before2;
+    }
   }
   loadInputs(values, issues) {
-    const known = /* @__PURE__ */ new Set();
-    for (const e of this.engine.model.drgElements) {
-      if (e.kind !== "inputData") continue;
-      known.add(e.name);
-      known.add(e.id);
-      const raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
-      const value = this.engine.coerce(
-        raw,
-        e.variable.typeRef,
-        e.name,
-        (code, message, path) => issues.push({ severity: "error", code, message, elementId: e.id, elementName: e.name, ...path ? { path } : {} }),
-        this.rt
-      );
-      this.inputs.set(e.id, value);
+    const root = this.engine.root;
+    const used = /* @__PURE__ */ new Set();
+    for (const unit of root.units.values()) {
+      for (const e of unit.model.drgElements) {
+        if (e.kind !== "inputData") continue;
+        let raw;
+        let found = false;
+        let conflict = false;
+        const take = (v, topKey) => {
+          used.add(topKey);
+          if (!found) {
+            raw = v;
+            found = true;
+          } else if (!conflict) {
+            try {
+              conflict = JSON.stringify(v) !== JSON.stringify(raw);
+            } catch {
+              conflict = false;
+            }
+          }
+        };
+        if (unit === root) {
+          used.add(e.name);
+          used.add(e.id);
+          raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+        } else {
+          const namespace = unit.model.namespace;
+          for (const key of [`${namespace}#${e.id}`, `${namespace}#${e.name}`]) if (own(values, key)) take(values[key], key);
+          for (const path of unit.paths) {
+            const parts = path.filter((p) => p !== "");
+            if (!parts.length) {
+              if (!root.byName.has(normalizeName(e.name)) && own(values, e.name)) take(values[e.name], e.name);
+              continue;
+            }
+            const flat = [...parts, e.name].join(".");
+            if (own(values, flat)) take(values[flat], flat);
+            let node = values;
+            for (const p of parts) node = own(node, p) ? node[p] : void 0;
+            if (own(node, e.name)) take(node[e.name], parts[0]);
+          }
+        }
+        const label = unit.qualify(e.name);
+        const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
+        if (conflict)
+          issues.push({ severity: "warning", code: "INPUT_CONFLICT", message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
+        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: "error", code, message, ...where, ...path ? { path } : {} }), this.rt);
+        this.inputs.set(unit.key(e.id), value);
+      }
     }
+    for (const l of root.links) if (l.name !== "") used.add(l.name);
     for (const key of Object.keys(values)) {
-      if (!known.has(key) && !this.engine.find(key))
+      if (!used.has(key) && !root.findQualified(key))
         issues.push({ severity: "warning", code: "UNKNOWN_INPUT", message: `The input value "${key}" is not used: the model has no input data element with this name.` });
     }
   }
@@ -11938,15 +12418,16 @@ var Run = class _Run {
       }
     }
   }
-  issuesSince(start, self) {
+  issuesSince(start, self, unit) {
     const out = [];
     const seen = /* @__PURE__ */ new Set();
     for (const w of this.rt.warnings.slice(start)) {
-      const where = w.where ?? { elementId: self.id, elementName: self.name };
+      const where = w.where ?? self;
       let message = w.message;
       if (w.code === "UNKNOWN_NAME") {
         const m = /^The name "(.*)" is not known here\.$/.exec(message);
-        if (m && this.engine.byName.has(m[1])) message += ` Draw a requirement line from "${m[1]}" to "${where.elementName}".`;
+        const home = where.modelNamespace === void 0 ? unit.root : unit.units.get(where.modelNamespace) ?? unit;
+        if (m && home.byName.has(m[1])) message += ` Draw a requirement line from "${m[1]}" to "${where.elementName}".`;
       }
       if (where.cell) message = cellLabel(where.cell) + message;
       const issue = warningToIssue({ ...w, message }, where);
@@ -11969,47 +12450,65 @@ var Run = class _Run {
     return c.node ? this.at(where, text, () => safely(() => evaluate(c.node, scope, this.rt), this.rt)) : null;
   }
   // ------------------------------------------------------------ DRG
-  decision(id) {
+  /** Puts the value of a required element into `vars` under the name that the logic of `from` uses for it. */
+  bind(vars, from, target, value) {
+    const name = normalizeName(target.e.name);
+    if (target.unit === from) {
+      vars[name] = value;
+      return;
+    }
+    for (const alias of from.aliasesOf(target.unit)) {
+      if (alias === "") {
+        if (!from.byName.has(name)) vars[name] = value;
+        continue;
+      }
+      const holder = vars[alias];
+      const ctx = isContext(holder) ? holder : vars[alias] = {};
+      ctx[name] = value;
+    }
+  }
+  decision(unit, d) {
+    const id = unit.key(d.id);
     if (this.overrides.has(id)) return this.overrides.get(id);
     const done = this.results.get(id);
     if (done) return done.value;
-    const d = this.engine.byId.get(id);
-    const where = { elementId: d.id, elementName: d.name };
-    const result = { id: d.id, name: d.name, value: null, json: null, issues: [] };
+    const where = { elementId: id, elementName: d.name, ...unit.tag };
+    const result = { id, name: d.name, ...unit === unit.root ? {} : { qualifiedName: unit.qualify(d.name), ...unit.tag }, value: null, json: null, issues: [] };
     if (this.visiting.includes(id)) return null;
     this.visiting.push(id);
+    this.visitingNames.push(unit.qualify(d.name));
     const structural = [];
     const vars = {};
+    const before2 = this.current.engine;
+    this.current.engine = unit;
     try {
       for (const r of d.informationRequirements) {
         const ref = r.requiredInput ?? r.requiredDecision;
         if (ref === void 0) continue;
-        const target = this.engine.byId.get(ref);
-        if (!target || target.kind !== "inputData" && target.kind !== "decision") {
-          structural.push({
-            severity: "error",
-            code: "BROKEN_LINK",
-            message: ref.includes("#") ? `"${d.name}" needs "${ref}" from another model. Imported models are not supported yet.` : `"${d.name}" has a requirement line to "${ref}", but there is no input or decision with this id.`,
-            ...where
-          });
+        const target = unit.resolve(ref);
+        if (!target || target.e.kind !== "inputData" && target.e.kind !== "decision") {
+          const problem = !target && ref.includes("#") ? unit.missingRef(ref, d.name) : { code: "BROKEN_LINK", message: `"${d.name}" has a requirement line to "${ref}", but there is no input or decision with this id.` };
+          if (!structural.some((s) => s.code === problem.code && s.message === problem.message)) structural.push({ severity: "error", ...problem, ...where });
           continue;
         }
-        if (target.kind === "decision" && this.visiting.includes(ref)) {
-          const loop = [...this.visiting.slice(this.visiting.indexOf(ref)), ref].map((x) => this.engine.byId.get(x)?.name ?? x);
+        const key = target.unit.key(target.e.id);
+        if (target.e.kind === "decision" && this.visiting.includes(key)) {
+          const loop = [...this.visitingNames.slice(this.visiting.indexOf(key)), target.unit.qualify(target.e.name)];
           structural.push({ severity: "error", code: "CYCLE", message: `There is a loop in the requirements: ${loop.join(" \u2192 ")}. A decision cannot need itself.`, ...where });
-          vars[normalizeName(target.name)] = null;
+          this.bind(vars, unit, target, null);
           continue;
         }
-        vars[normalizeName(target.name)] = target.kind === "inputData" ? this.overrides.has(ref) ? this.overrides.get(ref) : this.inputs.get(ref) ?? null : this.decision(ref);
+        this.bind(vars, unit, target, target.e.kind === "inputData" ? this.overrides.has(key) ? this.overrides.get(key) : this.inputs.get(key) ?? null : this.decision(target.unit, target.e));
       }
-      this.knowledge(d, vars, structural);
+      this.knowledge(unit, d, vars, structural);
       const start = this.rt.warnings.length;
       let value = null;
       if (!d.expression) structural.push({ severity: "error", code: "NO_LOGIC", message: `The decision "${d.name}" has no logic yet, so it has no result.`, ...where });
-      else {
+      else if (structural.some((s) => s.code === "IMPORT_MISSING" || s.code === "IMPORT_NAMESPACE_MISMATCH")) {
+      } else {
         const trace = {};
         const outer = this.caller;
-        this.caller = d.id;
+        this.caller = id;
         try {
           value = this.at(where, void 0, () => this.expression(d.expression, new Scope(vars), where, trace));
         } finally {
@@ -12021,17 +12520,19 @@ var Run = class _Run {
       }
       result.value = value;
       result.json = toJson(value);
-      result.issues = [...structural, ...this.issuesSince(start, d)];
+      result.issues = [...structural, ...this.issuesSince(start, where, unit)];
       this.structural.push(...structural);
     } finally {
       this.visiting.pop();
+      this.visitingNames.pop();
+      this.current.engine = before2;
     }
     this.results.set(id, result);
     return result.value;
   }
   fitType(value, typeRef, what, where) {
     if (value === null || !typeRef) return value;
-    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.types.has(typeRef))) {
+    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === void 0) return value[0];
     }
     const m = this.engine.mismatch(value, typeRef, this.rt);
@@ -12040,100 +12541,109 @@ var Run = class _Run {
     return this.at(where, void 0, () => this.rt.warn("TYPE_MISMATCH", `${what} does not fit its type ${typeRef}: ${m}. So the result is null.`, void 0));
   }
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
-  knowledge(e, vars, structural) {
+  knowledge(unit, e, vars, structural) {
     for (const k of e.knowledgeRequirements) {
-      const target = this.engine.byId.get(k.requiredKnowledge);
-      if (!target || target.kind !== "bkm" && target.kind !== "decisionService") {
-        structural.push({
-          severity: "error",
-          code: "BROKEN_LINK",
-          message: k.requiredKnowledge.includes("#") ? `"${e.name}" needs "${k.requiredKnowledge}" from another model. Imported models are not supported yet.` : `"${e.name}" has a knowledge line to "${k.requiredKnowledge}", but there is no BKM or decision service with this id.`,
-          elementId: e.id,
-          elementName: e.name
-        });
+      const target = unit.resolve(k.requiredKnowledge);
+      if (!target || target.e.kind !== "bkm" && target.e.kind !== "decisionService") {
+        const problem = !target && k.requiredKnowledge.includes("#") ? unit.missingRef(k.requiredKnowledge, e.name) : { code: "BROKEN_LINK", message: `"${e.name}" has a knowledge line to "${k.requiredKnowledge}", but there is no BKM or decision service with this id.` };
+        if (!structural.some((s) => s.code === problem.code && s.message === problem.message)) structural.push({ severity: "error", ...problem, elementId: unit.key(e.id), elementName: e.name, ...unit.tag });
         continue;
       }
-      vars[normalizeName(target.name)] = this.callable(target);
+      this.bind(vars, unit, target, this.callable(target.unit, target.e));
     }
   }
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
-  recorded(e, params, invoke) {
+  recorded(unit, e, params, invoke) {
     return new FeelFunction(e.name, params, (args) => {
       const value = invoke(args);
       if (this.invocations.length < 500) {
         const named = {};
         params.forEach((p, i) => named[p] = toJson(args[i] ?? null));
-        this.invocations.push({ elementId: e.id, elementName: e.name, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value) });
       }
       return value;
     });
   }
-  callable(e) {
-    const cached = this.functions.get(e.id);
+  callable(unit, e) {
+    const id = unit.key(e.id);
+    const cached = this.functions.get(id);
     if (cached !== void 0) return cached;
-    const where = { elementId: e.id, elementName: e.name };
+    const where = { elementId: id, elementName: e.name, ...unit.tag };
     let fn;
     if (e.kind === "bkm") {
       const logic = e.encapsulatedLogic;
       if (!logic || !logic.body) {
-        fn = this.recorded(e, [], () => this.at(where, void 0, () => this.rt.warn("NO_LOGIC", `The BKM "${e.name}" has no logic yet, so a call gives null.`, void 0)));
+        fn = this.recorded(unit, e, [], () => this.at(where, void 0, () => this.rt.warn("NO_LOGIC", `The BKM "${e.name}" has no logic yet, so a call gives null.`, void 0)));
       } else {
         const vars = {};
         const structural = [];
         const holder = {};
-        const self = this.recorded(e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn.invoke(args));
-        this.functions.set(e.id, self);
+        const self = this.recorded(unit, e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn.invoke(args));
+        this.functions.set(id, self);
         vars[normalizeName(e.name)] = self;
-        this.knowledge(e, vars, structural);
+        this.knowledge(unit, e, vars, structural);
         for (const s of structural) this.at(where, void 0, () => this.rt.warn(s.code, s.message, void 0));
-        holder.fn = this.functionValue(e.name, logic, new Scope(vars), where);
+        holder.fn = this.within(unit, () => this.functionValue(e.name, logic, new Scope(vars), where));
         return self;
       }
     } else {
-      const params = [...e.inputDecisions, ...e.inputData].map((id) => normalizeName(this.engine.byId.get(id)?.name ?? id));
       const ids = [...e.inputDecisions, ...e.inputData];
-      fn = this.recorded(e, params, (args) => {
-        const inner = new _Run(this.engine, this.rt);
-        inner.inputs = this.inputs;
-        inner.invocations = this.invocations;
-        inner.caller = this.caller;
-        for (let i = 0; i < ids.length; i++) {
-          let value = args[i] ?? null;
-          const target = this.engine.byId.get(ids[i]);
-          const typeRef = target && (target.kind === "inputData" || target.kind === "decision") ? target.variable.typeRef : void 0;
-          if (value !== null && typeRef) {
-            if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === void 0) value = value[0];
-            else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === void 0) value = [value];
-            const m = this.engine.mismatch(value, typeRef, this.rt);
-            if (m)
-              return this.at(
-                where,
-                void 0,
-                () => this.rt.warn("BAD_ARGUMENT", `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, void 0)
-              );
+      const targets = ids.map((ref) => unit.resolve(ref));
+      const params = ids.map((ref, i) => normalizeName(targets[i]?.e.name ?? ref));
+      fn = this.recorded(
+        unit,
+        e,
+        params,
+        (args) => this.within(unit, () => {
+          const inner = new _Run(unit, this.rt, this);
+          inner.inputs = this.inputs;
+          inner.invocations = this.invocations;
+          inner.caller = this.caller;
+          for (let i = 0; i < ids.length; i++) {
+            let value = args[i] ?? null;
+            const target = targets[i];
+            const owner = target?.unit ?? unit;
+            const typeRef = target && (target.e.kind === "inputData" || target.e.kind === "decision") ? target.e.variable.typeRef : void 0;
+            if (value !== null && typeRef) {
+              if (Array.isArray(value) && value.length === 1 && !owner.isCollectionType(typeRef) && owner.mismatch(value[0], typeRef, this.rt) === void 0) value = value[0];
+              else if (!Array.isArray(value) && owner.isCollectionType(typeRef) && owner.mismatch([value], typeRef, this.rt) === void 0) value = [value];
+              const m = owner.mismatch(value, typeRef, this.rt);
+              if (m)
+                return this.at(
+                  where,
+                  void 0,
+                  () => this.rt.warn("BAD_ARGUMENT", `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, void 0)
+                );
+            }
+            inner.overrides.set(target ? target.unit.key(target.e.id) : ids[i], value);
           }
-          inner.overrides.set(ids[i], value);
-        }
-        const out = {};
-        for (const id of e.outputDecisions) {
-          const target = this.engine.byId.get(id);
-          if (!target || target.kind !== "decision") {
-            this.at(where, void 0, () => this.rt.warn("BROKEN_LINK", `The decision service "${e.name}" has an output decision "${id}" that does not exist.`, void 0));
-            continue;
+          const out = {};
+          for (const ref of e.outputDecisions) {
+            const target = unit.resolve(ref);
+            if (!target || target.e.kind !== "decision") {
+              this.at(where, void 0, () => this.rt.warn("BROKEN_LINK", `The decision service "${e.name}" has an output decision "${ref}" that does not exist.`, void 0));
+              continue;
+            }
+            out[target.e.name] = inner.decision(target.unit, target.e);
           }
-          out[target.name] = inner.decision(id);
-        }
-        for (const s of inner.structural) this.at({ elementId: s.elementId, elementName: s.elementName }, void 0, () => this.rt.warn(s.code, s.message, void 0));
-        const keys = Object.keys(out);
-        return keys.length === 1 ? out[keys[0]] : out;
-      });
+          for (const s of inner.structural)
+            this.at(
+              { elementId: s.elementId, elementName: s.elementName, ...s.modelNamespace !== void 0 ? { importName: s.importName, modelNamespace: s.modelNamespace } : {} },
+              void 0,
+              () => this.rt.warn(s.code, s.message, void 0)
+            );
+          const keys = Object.keys(out);
+          return keys.length === 1 ? out[keys[0]] : out;
+        })
+      );
     }
-    this.functions.set(e.id, fn);
+    this.functions.set(id, fn);
     return fn;
   }
   functionValue(name, def, scope, where) {
     const params = def.parameters.map((p) => normalizeName(p.name));
-    return new FeelFunction(name, params, (args) => {
+    const home = this.engine;
+    const call2 = (args) => {
       if (def.functionKind && def.functionKind !== "FEEL")
         return this.at(where, void 0, () => this.rt.warn("UNSUPPORTED", `"${name}" is a ${def.functionKind} function. Only FEEL functions can be evaluated.`, void 0));
       if (!def.body) return null;
@@ -12162,7 +12672,8 @@ var Run = class _Run {
       } finally {
         this.depth--;
       }
-    });
+    };
+    return new FeelFunction(name, params, (args) => this.engine === home ? call2(args) : this.within(home, () => call2(args)));
   }
   // ------------------------------------------------------------ boxed expressions
   /** Evaluates an expression and checks the result against the type that the expression declares for itself. */
@@ -12488,22 +12999,39 @@ function typeOfPath(engine2, text, parameters) {
   }
   if (n.type !== "name") return void 0;
   let typeRef;
+  let unit = engine2;
   if (parameters.has(n.name)) typeRef = parameters.get(n.name);
   else {
-    const e = engine2.byName.get(n.name);
+    let e = engine2.byName.get(n.name);
+    if (!e) {
+      for (const l of engine2.links) {
+        if (!l.unit) continue;
+        const inner = l.name === "" ? l.unit.byName.get(n.name) : l.name === n.name && path.length ? l.unit.byName.get(path[0]) : void 0;
+        if (!inner) continue;
+        e = inner;
+        unit = l.unit;
+        if (l.name !== "") path.shift();
+        break;
+      }
+    }
     if (e && (e.kind === "inputData" || e.kind === "decision")) typeRef = e.variable.typeRef;
   }
-  let item = typeRef ? engine2.types.get(typeRef) : void 0;
-  if (!item) return path.length ? void 0 : typeRef;
+  let found = unit.lookupType(typeRef);
+  if (!found) return path.length ? void 0 : typeRef;
   for (const step of path) {
-    while (item && !item.components.length && item.typeRef && engine2.types.has(item.typeRef)) item = engine2.types.get(item.typeRef);
-    item = item?.components.find((x) => normalizeName(x.name) === step);
-    if (!item) return void 0;
+    for (let guard = 0; guard < 10 && !found.item.components.length && found.item.typeRef; guard++) {
+      const next = found.unit.lookupType(found.item.typeRef);
+      if (!next) break;
+      found = next;
+    }
+    const field = found.item.components.find((x) => normalizeName(x.name) === step);
+    if (!field) return void 0;
+    found = { item: field, unit: found.unit };
   }
-  return item;
+  return found;
 }
-function analyzeTable(model, elementId) {
-  const engine2 = new EngineImpl(model, {});
+function analyzeTable(model, elementId, options = {}) {
+  const engine2 = new EngineImpl(model, options);
   const element = engine2.find(elementId);
   let table;
   const parameters = /* @__PURE__ */ new Map();
@@ -12542,10 +13070,10 @@ function analyzeTable(model, elementId) {
     if (type && typeof type !== "string") {
       let t = type;
       for (let guard = 0; t && guard < 10; guard++) {
-        if (t.allowedValues?.text.trim()) allowedTexts.push(t.allowedValues.text);
-        if (t.typeConstraint?.text.trim()) allowedTexts.push(t.typeConstraint.text);
-        baseType = t.typeRef;
-        t = t.typeRef ? engine2.types.get(t.typeRef) : void 0;
+        if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
+        if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+        baseType = t.item.typeRef;
+        t = t.unit.lookupType(t.item.typeRef);
       }
     }
     const allowed = [];
@@ -12566,11 +13094,16 @@ function analyzeTable(model, elementId) {
     const distinct2 = [];
     for (const p of all) if (!distinct2.some((d) => feelEquals(d, p) === true)) distinct2.push(p);
     if (kind === void 0) {
+      if (cells.some((row) => row[c]))
+        return unknown(`Input column ${c + 1} ("${title}") has a test with no fixed value to compare with (for example null). The check cannot make test values for it.`);
       samples = [{ value: null, slot: 0, label: "any value" }];
     } else if (kind === "boolean") {
       columnKind = "set";
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === "string") {
+      const ordered = (n) => n.type === "range" || n.type === "unaryCmp" && n.op !== "=" && n.op !== "!=" || n.type === "unaryTests" && n.tests.some(ordered) || n.type === "list" && n.items.some(ordered);
+      if (cells.some((row) => row[c] && ordered(row[c])) || allowed.some(ordered))
+        return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = "set";
       samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       const plainList = (n) => n.type === "str" || n.type === "list" && n.items.every(plainList) || n.type === "unaryTests" && !n.negate && n.tests.every(plainList);
@@ -12580,6 +13113,8 @@ function analyzeTable(model, elementId) {
         samples.push({ value: other, slot: samples.length, label: "any other value" });
       }
     } else if (kind === "number" || kind === "date") {
+      if (kind === "number" && distinct2.some((p) => typeof p !== "number"))
+        return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
       columnKind = "ordered";
       distinct2.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct2[0], -1);
@@ -12912,6 +13447,49 @@ function checkAsk(result, sidecar, input) {
   return assembleOptions(sidecar, q, input).problem ?? null;
 }
 
+// ../wizard/src/format.ts
+function singular(listName, typeName) {
+  const fromName = (raw) => {
+    if (!raw) return null;
+    const words = raw.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim().toLowerCase();
+    if (!/^[a-z][a-z ]*$/.test(words)) return null;
+    const parts = words.split(" ");
+    const last = parts[parts.length - 1];
+    let one = null;
+    if (/[^aeiou]ies$/.test(last) && last.length > 4) one = last.slice(0, -3) + "y";
+    else if (/(sses|shes|ches|xes|zes)$/.test(last)) one = last.slice(0, -2);
+    else if (/[^su]s$/.test(last) && !/(is|ss)$/.test(last) && last.length > 3) one = last.slice(0, -1);
+    if (!one) return null;
+    return [...parts.slice(0, -1), one].join(" ");
+  };
+  const fromType = (raw) => {
+    if (!raw) return null;
+    const m = /^t(?:_|(?=[A-Z]))(.+)$/.exec(raw) ?? /^(.+?)(?:Type|_t)$/.exec(raw);
+    if (!m) return null;
+    const words = m[1].replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim().toLowerCase();
+    return /^[a-z][a-z ]*$/.test(words) && !/(list|items|s)$/.test(words) ? words : null;
+  };
+  return fromName(listName) ?? fromType(typeName);
+}
+function templateFields(template) {
+  return [...template.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1].trim());
+}
+function rangeHint(allowed) {
+  const t = allowed?.trim();
+  if (!t) return null;
+  const num2 = "(-?\\d+(?:\\.\\d+)?)";
+  let m = new RegExp(`^([\\[(\\]])\\s*${num2}\\s*\\.\\.\\s*${num2}\\s*([\\])\\[])$`).exec(t);
+  if (m) {
+    const open = m[1] !== "[";
+    const close = m[4] !== "]";
+    if (!open && !close) return `From ${m[2]} to ${m[3]}`;
+    return `${open ? "More than" : "From"} ${m[2]}${close ? `, less than ${m[3]}` : ` to ${m[3]}`}`;
+  }
+  m = new RegExp(`^(>=|>|<=|<)\\s*${num2}$`).exec(t);
+  if (m) return m[1] === ">=" ? `${m[2]} or more` : m[1] === ">" ? `More than ${m[2]}` : m[1] === "<=" ? `${m[2]} or less` : `Less than ${m[2]}`;
+  return null;
+}
+
 // ../wizard/src/form.ts
 var SIMPLE = {
   number: "number",
@@ -12985,6 +13563,7 @@ function buildFormPlan(engine2, model, sidecar) {
     let components = def.components ?? [];
     let typeRef = def.typeRef;
     let description = def.description;
+    const namedType = def.typeRef;
     for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
       const t = types.get(typeRef);
       list2 = list2 || t.isCollection;
@@ -13007,8 +13586,18 @@ function buildFormPlan(engine2, model, sidecar) {
       children: [],
       ...copy.help ?? description ? { help: copy.help ?? description } : {},
       ...copy.unit ? { unit: copy.unit } : {},
-      ...copy.placeholder ? { placeholder: copy.placeholder } : {}
+      ...copy.placeholder ? { placeholder: copy.placeholder } : {},
+      ...typeof copy.required === "boolean" ? { required: copy.required } : {}
     };
+    if (kind === "number" && !values) {
+      const hint = rangeHint(allowed);
+      if (hint) out.hint = hint;
+    }
+    if (list2) {
+      const one = copy.itemName ?? singular(name || fallbackLabel, namedType);
+      if (one) out.itemName = one;
+      if (copy.item && kind === "group") out.itemTemplate = copy.item;
+    }
     if (kind === "choice") {
       out.choices = values.map((value) => ({ value, label: has2(copy.choices, String(value)) ? copy.choices[String(value)] : String(value) }));
     }
@@ -13040,7 +13629,7 @@ function buildFormPlan(engine2, model, sidecar) {
     walk(root);
     return { input: input.name, title, root, paths, ...copy?.intro ? { intro: copy.intro } : {} };
   });
-  return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, steps, notes };
+  return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, modelName: typeof model.name === "string" ? model.name.trim() : "", steps, notes };
 }
 function sentence(name) {
   const s = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim();
@@ -13459,7 +14048,7 @@ function formShape(d, c) {
   }
   const pres = c.map(d, "presentation", "", false);
   if (pres) {
-    const keys = ["title", "intro", "disclaimer", "back", "restart", "next", "showResult"];
+    const keys = ["title", "intro", "disclaimer", "back", "restart", "next", "showResult", "start"];
     for (const k of keys) c.text(pres, k, "presentation", false);
     c.unknownKeys(pres, keys, "presentation");
   }
@@ -13480,11 +14069,13 @@ function formShape(d, c) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ["label", "help", "unit", "placeholder"]) c.text(copy, k, fp, false);
+          for (const k of ["label", "help", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
+          if (has3(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
+          if (typeof copy.item === "string" && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} \xB7 {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, "widget", fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(", ")}.`);
           c.textMap(copy, "choices", fp, false);
-          c.unknownKeys(copy, ["label", "help", "unit", "placeholder", "widget", "choices"], fp);
+          c.unknownKeys(copy, ["label", "help", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
         }
         c.unknownKeys(s, ["input", "title", "intro", "fields"], p);
       });
@@ -13514,7 +14105,31 @@ function formShape(d, c) {
       c.text(dd, "label", `results.decisions.${k}`, false);
       if (has3(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
     }
-    c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions"], "results");
+    for (const k of ["why", "headline"]) {
+      if (!has3(results, k)) continue;
+      const list2 = results[k];
+      if (!Array.isArray(list2)) {
+        c.error(`results.${k}`, `"${k}" must be a list of names, but it is ${describe2(list2)}.`);
+        continue;
+      }
+      const seen = /* @__PURE__ */ new Set();
+      list2.forEach((name, i) => {
+        if (typeof name !== "string" || !name.trim()) c.error(`results.${k}[${i}]`, `An entry of "${k}" must be a name (text), but it is ${describe2(name)}.`);
+        else if (seen.has(name)) c.error(`results.${k}[${i}]`, `"${name}" is in "${k}" two times.`);
+        seen.add(name);
+      });
+    }
+    const format = c.map(results, "format", "results", false);
+    for (const k of Object.keys(format ?? {})) {
+      const f = c.map(format, k, "results.format");
+      if (!f) continue;
+      const fp = `results.format.${k}`;
+      if (has3(f, "decimals") && !(typeof f.decimals === "number" && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe2(f.decimals)}.`);
+      c.text(f, "unit", fp, false);
+      if (!has3(f, "decimals") && !has3(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
+      c.unknownKeys(f, ["decimals", "unit"], fp);
+    }
+    c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions", "why", "headline", "format"], "results");
   }
   const record = c.map(d, "record", "", false);
   if (record) {
@@ -13610,13 +14225,41 @@ function formModelCheck(s, model, engine2, c) {
       return c.error(`steps[${i}].input`, exists ? `The decision "${plan.decision.name}" does not use the input "${step.input}". It uses: ${quote(inputs)}.` : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
     }
     const paths = planStep.paths;
+    const fieldAt = (path) => {
+      const walk = (f) => f.path === path ? f : f.children.map(walk).find(Boolean);
+      return walk(planStep.root);
+    };
     for (const f of Object.keys(step.fields ?? {})) {
-      if (!paths.includes(f)) c.error(`steps[${i}].fields.${f}`, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+      const fp = `steps[${i}].fields.${f}`;
+      if (!paths.includes(f) && !(f === "value" && planStep.root.path === "value")) {
+        c.error(fp, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+        continue;
+      }
+      const copy = step.fields[f];
+      const field = fieldAt(f);
+      if (!field) continue;
+      for (const k of ["item", "itemName"]) {
+        if (copy[k] !== void 0 && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+      }
+      if (typeof copy.item === "string" && field.list) {
+        if (field.kind !== "group") c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);
+        else {
+          const names = field.children.map((x) => x.name);
+          for (const name of templateFields(copy.item)) if (!names.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${f}" has no such field. Its fields are: ${quote(names)}.`);
+        }
+      }
     }
   });
   const known = Object.values(engine2.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
   for (const k of Object.keys(s?.results?.decisions ?? {})) {
     if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+  }
+  (s?.results?.why ?? []).forEach((k, i) => {
+    if (typeof k === "string" && !known.includes(k)) c.error(`results.why[${i}]`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+    else if (typeof k === "string" && s?.results?.decisions?.[k]?.hide) c.warn(`results.why[${i}]`, `"${k}" is in "why", but "results.decisions.${k}.hide" is true, so it is not shown.`);
+  });
+  for (const k of Object.keys(s?.results?.format ?? {})) {
+    if (!known.some((name) => k === name || k.startsWith(`${name}.`))) c.warn(`results.format.${k}`, `"${k}" does not start with the name of a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
   }
 }
 
@@ -13719,37 +14362,37 @@ function formatProblems(problems, fileName = "sidecar") {
 var VALUE_VIEW_CSS = `
 .wz-v-num { font-variant-numeric: tabular-nums; }
 .wz-v-none { color: var(--wz-n-500); }
-.wz-v-group { margin: 0; display: grid; grid-template-columns: 1fr; border-top: 1px solid var(--wz-n-200); }
-.wz-v-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--wz-n-200); align-items: baseline; }
+.wz-v-group { margin: 0; display: grid; grid-template-columns: 1fr; }
+.wz-v-row { display: grid; grid-template-columns: minmax(120px, 34%) 1fr; gap: 2px 16px; padding: 8px 0; border-top: 1px solid var(--wz-n-200); align-items: baseline; }
+.wz-v-row:first-child { border-top: 0; }
 .wz-v-row-wide { grid-template-columns: 1fr; }
 .wz-v-row dt { color: var(--wz-n-600); font-size: 14px; line-height: 20px; }
 .wz-v-row dd { margin: 0; font-size: 15px; line-height: 22px; color: var(--wz-ink); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
-.wz-v-row dd.wz-v-num { font-weight: 600; }
-.wz-v-nested { border-top: 0; padding-left: 12px; border-left: 2px solid var(--wz-n-200); }
-.wz-v-nested .wz-v-row:last-child { border-bottom: 0; }
+.wz-v-row-wide dd { padding-top: 2px; }
+.wz-v-nested { padding-left: 12px; border-left: 2px solid var(--wz-n-200); }
 .wz-v-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.wz-v-chips li { padding: 2px 10px; border-radius: 999px; background: var(--wz-n-100); border: 1px solid var(--wz-n-200); font-size: 14px; line-height: 20px; font-weight: 500; }
-.wz-v-lines { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-weight: 400; }
+.wz-v-chips li { padding: 2px 10px; border-radius: 999px; background: var(--wz-prussian-50); color: var(--wz-prussian-500); font-size: 14px; line-height: 20px; font-weight: 500; }
+.wz-v-lines { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-weight: 400; }
+.wz-v-lines li { position: relative; padding-left: 16px; }
+.wz-v-lines li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--wz-prussian-300); }
 .wz-v-stack { display: flex; flex-direction: column; gap: 10px; }
-.wz-v-block { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.wz-v-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.wz-v-block > .wz-v-scroll { align-self: stretch; }
 .wz-v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--wz-n-200); border-radius: 6px; background: #fff; }
 .wz-v-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; font-weight: 400; }
-.wz-v-table th { text-align: left; font-weight: 600; font-size: 13px; color: var(--wz-n-600); padding: 8px 12px; background: var(--wz-n-100); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
-.wz-v-table td { padding: 8px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; }
+.wz-v-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--wz-n-600); padding: 7px 12px; background: var(--wz-pampas); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
+.wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); }
 .wz-v-table tr:last-child td { border-bottom: 0; }
 .wz-v-table th.wz-v-num, .wz-v-table td.wz-v-num { text-align: right; white-space: nowrap; }
 .wz-v-table td.wz-v-date { white-space: nowrap; }
-.wz-v-more { align-self: flex-start; }
-.wz-outcome .wz-v-group, .wz-outcome .wz-v-scroll { background: #fff; border-radius: 6px; }
-.wz-outcome > .wz-v-group { border: 1px solid var(--wz-n-200); padding: 0 14px; }
-.wz-outcome > .wz-v-group > .wz-v-row:last-child { border-bottom: 0; }
-.wz-reason-value { padding-top: 2px; }
+.wz-v-table td .wz-v-scroll { margin: 2px 0; }
+.wz-v-more { align-self: flex-start; min-height: 36px; }
 @media (max-width: 520px) {
   .wz-v-row { grid-template-columns: 1fr; gap: 0; }
   .wz-v-table thead { display: none; }
   .wz-v-table tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--wz-n-200); }
   .wz-v-table tr:last-child { border-bottom: 0; }
-  .wz-v-table td { display: grid; grid-template-columns: 40% 1fr; gap: 8px; border: 0; padding: 3px 12px; text-align: left !important; white-space: normal !important; }
+  .wz-v-table td { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr); gap: 8px; border: 0; padding: 2px 12px; text-align: left !important; white-space: normal !important; }
   .wz-v-table td::before { content: attr(data-label); color: var(--wz-n-600); font-size: 13px; }
 }
 `;
@@ -13787,6 +14430,7 @@ var BASE_CSS = (
 .wz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wz-muted { color: var(--wz-n-600); }
 .wz-icon { flex: none; }
+.wz-btn-label { display: contents; }
 
 /* ------------------------------------------------------------ header */
 .wz-top { max-width: 1120px; margin: 0 auto; padding: 20px 0 16px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; }
@@ -13882,7 +14526,7 @@ var BASE_CSS = (
 .wz-link:hover { color: var(--wz-cerulean-800); }
 .wz-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; padding-top: 4px; }
 .wz-actions:has(> span:first-child:empty):not(:has(.wz-actions-right > *)) { display: none; }
-.wz-actions-right { display: flex; gap: 12px; margin-left: auto; }
+.wz-actions-right { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 12px; margin-left: auto; }
 .wz-options + .wz-actions { margin-top: 20px; }
 
 /* ------------------------------------------------------------ disclosure */
@@ -13991,59 +14635,241 @@ var BASE_CSS = (
 .wz-dots { display: flex; flex-wrap: wrap; gap: 4px; }
 .wz-dot { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid transparent; }
 
-/* ------------------------------------------------------------ form mode */
-.wz-form { display: flex; flex-direction: column; gap: 20px; }
-.wz-fields { display: flex; flex-direction: column; gap: 20px; }
+/* ------------------------------------------------------------ form mode: page */
+.wz-mode-form .wz-top { align-items: center; padding: 14px 0 12px; }
+.wz-mode-form .wz-body-single, .wz-mode-form:has(.wz-body-single) .wz-top { max-width: 800px; }
+.wz-mode-form .wz-card { overflow: clip; }
+.wz-mode-form .wz-card-body { gap: 24px; }
+.wz-mode-form .wz-kicker { margin: 0; }
+.wz-step-head, .wz-start-head { display: flex; flex-direction: column; gap: 6px; }
+.wz-title-xl { font-size: 28px; line-height: 36px; }
+@media (min-width: 600px) { .wz-title-xl { font-size: 34px; line-height: 42px; } }
+.wz-lead { font-size: 17px; line-height: 26px; color: var(--wz-n-600); max-width: 60ch; margin-top: 4px; }
+.wz-btn-lg { min-height: 48px; padding: 0 26px; font-size: 16px; }
+.wz-btn-primary-soft { border-color: var(--wz-cerulean-700); color: var(--wz-cerulean-800); background: #fff; }
+.wz-btn-primary-soft:hover:not(:disabled) { background: var(--wz-cerulean-50); }
+.wz-notice { display: flex; gap: 8px; align-items: flex-start; padding: 10px 14px; border-radius: 6px; background: var(--wz-success-bg); color: #1f5c39; font-size: 14px; line-height: 20px; }
+.wz-notice .wz-icon { margin-top: 2px; }
+
+/* the steps by name */
+.wz-stepper { padding: 14px 16px; border-bottom: 1px solid var(--wz-n-200); }
+@media (min-width: 600px) { .wz-stepper { padding: 14px 32px; } }
+.wz-stepper ol { display: flex; align-items: center; gap: 6px; }
+.wz-stepper-item { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.wz-stepper-item:not(:last-child) { flex: 1 1 auto; }
+.wz-stepper-item:not(:last-child)::after { content: ""; flex: 1 1 12px; min-width: 8px; height: 2px; border-radius: 1px; background: var(--wz-progress-light); }
+.wz-stepper-item.is-done::after { background: var(--wz-cerulean-700); }
+.wz-stepper-button { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 4px 8px 4px 4px; margin-left: -4px; border: 0; border-radius: 999px; background: none; color: var(--wz-n-600); font-size: 14px; line-height: 20px; font-weight: 500; text-align: left; }
+button.wz-stepper-button:hover { background: var(--wz-cerulean-50); color: var(--wz-cerulean-800); }
+.wz-stepper-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--wz-progress-light); background: #fff; color: var(--wz-n-600); font-size: 12px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wz-stepper-item.is-done .wz-stepper-mark { background: var(--wz-cerulean-700); border-color: var(--wz-cerulean-700); color: #fff; }
+.wz-stepper-item.is-current .wz-stepper-mark { border-color: var(--wz-cerulean-700); color: var(--wz-cerulean-800); box-shadow: 0 0 0 4px var(--wz-cerulean-100); }
+.wz-stepper-item.is-current .wz-stepper-button { color: var(--wz-prussian-500); font-weight: 700; }
+.wz-stepper-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 599px) { .wz-stepper-item:not(.is-current) .wz-stepper-label { display: none; } .wz-stepper-item:not(.is-current) .wz-stepper-button { padding-right: 4px; } }
+
+/* first screen */
+.wz-start .wz-card-body { gap: 28px; }
+@media (min-width: 600px) { .wz-start .wz-card-body { padding: 40px 40px 32px; } }
+.wz-start .wz-kicker { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--wz-cerulean-800); }
+.wz-start-steps .wz-h3 { margin-bottom: 12px; }
+.wz-plan { display: flex; flex-direction: column; }
+.wz-plan-item { position: relative; display: flex; gap: 14px; padding-bottom: 16px; }
+.wz-plan-item:last-child { padding-bottom: 0; }
+.wz-plan-item:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 30px; bottom: 2px; width: 2px; border-radius: 1px; background: var(--wz-progress-light); }
+.wz-plan-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--wz-prussian-50); color: var(--wz-prussian-500); font-size: 13px; font-weight: 700; }
+.wz-plan-result .wz-plan-mark { background: var(--wz-cerulean-700); color: #fff; }
+.wz-plan-text { display: flex; flex-direction: column; min-width: 0; padding-top: 2px; }
+.wz-plan-title { font-size: 16px; line-height: 24px; font-weight: 500; color: var(--wz-prussian-500); }
+.wz-plan-needs { font-size: 14px; line-height: 20px; color: var(--wz-n-600); }
+.wz-start-actions { justify-content: flex-start; padding-top: 0; }
+.wz-start .wz-disclaimer { padding-top: 16px; border-top: 1px solid var(--wz-n-200); }
+
+/* ------------------------------------------------------------ form mode: fields */
+.wz-form { display: flex; flex-direction: column; gap: 24px; }
+.wz-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; min-width: 0; }
+.wz-fields > * { grid-column: 1 / -1; min-width: 0; }
+@media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.wz-label { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-ink); }
+.wz-label { display: flex; align-items: baseline; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-ink); }
+.wz-mark { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--wz-n-600); }
+.wz-mark-required { color: var(--wz-danger); font-size: 15px; font-weight: 700; margin-left: -4px; }
 .wz-input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: #fff; font-size: 16px; line-height: 24px; color: var(--wz-ink); }
 .wz-input::placeholder { color: #8a919c; }
 .wz-input:hover { border-color: var(--wz-prussian-300); }
 .wz-input:focus-visible { outline: none; border-color: var(--wz-cerulean-500); box-shadow: 0 0 0 1px var(--wz-cerulean-500); border-radius: 4px; }
 .wz-input[aria-invalid="true"] { border-color: var(--wz-danger); box-shadow: 0 0 0 1px var(--wz-danger); }
+.wz-input-number { font-variant-numeric: tabular-nums; }
+.wz-field-text > .wz-input, .wz-field-duration > .wz-input { max-width: 480px; }
 .wz-textarea { resize: vertical; }
-.wz-input-unit { display: flex; align-items: center; gap: 10px; }
-.wz-input-unit .wz-input { max-width: 240px; }
-.wz-unit { font-size: 15px; color: var(--wz-n-600); }
+.wz-select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, var(--wz-prussian-300) 50%), linear-gradient(135deg, var(--wz-prussian-300) 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+.wz-input-unit { display: flex; align-items: center; border: 1px solid var(--wz-n-300); border-radius: 4px; background: #fff; }
+.wz-input-unit:hover { border-color: var(--wz-prussian-300); }
+.wz-input-unit:focus-within { border-color: var(--wz-cerulean-500); box-shadow: 0 0 0 1px var(--wz-cerulean-500); }
+.wz-input-unit:has([aria-invalid="true"]) { border-color: var(--wz-danger); box-shadow: 0 0 0 1px var(--wz-danger); }
+.wz-input-unit .wz-input, .wz-input-unit .wz-input:focus-visible, .wz-input-unit .wz-input[aria-invalid="true"] { flex: 1; min-width: 0; min-height: 42px; border: 0; box-shadow: none; background: transparent; }
+.wz-unit { flex: none; padding: 0 12px 0 4px; font-size: 15px; color: var(--wz-n-600); white-space: nowrap; }
 .wz-field-help { font-size: 14px; line-height: 20px; color: var(--wz-n-600); }
 .wz-field-error { font-size: 14px; line-height: 20px; color: var(--wz-danger); font-weight: 500; }
 .wz-radios { display: flex; flex-direction: column; gap: 8px; }
-.wz-radios-inline { flex-direction: row; flex-wrap: wrap; }
-.wz-radio-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--wz-n-300); border-radius: 6px; cursor: pointer; font-size: 16px; color: var(--wz-prussian-500); background: #fff; }
-.wz-radios-inline .wz-radio-row { min-width: 112px; }
+.wz-radios-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.wz-radio-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--wz-n-300); border-radius: 6px; cursor: pointer; font-size: 16px; color: var(--wz-prussian-500); background: #fff; transition: background 120ms, border-color 120ms; }
 .wz-radio-row:hover { background: var(--wz-cerulean-50); border-color: var(--wz-cerulean-500); }
 .wz-radio-row:has(.wz-radio:checked) { border-color: var(--wz-cerulean-700); box-shadow: inset 0 0 0 1px var(--wz-cerulean-700); background: var(--wz-cerulean-50); font-weight: 500; }
 .wz-radio-row:has(.wz-radio:focus-visible) { outline: 2px solid var(--wz-cerulean-500); outline-offset: 2px; }
-.wz-group { border: 1px solid var(--wz-n-200) !important; border-radius: 6px; padding: 12px 16px 16px !important; display: flex; flex-direction: column; gap: 12px; }
+.wz-seg-group { display: inline-flex; align-self: flex-start; border: 1px solid var(--wz-n-300); border-radius: 6px; background: #fff; overflow: hidden; }
+.wz-seg-option { position: relative; display: flex; cursor: pointer; }
+.wz-seg-option + .wz-seg-option { border-left: 1px solid var(--wz-n-300); }
+.wz-seg-text { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; min-width: 76px; padding: 0 16px; font-size: 15px; font-weight: 500; color: var(--wz-prussian-500); transition: background 120ms, color 120ms; }
+.wz-seg-text .wz-icon { display: none; }
+.wz-seg-option:hover .wz-seg-text { background: var(--wz-cerulean-50); }
+.wz-seg-option input:checked + .wz-seg-text { background: var(--wz-cerulean-700); color: #fff; }
+.wz-seg-option input:checked + .wz-seg-text .wz-icon { display: block; }
+.wz-seg-option input:focus-visible + .wz-seg-text { outline: 2px solid var(--wz-prussian-500); outline-offset: -4px; border-radius: 6px; }
+.wz-group { border: 1px solid var(--wz-n-200) !important; border-radius: 8px; padding: 12px 16px 16px !important; display: flex; flex-direction: column; gap: 12px; }
 .wz-group > legend { padding: 0 6px !important; margin-left: -6px; color: var(--wz-prussian-500); }
-.wz-list-item { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
-.wz-list-item > :first-child { flex: 1 1 220px; }
-.wz-list-group > .wz-btn { align-self: flex-start; }
-.wz-outcome { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 6px; background: var(--wz-prussian-50); border-left: 0; }
+
+/* ------------------------------------------------------------ form mode: lists */
+.wz-list-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.wz-list-block + .wz-list-block { padding-top: 8px; }
+.wz-list-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 36px; }
+.wz-list-title { display: flex; align-items: center; gap: 8px; font-size: 18px; line-height: 26px; font-weight: 500; color: var(--wz-prussian-500); }
+.wz-count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; padding: 1px 8px; border-radius: 999px; background: var(--wz-prussian-50); color: var(--wz-prussian-500); font-size: 12px; line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wz-add { align-self: flex-start; }
+.wz-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; padding: 16px; border: 1px dashed var(--wz-prussian-300); border-radius: 8px; background: var(--wz-pampas); }
+.wz-empty-text { font-size: 15px; line-height: 22px; color: var(--wz-n-600); }
+.wz-items { display: flex; flex-direction: column; border: 1px solid var(--wz-n-200); border-radius: 8px; background: #fff; overflow: clip; }
+.wz-item + .wz-item { border-top: 1px solid var(--wz-n-200); }
+.wz-item-toggle { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 12px; border: 0; background: none; text-align: left; color: var(--wz-prussian-500); }
+.wz-item-toggle:hover { background: var(--wz-cerulean-50); }
+.wz-item-toggle:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.wz-item-toggle .wz-icon-chevron { color: var(--wz-prussian-300); transition: transform 120ms; }
+.wz-item-toggle[aria-expanded="true"] .wz-icon-chevron { transform: rotate(90deg); }
+.wz-item-no { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: var(--wz-prussian-50); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.wz-item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wz-item-title { font-size: 15px; line-height: 22px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wz-item-summary { font-size: 13px; line-height: 18px; color: var(--wz-n-600); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (min-width: 600px) { .wz-item-text { flex-direction: row; align-items: baseline; gap: 12px; } .wz-item-title { flex: none; max-width: 60%; } .wz-item-summary { display: block; font-size: 14px; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; } }
+.wz-item-flag { display: none; flex: none; padding: 2px 10px; border-radius: 999px; background: var(--wz-danger-bg); color: var(--wz-danger); font-size: 12px; line-height: 16px; font-weight: 500; }
+.wz-item.has-problem .wz-item-flag { display: inline-flex; }
+.wz-item.is-open > .wz-item-head .wz-item-toggle { background: var(--wz-pampas); }
+.wz-item.is-open > .wz-item-head .wz-item-no { background: var(--wz-prussian-500); color: #fff; }
+.wz-item-body { display: flex; flex-direction: column; gap: 16px; padding: 16px 12px 12px; border-top: 1px solid var(--wz-n-200); }
+@media (min-width: 600px) { .wz-item-body { padding: 20px 16px 12px; } }
+.wz-item-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 1px solid var(--wz-n-200); }
+.wz-item-tools-right { display: flex; gap: 2px; margin-left: auto; }
+.wz-icon-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--wz-n-600); transition: background 120ms, color 120ms; }
+.wz-icon-btn:hover:not(:disabled) { background: var(--wz-prussian-50); color: var(--wz-prussian-500); }
+.wz-icon-btn[data-action="remove"]:hover:not(:disabled) { background: var(--wz-danger-bg); color: var(--wz-danger); }
+.wz-icon-btn:disabled { color: var(--wz-n-300); }
+.wz-list-nested { padding: 12px; border-radius: 8px; background: var(--wz-pampas); }
+.wz-list-nested .wz-list-title { font-size: 15px; line-height: 22px; }
+.wz-list-nested .wz-list-head { min-height: 0; }
+.wz-list-nested .wz-empty { background: #fff; padding: 12px; }
+.wz-values { display: flex; flex-direction: column; gap: 8px; }
+.wz-value-item { display: flex; align-items: flex-start; gap: 4px; }
+.wz-value-item > .wz-cell { flex: 1; max-width: 480px; }
+/* a small flat group as rows of a table */
+.wz-rows { display: flex; flex-direction: column; border: 1px solid var(--wz-n-200); border-radius: 8px; background: #fff; overflow: clip; }
+.wz-row { display: grid; align-items: center; gap: 4px 8px; padding: 6px 4px 6px 8px; }
+.wz-row + .wz-row { border-top: 1px solid var(--wz-n-200); }
+.wz-row-head { padding-top: 7px; padding-bottom: 7px; background: var(--wz-pampas); font-size: 13px; line-height: 20px; font-weight: 500; color: var(--wz-n-600); }
+.wz-row-th { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+.wz-row-unit { margin-left: 4px; font-weight: 400; }
+.wz-row-no { font-size: 12px; font-weight: 700; color: var(--wz-n-500); text-align: center; font-variant-numeric: tabular-nums; }
+.wz-row-tools { display: flex; justify-content: flex-end; }
+.wz-row-tools .wz-icon-btn { width: 36px; height: 36px; }
+.wz-row-errors { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 0 4px 2px 34px; }
+.wz-row-errors:not(:has(.wz-field-error:not([hidden]))) { display: none; }
+.wz-cell { min-width: 0; }
+.wz-cell .wz-input { min-height: 40px; padding: 6px 9px; font-size: 15px; line-height: 22px; }
+.wz-cell .wz-select { padding-right: 26px; background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; }
+.wz-cell .wz-seg-group { display: flex; }
+.wz-cell .wz-seg-option { flex: 1; }
+.wz-cell .wz-seg-text { flex: 1; min-height: 38px; min-width: 0; padding: 0 8px; font-size: 14px; }
+.wz-cell .wz-seg-option input:checked + .wz-seg-text .wz-icon { display: none; }
+.wz-row:focus-within { background: var(--wz-cerulean-50); }
+.wz-row-head:focus-within { background: var(--wz-pampas); }
+
+/* what was entered on the earlier steps */
+.wz-sofar { margin-top: 16px; padding: 16px 16px 8px; border-radius: 8px; background: #fff; box-shadow: var(--wz-shadow); }
+@media (min-width: 600px) { .wz-sofar { padding: 20px 32px 12px; } }
+.wz-sofar .wz-h3 { margin-bottom: 4px; }
+.wz-sofar-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--wz-n-200); }
+.wz-sofar-item:first-child { border-top: 0; }
+.wz-sofar-text { min-width: 0; display: flex; flex-direction: column; }
+.wz-sofar-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-prussian-500); }
+.wz-sofar-summary { font-size: 14px; line-height: 20px; color: var(--wz-n-600); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wz-sofar .wz-link { flex: none; min-height: 36px; }
+
+/* ------------------------------------------------------------ form mode: result */
+.wz-outcome { display: flex; flex-direction: column; gap: 12px; padding: 20px 16px; border-radius: 8px; background: var(--wz-prussian-50); }
+@media (min-width: 600px) { .wz-outcome { padding: 24px; } }
+.wz-outcome .wz-kicker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wz-outcome .wz-proposed { background: #fff; }
 .wz-outcome-positive { background: var(--wz-success-bg); }
-.wz-outcome-positive .wz-title { color: #1f5c39; }
+.wz-outcome-positive .wz-title, .wz-outcome-positive .wz-stat-main dd { color: #1f5c39; }
 .wz-outcome-caution { background: var(--wz-warning-bg); }
-.wz-outcome-caution .wz-title { color: #6b430e; }
+.wz-outcome-caution .wz-title, .wz-outcome-caution .wz-stat-main dd { color: #6b430e; }
 .wz-outcome-negative { background: var(--wz-danger-bg); }
-.wz-outcome-negative .wz-title { color: #8c1d17; }
+.wz-outcome-negative .wz-title, .wz-outcome-negative .wz-stat-main dd { color: #8c1d17; }
+.wz-outcome-value { font-size: 15px; line-height: 22px; color: var(--wz-n-600); }
+.wz-outcome-value strong { color: var(--wz-ink); font-weight: 500; }
+.wz-stats { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; }
+.wz-stat { flex: 1 1 150px; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 10px 14px 12px; border-radius: 6px; background: #fff; }
+.wz-stat dt { font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
+.wz-stat dd { font-size: 20px; line-height: 28px; font-weight: 500; color: var(--wz-prussian-500); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wz-stat-main { flex-basis: 100%; padding: 12px 16px 14px; }
+.wz-stat-main dd { font-size: 30px; line-height: 38px; font-weight: 700; letter-spacing: -0.01em; }
+.wz-outcome-more { padding: 2px 14px; border-radius: 6px; background: #fff; }
+.wz-outcome-more > .wz-v-scroll, .wz-outcome-more > .wz-v-block { margin: 12px 0; }
+.wz-outcome-more > .wz-v-chips, .wz-outcome-more > .wz-v-lines { padding: 12px 0; }
 .wz-reasons { display: flex; flex-direction: column; }
-.wz-reason { padding: 10px 0; border-top: 1px solid var(--wz-n-200); display: flex; flex-direction: column; gap: 6px; }
-.wz-reason:first-of-type { border-top: 0; padding-top: 2px; }
-.wz-reason-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.wz-reason-label { font-weight: 500; color: var(--wz-prussian-500); }
+.wz-reasons > .wz-h3, .wz-inputs .wz-h3 { margin-bottom: 8px; }
+.wz-reason-list { border: 1px solid var(--wz-n-200); border-radius: 8px; overflow: clip; }
+.wz-reason + .wz-reason { border-top: 1px solid var(--wz-n-200); }
+.wz-reason > .wz-disclosure-button, .wz-reason-line { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 14px; color: var(--wz-prussian-500); font-size: 15px; line-height: 22px; font-weight: 500; }
+.wz-reason > .wz-disclosure-button:hover { background: var(--wz-cerulean-50); color: var(--wz-prussian-500); }
+.wz-reason > .wz-disclosure-button:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.wz-reason > .wz-disclosure-button > .wz-icon { color: var(--wz-prussian-300); }
+.wz-reason > .wz-disclosure-button > span, .wz-reason-line { justify-content: space-between; }
+.wz-reason > .wz-disclosure-button > span { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.wz-reason-line { padding-left: 40px; gap: 12px; }
+.wz-reason-label { min-width: 0; }
+.wz-reason .wz-pill { flex: 0 0 auto; max-width: 58%; white-space: normal; text-align: right; font-size: 13px; line-height: 18px; padding: 3px 10px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.wz-reason-body.wz-disclosure-body { display: flex; flex-direction: column; gap: 10px; padding: 2px 14px 14px; }
+@media (min-width: 600px) { .wz-reason-body.wz-disclosure-body { padding-left: 40px; } }
 .wz-rules { display: flex; flex-direction: column; gap: 4px; }
 .wz-rule { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; font-size: 14px; line-height: 22px; color: var(--wz-n-600); }
 .wz-rule-no { font-size: 12px; font-weight: 700; color: var(--wz-prussian-300); white-space: nowrap; }
-.wz-summary { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
-.wz-summary-group { border: 1px solid var(--wz-n-200); border-radius: 6px; padding: 12px 16px; }
-.wz-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.wz-summary-head .wz-h4 { margin: 0; }
-.wz-summary-row { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid var(--wz-n-200); font-size: 14px; line-height: 20px; }
-.wz-summary-row:first-child { border-top: 0; }
-.wz-summary-row dt { color: var(--wz-n-600); }
-.wz-summary-row dd { text-align: right; font-weight: 500; }
-.wz-summary-row dd.wz-muted { font-weight: 400; font-style: italic; }
-.wz-depth-1 dt { padding-left: 12px; } .wz-depth-2 dt { padding-left: 24px; } .wz-depth-3 dt { padding-left: 36px; }
+.wz-inputs-disclosure { border: 1px solid var(--wz-n-200); border-radius: 8px; overflow: clip; }
+.wz-inputs-disclosure > .wz-disclosure-button { min-height: 48px; padding: 8px 14px; color: var(--wz-prussian-500); font-weight: 700; }
+.wz-inputs-disclosure > .wz-disclosure-button:hover { background: var(--wz-cerulean-50); }
+.wz-inputs-disclosure > .wz-disclosure-button > .wz-icon { color: var(--wz-prussian-300); }
+.wz-inputs-disclosure > .wz-disclosure-button:focus-visible { outline-offset: -2px; border-radius: 6px; }
+.wz-summary.wz-disclosure-body { display: flex; flex-direction: column; gap: 20px; padding: 4px 14px 16px; }
+.wz-summary-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.wz-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 2px; border-bottom: 2px solid var(--wz-prussian-50); }
+.wz-summary-head .wz-h4 { margin: 0; font-size: 15px; }
+.wz-result .wz-export { display: contents; }
+.wz-result-bar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 12px 16px; border-top: 1px solid var(--wz-n-200); border-radius: 0 0 8px 8px; background: rgba(255, 255, 255, 0.97); box-shadow: 0 -6px 16px rgba(0, 55, 85, 0.06); }
+@media (min-width: 600px) { .wz-result-bar { padding: 12px 32px; } }
+.wz-result-bar .wz-export-buttons { margin-left: auto; justify-content: flex-end; }
+@media (max-width: 899px) {
+  /* a narrow bar keeps one line: the less used actions show their icon only (the name stays for screen readers and as a tooltip) */
+  .wz-result-bar { flex-wrap: nowrap; }
+  .wz-result-bar .wz-export-buttons { flex-wrap: nowrap; }
+  .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
+  .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (max-width: 479px) {
+  /* a phone: Back is an arrow, and Print is left out (the record can still be copied and downloaded) */
+  .wz-result-bar { padding: 10px 12px; gap: 8px; }
+  .wz-result-bar .wz-btn-primary { padding: 0 14px; }
+  .wz-result-bar > .wz-btn { padding: 0; width: 44px; }
+  .wz-result-bar > .wz-btn .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .wz-result-bar [data-action="print"] { display: none; }
+}
 
 @media (prefers-reduced-motion: reduce) { .wz * { transition: none !important; } }
 
@@ -14054,12 +14880,12 @@ var BASE_CSS = (
   .wz-body, .wz-body:not(.wz-body-single) { display: block; }
   .wz-card, .wz-panel { box-shadow: none; border: 1px solid var(--wz-n-300); margin-bottom: 12pt; break-inside: auto; }
   .wz-side { position: static; max-height: none; overflow: visible; display: block; }
-  .wz-progress, .wz-actions, .wz-restart, .wz-export, .wz-trail-change, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron { display: none !important; }
+  .wz-progress, .wz-actions, .wz-restart, .wz-export, .wz-trail-change, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }
   .wz .wz-panel-disclosure > .wz-disclosure-body[hidden] { display: block !important; }
   .wz-disclosure-button { min-height: 0; padding-top: 8pt !important; padding-bottom: 4pt !important; color: var(--wz-prussian-500); }
-  .wz-design, .wz-finding, .wz-map-design, .wz-reason, .wz-summary-group, .wz-gate, .wz-trail-item { break-inside: avoid; }
+  .wz-design, .wz-finding, .wz-map-design, .wz-rule, .wz-stat, .wz-v-table tr, .wz-gate, .wz-trail-item { break-inside: avoid; }
   .wz-title { font-size: 18pt; line-height: 1.25; }
   .wz * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

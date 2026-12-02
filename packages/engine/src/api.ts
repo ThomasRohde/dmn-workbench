@@ -1,7 +1,7 @@
 /**
  * Result types of the public engine API (see index.ts for the functions).
  */
-import type { DmnModel, Issue } from './model';
+import type { DmnImport, DmnModel, InputData, Issue, ItemDefinition } from './model';
 import type { FeelValue } from './feel/values';
 
 export interface ParseDmnResult {
@@ -10,7 +10,11 @@ export interface ParseDmnResult {
   issues: Issue[];
 }
 
-/** Input values by input data name (or id). Plain JSON is accepted and converted to the declared types. */
+/**
+ * Input values by input data name (or id). Plain JSON is accepted and converted to the declared types.
+ * A value for an input of an imported model is given under its qualified name (`{ "rates.Customer": ... }`),
+ * nested under the import name (`{ rates: { Customer: ... } }`) or by namespace (`{ "<namespace>#Customer": ... }`).
+ */
 export type InputValues = Record<string, unknown>;
 
 export interface EvaluationResult {
@@ -27,8 +31,15 @@ export interface EvaluationResult {
 }
 
 export interface DecisionResult {
+  /** The id of the decision. For a decision of an imported model it is written as `namespace#id`. */
   id: string;
   name: string;
+  /** Only for a decision of an imported model: the name with the import name in front, for example `rates.Base rate`. */
+  qualifiedName?: string;
+  /** Only for a decision of an imported model: the import name (for a nested import `outer.inner`). */
+  importName?: string;
+  /** Only for a decision of an imported model: the namespace of that model. */
+  modelNamespace?: string;
   /** The FEEL value. Use `toJson` or `formatValue` to show it. `null` when the decision failed. */
   value: FeelValue;
   /** The value as plain JSON (dates and durations as ISO strings). */
@@ -66,11 +77,57 @@ export interface EvaluateOptions {
   now?: Date;
 }
 
+/**
+ * Where the engine finds the models that a model imports: a map by namespace, or a function that
+ * returns the model for an import (or undefined when it does not have it). `from` is the model that has the import.
+ */
+export type ImportSource = Record<string, DmnModel> | ((imp: DmnImport, from: DmnModel) => DmnModel | undefined);
+
+export interface EngineOptions extends EvaluateOptions {
+  /** The imported models. Models that these import must be given too (see `resolveImports`). */
+  imports?: ImportSource;
+}
+
+/** The result of `resolveImports`: the imported models by namespace (ready for the `imports` option) and the problems. */
+export interface ResolvedImports {
+  imports: Record<string, DmnModel>;
+  issues: Issue[];
+}
+
+/**
+ * Gives the file of an import: DMN XML text or a model that is already read. Return undefined when there is no such file.
+ * `from` is the model that has the import, so that a relative `locationURI` can be followed.
+ */
+export type ImportLoader = (locationURI: string | undefined, namespace: string, context: { import: DmnImport; from: DmnModel }) => string | DmnModel | undefined | null;
+export type AsyncImportLoader = (locationURI: string | undefined, namespace: string, context: { import: DmnImport; from: DmnModel }) => string | DmnModel | undefined | null | Promise<string | DmnModel | undefined | null>;
+
+/**
+ * An input data element as `engine.inputsOf` returns it. For an input of an imported model, `name` is the
+ * qualified name (`rates.Customer`), `id` is `namespace#id` and the type is written so that `engine.findType` finds it.
+ */
+export type EngineInput = InputData & {
+  /** Only for an input of an imported model: the name inside that model. */
+  localName?: string;
+  importName?: string;
+  modelNamespace?: string;
+};
+
+/** A type as `engine.findType` returns it, with the model it comes from. */
+export interface FoundType {
+  type: ItemDefinition;
+  /** '' for a type of the model itself. Pass it to `findType` to look up the types that this type refers to. */
+  importName: string;
+  modelNamespace: string;
+}
+
 /** One call of a BKM or decision service during an evaluation. */
 export interface InvocationTrace {
-  /** id and name of the BKM or decision service that was called. */
+  /** id and name of the BKM or decision service that was called. For an element of an imported model the id is `namespace#id`. */
   elementId: string;
   elementName: string;
+  /** Only for an element of an imported model: the import name and the namespace of that model. */
+  importName?: string;
+  modelNamespace?: string;
   /** id of the decision that (directly or through other BKMs) made the call. */
   callerId?: string;
   /** Argument values by parameter name, as plain JSON. */

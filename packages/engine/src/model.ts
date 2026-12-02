@@ -354,6 +354,9 @@ export interface Issue {
   /** id of the DRG element (decision, BKM, input data) or item definition that has the problem. */
   elementId?: string;
   elementName?: string;
+  /** Only for an element of an imported model: the import name (for a nested import `outer.inner`) and the namespace of that model. */
+  importName?: string;
+  modelNamespace?: string;
   /** Where inside a decision table. Indexes start at 0. */
   cell?: { rule?: number; column?: number; part: 'input' | 'output' | 'inputExpression' | 'defaultOutput' };
   /** For a problem with an input value: the field, for example `Applicant.age` or `Orders[2].amount`. */

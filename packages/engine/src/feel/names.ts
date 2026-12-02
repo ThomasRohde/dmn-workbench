@@ -4,7 +4,11 @@
  */
 import type { Node, Span } from './parser';
 
-export function findUnknownNames(root: Node, isKnown: (name: string) => boolean): { name: string; span: Span }[] {
+/**
+ * `isKnownMember` is for names of imported models: `rates.Base rate` is a name `rates` with a member.
+ * When it says that the member is not known, the whole qualified name is reported.
+ */
+export function findUnknownNames(root: Node, isKnown: (name: string) => boolean, isKnownMember?: (base: string, member: string) => boolean): { name: string; span: Span }[] {
   const found: { name: string; span: Span }[] = [];
 
   const walk = (node: Node, locals: Set<string>) => {
@@ -43,6 +47,10 @@ export function findUnknownNames(root: Node, isKnown: (name: string) => boolean)
         walk(node.expr, locals);
         return;
       case 'path':
+        if (isKnownMember && node.expr.type === 'name' && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
+          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
+          return;
+        }
         walk(node.expr, locals);
         return;
       case 'call':

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The same model imported twice, under two names. Both names mean the same elements. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="compare" name="Compare" namespace="https://example.org/dmn/compare">
+  <import id="imp_a" name="first" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="rates.dmn"/>
+  <import id="imp_b" name="second" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="rates.dmn"/>
+
+  <decision id="d_both" name="Both">
+    <variable name="Both"/>
+    <informationRequirement id="ir_1"><requiredInput href="https://example.org/dmn/rates#in_customer"/></informationRequirement>
+    <informationRequirement id="ir_2"><requiredDecision href="https://example.org/dmn/rates#d_base_rate"/></informationRequirement>
+    <literalExpression><text>[first.Customer.name, second.Customer.name, first.Base rate + second.Base rate]</text></literalExpression>
+  </decision>
+</definitions>
