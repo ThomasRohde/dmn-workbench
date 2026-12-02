@@ -32,7 +32,7 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
   const view = useRef<EditorView | null>(null);
   const live = useRef({ scope, valueOf, onChange, text });
   live.current = { scope, valueOf, onChange, text };
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<string | null>(null);
   const external = useRef(false);
   /** What a Copilot action is about: the text as it is in the editor now, the selected part, and the first error. */

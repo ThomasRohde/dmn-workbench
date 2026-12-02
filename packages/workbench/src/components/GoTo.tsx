@@ -76,8 +76,8 @@ export function GoTo({ narrow }: { narrow: boolean }) {
   if (naming) {
     return (
       <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-        <form class="dialog goto" role={'dialog' as never /* the types of Preact do not allow this role on a form */} aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}
-          onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; close(); requestNew(v); }}>
+        <div class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
+        <form class="goto-form" onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; close(); requestNew(v); }}>
           <div class="dialog-body">
             <div class="field">
               <label for="new-path">File name of the new model, in this workspace</label>
@@ -86,6 +86,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
           </div>
           <footer class="dialog-foot"><span class="grow" /><button type="button" class="btn" onClick={close}>Cancel</button><button class="btn primary" type="submit">Make model</button></footer>
         </form>
+        </div>
       </div>
     );
   }

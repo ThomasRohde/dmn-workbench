@@ -137,7 +137,7 @@ describe('same result as the reference engine (expressions)', () => {
     it(text, () => {
       const ours = evaluateFeel(text, context);
       expect(ours.issues.filter((i) => i.code === 'FEEL_SYNTAX')).toEqual([]);
-      const reference = JSON.parse(JSON.stringify(feelinEvaluate(text, context).value ?? null));
+      const reference = JSON.parse(JSON.stringify(feelinEvaluate(text, context)?.value ?? null));
       expect(sameDigits(ours.json)).toEqual(sameDigits(reference));
     });
   }
@@ -173,7 +173,7 @@ describe('same result as the reference engine (table cells)', () => {
     it(`${JSON.stringify(input)} against "${text}"`, () => {
       const ours = evaluateUnaryTests(text, input, context);
       expect(ours.issues.filter((i) => i.code === 'FEEL_SYNTAX')).toEqual([]);
-      const reference = feelinUnaryTest(text, { ...context, '?': input }).value;
+      const reference = feelinUnaryTest(text, { ...context, '?': input })?.value;
       expect(ours.matches).toBe(reference);
     });
   }
