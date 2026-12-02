@@ -235,7 +235,10 @@ try {
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
   const saved = await readFile(join(ws, 'models', 'loan-pre-approval.dmn'), 'utf8');
   check('save writes DMN 1.6 with the new rule and the diagram', saved.includes('20240513/MODEL') && saved.includes('&lt; 300') && saved.includes('DMNShape'));
-  check('the summary action sees the saved model', (await action('get_model_summary')).result?.unsavedChanges === false);
+  // the page sends its state to the extension a moment after the save: ask until the saved state is there
+  let summary;
+  for (let i = 0; i < 20; i++) { summary = (await action('get_model_summary')).result; if (summary?.unsavedChanges === false) break; await page.waitForTimeout(250); }
+  check('the summary action sees the saved model', summary?.unsavedChanges === false);
 
   const element = (await action('get_element', { element: 'Credit risk category' })).result;
   check('get_element gives the table as text and as data', /Decision table, hit policy UNIQUE/.test(element?.asText ?? '') && element?.rules?.length === 5, JSON.stringify(element)?.slice(0, 200));
