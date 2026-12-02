@@ -19,3 +19,6 @@ declare module 'd3-selection' {
   }
   export function select(node: Element): Selection;
 }
+
+// style sheets that a module imports for the build (esbuild puts them into app.css)
+declare module '*.css';

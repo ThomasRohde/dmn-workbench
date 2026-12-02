@@ -17,9 +17,9 @@
     "check:versions": "node scripts/check-versions.mjs"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.28.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }

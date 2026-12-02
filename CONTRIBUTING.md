@@ -4,7 +4,7 @@ This document says how to work on DMN Workbench.
 
 ## Set up
 
-You need Git, Node.js and npm. CI uses Node.js 22.
+You need Git, Node.js 22.12 or newer, and npm. CI uses Node.js 22.
 
 ```
 git clone https://github.com/ThomasRohde/dmn-workbench.git

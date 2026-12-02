@@ -71,7 +71,7 @@ This package is not a dependency of the repository, so the Copilot app must supp
 
 ## Run it in a browser for development
 
-You do not need the Copilot app to work on the workbench. You need Node.js and npm. CI uses
+You do not need the Copilot app to work on the workbench. You need Node.js 22.12 or newer and npm. CI uses
 Node.js 22.
 
 ```

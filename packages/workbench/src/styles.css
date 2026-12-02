@@ -392,7 +392,7 @@ button.crumb:hover { background: var(--color-cerulean-50); border-color: var(--c
 .dialog-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 32px; }
 .dialog-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 24px; border-top: 1px solid var(--border-1); }
 .expect-row { display: flex; gap: 8px; } .expect-row .btn { height: 40px; max-width: 46%; overflow: hidden; text-overflow: ellipsis; flex: none; justify-content: flex-start; }
-.goto { width: min(640px, 100%); }
+.goto { width: min(640px, 100%); } .goto-form { display: contents; }
 .goto-input { border: 0; border-bottom: 1px solid var(--border-1); outline: none; height: 56px; padding: 0 20px; font-size: 16px; width: 100%; background: transparent; }
 .goto-list { list-style: none; overflow: auto; max-height: min(52vh, 440px); padding: 6px; }
 .goto-list li { display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; border-radius: var(--radius-sm); cursor: pointer; }
