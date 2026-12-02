@@ -4,7 +4,7 @@
  */
 import { useState } from 'preact/hooks';
 import type { DmnModel, ItemDefinition } from '../engine';
-import { allowedList, baseType, fieldsOf, findType } from '../model-ops';
+import { allowedList, baseType, fieldsOf, findType, numberOrText } from '../model-ops';
 
 let seq = 0;
 const nextId = () => 'f' + (++seq).toString(36);
@@ -89,12 +89,4 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
   );
 }
 
-/**
- * A number as the user wrote it. A number with more digits than a JavaScript number keeps (more than 15) stays text:
- * the engine reads it as an exact number. `Number()` would change it without a word (9007199254740993 becomes ...992).
- */
-export function numberOrText(raw: string): number | string {
-  const digits = raw.replace(/e.*$/i, '').replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
-  const n = Number(raw);
-  return digits.length > 15 || !Number.isFinite(n) ? raw : n;
-}
+export { numberOrText };

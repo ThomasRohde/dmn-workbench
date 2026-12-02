@@ -7,13 +7,14 @@ describe('a number that the user writes in a field', () => {
     expect(numberOrText('42')).toBe(42);
     expect(numberOrText('-0.125')).toBe(-0.125);
     expect(numberOrText('1e3')).toBe(1000);
-    expect(numberOrText('1000000000000000000')).toBe(1e18);
+    expect(numberOrText('900719925474099')).toBe(900719925474099);
   });
 
   it('stays text when it has more digits than a JavaScript number keeps', () => {
     expect(numberOrText('9007199254740993')).toBe('9007199254740993');
     expect(numberOrText('0.1234567890123456789')).toBe('0.1234567890123456789');
     expect(numberOrText('1e400')).toBe('1e400');
+    expect(numberOrText('1000000000000000000')).toBe('1000000000000000000');
   });
 
   it('the engine reads the text as the exact number', () => {

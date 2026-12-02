@@ -310,6 +310,18 @@ export function fieldsOf(model: DmnModel, typeRef: string | undefined, depth = 0
   if (def.components.length) return def.components;
   return def.typeRef ? fieldsOf(model, def.typeRef, depth + 1) : [];
 }
+/**
+ * A number as it is written. A number that a JavaScript number does not keep exactly stays text, and the engine
+ * reads the text as the exact number: more than 15 significant digits, a whole number beyond the safe range
+ * (also one that ends in zeros, such as 10 to the power 60), or a number beyond the range of a binary number.
+ * `Number()` would change it without a word (9007199254740993 becomes ...992).
+ */
+export function numberOrText(raw: string): number | string {
+  const digits = raw.replace(/e.*$/i, '').replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
+  const n = Number(raw);
+  const unsafeWhole = /^-?\d+$/.test(raw) && !Number.isSafeInteger(n);
+  return digits.length > 15 || unsafeWhole || !Number.isFinite(n) ? raw : n;
+}
 /** The parts of a list of permitted values, as they are written. */
 const allowedParts = (text: string) => text.match(/"(?:[^"\\]|\\.)*"|[^,]+/g)?.map(s => s.trim()).filter(Boolean) ?? [];
 /**
@@ -329,7 +341,7 @@ export function allowedList(model: DmnModel, typeRef: string | undefined, own?: 
   for (const p of parts) {
     if (/^".*"$/.test(p)) { try { out.push(JSON.parse(p)); } catch { return null; } }
     // A number with more digits than a JavaScript number keeps stays text: the engine reads it as the exact number.
-    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(p.replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '').length > 15 ? p : Number(p));
+    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(numberOrText(p));
     else if (p === 'true' || p === 'false') out.push(p === 'true');
     else return null;
   }
