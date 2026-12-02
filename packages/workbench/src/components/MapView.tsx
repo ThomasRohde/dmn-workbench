@@ -22,7 +22,7 @@ import { HelpLink } from '../help/nav';
 import { importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
-import { placeToolbar } from '../toolbar-place';
+import { placeToolbar, withDecorations } from '../toolbar-place';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -465,7 +465,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const barPlace = (box: Bounds) => {
     const onScreen = (b: Bounds) => ({ x: b.x * t.k + t.x, y: b.y * t.k + t.y, width: b.width * t.k, height: b.height * t.k });
     const others = nodes.filter(n => !(n.kind === 'decisionService' && !importedInfo(n)) && !s.selectedIds.includes(n.id) && n.id !== selected?.id)
-      .map(n => boundsOf(n.id)).filter((b): b is Bounds => !!b).map(onScreen);
+      .map(n => boundsOf(n.id)).filter((b): b is Bounds => !!b).map(b => withDecorations(onScreen(b), t.k));
     const svg = svgRef.current;
     const place = placeToolbar(onScreen(box), others, barSize, { width: svg?.clientWidth || 4000, height: svg?.clientHeight || 4000 });
     return { style: { left: `${place.centerX}px`, top: `${place.top}px` }, side: place.side };
