@@ -22,6 +22,7 @@ import { HelpLink } from '../help/nav';
 import { importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
+import { placeToolbar } from '../toolbar-place';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -454,6 +455,21 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const many = s.selectedIds.length > 1;
   const selB = selected && boundsOf(selected.id);
   const screen = (p: Point) => ({ left: p.x * t.k + t.x, top: p.y * t.k + t.y });
+  // The toolbar of the selection goes below it, or to another side when a node is below. Its size is measured.
+  // The frame of a decision service of this model is not in the way: it is around its nodes. An imported one is a plain node.
+  const [barSize, setBarSize] = useState({ width: 250, height: 38 });
+  const measureBar = (el: HTMLDivElement | null) => {
+    if (!el || !el.offsetWidth) return;
+    if (Math.abs(el.offsetWidth - barSize.width) > 1 || Math.abs(el.offsetHeight - barSize.height) > 1) setBarSize({ width: el.offsetWidth, height: el.offsetHeight });
+  };
+  const barPlace = (box: Bounds) => {
+    const onScreen = (b: Bounds) => ({ x: b.x * t.k + t.x, y: b.y * t.k + t.y, width: b.width * t.k, height: b.height * t.k });
+    const others = nodes.filter(n => !(n.kind === 'decisionService' && !importedInfo(n)) && !s.selectedIds.includes(n.id) && n.id !== selected?.id)
+      .map(n => boundsOf(n.id)).filter((b): b is Bounds => !!b).map(onScreen);
+    const svg = svgRef.current;
+    const place = placeToolbar(onScreen(box), others, barSize, { width: svg?.clientWidth || 4000, height: svg?.clientHeight || 4000 });
+    return { style: { left: `${place.centerX}px`, top: `${place.top}px` }, side: place.side };
+  };
   const marker = (kind: LinkKind, tone: string) => (kind === 'information' ? `url(#arrow-${tone})` : kind === 'knowledge' ? `url(#open-${tone})` : kind === 'authority' ? `url(#dot-${tone})` : undefined);
   const pathOf = (pts: Point[]) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x} ${p.y}`).join('');
   const nameOf = (id: string) => { const n = findNode(model, id); return n ? nodeLabel(n) : id; };
@@ -623,17 +639,18 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           {many && !drag && !conn && !box && (() => {
             const boxes = s.selectedIds.map(id => boundsOf(id)).filter((b): b is Bounds => !!b);
             if (!boxes.length) return null;
-            const x = (Math.min(...boxes.map(b => b.x)) + Math.max(...boxes.map(b => b.x + b.width))) / 2, y = Math.max(...boxes.map(b => b.y + b.height));
+            const x0 = Math.min(...boxes.map(b => b.x)), y0 = Math.min(...boxes.map(b => b.y));
+            const place = barPlace({ x: x0, y: y0, width: Math.max(...boxes.map(b => b.x + b.width)) - x0, height: Math.max(...boxes.map(b => b.y + b.height)) - y0 });
             return (
-              <div class="node-actions" style={{ left: `${x * t.k + t.x}px`, top: `${y * t.k + t.y + 10}px` }} role="toolbar" aria-label="Actions for the selected nodes">
+              <div class="node-actions" ref={measureBar} data-side={place.side} style={place.style} role="toolbar" aria-label="Actions for the selected nodes">
                 <span class="node-actions-text">{s.selectedIds.length} selected</span>
                 <CopilotButton cls="btn sm" label="Copilot" targets={[{ place: 'nodes', elementIds: s.selectedIds }]} />
                 <button class="btn sm" onClick={() => removeMany(s.selectedIds)} title="Delete the selected nodes (Del)"><IconTrash />Delete</button>
               </div>
             );
           })()}
-          {!many && selected && selB && !drag && !conn && !renaming && !menu && (
-            <div class="node-actions" style={{ left: `${(selB.x + selB.width / 2) * t.k + t.x}px`, top: `${(selB.y + selB.height) * t.k + t.y + 10}px` }} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
+          {!many && selected && selB && !drag && !conn && !renaming && !menu && (place => (
+            <div class="node-actions" ref={measureBar} data-side={place.side} style={place.style} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
               {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
               {!importedInfo(selected) && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
               {importedInfo(selected) && s.importPaths[importedInfo(selected)!.namespace] && <button class="btn sm" data-open-own onClick={() => openImportedModel(importedInfo(selected)!.namespace)} title="Open the model that this element belongs to"><IconImport />Its own model</button>}
@@ -641,7 +658,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
               <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label={importedInfo(selected) ? 'Remove from the Map' : 'Delete'} title={importedInfo(selected) ? 'Remove from the Map (Del). The element stays in its own model.' : 'Delete (Del)'}><IconTrash /></button>
             </div>
-          )}
+          ))(barPlace(selB))}
           {selEdge && !bend && (() => {
             const pts = selEdge.points;
             const a = pts[Math.floor((pts.length - 1) / 2)], b = pts[Math.ceil((pts.length - 1) / 2)] ?? a;
