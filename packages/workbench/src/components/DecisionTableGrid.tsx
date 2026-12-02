@@ -15,7 +15,7 @@ import type { DecisionTable, DmnModel, Issue, TableRule, TableTrace } from '../e
 import { checkFeel } from '../engine';
 import { createFeelEditor, highlightFeel, type FeelMode } from '../feel-editor';
 import {
-  addColumn, allowedList, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression, uid,
+  addColumn, allowedLiterals, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression, uid,
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
 import { show, toast, openAsk } from '../store';
@@ -462,7 +462,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   const literalsFor = (c: Col): string[] => {
     const type = c.part === 'input' ? (table.inputs[c.i].expression.typeRef ?? typeOfExpression(scope, table.inputs[c.i].expression.text)) : c.part === 'output' ? (table.outputs[c.i].typeRef ?? (table.outputs.length === 1 ? (model.drgElements.find(e => e.id === elementId) as any)?.variable?.typeRef : undefined)) : undefined;
     const own = c.part === 'input' ? table.inputs[c.i].inputValues?.text : c.part === 'output' ? table.outputs[c.i].outputValues?.text : undefined;
-    return (allowedList(model, type, own) ?? []).map(v => (typeof v === 'string' ? JSON.stringify(v) : String(v)));
+    return allowedLiterals(model, type, own);
   };
   const labelFor = (r: number, c: Col) => {
     const head = c.part === 'input' ? table.inputs[c.i].expression.text || `input ${c.i + 1}` : c.part === 'output' ? (table.outputs[c.i].name ?? `output ${c.i + 1}`) : table.annotations[c.i].name || 'note';

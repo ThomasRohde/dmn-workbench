@@ -4,7 +4,7 @@
  */
 import { useState } from 'preact/hooks';
 import type { DmnModel, ItemDefinition } from '../engine';
-import { allowedList, baseType, fieldsOf, findType } from '../model-ops';
+import { allowedList, baseType, fieldsOf, findType, numberOrText } from '../model-ops';
 
 let seq = 0;
 const nextId = () => 'f' + (++seq).toString(36);
@@ -58,7 +58,7 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
   const base = isList ? 'list' : baseType(model, type);
   let control;
   if (allowed) {
-    const i = allowed.findIndex(a => a === value);
+    const i = allowed.findIndex(a => sameChoice(a, value));
     control = (
       <select id={id} class="input" value={i < 0 ? '' : String(i)} onChange={e => { const v = (e.target as HTMLSelectElement).value; onChange(v === '' ? null : allowed[Number(v)]); }}>
         <option value="">No value</option>
@@ -89,12 +89,14 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
   );
 }
 
+export { numberOrText };
+
 /**
- * A number as the user wrote it. A number with more digits than a JavaScript number keeps (more than 15) stays text:
- * the engine reads it as an exact number. `Number()` would change it without a word (9007199254740993 becomes ...992).
+ * Is the stored value this choice? A long number can be a number in the test case and text in the list of choices
+ * (or the other way round): the two are the same choice when they are written the same. Two texts must be equal.
  */
-export function numberOrText(raw: string): number | string {
-  const digits = raw.replace(/e.*$/i, '').replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
-  const n = Number(raw);
-  return digits.length > 15 || !Number.isFinite(n) ? raw : n;
+export function sameChoice(choice: unknown, value: unknown): boolean {
+  if (choice === value) return true;
+  const oneIsNumber = (typeof choice === 'number' && typeof value === 'string') || (typeof choice === 'string' && typeof value === 'number');
+  return oneIsNumber && String(choice) === String(value);
 }

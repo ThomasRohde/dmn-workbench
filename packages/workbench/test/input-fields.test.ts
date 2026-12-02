@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { numberOrText } from '../src/components/InputFields';
+import { numberOrText, sameChoice } from '../src/components/InputFields';
 import * as engine from '../src/engine';
 
 describe('a number that the user writes in a field', () => {
@@ -7,13 +7,23 @@ describe('a number that the user writes in a field', () => {
     expect(numberOrText('42')).toBe(42);
     expect(numberOrText('-0.125')).toBe(-0.125);
     expect(numberOrText('1e3')).toBe(1000);
-    expect(numberOrText('1000000000000000000')).toBe(1e18);
+    expect(numberOrText('900719925474099')).toBe(900719925474099);
   });
 
   it('stays text when it has more digits than a JavaScript number keeps', () => {
     expect(numberOrText('9007199254740993')).toBe('9007199254740993');
     expect(numberOrText('0.1234567890123456789')).toBe('0.1234567890123456789');
     expect(numberOrText('1e400')).toBe('1e400');
+    expect(numberOrText('1000000000000000000')).toBe('1000000000000000000');
+  });
+
+  it('finds the stored value among the choices, as a number or as text', () => {
+    expect(sameChoice('1234567890123456', 1234567890123456)).toBe(true);
+    expect(sameChoice(5, '5')).toBe(true);
+    expect(sameChoice(5, 5)).toBe(true);
+    expect(sameChoice('5', '05')).toBe(false);
+    expect(sameChoice('Low', 'low')).toBe(false);
+    expect(sameChoice(5, 6)).toBe(false);
   });
 
   it('the engine reads the text as the exact number', () => {
