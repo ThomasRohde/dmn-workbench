@@ -22,7 +22,8 @@ const withoutTexts = (text: string) => text.replace(TEXT_OR_COMMENT, found => (f
 /** The end of the text is inside a text or a comment: a quote or a `/*` is not closed, or a `//` comment is open. */
 function endsInTextOrComment(before: string): boolean {
   let lineComment = false;
-  const rest = before.replace(TEXT_OR_COMMENT, found => { if (found.startsWith('//')) lineComment = true; return ' '; });
+  // a comment from two slashes ends with its line: it is open only when it goes to the end of the text
+  const rest = before.replace(TEXT_OR_COMMENT, (found, _in, at: number) => { if (found.startsWith('//') && at + found.length === before.length) lineComment = true; return ' '; });
   return lineComment || rest.includes('"') || rest.includes('/*');
 }
 
@@ -66,7 +67,8 @@ export type BracketFix =
   | { kind: 'insert-only' };
 
 /**
- * `typed` is the character that the user types, `before` and `after` are the text of the line around the cursor.
+ * `typed` is the character that the user types, `before` and `after` are the whole text of the editor
+ * before and after the cursor (not only the line: a text or a comment can start on a line above).
  * Gives null when the editor can do what it always does.
  */
 export function rangeBracketFix(typed: string, before: string, after: string): BracketFix | null {

@@ -32,6 +32,13 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix(')', '[1 /* .. */, 2', ']')).toBeNull();           // the dots are inside a comment
     expect(rangeBracketFix(')', '"/*" + [1..2', ']')).toEqual({ kind: 'replace-next' }); // a text, not a comment
   });
+  it('a text or a comment that starts on a line above counts', () => {
+    expect(rangeBracketFix(')', '"first line\n[1..2', ']"')).toBeNull();
+    expect(rangeBracketFix(')', '/* first line\n[1..2', '] */ 3')).toBeNull();
+    expect(rangeBracketFix(')', '1 // a note [\n+ x in [1..2', ']')).toEqual({ kind: 'replace-next' });  // the comment ended with its line
+    expect(rangeBracketFix(')', 'x in\n  [1..2', ']\n')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', '[1..2', ']\n+ count([1, 2])')).toEqual({ kind: 'replace-next' });
+  });
   it('lists, calls and other text stay as they are', () => {
     expect(rangeBracketFix(')', '[1, 2', ']')).toBeNull();            // a list, not a range
     expect(rangeBracketFix(']', 'sum(1, 2', ')')).toBeNull();          // a call
