@@ -18,8 +18,8 @@ Last update: 2 December 2026.
   `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `LICENSE` (MIT). Still open:
   - The first release: give the changelog the version and the date, then push the tag `v0.3.0`.
   - Lint and format rules, test coverage, and a check of the size of the bundle.
-  - New major versions of the dependencies (Dependabot does not propose them): Preact 11, dagre 3,
-    lezer-feel 3, TypeScript 7, vitest 5, esbuild 0.28, feelin 8, @types/node 26. Update by hand.
+  - Dependabot does not propose new major versions of the libraries. Look for them by hand from
+    time to time (`npm outdated`).
 - **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
