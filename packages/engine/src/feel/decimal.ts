@@ -239,7 +239,13 @@ export function numPower(a: Num, b: Num): Num | null {
     if (result === null || base === null) return null;
     return numToNumber(b) < 0 ? numDivide(1, result) : result;
   }
-  const v = Math.pow(numToNumber(a), numToNumber(b));
+  // A power that is not a whole number is calculated in binary. An exact number that a binary number
+  // cannot hold (it would become 0 or Infinity) has no honest result this way.
+  const x = numToNumber(a);
+  const y = numToNumber(b);
+  const lost = (exact: Num, binary: number) => exact instanceof FeelDecimal && (!Number.isFinite(binary) || binary === 0);
+  if (lost(a, x) || lost(b, y)) return null;
+  const v = Math.pow(x, y);
   return Number.isFinite(v) ? Number(v.toPrecision(SAFE_DIGITS)) : null;
 }
 

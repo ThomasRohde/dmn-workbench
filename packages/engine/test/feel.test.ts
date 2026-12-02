@@ -158,6 +158,13 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('log(1e400)').value).toBe(null);
     expect(evaluateFeel('exp(1e-400)').value).toBe(null);
     expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
+    // the same for a power that is not a whole number
+    const p = evaluateFeel('1e-400 ** 0.5');
+    expect(p.value).toBe(null);
+    expect(p.issues[0].code).toBe('NO_RESULT');
+    expect(evaluateFeel('1e400 ** 0.5').value).toBe(null);
+    expect(evaluateFeel('2 ** 0.5').json).toBe(1.4142135623731);
+    expect(evaluateFeel('1e-400 ** 2 = 1e-800').json).toBe(true);
   });
 
   it('gives plain JSON numbers to the host', () => {

@@ -8790,7 +8790,11 @@ function numPower(a, b) {
     if (result === null || base === null) return null;
     return numToNumber(b) < 0 ? numDivide(1, result) : result;
   }
-  const v = Math.pow(numToNumber(a), numToNumber(b));
+  const x = numToNumber(a);
+  const y = numToNumber(b);
+  const lost = (exact, binary2) => exact instanceof FeelDecimal && (!Number.isFinite(binary2) || binary2 === 0);
+  if (lost(a, x) || lost(b, y)) return null;
+  const v = Math.pow(x, y);
   return Number.isFinite(v) ? Number(v.toPrecision(SAFE_DIGITS)) : null;
 }
 function numRound(a, scale, mode) {
