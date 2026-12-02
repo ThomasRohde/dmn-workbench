@@ -1,5 +1,6 @@
 {
   "name": "dmn-workbench",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "DMN Workbench: a GitHub Copilot canvas extension for DMN, FEEL and BKM decision models.",
@@ -11,7 +12,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "check": "npm run check -w @dmn-workbench/workbench",
-    "dev": "npm run dev -w @dmn-workbench/workbench"
+    "dev": "npm run dev -w @dmn-workbench/workbench",
+    "check:versions": "node scripts/check-versions.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

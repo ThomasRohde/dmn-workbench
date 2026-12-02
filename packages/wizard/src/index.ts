@@ -58,4 +58,4 @@ export type { WizardState, RestoreOutcome } from './state';
 export { mountWizard, mountWizardCore, WIZARD_CSS, injectWizardStyles } from './render';
 export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render';
 
-export const WIZARD_VERSION = '0.1.0';
+export const WIZARD_VERSION = '0.3.0';
