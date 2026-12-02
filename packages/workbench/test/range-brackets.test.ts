@@ -24,6 +24,11 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix('[', 'list[1]', '')).toBeNull();            // a filter after a name
     expect(rangeBracketFix('[', 'a[1] + x..', '')).toBeNull();
     expect(rangeBracketFix('[', '', '')).toBeNull();
+    expect(rangeBracketFix(')', '"[1..2', ']"')).toBeNull();          // the cursor is inside a text
+    expect(rangeBracketFix(']', 'x = "(1..2', ')"')).toBeNull();
+    expect(rangeBracketFix('[', '"]1..2', '"')).toBeNull();
+    expect(rangeBracketFix(')', '"say \\"hi\\" [1..2', ']"')).toBeNull();  // a quote after a backslash does not end the text
+    expect(rangeBracketFix(')', '"a" + [1..2', ']')).toEqual({ kind: 'replace-next' }); // after a closed text
     expect(rangeBracketFix(')', '{a: [1..2', ']')).toEqual({ kind: 'replace-next' });
   });
 });

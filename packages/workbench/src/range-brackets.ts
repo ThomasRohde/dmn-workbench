@@ -33,6 +33,9 @@ export type BracketFix =
  * Gives null when the editor can do what it always does.
  */
 export function rangeBracketFix(typed: string, before: string, after: string): BracketFix | null {
+  // inside a text (an odd number of quotes before the cursor) a bracket is only a character
+  // (a quote after a backslash is part of the text)
+  if ((before.replace(/\\./g, '').split('"').length - 1) % 2 === 1) return null;
   // `[1..2|]` + `)`  or  `(1..2|)` + `]`: the range ends with the other bracket
   if ((typed === ')' && after[0] === ']') || (typed === ']' && after[0] === ')')) {
     const open = openBefore(before);
