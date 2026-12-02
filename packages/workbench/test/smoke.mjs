@@ -44,7 +44,7 @@ const startServer = async (port, extra = []) => {
   await new Promise(done => child.stdout.once('data', done));
   return child;
 };
-const server = await startServer(PORT);
+const server = await startServer(PORT, process.env.SMOKE_WATCH ? ['--watch', process.env.SMOKE_WATCH] : []);
 let pollServer;
 
 let failed = 0;
