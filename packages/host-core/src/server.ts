@@ -107,7 +107,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     });
   }
   const pageChanged = () => { for (const waiter of [...waiters]) waiter.check(); };
-  const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${Math.round(pageWaitMs / 1000)} seconds). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
+  const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${pageWaitMs >= 1000 ? Math.round(pageWaitMs / 100) / 10 + ' seconds' : pageWaitMs + ' ms'}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
 
   /** Ask the page to do something and wait for its answer. */
   async function askPage(action: string, input: unknown): Promise<unknown> {
