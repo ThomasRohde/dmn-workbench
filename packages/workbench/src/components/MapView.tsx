@@ -18,6 +18,7 @@ import { CopilotButton, CopilotItem } from '../copilot/CopilotUI';
 import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
+import { HelpLink } from '../help/nav';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -515,6 +516,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           <span class="zoom-pct" aria-live="off">{pct}%</span>
           <button class="btn ghost sm icon" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.25)}>+</button>
         </span>
+        <HelpLink section="map" about="the Map" />
       </div>
       <div class="map-body">
         <div class="map-stage" ref={wrapRef} tabIndex={-1}>

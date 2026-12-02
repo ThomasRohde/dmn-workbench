@@ -97,6 +97,12 @@ describe('gap and overlap check', () => {
     expect(analyzeTable(model('UNIQUE', ['Name'], [['["a".."f"]', '1'], ['"x"', '2']]), 'd').status).toBe('unknown');
   });
 
+  it('does not certify a table with a very large limit', () => {
+    const a = analyzeTable(model('UNIQUE', ['Score'], [['1e20', '1']]), 'd');
+    expect(a.status).toBe('unknown');
+    expect(a.reason).toBe('Input column 1 ("Score") uses a very large number. The check cannot make test values around it.');
+  });
+
   it('does not certify a table with a limit of more than 15 digits', () => {
     const a = analyzeTable(model('UNIQUE', ['Score'], [['0.1234567890123456', '1']]), 'd');
     expect(a.status).toBe('unknown');

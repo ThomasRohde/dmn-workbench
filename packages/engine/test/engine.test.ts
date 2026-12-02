@@ -292,6 +292,17 @@ describe('the requirements graph', () => {
     expect(run(m, { At: '13:4', When: '2026-12-01T13' }).issues.map((i) => i.code)).toEqual(['INPUT_TYPE', 'INPUT_TYPE']);
   });
 
+  it('treats another name for a list type as a list type', () => {
+    const m = model(decision('One', '2', [], 'Numbers'), decision('Two', '2', [], 'Alias'));
+    m.itemDefinitions = [
+      { id: 't1', name: 'Numbers', typeRef: 'number', isCollection: true, components: [] },
+      { id: 't2', name: 'Alias', typeRef: 'Numbers', isCollection: false, components: [] },
+    ];
+    const r = run(m, {});
+    expect(r.issues).toEqual([]);
+    expect(r.values).toEqual({ One: [2], Two: [2] });
+  });
+
   it('works with dates as inputs', () => {
     const m = model(input('Birth date', 'date'), decision('Age', 'years and months duration(Birth date, today()).years', ['in_Birth date']));
     const r = createEngine(m, { now: new Date(2026, 11, 1) }).evaluate({ 'Birth date': '1990-12-02' });
@@ -358,6 +369,20 @@ describe('BKMs and boxed expressions', () => {
     const r = run(m, { Age: 10 });
     expect(r.values.Person).toBe(null);
     expect(r.issues[0].message).toBe('The result of "Person" does not fit its type tPerson: {age: 10} is not one of the allowed values (?.age >= 18). So the result is null.');
+  });
+
+  it('reports a broken knowledge line of a BKM to every decision that calls it', () => {
+    const m = withBkm({ kind: 'literal', text: '42' }, [], 'F()');
+    (m.drgElements[1] as any).knowledgeRequirements = [{ requiredKnowledge: 'bkm_missing' }];
+    const second = decision('S', 'F() + 1');
+    second.knowledgeRequirements = [{ requiredKnowledge: 'bkm_F' }];
+    m.drgElements.push(second);
+    const r = run(m, { N: 1 });
+    expect(r.values).toMatchObject({ R: 42, S: 43 });
+    expect(r.ok).toBe(false);
+    expect(r.decisions.d_R.issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
+    expect(r.decisions.d_S.issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
+    expect(createEngine(m).invoke('F', []).issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
   });
 
   it('lets a BKM call itself', () => {

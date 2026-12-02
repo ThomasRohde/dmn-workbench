@@ -7792,6 +7792,11 @@ var Reader = class {
     if (e.attributes.label !== void 0) b.label = e.attributes.label;
     const d = this.text(e, "description");
     if (d !== void 0) b.description = d;
+    const ext = this.kid(e, "extensionElements");
+    if (ext) b.extensionElements = this.raw(ext);
+    const other = {};
+    for (const key of Object.keys(e.attributes)) if (key.includes(":") && !key.startsWith("xmlns:")) other[key] = e.attributes[key];
+    if (Object.keys(other).length) b.otherAttributes = other;
     return b;
   }
   findExpression(e) {
@@ -8248,7 +8253,7 @@ function unary(name, u) {
   return u ? el(name, { id: u.id }, [textEl("text", u.text)]) : void 0;
 }
 function exprAttrs(x, more = {}) {
-  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more };
+  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more, ...x.otherAttributes ?? {} };
 }
 function literal(name, x) {
   return el(name, exprAttrs(x, { expressionLanguage: x.expressionLanguage }), [...baseKids(x), textEl("text", x.text)]);
@@ -9989,7 +9994,7 @@ function typed(name, kinds, fn, min = kinds.length) {
       const ok = want === "integer" ? isInt(x) : want === "date" ? t === "date" || t === "date and time" : want === "any" ? true : t === want;
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === "integer" ? "a whole number" : `of type ${want}`}, but it is ${show(v)}.`);
     }
-    return fn(a.map((v) => v instanceof FeelDecimal ? v.toNumber() : v), rt);
+    return fn(a.map((v, i) => v instanceof FeelDecimal && kinds[i] === "number" ? v.toNumber() : v), rt);
   };
 }
 var listArg = (a) => a.length === 1 && Array.isArray(a[0]) ? a[0] : a;
@@ -10358,11 +10363,15 @@ var B = {
     fn: (a, rt) => {
       const exact = numbers("mode", a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      const counts = /* @__PURE__ */ new Map();
-      for (const x of n) counts.set(x, (counts.get(x) ?? 0) + 1);
-      const top = Math.max(0, ...counts.values());
-      return [...counts.keys()].filter((k) => counts.get(k) === top).sort((x, y) => x - y);
+      const sorted = [...exact].sort(numCompare);
+      const groups = [];
+      for (const x of sorted) {
+        const last = groups[groups.length - 1];
+        if (last && numCompare(last.value, x) === 0) last.count++;
+        else groups.push({ value: x, count: 1 });
+      }
+      const top = Math.max(0, ...groups.map((g) => g.count));
+      return groups.filter((g) => g.count === top).map((g) => g.value);
     }
   },
   all: { params: [["list"], ["b1", "bs..."]], fn: (a) => allAny(listArg(a), true) },
@@ -11838,7 +11847,7 @@ var EngineImpl = class _EngineImpl {
     const list2 = Array.isArray(args) ? args : fn.parameters.map((p) => args[p]);
     const values = fn.parameters.map((p, i) => unit.coerce(list2[i], typeOfParam(i), p, report, run.rt));
     const value = fn.invoke(values);
-    issues.push(...run.issuesSince(0, where, unit));
+    issues.push(...run.graphIssues.get(unit.key(e.id)) ?? [], ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
   }
   inputsOf(decision) {
@@ -12006,7 +12015,12 @@ var EngineImpl = class _EngineImpl {
     return void 0;
   }
   isCollectionType(typeRef) {
-    return !!typeRef && !!this.lookupType(typeRef)?.item.isCollection;
+    let found = this.lookupType(typeRef);
+    for (let i = 0; found && i < 20; i++) {
+      if (found.item.isCollection) return true;
+      found = found.item.components.length || !found.item.typeRef ? void 0 : found.unit.lookupType(found.item.typeRef);
+    }
+    return false;
   }
   // ------------------------------------------------------------ model check
   validate() {
@@ -12327,6 +12341,8 @@ var Run = class _Run {
     /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
     this.structural = [];
     this.functions = /* @__PURE__ */ new Map();
+    /** Graph problems of each BKM (a broken knowledge line of its own or of a BKM it needs), by its key. */
+    this.graphIssues = /* @__PURE__ */ new Map();
     this.depth = 0;
     if (parent) this.current = parent.current;
     else {
@@ -12550,6 +12566,9 @@ var Run = class _Run {
         continue;
       }
       this.bind(vars, unit, target, this.callable(target.unit, target.e));
+      for (const s of this.graphIssues.get(target.unit.key(target.e.id)) ?? []) {
+        if (!structural.some((x) => x.code === s.code && x.message === s.message)) structural.push(s);
+      }
     }
   }
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
@@ -12582,7 +12601,7 @@ var Run = class _Run {
         this.functions.set(id, self);
         vars[normalizeName(e.name)] = self;
         this.knowledge(unit, e, vars, structural);
-        for (const s of structural) this.at(where, void 0, () => this.rt.warn(s.code, s.message, void 0));
+        this.graphIssues.set(id, structural);
         holder.fn = this.within(unit, () => this.functionValue(e.name, logic, new Scope(vars), where));
         return self;
       }
@@ -13115,6 +13134,8 @@ function analyzeTable(model, elementId, options = {}) {
     } else if (kind === "number" || kind === "date") {
       if (kind === "number" && distinct2.some((p) => typeof p !== "number"))
         return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
+      if (kind === "number" && distinct2.some((p) => typeof p === "number" && (p + 1 === p || p - 1 === p)))
+        return unknown(`Input column ${c + 1} ("${title}") uses a very large number. The check cannot make test values around it.`);
       columnKind = "ordered";
       distinct2.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct2[0], -1);

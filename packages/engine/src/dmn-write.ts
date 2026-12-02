@@ -48,7 +48,7 @@ function unary(name: string, u: UnaryTestsText | undefined): XmlElement | undefi
 }
 
 function exprAttrs(x: ExpressionBase, more: Record<string, string | undefined> = {}) {
-  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more };
+  return { id: x.id, label: x.label, typeRef: x.typeRef, ...more, ...(x.otherAttributes ?? {}) };
 }
 
 function literal(name: string, x: LiteralExpression): XmlElement {

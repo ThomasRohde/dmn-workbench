@@ -265,6 +265,9 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
       // cannot be sampled that way, so the check does not say that such a table is complete.
       if (kind === 'number' && distinct.some((p) => typeof p !== 'number'))
         return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
+      // The same for a very large number: there, the number plus 1 is the number itself.
+      if (kind === 'number' && distinct.some((p) => typeof p === 'number' && (p + 1 === p || p - 1 === p)))
+        return unknown(`Input column ${c + 1} ("${title}") uses a very large number. The check cannot make test values around it.`);
       columnKind = 'ordered';
       distinct.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct[0], -1);

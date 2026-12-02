@@ -20,6 +20,7 @@ import { TypesEditor } from './TypesEditor';
 import { ValueField, DraftInput } from './InputFields';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
+import { HelpLink, focusHelpSection } from '../help/nav';
 
 export function TypeSelect({ model, value, onChange, label, pill }: { model: DmnModel; value: string | undefined; onChange: (v: string | undefined) => void; label: string; pill?: boolean }) {
   const names = typeNames(model);
@@ -380,6 +381,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {node.kind !== 'textAnnotation' && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
             {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
           </span>
+          <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />
         </header>
 
         {analysis && showCheck && expr?.kind === 'decisionTable' && (

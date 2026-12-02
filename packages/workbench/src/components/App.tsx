@@ -12,6 +12,8 @@ import { FocusView } from './FocusView';
 import { TestRail, CaseDialog } from './TestRail';
 import { GoTo } from './GoTo';
 import { WizardView } from './WizardView';
+import { HelpView } from './HelpView';
+import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
@@ -22,10 +24,11 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
   const counts = testCounts(s.results);
   const dirty = isDirty(s);
   const file = s.filePath?.replace(/^.*\//, '') ?? 'No model';
-  const tabs: [View, string][] = narrow ? [['map', 'Map'], ['focus', 'Focus'], ['wizard', 'Wizard']] : [['map', 'Map'], ['focus', 'Focus'], ['split', 'Split'], ['wizard', 'Wizard']];
+  const tabs: [View, string][] = narrow ? [['map', 'Map'], ['focus', 'Focus'], ['wizard', 'Wizard'], ['help', 'Help']] : [['map', 'Map'], ['focus', 'Focus'], ['split', 'Split'], ['wizard', 'Wizard'], ['help', 'Help']];
+  const altKey: Record<View, number> = { map: 1, focus: 2, split: 3, wizard: 4, help: 5 };
   const nav = (
     <nav class="views" aria-label="View">
-      {tabs.map(([v, label], i) => <button key={v} aria-current={view === v ? 'page' : undefined} disabled={!s.model} title={`${label} (Alt ${narrow && v === 'wizard' ? 4 : i + 1})`} onClick={() => setView(v)}>{label}</button>)}
+      {tabs.map(([v, label]) => <button key={v} aria-current={view === v ? 'page' : undefined} disabled={!s.model && v !== 'help'} title={`${label} (Alt ${altKey[v]})`} onClick={() => (v === 'help' ? openHelp() : setView(v))}>{label}</button>)}
     </nav>
   );
   const waiting = s.asks.some(a => a.status === 'waiting');
@@ -101,6 +104,7 @@ function Welcome({ s }: { s: State }) {
         <input class="input mono" aria-label="File name of a new model" placeholder="models/my-decision.dmn" value={name} onInput={e => setName((e.target as HTMLInputElement).value)} />
         <button class="btn primary" type="submit" disabled={!name.trim()}>Make a new model</button>
       </form>
+      <p class="hp-welcome-help">New here? <button class="link" onClick={() => openHelp('introduction')}>Read the introduction</button> or the <button class="link" onClick={() => openHelp('quick-start')}>quick start</button>.</p>
     </main>
   );
 }
@@ -132,10 +136,10 @@ export function App() {
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
       if (mod && key === 'i' && !e.shiftKey) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }
       if (mod && key === '/') { e.preventDefault(); setState({ help: !s.help }); return; }
-      if (e.altKey && !mod && ['1', '2', '3', '4'].includes(e.key) && s.model) {
+      if (e.altKey && !mod && ['1', '2', '3', '4', '5'].includes(e.key) && (s.model || e.key === '5')) {
         e.preventDefault();
-        const v = (['map', 'focus', 'split', 'wizard'] as View[])[Number(e.key) - 1];
-        setView(v === 'split' && narrow ? 'focus' : v);
+        const v = (['map', 'focus', 'split', 'wizard', 'help'] as View[])[Number(e.key) - 1];
+        if (v === 'help') openHelp(); else setView(v === 'split' && narrow ? 'focus' : v);
         return;
       }
       const t = e.target as HTMLElement;
@@ -158,7 +162,7 @@ export function App() {
   return (
     <div class={`app${narrow ? ' narrow' : ''} view-${view}${width >= 1800 ? ' wide' : ''}`} ref={rootRef}>
       <TopBar s={s} narrow={narrow} view={view} />
-      {!s.ready ? <main class="welcome loading" aria-busy="true"><span class="spinner" aria-hidden="true" /><p class="muted">Loading the workbench…</p></main> : !s.model ? <Welcome s={s} /> : (
+      {!s.ready ? <main class="welcome loading" aria-busy="true"><span class="spinner" aria-hidden="true" /><p class="muted">Loading the workbench…</p></main> : !s.model ? (view === 'help' ? <HelpView narrow={narrow} /> : <Welcome s={s} />) : (
         <>
           {s.engine === 'stub' && <div class="banner warn">The stub engine is in use. Results are rough. Build with the real engine before you trust them.</div>}
           {s.diskChanged && (
@@ -169,6 +173,7 @@ export function App() {
             </div>
           )}
           {s.proposal && <ProposalBar s={s} />}
+          {view === 'help' ? <HelpView narrow={narrow} /> : <>
           <main class="workspace">
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (
               <>
@@ -178,6 +183,7 @@ export function App() {
             )}
           </main>
           <TestRail narrow={narrow} />
+          </>}
           {s.editCase !== null && <CaseDialog />}
         </>
       )}

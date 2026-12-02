@@ -6,6 +6,8 @@ import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo,
 import { KIND_LABEL } from '../model-ops';
 import { KindGlyph } from './icons';
 import { paletteItems } from '../copilot/ui';
+import { openHelp } from '../help/nav';
+import { SECTIONS } from '../help/sections';
 
 interface Item { key: string; kind: string; label: string; hint: string; run: () => void }
 
@@ -32,6 +34,8 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
     out.push(...paletteItems(s));
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
+    out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
+    for (const sec of SECTIONS) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
     if (m) {
       out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: () => { save(); } });
       if (s.asks.length) out.push({ key: 'cmd:answers', kind: 'command', label: 'Show the answers from Copilot', hint: 'Command', run: () => setState({ answerOpen: true }) });
