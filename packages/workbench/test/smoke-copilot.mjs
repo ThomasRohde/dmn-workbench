@@ -36,6 +36,8 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   /** The ids of the Copilot actions in the open menu, with the ones under "More". */
   const menuActions = async () => {
     await page.waitForSelector('.cp-menu');
+    // on a slow machine the menu can show before its items
+    await page.waitForSelector('.cp-menu .cp-item', { timeout: 3000 }).catch(() => {});
     if (await count('.cp-menu .cp-more')) await page.click('.cp-menu .cp-more');
     return page.$$eval('.cp-menu .cp-item', els => els.map(e => e.dataset.action));
   };
@@ -397,6 +399,9 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await open('cp-loan.dmn');
   await page.click('.views button:has-text("Wizard")');
   await page.waitForSelector('.wv-bar .cp-btn');
+  // the actions of the Wizard view need the wizard of the model, which is made after the view shows
+  await page.waitForFunction(() => window.__workbench.getState().view === 'wizard' && !!window.__workbench.getState().model, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(400);
   await page.click('.wv-bar .cp-btn');
   acts = await menuActions();
   check('the Wizard view has its Copilot actions', acts.join(',') === 'improve-all-wording,first-sidecar', acts.join(','));

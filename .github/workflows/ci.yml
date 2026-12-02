@@ -32,3 +32,21 @@ jobs:
       # The built extension is in the repository. It must be the build of this source.
       - name: The committed extension is up to date
         run: git diff --exit-code -- .github/extensions/dmn-workbench
+
+  browser:
+    name: Browser smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Playwright is not a dependency of the project. The tests take it from the global packages.
+      # The version is fixed, so that a run can be repeated.
+      - run: npm install --global playwright@1.65.2
+      - run: playwright install --with-deps chromium
+      - run: npm run check

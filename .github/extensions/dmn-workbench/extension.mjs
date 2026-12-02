@@ -173,7 +173,9 @@ function watchFiles(root, mode, onChange) {
     poll = setInterval(scan, POLL_MS);
     poll.unref?.();
   };
-  if (mode === 'poll') startPolling();
+  // On Linux, fs.watch of a folder tree does not report every change of a file in a sub-folder (seen in CI),
+  // so the change times are used there. "--watch watch" asks for fs.watch all the same.
+  if (mode === 'poll' || (mode !== 'watch' && process.platform === 'linux')) startPolling();
   else {
     try {
       watcher = watch(root, { recursive: true }, (_type, name) => {
