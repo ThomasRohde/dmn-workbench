@@ -39,6 +39,14 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
   local runs of 2 December 2026 stopped at a different place each time (the Copilot actions of the
   Wizard view, an import that did not load, the status of the sidecar after typing). The cause of the
   second was a race in the file picker of the Imports panel, now corrected. The other two are open.
+  In CI, the check "the tests file keeps comments and formatting on save" failed one time on
+  2 December 2026, on a change of TODO.md only. The cause is open.
+- **Metadata of the extension.** The Copilot app shows an extension with the name of its folder; an
+  extension has no field for a description. The canvas has a name, a description and an icon
+  (`icon.svg`). Open: check in the Copilot app where the icon shows. Also open: an `extension.json`
+  file (version 1, `"initialization": "module"`) lets the app list the canvas and its actions
+  without a start of the extension program. It must repeat the canvas declaration exactly, so build
+  it from the same source and test it in the app before it is added.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty

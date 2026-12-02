@@ -53,6 +53,9 @@ The extension is the folder `.github/extensions/dmn-workbench`. The folder is co
 extension program (`extension.mjs`), the built user interface (`ui/`) and the wizard compiler
 (`wizard/`). You do not have to build it.
 
+Each [release](https://github.com/ThomasRohde/dmn-workbench/releases) has this folder as a zip
+file. The folder has its own `README.md` with the install steps and the first steps.
+
 This is what the repository confirms:
 
 1. The folder must be at `.github/extensions/dmn-workbench` in the workspace that the Copilot

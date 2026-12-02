@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The extension folder has a `README.md` (what the extension is, how to install it, first steps), so the
+  release zip explains itself.
+- The canvas has an icon (`icon.svg` in the extension folder).
+
 ### Changed
 
 - The extension program `extension.mjs` is now built from two packages: `host-core` (the local server, the
