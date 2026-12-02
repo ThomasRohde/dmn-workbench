@@ -35,6 +35,6 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix(']', '(max([1, 2])..10', ')')).toEqual({ kind: 'replace-next' });
     expect(rangeBracketFix(')', '"say \\"hi\\" [1..2', ']"')).toBeNull();  // a quote after a backslash does not end the text
     expect(rangeBracketFix(')', '"a" + [1..2', ']')).toEqual({ kind: 'replace-next' }); // after a closed text
-    expect(rangeBracketFix(')', '{a: [1..2', ']')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', '{a: [1..2', ']}')).toEqual({ kind: 'replace-next' });
   });
 });
