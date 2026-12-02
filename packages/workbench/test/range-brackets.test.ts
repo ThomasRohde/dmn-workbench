@@ -22,6 +22,10 @@ describe('brackets of a FEEL range in the editor', () => {
   it('a range that opens with ] and closes with ] or ) does not close the bracket around it', () => {
     expect(rangeBracketFix(']', 'f(]1..2], (3..4', ')')).toBeNull();          // the ) closes the call: it must stay
     expect(rangeBracketFix(']', 'f(]1..2], (3..4', '))')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(']', 'f([0, ]1..2]], (3..4', ')')).toBeNull();     // a range that opens with ] inside a list
+    expect(rangeBracketFix('[', '[0, ]1..2', ']')).toEqual({ kind: 'insert-only' });
+    expect(rangeBracketFix(']', 'f([], (3..4', ')')).toBeNull();              // an empty list
+    expect(rangeBracketFix(']', 'f([ ], (3..4', '))')).toEqual({ kind: 'replace-next' });
     expect(rangeBracketFix(')', 'f(]1..2), [3..4', ']')).toBeNull();
     expect(rangeBracketFix(')', 'f(]1..2), [3..4', '])')).toEqual({ kind: 'replace-next' });
   });

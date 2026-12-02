@@ -40,8 +40,10 @@ function openBrackets(before: string): Open[] {
       // the `[` that ends `]1..2[`
       if (top()?.bracket === 'rev' && top().dots) stack.pop();
       else stack.push({ bracket: '[', dots: false });
-    } else if (c === ']' && BEFORE_VALUE.test(text.slice(0, i)) && top()?.bracket !== '[') stack.push({ bracket: 'rev', dots: false });
-    else if (c === ')' || c === ']' || c === '}') {
+    } else if (c === ']' && BEFORE_VALUE.test(text.slice(0, i)) && !(top()?.bracket === '[' && /\[\s*$/.test(text.slice(0, i)))) {
+      // where a value starts, a `]` opens a range. Only directly after `[` it closes an empty list: `[]`.
+      stack.push({ bracket: 'rev', dots: false });
+    } else if (c === ')' || c === ']' || c === '}') {
       // A range closes with either bracket: `(1..2]`, and `]1..2]` too: then only the range closes, not the bracket
       // around it. A `rev` without dots is not a range: forget it.
       while (top()?.bracket === 'rev' && !top().dots) stack.pop();
