@@ -7396,6 +7396,7 @@ __export(src_exports, {
   listImports: () => listImports,
   modelNames: () => modelNames,
   parseDmn: () => parseDmn,
+  renameInFeel: () => renameInFeel,
   resolveImports: () => resolveImports,
   resolveImportsAsync: () => resolveImportsAsync,
   serializeDmn: () => serializeDmn,
@@ -10019,7 +10020,6 @@ function numbers(name, a, rt) {
   }
   return list2;
 }
-var plainNumbers = (list2) => list2.map(numToNumber);
 function fold(list2, start, step) {
   let total = start;
   for (const n of list2) {
@@ -10363,10 +10363,18 @@ var B = {
     fn: (a, rt) => {
       const exact = numbers("stddev", a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      if (n.length < 2) return bad(rt, "stddev", "needs two numbers or more.");
-      const mean = n.reduce((x, y) => x + y, 0) / n.length;
-      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+      if (exact.length < 2) return bad(rt, "stddev", "needs two numbers or more.");
+      const total = fold(exact, 0, numAdd);
+      const mean = total === null ? null : numDivide(total, exact.length);
+      if (mean === null) return null;
+      let squares = 0;
+      for (const x of exact) {
+        const d = numSubtract(x, mean);
+        const sq = d === null ? null : numMultiply(d, d);
+        squares = squares === null || sq === null ? null : numAdd(squares, sq);
+      }
+      const variance = squares === null ? null : numDivide(squares, exact.length - 1);
+      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
     }
   },
   mode: {
@@ -11292,6 +11300,94 @@ function evaluateTests(node, value, scope, rt) {
   return matchTest(node, value, scope, rt);
 }
 
+// ../engine/src/feel/names.ts
+function findUnknownNames(root, isKnown, isKnownMember, intoFilters = false) {
+  const found = [];
+  const walk = (node, locals) => {
+    switch (node.type) {
+      case "name":
+        if (node.name !== "?" && !locals.has(node.name) && !isKnown(node.name)) found.push({ name: node.name, span: { start: node.start, end: node.end } });
+        return;
+      case "context": {
+        const inner = new Set(locals);
+        for (const e of node.entries) {
+          walk(e.value, inner);
+          inner.add(e.key);
+        }
+        return;
+      }
+      case "for":
+      case "quantified": {
+        const inner = new Set(locals);
+        if (node.type === "for") inner.add("partial");
+        for (const it of node.iterators) {
+          walk(it.in, inner);
+          if (it.to) walk(it.to, inner);
+          inner.add(it.name);
+        }
+        walk(node.body, inner);
+        return;
+      }
+      case "function": {
+        const inner = new Set(locals);
+        for (const p of node.params) inner.add(p.name);
+        walk(node.body, inner);
+        return;
+      }
+      case "filter":
+        walk(node.expr, locals);
+        if (intoFilters) walk(node.filter, /* @__PURE__ */ new Set([...locals, "item"]));
+        return;
+      case "path":
+        if (isKnownMember && node.expr.type === "name" && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
+          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
+          return;
+        }
+        walk(node.expr, locals);
+        return;
+      case "call":
+        walk(node.fn, locals);
+        node.args.forEach((a) => walk(a, locals));
+        return;
+      case "list":
+        node.items.forEach((a) => walk(a, locals));
+        return;
+      case "range":
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "unaryCmp":
+      case "neg":
+      case "instanceOf":
+        walk(node.expr, locals);
+        return;
+      case "binary":
+        walk(node.left, locals);
+        walk(node.right, locals);
+        return;
+      case "between":
+        walk(node.expr, locals);
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "in":
+        walk(node.expr, locals);
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+      case "if":
+        walk(node.cond, locals);
+        walk(node.then, locals);
+        walk(node.else, locals);
+        return;
+      case "unaryTests":
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+    }
+  };
+  walk(root, /* @__PURE__ */ new Set());
+  return found;
+}
+
 // ../engine/src/feel/index.ts
 var NameSet = class _NameSet {
   static {
@@ -11420,96 +11516,19 @@ function evaluateUnaryTests(text, input, context, options) {
   const matches = safely(() => evaluateTests(c.node, fromJson(input), new Scope(vars), rt), rt);
   return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
+function renameInFeel(text, from, to, opts = {}) {
+  const name = from.trim().replace(/\s+/g, " ");
+  if (!name || !text.trim()) return text;
+  const c = compile(text, opts.mode ?? "expression", new NameSet([...opts.names ?? [], name]));
+  if (!c.node) return null;
+  const spans = findUnknownNames(c.node, (n) => n !== name, void 0, true).map((u) => u.span).sort((a, b) => b.start - a.start);
+  let out = text;
+  for (const s of spans) out = out.slice(0, s.start) + to + out.slice(s.end);
+  return out;
+}
 function checkFeel(text, opts = {}) {
   const c = compile(text, opts.mode ?? "expression", new NameSet(opts.names ?? []));
   return c.error ? [c.error] : [];
-}
-
-// ../engine/src/feel/names.ts
-function findUnknownNames(root, isKnown, isKnownMember) {
-  const found = [];
-  const walk = (node, locals) => {
-    switch (node.type) {
-      case "name":
-        if (node.name !== "?" && !locals.has(node.name) && !isKnown(node.name)) found.push({ name: node.name, span: { start: node.start, end: node.end } });
-        return;
-      case "context": {
-        const inner = new Set(locals);
-        for (const e of node.entries) {
-          walk(e.value, inner);
-          inner.add(e.key);
-        }
-        return;
-      }
-      case "for":
-      case "quantified": {
-        const inner = new Set(locals);
-        if (node.type === "for") inner.add("partial");
-        for (const it of node.iterators) {
-          walk(it.in, inner);
-          if (it.to) walk(it.to, inner);
-          inner.add(it.name);
-        }
-        walk(node.body, inner);
-        return;
-      }
-      case "function": {
-        const inner = new Set(locals);
-        for (const p of node.params) inner.add(p.name);
-        walk(node.body, inner);
-        return;
-      }
-      case "filter":
-        walk(node.expr, locals);
-        return;
-      case "path":
-        if (isKnownMember && node.expr.type === "name" && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
-          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
-          return;
-        }
-        walk(node.expr, locals);
-        return;
-      case "call":
-        walk(node.fn, locals);
-        node.args.forEach((a) => walk(a, locals));
-        return;
-      case "list":
-        node.items.forEach((a) => walk(a, locals));
-        return;
-      case "range":
-        walk(node.low, locals);
-        walk(node.high, locals);
-        return;
-      case "unaryCmp":
-      case "neg":
-      case "instanceOf":
-        walk(node.expr, locals);
-        return;
-      case "binary":
-        walk(node.left, locals);
-        walk(node.right, locals);
-        return;
-      case "between":
-        walk(node.expr, locals);
-        walk(node.low, locals);
-        walk(node.high, locals);
-        return;
-      case "in":
-        walk(node.expr, locals);
-        node.tests.forEach((a) => walk(a, locals));
-        return;
-      case "if":
-        walk(node.cond, locals);
-        walk(node.then, locals);
-        walk(node.else, locals);
-        return;
-      case "unaryTests":
-        node.tests.forEach((a) => walk(a, locals));
-        return;
-    }
-  };
-  walk(root, /* @__PURE__ */ new Set());
-  return found;
 }
 
 // ../engine/src/engine.ts

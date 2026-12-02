@@ -6,6 +6,7 @@ import type { EvaluateOptions, FeelResult } from '../api';
 import { FeelSyntaxError, NameIndex, Node, Parser, buildNameIndex } from './parser';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './interp';
 import { BUILTIN_NAMES } from './builtins';
+import { findUnknownNames } from './names';
 import { FeelValue, fromJson, isContext, toJson } from './values';
 
 export type FeelMode = 'expression' | 'unaryTests';
@@ -169,6 +170,24 @@ export function evaluateUnaryTests(
   const rt = runtime(options);
   const matches = safely(() => evaluateTests(c.node!, fromJson(input), new Scope(vars), rt), rt);
   return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
+}
+
+/**
+ * Renames a name in FEEL text: only where the name means the thing from outside, not where the text
+ * defines the same name itself (a context key, a loop variable, a function parameter) and not where
+ * it is a field of another value (`Applicant.age`). Returns null when the text has a syntax error.
+ */
+export function renameInFeel(text: string, from: string, to: string, opts: { mode?: FeelMode; names?: string[] } = {}): string | null {
+  const name = from.trim().replace(/\s+/g, ' ');
+  if (!name || !text.trim()) return text;
+  const c = compile(text, opts.mode ?? 'expression', new NameSet([...(opts.names ?? []), name]));
+  if (!c.node) return null;
+  const spans = findUnknownNames(c.node, (n) => n !== name, undefined, true)
+    .map((u) => u.span)
+    .sort((a, b) => b.start - a.start);
+  let out = text;
+  for (const s of spans) out = out.slice(0, s.start) + to + out.slice(s.end);
+  return out;
 }
 
 /** Checks the syntax of FEEL text, for an editor. Returns an empty list when the text is fine. */

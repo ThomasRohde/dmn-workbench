@@ -8,7 +8,13 @@ import type { Node, Span } from './parser';
  * `isKnownMember` is for names of imported models: `rates.Base rate` is a name `rates` with a member.
  * When it says that the member is not known, the whole qualified name is reported.
  */
-export function findUnknownNames(root: Node, isKnown: (name: string) => boolean, isKnownMember?: (base: string, member: string) => boolean): { name: string; span: Span }[] {
+export function findUnknownNames(
+  root: Node,
+  isKnown: (name: string) => boolean,
+  isKnownMember?: (base: string, member: string) => boolean,
+  /** Also look inside filters `list[...]` (for a rename). The model check does not, because the fields of the items are not known there. */
+  intoFilters = false,
+): { name: string; span: Span }[] {
   const found: { name: string; span: Span }[] = [];
 
   const walk = (node: Node, locals: Set<string>) => {
@@ -45,6 +51,7 @@ export function findUnknownNames(root: Node, isKnown: (name: string) => boolean,
       case 'filter':
         // Inside a filter the fields of each item are in scope, and they are not known here.
         walk(node.expr, locals);
+        if (intoFilters) walk(node.filter, new Set([...locals, 'item']));
         return;
       case 'path':
         if (isKnownMember && node.expr.type === 'name' && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {

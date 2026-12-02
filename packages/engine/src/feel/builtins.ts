@@ -30,7 +30,7 @@ import {
   valueToString,
 } from './values';
 
-import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numIsInteger, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
+import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numIsInteger, numDivide, numModulo, numMultiply, numRound, numSubtract, numToNumber, parseNum } from './decimal';
 
 export interface Builtin {
   /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
@@ -482,10 +482,19 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const exact = numbers('stddev', a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      if (n.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
-      const mean = n.reduce((x, y) => x + y, 0) / n.length;
-      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+      if (exact.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
+      // The mean and the squared distances are calculated on the exact values. Only the square root at the end is binary.
+      const total = fold(exact, 0, numAdd);
+      const mean = total === null ? null : numDivide(total, exact.length);
+      if (mean === null) return null;
+      let squares: Num | null = 0;
+      for (const x of exact) {
+        const d = numSubtract(x, mean);
+        const sq = d === null ? null : numMultiply(d, d);
+        squares = squares === null || sq === null ? null : numAdd(squares, sq);
+      }
+      const variance = squares === null ? null : numDivide(squares, exact.length - 1);
+      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
     },
   },
   mode: {

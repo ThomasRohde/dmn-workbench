@@ -26,8 +26,6 @@ Last update: 2 December 2026.
 ## Engine
 
 - Rename of a type field does not update FEEL text or test files.
-- Rename is a text replace with rules, not a scope analysis: a local name that hides an element
-  (for example a loop variable with the same name) is renamed too.
 - DMN TCK, level 3: 124 results still fail (the largest groups: regular-expression flags in
   `matches`, Java functions, some type conversions, time zone equality). 18 are skipped because
   they call a BKM or decision service directly.

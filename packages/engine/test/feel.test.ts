@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue } from '../src';
+import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue, renameInFeel } from '../src';
 
 /** Evaluates and shows the result as FEEL text. */
 function feel(text: string, context?: Record<string, unknown>): string {
@@ -143,6 +143,11 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('1e-5990 = (0 + 1e-5990)').json).toBe(true);
     expect(evaluateFeel('sum([1e-5990]) = 1e-5990').json).toBe(true);
     expect(evaluateFeel('1e-5990 - 0 = 1e-5990').json).toBe(true);
+  });
+
+  it('calculates the standard deviation on exact values', () => {
+    expect(evaluateFeel('stddev([9007199254740992, 9007199254740993])').json).toBeCloseTo(0.707106781186548, 12);
+    expect(evaluateFeel('stddev(2, 4, 7, 5)').json).toBe(2.08166599946613);
   });
 
   it('gives plain JSON numbers to the host', () => {
@@ -448,6 +453,26 @@ describe('unary tests', () => {
       expect(r.matches).toBe(expected);
     });
   }
+});
+
+describe('rename of a name in FEEL text', () => {
+  const names = ['Loan request', 'A', 'age', 'Applicant'];
+  const cases: [string, string, string, string][] = [
+    ['{A: 2, B: A + 1}.B + A', 'A', 'X', '{A: 2, B: A + 1}.B + X'],
+    ['A + (for A in [1, 2] return A) [1] + A', 'A', 'X', 'X + (for A in [1, 2] return A) [1] + X'],
+    ['(function(A) A + 1)(A)', 'A', 'X', '(function(A) A + 1)(X)'],
+    ['some A in [A] satisfies A > 1', 'A', 'X', 'some A in [X] satisfies A > 1'],
+    ['Applicant.age + age', 'age', 'years', 'Applicant.age + years'],
+    ['{age: age + 1}.age', 'age', 'years', '{age: years + 1}.age'],
+    ['"age" + string(age)', 'age', 'years', '"age" + string(years)'],
+    ['Loan  request.amount > A', 'Loan request', 'The loan', 'The loan.amount > A'],
+    ['[1, 2, 3][item > A]', 'A', 'X', '[1, 2, 3][item > X]'],
+  ];
+  for (const [text, from, to, expected] of cases) it(`${text}: ${from} to ${to}`, () => expect(renameInFeel(text, from, to, { names })).toBe(expected));
+  it('works in table cells, and says when the text cannot be read', () => {
+    expect(renameInFeel('> A, < A - 5', 'A', 'X', { mode: 'unaryTests', names })).toBe('> X, < X - 5');
+    expect(renameInFeel('A +', 'A', 'X', { names })).toBe(null);
+  });
 });
 
 describe('errors are clear', () => {
