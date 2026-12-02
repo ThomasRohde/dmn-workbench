@@ -1,0 +1,12 @@
+/**
+ * The part of a DMN Workbench host that does not depend on the program around it.
+ * A host (the Copilot canvas extension, later a desktop app) gives the places of its files and its assistant,
+ * and gets a running workbench with the actions for that assistant.
+ */
+export { HOST_VERSION } from './version';
+export { ACTIONS, text, type Action, type ActionInfo } from './actions';
+export { cleanRoot, fail, insideRoot, isModelFile, isSidecarFile, isTestsFile, isTextFile, isWizardHtml, listModels, modelHead, modelIndex, walkFiles, writeReplacing, type FoundFile, type HttpError, type InsideRootOptions } from './files';
+export { watchFiles, type FileWatcher } from './watch';
+export { createWizardBuilder, type WizardBuilder } from './wizard-build';
+export { startWorkbench, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
+export { startDevServer, type DevOptions } from './dev';

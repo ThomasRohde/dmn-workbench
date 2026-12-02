@@ -1,0 +1,20 @@
+{
+  "name": "@dmn-workbench/host-canvas",
+  "version": "0.3.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The GitHub Copilot canvas host of DMN Workbench. Bundled into .github/extensions/dmn-workbench/extension.mjs.",
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@dmn-workbench/host-core": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,276 @@
+/**
+ * One open workbench: a small HTTP server on 127.0.0.1 that
+ *   - serves the built workbench UI,
+ *   - reads and writes .dmn, .tests.yaml and .wizard.yaml files inside the workspace (never outside it),
+ *   - builds a wizard into one HTML file next to the model,
+ *   - pushes events to the page (server-sent events) and gets the page state back,
+ *   - runs the actions of the assistant (the page answers the ones that need the model or the engine),
+ *   - sends the "Ask" requests of the page to the assistant of the host.
+ * It knows nothing about the program that hosts it. The host gives the places of the files and its assistant.
+ */
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createHash } from 'node:crypto';
+import { readFile, stat, unlink } from 'node:fs/promises';
+import type { AddressInfo } from 'node:net';
+import { extname, join, relative, resolve, sep } from 'node:path';
+import { ACTIONS, type Action } from './actions';
+import { ASSET_TYPES, fail, insideRoot, isSidecarFile, isWizardHtml, listModels, modelIndex, writeReplacing, type HttpError } from './files';
+import { HOST_VERSION } from './version';
+import { watchFiles } from './watch';
+import { createWizardBuilder } from './wizard-build';
+
+const RPC_TIMEOUT_MS = 20000;
+const MAX_PROMPT = 60000;
+
+/** The assistant of a host, for example the Copilot session of the canvas. */
+export interface AssistantPort {
+  /** The name for people, for example "GitHub Copilot". */
+  name: string;
+  /** False while the host has no session with the assistant yet. */
+  connected(): boolean;
+  /**
+   * Give the assistant a request from the page. Gives the text of its answer, or an empty text when the answer
+   * is in the chat of the host only. An error with "timeout" in its message means: the assistant still works.
+   */
+  ask(prompt: string, about: { title: string }): Promise<string>;
+}
+
+export interface WorkbenchOptions {
+  /** The workspace folder, as a full path (see `cleanRoot`). */
+  root: string;
+  /** The folder with the built workbench UI (index.html, app.js, ...). */
+  uiDir: string;
+  /** Where the built wizard compiler (compile.mjs) can be. */
+  compilerPlaces: string[];
+  /** 0 takes a free port. */
+  port?: number;
+  /** The first part of every path, with `/` at both ends. A random one keeps other pages of the machine out. */
+  base?: string;
+  /** Without an assistant, the requests of the page are kept (see the `dev/asks` route). */
+  assistant?: AssistantPort | null;
+  /** `poll`, `watch` or `auto`. */
+  watchMode?: string;
+  /** Opens the `dev/` routes. Only for development and tests. */
+  dev?: boolean;
+}
+
+export interface Workbench {
+  url: string;
+  /** Every action of the assistant, by its name. */
+  actions: Record<string, (input?: any) => Promise<unknown>>;
+  /** The same actions as a list with their descriptions, for the assistant of the host. */
+  actionList: Action[];
+  close(): void;
+}
+
+async function readBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<any> {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw fail(413, 'The request is too large.');
+    chunks.push(chunk);
+  }
+  if (!size) return {};
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail(400, 'The request body is not JSON.'); }
+}
+
+/** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, watchMode = 'auto', dev = false }: WorkbenchOptions): Promise<Workbench> {
+  const clients = new Set<ServerResponse>();
+  const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+  const ownWrites = new Map<string, number>();
+  const devAsks: { id: string; title: string; prompt: string; at: number }[] = [];
+  /** The wizard files that this process built, with the hash of their content. Only these can be opened through the server. */
+  const built = new Map<string, string>();
+  const wizard = createWizardBuilder(compilerPlaces);
+  let pageState: any = null;
+  let nextId = 1;
+
+  const send = (event: string, data: unknown) => { for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
+
+  /** Ask the page to do something and wait for its answer. */
+  function askPage(action: string, input: unknown): Promise<unknown> {
+    if (!clients.size) return Promise.reject(new Error('The DMN Workbench canvas is not open. Open the canvas first.'));
+    const id = String(nextId++);
+    return new Promise((done, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(new Error('The workbench did not answer in time.')); }, RPC_TIMEOUT_MS);
+      pending.set(id, { done, reject, timer });
+      // only the newest page gets the request, so that two open pages do not both answer
+      const target = [...clients].pop()!;
+      target.write(`event: request\ndata: ${JSON.stringify({ id, action, input: input ?? {} })}\n\n`);
+    });
+  }
+
+  // tell the page when a model or test file changes on disk (for example when the agent edits the file)
+  const watcher = watchFiles(root, watchMode, async rel => {
+    const mtime = await stat(join(root, rel)).then(s => s.mtimeMs, () => 0);
+    const own = ownWrites.get(rel);
+    if (own && Math.abs(own - mtime) < 5) return;
+    send('file-changed', { path: rel, mtime });
+  });
+
+  const needState = () => { if (!pageState) throw new Error('The DMN Workbench canvas is not open, or it has not loaded a model yet.'); return pageState; };
+  const actions: Workbench['actions'] = {
+    async get_model_summary() { const s = needState(); return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals }; },
+    async get_selection() { const s = needState(); return { file: s.file, view: s.view, ...s.selection }; },
+    async get_proposal_status() { const s = needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
+    async list_models() { return { workspace: root, models: await listModels(root) }; },
+    async build_wizard() {
+      const s = needState();
+      if (!s.file) throw new Error('No model is open in the workbench.');
+      if (s.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
+      const result = await wizard.build(root, s.file, built);
+      send('wizard-built', result);
+      return result;
+    },
+    async open_file(input) {
+      const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true });
+      return askPage('open_file', { path: relative(root, full).split(sep).join('/') });
+    },
+  };
+  // everything else is answered by the page, where the model and the engine are
+  for (const a of ACTIONS) if (!actions[a.name]) actions[a.name] = input => askPage(a.name, input);
+
+  /** Send an "Ask Copilot" request of the page to the agent. The answer comes back to the page as an event. */
+  function startAsk(prompt: string, title: string) {
+    const id = 'ask' + (nextId++);
+    if (!assistant) {
+      devAsks.push({ id, title, prompt, at: Date.now() });
+      if (devAsks.length > 50) devAsks.shift();
+      return { id, connected: false };
+    }
+    Promise.resolve()
+      .then(() => assistant.ask(prompt, { title }))
+      .then(answer => send('ask-update', { id, status: answer ? 'answered' : 'chat', text: answer || '' }))
+      .catch(error => {
+        const message = String(error?.message ?? error);
+        // a timeout does not stop the agent: it is still working and will answer in the chat
+        if (/time(d)? ?out/i.test(message)) send('ask-update', { id, status: 'chat', text: '' });
+        else send('ask-update', { id, status: 'error', text: message });
+      });
+    return { id, connected: true };
+  }
+
+  const server = createServer(async (req, res) => {
+    const json = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      // only this machine, and only pages that this server served
+      const host = String(req.headers.host ?? '').replace(/:\d+$/, '');
+      if (host !== '127.0.0.1' && host !== 'localhost') return json(403, { error: 'Forbidden.' });
+      const origin = req.headers.origin;
+      if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return json(403, { error: 'Forbidden.' });
+      if (!url.pathname.startsWith(base)) return json(404, { error: 'Not found.' });
+      const resource = url.pathname.slice(base.length);
+
+      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
+      if (req.method === 'GET' && resource === 'api/models') return json(200, { models: await modelIndex(root) });
+      if (req.method === 'GET' && resource === 'api/file') {
+        const rel = url.searchParams.get('path') ?? '';
+        const full = await insideRoot(root, rel, { mustExist: true });
+        const [content, info] = await Promise.all([readFile(full, 'utf8'), stat(full)]);
+        return json(200, { path: rel, content, mtime: info.mtimeMs });
+      }
+      if (req.method === 'POST' && resource === 'api/file') {
+        const body = await readBody(req);
+        if (typeof body.content !== 'string') throw fail(400, 'The content is missing.');
+        const full = await insideRoot(root, body.path);
+        await writeReplacing(full, body.content);
+        const info = await stat(full);
+        ownWrites.set(relative(root, full).split(sep).join('/'), info.mtimeMs);
+        return json(200, { path: body.path, mtime: info.mtimeMs });
+      }
+      if (req.method === 'POST' && resource === 'api/file/remove') {
+        // Only a wizard sidecar can be removed: this is what "undo the creation of the sidecar, then save" needs.
+        const body = await readBody(req);
+        const full = await insideRoot(root, body.path, { allow: isSidecarFile, kinds: '.wizard.yaml' });
+        let removed = true;
+        try { await unlink(full); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; removed = false; }
+        ownWrites.delete(relative(root, full).split(sep).join('/'));
+        return json(200, { path: body.path, removed });
+      }
+      if (req.method === 'POST' && resource === 'api/wizard/build') {
+        const body = await readBody(req);
+        return json(200, await wizard.build(root, body.path, built));
+      }
+      if (req.method === 'GET' && resource === 'api/wizard/html') {
+        // Only a file that this process built, and that did not change since, is served: the page runs on the origin of this server.
+        const rel = url.searchParams.get('path') ?? '';
+        const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: '.wizard.html' });
+        const data = await readFile(full);
+        const key = relative(root, full).split(sep).join('/');
+        if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+        return res.end(data);
+      }
+      if (req.method === 'GET' && resource === 'api/events') {
+        res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+        res.write('retry: 1000\n\n');
+        clients.add(res);
+        const beat = setInterval(() => res.write(': keep-alive\n\n'), 25000);
+        req.on('close', () => { clearInterval(beat); clients.delete(res); });
+        return;
+      }
+      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); return json(200, { ok: true }); }
+      if (req.method === 'POST' && resource === 'api/reply') {
+        const body = await readBody(req);
+        const waiting = pending.get(String(body.id));
+        if (waiting) {
+          pending.delete(String(body.id));
+          clearTimeout(waiting.timer);
+          if (body.error) waiting.reject(new Error(body.error)); else waiting.done(body.result);
+        }
+        return json(200, { ok: true });
+      }
+      if (req.method === 'POST' && resource === 'api/ask') {
+        const body = await readBody(req, 512 * 1024);
+        const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
+        if (!prompt) throw fail(400, 'The request for Copilot is empty.');
+        if (prompt.length > MAX_PROMPT) throw fail(413, 'The request for Copilot is too long.');
+        return json(200, startAsk(prompt, String(body.title ?? '').slice(0, 200)));
+      }
+      if (dev && req.method === 'POST' && resource.startsWith('dev/action/')) {
+        const action = actions[resource.slice('dev/action/'.length)];
+        if (!action) return json(404, { error: 'There is no such action.' });
+        try { return json(200, { result: await action(await readBody(req)) }); } catch (error) { return json(200, { error: (error as Error).message }); }
+      }
+      if (dev && req.method === 'GET' && resource === 'dev/asks') return json(200, { asks: devAsks });
+      if (dev && req.method === 'GET' && resource === 'dev/actions') return json(200, { actions: ACTIONS });
+      if (dev && req.method === 'POST' && resource === 'dev/answer') {
+        const body = await readBody(req);
+        send('ask-update', { id: String(body.id), status: body.status ?? 'answered', text: String(body.text ?? '') });
+        return json(200, { ok: true });
+      }
+      if (req.method === 'GET') {
+        const name = resource === '' ? 'index.html' : resource;
+        const full = resolve(uiDir, name);
+        const type = ASSET_TYPES[extname(full).toLowerCase()];
+        if (!full.startsWith(uiDir + sep) || !type) return json(404, { error: 'Not found.' });
+        const data = await readFile(full).catch(() => null);
+        if (!data) return json(404, { error: 'Not found.' });
+        res.writeHead(200, { 'Content-Type': type + (type.startsWith('text/') ? '; charset=utf-8' : ''), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(data);
+      }
+      json(404, { error: 'Not found.' });
+    } catch (error) {
+      if (!res.headersSent) json((error as HttpError).status || 500, { error: (error as Error).message });
+      else res.end();
+    }
+  });
+  await new Promise<void>((done, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', done); });
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}${base}`,
+    actions,
+    actionList: ACTIONS.map(a => ({ ...a, run: (input?: unknown) => actions[a.name](input ?? {}) })),
+    close() {
+      watcher.close();
+      for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('The workbench was closed.')); }
+      for (const res of clients) res.end();
+      server.close();
+      server.closeAllConnections?.();
+    },
+  };
+}
