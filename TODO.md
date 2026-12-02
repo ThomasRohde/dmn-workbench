@@ -18,7 +18,9 @@ Last update: 2 December 2026.
   proposal with several choices (`alternatives`).
 - **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
   line in the shortcuts).
-- **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
+- **CI: browser tests.** `.github/workflows/ci.yml` builds, type checks and runs the unit tests on
+  every pull request. The browser smoke tests (`npm run check`) still run by hand: they need
+  Playwright, which is not a dependency of the project.
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
 - **Top bar at normal width.** With five views the file name is cut short at 1360 px.
