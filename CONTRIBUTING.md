@@ -73,9 +73,9 @@ Build before you test. Some tests use the built files.
 |---|---|
 | All unit tests | `npm test` |
 | Unit tests of one package | `npm test -w @dmn-workbench/engine` (or `wizard`, `workbench`) |
-| Type check of all packages | `npm run typecheck --workspaces --if-present` |
+| Type check of all packages | `npm run typecheck` |
 | Type check of one package | `npm run typecheck -w @dmn-workbench/engine` (or `wizard`, `workbench`) |
-| Browser smoke tests of the workbench | `npm run check -w @dmn-workbench/workbench` |
+| Browser smoke tests of the workbench | `npm run check` |
 | Browser tests of the wizard | `npm run test:browser -w @dmn-workbench/wizard` |
 | DMN TCK | Clone https://github.com/dmn-tck/tck into `packages/engine/tck`, then run `npm test` |
 

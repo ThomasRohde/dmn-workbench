@@ -8,6 +8,8 @@ It is for people who write business decisions as DMN models: business analysts, 
 developers. You change the model on the screen. The decision engine runs all test cases again after
 every change. Copilot can read the model, check it and propose changes.
 
+![The Split view: the Map at the left, a decision table at the right, and the test cases below](docs/images/workbench-split.png)
+
 All parts are written for this project: the DMN reader and writer, the FEEL evaluator, the decision
 table editor and the diagram. The project does not use dmn-js or KIE.
 
@@ -75,7 +77,7 @@ Node.js 22.
 ```
 npm ci
 npm run build
-npm run dev -w @dmn-workbench/workbench
+npm run dev
 ```
 
 Then open http://127.0.0.1:5173/ .
@@ -103,9 +105,9 @@ Run these commands in the repository root.
 | `npm ci` | Installs the dependencies. |
 | `npm run build` | Builds the engine, the wizard and the workbench. It writes the extension bundle to `.github/extensions/dmn-workbench`. |
 | `npm test` | Runs the unit tests of all packages (vitest). |
-| `npm run typecheck --workspaces --if-present` | Runs the TypeScript type check of all packages. |
+| `npm run typecheck` | Runs the TypeScript type check of all packages. |
 | `npm run typecheck -w @dmn-workbench/engine` | Runs the type check of one package. Use the package name that you need. |
-| `npm run check -w @dmn-workbench/workbench` | Runs the browser smoke tests of the workbench. |
+| `npm run check` | Runs the browser smoke tests of the workbench. |
 | `npm run test:browser -w @dmn-workbench/wizard` | Runs the browser tests of the wizard. |
 
 Build before you test. Some tests use the built files.
@@ -133,9 +135,8 @@ bundle is the build of the source.
 | `packages/workbench` | The user interface of the workbench (Preact), the sample models and the browser smoke tests. |
 | `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs` is source. `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/workflows/ci.yml` | The CI workflow. |
-| `docs` | The wizard sidecar specification, and a study of Copilot-backed model functions (postponed). |
+| `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
 | `TODO.md` | The open work, the known limits and the postponed work. |
-| `.github/extensions/canvas-probe`, `probe-src`, `probe-samples` | A test extension from the start of the project. `TODO.md` lists it for removal. |
 
 ## Status
 
@@ -157,10 +158,8 @@ published.
 
 - [packages/engine/README.md](packages/engine/README.md): the engine, its API and its limits.
 - [packages/wizard/README.md](packages/wizard/README.md): the wizard, the sidecar and the HTML file.
-- [docs/wizard-sidecar-spec-external.md](docs/wizard-sidecar-spec-external.md): the specification of
-  the wizard sidecar.
-- [docs/copilot-model-functions-study.md](docs/copilot-model-functions-study.md): a study of
-  Copilot-backed model functions. This work is postponed.
+- [docs/README.md](docs/README.md): the reference documents. They cover the architecture, the
+  engine API, the wizard sidecar, the tests file and the Copilot actions.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to work on the project.
 - [SECURITY.md](SECURITY.md): how to report a problem, and the safety model of the extension.
 - The Help view of the workbench is the user manual. Its text is in
