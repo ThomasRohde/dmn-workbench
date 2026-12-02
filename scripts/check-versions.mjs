@@ -17,7 +17,11 @@ const found = {
   'packages/workbench/package.json': json('packages/workbench/package.json'),
   'packages/engine/src/index.ts (ENGINE_VERSION)': inSource('packages/engine/src/index.ts', 'ENGINE_VERSION'),
   'packages/wizard/src/index.ts (WIZARD_VERSION)': inSource('packages/wizard/src/index.ts', 'WIZARD_VERSION'),
-  '.github/extensions/dmn-workbench/extension.mjs (VERSION)': inSource('.github/extensions/dmn-workbench/extension.mjs', 'VERSION'),
+  'packages/host-core/package.json': json('packages/host-core/package.json'),
+  'packages/host-canvas/package.json': json('packages/host-canvas/package.json'),
+  'packages/host-core/src/version.ts (HOST_VERSION)': inSource('packages/host-core/src/version.ts', 'HOST_VERSION'),
+  // the built file: it must be the build of this source
+  '.github/extensions/dmn-workbench/extension.mjs (HOST_VERSION)': inSource('.github/extensions/dmn-workbench/extension.mjs', 'HOST_VERSION'),
 };
 const expected = (process.argv[2] ?? found['package.json'] ?? '').replace(/^v/, '');
 const wrong = Object.entries(found).filter(([, version]) => version !== expected);

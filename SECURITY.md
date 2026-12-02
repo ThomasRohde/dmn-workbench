@@ -13,13 +13,14 @@ Write these things in the report:
 - The steps to see the problem.
 - The commit or the version that you used.
 
-There is no fixed time for an answer. The project is in development and has no published release.
+There is no fixed time for an answer. The project is in development.
 Only the newest state of the `main` branch gets corrections.
 
 ## The safety model of the extension
 
 This part describes what the code does. The code is in
-`.github/extensions/dmn-workbench/extension.mjs` and `packages/wizard/src/compile.ts`.
+`packages/host-core/src` (built into `.github/extensions/dmn-workbench/extension.mjs`) and
+`packages/wizard/src/compile.ts`.
 
 ### A local HTTP server
 

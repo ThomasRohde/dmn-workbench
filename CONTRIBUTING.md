@@ -36,7 +36,7 @@ Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
 
 ### The built extension bundle
 
-The folder `.github/extensions/dmn-workbench` contains built files: `ui/` and `wizard/`. They are
+The folder `.github/extensions/dmn-workbench` contains built files: `extension.mjs`, `ui/` and `wizard/`. They are
 in the repository, so that the extension works without a build. They must be the build of the
 source in the same commit.
 
@@ -50,8 +50,9 @@ git add .github/extensions/dmn-workbench
 CI builds the project again and runs `git diff --exit-code -- .github/extensions/dmn-workbench`.
 The check fails when the committed bundle is different from the build.
 
-Do not change the files in `ui/` and `wizard/` by hand. `extension.mjs` in the same folder is
-source: change it directly.
+Do not change the files in `ui/` and `wizard/`, or `extension.mjs` in the same folder, by hand.
+The source of `extension.mjs` is in `packages/host-canvas` (the Copilot part) and
+`packages/host-core` (the server, the file rules and the agent actions).
 
 ### TODO.md
 
@@ -113,7 +114,7 @@ The code base follows these rules.
 - **Line ends are LF.** `.gitattributes` makes Git store and check out all text files with LF line
   ends. Do not change this.
 - **Files stay inside the workspace.** The extension reads and writes only `.dmn`, `.tests.yaml`
-  and `.wizard.yaml` files inside the workspace. Keep the checks in `extension.mjs` when you add an
+  and `.wizard.yaml` files inside the workspace. Keep the checks of `packages/host-core` (`insideRoot` in `src/files.ts`) when you add an
   endpoint. [SECURITY.md](SECURITY.md) describes the safety model.
 - **Copilot proposes, the user accepts.** A new Copilot action that changes the model, the tests or
   the sidecar must make a proposal. It must not change them directly.

@@ -10,11 +10,10 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
 
 ## Now
 
-- **A second host, phase 1: a shared host core.** Move the code of `extension.mjs` that does not
-  depend on Copilot (file rules, file watch, the wizard build, the local server, the list of
-  actions) into a package `host-core`. Keep a thin canvas host that makes the same `extension.mjs`.
-  No change in behaviour. Done when CI passes, the work is merged, and the canvas is checked in the
-  Copilot app.
+- **A second host, phase 1: see the canvas in the Copilot app.** The code of `extension.mjs` that does
+  not depend on Copilot is now the package `host-core`, and `host-canvas` is the Copilot part. Tests
+  show the same behaviour in dev mode. The part that only runs in the Copilot app (open the canvas,
+  an agent action, Ask Copilot) must be seen there one time.
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
@@ -32,8 +31,14 @@ have version 0.3.0. Version 0.3.0 is the first release (tag `v0.3.0`).
   bundle (app.js is 1375 KB).
 - **The browser tests of the wizard in CI.** CI runs the browser smoke tests of the workbench. The
   wizard tests (`npm run test:browser -w @dmn-workbench/wizard`) still run by hand.
+- **Tests and sidecars that end in `.yml`.** The server reads and writes `<name>.tests.yml` and
+  `<name>.wizard.yml`, but the page uses only the `.yaml` names, so such a file is not found as the
+  tests or the sidecar of its model. Support both names, or refuse `.yml`.
 - **Watch the browser tests on Linux.** Three timing faults showed in CI on 2 December 2026 and are
-  corrected. If a check fails now and then, find the cause; do not only run it again.
+  corrected. If a check fails now and then, find the cause; do not only run it again. On Windows, three
+  local runs of 2 December 2026 stopped at a different place each time (the Copilot actions of the
+  Wizard view, an import that did not load, the status of the sidecar after typing). The cause of the
+  second was a race in the file picker of the Imports panel, now corrected. The other two are open.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty

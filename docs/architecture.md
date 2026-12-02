@@ -1,14 +1,16 @@
 # Architecture
 
 DMN Workbench is a GitHub Copilot canvas extension. You use it to build, test and manage DMN decision models.
-The repository has three packages and one extension folder.
+The repository has five packages and one extension folder.
 
 | Part | Folder | What it is |
 |---|---|---|
 | Engine | `packages/engine` | The decision engine. TypeScript, no dependencies. |
 | Wizard | `packages/wizard` | Makes a questionnaire from a DMN model and a YAML sidecar. |
 | Workbench | `packages/workbench` | The user interface that runs in the canvas. |
-| Extension | `.github/extensions/dmn-workbench` | The process that Copilot loads, and the built files that it serves. |
+| Host core | `packages/host-core` | The local server behind the page: file rules, file watch, the wizard build and the agent actions. It does not depend on Copilot. |
+| Canvas host | `packages/host-canvas` | The Copilot part: it registers the canvas and talks to the Copilot session. |
+| Extension | `.github/extensions/dmn-workbench` | The built files that Copilot loads: the program (host core and canvas host in one file) and the page that it serves. |
 
 The repository does not use dmn-js or KIE. All DMN and FEEL code is in `packages/engine`.
 
@@ -130,13 +132,15 @@ With `--watch` the bundles are built again on each change.
 
 | Item | What it is |
 |---|---|
-| `extension.mjs` | The process that Copilot loads. It runs in its own Node process. |
+| `extension.mjs` | The program that Copilot loads. It runs in its own Node process. Built from `packages/host-canvas` and `packages/host-core`. Committed. |
 | `ui/` | The built workbench: `index.html`, `app.js`, `app.css`, `wizard-frame.html`, `wizard-frame.js`. Committed. |
 | `wizard/` | The built wizard compiler: `compile.mjs` and `assets.json`. Committed. |
 
 The built files are committed. Thus the extension works when only this folder is present.
 
 ### What extension.mjs does
+
+`extension.mjs` is one built file with two parts. `packages/host-canvas` is the part that knows Copilot: it registers the canvas, and it gives the requests of the page to the Copilot session. `packages/host-core` is all the rest: the HTTP server, the file rules, the file watch, the wizard build and the list of agent actions. The host core does not know which program is around it. A second host (a desktop app) can use it without change: see [Hosts](#hosts).
 
 `extension.mjs` registers one canvas with the Copilot SDK. The canvas has the id `dmn-workbench`.
 When Copilot opens the canvas, the extension starts an HTTP server for that canvas instance.
@@ -157,7 +161,7 @@ Each server:
 The server reads and writes only these files: `.dmn`, `.tests.yaml` or `.tests.yml`, and `.wizard.yaml` or `.wizard.yml`.
 Each path must be inside the workspace root. A link that leads out of the workspace is refused.
 The server does not write through a symbolic link. It writes a temporary file and then renames it.
-Some folders are not part of the workspace files, for example `node_modules`, `.git`, `dist` and `probe-output`. The full list is `SKIP_DIRS` in `extension.mjs`.
+Some folders are not part of the workspace files, for example `node_modules`, `.git`, `dist` and `probe-output`. The full list is `SKIP_DIRS` in `packages/host-core/src/files.ts`.
 The file search goes at most 8 folders deep, and a request body can have at most 8 MB.
 
 ### Endpoints
@@ -217,6 +221,29 @@ Then open `http://127.0.0.1:5173/`. In dev mode there is no path prefix and no C
 | `POST dev/answer` | Answers one of them, as Copilot would. Body: `{id, text}`. |
 
 `npm run dev -w @dmn-workbench/workbench` builds the workbench and starts this server.
+
+## Hosts
+
+A host is the program around the workbench. It gives the page a place to run, and it can give an assistant. Today there is one host: the Copilot canvas. The code is split so that a second host needs no change of the page and no copy of the server.
+
+| Package | What it has |
+|---|---|
+| `packages/host-core` | `startWorkbench`: the HTTP server with all endpoints and events of this document. `insideRoot` and the other file rules. `watchFiles`. `createWizardBuilder`. `ACTIONS`: the list of agent actions. `startDevServer`: dev mode. |
+| `packages/host-canvas` | `src/extension.ts`: the canvas definition for the Copilot SDK, and the `AssistantPort` that sends a request to the Copilot session with `sendAndWait`. |
+
+A host calls `startWorkbench` with these options:
+
+| Option | What it is |
+|---|---|
+| `root` | The workspace folder. |
+| `uiDir` | The folder with the built page (`ui/`). |
+| `compilerPlaces` | Where the built wizard compiler can be. |
+| `assistant` | An `AssistantPort` with `name`, `connected()` and `ask(prompt, {title})`. Without it, the requests of the page are kept and not sent (dev mode). |
+| `base`, `port`, `watchMode`, `dev` | The path prefix, the port, how files are watched, and dev mode. |
+
+It gets back the address of the page, `actions` (each agent action as a function, by name), `actionList` (the same with name, group, description and input schema) and `close()`.
+
+`packages/host-canvas/build.mjs` bundles the two packages into `extension.mjs`. The Copilot SDK is not in the bundle: the Copilot app gives it to the extension. The bundle is not minified, so that a change of it can be read.
 
 ## Data flows
 

@@ -103,7 +103,7 @@ Run these commands in the repository root.
 | Command | What it does |
 |---|---|
 | `npm ci` | Installs the dependencies. |
-| `npm run build` | Builds the engine, the wizard and the workbench. It writes the extension bundle to `.github/extensions/dmn-workbench`. |
+| `npm run build` | Builds the engine, the wizard, the workbench and the extension program. It writes the extension bundle to `.github/extensions/dmn-workbench`. |
 | `npm test` | Runs the unit tests of all packages (vitest). |
 | `npm run typecheck` | Runs the TypeScript type check of all packages. |
 | `npm run typecheck -w @dmn-workbench/engine` | Runs the type check of one package. Use the package name that you need. |
@@ -134,7 +134,9 @@ bundle is the build of the source.
 | `packages/engine` | The decision engine: DMN reader and writer, FEEL, decision tables, BKMs, imports, and the gap and overlap check. TypeScript without dependencies. |
 | `packages/wizard` | The wizard: the sidecar check, the runtime, the renderer, and the compiler that writes one HTML file. |
 | `packages/workbench` | The user interface of the workbench (Preact), the sample models and the browser smoke tests. |
-| `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs` is source. `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
+| `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
+| `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
+| `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
 | `TODO.md` | The open work, the known limits and the postponed work. |

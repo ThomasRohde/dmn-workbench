@@ -1,0 +1,106 @@
+/**
+ * The host core alone, without a host around it: the file rules, the list of actions, and a workbench that is
+ * started with the options that a host gives (its UI folder and its assistant).
+ */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ACTIONS, HOST_VERSION, cleanRoot, insideRoot, listModels, modelHead, startWorkbench, type Workbench } from '../src/index';
+
+let workspace = '';
+let ui = '';
+const open: Workbench[] = [];
+
+beforeAll(() => {
+  workspace = cleanRoot(mkdtempSync(join(tmpdir(), 'dmnwb-core-')));
+  ui = cleanRoot(mkdtempSync(join(tmpdir(), 'dmnwb-core-ui-')));
+  writeFileSync(join(workspace, 'loan.dmn'), '<definitions name="Loan" namespace="urn:loan"/>');
+  writeFileSync(join(workspace, 'loan.tests.yaml'), 'cases: []\n');
+  mkdirSync(join(workspace, 'node_modules'));
+  writeFileSync(join(workspace, 'node_modules', 'other.dmn'), '<definitions/>');
+  writeFileSync(join(ui, 'index.html'), '<!doctype html><title>the UI of the host</title>');
+});
+
+afterAll(() => {
+  for (const w of open) w.close();
+  for (const dir of [workspace, ui]) if (dir) rmSync(dir, { recursive: true, force: true });
+});
+
+describe('the file rules', () => {
+  it('a path must stay inside the workspace and be a workbench file', async () => {
+    await expect(insideRoot(workspace, 'loan.dmn', { mustExist: true })).resolves.toBe(join(workspace, 'loan.dmn'));
+    await expect(insideRoot(workspace, '../outside.dmn')).rejects.toMatchObject({ status: 400 });
+    await expect(insideRoot(workspace, 'notes.txt')).rejects.toMatchObject({ status: 400 });
+    await expect(insideRoot(workspace, 'node_modules/other.dmn', { mustExist: true })).rejects.toMatchObject({ status: 400 });
+    await expect(insideRoot(workspace, 'missing.dmn', { mustExist: true })).rejects.toMatchObject({ status: 404 });
+    await expect(insideRoot(workspace, '')).rejects.toMatchObject({ status: 400 });
+  });
+  it('lists the models with their test and wizard files', async () => {
+    expect(await listModels(workspace)).toEqual([{ path: 'loan.dmn', hasTests: true, hasSidecar: false }]);
+  });
+  it('reads the name and the namespace of a model from its root element', () => {
+    expect(modelHead('<?xml version="1.0"?><!-- <definitions name="no"/> --><dmn:definitions name="A &amp; B" namespace=\'urn:x\'>')).toEqual({ namespace: 'urn:x', name: 'A & B' });
+    expect(modelHead('<other/>')).toEqual({ namespace: '', name: '' });
+  });
+});
+
+describe('the actions for an assistant', () => {
+  it('each action has a name of its own, a group and a description', () => {
+    expect(new Set(ACTIONS.map(a => a.name)).size).toBe(ACTIONS.length);
+    for (const a of ACTIONS) {
+      expect(['Build', 'Check', 'Test', 'Explain']).toContain(a.group);
+      expect(a.description.length).toBeGreaterThan(20);
+    }
+  });
+});
+
+describe('a workbench with the options of a host', () => {
+  const asked: { prompt: string; title: string }[] = [];
+  let bench: Workbench;
+  const get = async (path: string) => { const r = await fetch(bench.url + path); return { status: r.status, text: await r.text() }; };
+
+  beforeAll(async () => {
+    bench = await startWorkbench({
+      root: workspace, uiDir: ui, compilerPlaces: [], base: '/secret/',
+      assistant: { name: 'Test assistant', connected: () => true, async ask(prompt, about) { asked.push({ prompt, title: about.title }); return 'the answer'; } },
+    });
+    open.push(bench);
+  });
+
+  it('serves the UI of the host under the base path only', async () => {
+    expect(bench.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/secret\/$/);
+    expect((await get('')).text).toContain('the UI of the host');
+    expect((await fetch(bench.url.replace('/secret/', '/'))).status).toBe(404);
+  });
+  it('says what it is', async () => {
+    const info = JSON.parse((await get('api/info')).text);
+    expect(info).toMatchObject({ workspace, dev: false, version: HOST_VERSION, copilot: true, wizardCompiler: false });
+  });
+  it('has no dev routes when the host does not ask for them', async () => {
+    expect((await get('dev/asks')).status).toBe(404);
+  });
+  it('gives a request of the page to the assistant of the host', async () => {
+    const r = await fetch(bench.url + 'api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: ' Explain this ', title: 'Explain' }) });
+    expect(await r.json()).toMatchObject({ connected: true });
+    await expect.poll(() => asked).toEqual([{ prompt: 'Explain this', title: 'Explain' }]);
+  });
+  it('has every action as a list that a host can run', async () => {
+    expect(bench.actionList.map(a => a.name)).toEqual(ACTIONS.map(a => a.name));
+    const models = bench.actionList.find(a => a.name === 'list_models')!;
+    expect(await models.run()).toEqual({ workspace, models: [{ path: 'loan.dmn', hasTests: true, hasSidecar: false }] });
+    // an action that the page answers: no page is open
+    await expect(bench.actionList.find(a => a.name === 'run_tests')!.run()).rejects.toThrow('canvas is not open');
+    // open_file takes a model only
+    await expect(bench.actions.open_file({ path: 'loan.tests.yaml' })).rejects.toThrow('Only .dmn files');
+    await expect(bench.actions.open_file({ path: 'loan.dmn' })).rejects.toThrow('canvas is not open');
+  });
+  it('without an assistant it keeps the requests (the dev server)', async () => {
+    const dev = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], dev: true });
+    open.push(dev);
+    const r = await fetch(dev.url + 'api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'Hello', title: 'T' }) });
+    expect(await r.json()).toMatchObject({ connected: false });
+    const asks = await (await fetch(dev.url + 'dev/asks')).json() as { asks: { prompt: string }[] };
+    expect(asks.asks.map(a => a.prompt)).toEqual(['Hello']);
+  });
+});

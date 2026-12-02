@@ -1,5 +1,5 @@
 /**
- * Talks to the extension process (extension.mjs). The page never touches files itself:
+ * Talks to the host process (packages/host-core; for Copilot it is built into extension.mjs). The page never touches files itself:
  * page -> fetch -> extension server -> node:fs. All URLs are relative, so the same page works
  * behind the random path prefix of the canvas and at the root of the dev server.
  */
