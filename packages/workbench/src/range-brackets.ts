@@ -22,6 +22,16 @@ function openBefore(before: string): { bracket: string; inside: string } | null 
   return null;
 }
 
+/** True when the text has `..` outside of texts and outside of brackets that are closed: `1..2`, not `sum([1..2]`. */
+function dotsAtTopLevel(inside: string): boolean {
+  let text = inside.replace(/"(\\.|[^"\\])*"/g, '""');
+  for (let before = ''; before !== text;) {
+    before = text;
+    text = text.replace(/\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}/g, '0');
+  }
+  return text.includes('..');
+}
+
 export type BracketFix =
   /** Put the typed bracket in the place of the next character (the bracket that the editor added). */
   | { kind: 'replace-next' }
@@ -40,7 +50,7 @@ export function rangeBracketFix(typed: string, before: string, after: string): B
   if ((typed === ')' && after[0] === ']') || (typed === ']' && after[0] === ')')) {
     const open = openBefore(before);
     const pair = typed === ')' ? '[' : '(';
-    if (open && open.bracket === pair && open.inside.replace(/"[^"]*"/g, '""').includes('..')) return { kind: 'replace-next' };
+    if (open && open.bracket === pair && dotsAtTopLevel(open.inside)) return { kind: 'replace-next' };
   }
   // `]1..2|` + `[`: the bracket ends a range that opened with `]`
   if (typed === '[' && /(^|[^\w\])"])\s*\][^()[\]{}"]*\.\.[^()[\]{}"]*$/.test(before)) return { kind: 'insert-only' };
