@@ -35,6 +35,9 @@ Last update: 2 December 2026.
 - Imports: a model imported twice shares one set of input values (as DMN 1.6 and the TCK do).
   `validateModel` checks the main model only. An input value cannot replace the result of an
   imported decision (TCK `1162-import-same-name`, test 02).
+- `sqrt`, `log`, `exp` and powers that are not whole numbers work in binary with 15 digits. For a
+  number that is too large or too small for a binary number (beyond about 1e308, or nearer to 0
+  than about 1e-308) they give null with a clear problem. A decimal-aware version would give a result.
 - Java and PMML functions are kept in the file but not evaluated.
 - The boxed expressions conditional, filter, for, some and every are evaluated, but the model keeps
   them as XML and the workbench cannot edit them.
