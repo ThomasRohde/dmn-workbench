@@ -548,7 +548,7 @@ results:
   // ------------------------------------------------------------------ 8
   {
     id: 'copilot', title: 'Copilot', about: 'Ask Copilot, the ready-made requests, proposals, and what the agent can do.',
-    subs: [{ id: 'copilot-ask', title: 'Ask Copilot' }, { id: 'copilot-requests', title: 'The ready-made requests' }, { id: 'copilot-proposals', title: 'Proposals' }, { id: 'copilot-actions', title: 'What Copilot can do' }],
+    subs: [{ id: 'copilot-ask', title: 'Ask Copilot' }, { id: 'copilot-menus', title: 'Copilot where you work' }, { id: 'copilot-requests', title: 'The ready-made requests' }, { id: 'copilot-proposals', title: 'Proposals' }, { id: 'copilot-actions', title: 'What Copilot can do' }],
     body: () => (
       <>
         <Sub id="copilot-ask">Ask Copilot</Sub>
@@ -556,6 +556,27 @@ results:
         <p>The request goes to Copilot with the context that it needs: the file, the selected node as text, the gap and overlap check, the selected test case with its results, and the problems. You do not have to explain where you are.</p>
         <p>The answer comes in a panel at the side. The chat button in the top bar shows the panel again.</p>
         <p>There are more doors to the same window: <Ui>Ask Copilot</Ui> in the head of Focus, <Ui>Ask Copilot to fix this</Ui> beside a problem, and <Ui>Ask Copilot why</Ui> on a failed test case.</p>
+
+        <Sub id="copilot-menus">Copilot where you work</Sub>
+        <p>You do not have to open the window first. Most things on the screen have their own Copilot menu, with the requests that fit that thing. A button with a spark opens it. A right-click opens it too, and so does <Keys k="Shift|F10" /> with the keyboard.</p>
+        <dl class="hp-defs">
+          <div><dt>A node on the Map</dt><dd><Ui>Copilot</Ui> in the small bar under the selected node. Explain it, say why it has this result, write its logic from a description, add test cases for the limits, find gaps and overlaps, simplify the table, split it into smaller decisions, convert a table to FEEL or back, write the description. For an input: suggest a type and allowed values. For a function: write examples.</dd></div>
+          <div><dt>Several nodes</dt><dd>Explain how they work together. Tidy the names.</dd></div>
+          <div><dt>A line between nodes</dt><dd>Why is this requirement needed?</dd></div>
+          <div><dt>The empty Map</dt><dd>Build a model from a policy text. Check the whole model.</dd></div>
+          <div><dt>An imported node</dt><dd>Explain it, and say why it has this result. Copilot cannot change an imported model from here.</dd></div>
+          <div><dt>A rule of a table</dt><dd>Explain this rule. Add a rule like this for another case. Find a rule that conflicts.</dd></div>
+          <div><dt>A cell</dt><dd><Ui>Fix this cell</Ui> when the cell has an error. Turn a description in your own words into FEEL.</dd></div>
+          <div><dt>A column, or the whole table</dt><dd>Suggest allowed values. Rename columns for clarity. Reorder the rules for readability. Check that the hit policy fits.</dd></div>
+          <div><dt>A gap or an overlap in the check</dt><dd>Propose rules for this gap. Resolve this overlap: Copilot gives two or three ways, and you choose one.</dd></div>
+          <div><dt>A FEEL expression</dt><dd>Explain it, or only the part that you selected. Rewrite it more simply. Fix an error. Turn a description into FEEL.</dd></div>
+          <div><dt>A test case</dt><dd>Why did it fail? Why this result? Fix the model so that the case passes, or fix the expectation instead. Add cases near this one.</dd></div>
+          <div><dt>The test rail</dt><dd><Ui>Copilot</Ui> in the head of the rail: find missing cases, write a test plan. A right-click on a result column adds edge cases for that decision.</dd></div>
+          <div><dt>Data types</dt><dd>Suggest types from the inputs and tests. Add allowed values.</dd></div>
+          <div><dt>The Wizard view</dt><dd>Write a first sidecar. Improve the wording of one text or of the whole wizard. Fix or explain a problem of the sidecar.</dd></div>
+        </dl>
+        <p>Each request says what comes back: an explanation in the panel, a proposal that you accept or reject, or two or three choices. A request that needs more from you, such as a policy text, opens the window so that you can write it.</p>
+        <Note>A request from a menu is about that one thing only. <Ui>Fix this cell</Ui> changes that cell, not the rest of the table.</Note>
 
         <Sub id="copilot-requests">The ready-made requests</Sub>
         <p>The window offers the requests that fit the selection.</p>

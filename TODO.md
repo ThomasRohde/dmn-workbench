@@ -12,12 +12,22 @@ Last update: 2 December 2026.
 
 ## Next
 
+- **Make the repository production grade.** Asked for by Thomas on 2 December 2026; not started.
+  - A root `README.md`: what the product is, a picture, how to install the extension in Copilot,
+    how to build and test, the layout of the repository.
+  - Documents: an architecture overview, the engine API, the wizard sidecar format, the Copilot
+    actions, and how the extension talks to the page. Tidy the `docs` folder (plans and studies
+    apart from reference).
+  - `LICENSE`, `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md`, and versions for the packages.
+  - Releases: a tagged build of the extension to download, with release notes.
+  - Quality gates: lint and format rules, the browser tests in CI, test coverage, dependency
+    updates, and a check of the size of the bundle.
+  - Clean-up: remove the canvas-probe test extension and other left-overs, and review the names of
+    the packages and scripts.
 - **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
   proposal with several choices (`alternatives`).
-- **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
-  line in the shortcuts).
 - **CI: browser tests.** `.github/workflows/ci.yml` builds, type checks and runs the unit tests on
   every pull request. The browser smoke tests (`npm run check`) still run by hand: they need
   Playwright, which is not a dependency of the project.
