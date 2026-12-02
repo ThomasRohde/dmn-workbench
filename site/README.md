@@ -7,7 +7,8 @@ of the repository, so it has its own `package-lock.json`.
 
 ## Work on the page
 
-You need Node.js 22.12 or newer.
+You need Node.js 22.23.4 or newer (Astro needs it). This is a newer version than the rest of the
+repository needs.
 
 ```
 cd site
