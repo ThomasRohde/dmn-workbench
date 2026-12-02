@@ -6,6 +6,7 @@ import type { DmnModel, ItemDefinition } from '../engine';
 import { useStore, update } from '../store';
 import { BUILTIN_TYPES, uid } from '../model-ops';
 import { IconClose, IconPlus, IconTrash } from './icons';
+import { CopilotButton } from '../copilot/CopilotUI';
 
 /**
  * Calls `fn` for every object of the model that can name a type in `typeRef`: types and their fields,
@@ -45,6 +46,7 @@ export function TypesEditor() {
       <header class="focus-head">
         <h1 class="title">Data types</h1>
         <div class="pills"><span class="pill">{defs.length} {defs.length === 1 ? 'type' : 'types'}</span></div>
+        <CopilotButton cls="btn outline sm" label="Copilot" targets={[{ place: 'types' }]} />
       </header>
       <p class="muted">A type says what an input or a result can be. Fields and permitted values become form fields in test cases and in the wizard.</p>
       <div class="type-list">
@@ -73,6 +75,7 @@ export function TypesEditor() {
                 <label class="check"><input type="checkbox" checked={d.isCollection} onChange={e => { const v = (e.target as HTMLInputElement).checked; change('Change list setting', list => { list[di].isCollection = v; }); }} />List</label>
                 <span class="grow" />
                 <span class="muted small">{used ? `Used ${used} ${used === 1 ? 'time' : 'times'}` : 'Not used'}</span>
+                <CopilotButton targets={[{ place: 'type', typeName: d.name }]} />
                 <button class="btn ghost sm icon" aria-label={`Delete type ${d.name}`} title="Delete type" onClick={() => change('Delete type', list => { list.splice(di, 1); })}><IconTrash /></button>
               </div>
               {!isStruct && (

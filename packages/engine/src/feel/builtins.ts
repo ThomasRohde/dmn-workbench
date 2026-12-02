@@ -30,7 +30,7 @@ import {
   valueToString,
 } from './values';
 
-import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
+import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
 
 export interface Builtin {
   /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
@@ -84,7 +84,9 @@ function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === 'integer' ? 'a whole number' : `of type ${want}`}, but it is ${show(v)}.`);
     }
     // Functions that work in binary get ordinary numbers.
-    return fn(a.map((v) => (v instanceof FeelDecimal ? v.toNumber() : v)), rt);
+    // A parameter that is a number goes to binary arithmetic and gets an ordinary number. A value that is only
+    // compared or passed on (the item to find, the item to insert) keeps all its digits.
+    return fn(a.map((v, i) => (v instanceof FeelDecimal && kinds[i] === 'number' ? v.toNumber() : v)), rt);
   };
 }
 
@@ -489,11 +491,16 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const exact = numbers('mode', a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      const counts = new Map<number, number>();
-      for (const x of n) counts.set(x, (counts.get(x) ?? 0) + 1);
-      const top = Math.max(0, ...counts.values());
-      return [...counts.keys()].filter((k) => counts.get(k) === top).sort((x, y) => x - y);
+      // Counted on the exact values: two numbers that differ only after the 16th digit are two numbers.
+      const sorted = [...exact].sort(numCompare);
+      const groups: { value: Num; count: number }[] = [];
+      for (const x of sorted) {
+        const last = groups[groups.length - 1];
+        if (last && numCompare(last.value, x) === 0) last.count++;
+        else groups.push({ value: x, count: 1 });
+      }
+      const top = Math.max(0, ...groups.map((g) => g.count));
+      return groups.filter((g) => g.count === top).map((g) => g.value);
     },
   },
   all: { params: [['list'], ['b1', 'bs...']], fn: (a) => allAny(listArg(a), true) },

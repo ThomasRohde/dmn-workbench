@@ -233,6 +233,15 @@ export function replaceName(text: string, from: string, to: string): string {
   const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w]|\\.\\s*)${escapeRe(from)}(?![\\w])(?!\\s*:(?!:))`, 'g');
   return text.replace(re, m => (m.startsWith('"') && from[0] !== '"' ? m : to));
 }
+interface XmlLike { name?: string; text?: string; children?: XmlLike[] }
+/** Changes the FEEL text of every <text> element inside kept XML. */
+function eachXmlFeelText(node: XmlLike, fn: (text: string) => string) {
+  for (const child of node.children ?? []) {
+    if (child.name === undefined) continue;
+    if (child.name.replace(/^.*:/, '') === 'text') { for (const t of child.children ?? []) if (typeof t.text === 'string' && t.name === undefined) t.text = fn(t.text); }
+    else eachXmlFeelText(child, fn);
+  }
+}
 export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
   if (!expr) return;
   if (expr.kind === 'literal') expr.text = fn(expr.text);
@@ -245,6 +254,8 @@ export function eachFeelText(expr: Expression | undefined, fn: (text: string) =>
   else if (expr.kind === 'list') for (const e of expr.items) eachFeelText(e, fn);
   else if (expr.kind === 'relation') for (const r of expr.rows) for (const c of r.cells) eachFeelText(c, fn);
   else if (expr.kind === 'invocation') { eachFeelText(expr.callee, fn); for (const b of expr.bindings) eachFeelText(b.expression, fn); }
+  // A boxed conditional, filter or loop is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
+  else if (expr.kind === 'unsupported') eachXmlFeelText(expr.xml as XmlLike, fn);
 }
 
 /** Rename a node. The name is also changed in the FEEL of the nodes that use it and in the test cases. */

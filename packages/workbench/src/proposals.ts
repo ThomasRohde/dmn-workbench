@@ -4,6 +4,7 @@
  */
 import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engine';
 import type { TestsDoc } from './tests-file';
+import { applyExtraOperation, boxedTarget, normalizeOperation } from './copilot/ops';
 import { connect, createNode, exprOf, findByName, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
 
 export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
@@ -51,7 +52,8 @@ function fillRule(t: DecisionTable, rule: DecisionTable['rules'][number], op: Op
 
 /** Apply a list of operations to copies of the model and tests. Throws a clear error for a bad operation. */
 export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation[]) {
-  for (const op of ops) {
+  for (const raw of ops) {
+    const op = normalizeOperation(raw);
     switch (op.op) {
       case 'add_rule': {
         const t = tableOf(model, op.decision ?? op.element);
@@ -67,6 +69,9 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
       case 'set_expression': {
         const el = need(model, op.element ?? op.decision);
         if (el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${el.name}" has no logic.`);
+        // one expression inside a boxed expression: an entry of a context, or a path
+        const inner = boxedTarget(model, op);
+        if (inner) { if ('set' in inner) inner.set({ kind: 'literal', id: uid('expr'), text: String(op.text ?? '') }); else inner.text = String(op.text ?? ''); break; }
         setExprOf(el, { kind: 'literal', id: exprOf(el)?.id ?? uid('expr'), text: String(op.text ?? '') });
         break;
       }
@@ -153,7 +158,7 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
         tests.cases.splice(i, 1);
         break;
       }
-      default: throw new Error(`The operation "${op.op}" is not known.`);
+      default: if (!applyExtraOperation(model, op)) throw new Error(`The operation "${op.op}" is not known.`);
     }
   }
 }
@@ -179,6 +184,8 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
       });
       const kept = new Set(b.rules.map(r => r.id));
       a.rules.forEach((r, i) => { if (!kept.has(r.id)) out.push({ kind: 'remove', elementId: el.id, text: `${el.name}: rule ${i + 1} is removed (${cellsOf(r)})` }); });
+      const order = (t: DecisionTable, ids: Set<string | undefined>) => t.rules.filter(r => ids.has(r.id)).map(r => r.id).join(' ');
+      if (order(a, kept) !== order(b, new Set(a.rules.map(r => r.id)))) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the rules are in a new order` });
       if (a.hitPolicy !== b.hitPolicy) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: hit policy changes to ${b.hitPolicy}` });
       if (strip(a.inputs) !== strip(b.inputs) || strip(a.outputs) !== strip(b.outputs)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the columns change` });
     } else if (strip(a) !== strip(b)) {

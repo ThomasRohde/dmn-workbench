@@ -2,9 +2,9 @@
 // It copies the sample models to a temp folder, starts the dev server there, and checks the main paths:
 // load, test results, the keyboard in the table, undo, save, agent proposals and actions, Ask Copilot,
 // the gap and overlap check, function (BKM) results, boxed expressions, the Map (many nodes, bends,
-// decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs), the Help view
-// (smoke-help.mjs) and three panel widths.
-// ONLY=wizard runs the wizard part alone. ONLY=help runs the help part alone.
+// decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs), the Copilot actions
+// (smoke-copilot.mjs), the Help view (smoke-help.mjs) and three panel widths.
+// ONLY=wizard runs the wizard part alone. ONLY=copilot runs the Copilot actions part alone. ONLY=help runs the help part alone.
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
+import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -82,7 +83,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'help') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
@@ -269,9 +270,12 @@ try {
   check('an answer from the agent shows in the panel', /gives High for low scores/.test((await text('.answer-text')).replace(/\s+/g, ' ')) && (await count('.answer-text li')) === 2);
   await shot('05-answer');
   await page.click('.answer button[aria-label="Close the Copilot panel"]');
-  await page.click('.cases tbody tr.failed button[aria-label^="Ask Copilot why"]');
+  await page.click('.cases tbody tr.failed .c-actions .cp-btn');
+  await page.waitForSelector('.cp-menu');
+  check('a failed case has its own Copilot actions', (await count('.cp-menu [data-action="why-fail"]')) === 1 && (await count('.cp-menu [data-action="fix-model"]')) === 1 && (await count('.cp-menu [data-action="fix-expectation"]')) === 1);
+  await page.click('.cp-menu .cp-other');
   await page.waitForSelector('.ask-dialog');
-  check('a failed case has its own entry to Ask Copilot', (await page.getAttribute('[data-preset="why-fail"]', 'aria-checked')) === 'true' && /Score at limit 620/.test(await page.inputValue('#ask-text')));
+  check('"Ask something else" opens Ask Copilot for that case', (await page.getAttribute('[data-preset="why-fail"]', 'aria-checked')) === 'true' && /Score at limit 620/.test(await page.inputValue('#ask-text')));
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+i');
   await page.waitForSelector('.ask-dialog').catch(() => {});
@@ -470,6 +474,15 @@ try {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
       throw e;
     }
+  }
+
+  // ---------------------------------------------------------------- the Copilot actions
+  if (!ONLY || ONLY === 'copilot') {
+    try { await copilotChecks({ page, check, action, post, shot, ws, URL, count, text }); } catch (e) {
+      if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
+      throw e;
+    }
+    await action('open_file', { path: 'models/order-price.dmn' });
   }
 
   // ---------------------------------------------------------------- the Help view

@@ -34,14 +34,14 @@ export interface Preset {
   paste?: { label: string; placeholder: string; /** The request can go without the pasted text. */ optional?: boolean };
 }
 
-const HOW = [
+export const HOW = [
   'How to work on this:',
-  '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, evaluate_case, analyze_table, validate_model, run_tests.',
-  '- To change the model or the tests, call propose_change or propose_test_cases. Do not edit the .dmn or .tests.yaml file yourself: the canvas has changes that are not in the file. The user accepts or rejects your proposal in the canvas.',
+  '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, evaluate_case, analyze_table, validate_model, run_tests.',
+  '- To change the model or the tests, call propose_change or propose_test_cases. For a small change use the small operations: set_cell for one cell, set_expression for one expression, update_rule for one rule. Do not edit the .dmn or .tests.yaml file yourself: the canvas has changes that are not in the file. The user accepts or rejects your proposal in the canvas.',
   '- Check a proposal before you answer: its result says what the engine finds and how the tests go with the change.',
   '- Answer in a few short sentences of plain English. Do not repeat this context.',
 ].join('\n');
-const HOW_WIZARD = [
+export const HOW_WIZARD = [
   'How to work on the wizard:',
   '- The wizard is made from the DMN model and a YAML sidecar next to it (<name>.wizard.yaml). The model has all the logic. The sidecar has only wording, order and look. Never put a business rule in the sidecar.',
   '- Call get_wizard_sidecar first: it gives the sidecar text, the mode (form or guided), the problems, the names in the model and a reference of the format.',

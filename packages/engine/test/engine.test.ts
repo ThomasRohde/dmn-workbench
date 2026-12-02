@@ -371,6 +371,20 @@ describe('BKMs and boxed expressions', () => {
     expect(r.issues[0].message).toBe('The result of "Person" does not fit its type tPerson: {age: 10} is not one of the allowed values (?.age >= 18). So the result is null.');
   });
 
+  it('reports a broken knowledge line of a BKM to every decision that calls it', () => {
+    const m = withBkm({ kind: 'literal', text: '42' }, [], 'F()');
+    (m.drgElements[1] as any).knowledgeRequirements = [{ requiredKnowledge: 'bkm_missing' }];
+    const second = decision('S', 'F() + 1');
+    second.knowledgeRequirements = [{ requiredKnowledge: 'bkm_F' }];
+    m.drgElements.push(second);
+    const r = run(m, { N: 1 });
+    expect(r.values).toMatchObject({ R: 42, S: 43 });
+    expect(r.ok).toBe(false);
+    expect(r.decisions.d_R.issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
+    expect(r.decisions.d_S.issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
+    expect(createEngine(m).invoke('F', []).issues.map((i) => i.code)).toEqual(['BROKEN_LINK']);
+  });
+
   it('lets a BKM call itself', () => {
     const m = withBkm({ kind: 'literal', text: 'if n <= 1 then 1 else n * F(n - 1)' }, ['n'], 'F(N)');
     expect(run(m, { N: 10 }).values.R).toBe(3628800);
