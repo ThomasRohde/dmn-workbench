@@ -45,6 +45,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       # Playwright is not a dependency of the project. The tests take it from the global packages.
-      - run: npm install --global playwright@1
-      - run: npx --no-install playwright install --with-deps chromium || playwright install --with-deps chromium
+      # The version is fixed, so that a run can be repeated.
+      - run: npm install --global playwright@1.65.2
+      - run: playwright install --with-deps chromium
       - run: npm run check
