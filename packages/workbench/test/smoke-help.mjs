@@ -20,14 +20,14 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.waitForSelector('.hp .hp-section');
   check('the view switch has Help, and it opens the Help view', (await page.getAttribute('.views button:has-text("Help")', 'aria-current')) === 'page' && (await count('.rail')) === 0 && (await count('.workspace')) === 0);
   const sections = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].map(el => ({ id: el.dataset.helpSection, title: el.querySelector('h2')?.textContent ?? '', chars: el.textContent.length, parts: el.querySelectorAll('[data-help-anchor]').length })));
-  const wanted = ['introduction', 'quick-start', 'map', 'focus', 'feel', 'tests', 'wizards', 'copilot', 'files', 'problems', 'shortcuts', 'limits'];
-  check('the help has its twelve sections, each with a title and text', sections.map(x => x.id).join() === wanted.join() && sections.every(x => x.title.length > 3 && x.chars > 400), JSON.stringify(sections));
+  const wanted = ['introduction', 'quick-start', 'map', 'focus', 'feel', 'tests', 'wizards', 'copilot', 'files', 'imports', 'problems', 'shortcuts', 'limits'];
+  check('the help has its thirteen sections, each with a title and text', sections.map(x => x.id).join() === wanted.join() && sections.every(x => x.title.length > 3 && x.chars > 400), JSON.stringify(sections));
   const toc = await page.evaluate(() => {
     const out = { entries: 0, missing: [] };
     for (const b of document.querySelectorAll('.hp-toc [data-toc]')) { out.entries++; if (!document.getElementById('help-' + b.dataset.toc)) out.missing.push(b.dataset.toc); }
     return out;
   });
-  check('every entry of the contents list has its place in the text', toc.entries >= 12 && toc.missing.length === 0, JSON.stringify(toc));
+  check('every entry of the contents list has its place in the text', toc.entries >= 13 && toc.missing.length === 0, JSON.stringify(toc));
   const pictures = await page.evaluate(() => ({ screen: document.querySelectorAll('.hp-screen').length, nodes: document.querySelectorAll('[data-node-kind] svg').length, lines: document.querySelectorAll('[data-line-kind] svg').length, tables: document.querySelectorAll('.hp-dt').length, keys: document.querySelectorAll('.hp kbd').length }));
   check('the help has drawings: the screen, six node kinds, four line kinds, small tables, key caps', pictures.screen === 1 && pictures.nodes === 6 && pictures.lines === 4 && pictures.tables >= 3 && pictures.keys > 40, JSON.stringify(pictures));
   await shot('20-help-introduction');
@@ -74,7 +74,7 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.waitForTimeout(250);
   let shown = await visibleSections();
   const marks = await page.evaluate(() => CSS.highlights?.get('hp-search')?.size ?? -1);
-  check('the search hides the sections without a match', shown.length >= 2 && shown.length < 12 && shown.includes('focus') && !shown.includes('wizards'), shown.join());
+  check('the search hides the sections without a match', shown.length >= 2 && shown.length < 13 && shown.includes('focus') && !shown.includes('wizards'), shown.join());
   check('the search marks the matches and counts them', marks > 5 && /^\d+ matches in \d+ sections$/.test(await text('[data-search-count]')) && (await count('.hp-toc-count')) === shown.length, `${marks} ${await text('[data-search-count]')}`);
   await shot('21-help-search');
   await page.keyboard.press('Enter');
@@ -93,7 +93,7 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.focus('.hp-search-input');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
-  check('Esc empties the search box and shows the whole help again', (await visibleSections()).length === 12 && (await page.inputValue('.hp-search-input')) === '' && (await page.evaluate(() => !CSS.highlights?.has('hp-search'))));
+  check('Esc empties the search box and shows the whole help again', (await visibleSections()).length === 13 && (await page.inputValue('.hp-search-input')) === '' && (await page.evaluate(() => !CSS.highlights?.has('hp-search'))));
 
   // ---------------------------------------------------------------- links inside the text
   await page.click('.hp-toc [data-toc="introduction"]');

@@ -171,9 +171,12 @@ function ImportRow({ s, imp }: { s: State; imp: DmnImport }) {
   const [name, setName] = useState(imp.name);
   const [choosing, setChoosing] = useState<ModelIndexEntry[] | null | false>(false);
   const [uses, setUses] = useState<ImportUse[] | null>(null);
-  useEffect(() => { setName(imp.name); }, [imp.name]);
+  // when the import gets another name (a rename, an undo), the box shows it; what the user types is not touched otherwise
+  const shownFor = useRef(imp.name);
+  useEffect(() => { if (shownFor.current !== imp.name) { shownFor.current = imp.name; setName(imp.name); } }, [imp.name]);
   const problem = name.trim() !== imp.name.trim() ? importNameProblem(model, name, imp) : null;
-  const commit = () => { if (name.trim() === imp.name.trim()) return; if (problem || !renameImportTo(key, name)) setName(imp.name); };
+  // a name with a problem stays in the box with its message: the user corrects it, or Esc brings the old name back
+  const commit = () => { if (name.trim() === imp.name.trim() || problem) return; if (!renameImportTo(key, name)) setName(imp.name); };
   const startChoose = async () => {
     setChoosing(null);
     try { const all = await api.listModelIndex(); setChoosing(all.filter(f => f.path !== s.filePath && f.namespace !== model.namespace)); } catch { setChoosing([]); }
@@ -260,7 +263,7 @@ export function ImportsPanel() {
 // ------------------------------------------------------------------ the test rail: results of imported decisions
 
 /** A menu that adds the results of imported decisions to the test rail as columns. Nothing when the model uses none. */
-export function RailImportedMenu({ s }: { s: State }) {
+export function RailImportedMenu({ s, narrow }: { s: State; narrow?: boolean }) {
   const [open, setOpen] = useState(false);
   const list = importedDecisions(s);
   const ref = useRef<HTMLSpanElement>(null);
@@ -274,7 +277,7 @@ export function RailImportedMenu({ s }: { s: State }) {
   const on = list.filter(d => s.railImported.includes(d.id)).length;
   return (
     <span class="imp-rail" ref={ref} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}>
-      <button class="btn ghost sm" data-rail-imported aria-expanded={open} aria-haspopup="true" title="Show results of imported decisions as columns" onClick={() => setOpen(!open)}><IconImport />Imported results{on ? ` (${on})` : ''}</button>
+      <button class="btn ghost sm" data-rail-imported aria-expanded={open} aria-haspopup="true" aria-label={`Imported results${on ? `: ${on} shown` : ''}`} title="Show results of imported decisions as columns" onClick={() => setOpen(!open)}><IconImport />{narrow ? (on ? String(on) : '') : `Imported results${on ? ` (${on})` : ''}`}</button>
       {open && (
         <div class="imp-rail-menu" role="group" aria-label="Results of imported decisions">
           <p class="muted small">Show as a column:</p>

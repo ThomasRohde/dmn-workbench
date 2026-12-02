@@ -144,6 +144,14 @@ describe('the shapes of imported nodes in the file', () => {
     expect(engine.serializeDmn(back)).toBe(xml);
   });
 
+  it('the sample file has its imported nodes where its diagram puts them', () => {
+    const m = quote();
+    expect(m.diagrams[0].shapes.find(s => s.dmnElementRef === NS + '#in_customer')?.bounds).toEqual({ x: 500, y: 290, width: 150, height: 40 });
+    const before = JSON.stringify(m.diagrams[0].shapes);
+    syncDiagram(m);
+    expect(JSON.stringify(m.diagrams[0].shapes)).toBe(before); // nothing is laid out again
+  });
+
   it('use a safe prefix when the name of the import is not one', () => {
     const m = quote();
     m.imports[0].name = 'shared rates';

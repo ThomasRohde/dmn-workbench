@@ -47,10 +47,10 @@ Browser-safe entry: `@dmn-workbench/wizard` (`src/index.ts`). The engine is alwa
 
 ```ts
 // 1. Check. Never throws. Problems have severity, path, message, line and column.
-validateWizard(input: { sidecarText?: string; xml: string; fileName?: string }, engine: EngineApi)
+validateWizard(input: { sidecarText?: string; xml: string; fileName?: string; imports?: WizardImports }, engine: EngineApi)
   : { ok: boolean; mode: 'guided' | 'form'; sidecar?: Sidecar | null; problems: Problem[] }
 loadSidecar(yamlText: string): { sidecar?: Sidecar; mode; problems: Problem[]; data?; positions }   // YAML and shape only
-checkSidecarAgainstModel(sidecar: Sidecar | null, source: { xml: string; fileName?: string }, engine, positions?): Problem[]
+checkSidecarAgainstModel(sidecar: Sidecar | null, source: { xml: string; fileName?: string; imports?: WizardImports }, engine, positions?): Problem[]
 formatProblems(problems: Problem[], fileName?: string): string
 
 // 2. Live preview. Same code as in the HTML file.
@@ -58,6 +58,7 @@ mountWizard(container: HTMLElement, options: {
   sidecar?: Sidecar | null;        // from validateWizard; null gives a form wizard from the model alone
   dmnXml: string;
   engine: EngineApi;
+  imports?: WizardImports;         // the models that the model imports: DMN XML texts or parsed models
   meta?: { modelFile?: string; sidecarFile?: string; builtAt?: string };
   styles?: 'inject' | 'none';      // 'inject' (default) adds WIZARD_CSS to the document once
   now?: () => Date;
@@ -88,12 +89,37 @@ Node entry: `@dmn-workbench/wizard/compile` (`src/compile.ts`). For plain Node w
 compileWizard(input: {
   sidecarPath?: string; sidecarText?: string;   // text wins over the file (an unsaved editor buffer)
   dmnPath?: string; dmnText?: string;           // default: model.file next to the sidecar
+  imports?: string[];                           // DMN XML of the imported models; default: found next to dmnPath
   outPath?: string;                             // written only when given
   builtAt?: string; assets?: WizardAssets;
 }): Promise<{ ok: boolean; mode; problems: Problem[]; html?: string; outPath?: string; bytes?: number }>
 buildWizardHtml(bundle: WizardBundle, assets: WizardAssets): string   // pure
 loadWizardAssets(): Promise<WizardAssets>
+findImportedModels(dmnText: string, dmnPath: string, otherFiles?: string[]): string[]   // the imported models as XML texts
 ```
+
+### Imported models
+
+A DMN model can import other models (`<import name="rates" namespace="…" locationURI="rates.dmn"/>`) and use
+their inputs, decisions, functions and types under qualified names (`rates.Customer`, `rates.tCustomer`).
+The wizard does not read files in the browser, so the host gives the imported models:
+
+```ts
+const imports = [ratesXml];                       // also the models that the imported models import
+validateWizard({ xml: quoteXml, imports }, engine);
+mountWizard(el, { dmnXml: quoteXml, imports, engine });
+```
+
+- `imports` is optional everywhere. Without it, everything works as before.
+- An input of an imported model is a step of the form like any other. Its name is the qualified name
+  (`rates.Customer`): use that name for `steps[].input` in the sidecar. Its title is the name without the import name.
+- `compileWizard` looks for the imported models itself when it has `dmnPath`: the file that `locationURI` names, seen
+  from the folder of the model, else a `.dmn` file in that folder with the namespace of the import. The models go into
+  the HTML file (`imports` in the embedded data), so the file still runs alone.
+- `engineWithImports(engine, imports)` gives an engine that knows the imported models, for the state machines
+  (`createFormWizard`, `createGuidedEvaluator`, `buildFormPlan`).
+- Example: `examples/quote-with-rates.dmn` imports `examples/rates.dmn`
+  (`node bin/build-wizard.mjs examples/quote-with-rates.dmn -o examples/out/quote-with-rates.html`).
 
 ## Guided mode
 

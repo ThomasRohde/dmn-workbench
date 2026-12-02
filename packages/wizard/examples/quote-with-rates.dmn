@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
+             xmlns:rates="https://example.org/dmn/rates"
              id="quote_with_rates" name="Quote with rates" namespace="https://example.org/dmn/quote-with-rates">
   <description>Sample model that imports another model. The rates, the customer and the discount function come from rates.dmn, under the name "rates".</description>
   <import id="imp_rates" name="rates" namespace="https://example.org/dmn/rates" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="rates.dmn"/>
@@ -44,4 +48,17 @@
       <rule id="band_standard"><inputEntry><text>&lt; 2</text></inputEntry><outputEntry><text>"Standard"</text></outputEntry></rule>
     </decisionTable>
   </decision>
+
+  <!-- The diagram. The shape of an imported element names it with the prefix of its namespace: rates:in_customer. -->
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="quote_drd" name="DRD">
+      <dmndi:DMNShape id="shape_price" dmnElementRef="d_price"><dc:Bounds x="240" y="40" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_order" dmnElementRef="in_order"><dc:Bounds x="40" y="160" width="150" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_discount" dmnElementRef="d_discount"><dc:Bounds x="700" y="160" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_band" dmnElementRef="d_band"><dc:Bounds x="470" y="160" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_rates_base_rate" dmnElementRef="rates:d_base_rate"><dc:Bounds x="240" y="160" width="180" height="52"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_rates_customer" dmnElementRef="rates:in_customer"><dc:Bounds x="500" y="290" width="150" height="40"/></dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_rates_discount" dmnElementRef="rates:bkm_discount"><dc:Bounds x="720" y="290" width="170" height="46"/></dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
 </definitions>

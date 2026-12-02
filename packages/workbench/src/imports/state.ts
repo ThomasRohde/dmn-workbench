@@ -101,7 +101,9 @@ export async function importableFiles(): Promise<ModelIndexEntry[]> {
 }
 
 async function readModel(path: string): Promise<DmnModel> {
-  const file = await api.readFileOrNull(path);
+  // ask for the file only when the workspace has it: a request for a missing file shows as an error in the browser console
+  const index = await api.listModelIndex().catch(() => null);
+  const file = index && !index.some(e => e.path === path) ? null : await api.readFileOrNull(path);
   if (!file) throw new Error(`The file "${path}" does not exist.`);
   const parsed = engine.parseDmn(file.content);
   if (!parsed.model) throw new Error(`The file "${path}" cannot be read as DMN. ${parsed.issues[0]?.message ?? ''}`.trim());
