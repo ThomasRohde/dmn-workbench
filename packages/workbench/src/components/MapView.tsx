@@ -456,6 +456,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const selB = selected && boundsOf(selected.id);
   const screen = (p: Point) => ({ left: p.x * t.k + t.x, top: p.y * t.k + t.y });
   // The toolbar of the selection goes below it, or to another side when a node is below. Its size is measured.
+  // The frame of a decision service of this model is not in the way: it is around its nodes. An imported one is a plain node.
   const [barSize, setBarSize] = useState({ width: 250, height: 38 });
   const measureBar = (el: HTMLDivElement | null) => {
     if (!el || !el.offsetWidth) return;
@@ -463,7 +464,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   };
   const barPlace = (box: Bounds) => {
     const onScreen = (b: Bounds) => ({ x: b.x * t.k + t.x, y: b.y * t.k + t.y, width: b.width * t.k, height: b.height * t.k });
-    const others = nodes.filter(n => n.kind !== 'decisionService' && !s.selectedIds.includes(n.id) && n.id !== selected?.id)
+    const others = nodes.filter(n => !(n.kind === 'decisionService' && !importedInfo(n)) && !s.selectedIds.includes(n.id) && n.id !== selected?.id)
       .map(n => boundsOf(n.id)).filter((b): b is Bounds => !!b).map(onScreen);
     const svg = svgRef.current;
     const place = placeToolbar(onScreen(box), others, barSize, { width: svg?.clientWidth || 4000, height: svg?.clientHeight || 4000 });
