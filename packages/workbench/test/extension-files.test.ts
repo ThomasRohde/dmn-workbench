@@ -5,7 +5,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -130,6 +130,17 @@ describe('the extension server and imported models', () => {
     writeFileSync(join(workspace, 'quote-far.dmn'), sample('quote-with-rates.dmn').replace(' locationURI="rates.dmn"', ' locationURI="not-here.dmn"'));
     const r = await post('api/wizard/build', { path: 'quote-far.dmn' });
     expect(r.body).toMatchObject({ ok: true, importedModels: 1 });
+  });
+
+  it('does not put a model from outside the workspace into the HTML file', async () => {
+    const ns = 'https://example.org/dmn/rates-private';
+    writeFileSync(join(outside, 'private-rates.dmn'), sample('rates.dmn').split('https://example.org/dmn/rates').join(ns));
+    const away = relative(workspace, join(outside, 'private-rates.dmn')).split(sep).join('/');
+    writeFileSync(join(workspace, 'quote-out.dmn'), sample('quote-with-rates.dmn').split('https://example.org/dmn/rates').join(ns).replace(' locationURI="rates.dmn"', ` locationURI="${away}"`));
+    const r = await post('api/wizard/build', { path: 'quote-out.dmn' });
+    expect(r.body.ok).toBe(false);
+    expect(r.body.importedModels).toBe(0);
+    expect(existsSync(join(workspace, 'quote-out.wizard.html'))).toBe(false);
   });
 
   it('refuses to build when the imported model is nowhere, and says which import', async () => {

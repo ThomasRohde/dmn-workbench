@@ -213,7 +213,8 @@ export function matchesExpected(expected: unknown, actual: unknown): boolean {
     const n = asNumber(actual);
     if (n === null) return false;
     const d = decimals(expected);
-    return Math.abs(n - expected) <= 1e-9 * Math.max(1, Math.abs(expected)) || (d > 0 && Number(n.toFixed(d)) === expected);
+    // The room for rounding follows the size of the expected number: 1e-10 is not 0.
+    return n === expected || Math.abs(n - expected) <= 1e-9 * Math.abs(expected) || (d > 0 && Number(n.toFixed(d)) === expected);
   }
   if (Array.isArray(expected)) return Array.isArray(actual) && expected.length === actual.length && expected.every((e, i) => matchesExpected(e, actual[i]));
   if (isRecord(expected)) return isRecord(actual) && Object.keys(expected).every(k => matchesExpected(expected[k], actual[k]));

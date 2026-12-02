@@ -495,13 +495,23 @@ const B: Record<string, Builtin> = {
       const mean = total === null ? null : numDivide(total, exact.length);
       if (mean === null) return null;
       let squares: Num | null = 0;
+      const distances: number[] = [];
       for (const x of exact) {
         const d = numSubtract(x, mean);
+        if (d !== null) distances.push(Math.abs(numToNumber(d)));
         const sq = d === null ? null : numMultiply(d, d);
         squares = squares === null || sq === null ? null : numAdd(squares, sq);
       }
       const variance = squares === null ? null : numDivide(squares, exact.length - 1);
-      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
+      const v = variance === null ? NaN : numToNumber(variance);
+      if (v > 1e-280 && v < 1e280) return roundNumber(Math.sqrt(v));
+      // The squares do not fit a binary number, but the result may: calculate with the distances divided by the largest one.
+      const largest = Math.max(...distances);
+      if (distances.length !== exact.length || !Number.isFinite(largest)) return bad(rt, 'stddev', 'the numbers are too large or too small for this function.');
+      if (largest === 0) return exact.every((x) => numCompare(x, mean) === 0) ? 0 : bad(rt, 'stddev', 'the numbers are too large or too small for this function.');
+      const scaled = distances.reduce((sum, d) => sum + (d / largest) * (d / largest), 0);
+      const result = largest * Math.sqrt(scaled / (exact.length - 1));
+      return Number.isFinite(result) ? roundNumber(result) : bad(rt, 'stddev', 'the result is too large for a number.');
     },
   },
   mode: {

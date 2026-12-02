@@ -108,6 +108,12 @@ describe('tests file', () => {
     expect(matchesExpected(1100.26, 1100.2567)).toBe(true);
     expect(matchesExpected(1100.26, '1100.2567000000000000000000000001')).toBe(true);
     expect(matchesExpected(1100.26, 1100.27)).toBe(false);
+    // small numbers are not all the same number
+    expect(matchesExpected(1e-10, 0)).toBe(false);
+    expect(matchesExpected(1e-12, 9e-10)).toBe(false);
+    expect(matchesExpected(0, 1e-10)).toBe(false);
+    expect(matchesExpected(0, 0)).toBe(true);
+    expect(matchesExpected(1e-10, 1.0000000000001e-10)).toBe(true);
     expect(matchesExpected('Approved', 'Approved')).toBe(true);
     expect(matchesExpected({ a: [1, 2] }, { a: [1, 2], b: 3 })).toBe(true);
   });

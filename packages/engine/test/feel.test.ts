@@ -179,6 +179,26 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('string(date and time("2026-03-28T12:00:00") + duration("PT24H"))').json).toBe('2026-03-29T12:00:00');
   });
 
+  it('treats a calculated list position as a position', () => {
+    expect(evaluateFeel('[10,20][3 - 1]').json).toBe(20);
+    const zero = evaluateFeel('[10,20][1 - 1]');
+    expect(zero.value).toBe(null);
+    expect(zero.issues[0].code).toBe('BAD_INDEX');
+    expect(evaluateFeel('[10,20][1 / 2]').issues[0].code).toBe('BAD_INDEX');
+    expect(evaluateFeel('[][2 - 1]').value).toBe(null);
+    expect(evaluateFeel('[10,20][5 - 1]').value).toBe(null);
+    // a condition is still a condition
+    expect(evaluateFeel('[10,20,30][item > 15]').json).toEqual([20, 30]);
+    expect(evaluateFeel('[{a: 1}, {a: 2}][a + 1 > 2]').json).toEqual([{ a: 2 }]);
+  });
+
+  it('calculates stddev for very large and very small numbers', () => {
+    expect(evaluateFeel('stddev([0, 1e200])').json).toBeCloseTo(7.07106781186548e199, -186);
+    expect(evaluateFeel('stddev([0, 1e-200])').json).toBeCloseTo(7.07106781186548e-201, 213);
+    expect(evaluateFeel('stddev([0, 1e-200])').json).not.toBe(0);
+    expect(evaluateFeel('stddev([5, 5, 5])').json).toBe(0);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

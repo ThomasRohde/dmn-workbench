@@ -87,8 +87,10 @@ interface ModelLike { namespace?: string; imports?: ImportLike[] }
  * Reads the models that a DMN file imports, and the models that those import, from the files next to it.
  * An import that is not found is left out: the check of the model then reports it. Never throws.
  * `otherFiles`: more .dmn files (full paths) to look in for a namespace, for example all models of a workspace.
+ * `allow`: asked for every file before it is read. A host with a workspace gives it, so that a `locationURI`
+ * cannot bring a file from outside the workspace into the HTML file. A file that is not allowed is left out.
  */
-export function findImportedModels(dmnText: string, dmnPath: string, otherFiles: string[] = []): string[] {
+export function findImportedModels(dmnText: string, dmnPath: string, otherFiles: string[] = [], allow: (path: string) => boolean = () => true): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
   const parse = (text: string): ModelLike | undefined => { try { return engine.parseDmn(text).model as ModelLike | undefined; } catch { return undefined; } };
@@ -99,7 +101,7 @@ export function findImportedModels(dmnText: string, dmnPath: string, otherFiles:
     let names: string[] = [];
     try { names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort(); } catch { /* only the other files */ }
     for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
-      try { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
+      try { if (!allow(path)) continue; const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === namespace) return { path, text }; } catch { /* next file */ }
     }
     return undefined;
   };
@@ -113,7 +115,7 @@ export function findImportedModels(dmnText: string, dmnPath: string, otherFiles:
       const uri = (imp.locationURI ?? '').trim();
       if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
         const path = resolve(folder, uri);
-        try { if (existsSync(path)) { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
+        try { if (allow(path) && existsSync(path)) { const text = readFileSync(path, 'utf8'); if (parse(text)?.namespace === ns) found = { path, text }; } } catch { /* look by namespace */ }
       }
       found ??= byNamespace(folder, ns);
       if (!found) continue;

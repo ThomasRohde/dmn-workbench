@@ -470,7 +470,9 @@ function filter(node: Node & { type: 'filter' }, scope: Scope, rt: Runtime): Fee
   rt.muted++;
   let index: FeelValue;
   try {
-    index = node.filter.type === 'num' || node.filter.type === 'neg' || node.filter.type === 'name' ? evaluate(node.filter, scope, rt) : null;
+    // The position can be calculated (list[n - 1]). It is evaluated without an item first: an expression that
+    // needs the item (item > 2, a field of the item) then gives no number, and is a condition for each item.
+    index = evaluate(node.filter, scope, rt);
   } finally {
     rt.muted--;
   }

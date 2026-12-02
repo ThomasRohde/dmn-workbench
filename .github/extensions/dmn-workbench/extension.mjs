@@ -26,7 +26,7 @@
 import { createServer } from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, realpath, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import { existsSync, statSync, watch } from 'node:fs';
+import { existsSync, realpathSync, statSync, watch } from 'node:fs';
 import { dirname, extname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -218,7 +218,18 @@ async function buildWizard(root, relativeModel, built) {
   // The models that the model imports go into the HTML file too: the file that locationURI names, else a .dmn file
   // of the workspace with the namespace of the import. (An older compiler finds nothing: the check then says what is missing.)
   const others = (await walkFiles(root)).filter(f => isModelFile(f.path)).map(f => join(root, f.path));
-  const imports = typeof findImportedModels === 'function' ? findImportedModels(await readFile(model, 'utf8'), model, others) : undefined;
+  // An imported file must be a model of this workspace, also when a locationURI or a link points somewhere else:
+  // its whole text goes into the HTML file, which is made to be shared.
+  const realRoot = await realpath(root);
+  const inWorkspace = path => {
+    try {
+      const full = resolve(path);
+      if (!full.startsWith(root + sep) || !isModelFile(full)) return false;
+      if (relative(root, full).split(sep).some(part => SKIP_DIRS.has(part))) return false;
+      return realpathSync(full).startsWith(realRoot + sep);
+    } catch { return false; }
+  };
+  const imports = typeof findImportedModels === 'function' ? findImportedModels(await readFile(model, 'utf8'), model, others, inWorkspace) : [];
   // The compiler gives the text; this process writes it, so that the write cannot follow a link.
   const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), ...(imports ? { imports } : {}) });
   if (result.ok && result.html) await writeReplacing(out, result.html);

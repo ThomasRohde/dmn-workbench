@@ -10385,13 +10385,22 @@ var B = {
       const mean = total === null ? null : numDivide(total, exact.length);
       if (mean === null) return null;
       let squares = 0;
+      const distances = [];
       for (const x of exact) {
         const d = numSubtract(x, mean);
+        if (d !== null) distances.push(Math.abs(numToNumber(d)));
         const sq = d === null ? null : numMultiply(d, d);
         squares = squares === null || sq === null ? null : numAdd(squares, sq);
       }
       const variance = squares === null ? null : numDivide(squares, exact.length - 1);
-      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
+      const v = variance === null ? NaN : numToNumber(variance);
+      if (v > 1e-280 && v < 1e280) return roundNumber(Math.sqrt(v));
+      const largest = Math.max(...distances);
+      if (distances.length !== exact.length || !Number.isFinite(largest)) return bad(rt, "stddev", "the numbers are too large or too small for this function.");
+      if (largest === 0) return exact.every((x) => numCompare(x, mean) === 0) ? 0 : bad(rt, "stddev", "the numbers are too large or too small for this function.");
+      const scaled = distances.reduce((sum, d) => sum + d / largest * (d / largest), 0);
+      const result = largest * Math.sqrt(scaled / (exact.length - 1));
+      return Number.isFinite(result) ? roundNumber(result) : bad(rt, "stddev", "the result is too large for a number.");
     }
   },
   mode: {
@@ -11095,7 +11104,7 @@ function filter(node, scope, rt) {
   rt.muted++;
   let index;
   try {
-    index = node.filter.type === "num" || node.filter.type === "neg" || node.filter.type === "name" ? evaluate(node.filter, scope, rt) : null;
+    index = evaluate(node.filter, scope, rt);
   } finally {
     rt.muted--;
   }
@@ -15050,7 +15059,7 @@ async function loadWizardAssets() {
   cachedAssets = { engineIife: await bundle(engineEntry, "DmnEngine"), runtimeJs: await bundle(standalone) };
   return cachedAssets;
 }
-function findImportedModels(dmnText, dmnPath, otherFiles = []) {
+function findImportedModels(dmnText, dmnPath, otherFiles = [], allow = () => true) {
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   const parse = (text) => {
@@ -15071,6 +15080,7 @@ function findImportedModels(dmnText, dmnPath, otherFiles = []) {
     }
     for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
       try {
+        if (!allow(path)) continue;
         const text = readFileSync(path, "utf8");
         if (parse(text)?.namespace === namespace) return { path, text };
       } catch {
@@ -15089,7 +15099,7 @@ function findImportedModels(dmnText, dmnPath, otherFiles = []) {
       if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
         const path = resolve(folder, uri);
         try {
-          if (existsSync(path)) {
+          if (allow(path) && existsSync(path)) {
             const text = readFileSync(path, "utf8");
             if (parse(text)?.namespace === ns) found = { path, text };
           }
