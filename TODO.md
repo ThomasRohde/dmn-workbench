@@ -22,8 +22,6 @@ Last update: 2 December 2026.
   - Releases: a tagged build of the extension to download, with release notes.
   - Quality gates: lint and format rules, the browser tests in CI, test coverage, dependency
     updates, and a check of the size of the bundle.
-  - Clean-up: remove the canvas-probe test extension and other left-overs, and review the names of
-    the packages and scripts.
 - **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
