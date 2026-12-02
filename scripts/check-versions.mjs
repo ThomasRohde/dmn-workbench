@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const json = (path) => JSON.parse(read(path)).version;
-const inSource = (path, name) => new RegExp(name + " = '([^']+)'").exec(read(path))?.[1];
+// const NAME = '1.2.3' with any quotes and any spaces around the equals sign
+const QUOTE = '[\'"`]';
+const escapeForPattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const inSource = (path, name) =>
+  new RegExp(String.raw`\b${escapeForPattern(name)}\s*=\s*${QUOTE}([^'"\`]+)${QUOTE}`).exec(read(path))?.[1];
 
 const found = {
   'package.json': json('package.json'),
