@@ -58,7 +58,7 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
   const base = isList ? 'list' : baseType(model, type);
   let control;
   if (allowed) {
-    const i = allowed.findIndex(a => a === value);
+    const i = allowed.findIndex(a => sameChoice(a, value));
     control = (
       <select id={id} class="input" value={i < 0 ? '' : String(i)} onChange={e => { const v = (e.target as HTMLSelectElement).value; onChange(v === '' ? null : allowed[Number(v)]); }}>
         <option value="">No value</option>
@@ -90,3 +90,13 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
 }
 
 export { numberOrText };
+
+/**
+ * Is the stored value this choice? A long number can be a number in the test case and text in the list of choices
+ * (or the other way round): the two are the same choice when they are written the same. Two texts must be equal.
+ */
+export function sameChoice(choice: unknown, value: unknown): boolean {
+  if (choice === value) return true;
+  const oneIsNumber = (typeof choice === 'number' && typeof value === 'string') || (typeof choice === 'string' && typeof value === 'number');
+  return oneIsNumber && String(choice) === String(value);
+}
