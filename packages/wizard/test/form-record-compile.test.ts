@@ -125,6 +125,8 @@ describe('form mode', () => {
   it('reads allowed values and makes labels from names', () => {
     expect(parseAllowedValues('"Low", "Medium, high", "Q\\"x"')).toEqual(['Low', 'Medium, high', 'Q"x']);
     expect(parseAllowedValues('1, 2.5, true')).toEqual([1, 2.5, true]);
+    // a number that a JavaScript number cannot keep stays as it is written
+    expect(parseAllowedValues('9007199254740993, 5')).toEqual(['9007199254740993', 5]);
     expect(parseAllowedValues('>= 18')).toBeNull();
     expect(parseAllowedValues('[1..5]')).toBeNull();
     expect(sentence('monthly income')).toBe('Monthly income');

@@ -76,6 +76,18 @@ describe('the extension server and files', () => {
     rmSync(join(workspace, 'loan.wizard.html'), { force: true });
   }, 60_000);
 
+  it('does not build a wizard from a sidecar that is a link to a file outside the workspace', async () => {
+    const secret = join(outside, 'private.wizard.yaml');
+    writeFileSync(secret, ['schemaVersion: 1', 'privateMarker: do-not-share', ''].join(String.fromCharCode(10)));
+    cpSync(resolve(here, '../samples/loan-pre-approval.dmn'), join(workspace, 'linked.dmn'));
+    if (!link(secret, join(workspace, 'linked.wizard.yaml'))) return; // links are not allowed on this machine
+    const r = await post('api/wizard/build', { path: 'linked.dmn' });
+    expect(r.status).toBe(400);
+    expect(existsSync(join(workspace, 'linked.wizard.html'))).toBe(false);
+    rmSync(join(workspace, 'linked.wizard.yaml'), { force: true });
+    rmSync(join(workspace, 'linked.dmn'), { force: true });
+  }, 60_000);
+
   it('does not write a model, tests or sidecar file through a link', async () => {
     const secret = join(outside, 'keep.yaml');
     writeFileSync(secret, 'do not change');

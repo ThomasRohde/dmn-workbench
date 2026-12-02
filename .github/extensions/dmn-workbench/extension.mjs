@@ -211,8 +211,10 @@ async function loadCompiler() {
 async function buildWizard(root, relativeModel, built) {
   const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: '.dmn' });
   const base = model.replace(/\.dmn$/i, '');
-  const sidecar = [base + '.wizard.yaml', base + '.wizard.yml'].find(p => existsSync(p));
   const rel = p => relative(root, p).split(sep).join('/');
+  const sidecar = [base + '.wizard.yaml', base + '.wizard.yml'].find(p => existsSync(p));
+  // The sidecar goes into the HTML file too: a link that leads outside the workspace is refused, as for every other file.
+  if (sidecar) await insideRoot(root, rel(sidecar), { mustExist: true, allow: p => /\.wizard\.ya?ml$/i.test(p), kinds: '.wizard.yaml' });
   const out = await insideRoot(root, rel(base + '.wizard.html'), { allow: isWizardHtml, kinds: '.wizard.html' });
   const { compileWizard, findImportedModels } = await loadCompiler();
   // The models that the model imports go into the HTML file too: the file that locationURI names, else a .dmn file

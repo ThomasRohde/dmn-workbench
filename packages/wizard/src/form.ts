@@ -117,7 +117,11 @@ export function parseAllowedValues(text: string | undefined): (string | number |
       } catch {
         return null;
       }
-    } else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(Number(p));
+    } else if (/^-?\d+(\.\d+)?$/.test(p)) {
+      // A number with more digits than a JavaScript number keeps stays text: the engine reads it as the exact number.
+      const digits = p.replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
+      out.push(digits.length > 15 ? p : Number(p));
+    }
     else if (p === 'true' || p === 'false') out.push(p === 'true');
     else return null;
   }
