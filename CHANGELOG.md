@@ -6,7 +6,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-The first version will be 0.3.0. It contains all work up to now.
+## [0.3.0] - 2026-12-02
+
+The first version. It contains all work up to now.
 
 ### Added
 
