@@ -133,16 +133,16 @@ export const VALUE_VIEW_CSS = `
 .wz-v-row-wide dd { padding-top: 2px; }
 .wz-v-nested { padding-left: 12px; border-left: 2px solid var(--wz-n-200); }
 .wz-v-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
-.wz-v-chips li { padding: 2px 10px; border-radius: 999px; background: var(--wz-prussian-50); color: var(--wz-prussian-500); font-size: 14px; line-height: 20px; font-weight: 500; }
+.wz-v-chips li { padding: 2px 10px; border-radius: 999px; background: var(--wz-navy-50); color: var(--wz-navy-500); font-size: 14px; line-height: 20px; font-weight: 500; }
 .wz-v-lines { margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-weight: 400; }
 .wz-v-lines li { position: relative; padding-left: 16px; }
-.wz-v-lines li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--wz-prussian-300); }
+.wz-v-lines li::before { content: ""; position: absolute; left: 2px; top: 9px; width: 5px; height: 5px; border-radius: 50%; background: var(--wz-navy-300); }
 .wz-v-stack { display: flex; flex-direction: column; gap: 10px; }
 .wz-v-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .wz-v-block > .wz-v-scroll { align-self: stretch; }
 .wz-v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--wz-n-200); border-radius: 6px; background: #fff; }
 .wz-v-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; font-weight: 400; }
-.wz-v-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--wz-n-600); padding: 7px 12px; background: var(--wz-pampas); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
+.wz-v-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--wz-n-600); padding: 7px 12px; background: var(--wz-sand); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
 .wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); }
 .wz-v-table tr:last-child td { border-bottom: 0; }
 .wz-v-table th.wz-v-num, .wz-v-table td.wz-v-num { text-align: right; white-space: nowrap; }

@@ -2,7 +2,7 @@
 
 Date: 1 December 2026
 
-Nothing in the repository was changed for this study. No Copilot session was started and no paid call was made. Every SDK claim below comes from the type files and docs of runtime **1.0.115-7** (the only version installed) under `C:\Users\thoma\AppData\Local\copilot-sdk\cli\1.0.115-7\copilot-sdk\`. "Confirmed" means "written in the types or docs". Only plain `session.sendAndWait` is proven to work on this machine, because the extension already uses it. Everything else still needs the probe in section 6.
+Nothing in the repository was changed for this study. No Copilot session was started and no paid call was made. Every SDK claim below comes from the type files and docs of runtime **1.0.115-7** (the only version installed) under `%LOCALAPPDATA%\copilot-sdk\cli\1.0.115-7\copilot-sdk\`. "Confirmed" means "written in the types or docs". Only plain `session.sendAndWait` is proven to work on this machine, because the extension already uses it. Everything else still needs the probe in section 6.
 
 The probe is also saved as a separate file: [`model-probe-extension.mjs.txt`](model-probe-extension.mjs.txt). The `.txt` ending is on purpose, so nothing loads it by accident.
 
@@ -496,8 +496,8 @@ setTimeout(async () => {
 
 ## Files referenced
 
-- SDK: `C:\Users\thoma\AppData\Local\copilot-sdk\cli\1.0.115-7\copilot-sdk\` — `extension.d.ts`, `extension.js`, `session.d.ts`, `client.d.ts`, `decisions.d.ts`, `workflow.d.ts`, `canvas.d.ts`, `types.d.ts`, `generated\rpc.d.ts`, `docs\extensions.md`, `docs\workflows.md`, `docs\agent-author.md`
-- Resolver: `C:\Users\thoma\AppData\Local\copilot-sdk\cli\1.0.115-7\preloads\extension_sdk_resolver.mjs`
+- SDK: `%LOCALAPPDATA%\copilot-sdk\cli\1.0.115-7\copilot-sdk\` — `extension.d.ts`, `extension.js`, `session.d.ts`, `client.d.ts`, `decisions.d.ts`, `workflow.d.ts`, `canvas.d.ts`, `types.d.ts`, `generated\rpc.d.ts`, `docs\extensions.md`, `docs\workflows.md`, `docs\agent-author.md`
+- Resolver: `%LOCALAPPDATA%\copilot-sdk\cli\1.0.115-7\preloads\extension_sdk_resolver.mjs`
 - Extension: `.github\extensions\dmn-workbench\extension.mjs` (lines 516-558)
 - Engine: `packages\engine\src\model.ts`, `api.ts`, `engine.ts` (499-500, 900-934), `dmn-read.ts` (309), `dmn-write.ts` (59), `feel\interp.ts` (226)
 - DMN: `packages\engine\tck\TestCases\DMN15.xsd` (21-31, 71, 469-479), `packages\engine\tck\TestCases\compliance-level-3\0076-feel-external-java\0076-feel-external-java.dmn`
