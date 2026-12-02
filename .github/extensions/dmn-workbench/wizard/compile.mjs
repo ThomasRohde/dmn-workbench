@@ -9665,11 +9665,12 @@ function daysInMonth(y, m) {
 function isValidDate(y, m, d) {
   return Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
 }
-function zoneOffset(zone, localSeconds2) {
+function zoneOffset(zone, localSeconds2, atInstant = false) {
   try {
     const fmt = new Intl.DateTimeFormat("en-US", {
       timeZone: zone,
       hourCycle: "h23",
+      era: "short",
       year: "numeric",
       month: "numeric",
       day: "numeric",
@@ -9679,10 +9680,16 @@ function zoneOffset(zone, localSeconds2) {
     });
     const offsetAt = (utcSeconds) => {
       const parts = {};
-      for (const p of fmt.formatToParts(new Date(utcSeconds * 1e3))) if (p.type !== "literal") parts[p.type] = Number(p.value);
+      let beforeChrist = false;
+      for (const p of fmt.formatToParts(new Date(utcSeconds * 1e3))) {
+        if (p.type === "era") beforeChrist = p.value.startsWith("B");
+        else if (p.type !== "literal") parts[p.type] = Number(p.value);
+      }
+      if (beforeChrist) parts.year = 1 - parts.year;
       const local = daysFromCivil(parts.year, parts.month, parts.day) * 86400 + parts.hour % 24 * 3600 + parts.minute * 60 + parts.second;
       return local - Math.floor(utcSeconds);
     };
+    if (atInstant) return offsetAt(localSeconds2);
     let offset = offsetAt(localSeconds2);
     offset = offsetAt(localSeconds2 - offset);
     return offset;
@@ -10956,6 +10963,11 @@ function addSeconds(d, seconds) {
     return new FeelDate(c.year, c.month, c.day);
   }
   if (d instanceof FeelTime) return timeFromSeconds(timeSeconds(d) + seconds, d.offset, d.zone);
+  if (d.zone) {
+    const instant = localSeconds(d) - offsetOf(d) + seconds;
+    const offset = zoneOffset(d.zone, Math.floor(instant), true);
+    if (offset !== null) return dateTimeFromLocalSeconds(instant + offset, d.offset, d.zone);
+  }
   return dateTimeFromLocalSeconds(localSeconds(d) + seconds, d.offset, d.zone);
 }
 function arithmetic(op, l, r) {
