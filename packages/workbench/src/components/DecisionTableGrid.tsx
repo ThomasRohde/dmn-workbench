@@ -19,6 +19,9 @@ import {
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
 import { show, toast, openAsk } from '../store';
+import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
+import type { Target } from '../copilot/actions';
+import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
@@ -389,8 +392,30 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   const mergeAgain = () => { setSplits(new Set()); focusGrid(); };
   const setMergeAll = (on: boolean) => { mergePref = on; setMerge(on); setSplits(new Set()); };
 
+  // ---------------------------------------------------------------- Copilot: what the actions are about, and the context menu
+
+  /** The targets of the Copilot actions for a cell: the cell and its rule, or its column, and always the table. */
+  const copilotTargets = (pos: Pos = a): Target[] => {
+    if (nested) return [];
+    const column = pos.c >= 0 ? cols[pos.c] : undefined;
+    const issue = column && pos.r >= HEAD ? issueAt(pos.r, column) : undefined;
+    const cellTarget: Target[] = column && pos.r >= 0 ? [{ place: 'cell', elementId, rule: pos.r, column: { part: column.part, index: column.i }, issue: issue ? `${labelFor(pos.r, column)}: ${issue.message}` : undefined }] : [];
+    const ruleTarget: Target[] = pos.r >= 0 ? [{ place: 'rule', elementId, rule: pos.r }] : [];
+    const columnTarget: Target[] = column && pos.r < 0 ? [{ place: 'column', elementId, column: { part: column.part, index: column.i } }] : [];
+    return [...(issue ? [...cellTarget, ...ruleTarget] : [...ruleTarget, ...cellTarget]), ...columnTarget, { place: 'table', elementId }];
+  };
+  const cellMenu = (at: { x: number; y: number } | Element, pos: Pos) => openContextMenu(at, {
+    label: pos.r >= 0 ? `Menu for rule ${pos.r + 1}` : 'Menu for the table', title: pos.r >= 0 ? `Rule ${pos.r + 1}` : undefined, returnTo: gridRef.current, targets: copilotTargets(pos),
+    items: readOnly || pos.r < 0 ? [] : [
+      { key: 'add', label: 'Add a rule below', icon: <IconPlus />, kbd: 'Ctrl Enter', run: () => ruleCmd.add(true) },
+      { key: 'copy', label: 'Copy rule', icon: <IconCopy />, kbd: 'Ctrl D', run: ruleCmd.copy },
+      { key: 'delete', label: 'Delete rule', icon: <IconTrash />, kbd: 'Alt Del', danger: true, run: ruleCmd.remove },
+    ],
+  });
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (editing || e.target !== gridRef.current) return;
+    if (isMenuKey(e)) { e.preventDefault(); const el = gridRef.current?.querySelector(`[data-r="${a.r}"][data-c="${a.c}"]`); cellMenu(el ?? gridRef.current!, a); return; }
     const mod = e.ctrlKey || e.metaKey;
     const go = (p: Pos) => { e.preventDefault(); setActive(p); };
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); if (!readOnly) ruleCmd.move(e.key === 'ArrowUp' ? -1 : 1); return; }
@@ -495,6 +520,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
         style={r === VALS && column.part === 'input' ? { gridRow: 'span 2' } : undefined}
         aria-label={isEditing ? undefined : `${g ? `${range(g.s, g.e)}, merged cell, ${labelFor(HEAD, column).replace(/^Column /, '')}` : labelFor(r, column)}: ${value || 'empty'}${issue ? '. Error: ' + issue.message : ''}`}
         onMouseDown={e => { if (isEditing) return; if (value === null) return; e.preventDefault(); setEditing(null); setActive({ r, c }); focusGrid(); }}
+        onContextMenu={e => { if (isEditing || value === null || nested) return; if (cellMenu({ x: e.clientX, y: e.clientY }, { r, c })) e.preventDefault(); }}
         onDblClick={() => { if (!isEditing) startEdit({ r, c }); }}>
         {content}
       </div>
@@ -547,6 +573,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           {activeGroup && <button class="btn ghost sm" data-split onClick={splitCell} title={`Give ${range(activeGroup.s, activeGroup.e).toLowerCase()} their own cells again, so that you can change one of them (Alt M)`}>Split cell</button>}
           {!activeGroup && splits.size > 0 && <button class="btn ghost sm" data-merge-again onClick={mergeAgain} title="Merge the cells that you split, where they are still equal (Alt M)">Merge again</button>}
           </span>
+          {!nested && <span class="tb-group"><CopilotButton label="Copilot" targets={() => copilotTargets()} about={a.r >= 0 ? `rule ${a.r + 1} and the table` : 'the table'} title="Copilot actions for the selected rule, cell or column, and for the whole table (Shift F10)" /></span>}
         </div>
       )}
       <div class="dt-box">
@@ -595,7 +622,9 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       {activeIssue && (
         <p class="dt-issue" role="status">
           <span><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</span>
-          {!nested && !readOnly && <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>}
+          {!nested && !readOnly && (a.r >= 0
+            ? <CopilotInline variant="link" actionId="fix-cell" target={copilotTargets()[0]} />
+            : <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>)}
         </p>
       )}
     </div>

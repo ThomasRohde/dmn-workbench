@@ -1,0 +1,108 @@
+/**
+ * Read actions for the agent that the Copilot requests of the canvas need: the neighbourhood of an element,
+ * one rule of a table, the data types with the values of the tests, and the test cases with their inputs.
+ * The store answers them (see handleAgentRequest); they change nothing.
+ */
+import type { State } from '../store';
+import type { DmnModel } from '../engine';
+import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL, type AnyNode } from '../model-ops';
+import { whyText } from '../describe';
+import { tableCheck } from '../insight';
+import { ruleLines, testValues } from './actions';
+
+export interface AgentTools {
+  needElement(model: DmnModel, ref: unknown): AnyNode;
+  describeElement(model: DmnModel, el: AnyNode, full: boolean): Record<string, unknown>;
+}
+
+const typeOut = (d: DmnModel['itemDefinitions'][number]): Record<string, unknown> => ({
+  name: d.name, typeRef: d.typeRef, isCollection: d.isCollection || undefined, allowedValues: d.allowedValues?.text,
+  fields: d.components.length ? d.components.map(typeOut) : undefined,
+});
+
+/** Answer one of the extra actions. Gives undefined when the action is not one of them. */
+export function agentExtras(s: State, action: string, input: Record<string, any>, tools: AgentTools): unknown {
+  const model = s.model;
+  if (!['get_neighbourhood', 'get_rule', 'get_data_types', 'get_test_cases'].includes(action)) return undefined;
+  if (!model) throw new Error('No model is open in the workbench.');
+  switch (action) {
+    case 'get_neighbourhood': {
+      const el = tools.needElement(model, input.element);
+      if (el.kind === 'textAnnotation') return { element: tools.describeElement(model, el, true) };
+      const n = neighbours(model, el.id);
+      const depth = Math.min(Math.max(Number(input.depth) || 1, 1), 3);
+      // go up to the inputs and down to the final decisions, as far as "depth" says
+      const walk = (start: AnyNode[], dir: 'up' | 'down') => {
+        const seen = new Map<string, { el: AnyNode; steps: number }>();
+        let level = start;
+        for (let d = 1; d <= depth && level.length; d++) {
+          const next: AnyNode[] = [];
+          for (const x of level) {
+            if (seen.has(x.id) || x.id === el.id) continue;
+            seen.set(x.id, { el: x, steps: d });
+            if (x.kind !== 'textAnnotation') { const nn = neighbours(model, x.id); next.push(...(dir === 'up' ? [...nn.reads, ...nn.calls] : nn.usedBy)); }
+          }
+          level = next;
+        }
+        return [...seen.values()].map(v => ({ steps: v.steps, ...tools.describeElement(model, v.el, depth === 1 || v.steps === 1) }));
+      };
+      return {
+        element: tools.describeElement(model, el, true),
+        readsAndCalls: walk([...n.reads, ...n.calls], 'up'),
+        usedBy: walk(n.usedBy, 'down'),
+        authorities: n.authorities.map(x => ({ name: nodeLabel(x), kind: x.kind, description: 'description' in x ? x.description : undefined })),
+        notes: linksOf(model).filter(l => l.kind === 'association' && (l.source === el.id || l.target === el.id)).map(l => model.artifacts.find(a => a.kind === 'textAnnotation' && (a.id === l.source || a.id === l.target))).filter(Boolean).map(a => (a as { text: string }).text),
+      };
+    }
+    case 'get_rule': {
+      const el = tools.needElement(model, input.element ?? input.decision);
+      const t = exprOf(el);
+      if (t?.kind !== 'decisionTable') throw new Error(`"${nodeLabel(el)}" has no decision table.`);
+      const r = Number(input.rule) - 1;
+      if (!Number.isInteger(r) || r < 0 || r >= t.rules.length) throw new Error(`Rule ${input.rule} does not exist. The table has ${t.rules.length} rules.`);
+      const rule = t.rules[r];
+      const check = tableCheck(model, el.id);
+      return {
+        element: nodeLabel(el), rule: r + 1, ofRules: t.rules.length, hitPolicy: t.hitPolicy + (t.aggregation ? ' ' + t.aggregation : ''),
+        when: t.inputs.map((inp, i) => ({ column: i + 1, expression: inp.expression.text.trim(), label: inp.label, typeRef: inp.expression.typeRef, cell: rule.inputEntries[i]?.text ?? '-' })),
+        then: t.outputs.map((o, i) => ({ column: i + 1, name: o.name ?? o.label ?? `Output ${i + 1}`, typeRef: o.typeRef, cell: rule.outputEntries[i]?.text ?? '' })),
+        note: rule.annotationEntries.filter(Boolean).join('; ') || undefined,
+        asText: ruleLines(t, r).map(l => l.trim()).join('\n'),
+        problems: s.issues.filter(i => i.elementId === el.id && i.cell?.rule === r).map(i => i.message),
+        overlaps: check.overlaps.filter(o => o.rules.includes(r)).map(o => ({ rules: o.rules.map(x => x + 1), outputsDiffer: o.conflict, description: o.description, exampleInputs: o.example })),
+        testCases: s.tests.cases.map((c, i) => {
+          const trace = s.results[i]?.evaluation?.decisions[el.id];
+          if (!trace?.table?.matchedRules.includes(r)) return null;
+          return { name: c.name, givesTheResult: trace.table.selectedRules.includes(r), value: trace.json, why: whyText(t, trace.table, trace.value) };
+        }).filter(Boolean),
+      };
+    }
+    case 'get_data_types': {
+      const typed = model.drgElements.filter(e => 'variable' in e);
+      return {
+        dataTypes: model.itemDefinitions.map(typeOut),
+        elements: typed.map(e => ({ name: e.name, kind: KIND_LABEL[e.kind], typeRef: ('variable' in e && e.variable.typeRef) || null })),
+        elementsWithoutType: typed.filter(e => 'variable' in e && !e.variable.typeRef).map(e => e.name),
+        valuesInTheTestCases: Object.fromEntries(testValues(s, 20).map(l => { const i = l.indexOf(': '); return [l.slice(0, i).trim(), l.slice(i + 2)]; })),
+        valuesInTheTables: model.drgElements.flatMap(e => {
+          const t = exprOf(e);
+          if (t?.kind !== 'decisionTable') return [];
+          return t.inputs.map((inp, i) => ({ element: e.name, input: inp.expression.text.trim(), typeRef: inp.expression.typeRef, allowedValues: inp.inputValues?.text, cells: [...new Set(t.rules.map(r => r.inputEntries[i]?.text.trim() || '-'))].slice(0, 30) }));
+        }),
+        note: 'Change a type with propose_change: add_type, update_type {name, typeRef?, allowedValues?, fields?}, set_type {element, typeRef}.',
+      };
+    }
+    case 'get_test_cases': {
+      const only = Array.isArray(input.names) && input.names.length ? new Set(input.names.map(String)) : null;
+      return {
+        total: s.tests.cases.length,
+        cases: s.tests.cases.map((c, i) => ({ c, r: s.results[i] })).filter(x => !only || only.has(x.c.name)).map(({ c, r }) => ({
+          name: c.name, description: c.description, inputs: c.inputs, expect: c.expect,
+          result: r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation', error: r?.error,
+          values: r?.evaluation?.values ?? null,
+        })),
+      };
+    }
+  }
+  return undefined;
+}

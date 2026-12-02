@@ -6,7 +6,9 @@
 //   - builds a wizard into one HTML file, <name>.wizard.html, next to the model (the wizard compiler),
 //   - pushes events to the page (server-sent events) and gets the page state back,
 //   - gives the agent actions in four groups: Build, Check, Test and Explain,
-//   - sends "Ask Copilot" requests from the page to the agent (session.sendAndWait of the Copilot SDK).
+//   - sends "Ask Copilot" requests from the page to the agent (session.sendAndWait of the Copilot SDK). The page has
+//     ready-made Copilot actions in its menus (packages/workbench/src/copilot/actions.ts); each one sends a request
+//     with its context and a "requestRef" that the agent passes back with propose_change.
 //
 // The decision engine runs in the page. The agent actions that need it are sent to the page and answered there.
 //
@@ -231,14 +233,18 @@ const caseShape = {
   },
   required: ['name', 'inputs'],
 };
+const requestRef = { ...text, description: 'When the request from the canvas names a requestRef (for example "r4k2x9"), pass it here. The canvas then shows which request the proposal answers.' };
 const OPERATIONS =
   'add_rule {decision, when: [one unary test text for each input column, "-" for any] or {"<input expression>": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; ' +
-  'update_rule {decision, rule (1-based), when?, then?, note?}; remove_rule {decision, rule}; duplicate_rule {decision, rule}; set_hit_policy {decision, hitPolicy: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER}; ' +
+  'update_rule {decision, rule (1-based), when?, then?, note?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; ' +
+  'remove_rule {decision, rule}; duplicate_rule {decision, rule}; move_rule {decision, rule, to (new position, 1-based)}; ' +
+  'set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, "" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER}; ' +
   'set_table {element, hitPolicy?, inputs: [{expression (FEEL), typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; ' +
-  'set_expression {element, text (FEEL)} replaces the logic with one FEEL expression; ' +
+  'set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With "entry" (the name of an entry of a boxed context, "result" for the last one) or "path" (as in the request, for example "entry0/body") it changes only that one expression inside a boxed expression; ' +
   'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; ' +
+  'add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); ' +
   'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; ' +
-  'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; remove_type {name}; ' +
+  'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? ("" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names]}; remove_type {name}; ' +
   'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; ' +
   'set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: ["steps", 0, "fields", "monthly income", "label"], value: "Income per month"} or {path: "presentation.title", value: "Loan check"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar.';
 
@@ -247,6 +253,10 @@ const ACTIONS = [
   { name: 'get_model_summary', group: 'Explain', description: 'Start here. Describes the DMN model that is open in the workbench: every decision, input data, BKM and data type, how they connect, the problems the engine found, and pass or fail of every test case. Includes changes that are not saved yet.' },
   { name: 'get_selection', group: 'Explain', description: 'Returns what the user has selected in the workbench: the element (with its full decision table or FEEL expression) and the test case (inputs, expected results and the values the engine gave). Use it when the user says "this decision", "this table" or "this case".' },
   { name: 'get_element', group: 'Explain', description: 'Returns one element in full: its type, what it reads, calls and is used by, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. Use it before you explain or change an element.', inputSchema: { type: 'object', properties: { element: elementRef }, required: ['element'] } },
+  { name: 'get_neighbourhood', group: 'Explain', description: 'Returns one element with the elements around it: what it reads and calls (towards the inputs) and what uses it (towards the final decisions), each with its logic as text, plus its knowledge sources and notes. Use it before you explain how elements work together, split a decision, suggest a type for an input, or add the next decision.', inputSchema: { type: 'object', properties: { element: elementRef, depth: { type: 'integer', minimum: 1, maximum: 3, description: 'How many steps to go in each direction. Default 1.' } }, required: ['element'] } },
+  { name: 'get_rule', group: 'Explain', description: 'Returns one rule of a decision table: each input cell with its column expression and type, each output cell, the note, the problems of its cells, the overlaps that the rule is part of, and the test cases that match it (with the reason in plain English). Use it when the request is about one rule.', inputSchema: { type: 'object', properties: { element: elementRef, rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' } }, required: ['element', 'rule'] } },
+  { name: 'get_data_types', group: 'Explain', description: 'Returns the data types of the model (base type, allowed values, fields), the type of every element, the elements without a type, the values that the test cases give to each input and field, and the values that the decision tables compare with. Use it before you suggest types or allowed values.' },
+  { name: 'get_test_cases', group: 'Test', description: 'Returns the test cases with their inputs, their expected results, pass or fail, and the values that the model gives. Give "names" to get only some cases. Use it before you write a test plan, look for missing cases or change an expectation.', inputSchema: { type: 'object', properties: { names: { type: 'array', items: text, description: 'Optional: names of the cases to return. Default: all.' } } } },
   { name: 'get_model_xml', group: 'Explain', description: 'Returns the DMN 1.6 XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes. Use it only when you need the raw files, for example to rewrite a boxed expression.' },
   { name: 'list_models', group: 'Build', description: 'Lists the .dmn files in the workspace and says which have a tests file next to them.' },
   { name: 'open_file', group: 'Build', description: 'Opens a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes: ask the user to save first.', inputSchema: { type: 'object', properties: { path: { ...text, description: 'Path of the .dmn file, relative to the workspace root, for example "models/loan.dmn".' } }, required: ['path'] } },
@@ -266,13 +276,13 @@ const ACTIONS = [
   {
     name: 'propose_test_cases', group: 'Test',
     description: 'Proposes new test cases, or new content for existing cases with the same name. The workbench shows them as a proposal; they are part of the tests only after the user accepts. The answer says what the model gives for each case now, so you see at once if a case would pass. Good cases test the limits: a value exactly at each limit of a rule, one just below and one just above.',
-    inputSchema: { type: 'object', properties: { title: { ...text, description: 'A few words, for example "Test cases for the score limits".' }, description: { ...text, description: 'One or two plain sentences for the user.' }, cases: { type: 'array', items: caseShape, minItems: 1 } }, required: ['cases'] },
+    inputSchema: { type: 'object', properties: { title: { ...text, description: 'A few words, for example "Test cases for the score limits".' }, description: { ...text, description: 'One or two plain sentences for the user.' }, cases: { type: 'array', items: caseShape, minItems: 1 }, requestRef }, required: ['cases'] },
   },
 
   // ---- build
   {
     name: 'propose_change', group: 'Build',
-    description: 'The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can; use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text or a boxed expression. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
+    description: 'The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can, and the smallest one that does the job: set_cell for one cell, set_expression for one expression, update_rule for one rule. Use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text. When there is more than one good way to do what the user asks, give two to four in "alternatives": the user sees them as choices, looks at each one and accepts one. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -284,13 +294,18 @@ const ACTIONS = [
           items: {
             type: 'object',
             properties: {
-              op: { type: 'string', enum: ['add_rule', 'update_rule', 'remove_rule', 'duplicate_rule', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar'] },
+              op: { type: 'string', enum: ['add_rule', 'update_rule', 'set_cell', 'remove_rule', 'duplicate_rule', 'move_rule', 'set_column', 'set_hit_policy', 'set_table', 'set_expression', 'add_element', 'add_input', 'add_requirement', 'remove_element', 'rename_element', 'set_type', 'set_description', 'add_type', 'update_type', 'remove_type', 'add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar'] },
               decision: { ...text, description: 'Name of the decision or BKM that has the decision table (rule operations).' },
               element: { ...text, description: 'Name of the element to change.' },
               rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' },
               when: { description: 'Input cells: an array in column order, or an object by input expression.' },
               then: { description: 'Output cells: an array in column order, or an object by output name.' },
-              note: text, name: text, kind: text, typeRef: text, text: text, hitPolicy: text,
+              column: { description: 'set_cell and set_column: the column, as its number from 1 inside its part, or as the input expression or the output name.' },
+              part: { type: 'string', enum: ['input', 'output', 'annotation'], description: 'set_cell and set_column: the part of the table that the column is in. Default: found by the column name.' },
+              to: { type: 'integer', minimum: 1, description: 'move_rule: the new position of the rule, from 1.' },
+              entry: { ...text, description: 'set_expression: the name of one entry of a boxed context. Only that entry changes.' },
+              allowedValues: { ...text, description: 'Unary tests text, for example "\\"Low\\", \\"High\\"" or "[0..100]".' },
+              note: text, name: text, kind: text, typeRef: text, text: text, hitPolicy: text, label: text,
               path: { description: 'Sidecar operations: where in the sidecar, as a list of keys and list positions (["steps", 0, "title"]) or as text ("steps[0].title").' },
               value: { description: 'Sidecar operations: the new value.' },
             },
@@ -300,11 +315,26 @@ const ACTIONS = [
         dmn: { ...text, description: 'The full new DMN XML of the model. Keep the ids of elements that stay, so that the workbench can show what changed.' },
         tests: { ...text, description: 'The full new content of the tests YAML file (model, cases with name, inputs, expect).' },
         sidecar: { ...text, description: 'The full new text of the wizard sidecar (<name>.wizard.yaml). Use it for a first sidecar or a large rewrite; use the set_sidecar and remove_sidecar operations for small changes. The user sees the change as a diff. Read the format with get_wizard_sidecar first.' },
+        requestRef,
+        alternatives: {
+          type: 'array', minItems: 2, maxItems: 4,
+          description: 'Two to four ways to do the same thing, instead of "operations", "dmn", "tests" and "sidecar" at the top. Each one is a full change of its own, made from the model as it is now (not on top of the one before it). The answer lists the changes, the problems and the test results of each one.',
+          items: {
+            type: 'object',
+            properties: {
+              title: { ...text, description: 'A few words that say how this way differs, for example "Narrow rule 2" or "Change the hit policy to First".' },
+              description: { ...text, description: 'One or two plain sentences: what this way means for the user.' },
+              operations: { type: 'array', items: { type: 'object' }, description: 'The operations of this way, in the same form as "operations" at the top.' },
+              dmn: text, tests: text, sidecar: text,
+            },
+            required: ['title'],
+          },
+        },
       },
       required: ['title'],
     },
   },
-  { name: 'get_proposal_status', group: 'Build', description: 'Says if a proposal is still waiting for the user, and which proposals the user accepted or rejected.' },
+  { name: 'get_proposal_status', group: 'Build', description: 'Says if a proposal is still waiting for the user (with the titles of its alternatives, when it has them), and which proposals the user accepted or rejected.' },
 
   // ---- wizards
   { name: 'get_wizard_sidecar', group: 'Explain', description: 'Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard.' },
@@ -535,7 +565,7 @@ if (DEV) {
   const canvas = createCanvas({
     id: 'dmn-workbench',
     displayName: 'DMN Workbench',
-    description: 'Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary and get_element, change only with propose_change.',
+    description: 'Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.',
     inputSchema: { type: 'object', properties: { file: { ...text, description: 'Optional: path of a .dmn file to open, relative to the workspace root.' } } },
     async open(ctx) {
       const { instanceId } = ctx;

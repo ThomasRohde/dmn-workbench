@@ -15,6 +15,7 @@ import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
+import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
 
 const NARROW = 900;
@@ -71,6 +72,7 @@ function ProposalBar({ s }: { s: State }) {
   return (
     <section class="proposal" aria-label="Proposal from Copilot">
       <div class="proposal-text">
+        <ProposalSource s={s} />
         <span><b>Copilot proposes: {p.title}.</b> {p.description}</span>
         <span class="proposal-facts">
           <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{p.changes.length} {p.changes.length === 1 ? 'change' : 'changes'}</button>
@@ -79,8 +81,9 @@ function ProposalBar({ s }: { s: State }) {
         </span>
         {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
-      <button class="btn dark" onClick={acceptProposal}>Accept</button>
-      <button class="btn" onClick={rejectProposal}>Reject</button>
+      <button class="btn dark" onClick={acceptProposal} title={s.proposalOptions.length > 1 ? 'Take the way that is shown into the model. Undo takes it out again.' : 'Take the proposal into the model. Undo takes it out again.'}>Accept</button>
+      <button class="btn" onClick={rejectProposal}>{s.proposalOptions.length > 1 ? 'Reject all' : 'Reject'}</button>
+      <ProposalChoices s={s} />
     </section>
   );
 }
@@ -187,6 +190,7 @@ export function App() {
       {s.answerOpen && <AnswerPanel />}
       {s.goTo && <GoTo narrow={narrow} />}
       {s.ask && <AskDialog />}
+      <CopilotHost />
       {s.help && <HelpSheet />}
       {s.confirm && <ConfirmDialog />}
       {s.toast && <div class={`toast ${s.toast.kind}`} role="status">{s.toast.text}</div>}

@@ -18,6 +18,7 @@ import { LiteralEditor } from './LiteralEditor';
 import { BoxedEditor } from './BoxedEditor';
 import { TypesEditor } from './TypesEditor';
 import { ValueField, DraftInput } from './InputFields';
+import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
 
@@ -135,6 +136,7 @@ function CheckPanel({ s, id, name, table, check, readOnly, onAddRule }: { s: Sta
               <li key={'g' + i} data-gap={i}>
                 <span class="check-text">{g.description}</span>
                 {!readOnly && <button class="btn sm" title={`Add a rule with ${gapCells(table, g).join(' | ')} and an empty result`} onClick={() => onAddRule(gapCells(table, g))}><IconPlus />Add a rule for this gap</button>}
+                {!readOnly && <CopilotInline actionId="rules-for-gap" target={{ place: 'gap', elementId: id, gap: i }} />}
               </li>
             ))}
           </ul>
@@ -151,6 +153,7 @@ function CheckPanel({ s, id, name, table, check, readOnly, onAddRule }: { s: Sta
                 <li key={label} data-overlap={i} class={on ? 'on' : ''}>
                   <span class="check-text">{o.description}{!o.conflict && <span class="muted"> They give the same output.</span>}</span>
                   <button class="btn sm" aria-pressed={on} onClick={() => setState({ flagged: on ? null : { elementId: id, rules: o.rules, label } })}>{on ? 'Hide the marks' : `Show rules ${o.rules.map(r => r + 1).join(' and ')}`}</button>
+                  {!readOnly && <CopilotInline actionId="resolve-overlap" target={{ place: 'overlap', elementId: id, overlap: i }} />}
                 </li>
               );
             })}
@@ -374,7 +377,10 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {readOnly && <span class="pill prop">Proposal: not in the model yet</span>}
             {removedByProposal && <span class="pill prop">The proposal removes this</span>}
           </div>
-          {node.kind !== 'textAnnotation' && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
+          <span class="cp-split">
+            {node.kind !== 'textAnnotation' && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
+            {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
+          </span>
           <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />
         </header>
 
@@ -410,7 +416,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>Why {show(result.value, 60)}?</b> {whyText(expr, result.table, result.value)}</p>}
 
         {expr?.kind === 'literal' && (
-          <LiteralEditor editorKey={id + ':' + scope.map(x => x.name).join('|')} text={expr.text} scope={scope} readOnly={readOnly} valueOf={valueOf}
+          <LiteralEditor editorKey={id + ':' + scope.map(x => x.name).join('|')} text={expr.text} scope={scope} readOnly={readOnly} valueOf={valueOf} copilot={{ elementId: id, where: 'the FEEL expression' }}
             onChange={text => update('Edit expression', m => { const e = exprOf(findNode(m, id)); if (e?.kind !== 'literal' || e.text === text) return; e.text = text; }, { key: 'expr:' + id })} />
         )}
         {boxed && boxed.kind === 'unsupported' && (

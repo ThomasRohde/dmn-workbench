@@ -41,6 +41,7 @@ export function KindGlyph({ kind }: { kind: string }) {
       {kind === 'type' && <path d="M3 3.5h14M3 7h14M3 10.5h8" {...p} />}
       {kind === 'case' && <path d="m4 7 3.500 3.500 8-8" {...p} />}
       {kind === 'file' && <path d="M5 1.500h7l3.500 3.500v7.500h-10.500z" {...p} />}
+      {kind === 'copilot' && <path d="M9 1.500 10.600 5.400 14.500 7 10.600 8.600 9 12.500 7.400 8.600 3.500 7 7.400 5.400z" {...p} />}
       {kind === 'command' && <path d="m6 3.500 4 3.500-4 3.500M11.500 11h4" {...p} />}
     </svg>
   );

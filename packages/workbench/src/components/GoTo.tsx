@@ -5,6 +5,7 @@ import { useMemo, useState } from 'preact/hooks';
 import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { KindGlyph } from './icons';
+import { paletteItems } from '../copilot/ui';
 import { openHelp } from '../help/nav';
 import { SECTIONS } from '../help/sections';
 
@@ -31,6 +32,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
     }
     out.push({ key: 'cmd:new', kind: 'command', label: 'New model…', hint: 'Command', run: () => setNaming(true) });
     out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
+    out.push(...paletteItems(s));
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
     out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
     for (const sec of SECTIONS) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
@@ -49,7 +51,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       if (s.sidecar === null) out.push({ key: 'cmd:create-sidecar', kind: 'command', label: 'Create wizard sidecar', hint: 'Wizard', run: () => { setView('wizard'); createSidecar('form'); } });
     }
     return out;
-  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow]);
+  }, [s.model, s.tests, s.files, s.filePath, s.results, s.asks.length, s.sidecar === null, narrow, s.selectedId, s.selectedIds, s.selectedLink, s.caseIndex, s.view, s.showTypes]);
 
   const q = query.trim().toLowerCase();
   const shown = useMemo(() => {
@@ -97,7 +99,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
           }} />
         <ul class="goto-list" id="goto-list" role="listbox">
           {shown.map((it, i) => (
-            <li key={it.key} id={'goto-' + i} role="option" aria-selected={i === cur} class={i === cur ? 'on' : ''} onMouseMove={() => { if (i !== cur) setIndex(i); }} onMouseDown={e => { e.preventDefault(); pick(it); }}
+            <li key={it.key} id={'goto-' + i} data-kind={it.kind} role="option" aria-selected={i === cur} class={i === cur ? 'on' : ''} onMouseMove={() => { if (i !== cur) setIndex(i); }} onMouseDown={e => { e.preventDefault(); pick(it); }}
               ref={el => { if (el && i === cur) el.scrollIntoView({ block: 'nearest' }); }}>
               <KindGlyph kind={it.kind} /><span class="goto-label">{it.label}</span><span class="goto-hint">{it.hint}</span>
             </li>

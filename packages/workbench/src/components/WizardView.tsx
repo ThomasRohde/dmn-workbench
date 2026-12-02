@@ -23,6 +23,7 @@ import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizar
 import type { WizardFrameApi } from '../wizard-frame';
 import { Dialog } from './Dialogs';
 import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn } from './icons';
+import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { HelpLink } from '../help/nav';
 
 type Pane = 'preview' | 'sidecar';
@@ -170,6 +171,7 @@ function ProblemList({ problems, jump }: { problems: Problem[]; jump: (p: Proble
             <span class="wv-where">{p.line ? `Line ${p.line}` : 'Model'}{p.path ? ` · ${p.path}` : ''}</span>
           </button>
           <button class="btn ghost sm icon" aria-label="Ask Copilot to explain this problem" title="Ask Copilot to explain this problem" onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>
+          <CopilotInline variant="link" actionId="fix-sidecar-problem" target={{ place: 'wizardProblem', issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, line: p.line }} />
         </li>
       ))}
     </ul>
@@ -212,6 +214,7 @@ function Sources({ rows, page, onSidecar }: { rows: SourceRow[]; page: string; o
                   : r.elementId ? <button class="link" onClick={() => openFocus(r.elementId!)} title="Open in Focus">{r.source}</button>
                   : r.types ? <button class="link" onClick={() => openTypes()} title="Open the data types">{r.source}</button>
                   : <span class="muted">{r.source}</span>}
+                <CopilotInline variant="icon" actionId="improve-wording" label={`Improve this wording: ${r.part}`} target={{ place: 'wizardPart', part: r.part, sidecarPath: r.path, source: r.source }} />
               </li>
             ))}
           </ul>
@@ -499,6 +502,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <button class="btn" disabled={!guided} title="Play a route again from a copied answer log" onClick={() => setLogOpen(true)}>Load answer log</button>
           </>
         )}
+        <CopilotButton cls="btn" label={narrow ? undefined : 'Copilot'} targets={[{ place: 'wizard' }]} />
         <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>
       </header>
       <BuildResult s={s} />
