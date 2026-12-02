@@ -337,11 +337,14 @@ export function allowedList(model: DmnModel, typeRef: string | undefined, own?: 
   const text = own ?? allowedText(model, typeRef);
   if (!text) return null;
   const parts = allowedParts(text);
+  const numeric = baseType(model, typeRef) === 'number';
   const out: unknown[] = [];
   for (const p of parts) {
     if (/^".*"$/.test(p)) { try { out.push(JSON.parse(p)); } catch { return null; } }
     // A number with more digits than a JavaScript number keeps stays text: the engine reads it as the exact number.
-    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(numberOrText(p));
+    // Only for a number type: the engine reads a text as a number there. For a type without a base type (or Any)
+    // a text stays a text in the engine, so the value must be a number.
+    else if (/^-?\d+(\.\d+)?$/.test(p)) out.push(numeric ? numberOrText(p) : Number(p));
     else if (p === 'true' || p === 'false') out.push(p === 'true');
     else return null;
   }

@@ -52,10 +52,12 @@ describe('elements of an imported model', () => {
     expect(fieldsOf(m, 'rates.tCustomer').map(f => [f.name, f.typeRef])).toEqual([['name', 'string'], ['region', 'rates.tRegion'], ['loyalty years', 'number']]);
     expect(allowedList(m, 'rates.tRegion')).toEqual(['North', 'South', 'West']);
     // a number that a JavaScript number cannot keep stays as it is written
-    expect(allowedList(m, undefined, '9007199254740993, 5')).toEqual(['9007199254740993', 5]);
+    expect(allowedList(m, 'number', '9007199254740993, 5')).toEqual(['9007199254740993', 5]);
     // also a large whole number that ends in zeros (10 to the power 60)
     const big = '1' + '0'.repeat(60);
-    expect(allowedList(m, undefined, `${big}, 900719925474099, 0.5`)).toEqual([big, 900719925474099, 0.5]);
+    expect(allowedList(m, 'number', `${big}, 900719925474099, 0.5`)).toEqual([big, 900719925474099, 0.5]);
+    // a type without a base type: the engine keeps a text as a text there, so the value stays a number
+    expect(allowedList(m, undefined, '1234567890123456, 5')).toEqual([1234567890123456, 5]);
     // as FEEL text it is still a number, and a text keeps its quotes
     expect(allowedLiterals(m, undefined, '1234567890123456, 5, "Low"')).toEqual(['1234567890123456', '5', '"Low"']);
     expect(allowedLiterals(m, undefined, '>= 18')).toEqual([]);
