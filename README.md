@@ -168,4 +168,4 @@ published yet. A tag `v0.3.0` makes a release with the extension as a zip file.
 
 ## Licence
 
-No licence has been chosen yet.
+MIT. See [LICENSE](LICENSE).

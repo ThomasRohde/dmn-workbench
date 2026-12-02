@@ -2,6 +2,7 @@
   "name": "@dmn-workbench/workbench",
   "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "The DMN Workbench canvas UI (Studio layout): Map, Focus and the test rail. Bundled into .github/extensions/dmn-workbench/ui.",
   "scripts": {

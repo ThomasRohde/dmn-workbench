@@ -127,4 +127,4 @@ it.
 
 ## Licence
 
-No licence has been chosen yet.
+The project has the MIT licence. See [LICENSE](LICENSE). Your contribution gets the same licence.

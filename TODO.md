@@ -15,8 +15,7 @@ Last update: 2 December 2026.
 - **Make the repository production grade.** Asked for by Thomas on 2 December 2026. Done: the
   clean-up, the reference documents in `docs`, one version for all packages, the release workflow,
   the browser tests in CI, dependency updates (Dependabot), and the root `README.md`,
-  `CONTRIBUTING.md`, `CHANGELOG.md` and `SECURITY.md`. Still open:
-  - `LICENSE`: Thomas must choose the licence.
+  `CONTRIBUTING.md`, `CHANGELOG.md`, `SECURITY.md` and `LICENSE` (MIT). Still open:
   - The first release: give the changelog the version and the date, then push the tag `v0.3.0`.
   - Lint and format rules, test coverage, and a check of the size of the bundle.
 - **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December

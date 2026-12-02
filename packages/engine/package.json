@@ -2,6 +2,7 @@
   "name": "@dmn-workbench/engine",
   "version": "0.3.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Zero-dependency DMN 1.6 decision engine: DMN XML model, FEEL evaluator, decision tables, BKMs and DRG evaluation.",
   "exports": {
