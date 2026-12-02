@@ -15,21 +15,21 @@ import { fileURLToPath } from "node:url";
 
 // src/answer.ts
 async function askSession(session, prompt, timeout) {
-  const parts = [];
-  const add = (content) => {
-    const text2 = typeof content === "string" ? content.trim() : "";
-    if (text2 && parts[parts.length - 1] !== text2) parts.push(text2);
-  };
+  const heard = [];
+  const textOf = (message) => typeof message?.data?.content === "string" ? message.data.content.trim() : "";
   let stop = void 0;
   try {
     stop = session.on?.("assistant.message", (event) => {
-      if (!event?.data?.agentId) add(event?.data?.content);
+      if (!event?.data?.agentId && textOf(event)) heard.push({ turn: event.data?.originatingMessageId, text: textOf(event) });
     });
   } catch {
   }
   try {
     const reply = await session.sendAndWait({ prompt }, timeout);
-    add(reply?.data?.content);
+    const turn = reply?.data?.originatingMessageId;
+    const parts = turn === void 0 || turn === null ? [] : heard.filter((m) => m.turn === turn).map((m) => m.text);
+    const last = textOf(reply);
+    if (last && parts[parts.length - 1] !== last) parts.push(last);
     return parts.join("\n\n");
   } finally {
     try {
