@@ -1,0 +1,78 @@
+name: Pages
+
+# Builds the web page (the folder site/) and publishes it on GitHub Pages.
+# The page has the extension of the newest release as a zip file. The zip file is made here, from
+# the Git tag of that release. So the page runs again after each release.
+on:
+  push:
+    branches: [main]
+    paths: ['site/**', '.github/workflows/pages.yml']
+  pull_request:
+    paths: ['site/**', '.github/workflows/pages.yml']
+  # A run that starts from another workflow uses the workflow file and the source of main.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build the web page
+    # not after a release that failed
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # all tags: the zip file is made from the tag of the newest release
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - name: Find the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A repository without a release gives no tag. Then the build uses the newest tag of the clone.
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          case "$tag" in v[0-9]*.[0-9]*.[0-9]*) echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV" ;; esac
+          echo "Newest release: ${tag:-none}"
+      - run: npm ci
+        working-directory: site
+      - name: Pack the extension and build the page
+        run: npm run build
+        working-directory: site
+      - name: The page has the zip file
+        run: |
+          test -s site/dist/index.html
+          unzip -l site/dist/download/dmn-workbench.zip | grep -q 'dmn-workbench/extension.mjs'
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: site/dist
+
+  deploy:
+    name: Publish on GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

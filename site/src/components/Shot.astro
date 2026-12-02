@@ -1,0 +1,12 @@
+---
+// A screenshot in a window frame. A click opens the large image.
+import { Image, getImage } from 'astro:assets';
+interface Props { src: ImageMetadata; alt: string; eager?: boolean; sizes?: string; }
+const { src, alt, eager = false, sizes = '(min-width: 1240px) 1160px, 94vw' } = Astro.props;
+const full = await getImage({ src, format: 'webp', width: src.width, quality: 85 });
+---
+<a class="shot" href={full.src} target="_blank" rel="noopener" aria-label={`${alt} Open the large image.`}>
+  <span class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></span>
+  <Image src={src} alt={alt} widths={[640, 960, 1280, 1920, 2880]} sizes={sizes} format="webp" quality={82}
+    loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'} />
+</a>

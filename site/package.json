@@ -1,0 +1,19 @@
+{
+  "name": "dmn-workbench-site",
+  "private": true,
+  "type": "module",
+  "description": "The public web page of DMN Workbench (GitHub Pages).",
+  "scripts": {
+    "pack": "node scripts/pack-extension.mjs",
+    "dev": "npm run pack && astro dev",
+    "build": "npm run pack && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "astro": "^7.4.14"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}
