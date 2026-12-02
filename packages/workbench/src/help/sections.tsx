@@ -146,7 +146,7 @@ export const SECTIONS: HelpSection[] = [
           <li><b>Make the decision.</b> On the Map, drag from the small circle at the top of Applicant to empty space. Choose <Ui>Decision</Ui>. Name it <Code>Credit risk category</Code>. The line is drawn for you.</li>
           <li><b>Choose a decision table.</b> Double-click the decision. Focus asks how to write the logic. Choose <Ui>Decision table</Ui>.</li>
           <li><b>Fill the table.</b> Type <Code>Applicant.credit score</Code> in the first column head. Add an input column for <Code>Applicant.age</Code>. Then type the four rules of the picture below. <Keys k="Ctrl|Enter" /> adds a rule. <Keys k="Tab" /> goes to the next cell.</li>
-          <li><b>Check the table.</b> The pill above the table says <Ui>No gaps or overlaps</Ui> when every input value has exactly one rule. If it does not, press the pill to see what is missing.</li>
+          <li><b>Check the table.</b> The letter U in the corner of the table is the hit policy Unique: only one rule may match. The pill above the table says <Ui>No gaps or overlaps</Ui> when every input value has exactly one rule. If it does not, press the pill to see what is missing.</li>
           <li><b>Add a test case.</b> In the test rail, press <Ui>Add case</Ui>. Give the age 34 and the credit score 668. Type <Code>Medium</Code> as the expected result of the decision. The case shows <Ui>Pass</Ui>. Press <Keys k="Ctrl|S" /> to save.</li>
         </ol>
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
@@ -251,18 +251,20 @@ export const SECTIONS: HelpSection[] = [
         <ul>
           <li><b>The position in the model.</b> What the node reads, what it calls, and where it is used. Click a name to go there.</li>
           <li><b>The name.</b> Click it, or press <Keys k="F2" />, to rename the node.</li>
-          <li><b>The pills.</b> The kind of logic, the hit policy of a table, the type of the result, and the gap and overlap check. You change the kind of logic and the type here.</li>
+          <li><b>The pills.</b> The kind of logic, the type of the result, and the gap and overlap check. You change the kind of logic and the type here.</li>
           <li><b>The logic.</b> A decision table, a FEEL expression or a boxed expression.</li>
           <li><b>The result for the selected test case</b>, and the problems that the engine found.</li>
         </ul>
         <p>A new decision has no logic. Focus then asks how to write it: as a <Ui>Decision table</Ui>, as a <Ui>FEEL expression</Ui> or as a <Ui>Context</Ui>. Under <Ui>Description and question</Ui> you can write what the decision is for.</p>
 
         <Sub id="focus-tables">Decision tables</Sub>
-        <p>A decision table has input columns (<Ui>When</Ui>), output columns (<Ui>Then</Ui>) and note columns (<Ui>Notes</Ui>). Each row is a rule. A rule matches when all its input cells fit.</p>
+        <p>The table is drawn in the standard DMN notation, with the rules as rows. It has input columns (<Ui>Inputs</Ui>), output columns (<Ui>Outputs</Ui>) and note columns (<Ui>Notes</Ui>). A double line stands between the inputs and the outputs. Each row is a rule. A rule matches when all its input cells fit.</p>
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
-          caption="The green rule gives the result for the selected test case." />
+          caption="The letter in the corner cell is the hit policy. The green rule gives the result for the selected test case." />
         <ul>
+          <li><b>The title cell</b> above the table has the name of the table: the name of the decision or the function.</li>
+          <li><b>The corner cell</b> has the letter of the hit policy, for example U for Unique. Click it to choose another one. <a href="#help-focus-hit-policies" data-help-go="focus-hit-policies">Hit policies</a> says more.</li>
           <li><b>The column head</b> of an input is a FEEL expression, such as <Code>Applicant.credit score</Code>. The head of an output is its name.</li>
           <li><b>The line under the head</b> is the type of the column. For an input it also shows the value in the selected test case.</li>
           <li><b>An input cell</b> is a test of the input value: <Code>&gt;= 720</Code>, <Code>[620..720)</Code>, <Code>"Student", "Retired"</Code> or <Code>not("Student")</Code>. A dash (<Code>-</Code>) means any value. <a href="#help-feel-ranges" data-help-go="feel-ranges">Ranges and tests</a> shows more.</li>
@@ -273,16 +275,24 @@ export const SECTIONS: HelpSection[] = [
         <p>The table is built for the keyboard. The arrow keys move from cell to cell. Typing starts an edit.</p>
         <KeyList titles={['Decision table']} />
         <p>The toolbar above the table does the same with the mouse: add a rule, an input, an output or a note column, and move, copy or delete the rule or the column of the active cell.</p>
+        <h4>Merged cells</h4>
+        <p>When rules that follow each other have the same input cell, the table shows that cell once, as one tall cell. This is only a way to show the table. Every rule keeps its own value.</p>
+        <ul>
+          <li>An edit of a merged cell changes all its rules.</li>
+          <li>To change one rule alone, select the cell and press <Ui>Split cell</Ui> or <Keys k="Alt|M" />. <Ui>Merge again</Ui> puts the cells back together.</li>
+          <li>Untick <Ui>Merge equal cells</Ui> in the toolbar to see every cell on its own.</li>
+        </ul>
         <h4>Allowed values</h4>
-        <p>When a column has a data type with permitted values, the cell editor offers these values. Press <Keys k="Ctrl|Space" /> in a cell to see them. You set the permitted values of a type under <a href="#help-focus-types" data-help-go="focus-types">Data types</a>. The gap check uses them too: with the values <Code>"Low", "Medium", "High"</Code> it knows that a table without a rule for <Code>"High"</Code> has a gap.</p>
+        <p>A column can have a list of allowed values: the values that the input can have, or that the output can give. Press <Ui>Allowed values</Ui> in the toolbar. A row opens under the column heads. Type the list as FEEL, for example <Code>"Low", "Medium", "High"</Code> or <Code>[0..100]</Code>. A table that has such a list shows the row always.</p>
+        <p>A column without its own list takes the permitted values of its data type. You set them under <a href="#help-focus-types" data-help-go="focus-types">Data types</a>. The cell editor offers the values: press <Keys k="Ctrl|Space" /> in a cell to see them. The gap check uses them too: with the values <Code>"Low", "Medium", "High"</Code> it knows that a table without a rule for <Code>"High"</Code> has a gap.</p>
         <h4>Default output</h4>
-        <p>A DMN table can have a default output: the result when no rule matches. The workbench reads it from the file, the engine uses it, and it is written back when you save. There is no field to change it yet. Without a default output, the result is null when no rule matches.</p>
+        <p>The default output is the result when no rule matches. Press <Ui>Allowed values</Ui>. The row <Ui>Default</Ui> opens under the output columns. Type the value there, for example <Code>"High"</Code>. In the list of allowed values, the default output is underlined, as in the DMN notation. Without a default output, the result is null when no rule matches.</p>
 
         <Sub id="focus-hit-policies">Hit policies</Sub>
-        <p>The hit policy says what happens when more than one rule matches. You choose it in the <Ui>Hit policy</Ui> pill. The examples use one small table. The engine computes each result here.</p>
+        <p>The hit policy says what happens when more than one rule matches. Its letter stands in the corner cell of the table. Click the corner cell, or go to it with the arrow keys and press <Keys k="Enter" />. A menu lists every hit policy with its letter, its name and what it means. The examples below use one small table. The engine computes each result here.</p>
         <HitDemoTable />
         <HitPolicyList demos={HIT_POLICY_DEMOS} />
-        <Note>Priority and Output order need a list of output values on the output column. The order of the list is the priority. The workbench reads this list from the file. The table editor has no field for it yet. With <Ui>Collect</Ui>, the pill <Ui>Collect as</Ui> chooses a list, the sum, the count, the minimum or the maximum.</Note>
+        <Note>Priority and Output order need a list of allowed values on the output column. The order of the list is the priority. Collect has five lines in the menu: a list (C), the sum (C+), the minimum (C&lt;), the maximum (C&gt;) and the count (C#).</Note>
 
         <Sub id="focus-check">The gap and overlap check</Sub>
         <p>The workbench checks every decision table after every change.</p>
@@ -436,7 +446,7 @@ cases:
         <p>You can write this file by hand. When the workbench saves, it keeps your comments, blank lines and the order of the keys. Only the values that changed are written again.</p>
 
         <Sub id="tests-wizard">A wizard run as a case</Sub>
-        <p>In the Wizard view, fill in a form wizard to its result page. Then press <Ui>Save as test case</Ui>. The values that you typed become the inputs of a new case. The results become its expected values. <Ui>Use test case values</Ui> goes the other way: it fills the wizard with the selected case.</p>
+        <p>In the Wizard view, fill in a form wizard to its result page. Then press <Ui>Save as test case</Ui>. The values that you typed become the inputs of a new case. The results become its expected values. <Ui>Use example values</Ui> in the wizard goes the other way: it fills the wizard with the values of the selected test case.</p>
       </>
     ),
   },
@@ -455,10 +465,13 @@ cases:
         <Sub id="wizards-form">Form mode</Sub>
         <p>Form mode works for any model. It also works without a sidecar.</p>
         <ul>
-          <li><b>The steps</b> are the input data nodes that the decision needs. One step for each input.</li>
-          <li><b>The fields</b> come from the data types: number, text, true or false, date, time. Permitted values become choices: buttons for up to five values, a list for more. A structure is a group. A list type has <Ui>Add</Ui> and <Ui>Remove</Ui>.</li>
-          <li><b>The checks</b> are those of the engine. A step with an input error does not go on.</li>
-          <li><b>The result page</b> shows the value, each decision behind it with the rules that matched, the inputs, and the problems.</li>
+          <li><b>The first screen</b> has the name of the model, one sentence that says what is answered and in how many steps, what each step needs, and the button <Ui>Start</Ui>.</li>
+          <li><b>The steps</b> are the input data nodes that the decision needs. One step for each input. The names of the steps stand in a line at the top. A step that you visited is a link. Under the step, one line for each earlier step says what was entered, with <Ui>Change</Ui>.</li>
+          <li><b>The fields</b> come from the data types: number, text, date, time, and Yes or No for true and false. Permitted values become choices: cards for up to five values, a list for more. A structure is a group.</li>
+          <li><b>Lists.</b> A list type starts empty, with a button such as <Ui>Add a vehicle</Ui>. Each item is one line that opens for editing, with <Ui>Done</Ui>, <Ui>Move up</Ui>, <Ui>Move down</Ui>, <Ui>Duplicate</Ui> and <Ui>Remove</Ui>. <Keys k="Alt|↑" /> and <Keys k="Alt|↓" /> move the item. A small item is edited as a row of a table when the screen is wide enough.</li>
+          <li><b>Use example values.</b> In the workbench, the wizard has this button on the first screen and on each step. It fills in the values of the selected test case.</li>
+          <li><b>The checks</b> are those of the engine. Each message shows at its field. A step with an input problem does not go on.</li>
+          <li><b>The result page</b> shows the answer first. Under <Ui>Why</Ui> there is one line for each decision behind the answer, with its value. Click a line to see the rules that matched. <Ui>Your inputs</Ui> lists what was entered, with <Ui>Change</Ui> for each step.</li>
         </ul>
 
         <Sub id="wizards-guided">Guided mode</Sub>
@@ -493,10 +506,10 @@ results:
           <div><dt><Code>schemaVersion</Code></dt><dd>The version of the sidecar format. Now 1.</dd></div>
           <div><dt><Code>mode</Code></dt><dd><Code>form</Code> or <Code>guided</Code>. Not needed: a sidecar with <Code>model.intakeDecision</Code> is guided, any other is form.</dd></div>
           <div><dt><Code>model</Code></dt><dd><Code>file</Code> is the DMN file. <Code>decision</Code> is the decision that the wizard answers. Without it, the wizard takes the top decision of the model. In guided mode: <Code>intakeDecision</Code> and <Code>intakeInput</Code>.</dd></div>
-          <div><dt><Code>presentation</Code></dt><dd>The words around the questions: <Code>title</Code>, <Code>intro</Code>, <Code>disclaimer</Code>, and the button texts <Code>back</Code>, <Code>restart</Code>, <Code>next</Code> and <Code>showResult</Code>.</dd></div>
+          <div><dt><Code>presentation</Code></dt><dd>The words around the questions: <Code>title</Code>, <Code>intro</Code> (the text on the first screen), <Code>disclaimer</Code>, and the button texts <Code>start</Code>, <Code>back</Code>, <Code>restart</Code>, <Code>next</Code> and <Code>showResult</Code>.</dd></div>
           <div><dt><Code>steps</Code></dt><dd>The order and the wording of the steps. Each step names an <Code>input</Code> and can have a <Code>title</Code>, an <Code>intro</Code> and <Code>fields</Code>. Inputs that are not listed follow in the order of the model.</dd></div>
-          <div><dt><Code>fields</Code></dt><dd>By field name, with dots for a field inside a field (<Code>address.city</Code>). Each field can have a <Code>label</Code>, a <Code>unit</Code>, a <Code>help</Code> text, a <Code>placeholder</Code>, a <Code>widget</Code> and <Code>choices</Code> (a label for each permitted value).</dd></div>
-          <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it.</dd></div>
+          <div><dt><Code>fields</Code></dt><dd>By field name, with dots for a field inside a field (<Code>address.city</Code>). Each field can have a <Code>label</Code>, a <Code>unit</Code>, a <Code>help</Code> text, a <Code>placeholder</Code>, a <Code>widget</Code> and <Code>choices</Code> (a label for each permitted value). <Code>required: true</Code> makes the step wait while the field is empty. For a list: <Code>itemName</Code> is the word for one item (vehicle), and <Code>item</Code> is the label of one item, with field names in braces.</dd></div>
+          <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it. <Code>why</Code> lists the decisions to show under “Why”, in order. <Code>headline</Code> names the fields to show large when the result is a group of values. <Code>format</Code> sets the decimals and the unit of a number.</dd></div>
           <div><dt><Code>record</Code></dt><dd>The decision record: its <Code>title</Code>, its <Code>sections</Code> (result, reasons, inputs, problems) and a <Code>note</Code>.</dd></div>
           <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print.</dd></div>
           <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record.</dd></div>
@@ -653,7 +666,7 @@ results:
           <div><dt>The decision “…” has no logic yet, so it has no result.</dt><dd>Open the decision in Focus and choose a decision table, a FEEL expression or a context.</dd></div>
           <div><dt>Rules 1 and 2 of “…” all match. With hit policy UNIQUE only one rule may match, so the result is null.</dt><dd>Two rules overlap. Open the gap and overlap check to see where. Change a rule, or choose another hit policy, such as First.</dd></div>
           <div><dt>Rules 1 and 2 of “…” match but give different outputs. With hit policy ANY all matching rules must give the same output, so the result is null.</dt><dd>Give the rules the same output, or change one rule so that they do not overlap.</dd></div>
-          <div><dt>Hit policy PRIORITY needs a list of output values on an output column. The order of the list is the priority.</dt><dd>The output column has no list of output values. The table editor has no field for this list yet. Choose the hit policy First and put the rules in the order of the priority.</dd></div>
+          <div><dt>Hit policy PRIORITY needs a list of output values on an output column. The order of the list is the priority.</dt><dd>The output column has no list of allowed values. Press <Ui>Allowed values</Ui> above the table and type the list on the output column, the highest priority first.</dd></div>
           <div><dt>The decision table of “…” has more than one output, so each output column needs a name.</dt><dd>Type a name in the head of each output column.</dd></div>
           <div><dt>There is a loop in the requirements: A → B → A. A decision cannot need itself.</dt><dd>Delete one line of the loop on the Map.</dd></div>
           <div><dt>The name “…” is used by 2 elements. Names must be different, because expressions refer to elements by name.</dt><dd>Rename one of the nodes.</dd></div>
@@ -696,15 +709,15 @@ results:
       <>
         <p>These things do not work yet, or work in a limited way.</p>
         <dl class="hp-defs">
-          <div><dt>Imported models</dt><dd>A model that imports another model is read and saved, but the imported parts are not evaluated.</dd></div>
+          <div><dt>Imported models</dt><dd>The engine can evaluate a model that imports other models. The screens of the workbench for imported models are being built. Until then, the workbench opens one model at a time. It keeps the imports in the file, but it does not load the imported models.</dd></div>
           <div><dt>Java and PMML functions</dt><dd>They are kept in the file. A call gives null and a message.</dd></div>
           <div><dt>Some boxed expressions</dt><dd>Boxed conditional, for, every, some and filter are kept in the file and shown as read only. Write them as FEEL expressions to change them.</dd></div>
-          <div><dt>Default output of a table</dt><dd>It is read, used and saved. There is no field to change it in the table editor yet.</dd></div>
           <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code>, <Code>stddev</Code> and <Code>median</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>
           <div><dt>Names with spaces</dt><dd>A name with spaces is read correctly when it is known: a node, a field of a type, a parameter, or a name that the expression defines itself.</dd></div>
           <div><dt>The standard test suite</dt><dd>The engine passes all tests of DMN compliance level 2, and about 96 % of level 3. What still fails: flags of regular expressions in <Code>matches</Code>, some type conversions and time zone equality.</dd></div>
           <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
+          <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So a form wizard marks no field as required, unless the sidecar says <Code>required: true</Code>.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>

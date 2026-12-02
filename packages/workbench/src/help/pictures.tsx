@@ -50,7 +50,7 @@ export function LinePicture({ kind, label }: { kind: LineKindName; label: string
 
 /** One key, or a few keys that are pressed together: <Keys k="Ctrl|K" />. "or" and "," stay as words. */
 export function Keys({ k }: { k: string }) {
-  if (/click|drag/i.test(k)) return <span class="hp-key-text">{k}</span>;
+  if (/click|drag| at the /i.test(k)) return <span class="hp-key-text">{k}</span>;
   return <span class="hp-keys">{k.split(/(\|| or |, )/).map(part => (part === '|' ? ' ' : / or |, /.test(part) || !part ? part : <kbd>{part}</kbd>))}</span>;
 }
 
@@ -61,7 +61,7 @@ export function TinyTable({ inputs, outputs, rules, hit, also, caption, policy }
       <div class="hp-table-scroll">
         <table class="hp-dt">
           <thead>
-            <tr class="hp-dt-groups"><th class="hp-dt-idx">{policy && <span class="hp-policy" title="Hit policy">{policy}</span>}</th><th colSpan={inputs.length}>When</th><th colSpan={outputs.length} class="out">Then</th></tr>
+            <tr class="hp-dt-groups"><th class="hp-dt-idx">{policy && <span class="hp-policy" title="The hit policy, in the corner cell">{policy}</span>}</th><th colSpan={inputs.length}>{inputs.length === 1 ? 'Input' : 'Inputs'}</th><th colSpan={outputs.length} class="out">{outputs.length === 1 ? 'Output' : 'Outputs'}</th></tr>
             <tr><th class="hp-dt-idx" />{inputs.map(i => <th class="in">{i}</th>)}{outputs.map(o => <th class="out">{o}</th>)}</tr>
           </thead>
           <tbody>
@@ -82,7 +82,7 @@ export function TinyTable({ inputs, outputs, rules, hit, also, caption, policy }
 /** The demo table that shows the hit policies. For the score 710, rule 1 and rule 2 match. */
 export function HitDemoTable() {
   return (
-    <TinyTable inputs={[HIT_DEMO.input]} outputs={[HIT_DEMO.outputName]} rules={HIT_DEMO.rules.map(r => [r.when, r.then])} also={[0, 1]}
+    <TinyTable policy="?" inputs={[HIT_DEMO.input]} outputs={[HIT_DEMO.outputName]} rules={HIT_DEMO.rules.map(r => [r.when, r.then])} also={[0, 1]}
       caption={`The table of the examples below. For the score ${HIT_DEMO.value}, rule 1 and rule 2 match. The list of output values is ${HIT_DEMO.outputValues}.`} />
   );
 }
