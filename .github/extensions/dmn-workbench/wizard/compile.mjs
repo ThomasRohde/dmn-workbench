@@ -13115,6 +13115,8 @@ function analyzeTable(model, elementId, options = {}) {
     } else if (kind === "number" || kind === "date") {
       if (kind === "number" && distinct2.some((p) => typeof p !== "number"))
         return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
+      if (kind === "number" && distinct2.some((p) => typeof p === "number" && (p + 1 === p || p - 1 === p)))
+        return unknown(`Input column ${c + 1} ("${title}") uses a very large number. The check cannot make test values around it.`);
       columnKind = "ordered";
       distinct2.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct2[0], -1);

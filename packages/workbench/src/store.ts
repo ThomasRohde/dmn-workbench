@@ -320,6 +320,7 @@ export async function openFile(path: string): Promise<void> {
     syncDiagram(model);
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;
+    openSession++;
     setState({
       ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
       undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
@@ -345,28 +346,41 @@ export async function newModel(path: string, name: string) {
   } catch (e: any) { toast('The model could not be made. ' + e.message, 'error'); }
 }
 
+/** Counts the models that were opened. A save that ends after another model was opened must not touch the new model. */
+let openSession = 0;
+
 /** Save the model, the tests and the wizard sidecar. Gives `true` when the files are written. */
 export async function save(): Promise<boolean> {
   const { model, filePath, tests, sidecar } = state;
   if (!model || !filePath || state.saving) return false;
   const rev = state.rev;
+  // Everything the save needs is read now. The user can open another model while the files are written.
+  const session = openSession;
+  const sidecarSaved = state.sidecarSaved;
+  const testsUnreadable = state.testsError !== null;
+  const hasTestsFile = state.files.find(f => f.path === filePath)?.hasTests;
   setState({ saving: true });
   try {
     await api.writeFile(filePath, engine.serializeDmn(model));
     const testsPath = testsPathFor(filePath);
-    const hasTestsFile = state.files.find(f => f.path === filePath)?.hasTests;
     let saved: TestsDoc | null = null;
     // A tests file that could not be read is left as it is: writing now would replace it with an empty list.
-    const testsUnreadable = state.testsError !== null;
     if (!testsUnreadable && (tests.cases.length || hasTestsFile)) {
       const text = stringifyTests(tests, filePath.replace(/^.*\//, ''));
       await api.writeFile(testsPath, text);
       // from now on the text that was written is the source that the next save changes in place
       saved = { ...tests, source: text, cases: tests.cases.map((c, origin) => ({ ...c, origin })) };
     }
-    if (sidecar !== null && sidecar !== state.sidecarSaved) await api.writeFile(sidecarPathFor(filePath), sidecar);
+    if (sidecar !== null && sidecar !== sidecarSaved) await api.writeFile(sidecarPathFor(filePath), sidecar);
     // The sidecar was saved before and is gone now (its creation was undone): remove the file too.
-    if (sidecar === null && state.sidecarSaved !== null) await api.removeSidecarFile(sidecarPathFor(filePath));
+    if (sidecar === null && sidecarSaved !== null) await api.removeSidecarFile(sidecarPathFor(filePath));
+    // Another model was opened while the files were written: its "saved" marks are its own.
+    if (session !== openSession || state.filePath !== filePath) {
+      setState({ saving: false });
+      toast('Saved ' + filePath.replace(/^.*\//, ''));
+      refreshFiles();
+      return true;
+    }
     setState({ saving: false, savedRev: rev, diskChanged: false, sidecarSaved: sidecar, ...(saved && state.tests === tests ? { tests: saved } : {}) });
     if (testsUnreadable) toast('Saved ' + filePath.replace(/^.*\//, '') + '. The tests file was not changed, because it has an error. Fix the file, then open the model again.', 'error');
     else toast('Saved ' + filePath.replace(/^.*\//, ''));
