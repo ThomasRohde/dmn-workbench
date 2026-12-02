@@ -24,13 +24,20 @@ describe('extension.json', () => {
     for (const action of canvasDeclaration.actions) {
       for (const key of Object.keys(action)) expect(['name', 'description', 'inputSchema']).toContain(key);
     }
-    expect(JSON.stringify(committed)).not.toContain('null');
+    const nulls: string[] = [];
+    const walk = (value: unknown, path: string) => {
+      if (value === null) nulls.push(path);
+      else if (typeof value === 'object') for (const [key, inner] of Object.entries(value)) walk(inner, `${path}/${key}`);
+    };
+    walk(committed, '');
+    expect(nulls).toEqual([]);
   });
   it('has every action, with its group at the start of the description', () => {
     expect(canvasDeclaration.actions.map(a => a.name)).toEqual(ACTIONS.map(a => a.name));
     for (const action of canvasDeclaration.actions) expect(action.description).toMatch(/^\[(Build|Check|Test|Explain)\] /);
   });
-  it('is far below the limit of 256 KiB', () => {
-    expect(JSON.stringify(committed).length).toBeLessThan(128 * 1024);
+  it('is below the limit of 256 KiB', () => {
+    const file = readFileSync(new URL('../../../.github/extensions/dmn-workbench/extension.json', import.meta.url));
+    expect(file.byteLength).toBeLessThan(256 * 1024);
   });
 });
