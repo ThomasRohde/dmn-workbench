@@ -1,0 +1,95 @@
+# Security
+
+## Report a problem
+
+Do not open a public issue for a security problem.
+
+Report it privately to the owner of the repository through GitHub: https://github.com/ThomasRohde .
+If the repository shows "Report a vulnerability" on its Security tab, use that.
+
+Write these things in the report:
+
+- What the problem is, and what a person can do with it.
+- The steps to see the problem.
+- The commit or the version that you used.
+
+There is no fixed time for an answer. The project is in development and has no published release.
+Only the newest state of the `main` branch gets corrections.
+
+## The safety model of the extension
+
+This part describes what the code does. The code is in
+`.github/extensions/dmn-workbench/extension.mjs` and `packages/wizard/src/compile.ts`.
+
+### A local HTTP server
+
+- The extension runs in its own Node.js process. It starts an HTTP server for each open canvas.
+- The server listens on `127.0.0.1` only. Other computers cannot connect to it.
+- The server refuses a request when the `Host` header is not `127.0.0.1` or `localhost`.
+- The server refuses a request when it has an `Origin` header that is not a local address.
+- In the Copilot app, the server uses a free port, and all its addresses start with a random path
+  of 48 hexadecimal characters. A request without this path gets "Not found".
+- The server has no login. A program on the same computer that knows the address can use the
+  server.
+- The size of a request is limited to 8 MB. An "Ask Copilot" request is limited to 60 000
+  characters.
+- The server serves the user interface only from the `ui` folder of the extension, and only files
+  of known types.
+
+### Files
+
+- The workspace is the working folder of the Copilot session.
+- The page can read and write three kinds of files: `.dmn`, `.tests.yaml` (or `.yml`) and
+  `.wizard.yaml` (or `.yml`). The server refuses all other kinds.
+- The path must be inside the workspace. The server also resolves links, and refuses a path that
+  leads outside the workspace.
+- The server does not use files in the folders `node_modules`, `.git`, `dist`, `probe-output` and
+  `.claude`.
+- The server does not write through links. When the target of a write is a symbolic link, the
+  server refuses the write. It writes a temporary file and then renames it, so the write replaces
+  the file and does not follow a link.
+- The server can delete one kind of file only: a wizard sidecar (`.wizard.yaml`).
+- The list of models does not follow symbolic links.
+
+### The built wizard file
+
+- `Build HTML file` writes `<name>.wizard.html` next to the model. The extension process writes
+  the file, with the same rules as for other writes.
+- The file contains the model, the sidecar and the imported models. An imported model must be a
+  `.dmn` file inside the workspace. A sidecar that is a link to a place outside the workspace is
+  refused.
+- The file is self-contained. The style, the engine, the wizard program and the data are inline.
+- The file has a Content Security Policy: `default-src 'none'`, with the two scripts and the style
+  permitted by their SHA-256 hashes. Images can only be `data:` addresses. `base-uri` and
+  `form-action` are `'none'`. So the file cannot load anything from a network, and it cannot send a
+  form.
+- The server serves a wizard file to the page only when this process built it and the file did not
+  change after that. The server compares a SHA-256 hash of the content.
+- A built wizard file contains the full text of the model. Share it only with people who can see
+  the model.
+
+### Copilot
+
+- The extension gives Copilot actions in four groups: Build, Check, Test and Explain.
+- The actions that read give Copilot the model as it is on the screen, with unsaved changes.
+- No action of the extension changes the model, the tests or the sidecar directly. `propose_change`
+  and `propose_test_cases` make a proposal. The workbench shows the proposal. The model changes
+  only when the user presses `Accept`.
+- `open_file` opens only a `.dmn` file inside the workspace. It is refused when the open model has
+  unsaved changes.
+- `build_wizard` writes `<name>.wizard.html` without a proposal. It builds from the saved files,
+  and it is refused when the workbench has unsaved changes.
+- "Ask Copilot" sends the text of the request to the Copilot session. The text contains parts of
+  the model and of the test cases.
+
+### What the extension does not control
+
+- The extension controls its own actions only. The Copilot agent can have other tools, for example
+  tools that change files in the workspace. The description of `propose_change` tells the agent not
+  to change the model files itself while the workbench is open. This is an instruction, not a
+  barrier.
+- When a file changes on disk and the workbench has no unsaved changes, the workbench loads the new
+  file.
+- Development mode (`--dev`) is for work on the workbench. It has no random path, and it has more
+  addresses under `/dev/` that run agent actions. Do not use it with models that must stay private
+  on a computer that other people use.
