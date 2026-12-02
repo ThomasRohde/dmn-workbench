@@ -564,9 +564,15 @@ export class FormWizard {
     const other: string[] = [];
     if (!step) return { byLabel, other };
     for (const issue of this.evaluation.issues) {
-      if (issue.severity !== 'error' || issue.elementName !== step.input || !issue.code.startsWith('INPUT')) continue;
+      if (issue.severity !== 'error' || !issue.code.startsWith('INPUT')) continue;
+      // For an input of an imported model the engine gives the name inside that model and the name of the import apart.
+      const importName = (issue as { importName?: string }).importName;
+      const local = issue.elementName ?? '';
+      const qualified = importName ? `${importName}.${local}` : local;
+      if (qualified !== step.input && local !== step.input) continue;
       // The engine says where the problem is. The message text is not searched.
-      if (issue.path) byLabel.set(issue.path, [...(byLabel.get(issue.path) ?? []), issue.message]);
+      const path = issue.path && importName && qualified === step.input && (issue.path === local || issue.path.startsWith(local + '.') || issue.path.startsWith(local + '[')) ? importName + '.' + issue.path : issue.path;
+      if (path) byLabel.set(path, [...(byLabel.get(path) ?? []), issue.message]);
       else other.push(issue.message);
     }
     // Fields that the sidecar marks as required and that have no value.

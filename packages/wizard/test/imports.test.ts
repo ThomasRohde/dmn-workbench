@@ -49,6 +49,16 @@ describe('a model with an imported model', () => {
     expect(region.choices!.map((c) => c.value)).toEqual(['North', 'South', 'West']);
   });
 
+  it('shows a wrong value of an imported input at its field, and does not go on', () => {
+    const wizard = createFormWizard(engineWithImports(api, [RATES]), QUOTE, null);
+    wizard.setExample({ name: 'case', values: { Order: { amount: 1000, express: true }, 'rates.Customer': { name: 'Bo', region: 'West', 'loyalty years': 'not a number' } } });
+    wizard.useExample();
+    const at = wizard.plan.steps.findIndex((s) => s.input === 'rates.Customer');
+    const problems = wizard.problemsOf(at);
+    expect([...problems.byLabel.keys(), ...problems.other].length).toBeGreaterThan(0);
+    expect([...problems.byLabel.keys()].join(' ')).toContain('loyalty years');
+  });
+
   it('evaluates with values for the imported input', () => {
     const wizard = createFormWizard(engineWithImports(api, [RATES]), QUOTE, null);
     wizard.setExample({ name: 'case', values: { Order: { amount: 1000, express: true }, 'rates.Customer': { name: 'Bo', region: 'West', 'loyalty years': 6 } } });

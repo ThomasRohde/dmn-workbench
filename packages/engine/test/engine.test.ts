@@ -408,6 +408,26 @@ describe('BKMs and boxed expressions', () => {
     expect(run(m, { N: 12 }).values.R).toBe('large');
   });
 
+  it('a boxed invocation of a built-in function uses the parameter list that fits the names', () => {
+    const m = withBkm({ kind: 'literal', text: 'a * b' }, ['a', 'b'], '0');
+    const d = m.drgElements[2] as Decision;
+    const call = (bindings: [string, string][]) => ({
+      kind: 'invocation' as const,
+      callee: { kind: 'literal' as const, text: 'date' },
+      bindings: bindings.map(([name, text]) => ({ parameter: { name }, expression: { kind: 'literal' as const, text } })),
+    });
+    d.expression = { kind: 'context', entries: [{ expression: call([['year', '2026'], ['month', '1'], ['day', '31']]) }] };
+    let r = run(m, { N: 3 });
+    expect(r.issues).toEqual([]);
+    expect(String(r.values.R)).toBe('2026-01-31');
+    d.expression = { kind: 'context', entries: [{ expression: call([['from', '"2026-02-01"']]) }] };
+    r = run(m, { N: 3 });
+    expect(String(r.values.R)).toBe('2026-02-01');
+    d.expression = { kind: 'context', entries: [{ expression: call([['nothing', '1']]) }] };
+    r = run(m, { N: 3 });
+    expect(r.issues[0].message).toContain('year, month, day');
+  });
+
   it('evaluates context, invocation, list and relation', () => {
     const m = withBkm({ kind: 'literal', text: 'a * b' }, ['a', 'b'], '0');
     const d = m.drgElements[2] as Decision;

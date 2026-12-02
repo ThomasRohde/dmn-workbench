@@ -12799,12 +12799,15 @@ var Run = class _Run {
           const name = x.callee?.kind === "literal" ? x.callee.text : "the function";
           return this.at(where, void 0, () => this.rt.warn("NOT_A_FUNCTION", `The invocation in "${where.elementName}" calls "${name}", but that is not a function that is known here.`, void 0));
         }
-        const args = fn.parameters.map(() => null);
+        const signatures = fn.signatures ?? [fn.parameters];
+        const names = x.bindings.map((b) => normalizeName(b.parameter.name));
+        const parameters = signatures.find((s) => names.every((n) => s.includes(n))) ?? fn.parameters;
+        const args = parameters.map(() => null);
         for (const b of x.bindings) {
-          const at = fn.parameters.indexOf(normalizeName(b.parameter.name));
+          const at = parameters.indexOf(normalizeName(b.parameter.name));
           const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
           if (at < 0)
-            this.at(where, void 0, () => this.rt.warn("BAD_ARGUMENT", `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${fn.parameters.join(", ") || "(none)"}.`, void 0));
+            this.at(where, void 0, () => this.rt.warn("BAD_ARGUMENT", `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${signatures.map((s) => s.join(", ") || "(none)").join(" or ")}.`, void 0));
           else args[at] = v;
         }
         return fn.invoke(args);

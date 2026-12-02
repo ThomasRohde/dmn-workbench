@@ -1454,12 +1454,17 @@ class Run {
           const name = x.callee?.kind === 'literal' ? x.callee.text : 'the function';
           return this.at(where, undefined, () => this.rt.warn('NOT_A_FUNCTION', `The invocation in "${where.elementName}" calls "${name}", but that is not a function that is known here.`, undefined));
         }
-        const args = fn.parameters.map(() => null as FeelValue);
+        // A built-in function can have more than one list of parameters (date(from) and date(year, month, day)):
+        // the list that has every name of the bindings is used, as in a FEEL call with names.
+        const signatures = (fn as FeelFunction & { signatures?: string[][] }).signatures ?? [fn.parameters];
+        const names = x.bindings.map((b) => normalizeName(b.parameter.name));
+        const parameters = signatures.find((s) => names.every((n) => s.includes(n))) ?? fn.parameters;
+        const args = parameters.map(() => null as FeelValue);
         for (const b of x.bindings) {
-          const at = fn.parameters.indexOf(normalizeName(b.parameter.name));
+          const at = parameters.indexOf(normalizeName(b.parameter.name));
           const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
           if (at < 0)
-            this.at(where, undefined, () => this.rt.warn('BAD_ARGUMENT', `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${fn.parameters.join(', ') || '(none)'}.`, undefined));
+            this.at(where, undefined, () => this.rt.warn('BAD_ARGUMENT', `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${signatures.map((s) => s.join(', ') || '(none)').join(' or ')}.`, undefined));
           else args[at] = v;
         }
         return fn.invoke(args);
