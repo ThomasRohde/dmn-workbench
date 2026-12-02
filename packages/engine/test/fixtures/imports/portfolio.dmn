@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A nested import: this model imports the quote model, and the quote model imports the rates model. -->
+<definitions xmlns="https://www.omg.org/spec/DMN/20230324/MODEL/"
+             id="portfolio" name="Portfolio" namespace="https://example.org/dmn/portfolio">
+  <import id="imp_quote" name="one quote" namespace="https://example.org/dmn/quote" importType="https://www.omg.org/spec/DMN/20230324/MODEL/" locationURI="quote.dmn"/>
+
+  <inputData id="in_count" name="Count">
+    <variable name="Count" typeRef="number"/>
+  </inputData>
+
+  <decision id="d_total" name="Total">
+    <variable name="Total" typeRef="number"/>
+    <informationRequirement id="ir_1"><requiredInput href="#in_count"/></informationRequirement>
+    <informationRequirement id="ir_2"><requiredDecision href="https://example.org/dmn/quote#d_quote"/></informationRequirement>
+    <literalExpression><text>Count * one quote.Quote</text></literalExpression>
+  </decision>
+</definitions>

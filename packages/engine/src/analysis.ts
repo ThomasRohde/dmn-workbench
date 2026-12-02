@@ -8,7 +8,7 @@
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
 import type { DecisionTable, DmnModel, ItemDefinition } from './model';
-import type { TableAnalysis } from './api';
+import type { EngineOptions, TableAnalysis } from './api';
 import { EngineImpl } from './engine';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
 import type { Node } from './feel/parser';
@@ -115,7 +115,8 @@ function beyond(a: FeelValue, step: number): FeelValue | undefined {
 }
 
 /** Finds the type definition behind an input expression such as `Applicant.age`. */
-function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): ItemDefinition | string | undefined {
+/** The result is a type definition with the engine of the model it belongs to (a type can come from an imported model), or a type name. */
+function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): { item: ItemDefinition; unit: EngineImpl } | string | undefined {
   const c = engine.compile(text, 'expression');
   if (!c.node) return undefined;
   const path: string[] = [];
@@ -126,24 +127,43 @@ function typeOfPath(engine: EngineImpl, text: string, parameters: Map<string, st
   }
   if (n.type !== 'name') return undefined;
   let typeRef: string | undefined;
+  let unit = engine;
   if (parameters.has(n.name)) typeRef = parameters.get(n.name);
   else {
-    const e = engine.byName.get(n.name);
+    let e = engine.byName.get(n.name);
+    if (!e) {
+      // `rates.Customer.age`: an element of an imported model. Without an import name the element is used by its own name.
+      for (const l of engine.links) {
+        if (!l.unit) continue;
+        const inner = l.name === '' ? l.unit.byName.get(n.name) : l.name === n.name && path.length ? l.unit.byName.get(path[0]) : undefined;
+        if (!inner) continue;
+        e = inner;
+        unit = l.unit;
+        if (l.name !== '') path.shift();
+        break;
+      }
+    }
     if (e && (e.kind === 'inputData' || e.kind === 'decision')) typeRef = e.variable.typeRef;
   }
-  let item: ItemDefinition | undefined = typeRef ? engine.types.get(typeRef) : undefined;
-  if (!item) return path.length ? undefined : typeRef;
+  let found = unit.lookupType(typeRef);
+  if (!found) return path.length ? undefined : typeRef;
   for (const step of path) {
     // Follow references to named types.
-    while (item && !item.components.length && item.typeRef && engine.types.has(item.typeRef)) item = engine.types.get(item.typeRef);
-    item = item?.components.find((x) => normalizeName(x.name) === step);
-    if (!item) return undefined;
+    for (let guard = 0; guard < 10 && !found.item.components.length && found.item.typeRef; guard++) {
+      const next: { item: ItemDefinition; unit: EngineImpl } | undefined = found.unit.lookupType(found.item.typeRef);
+      if (!next) break;
+      found = next;
+    }
+    const field: ItemDefinition | undefined = found.item.components.find((x) => normalizeName(x.name) === step);
+    if (!field) return undefined;
+    found = { item: field, unit: found.unit };
   }
-  return item;
+  return found;
 }
 
-export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis {
-  const engine = new EngineImpl(model, {});
+/** `options.imports` gives the imported models, for a table that reads values or types of an imported model. */
+export function analyzeTable(model: DmnModel, elementId: string, options: EngineOptions = {}): TableAnalysis {
+  const engine = new EngineImpl(model, options);
   const element = engine.find(elementId);
   let table: DecisionTable | undefined;
   const parameters = new Map<string, string | undefined>();
@@ -187,12 +207,12 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     const type = typeOfPath(engine, input.expression.text, parameters);
     let baseType = typeof type === 'string' ? type : undefined;
     if (type && typeof type !== 'string') {
-      let t: ItemDefinition | undefined = type;
+      let t: { item: ItemDefinition; unit: EngineImpl } | undefined = type;
       for (let guard = 0; t && guard < 10; guard++) {
-        if (t.allowedValues?.text.trim()) allowedTexts.push(t.allowedValues.text);
-        if (t.typeConstraint?.text.trim()) allowedTexts.push(t.typeConstraint.text);
-        baseType = t.typeRef;
-        t = t.typeRef ? engine.types.get(t.typeRef) : undefined;
+        if (t.item.allowedValues?.text.trim()) allowedTexts.push(t.item.allowedValues.text);
+        if (t.item.typeConstraint?.text.trim()) allowedTexts.push(t.item.typeConstraint.text);
+        baseType = t.item.typeRef;
+        t = t.unit.lookupType(t.item.typeRef);
       }
     }
     const allowed: Node[] = [];
@@ -215,11 +235,21 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
     for (const p of all) if (!distinct.some((d) => feelEquals(d, p) === true)) distinct.push(p);
 
     if (kind === undefined) {
+      // No cell gives a value to make regions from. That is fine when every cell is "-" (any value).
+      // A cell that tests only for null leaves all other values untested, so the check cannot answer.
+      if (cells.some((row) => row[c]))
+        return unknown(`Input column ${c + 1} ("${title}") has a test with no fixed value to compare with (for example null). The check cannot make test values for it.`);
       samples = [{ value: null, slot: 0, label: 'any value' }];
     } else if (kind === 'boolean') {
       columnKind = 'set';
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === 'string') {
+      // Texts are checked as a set of separate values. A test that puts texts in order (< "m", ["a".."f"])
+      // cuts the texts into regions that this check does not sample, so it must not say that the table is complete.
+      const ordered = (n: Node): boolean =>
+        n.type === 'range' || (n.type === 'unaryCmp' && n.op !== '=' && n.op !== '!=') || (n.type === 'unaryTests' && n.tests.some(ordered)) || (n.type === 'list' && n.items.some(ordered));
+      if (cells.some((row) => row[c] && ordered(row[c]!)) || allowed.some(ordered))
+        return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = 'set';
       samples = distinct.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       // Other text is possible too, unless the allowed values are a plain list of texts ("a", "b").
@@ -231,6 +261,10 @@ export function analyzeTable(model: DmnModel, elementId: string): TableAnalysis 
         samples.push({ value: other, slot: samples.length, label: 'any other value' });
       }
     } else if (kind === 'number' || kind === 'date') {
+      // The values between the limits are made with ordinary numbers. A limit with more than 15 digits
+      // cannot be sampled that way, so the check does not say that such a table is complete.
+      if (kind === 'number' && distinct.some((p) => typeof p !== 'number'))
+        return unknown(`Input column ${c + 1} ("${title}") uses a number with more than 15 digits. The check cannot make test values around it.`);
       columnKind = 'ordered';
       distinct.sort((a, b) => feelCompare(a, b) ?? 0);
       const below = beyond(distinct[0], -1);

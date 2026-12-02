@@ -17,6 +17,7 @@ import { wizardChecks } from './smoke-wizard.mjs';
 import { helpChecks } from './smoke-help.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+// PORT=<number> runs the test on another port, for two runs at the same time
 const PORT = Number(process.env.PORT) || 5199, URL = `http://127.0.0.1:${PORT}/`;
 const SHOTS = process.env.SHOTS;
 let chromium;
@@ -105,6 +106,100 @@ try {
   s = await state();
   check('undo restores the model and the clean state', !s.dirty && s.failed === 1, JSON.stringify(s));
 
+  // ---------------------------------------------------------------- the DMN notation: title cell, hit indicator, allowed values, merged cells
+  const table = (id = 'd_risk') => page.evaluate(i => { const t = window.__workbench.getState().model.drgElements.find(e => e.id === i).expression; return { hit: t.hitPolicy, agg: t.aggregation ?? null, inputValues: t.inputs.map(x => x.inputValues?.text ?? null), outputValues: t.outputs.map(x => x.outputValues?.text ?? null), defaults: t.outputs.map(x => x.defaultOutputEntry?.text ?? null), col0: t.rules.map(r => r.inputEntries[0].text) }; }, id);
+  const revOf = async () => (await state()).rev;
+  check('the table name is in a title cell above the table', (await text('.dt-name')).trim() === 'Credit risk category');
+  check('the corner cell shows U for Unique, with the full name as a tooltip', (await text('.dt-corner .hit')) === 'U' && /Hit policy: Unique\. Only one rule can match/.test(await page.getAttribute('.dt-corner', 'title')));
+  check('there is one control for the hit policy', (await count('select[aria-label="Hit policy"]')) === 0 && (await count('.dt-corner')) === 1);
+  check('inputs and outputs have a label and their own tint', /^Inputs?$/.test((await text('.group.p-input')).trim()) && /^Outputs?$/.test((await text('.group.p-output')).trim())
+    && await page.evaluate(() => { const bg = s => getComputedStyle(document.querySelector(s)).backgroundColor; return bg('.cell.head.p-input') !== bg('.cell.head.p-output') && getComputedStyle(document.querySelector('.cell.head.p-output.first')).borderLeftStyle === 'double'; }));
+  // the keyboard reaches the corner, and the menu changes the model in one undo step
+  await page.click('.cell[data-r="0"][data-c="0"]');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  check('arrow up from the first column head goes to the corner cell', (await page.getAttribute('.dt-corner', 'aria-selected')) === 'true');
+  await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowLeft');
+  check('arrow left goes to the corner cell too', (await page.getAttribute('.dt-corner', 'aria-selected')) === 'true');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.hit-item:focus');
+  const letters = await page.locator('.hit-menu .hit-letter').allTextContents();
+  check('the menu has every hit policy and the ways to collect', letters.join(' ') === 'U A P F R O C C+ C< C> C#' && (await page.getAttribute('.hit-item[data-hit="U"]', 'aria-checked')) === 'true' && /first rule that matches/.test(await text('.hit-item[data-hit="F"]')), letters.join(' '));
+  await shot('01b-hit-menu');
+  const rev0 = await revOf();
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+  await page.waitForTimeout(300);
+  check('the keyboard picks First in the menu, and the corner shows F', (await table()).hit === 'FIRST' && (await text('.dt-corner .hit')) === 'F' && (await count('.hit-menu')) === 0, JSON.stringify(await table()));
+  const shown = {};
+  for (const letter of ['U', 'A', 'P', 'R', 'O', 'C', 'C+', 'C<', 'C>', 'C#']) {
+    await page.click('.dt-corner'); await page.click(`.hit-item[data-hit="${letter}"]`); await page.waitForTimeout(120);
+    const t = await table();
+    shown[letter] = `${await text('.dt-corner .hit')} ${t.hit}${t.agg ? ' ' + t.agg : ''}`;
+  }
+  check('the corner cell shows the right letter for each policy', JSON.stringify(shown) === JSON.stringify({ U: 'U UNIQUE', A: 'A ANY', P: 'P PRIORITY', R: 'R RULE ORDER', O: 'O OUTPUT ORDER', C: 'C COLLECT', 'C+': 'C+ COLLECT SUM', 'C<': 'C< COLLECT MIN', 'C>': 'C> COLLECT MAX', 'C#': 'C# COLLECT COUNT' }), JSON.stringify(shown));
+  await page.click('.dt-corner'); await page.click('.hit-item[data-hit="U"]'); await page.waitForTimeout(150);
+  check('going from collect to unique removes the aggregation', (await table()).hit === 'UNIQUE' && (await table()).agg === null);
+  const rev1 = await revOf();
+  await page.click('.dt-corner'); await page.click('.hit-item[data-hit="C+"]'); await page.waitForTimeout(150);
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  check('a change of the hit policy is one undo step', (await table()).hit === 'UNIQUE' && (await table()).agg === null && (await revOf()) === rev1, JSON.stringify(await table()));
+  await page.click('.dt-corner'); await page.waitForSelector('.hit-item:focus'); await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+  check('Esc closes the menu without a change', (await count('.hit-menu')) === 0 && (await revOf()) === rev1);
+  for (let i = 0; i < 12; i++) await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  check('undo takes the hit policy changes back', (await table()).hit === 'UNIQUE' && !(await state()).dirty && rev0 !== undefined, JSON.stringify(await state()));
+
+  // merged cells: rules 2 and 3 have the same credit score test
+  check('equal input cells in rules that follow each other are shown as one cell', (await count('.cell[data-merge="2-3"]')) === 2 && (await text('.cell[data-r="1"][data-c="0"]')) === '[620..720)' && (await text('.cell[data-r="2"][data-c="0"]')) === '' && /Rules 2 and 3 have the same value[\s\S]*changes all of these rules[\s\S]*split the cell/.test(await page.getAttribute('.cell[data-r="2"][data-c="0"]', 'title')));
+  await page.click('.cell[data-r="0"][data-c="0"]');
+  await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown');
+  check('arrow down leaves a merged cell in one step', (await page.getAttribute('.cell[data-r="3"][data-c="0"]', 'aria-selected')) === 'true');
+  await page.keyboard.press('ArrowUp');
+  check('the merged cell says which rules change together', (await page.getAttribute('.cell[data-r="1"][data-c="0"]', 'aria-selected')) === 'true' && /Rules 2 and 3 change together/.test(await text('.cell[data-r="2"][data-c="0"]')));
+  await shot('01c-merged-cell');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell[data-r="1"][data-c="0"].editing .cm-content');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('< 700'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('an edit of a merged cell changes all its rules, as the tooltip says', (await table()).col0.join(' | ') === '>= 720 | < 700 | < 700 | < 620', (await table()).col0.join(' | '));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  check('and it is one undo step', (await table()).col0.join(' | ') === '>= 720 | [620..720) | [620..720) | < 620' && !(await state()).dirty);
+  await page.click('.cell[data-r="2"][data-c="0"]');
+  await page.click('[data-split]');
+  check('"Split cell" gives each rule its own cell again', (await count('.cell[data-merge]')) === 0 && (await text('.cell[data-r="2"][data-c="0"]')) === '[620..720)');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell[data-r="2"][data-c="0"].editing .cm-content');
+  await page.keyboard.press('Control+a'); await page.keyboard.type('>= 650'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('after a split, an edit changes one rule only', (await table()).col0.join(' | ') === '>= 720 | [620..720) | >= 650 | < 620', (await table()).col0.join(' | '));
+  await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  await page.keyboard.press('Alt+m');
+  check('Alt M merges the cells again', (await count('.cell[data-merge="2-3"]')) === 2);
+  await page.uncheck('.dt-merge input');
+  check('"Merge equal cells" can be turned off', (await count('.cell[data-merge]')) === 0 && (await text('.cell[data-r="2"][data-c="0"]')) === '[620..720)');
+  await page.check('.dt-merge input');
+
+  // allowed values and the default output
+  check('the rows for allowed values are hidden when no column has any', (await count('.cell.vals')) === 0 && (await count('[data-vals="add"]')) === 1);
+  await page.click('.cell[data-r="0"][data-c="0"]');
+  await page.click('[data-vals="add"]');
+  await page.waitForSelector('.cell.vals.editing .cm-content');
+  await page.keyboard.type('[300..850]'); await page.keyboard.press('Tab'); await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell.vals.p-output.editing .cm-content');
+  await page.keyboard.type('"Low", "Medium", "High"'); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  check('the allowed values row edits inputValues and outputValues', (await table()).inputValues[0] === '[300..850]' && (await table()).outputValues[0] === '"Low", "Medium", "High"', JSON.stringify(await table()));
+  check('after the allowed values of an output comes its default', (await page.getAttribute('.cell.def.p-output', 'aria-selected')) === 'true' && /Default\s*none/.test(await text('.cell.def.p-output')));
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell.def.editing .cm-content');
+  await page.keyboard.type('"High"'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('the default output is editable and shown underlined', (await table()).defaults[0] === '"High"' && (await text('.cell.def u')) === '"High"' && (await text('.cell.vals.p-output u')) === '"High"' && (await page.evaluate(() => getComputedStyle(document.querySelector('.cell.vals.p-input')).fontStyle)) === 'italic', JSON.stringify(await table()));
+  await shot('01d-allowed-values');
+  await page.click('.cell.def.p-output'); await page.keyboard.press('Delete'); await page.waitForTimeout(200);
+  check('Delete removes the default output', (await table()).defaults[0] === null);
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  check('undo takes the allowed values back', (await table()).inputValues[0] === null && (await table()).outputValues[0] === null && !(await state()).dirty, JSON.stringify(await table()));
+  await page.click('[data-vals="hide"]');
+  check('the empty rows can be hidden again', (await count('.cell.vals')) === 0);
+
   // ---------------------------------------------------------------- function (BKM) results
   const fnCell = page.locator('.cases tbody tr').first().locator('td.fn .val');
   check('the rail has a column for the function with the value of its call', (await count('.cases thead th.fn')) === 1 && /^1100.27/.test(await fnCell.textContent()), await fnCell.textContent().catch(() => 'no cell'));
@@ -127,6 +222,8 @@ try {
   const removal = await action('propose_change', { title: 'Remove and change', operations: [{ op: 'remove_rule', decision: 'Credit risk category', rule: 3 }, { op: 'update_rule', decision: 'Credit risk category', rule: 1, then: ['"Medium"'] }] });
   await page.waitForSelector('.dt-row.prop-removed');
   check('a rule that the proposal removes stays visible, struck through', (await count('.dt-row.prop-removed')) === 1 && (await count('.dt-row.prop-changed')) === 1 && /Policy 4\.2/.test(await text('.dt-row.prop-removed')), JSON.stringify(removal));
+  await page.click('.dt-corner');
+  check('the proposal view has the same notation, and its hit policy cannot be changed', (await text('.read-only .dt-corner .hit')) === 'U' && (await count('.hit-menu')) === 0 && (await text('.read-only .dt-name')).trim() === 'Credit risk category' && (await count('.read-only .cell[data-merge]')) === 0);
   await shot('03-proposal-removed-rule');
   await page.click('.proposal button:has-text("Reject")');
   await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
@@ -206,6 +303,7 @@ try {
   await page.click('[data-node="d_rate"] .shape');
   await page.waitForSelector('[data-check="problems"]');
   check('the pill counts the gaps and overlaps', /1 gap, 1 overlap/.test(await text('[data-check]')), await text('[data-check]'));
+    check('the order price sample shows allowed values in italics and a merged cell', /"New", "Regular", "Gold"/.test(await text('.cell.vals.p-input')) && (await count('.cell[data-merge="2-3"]')) === 2 && (await text('.cell[data-r="1"][data-c="0"]')) === '"Regular"', await text('.cell.vals.p-input').catch(() => 'no row'));
   await page.click('[data-check]');
   await page.waitForSelector('.check-panel');
   check('the list says each gap and overlap in plain English', /No rule matches when/.test(await text('[data-gap="0"]')) && /Rules 1 and 5 both match/.test(await text('[data-overlap="0"]')), await text('.check-panel'));
@@ -241,6 +339,11 @@ try {
   check('a nested part can be closed to one line', (await count('.bx-row.shut')) === 1 && /Context, 2 entries/.test(await text('.bx-row.shut .bx-toggle')));
   await page.click('.boxed > .bx > .bx-add button:has-text("Entry")'); await page.waitForTimeout(200);
   check('an entry can be added before the result', (await count('.boxed > .bx > .bx-row')) === 5 && /Result/.test(await text('.boxed > .bx > .bx-row:nth-child(5) .bx-name')));
+  await page.selectOption('.bx-row[data-path="entry3"] .bx-kind', 'decisionTable'); await page.waitForTimeout(200);
+  check('a table inside a context has the same notation', (await text('.bx-row[data-path="entry3"] .dt-corner .hit')) === 'U' && (await count('.bx-row[data-path="entry3"] .group.p-output')) === 1);
+  await page.click('.bx-row[data-path="entry3"] .dt-corner'); await page.click('.hit-item[data-hit="F"]'); await page.waitForTimeout(200);
+  check('the hit policy of a nested table changes in its corner cell', (await text('.bx-row[data-path="entry3"] .dt-corner .hit')) === 'F');
+  await shot('09b-nested-table');
   await page.selectOption('.bx-row[data-path="entry3"] .bx-kind', 'list'); await page.waitForTimeout(200);
   check('the kind of a part can change (FEEL to list)', (await count('.bx-row[data-path="entry3"] .bx-list')) === 1);
   await page.click('.bx-row[data-path="entry3"] > .bx-side button[aria-label^="Move"][aria-label$="up"]'); await page.waitForTimeout(200);
@@ -250,7 +353,7 @@ try {
   await page.selectOption('select[aria-label="Kind of logic"]', 'relation'); await page.waitForTimeout(200);
   check('the logic of a decision can become a relation', (await count('.bx-rel-cell')) === 2);
   await shot('10-relation');
-  for (let i = 0; i < 6; i++) await page.keyboard.press('Control+z');
+  for (let i = 0; i < 8; i++) await page.keyboard.press('Control+z');
   await page.waitForTimeout(300);
   s = await state();
   check('undo takes all of it back', !s.dirty && s.failed === 0, JSON.stringify(s));
@@ -388,6 +491,8 @@ try {
   for (const width of [570, 1360, 2280]) {
     await page.setViewportSize({ width, height: 1348 });
     await page.waitForTimeout(300);
+    // the layout follows the width a moment later when the machine is busy: wait for it, then measure
+    await page.waitForFunction(n => document.querySelectorAll('.views button').length === n, width < 900 ? 3 : 4, { timeout: 4000 }).catch(() => {});
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const views = await count('.views button');
     check(`width ${width}: no page overflow, ${width < 900 ? 4 : 5} views`, overflow <= 0 && views === (width < 900 ? 4 : 5), `overflow ${overflow}, views ${views}`);

@@ -274,3 +274,15 @@ describe('rename of a data type', () => {
     expect(model.itemDefinitions[0].typeRef).toBe('number');
   });
 });
+
+describe('rename of a BKM that calls itself', () => {
+  it('changes the name inside its own logic too', async () => {
+    const { renameNode } = await import('../src/model-ops');
+    const model: any = {
+      itemDefinitions: [], artifacts: [], diagrams: [],
+      drgElements: [{ kind: 'bkm', id: 'b', name: 'Factorial', variable: { name: 'Factorial' }, knowledgeRequirements: [{ requiredKnowledge: 'b' }], authorityRequirements: [], encapsulatedLogic: { kind: 'function', parameters: [{ name: 'n' }], body: { kind: 'literal', text: 'if n <= 1 then 1 else n * Factorial(n - 1)' } } }],
+    };
+    expect(renameNode(model, null, 'b', 'Fact')).toBe(null);
+    expect(model.drgElements[0].encapsulatedLogic.body.text).toBe('if n <= 1 then 1 else n * Fact(n - 1)');
+  });
+});

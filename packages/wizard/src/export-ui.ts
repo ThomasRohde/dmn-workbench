@@ -15,7 +15,24 @@ export interface ExportOptions {
   print: boolean;
 }
 
+export interface ExportParts {
+  /** Copy, Download, Print and "Record text". */
+  buttons: HTMLElement;
+  /** A note when Print is blocked, or null. */
+  note: HTMLElement | null;
+  /** Says "Copied." and the like. */
+  status: HTMLElement;
+  /** The record as text that can be selected. Hidden until it is needed. */
+  panel: HTMLElement;
+}
+
 export function exportActions(options: ExportOptions): HTMLElement {
+  const parts = exportParts(options);
+  return h('section', { class: 'wz-export', 'aria-label': options.labels.record }, parts.buttons, parts.note, parts.status, parts.panel);
+}
+
+/** The same actions as separate parts, for a page that puts the buttons in a bar of their own. */
+export function exportParts(options: ExportOptions): ExportParts {
   const L = options.labels;
   const sandboxed = isSandboxedFrame();
   const status = h('p', { class: 'wz-export-status', role: 'status', 'aria-live': 'polite' });
@@ -78,7 +95,8 @@ export function exportActions(options: ExportOptions): HTMLElement {
     }
   };
 
-  const toggle = h('button', { type: 'button', class: 'wz-btn wz-btn-ghost', 'aria-expanded': 'false', 'aria-controls': areaId, 'data-action': 'record-text' }, L.recordText);
+  const text = (label: string) => h('span', { class: 'wz-btn-label' }, label);
+  const toggle = h('button', { type: 'button', class: 'wz-btn wz-btn-ghost', 'aria-expanded': 'false', 'aria-controls': areaId, 'data-action': 'record-text', title: L.recordText }, icon('text'), text(L.recordText));
   toggle.addEventListener('click', () => {
     if (panel.hidden) showText(false);
     else {
@@ -90,10 +108,10 @@ export function exportActions(options: ExportOptions): HTMLElement {
   const buttons = h(
     'div',
     { class: 'wz-export-buttons' },
-    h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'copy', onClick: copy }, icon('copy'), L.copy),
-    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'download', onClick: download }, icon('download'), L.download),
-    options.print && h('button', { type: 'button', class: 'wz-btn', 'data-action': 'print', disabled: sandboxed, title: sandboxed ? L.printBlocked : null, onClick: () => window.print() }, icon('print'), L.print),
+    h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'copy', onClick: copy }, icon('copy'), text(L.copy)),
+    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'download', title: L.download, onClick: download }, icon('download'), text(L.download)),
+    options.print && h('button', { type: 'button', class: 'wz-btn', 'data-action': 'print', disabled: sandboxed, title: sandboxed ? L.printBlocked : L.print, onClick: () => window.print() }, icon('print'), text(L.print)),
     toggle,
   );
-  return h('section', { class: 'wz-export', 'aria-label': L.record }, buttons, options.print && sandboxed ? h('p', { class: 'wz-note' }, L.printBlocked) : null, status, panel);
+  return { buttons, note: options.print && sandboxed ? h('p', { class: 'wz-note' }, L.printBlocked) : null, status, panel };
 }

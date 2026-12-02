@@ -8,6 +8,7 @@ import type {
   Decision,
   DecisionService,
   DecisionTable,
+  DmnImport,
   DmnModel,
   DrgElement,
   Expression,
@@ -17,7 +18,8 @@ import type {
   ItemDefinition,
   TableOutput,
 } from './model';
-import type { DecisionResult, EvaluateOptions, EvaluationResult, InputValues, InvocationTrace, TableTrace } from './api';
+import type { DecisionResult, EngineInput, EngineOptions, EvaluationResult, FoundType, InputValues, InvocationTrace, TableTrace } from './api';
+import { describeImport, importIssue, isDmnImport } from './imports';
 import { Compiled, FeelMode, NameSet, compile, safely, warningToIssue } from './feel';
 import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp';
 import { findUnknownNames } from './feel/names';
@@ -49,7 +51,10 @@ import {
   typeOf,
 } from './feel/values';
 
-type Where = Pick<Issue, 'elementId' | 'elementName' | 'cell'>;
+type Where = Pick<Issue, 'elementId' | 'elementName' | 'cell' | 'importName' | 'modelNamespace'>;
+/** A DRG element together with the engine of the model it belongs to (the main model or an imported model). */
+type Ref<T extends DrgElement = DrgElement> = { unit: EngineImpl; e: T };
+const own = (o: unknown, key: string): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
 type StampedWarning = Warning & { where?: Where; source?: string };
 
 const SIMPLE_TYPES: Record<string, string> = {
@@ -78,8 +83,18 @@ export interface Engine {
   evaluate(inputs: InputValues, decisions?: string | string[]): EvaluationResult;
   /** Checks the model without input values: syntax, links, names, table shape. */
   validate(): Issue[];
-  /** The input data elements that a decision needs, directly or through other decisions. */
-  inputsOf(decision?: string): InputData[];
+  /**
+   * The input data elements that a decision needs, directly or through other decisions. Inputs of imported
+   * models are included, with their qualified name (`rates.Customer`), so that a host can ask for them.
+   */
+  inputsOf(decision?: string): EngineInput[];
+  /**
+   * Finds a type by the name that a `typeRef` has, also a type of an imported model (`rates.tCustomer`).
+   * `importName` says in which model the `typeRef` is written ('' or nothing: the main model).
+   */
+  findType(typeRef: string, importName?: string): FoundType | undefined;
+  /** Problems with the imports: a model that was not supplied, a wrong namespace, a loop, a name clash. */
+  readonly importIssues: Issue[];
   /**
    * Calls a BKM or decision service with arguments (a list, or values by parameter name).
    * `inputs` gives input data values, for a BKM that needs them through a decision service.
@@ -87,7 +102,11 @@ export interface Engine {
   invoke(name: string, args: unknown[] | Record<string, unknown>, inputs?: InputValues): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] };
 }
 
-export function createEngine(model: DmnModel, options: EvaluateOptions = {}): Engine {
+/**
+ * Makes an engine for a model. When the model imports other models, give them in `options.imports`
+ * (a map by namespace, or a function that returns the model for an import). See also `resolveImports`.
+ */
+export function createEngine(model: DmnModel, options: EngineOptions = {}): Engine {
   return new EngineImpl(model, options);
 }
 
@@ -95,22 +114,35 @@ export function createEngine(model: DmnModel, options: EvaluateOptions = {}): En
  * All names of a model that FEEL text can use: elements, fields of types, parameters, and the keys of
  * context literals. Pass them as `names` to `checkFeel`, so that names with spaces are read correctly.
  */
-export function modelNames(model: DmnModel): string[] {
-  return new EngineImpl(model, {}).names.names;
+export function modelNames(model: DmnModel, options: EngineOptions = {}): string[] {
+  return new EngineImpl(model, options).names.names;
 }
 
-export function validateModel(model: DmnModel): Issue[] {
-  return new EngineImpl(model, {}).validate();
+export function validateModel(model: DmnModel, options: EngineOptions = {}): Issue[] {
+  return new EngineImpl(model, options).validate();
 }
 
 export class EngineImpl implements Engine {
   byId = new Map<string, DrgElement>();
   byName = new Map<string, DrgElement>();
   types = new Map<string, ItemDefinition>();
-  names: NameSet;
+  /** The engine of the model that was given to `createEngine`. Each imported model has an engine of its own. */
+  root: EngineImpl;
+  /** All loaded models by namespace: the main model and every model it imports, directly or through other models. */
+  units = new Map<string, EngineImpl>();
+  /** The DMN imports of this model, each with the engine of the imported model when that model was supplied. */
+  links: { imp: DmnImport; name: string; unit?: EngineImpl }[] = [];
+  /** The ways from the main model to this model, as lists of import names. The shortest way is first. */
+  paths: string[][] = [];
+  /** The import name of this model as the main model sees it: '' for the main model, `outer.inner` for a nested import. */
+  importName = '';
+  /** Problems with the imports of all loaded models (kept on the main engine). */
+  importIssues: Issue[] = [];
+  private ownNames = new Set<string>();
+  private sharedNames?: NameSet;
 
-  constructor(public model: DmnModel, public options: EvaluateOptions) {
-    const names = new Set<string>();
+  constructor(public model: DmnModel, public options: EngineOptions, root?: EngineImpl) {
+    const names = this.ownNames;
     for (const e of model.drgElements) {
       this.byId.set(e.id, e);
       const name = normalizeName(e.name);
@@ -127,7 +159,269 @@ export class EngineImpl implements Engine {
       this.types.set(t.name, t);
       addType(t);
     }
-    this.names = new NameSet(names);
+    this.root = root ?? this;
+    if (root) this.units = root.units;
+    else this.link();
+  }
+
+  /** The names that FEEL text can use. All loaded models share one set, so that `rates.Base rate` can be read everywhere. */
+  get names(): NameSet {
+    const root = this.root;
+    if (!root.sharedNames) {
+      const all = new Set<string>();
+      for (const unit of root.units.values()) {
+        unit.ownNames.forEach((n) => all.add(n));
+        unit.links.forEach((l) => l.name && all.add(l.name));
+      }
+      root.sharedNames = new NameSet(all);
+    }
+    return root.sharedNames;
+  }
+
+  // ------------------------------------------------------------ imported models
+
+  /** Loads the imported models (also the models that those import) and notes the problems. Only for the main model. */
+  private link() {
+    this.units.set(this.model.namespace, this);
+    const source = this.options.imports;
+    const supply = (imp: DmnImport, from: DmnModel): DmnModel | undefined => {
+      if (!source) return undefined;
+      if (typeof source === 'function') {
+        try {
+          return source(imp, from) ?? undefined;
+        } catch {
+          return undefined;
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(source, imp.namespace)) return source[imp.namespace] ?? undefined;
+      return Object.values(source).find((m) => m && m.namespace === imp.namespace);
+    };
+    const pending: { unit: EngineImpl; issue: Issue }[] = [];
+    const queue: EngineImpl[] = [this];
+    for (let unit = queue.shift(); unit; unit = queue.shift()) {
+      for (const imp of unit.model.imports) {
+        if (!isDmnImport(imp)) continue;
+        let target = this.units.get(imp.namespace);
+        if (!target) {
+          const found = supply(imp, unit.model);
+          if (!found)
+            pending.push({
+              unit,
+              issue: importIssue('error', 'IMPORT_MISSING', `The model "${unit.model.name}" imports the model ${describeImport(imp)}, but that model is not loaded. Add the file of that model.`, imp),
+            });
+          else if (found.namespace !== imp.namespace)
+            pending.push({
+              unit,
+              issue: importIssue(
+                'error',
+                'IMPORT_NAMESPACE_MISMATCH',
+                `The import ${describeImport(imp)} of the model "${unit.model.name}" got a model with another namespace: "${found.name}" has the namespace ${found.namespace || '(empty)'}. Correct the namespace of the import, or choose the right file.`,
+                imp,
+              ),
+            });
+          else {
+            target = new EngineImpl(found, {}, this);
+            this.units.set(imp.namespace, target);
+            queue.push(target);
+          }
+        }
+        unit.links.push({ imp, name: normalizeName(imp.name), ...(target ? { unit: target } : {}) });
+      }
+    }
+
+    // The ways from the main model to each model. A model can be reached in more than one way (imported twice).
+    this.paths = [[]];
+    let count = 1;
+    const walk = (unit: EngineImpl, path: string[], on: Set<EngineImpl>) => {
+      for (const l of unit.links) {
+        if (!l.unit || on.has(l.unit) || count >= 500) continue;
+        const next = [...path, l.name];
+        l.unit.paths.push(next);
+        count++;
+        on.add(l.unit);
+        walk(l.unit, next, on);
+        on.delete(l.unit);
+      }
+    };
+    walk(this, [], new Set<EngineImpl>([this]));
+    for (const unit of this.units.values()) {
+      unit.paths.sort((a, b) => a.length - b.length);
+      unit.importName = (unit.paths[0] ?? []).filter((p) => p !== '').join('.');
+    }
+
+    // Models that import each other. The engine can work with that, but it is seldom what the author wants.
+    const state = new Map<EngineImpl, number>();
+    const visit = (unit: EngineImpl, trail: EngineImpl[]) => {
+      state.set(unit, 1);
+      for (const l of unit.links) {
+        if (!l.unit) continue;
+        if (state.get(l.unit) === 1) {
+          const loop = [...trail.slice(trail.indexOf(l.unit)), unit, l.unit].map((x) => `"${x.model.name}"`);
+          pending.push({
+            unit,
+            issue: importIssue(
+              'warning',
+              'IMPORT_CYCLE',
+              l.unit === unit ? `The model "${unit.model.name}" imports itself.` : `The models import each other in a loop: ${loop.join(' → ')}. Take one of these imports away.`,
+              l.imp,
+            ),
+          });
+        } else if (!state.has(l.unit)) visit(l.unit, [...trail, unit]);
+      }
+      state.set(unit, 2);
+    };
+    visit(this, []);
+
+    // Names that mean two things.
+    for (const unit of this.units.values()) {
+      const byImportName = new Map<string, string>();
+      const fromNameless = new Map<string, EngineImpl>();
+      for (const l of unit.links) {
+        if (l.name !== '') {
+          const other = byImportName.get(l.name);
+          if (other !== undefined && other !== l.imp.namespace)
+            pending.push({ unit, issue: importIssue('error', 'IMPORT_NAME_CLASH', `The model "${unit.model.name}" has two imports with the name "${l.name}" for two different models. Give one of them another name.`, l.imp) });
+          byImportName.set(l.name, l.imp.namespace);
+          const clash = unit.byName.get(l.name);
+          if (clash)
+            pending.push({
+              unit,
+              issue: importIssue('error', 'IMPORT_NAME_CLASH', `The import "${l.name}" of the model "${unit.model.name}" has the same name as the ${kindWord(clash)} "${clash.name}". Give one of them another name.`, l.imp),
+            });
+          continue;
+        }
+        // An import without a name puts the names of the imported model into this model.
+        if (!l.unit || l.unit === unit) continue;
+        for (const e of l.unit.model.drgElements) {
+          if (e.kind === 'knowledgeSource' || !e.name.trim()) continue;
+          const name = normalizeName(e.name);
+          const first = fromNameless.get(name);
+          if (unit.byName.has(name))
+            pending.push({
+              unit,
+              issue: importIssue('warning', 'IMPORT_NAME_CLASH', `The model "${unit.model.name}" and the model "${l.unit.model.name}", which it imports without a name, both have an element "${e.name}". The name means the element of "${unit.model.name}".`, l.imp),
+            });
+          else if (first && first !== l.unit)
+            pending.push({
+              unit,
+              issue: importIssue('warning', 'IMPORT_NAME_CLASH', `The models "${first.model.name}" and "${l.unit.model.name}" are both imported without a name, and both have an element "${e.name}". The name means the element of "${first.model.name}".`, l.imp),
+            });
+          else fromNameless.set(name, l.unit);
+        }
+      }
+    }
+    this.importIssues = pending.map(({ unit, issue }) => ({ ...issue, ...unit.tag }));
+  }
+
+  /** The fields that say which model an element belongs to. Empty for the main model. */
+  get tag(): { importName?: string; modelNamespace?: string } {
+    return this === this.root ? {} : { importName: this.importName, modelNamespace: this.model.namespace };
+  }
+
+  /** The id of an element of this model as results show it: the plain id for the main model, `namespace#id` for an imported model. */
+  key(id: string): string {
+    return this === this.root ? id : `${this.model.namespace}#${id}`;
+  }
+
+  /** The name of an element of this model as the main model sees it: `rates.Base rate`. */
+  qualify(name: string): string {
+    return this.importName ? `${this.importName}.${name}` : name;
+  }
+
+  /** A typeRef of this model, written so that the main model finds the type. */
+  qualifyType(typeRef: string): string {
+    if (!this.importName || typeRef === 'Any' || SIMPLE_TYPES[typeRef] || !this.lookupType(typeRef)) return typeRef;
+    return `${this.importName}.${typeRef}`;
+  }
+
+  /** Finds the element that a requirement points to: an id of this model, or `namespace#id` for another model. */
+  resolve(ref: string): Ref | undefined {
+    const local = this.byId.get(ref);
+    if (local) return { unit: this, e: local };
+    const at = ref.lastIndexOf('#');
+    if (at < 0) return undefined;
+    const unit = this.units.get(ref.slice(0, at));
+    const e = unit?.byId.get(ref.slice(at + 1));
+    return unit && e ? { unit, e } : undefined;
+  }
+
+  /** The import names under which this model sees another model ('' for an import without a name). */
+  aliasesOf(target: EngineImpl): string[] {
+    const out: string[] = [];
+    for (const l of this.links) if (l.unit === target && !out.includes(l.name)) out.push(l.name);
+    return out;
+  }
+
+  /** Says why a reference to another model (`namespace#id`) leads nowhere. */
+  missingRef(ref: string, owner: string): { code: string; message: string } {
+    const at = ref.lastIndexOf('#');
+    const namespace = ref.slice(0, at);
+    const id = ref.slice(at + 1);
+    const link = this.links.find((l) => l.imp.namespace === namespace);
+    const unit = this.units.get(namespace);
+    if (unit)
+      return {
+        code: 'IMPORT_ELEMENT_MISSING',
+        message: `"${owner}" needs the element with the id "${id}" of the imported model "${link?.imp.name.trim() || unit.model.name}", but that model has no element with this id.`,
+      };
+    if (link) {
+      // The import itself has a problem (not loaded, or a file with another namespace). Say that, with the element that needs it.
+      const cause = this.root.importIssues.find((i) => i.elementId === link.imp.id && (i.code === 'IMPORT_MISSING' || i.code === 'IMPORT_NAMESPACE_MISMATCH') && i.modelNamespace === this.tag.modelNamespace);
+      return {
+        code: cause?.code ?? 'IMPORT_MISSING',
+        message: `"${owner}" needs an element of an imported model, so it has no result. ${cause?.message ?? `The model ${describeImport(link.imp)} is not loaded. Add the file of that model.`}`,
+      };
+    }
+    return { code: 'BROKEN_LINK', message: `"${owner}" has a requirement line to "${ref}", but this model has no import for the namespace ${namespace || '(empty)'}.` };
+  }
+
+  /**
+   * Finds an element by id or name, also in an imported model: by its qualified name (`rates.Base rate`),
+   * as `namespace#id` or as `namespace#name`.
+   */
+  findQualified(ref: string, seen = new Set<EngineImpl>()): Ref | undefined {
+    if (seen.has(this)) return undefined;
+    seen.add(this);
+    const local = this.find(ref);
+    if (local) return { unit: this, e: local };
+    const byHref = this.resolve(ref);
+    if (byHref) return byHref;
+    const at = ref.lastIndexOf('#');
+    if (at > 0) {
+      const unit = this.units.get(ref.slice(0, at));
+      const e = unit?.byName.get(normalizeName(ref.slice(at + 1)));
+      if (unit && e) return { unit, e };
+    }
+    const name = normalizeName(ref);
+    for (const l of this.links) {
+      if (!l.unit) continue;
+      const found = l.name === '' ? l.unit.findQualified(ref, seen) : name.startsWith(l.name + '.') ? l.unit.findQualified(name.slice(l.name.length + 1).trim()) : undefined;
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  /** Finds a type by the name in a typeRef: a type of this model, or `importName.typeName` for a type of an imported model. */
+  lookupType(typeRef: string | undefined, seen?: Set<EngineImpl>): { item: ItemDefinition; unit: EngineImpl } | undefined {
+    if (!typeRef) return undefined;
+    const mine = this.types.get(typeRef);
+    if (mine) return { item: mine, unit: this };
+    if (!this.links.length || seen?.has(this)) return undefined;
+    for (const l of this.links) {
+      if (!l.unit) continue;
+      let found: { item: ItemDefinition; unit: EngineImpl } | undefined;
+      if (l.name === '') found = l.unit.lookupType(typeRef, new Set<EngineImpl>([...(seen ?? []), this]));
+      else if (typeRef.startsWith(l.name + '.')) found = l.unit.lookupType(typeRef.slice(l.name.length + 1).trim());
+      if (found) return found;
+    }
+    return undefined;
+  }
+
+  findType(typeRef: string, importName = ''): FoundType | undefined {
+    let unit: EngineImpl | undefined;
+    for (const u of this.units.values()) if (!unit && u.paths.some((p) => p.filter((x) => x !== '').join('.') === importName)) unit = u;
+    const found = (unit ?? this).lookupType(typeRef);
+    return found ? { type: found.item, importName: found.unit.importName, modelNamespace: found.unit.model.namespace } : undefined;
   }
 
   compile(text: string, mode: FeelMode): Compiled {
@@ -146,21 +440,22 @@ export class EngineImpl implements Engine {
     const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
     const issues: Issue[] = [];
     run.loadInputs(inputs ?? {}, issues);
-    let targets: Decision[];
-    if (decisions === undefined) targets = this.decisions();
+    let targets: Ref<Decision>[];
+    if (decisions === undefined) targets = this.decisions().map((e) => ({ unit: this as EngineImpl, e }));
     else {
       targets = [];
       for (const ref of Array.isArray(decisions) ? decisions : [decisions]) {
-        const e = this.find(ref);
-        if (e && e.kind === 'decision') targets.push(e);
+        const found = this.findQualified(ref);
+        if (found && found.e.kind === 'decision') targets.push({ unit: found.unit, e: found.e });
         else issues.push({ severity: 'error', code: 'UNKNOWN_DECISION', message: `There is no decision with the name or id "${ref}" in this model.` });
       }
     }
-    for (const d of targets) run.decision(d.id);
+    for (const d of targets) run.decision(d.unit, d.e);
     const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
-      out.values[r.name] = r.json;
+      // A decision of an imported model has its qualified name as key. A decision of the main model wins when both have the same key.
+      if (r.modelNamespace === undefined || !this.byName.has(normalizeName(r.qualifiedName ?? r.name))) out.values[r.qualifiedName ?? r.name] = r.json;
       issues.push(...r.issues);
     }
     out.ok = !issues.some((i) => i.severity === 'error');
@@ -168,39 +463,62 @@ export class EngineImpl implements Engine {
   }
 
   invoke(name: string, args: unknown[] | Record<string, unknown>, inputs: InputValues = {}): { value: FeelValue; json: unknown; issues: Issue[]; invocations: InvocationTrace[] } {
-    const e = this.find(name);
-    if (!e || (e.kind !== 'bkm' && e.kind !== 'decisionService'))
+    const found = this.findQualified(name);
+    const e = found?.e;
+    if (!found || !e || (e.kind !== 'bkm' && e.kind !== 'decisionService'))
       return { value: null, json: null, issues: [{ severity: 'error', code: 'UNKNOWN_FUNCTION', message: `There is no BKM or decision service with the name or id "${name}" in this model.` }], invocations: [] };
+    const unit = found.unit;
+    const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
     const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
     const issues: Issue[] = [];
     run.loadInputs(inputs, issues);
-    const fn = run.callable(e) as FeelFunction;
-    const report = (code: string, message: string, path?: string) => issues.push({ severity: 'error', code, message, elementId: e.id, elementName: e.name, ...(path ? { path } : {}) });
+    const fn = run.callable(unit, e) as FeelFunction;
+    const report = (code: string, message: string, path?: string) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) });
     const typeOfParam = (i: number) => (e.kind === 'bkm' ? e.encapsulatedLogic?.parameters[i]?.typeRef : undefined);
     const list = Array.isArray(args) ? args : fn.parameters.map((p) => (args as Record<string, unknown>)[p]);
-    const values = fn.parameters.map((p, i) => this.coerce(list[i], typeOfParam(i), p, report, run.rt));
+    const values = fn.parameters.map((p, i) => unit.coerce(list[i], typeOfParam(i), p, report, run.rt));
     const value = fn.invoke(values);
-    issues.push(...run.issuesSince(0, e));
+    issues.push(...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
   }
 
-  inputsOf(decision?: string): InputData[] {
+  inputsOf(decision?: string): EngineInput[] {
     const seen = new Set<string>();
     const found = new Set<string>();
-    const visit = (id: string) => {
-      if (seen.has(id)) return;
-      seen.add(id);
-      const e = this.byId.get(id);
-      if (!e) return;
-      if (e.kind === 'inputData') found.add(id);
+    const imported: EngineInput[] = [];
+    const visit = (from: EngineImpl, ref: string) => {
+      const target = from.resolve(ref);
+      if (!target) return;
+      const { unit, e } = target;
+      const key = unit.key(e.id);
+      if (seen.has(key)) return;
+      seen.add(key);
+      if (e.kind === 'inputData') {
+        if (unit === this) found.add(e.id);
+        else {
+          // An input of an imported model: the host asks for it under its qualified name.
+          const name = unit.qualify(e.name);
+          imported.push({
+            ...e,
+            id: key,
+            name,
+            variable: { ...e.variable, name, ...(e.variable.typeRef ? { typeRef: unit.qualifyType(e.variable.typeRef) } : {}) },
+            localName: e.name,
+            ...unit.tag,
+          });
+        }
+      }
       if (e.kind === 'decision') {
-        for (const r of e.informationRequirements) visit(r.requiredInput ?? r.requiredDecision ?? '');
+        for (const r of e.informationRequirements) visit(unit, r.requiredInput ?? r.requiredDecision ?? '');
       }
     };
-    if (decision === undefined) return this.model.drgElements.filter((e): e is InputData => e.kind === 'inputData');
-    const start = this.find(decision);
-    if (start) visit(start.id);
-    return this.model.drgElements.filter((e): e is InputData => e.kind === 'inputData' && found.has(e.id));
+    if (decision === undefined) {
+      for (const d of this.decisions()) visit(this, d.id);
+      return [...this.model.drgElements.filter((e): e is InputData => e.kind === 'inputData'), ...imported];
+    }
+    const start = this.findQualified(decision);
+    if (start) visit(start.unit, start.e.id);
+    return [...this.model.drgElements.filter((e): e is InputData => e.kind === 'inputData' && found.has(e.id)), ...imported];
   }
 
   // ------------------------------------------------------------ types
@@ -211,8 +529,8 @@ export class EngineImpl implements Engine {
     if (!typeRef || typeRef === 'Any' || depth > 20) return fromJson(v);
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return this.coerceSimple(v, simple, label, report);
-    const item = this.types.get(typeRef);
-    return item ? this.coerceItem(v, item, label, report, rt, depth, false) : fromJson(v);
+    const t = this.lookupType(typeRef);
+    return t ? t.unit.coerceItem(v, t.item, label, report, rt, depth, false) : fromJson(v);
   }
 
   private coerceItem(v: unknown, item: ItemDefinition, label: string, report: (code: string, message: string, path?: string) => void, rt: Runtime, depth: number, element: boolean): FeelValue {
@@ -300,8 +618,8 @@ export class EngineImpl implements Engine {
     if (value === null || !typeRef || typeRef === 'Any' || depth > 20) return undefined;
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return typeOf(value) === simple ? undefined : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
-    const item = this.types.get(typeRef);
-    return item ? this.itemMismatch(value, item, rt, depth, false) : undefined;
+    const t = this.lookupType(typeRef);
+    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false) : undefined;
   }
 
   private itemMismatch(value: FeelValue, item: ItemDefinition, rt: Runtime, depth: number, element: boolean): string | undefined {
@@ -338,7 +656,7 @@ export class EngineImpl implements Engine {
   }
 
   isCollectionType(typeRef: string | undefined): boolean {
-    return !!typeRef && !!this.types.get(typeRef)?.isCollection;
+    return !!typeRef && !!this.lookupType(typeRef)?.item.isCollection;
   }
 
   // ------------------------------------------------------------ model check
@@ -347,6 +665,14 @@ export class EngineImpl implements Engine {
     const issues: Issue[] = [];
     const add = (severity: Issue['severity'], code: string, message: string, e?: { id: string; name: string }, more: Partial<Issue> = {}) =>
       issues.push({ severity, code, message, ...(e ? { elementId: e.id, elementName: e.name } : {}), ...more });
+
+    // Imports. An import that is not loaded hides names, so the checks below do not guess about them.
+    issues.push(...this.importIssues);
+    const imports = {
+      members: new Map<string, Set<string>>(),
+      open: new Set(this.links.filter((l) => !l.unit && l.name !== '').map((l) => l.name)),
+      blind: this.links.some((l) => !l.unit && l.name === ''),
+    };
 
     const ids = new Map<string, number>();
     const names = new Map<string, DrgElement[]>();
@@ -363,8 +689,14 @@ export class EngineImpl implements Engine {
 
     // Types
     const checkType = (typeRef: string | undefined, what: string, e?: { id: string; name: string }) => {
-      if (typeRef && typeRef !== 'Any' && !SIMPLE_TYPES[typeRef] && !this.types.has(typeRef) && !typeRef.includes('.') && !/^(list|context|function|range)</.test(typeRef))
-        add('warning', 'UNKNOWN_TYPE', `The type "${typeRef}" of ${what} is not defined in this model.`, e);
+      if (!typeRef || typeRef === 'Any' || SIMPLE_TYPES[typeRef] || /^(list|context|function|range)</.test(typeRef) || this.lookupType(typeRef)) return;
+      if (typeRef.includes('.')) {
+        // `rates.tCustomer`: a type of an imported model. Without the imported model the check cannot know.
+        const link = this.links.find((l) => l.name !== '' && typeRef.startsWith(l.name + '.'));
+        if (link?.unit) add('warning', 'UNKNOWN_TYPE', `The type "${typeRef}" of ${what} is not defined in the imported model "${link.name}".`, e);
+        return;
+      }
+      if (!imports.blind) add('warning', 'UNKNOWN_TYPE', `The type "${typeRef}" of ${what} is not defined in this model.`, e);
     };
     const typeNames = new Set<string>();
     const visitType = (t: ItemDefinition, top: boolean, path: string) => {
@@ -390,14 +722,37 @@ export class EngineImpl implements Engine {
       if (e.kind === 'inputData') checkType(e.variable.typeRef, `input "${e.name}"`, e);
       if (e.kind !== 'decision' && e.kind !== 'bkm') continue;
       checkType(e.variable.typeRef, `${kindWord(e)} "${e.name}"`, e);
-      const scope = new Set<string>();
+      const scope = new Set<string>(imports.open);
+      imports.members = new Map();
       const link = (ref: string | undefined, kinds: DrgElement['kind'][], what: string) => {
         if (ref === undefined) return;
-        if (ref.includes('#')) return; // element of an imported model
-        const target = this.byId.get(ref);
-        if (!target) add('error', 'BROKEN_LINK', `"${e.name}" has a requirement line to "${ref}", but there is no element with this id.`, e);
-        else if (!kinds.includes(target.kind)) add('error', 'BROKEN_LINK', `"${e.name}" has ${what} to "${target.name}", but that is a ${kindWord(target)}.`, e);
-        else scope.add(normalizeName(target.name));
+        const found = this.resolve(ref);
+        if (!found) {
+          if (!ref.includes('#')) add('error', 'BROKEN_LINK', `"${e.name}" has a requirement line to "${ref}", but there is no element with this id.`, e);
+          else {
+            // An element of an imported model. A model that is not loaded is reported once, with the import.
+            const missing = this.missingRef(ref, e.name);
+            if (missing.code !== 'IMPORT_MISSING' && missing.code !== 'IMPORT_NAMESPACE_MISMATCH') add('error', missing.code, missing.message, e);
+          }
+          return;
+        }
+        const target = found.e;
+        if (!kinds.includes(target.kind)) add('error', 'BROKEN_LINK', `"${e.name}" has ${what} to "${target.name}", but that is a ${kindWord(target)}.`, e);
+        else if (found.unit === this) scope.add(normalizeName(target.name));
+        else {
+          const aliases = this.aliasesOf(found.unit);
+          if (!aliases.length)
+            add('error', 'BROKEN_LINK', `"${e.name}" has ${what} to "${target.name}" of the model "${found.unit.model.name}", but this model does not import that model (namespace ${found.unit.model.namespace}).`, e);
+          for (const alias of aliases) {
+            // With an import name the element is used as `rates.Base rate`. Without one, by its own name.
+            if (alias === '') scope.add(normalizeName(target.name));
+            else {
+              scope.add(alias);
+              if (!imports.members.has(alias)) imports.members.set(alias, new Set());
+              imports.members.get(alias)!.add(normalizeName(target.name));
+            }
+          }
+        }
       };
       if (e.kind === 'decision') {
         for (const r of e.informationRequirements) {
@@ -412,43 +767,58 @@ export class EngineImpl implements Engine {
         add('warning', 'NO_LOGIC', `The ${kindWord(e)} "${e.name}" has no logic yet.`, e);
         continue;
       }
-      this.checkExpression(expr, scope, e, issues);
+      this.checkExpression(expr, scope, e, issues, imports);
     }
 
-    // Cycles
+    // Cycles (a loop can go through an imported model when models import each other)
     const state = new Map<string, number>();
-    const visit = (id: string, path: string[]) => {
-      const e = this.byId.get(id);
-      if (!e || e.kind !== 'decision') return;
+    const visit = (from: EngineImpl, ref: string, path: string[]) => {
+      const found = from.resolve(ref);
+      if (!found || found.e.kind !== 'decision') return;
+      const { unit, e } = found;
+      const id = unit.key(e.id);
+      const name = unit.qualify(e.name);
       if (state.get(id) === 2) return;
       if (state.get(id) === 1) {
-        const loop = [...path.slice(path.indexOf(e.name)), e.name];
-        add('error', 'CYCLE', `There is a loop in the requirements: ${loop.join(' → ')}. A decision cannot need itself.`, e);
+        const loop = [...path.slice(path.indexOf(name)), name];
+        add('error', 'CYCLE', `There is a loop in the requirements: ${loop.join(' → ')}. A decision cannot need itself.`, { id, name: e.name }, unit.tag);
         return;
       }
       state.set(id, 1);
-      for (const r of e.informationRequirements) if (r.requiredDecision) visit(r.requiredDecision, [...path, e.name]);
+      for (const r of e.informationRequirements) if (r.requiredDecision) visit(unit, r.requiredDecision, [...path, name]);
       state.set(id, 2);
     };
-    for (const d of this.decisions()) visit(d.id, []);
+    for (const d of this.decisions()) visit(this, d.id, []);
     return issues;
   }
 
-  private checkExpression(expr: Expression, scope: Set<string>, e: DrgElement, issues: Issue[]) {
+  private checkExpression(expr: Expression, scope: Set<string>, e: DrgElement, issues: Issue[], imports: { members: Map<string, Set<string>>; open: Set<string>; blind: boolean }) {
     const where = { elementId: e.id, elementName: e.name };
     const check = (text: string, mode: FeelMode, cell: Issue['cell'] | undefined, names: Set<string>, emptyOk = true) => {
       if (!text.trim()) {
         if (!emptyOk) issues.push({ severity: 'warning', code: 'EMPTY_EXPRESSION', message: `"${e.name}" has an empty expression.`, ...where, ...(cell ? { cell } : {}) });
         return;
       }
+      // Text that uses an imported model that is not loaded cannot be read: the names of that model are not known.
+      // The missing import is reported once. An import without a name can bring any name, so nothing can be said at all.
+      if (imports.blind || [...imports.open].some((n) => text.includes(n))) return;
       const c = this.compile(text, mode);
       if (c.error) {
         issues.push({ ...c.error, ...where, ...(cell ? { cell } : {}), message: `${cellLabel(cell)}${c.error.message}` });
         return;
       }
-      for (const u of findUnknownNames(c.node!, (n) => names.has(n) || isBuiltinName(n))) {
+      // `rates.Base rate`: the element of the imported model must have a requirement line, as a local element must.
+      const memberKnown = (base: string, member: string) => {
+        if (this.byName.has(base) || !this.links.some((l) => l.name === base && l.name !== '')) return true;
+        return imports.open.has(base) || !!imports.members.get(base)?.has(member);
+      };
+      for (const u of findUnknownNames(c.node!, (n) => names.has(n) || isBuiltinName(n), memberKnown)) {
         const target = this.byName.get(u.name);
-        const hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : '';
+        let hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : '';
+        const link = target ? undefined : this.links.find((l) => l.name !== '' && (u.name === l.name || u.name.startsWith(l.name + '.')));
+        if (link && u.name === link.name) hint = ` "${link.name}" is an imported model. Draw a requirement line from the element of "${link.name}" that is needed to "${e.name}".`;
+        else if (link?.unit)
+          hint = link.unit.byName.has(u.name.slice(link.name.length + 1)) ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : ` The imported model "${link.name}" has no element with this name.`;
         issues.push({
           severity: 'error',
           code: 'UNKNOWN_NAME',
@@ -637,6 +1007,7 @@ class Run {
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
+  private visitingNames: string[] = [];
   invocations: InvocationTrace[] = [];
   /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
   structural: Issue[] = [];
@@ -644,28 +1015,92 @@ class Run {
   private functions = new Map<string, FeelValue>();
   private depth = 0;
 
-  constructor(private engine: EngineImpl, public rt: Runtime) {
-    rt.resolveType = (name) => (engine.types.has(name) ? (v) => engine.mismatch(v, name, rt) === undefined : undefined);
+  /**
+   * The engine of the model whose logic is running now. It changes while the run goes through imported
+   * models, because type names and requirement lines mean something else in each model.
+   * A run inside a decision service shares it with the run that called the service.
+   */
+  private current: { engine: EngineImpl };
+  private get engine(): EngineImpl {
+    return this.current.engine;
+  }
+
+  constructor(engine: EngineImpl, public rt: Runtime, parent?: Run) {
+    if (parent) this.current = parent.current;
+    else {
+      const current = (this.current = { engine });
+      rt.resolveType = (name) => (current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt) === undefined : undefined);
+    }
+  }
+
+  /** Runs `fn` as logic of the model of `unit`. */
+  private within<T>(unit: EngineImpl, fn: () => T): T {
+    const before = this.current.engine;
+    this.current.engine = unit;
+    try {
+      return fn();
+    } finally {
+      this.current.engine = before;
+    }
   }
 
   loadInputs(values: InputValues, issues: Issue[]) {
-    const known = new Set<string>();
-    for (const e of this.engine.model.drgElements) {
-      if (e.kind !== 'inputData') continue;
-      known.add(e.name);
-      known.add(e.id);
-      const raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
-      const value = this.engine.coerce(
-        raw,
-        e.variable.typeRef,
-        e.name,
-        (code, message, path) => issues.push({ severity: 'error', code, message, elementId: e.id, elementName: e.name, ...(path ? { path } : {}) }),
-        this.rt,
-      );
-      this.inputs.set(e.id, value);
+    const root = this.engine.root;
+    const used = new Set<string>();
+    for (const unit of root.units.values()) {
+      for (const e of unit.model.drgElements) {
+        if (e.kind !== 'inputData') continue;
+        let raw: unknown;
+        let found = false;
+        let conflict = false;
+        const take = (v: unknown, topKey: string) => {
+          used.add(topKey);
+          if (!found) {
+            raw = v;
+            found = true;
+          } else if (!conflict) {
+            try {
+              conflict = JSON.stringify(v) !== JSON.stringify(raw);
+            } catch {
+              conflict = false;
+            }
+          }
+        };
+        if (unit === root) {
+          used.add(e.name);
+          used.add(e.id);
+          raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+        } else {
+          // An input of an imported model is one input, also when the model is imported under two names.
+          // Its value can be given by namespace, under each qualified name, or nested under the import names.
+          const namespace = unit.model.namespace;
+          for (const key of [`${namespace}#${e.id}`, `${namespace}#${e.name}`]) if (own(values, key)) take(values[key], key);
+          for (const path of unit.paths) {
+            const parts = path.filter((p) => p !== '');
+            if (!parts.length) {
+              // Imported without a name: the plain name, unless the main model has an element with that name.
+              if (!root.byName.has(normalizeName(e.name)) && own(values, e.name)) take(values[e.name], e.name);
+              continue;
+            }
+            const flat = [...parts, e.name].join('.');
+            if (own(values, flat)) take(values[flat], flat);
+            let node: unknown = values;
+            for (const p of parts) node = own(node, p) ? node[p] : undefined;
+            if (own(node, e.name)) take(node[e.name], parts[0]);
+          }
+        }
+        const label = unit.qualify(e.name);
+        const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
+        if (conflict)
+          issues.push({ severity: 'warning', code: 'INPUT_CONFLICT', message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
+        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) }), this.rt);
+        this.inputs.set(unit.key(e.id), value);
+      }
     }
+    // A value nested under an import name (`{ rates: { ... } }`) is not reported when a part of it is not used.
+    for (const l of root.links) if (l.name !== '') used.add(l.name);
     for (const key of Object.keys(values)) {
-      if (!known.has(key) && !this.engine.find(key))
+      if (!used.has(key) && !root.findQualified(key))
         issues.push({ severity: 'warning', code: 'UNKNOWN_INPUT', message: `The input value "${key}" is not used: the model has no input data element with this name.` });
     }
   }
@@ -686,15 +1121,16 @@ class Run {
     }
   }
 
-  issuesSince(start: number, self: DrgElement): Issue[] {
+  issuesSince(start: number, self: Where, unit: EngineImpl): Issue[] {
     const out: Issue[] = [];
     const seen = new Set<string>();
     for (const w of this.rt.warnings.slice(start) as StampedWarning[]) {
-      const where = w.where ?? { elementId: self.id, elementName: self.name };
+      const where = w.where ?? self;
       let message = w.message;
       if (w.code === 'UNKNOWN_NAME') {
         const m = /^The name "(.*)" is not known here\.$/.exec(message);
-        if (m && this.engine.byName.has(m[1])) message += ` Draw a requirement line from "${m[1]}" to "${where.elementName}".`;
+        const home = where.modelNamespace === undefined ? unit.root : unit.units.get(where.modelNamespace) ?? unit;
+        if (m && home.byName.has(m[1])) message += ` Draw a requirement line from "${m[1]}" to "${where.elementName}".`;
       }
       if (where.cell) message = cellLabel(where.cell) + message;
       const issue = warningToIssue({ ...w, message }, where);
@@ -721,49 +1157,70 @@ class Run {
 
   // ------------------------------------------------------------ DRG
 
-  decision(id: string): FeelValue {
+  /** Puts the value of a required element into `vars` under the name that the logic of `from` uses for it. */
+  private bind(vars: Record<string, FeelValue>, from: EngineImpl, target: Ref, value: FeelValue) {
+    const name = normalizeName(target.e.name);
+    if (target.unit === from) {
+      vars[name] = value;
+      return;
+    }
+    for (const alias of from.aliasesOf(target.unit)) {
+      if (alias === '') {
+        // Imported without a name: the plain name, but an element of the model itself with that name wins.
+        if (!from.byName.has(name)) vars[name] = value;
+        continue;
+      }
+      // `rates.Base rate`: the import name is a context with the required elements of the imported model.
+      const holder = vars[alias];
+      const ctx: FeelContext = isContext(holder) ? holder : (vars[alias] = {});
+      ctx[name] = value;
+    }
+  }
+
+  decision(unit: EngineImpl, d: Decision): FeelValue {
+    const id = unit.key(d.id);
     if (this.overrides.has(id)) return this.overrides.get(id)!;
     const done = this.results.get(id);
     if (done) return done.value;
-    const d = this.engine.byId.get(id) as Decision;
-    const where: Where = { elementId: d.id, elementName: d.name };
-    const result: DecisionResult = { id: d.id, name: d.name, value: null, json: null, issues: [] };
+    const where: Where = { elementId: id, elementName: d.name, ...unit.tag };
+    const result: DecisionResult = { id, name: d.name, ...(unit === unit.root ? {} : { qualifiedName: unit.qualify(d.name), ...unit.tag }), value: null, json: null, issues: [] };
     if (this.visiting.includes(id)) return null;
     this.visiting.push(id);
+    this.visitingNames.push(unit.qualify(d.name));
     const structural: Issue[] = [];
     const vars: Record<string, FeelValue> = {};
+    const before = this.current.engine;
+    this.current.engine = unit;
     try {
       for (const r of d.informationRequirements) {
         const ref = r.requiredInput ?? r.requiredDecision;
         if (ref === undefined) continue;
-        const target = this.engine.byId.get(ref);
-        if (!target || (target.kind !== 'inputData' && target.kind !== 'decision')) {
-          structural.push({
-            severity: 'error',
-            code: 'BROKEN_LINK',
-            message: ref.includes('#')
-              ? `"${d.name}" needs "${ref}" from another model. Imported models are not supported yet.`
-              : `"${d.name}" has a requirement line to "${ref}", but there is no input or decision with this id.`,
-            ...where,
-          });
+        const target = unit.resolve(ref);
+        if (!target || (target.e.kind !== 'inputData' && target.e.kind !== 'decision')) {
+          const problem =
+            !target && ref.includes('#') ? unit.missingRef(ref, d.name) : { code: 'BROKEN_LINK', message: `"${d.name}" has a requirement line to "${ref}", but there is no input or decision with this id.` };
+          if (!structural.some((s) => s.code === problem.code && s.message === problem.message)) structural.push({ severity: 'error', ...problem, ...where });
           continue;
         }
-        if (target.kind === 'decision' && this.visiting.includes(ref)) {
-          const loop = [...this.visiting.slice(this.visiting.indexOf(ref)), ref].map((x) => this.engine.byId.get(x)?.name ?? x);
+        const key = target.unit.key(target.e.id);
+        if (target.e.kind === 'decision' && this.visiting.includes(key)) {
+          const loop = [...this.visitingNames.slice(this.visiting.indexOf(key)), target.unit.qualify(target.e.name)];
           structural.push({ severity: 'error', code: 'CYCLE', message: `There is a loop in the requirements: ${loop.join(' → ')}. A decision cannot need itself.`, ...where });
-          vars[normalizeName(target.name)] = null;
+          this.bind(vars, unit, target, null);
           continue;
         }
-        vars[normalizeName(target.name)] = target.kind === 'inputData' ? (this.overrides.has(ref) ? this.overrides.get(ref)! : this.inputs.get(ref) ?? null) : this.decision(ref);
+        this.bind(vars, unit, target, target.e.kind === 'inputData' ? (this.overrides.has(key) ? this.overrides.get(key)! : this.inputs.get(key) ?? null) : this.decision(target.unit, target.e));
       }
-      this.knowledge(d, vars, structural);
+      this.knowledge(unit, d, vars, structural);
       const start = this.rt.warnings.length;
       let value: FeelValue = null;
       if (!d.expression) structural.push({ severity: 'error', code: 'NO_LOGIC', message: `The decision "${d.name}" has no logic yet, so it has no result.`, ...where });
-      else {
+      else if (structural.some((s) => s.code === 'IMPORT_MISSING' || s.code === 'IMPORT_NAMESPACE_MISMATCH')) {
+        // Without the imported model the logic cannot be read (its names are not known), so it is not run.
+      } else {
         const trace: { table?: TableTrace; entries?: { name: string; value: FeelValue; json: unknown }[] } = {};
         const outer = this.caller;
-        this.caller = d.id;
+        this.caller = id;
         try {
           value = this.at(where, undefined, () => this.expression(d.expression!, new Scope(vars), where, trace));
         } finally {
@@ -775,10 +1232,12 @@ class Run {
       }
       result.value = value;
       result.json = toJson(value);
-      result.issues = [...structural, ...this.issuesSince(start, d)];
+      result.issues = [...structural, ...this.issuesSince(start, where, unit)];
       this.structural.push(...structural);
     } finally {
       this.visiting.pop();
+      this.visitingNames.pop();
+      this.current.engine = before;
     }
     this.results.set(id, result);
     return result.value;
@@ -787,7 +1246,7 @@ class Run {
   private fitType(value: FeelValue, typeRef: string | undefined, what: string, where: Where): FeelValue {
     if (value === null || !typeRef) return value;
     // A list with one item counts as that item when the type is not a list.
-    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.types.has(typeRef))) {
+    if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === undefined) return value[0];
     }
     const m = this.engine.mismatch(value, typeRef, this.rt);
@@ -799,107 +1258,116 @@ class Run {
   }
 
   /** Puts the functions that an element may call (BKMs, decision services) into `vars`. */
-  private knowledge(e: Decision | BusinessKnowledgeModel, vars: Record<string, FeelValue>, structural: Issue[]) {
+  private knowledge(unit: EngineImpl, e: Decision | BusinessKnowledgeModel, vars: Record<string, FeelValue>, structural: Issue[]) {
     for (const k of e.knowledgeRequirements) {
-      const target = this.engine.byId.get(k.requiredKnowledge);
-      if (!target || (target.kind !== 'bkm' && target.kind !== 'decisionService')) {
-        structural.push({
-          severity: 'error',
-          code: 'BROKEN_LINK',
-          message: k.requiredKnowledge.includes('#')
-            ? `"${e.name}" needs "${k.requiredKnowledge}" from another model. Imported models are not supported yet.`
-            : `"${e.name}" has a knowledge line to "${k.requiredKnowledge}", but there is no BKM or decision service with this id.`,
-          elementId: e.id,
-          elementName: e.name,
-        });
+      const target = unit.resolve(k.requiredKnowledge);
+      if (!target || (target.e.kind !== 'bkm' && target.e.kind !== 'decisionService')) {
+        const problem =
+          !target && k.requiredKnowledge.includes('#')
+            ? unit.missingRef(k.requiredKnowledge, e.name)
+            : { code: 'BROKEN_LINK', message: `"${e.name}" has a knowledge line to "${k.requiredKnowledge}", but there is no BKM or decision service with this id.` };
+        if (!structural.some((s) => s.code === problem.code && s.message === problem.message)) structural.push({ severity: 'error', ...problem, elementId: unit.key(e.id), elementName: e.name, ...unit.tag });
         continue;
       }
-      vars[normalizeName(target.name)] = this.callable(target);
+      this.bind(vars, unit, target, this.callable(target.unit, target.e));
     }
   }
 
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
-  private recorded(e: BusinessKnowledgeModel | DecisionService, params: string[], invoke: (args: FeelValue[]) => FeelValue): FeelFunction {
+  private recorded(unit: EngineImpl, e: BusinessKnowledgeModel | DecisionService, params: string[], invoke: (args: FeelValue[]) => FeelValue): FeelFunction {
     return new FeelFunction(e.name, params, (args) => {
       const value = invoke(args);
       if (this.invocations.length < 500) {
         const named: Record<string, unknown> = {};
         params.forEach((p, i) => (named[p] = toJson(args[i] ?? null)));
-        this.invocations.push({ elementId: e.id, elementName: e.name, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value) });
       }
       return value;
     });
   }
 
-  callable(e: BusinessKnowledgeModel | DecisionService): FeelValue {
-    const cached = this.functions.get(e.id);
+  callable(unit: EngineImpl, e: BusinessKnowledgeModel | DecisionService): FeelValue {
+    const id = unit.key(e.id);
+    const cached = this.functions.get(id);
     if (cached !== undefined) return cached;
-    const where: Where = { elementId: e.id, elementName: e.name };
+    const where: Where = { elementId: id, elementName: e.name, ...unit.tag };
     let fn: FeelValue;
     if (e.kind === 'bkm') {
       const logic = e.encapsulatedLogic;
       if (!logic || !logic.body) {
-        fn = this.recorded(e, [], () => this.at(where, undefined, () => this.rt.warn('NO_LOGIC', `The BKM "${e.name}" has no logic yet, so a call gives null.`, undefined)));
+        fn = this.recorded(unit, e, [], () => this.at(where, undefined, () => this.rt.warn('NO_LOGIC', `The BKM "${e.name}" has no logic yet, so a call gives null.`, undefined)));
       } else {
         const vars: Record<string, FeelValue> = {};
         const structural: Issue[] = [];
         // Register first, so that a BKM can call itself.
         const holder: { fn?: FeelFunction } = {};
-        const self = this.recorded(e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn!.invoke(args));
-        this.functions.set(e.id, self);
+        const self = this.recorded(unit, e, logic.parameters.map((p) => normalizeName(p.name)), (args) => holder.fn!.invoke(args));
+        this.functions.set(id, self);
         vars[normalizeName(e.name)] = self;
-        this.knowledge(e, vars, structural);
+        this.knowledge(unit, e, vars, structural);
         for (const s of structural) this.at(where, undefined, () => this.rt.warn(s.code, s.message, undefined));
-        holder.fn = this.functionValue(e.name, logic, new Scope(vars), where);
+        // The body runs as logic of the model that the BKM belongs to, also when another model calls it.
+        holder.fn = this.within(unit, () => this.functionValue(e.name, logic, new Scope(vars), where));
         return self;
       }
     } else {
-      const params = [...e.inputDecisions, ...e.inputData].map((id) => normalizeName(this.engine.byId.get(id)?.name ?? id));
       const ids = [...e.inputDecisions, ...e.inputData];
-      fn = this.recorded(e, params, (args) => {
-        const inner = new Run(this.engine, this.rt);
-        inner.inputs = this.inputs;
-        inner.invocations = this.invocations;
-        inner.caller = this.caller;
-        for (let i = 0; i < ids.length; i++) {
-          let value = args[i] ?? null;
-          const target = this.engine.byId.get(ids[i]);
-          const typeRef = target && (target.kind === 'inputData' || target.kind === 'decision') ? target.variable.typeRef : undefined;
-          if (value !== null && typeRef) {
-            // The same check as for the parameters of a BKM: a value that does not fit makes the call give null.
-            if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
-            else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === undefined) value = [value];
-            const m = this.engine.mismatch(value, typeRef, this.rt);
-            if (m)
-              return this.at(where, undefined, () =>
-                this.rt.warn('BAD_ARGUMENT', `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, undefined),
-              );
+      const targets = ids.map((ref) => unit.resolve(ref));
+      const params = ids.map((ref, i) => normalizeName(targets[i]?.e.name ?? ref));
+      fn = this.recorded(unit, e, params, (args) =>
+        this.within(unit, () => {
+          const inner = new Run(unit, this.rt, this);
+          inner.inputs = this.inputs;
+          inner.invocations = this.invocations;
+          inner.caller = this.caller;
+          for (let i = 0; i < ids.length; i++) {
+            let value = args[i] ?? null;
+            const target = targets[i];
+            const owner = target?.unit ?? unit;
+            const typeRef = target && (target.e.kind === 'inputData' || target.e.kind === 'decision') ? target.e.variable.typeRef : undefined;
+            if (value !== null && typeRef) {
+              // The same check as for the parameters of a BKM: a value that does not fit makes the call give null.
+              if (Array.isArray(value) && value.length === 1 && !owner.isCollectionType(typeRef) && owner.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
+              else if (!Array.isArray(value) && owner.isCollectionType(typeRef) && owner.mismatch([value], typeRef, this.rt) === undefined) value = [value];
+              const m = owner.mismatch(value, typeRef, this.rt);
+              if (m)
+                return this.at(where, undefined, () =>
+                  this.rt.warn('BAD_ARGUMENT', `"${e.name}" was called with a value that does not fit "${params[i]}" of type ${typeRef}: ${m}. So the call gives null.`, undefined),
+                );
+            }
+            inner.overrides.set(target ? target.unit.key(target.e.id) : ids[i], value);
           }
-          inner.overrides.set(ids[i], value);
-        }
-        const out: FeelContext = {};
-        for (const id of e.outputDecisions) {
-          const target = this.engine.byId.get(id);
-          if (!target || target.kind !== 'decision') {
-            this.at(where, undefined, () => this.rt.warn('BROKEN_LINK', `The decision service "${e.name}" has an output decision "${id}" that does not exist.`, undefined));
-            continue;
+          const out: FeelContext = {};
+          for (const ref of e.outputDecisions) {
+            const target = unit.resolve(ref);
+            if (!target || target.e.kind !== 'decision') {
+              this.at(where, undefined, () => this.rt.warn('BROKEN_LINK', `The decision service "${e.name}" has an output decision "${ref}" that does not exist.`, undefined));
+              continue;
+            }
+            out[target.e.name] = inner.decision(target.unit, target.e);
           }
-          out[target.name] = inner.decision(id);
-        }
-        // The decisions inside the service ran in a run of their own. Their graph problems must reach the caller,
-        // or a service with a broken link would look fine.
-        for (const s of inner.structural) this.at({ elementId: s.elementId, elementName: s.elementName }, undefined, () => this.rt.warn(s.code, s.message, undefined));
-        const keys = Object.keys(out);
-        return keys.length === 1 ? out[keys[0]] : out;
-      });
+          // The decisions inside the service ran in a run of their own. Their graph problems must reach the caller,
+          // or a service with a broken link would look fine.
+          for (const s of inner.structural)
+            this.at(
+              { elementId: s.elementId, elementName: s.elementName, ...(s.modelNamespace !== undefined ? { importName: s.importName, modelNamespace: s.modelNamespace } : {}) },
+              undefined,
+              () => this.rt.warn(s.code, s.message, undefined),
+            );
+          const keys = Object.keys(out);
+          return keys.length === 1 ? out[keys[0]] : out;
+        }),
+      );
     }
-    this.functions.set(e.id, fn);
+    this.functions.set(id, fn);
     return fn;
   }
 
   private functionValue(name: string, def: FunctionDefinition, scope: Scope, where: Where): FeelFunction {
     const params = def.parameters.map((p) => normalizeName(p.name));
-    return new FeelFunction(name, params, (args) => {
+    // The function belongs to the model whose logic made it. Its types are the types of that model.
+    const home = this.engine;
+    const call = (args: FeelValue[]): FeelValue => {
       if (def.functionKind && def.functionKind !== 'FEEL')
         return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${name}" is a ${def.functionKind} function. Only FEEL functions can be evaluated.`, undefined));
       if (!def.body) return null;
@@ -925,11 +1393,13 @@ class Run {
       try {
         const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
         // A function body with a declared type: the result must fit it, as for a decision.
-        return this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where);
+        // The type can be written on the body or on the function itself.
+        return this.fitType(this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;
       }
-    });
+    };
+    return new FeelFunction(name, params, (args) => (this.engine === home ? call(args) : this.within(home, () => call(args))));
   }
 
   // ------------------------------------------------------------ boxed expressions

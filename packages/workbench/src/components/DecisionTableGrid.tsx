@@ -1,6 +1,13 @@
 /**
- * The decision table grid. Built for the keyboard: arrows move, Enter or F2 edits, Tab goes on,
- * Esc cancels. Only the active cell has a live CodeMirror editor; the other cells are plain text.
+ * The decision table grid, in the standard DMN notation ("rules as rows"): the table name in a title cell,
+ * the hit indicator in the corner, input and output columns in two tints with a double line between them,
+ * a row with the allowed values and the default output, rule numbers at the left and notes at the right.
+ * Built for the keyboard: arrows move, Enter or F2 edits, Tab goes on, Esc cancels.
+ * Only the active cell has a live CodeMirror editor; the other cells are plain text.
+ *
+ * Merged cells: equal input cells in rules that follow each other are shown once. This is a way to show the
+ * table only. Every rule keeps its own cell in the grid (so the row marks and the large-table mode stay as
+ * they are); the cells of one group have no line between them and act as one cell for the keyboard and for edits.
  */
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
@@ -8,18 +15,93 @@ import type { DecisionTable, DmnModel, Issue, TableRule, TableTrace } from '../e
 import { checkFeel } from '../engine';
 import { createFeelEditor, highlightFeel, type FeelMode } from '../feel-editor';
 import {
-  addColumn, allowedList, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression,
-  type ColumnPart, type ScopeName,
+  addColumn, allowedList, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression, uid,
+  HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
 import { show, toast, openAsk } from '../store';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
 interface Pos { r: number; c: number }
+interface Group { s: number; e: number }
 type EditorKind = 'feel-expression' | 'feel-unary' | 'text' | 'type';
-const HEAD = -2, TYPE = -1;
+/** The rows above the rules: column head, type, allowed values, default output. The last two are drawn only when they are in use. */
+const HEAD = -4, TYPE = -3, VALS = -2, DEF = -1;
+/** The corner cell with the hit indicator is the column before the first one, in the head row. */
+const CORNER = -1;
 /** From this number of rules on, only the rules near the visible part are drawn. All rows then have one fixed height. */
 const BIG = 80, ROW = 41;
+
+type Policy = DecisionTable['hitPolicy'];
+type Agg = DecisionTable['aggregation'];
+const AGG_SIGN: Record<string, string> = { SUM: '+', MIN: '<', MAX: '>', COUNT: '#' };
+const policy = (value: Policy) => HIT_POLICIES.find(h => h.value === value) ?? HIT_POLICIES[0];
+const ONE = 'One rule gives the result', ALL = 'All matching rules give the result';
+/** The choices of the hit policy menu, in the order of the DMN standard. Collect has one line for each way to combine the results. */
+const HIT_CHOICES: { policy: Policy; agg?: Agg; letter: string; name: string; hint: string; group: string }[] = [
+  ...(['UNIQUE', 'ANY', 'PRIORITY', 'FIRST'] as Policy[]).map(p => ({ policy: p, letter: policy(p).letter, name: policy(p).label, hint: policy(p).hint, group: ONE })),
+  ...(['RULE ORDER', 'OUTPUT ORDER'] as Policy[]).map(p => ({ policy: p, letter: policy(p).letter, name: policy(p).label, hint: policy(p).hint, group: ALL })),
+  { policy: 'COLLECT', letter: 'C', name: 'Collect', hint: 'The results of all matching rules, as a list.', group: ALL },
+  { policy: 'COLLECT', agg: 'SUM', letter: 'C+', name: 'Collect, sum', hint: 'The sum of the results of all matching rules.', group: ALL },
+  { policy: 'COLLECT', agg: 'MIN', letter: 'C<', name: 'Collect, minimum', hint: 'The smallest result of the matching rules.', group: ALL },
+  { policy: 'COLLECT', agg: 'MAX', letter: 'C>', name: 'Collect, maximum', hint: 'The largest result of the matching rules.', group: ALL },
+  { policy: 'COLLECT', agg: 'COUNT', letter: 'C#', name: 'Collect, count', hint: 'The number of matching rules.', group: ALL },
+];
+const hitChoice = (t: { hitPolicy: Policy; aggregation?: Agg }) => HIT_CHOICES.find(c => c.policy === t.hitPolicy && (t.hitPolicy !== 'COLLECT' || c.agg === (t.aggregation || undefined)))
+  ?? HIT_CHOICES.find(c => c.policy === t.hitPolicy) ?? HIT_CHOICES[0];
+/** The hit indicator of a table: one letter, and a sign for collect with an operator. For example U, F or C+. */
+export const hitIndicator = (t: { hitPolicy: Policy; aggregation?: Agg }) => policy(t.hitPolicy).letter + (t.hitPolicy === 'COLLECT' && t.aggregation ? AGG_SIGN[t.aggregation] ?? '' : '');
+
+/** "Merge equal cells" is one choice for all tables, kept while the workbench is open. */
+let mergePref = true;
+const range = (s: number, e: number) => (e === s + 1 ? `Rules ${s + 1} and ${e + 1}` : `Rules ${s + 1} to ${e + 1}`);
+/** The parts of a list of values, such as `"Low", "High"`. A comma inside a text does not split. */
+const listParts = (text: string) => text.match(/"(?:[^"\\]|\\.)*"|[^,]+/g)?.map(x => x.trim()).filter(Boolean) ?? [];
+
+/** The menu of the corner cell: every hit policy with its letter, its name and what it means. */
+function HitMenu({ table, top, onPick, onClose }: { table: DecisionTable; top: number; onPick: (p: Policy, agg: Agg) => void; onClose: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const current = HIT_CHOICES.indexOf(hitChoice(table));
+  const items = () => [...(host.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])];
+  useLayoutEffect(() => {
+    items()[current]?.focus({ preventScroll: true });
+    host.current?.scrollIntoView({ block: 'nearest' });
+    const away = (e: MouseEvent) => { const t = e.target as Element; if (!host.current?.contains(t) && !t.closest?.('.dt-corner')) onClose(); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, []);
+  const onKey = (e: KeyboardEvent) => {
+    const all = items();
+    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at + all.length - 1) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
+    if (to >= 0) { e.preventDefault(); all[to]?.focus(); }
+    else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(); }
+    else if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // a letter goes to the policy with that letter
+      const k = HIT_CHOICES.findIndex(c => c.letter.toLowerCase() === e.key.toLowerCase());
+      if (k >= 0) { e.preventDefault(); all[k]?.focus(); }
+    } else return;
+    e.stopPropagation();
+  };
+  let group = '';
+  return (
+    <div class="hit-menu" role="menu" aria-label="Hit policy" ref={host} style={{ top: `${top}px` }} onKeyDown={onKey}>
+      {HIT_CHOICES.map((c, i) => {
+        const title = c.group !== group ? (group = c.group) : '';
+        return (
+          <Fragment key={c.letter}>
+            {title && <div class="hit-group" role="presentation">{title}</div>}
+            <button role="menuitemradio" aria-checked={i === current} class={`hit-item${i === current ? ' on' : ''}`} data-hit={c.letter} onClick={() => onPick(c.policy, c.agg)}>
+              <span class="hit-letter" aria-hidden="true">{c.letter}</span>
+              <span class="hit-text"><b>{c.name}</b><span>{c.hint}</span></span>
+              {i === current && <IconCheck />}
+            </button>
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
 
 export interface GridProps {
   model: DmnModel;
@@ -37,6 +119,8 @@ export interface GridProps {
   flagged?: Set<number>;
   /** A nested table inside a boxed expression: no "ask Copilot" link, and it scrolls with the page it is in. */
   nested?: boolean;
+  /** The name of the table for the title cell: the name of the decision or the function. */
+  name?: string;
   valueOf?: (path: string[]) => string | undefined;
   /** Change the table as one undo step. Return a text to stop with an error. */
   mutate: (label: string, fn: (t: DecisionTable) => string | null | void, key?: string) => void;
@@ -82,7 +166,7 @@ function CellEditor(props: {
   );
 }
 
-export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, nested, valueOf, mutate }: GridProps) {
+export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, nested, name, valueOf, mutate }: GridProps) {
   const cols = useMemo<Col[]>(() => [
     ...table.inputs.map((_, i) => ({ part: 'input' as const, i })),
     ...table.outputs.map((_, i) => ({ part: 'output' as const, i })),
@@ -92,11 +176,25 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   const [active, setActive] = useState<Pos>({ r: 0, c: 0 });
   const [editing, setEditing] = useState<(Pos & { initial?: string }) | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
   const rows = table.rules.length;
+  /** The hit policy menu, with its place under the corner cell. */
+  const [menu, setMenu] = useState<{ top: number } | null>(null);
+  const [merge, setMerge] = useState(mergePref);
+  /** Cells that the user split: "column:rule id" of a cell that must not join the cell above it. */
+  const [splits, setSplits] = useState<Set<string>>(new Set());
+  const [valsOpen, setValsOpen] = useState(false);
+  const lastCol = useRef(0);
+
+  // the rows with the allowed values and the default output show when a column has one, or when the user opened them
+  const hasVals = table.inputs.some(i => i.inputValues?.text.trim()) || table.outputs.some(o => o.outputValues?.text.trim() || o.defaultOutputEntry?.text.trim());
+  const showVals = hasVals || (valsOpen && !readOnly);
 
   // keep the active cell inside the table when rows or columns go away, or another table is shown
-  const a: Pos = { r: Math.min(Math.max(active.r, HEAD), rows - 1), c: Math.min(Math.max(active.c, 0), Math.max(cols.length - 1, 0)) };
-  useEffect(() => { setEditing(null); setActive({ r: rows ? 0 : HEAD, c: 0 }); }, [elementId]);
+  const clampRow = Math.min(Math.max(active.r, HEAD), rows - 1);
+  const a: Pos = active.c === CORNER ? { r: HEAD, c: CORNER }
+    : { r: !showVals && (clampRow === VALS || clampRow === DEF) ? TYPE : clampRow, c: Math.min(Math.max(active.c, 0), Math.max(cols.length - 1, 0)) };
+  useEffect(() => { setEditing(null); setMenu(null); setSplits(new Set()); setValsOpen(false); setActive({ r: rows ? 0 : HEAD, c: 0 }); }, [elementId]);
   // a large table draws only the rules near the visible part
   const big = rows > BIG && !removed?.size;
   const [win, setWin] = useState<[number, number]>([0, 60]);
@@ -132,23 +230,73 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     }
   }, [a.r, a.c]);
 
+  // ---------------------------------------------------------------- merged cells
+  // Input cells merge when the rules follow each other, the text is the same (and not "-"), and the cells in
+  // all columns to the left are merged over the same rules. This is the rule of the DMN standard.
+  // Rules that a proposal adds, changes or removes stay on their own, so that the change is easy to see.
+  const splitKey = (c: number, r: number) => `${c}:${table.rules[r].id ?? r}`;
+  const groups = (() => {
+    if (!merge || rows < 2) return null;
+    const starts: Int32Array[] = [], ends: Int32Array[] = [];
+    for (let c = 0; c < table.inputs.length; c++) {
+      const s = new Int32Array(rows), e = new Int32Array(rows);
+      const left = starts[c - 1];
+      let any = false;
+      for (let r = 0; r < rows;) {
+        const v = table.rules[r].inputEntries[c]?.text.trim() ?? '';
+        let k = r;
+        if (v !== '' && v !== '-') {
+          while (k + 1 < rows && table.rules[k + 1].inputEntries[c]?.text.trim() === v && (!left || left[k + 1] === left[k])
+            && !splits.has(splitKey(c, k + 1)) && !marks?.has(k) && !marks?.has(k + 1) && !removed?.has(k + 1)) k++;
+        }
+        for (let i = r; i <= k; i++) { s[i] = r; e[i] = k; }
+        if (k > r) any = true;
+        r = k + 1;
+      }
+      if (!any) break; // then nothing can merge in the columns to the right
+      starts.push(s); ends.push(e);
+    }
+    return starts.length ? { starts, ends } : null;
+  })();
+  /** The merged cell that a cell is a part of: its first and last rule. Input columns come first, so the column number is the input number. */
+  const groupOf = (r: number, c: number): Group | null => {
+    if (!groups || r < 0 || r >= rows || c < 0 || c >= groups.starts.length) return null;
+    const s = groups.starts[c][r], e = groups.ends[c][r];
+    return e > s ? { s, e } : null;
+  };
+  /** The cell of a group that shows the text: the first one, or the first one that is drawn in a large table. */
+  const leadOf = (g: Group) => Math.max(g.s, Math.min(from, g.e));
+
   const text = (r: number, col: Col): string | null => {
+    if (r === VALS) return col.part === 'input' ? (table.inputs[col.i].inputValues?.text ?? '') : col.part === 'output' ? (table.outputs[col.i].outputValues?.text ?? '') : null;
+    if (r === DEF) return col.part === 'output' ? (table.outputs[col.i].defaultOutputEntry?.text ?? '') : null;
     if (r === HEAD) return col.part === 'input' ? table.inputs[col.i].expression.text : col.part === 'output' ? (table.outputs[col.i].name ?? table.outputs[col.i].label ?? '') : table.annotations[col.i].name;
     if (r === TYPE) return col.part === 'input' ? (table.inputs[col.i].expression.typeRef ?? '') : col.part === 'output' ? (table.outputs[col.i].typeRef ?? '') : null;
     const rule = table.rules[r];
     return col.part === 'input' ? (rule.inputEntries[col.i]?.text ?? '') : col.part === 'output' ? (rule.outputEntries[col.i]?.text ?? '') : (rule.annotationEntries[col.i] ?? '');
   };
-  const kindOf = (r: number, col: Col): EditorKind => (r === TYPE ? 'type' : r === HEAD ? (col.part === 'input' ? 'feel-expression' : 'text') : col.part === 'input' ? 'feel-unary' : col.part === 'output' ? 'feel-expression' : 'text');
+  const kindOf = (r: number, col: Col): EditorKind => (r === VALS ? 'feel-unary' : r === DEF ? 'feel-expression' : r === TYPE ? 'type' : r === HEAD ? (col.part === 'input' ? 'feel-expression' : 'text') : col.part === 'input' ? 'feel-unary' : col.part === 'output' ? 'feel-expression' : 'text');
   const write = (r: number, col: Col, value: string) => {
     if (text(r, col) === value) return;
+    const g = col.part === 'input' ? groupOf(r, col.i) : null;
     mutate('Edit cell', t => {
-      if (r === HEAD) {
+      if (r === VALS) {
+        const v = value.trim();
+        if (col.part === 'input') t.inputs[col.i].inputValues = v ? { ...t.inputs[col.i].inputValues, text: v } : undefined;
+        else if (col.part === 'output') t.outputs[col.i].outputValues = v ? { ...t.outputs[col.i].outputValues, text: v } : undefined;
+      } else if (r === DEF) {
+        const v = value.trim();
+        if (col.part === 'output') t.outputs[col.i].defaultOutputEntry = v ? { ...(t.outputs[col.i].defaultOutputEntry ?? { kind: 'literal' as const, id: uid('expr') }), text: v } : undefined;
+      } else if (r === HEAD) {
         if (col.part === 'input') t.inputs[col.i].expression.text = value;
         else if (col.part === 'output') { t.outputs[col.i].name = value || undefined; }
         else t.annotations[col.i].name = value;
       } else if (r === TYPE) {
         if (col.part === 'input') t.inputs[col.i].expression.typeRef = value.trim() || undefined;
         else if (col.part === 'output') t.outputs[col.i].typeRef = value.trim() || undefined;
+      } else if (g) {
+        // a merged cell: all its rules get the new text
+        for (let k = g.s; k <= g.e; k++) t.rules[k].inputEntries[col.i].text = value.trim() === '' ? '-' : value;
       } else {
         const rule = t.rules[r];
         if (col.part === 'input') rule.inputEntries[col.i].text = value.trim() === '' ? '-' : value;
@@ -157,9 +305,12 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       }
     });
   };
-  const selectable = (r: number, c: number) => r >= HEAD && r < rows && c >= 0 && c < cols.length && text(r, cols[c]) !== null;
+  const selectable = (r: number, c: number) => r >= HEAD && r < rows && c >= 0 && c < cols.length && (showVals || (r !== VALS && r !== DEF)) && text(r, cols[c]) !== null;
   const move = (dr: number, dc: number, from: Pos = a): Pos => {
     let r = from.r + dr, c = from.c + dc;
+    // up and down leave a merged cell in one step
+    const g = dr && !dc ? groupOf(from.r, from.c) : null;
+    if (g) r = dr > 0 ? g.e + 1 : g.s - 1;
     if (dc && (c < 0 || c >= cols.length)) { // wrap to the next or previous row
       c = c < 0 ? cols.length - 1 : 0; r += dc > 0 ? 1 : -1;
     }
@@ -167,7 +318,13 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     return selectable(r, c) ? { r, c } : from;
   };
   const focusGrid = () => gridRef.current?.focus({ preventScroll: true });
-  const startEdit = (pos: Pos, initial?: string) => { if (!readOnly && selectable(pos.r, pos.c)) { setActive(pos); setEditing({ ...pos, initial }); } };
+  const startEdit = (at: Pos, initial?: string) => {
+    if (readOnly || !selectable(at.r, at.c)) return;
+    // the editor of a merged cell stands in the cell that shows the text
+    const g = groupOf(at.r, at.c);
+    const pos = g ? { r: leadOf(g), c: at.c } : at;
+    setActive(pos); setEditing({ ...pos, initial });
+  };
   const finishEdit = (value: string | null, how: 'enter' | 'tab' | 'shift-tab' | 'blur') => {
     const pos = editing;
     if (!pos) return;
@@ -186,7 +343,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     remove: () => { if (a.r < 0) return; mutate('Delete rule', t => { t.rules.splice(a.r, 1); }); setActive({ r: Math.min(a.r, rows - 2) < 0 ? HEAD : Math.min(a.r, rows - 2), c: a.c }); },
     move: (d: number) => { if (a.r < 0 || a.r + d < 0 || a.r + d >= rows) return; mutate('Move rule', t => { moveItem(t.rules, a.r, a.r + d); }); setActive({ r: a.r + d, c: a.c }); },
   };
-  const col = cols[a.c];
+  const col: Col | undefined = cols[a.c];
   const colCmd = {
     add: (part: ColumnPart) => {
       const at = col?.part === part ? col.i + 1 : undefined;
@@ -199,6 +356,39 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     move: (d: number) => { if (!col) return; const n = col.part === 'input' ? table.inputs.length : col.part === 'output' ? table.outputs.length : table.annotations.length; if (col.i + d < 0 || col.i + d >= n) return; mutate('Move column', t => { moveColumn(t, col.part, col.i, col.i + d); }); setActive({ r: a.r, c: a.c + d }); },
   };
 
+  // ---------------------------------------------------------------- hit policy, allowed values, merged cells
+
+  const choice = hitChoice(table);
+  const openMenu = () => {
+    setEditing(null); setActive({ r: HEAD, c: CORNER });
+    if (readOnly) { focusGrid(); return; }
+    if (menu) { setMenu(null); focusGrid(); return; }
+    const corner = gridRef.current?.querySelector('.dt-corner'), wrap = wrapRef.current;
+    setMenu({ top: corner && wrap ? corner.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top + 4 : 0 });
+  };
+  const closeMenu = () => { setMenu(null); focusGrid(); };
+  const pickHit = (p: Policy, agg: Agg) => {
+    closeMenu();
+    if (p === table.hitPolicy && (agg || undefined) === (table.aggregation || undefined)) return;
+    mutate('Change hit policy', t => { t.hitPolicy = p; t.aggregation = p === 'COLLECT' ? agg : undefined; });
+  };
+  const toggleVals = () => {
+    if (showVals) { setValsOpen(false); focusGrid(); return; }
+    const c = col && col.part !== 'annotation' ? a.c : 0;
+    setValsOpen(true); setActive({ r: VALS, c });
+    setTimeout(() => setEditing({ r: VALS, c }), 0);
+  };
+  const activeGroup = col?.part === 'input' ? groupOf(a.r, a.c) : null;
+  const mergeTip = (g: Group) => `${range(g.s, g.e)} have the same value here, so it is shown once.${readOnly ? '' : ' An edit changes all of these rules. To change one rule alone, split the cell first (Alt M).'}`;
+  const splitCell = () => {
+    if (!activeGroup) return;
+    const next = new Set(splits);
+    for (let k = activeGroup.s + 1; k <= activeGroup.e; k++) next.add(splitKey(a.c, k));
+    setSplits(next); focusGrid();
+  };
+  const mergeAgain = () => { setSplits(new Set()); focusGrid(); };
+  const setMergeAll = (on: boolean) => { mergePref = on; setMerge(on); setSplits(new Set()); };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (editing || e.target !== gridRef.current) return;
     const mod = e.ctrlKey || e.metaKey;
@@ -206,16 +396,26 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); if (!readOnly) ruleCmd.move(e.key === 'ArrowUp' ? -1 : 1); return; }
     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); if (!readOnly) colCmd.move(e.key === 'ArrowLeft' ? -1 : 1); return; }
     if (e.altKey && e.key === 'Delete') { e.preventDefault(); if (!readOnly) ruleCmd.remove(); return; }
+    if (e.altKey && e.key.toLowerCase() === 'm') { e.preventDefault(); if (activeGroup) splitCell(); else if (splits.size) mergeAgain(); return; }
     if (mod && e.key === 'Enter') { e.preventDefault(); if (!readOnly) ruleCmd.add(!e.shiftKey); return; }
     if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); if (!readOnly) ruleCmd.copy(); return; }
+    if (a.c === CORNER) { // the corner cell with the hit indicator
+      if (mod || e.altKey) return;
+      if (e.key === 'ArrowRight' || (e.key === 'Tab' && !e.shiftKey)) go({ r: HEAD, c: 0 });
+      else if (e.key === 'ArrowDown') go({ r: HEAD, c: Math.min(lastCol.current, cols.length - 1) });
+      else if (e.key === 'PageDown') go({ r: rows ? rows - 1 : HEAD, c: 0 });
+      else if (e.key === 'Enter' || e.key === 'F2' || e.key === ' ') { e.preventDefault(); openMenu(); }
+      return;
+    }
+    const toCorner = () => { lastCol.current = a.c; go({ r: HEAD, c: CORNER }); };
     if (mod && e.key.toLowerCase() === 'c') { const v = text(a.r, cols[a.c]); if (v !== null) navigator.clipboard?.writeText(v).catch(() => {}); return; }
     if (mod && e.key.toLowerCase() === 'x' && !readOnly) { const v = text(a.r, cols[a.c]); if (v !== null) { navigator.clipboard?.writeText(v).catch(() => {}); write(a.r, cols[a.c], ''); } return; }
     if (mod && e.key.toLowerCase() === 'v' && !readOnly) { e.preventDefault(); navigator.clipboard?.readText().then(v => write(a.r, cols[a.c], v.replace(/\r?\n/g, ' ').trim())).catch(() => toast('The clipboard cannot be read here. Press Enter and paste in the cell.', 'error')); return; }
     if (mod || e.altKey) return;
     switch (e.key) {
-      case 'ArrowUp': return go(move(-1, 0));
+      case 'ArrowUp': return a.r === HEAD ? toCorner() : go(move(-1, 0));
       case 'ArrowDown': return go(move(1, 0));
-      case 'ArrowLeft': return go(a.c > 0 ? move(0, -1) : a);
+      case 'ArrowLeft': return a.c === 0 && a.r < 0 ? toCorner() : go(a.c > 0 ? move(0, -1) : a);
       case 'ArrowRight': return go(a.c < cols.length - 1 ? move(0, 1) : a);
       case 'Home': return go({ r: a.r, c: 0 });
       case 'End': return go(selectable(a.r, cols.length - 1) ? { r: a.r, c: cols.length - 1 } : a);
@@ -223,7 +423,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       case 'PageDown': return go({ r: rows ? rows - 1 : HEAD, c: a.c });
       case 'Tab': { const next = move(0, e.shiftKey ? -1 : 1); if (next.r === a.r && next.c === a.c) return; return go(next); }
       case 'Enter': case 'F2': e.preventDefault(); return startEdit(a);
-      case 'Delete': case 'Backspace': e.preventDefault(); if (!readOnly && a.r !== TYPE) write(a.r, cols[a.c], ''); else if (!readOnly) write(a.r, cols[a.c], ''); return;
+      case 'Delete': case 'Backspace': e.preventDefault(); if (!readOnly) write(a.r, cols[a.c], ''); return;
       default:
         if (e.key.length === 1 && !readOnly) { e.preventDefault(); startEdit(a, e.key); }
     }
@@ -232,7 +432,8 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   // ---------------------------------------------------------------- render
 
   const issueAt = (r: number, c: Col) => issues.find(i => i.cell && i.cell.column === c.i && (
-    (r === HEAD && c.part === 'input' && i.cell.part === 'inputExpression') || (r >= 0 && i.cell.rule === r && i.cell.part === c.part)));
+    (r === HEAD && c.part === 'input' && i.cell.part === 'inputExpression') || ((r === VALS || r === DEF) && c.part === 'output' && i.cell.part === 'defaultOutput' && !!text(r, c))
+    || (r >= 0 && i.cell.rule === r && i.cell.part === c.part)));
   const literalsFor = (c: Col): string[] => {
     const type = c.part === 'input' ? (table.inputs[c.i].expression.typeRef ?? typeOfExpression(scope, table.inputs[c.i].expression.text)) : c.part === 'output' ? (table.outputs[c.i].typeRef ?? (table.outputs.length === 1 ? (model.drgElements.find(e => e.id === elementId) as any)?.variable?.typeRef : undefined)) : undefined;
     const own = c.part === 'input' ? table.inputs[c.i].inputValues?.text : c.part === 'output' ? table.outputs[c.i].outputValues?.text : undefined;
@@ -240,26 +441,40 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   };
   const labelFor = (r: number, c: Col) => {
     const head = c.part === 'input' ? table.inputs[c.i].expression.text || `input ${c.i + 1}` : c.part === 'output' ? (table.outputs[c.i].name ?? `output ${c.i + 1}`) : table.annotations[c.i].name || 'note';
-    return r === HEAD ? `Column ${head}` : r === TYPE ? `Type of ${head}` : `Rule ${r + 1}, ${head}`;
+    return r === HEAD ? `Column ${head}` : r === TYPE ? `Type of ${head}` : r === VALS ? `Allowed values of ${head}` : r === DEF ? `Default of ${head}` : `Rule ${r + 1}, ${head}`;
   };
   const template = `44px ${table.inputs.map(() => 'minmax(132px, 1.3fr)').join(' ')} ${table.outputs.map(() => 'minmax(120px, 1fr)').join(' ')} ${table.annotations.map(() => 'minmax(120px, 1.1fr)').join(' ')}`;
   const types = useMemo(() => typeNames(model), [model.itemDefinitions]);
   const activeIssue = a.r >= HEAD && cols[a.c] ? issueAt(a.r, cols[a.c]) : undefined;
+  /** The last row above the rules: it gets the double line. Input columns have no default, so their cell for the allowed values is two rows high. */
+  const lastHead = (r: number, column: Col) => (showVals ? (column.part === 'input' ? r === VALS : r === DEF) : r === TYPE);
 
   const cell = (r: number, c: number) => {
     const column = cols[c];
     const value = text(r, column);
-    const isActive = a.r === r && a.c === c;
+    const g = column.part === 'input' ? groupOf(r, c) : null;
+    const shown = !g || r === leadOf(g); // the other cells of a merged cell are empty
+    const isActive = a.c === c && (g ? a.r >= g.s && a.r <= g.e : a.r === r);
     const isEditing = editing?.r === r && editing?.c === c;
     const kind = kindOf(r, column);
     const issue = issueAt(r, column);
     const inferred = r === TYPE && !value ? (column.part === 'input' ? typeOfExpression(scope, table.inputs[column.i].expression.text) : column.part === 'output' && table.outputs.length === 1 ? (model.drgElements.find(e => e.id === elementId) as any)?.variable?.typeRef : undefined) : undefined;
-    const cls = ['cell', 'p-' + column.part, r === HEAD ? 'head' : r === TYPE ? 'type' : 'body', isActive ? 'active' : '', isEditing ? 'editing' : '', issue ? 'err' : '', column.i === 0 ? 'first' : ''].join(' ');
+    const cls = ['cell', 'p-' + column.part, r === HEAD ? 'head' : r === TYPE ? 'type' : r === VALS ? 'vals' : r === DEF ? 'def' : 'body', r < 0 && lastHead(r, column) ? 'head-last' : '',
+      g ? `mg${r > g.s ? ' mg-in' : ''}${r < g.e ? ' mg-open' : ''}` : '', isActive ? 'active' : '', isEditing ? 'editing' : '', issue ? 'err' : '', column.i === 0 ? 'first' : ''].filter(Boolean).join(' ');
     let content;
     if (isEditing) {
-      content = <CellEditor kind={kind} initial={editing!.initial ?? value ?? ''} selectAll={editing!.initial === undefined} scope={scope} names={names} literals={r >= 0 ? literalsFor(column) : []} types={types} valueOf={valueOf} label={labelFor(r, column)} onDone={finishEdit} />;
+      content = <CellEditor kind={kind} initial={editing!.initial ?? value ?? ''} selectAll={editing!.initial === undefined} scope={scope} names={names} literals={r >= 0 || r === DEF ? literalsFor(column) : []} types={types} valueOf={valueOf} label={labelFor(r, column)} onDone={finishEdit} />;
     } else if (value === null) {
       content = null;
+    } else if (!shown) {
+      // the last cell of an active merged cell says which rules an edit changes
+      content = isActive && !readOnly && r === g!.e ? <span class="mg-tag">{range(g!.s, g!.e)} change together</span> : null;
+    } else if (r === VALS) {
+      const def = column.part === 'output' ? table.outputs[column.i].defaultOutputEntry?.text.trim() : undefined;
+      content = !value ? <span class="placeholder">Any value</span>
+        : <span class="vals-text">{def ? listParts(value).map((p, k) => <>{k > 0 && ', '}{p === def ? <u title="The default output">{p}</u> : p}</>) : value}</span>;
+    } else if (r === DEF) {
+      content = <><span class="def-label">Default</span>{value ? <u class="def-value">{value}</u> : <span class="placeholder">none</span>}</>;
     } else if (r === TYPE) {
       const live = trace && column.part === 'input' ? show(trace.inputValues[column.i], 22) : undefined;
       content = <><span class={value ? '' : 'inferred'}>{value || inferred || 'Any'}</span>{live !== undefined && <span class="live-val" title="Value in the selected test case">{live}</span>}</>;
@@ -272,9 +487,13 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     } else {
       content = highlightFeel(value, kind === 'feel-unary' ? 'unaryTests' : 'expression', names).map(p => (p.cls ? <span class={p.cls}>{p.text}</span> : p.text));
     }
+    const tip = issue?.message ?? (g ? mergeTip(g) : value === null ? undefined
+      : r === VALS ? `The values that ${column.part === 'input' ? 'this input can have' : 'this output can give'}, as a FEEL list. For example "Low", "High" or [0..100].${column.part === 'output' ? ' The default output is underlined.' : ''}`
+      : r === DEF ? 'The default output: the result when no rule matches.' : undefined);
     return (
-      <div key={`${r}:${c}`} role={r < 0 ? 'columnheader' : 'gridcell'} class={cls} data-r={r} data-c={c} aria-selected={isActive} title={issue?.message}
-        aria-label={isEditing ? undefined : `${labelFor(r, column)}: ${value || 'empty'}${issue ? '. Error: ' + issue.message : ''}`}
+      <div key={`${r}:${c}`} role={r < 0 ? 'columnheader' : 'gridcell'} class={cls} data-r={r} data-c={c} data-merge={g ? `${g.s + 1}-${g.e + 1}` : undefined} aria-selected={isActive} title={tip}
+        style={r === VALS && column.part === 'input' ? { gridRow: 'span 2' } : undefined}
+        aria-label={isEditing ? undefined : `${g ? `${range(g.s, g.e)}, merged cell, ${labelFor(HEAD, column).replace(/^Column /, '')}` : labelFor(r, column)}: ${value || 'empty'}${issue ? '. Error: ' + issue.message : ''}`}
         onMouseDown={e => { if (isEditing) return; if (value === null) return; e.preventDefault(); setEditing(null); setActive({ r, c }); focusGrid(); }}
         onDblClick={() => { if (!isEditing) startEdit({ r, c }); }}>
         {content}
@@ -294,9 +513,11 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
   );
 
   const groupHead = (label: string, part: ColumnPart, span: number) => span > 0 && <div class={`group p-${part}`} style={{ gridColumn: `span ${span}` }}>{label}</div>;
+  const title = name ?? table.outputLabel;
+  const onCorner = a.c === CORNER;
 
   return (
-    <div class={`dt-wrap${readOnly ? ' read-only' : ''}`}>
+    <div class={`dt-wrap${readOnly ? ' read-only' : ''}`} ref={wrapRef}>
       {!readOnly && (
         <div class="dt-toolbar" role="toolbar" aria-label="Table tools">
           <span class="tb-group">
@@ -304,6 +525,9 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           <button class="btn ghost sm" onClick={() => colCmd.add('input')} title="Add an input column"><IconPlus />Input</button>
           <button class="btn ghost sm" onClick={() => colCmd.add('output')} title="Add an output column"><IconPlus />Output</button>
           <button class="btn ghost sm" onClick={() => colCmd.add('annotation')} title="Add a note column"><IconPlus />Note</button>
+          {!hasVals && (showVals
+            ? <button class="btn ghost sm" data-vals="hide" onClick={toggleVals} title="Hide the empty rows for the allowed values and the default output">Hide allowed values</button>
+            : <button class="btn ghost sm" data-vals="add" onClick={toggleVals} title="Add rows under the column heads for the allowed values of each column and for the default output"><IconPlus />Allowed values</button>)}
           </span>
           <span class="tb-group"><span class="tb-label">Rule</span>
           <button class="btn ghost sm icon" disabled={a.r <= 0} onClick={() => ruleCmd.move(-1)} aria-label="Move rule up" title="Move rule up (Alt ↑)"><IconUp /></button>
@@ -316,40 +540,57 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           <button class="btn ghost sm icon" disabled={!col} onClick={() => colCmd.move(1)} aria-label="Move column right" title="Move column right (Alt →)"><IconRight /></button>
           <button class="btn ghost sm icon" disabled={!col || (col.part === 'output' && table.outputs.length === 1)} onClick={colCmd.remove} aria-label="Delete column" title="Delete column"><IconTrash /></button>
           </span>
+          <span class="tb-group">
+          <label class="check dt-merge" title="Show equal input cells in rules that follow each other as one cell. An edit of such a cell changes all its rules.">
+            <input type="checkbox" checked={merge} onChange={e => setMergeAll((e.target as HTMLInputElement).checked)} />Merge equal cells
+          </label>
+          {activeGroup && <button class="btn ghost sm" data-split onClick={splitCell} title={`Give ${range(activeGroup.s, activeGroup.e).toLowerCase()} their own cells again, so that you can change one of them (Alt M)`}>Split cell</button>}
+          {!activeGroup && splits.size > 0 && <button class="btn ghost sm" data-merge-again onClick={mergeAgain} title="Merge the cells that you split, where they are still equal (Alt M)">Merge again</button>}
+          </span>
         </div>
       )}
-      <div class="dt-scroll">
-        <div class={`dt${big ? ' big' : ''}`} role="grid" aria-label="Decision table" aria-rowcount={rows + 2} tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} style={{ gridTemplateColumns: template }}>
-          <div class="group corner" />
-          {groupHead('When', 'input', table.inputs.length)}
-          {groupHead(table.inputs.length ? 'Then' : 'Result', 'output', table.outputs.length)}
-          {groupHead('Notes', 'annotation', table.annotations.length)}
-          <div class="idx head" />
-          {cols.map((_, c) => cell(HEAD, c))}
-          <div class="idx type" />
-          {cols.map((_, c) => cell(TYPE, c))}
-          {big && <div class="dt-gap" ref={startRef} style={{ height: `${from * ROW}px` }} aria-hidden="true" />}
-          {table.rules.slice(from, to).map((rule, k) => {
-            const r = from + k;
-            const hit = trace?.selectedRules.includes(r) ? 'hit' : trace?.matchedRules.includes(r) ? 'hit-other' : '';
-            const mark = marks?.get(r);
-            const flag = flagged?.has(r);
-            return (
-              <Fragment key={rule.id ?? r}>
-                {removed?.get(r)?.map(gone => removedRow(gone))}
-                <div role="row" aria-rowindex={r + 3} class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${flag ? ' flag' : ''}${a.r === r ? ' current' : ''}`}>
-                  <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: a.c }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : flag ? 'One of the rules that overlap' : undefined}>
-                    {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+      <div class="dt-box">
+        {title && <div class="dt-name" title="The name of this table"><span>{title}</span></div>}
+        <div class="dt-scroll">
+          <div class={`dt${big ? ' big' : ''}`} role="grid" aria-label={title ? `Decision table ${title}` : 'Decision table'} aria-rowcount={rows + (showVals ? 4 : 2)} tabIndex={0} ref={gridRef} onKeyDown={onKeyDown} style={{ gridTemplateColumns: template }}>
+            <div class={`dt-corner${onCorner ? ' active' : ''}${readOnly ? '' : ' can-edit'}`} role="columnheader" data-r={HEAD} data-c={CORNER} data-hit={choice.letter} aria-selected={onCorner}
+              aria-haspopup={readOnly ? undefined : 'menu'} aria-expanded={readOnly ? undefined : !!menu} style={{ gridRow: `span ${showVals ? 5 : 3}` }}
+              aria-label={`Hit policy: ${choice.name} (${choice.letter}). ${choice.hint}`} title={`Hit policy: ${choice.name}. ${choice.hint}${readOnly ? '' : ' Click or press Enter to change it.'}`}
+              onMouseDown={e => { e.preventDefault(); openMenu(); }}>
+              <span class="hit">{choice.letter}</span>
+              {!readOnly && <IconDown />}
+            </div>
+            {groupHead(table.inputs.length === 1 ? 'Input' : 'Inputs', 'input', table.inputs.length)}
+            {groupHead(table.outputs.length === 1 ? 'Output' : 'Outputs', 'output', table.outputs.length)}
+            {groupHead('Notes', 'annotation', table.annotations.length)}
+            {cols.map((_, c) => cell(HEAD, c))}
+            {cols.map((_, c) => cell(TYPE, c))}
+            {showVals && cols.map((_, c) => cell(VALS, c))}
+            {showVals && cols.map((column, c) => (column.part === 'input' ? null : cell(DEF, c)))}
+            {big && <div class="dt-gap" ref={startRef} style={{ height: `${from * ROW}px` }} aria-hidden="true" />}
+            {table.rules.slice(from, to).map((rule, k) => {
+              const r = from + k;
+              const hit = trace?.selectedRules.includes(r) ? 'hit' : trace?.matchedRules.includes(r) ? 'hit-other' : '';
+              const mark = marks?.get(r);
+              const flag = flagged?.has(r);
+              return (
+                <Fragment key={rule.id ?? r}>
+                  {removed?.get(r)?.map(gone => removedRow(gone))}
+                  <div role="row" aria-rowindex={r + (showVals ? 5 : 3)} class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${flag ? ' flag' : ''}${a.r === r ? ' current' : ''}`}>
+                    <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: Math.max(a.c, 0) }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : flag ? 'One of the rules that overlap' : undefined}>
+                      {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+                    </div>
+                    {cols.map((_, c) => cell(r, c))}
                   </div>
-                  {cols.map((_, c) => cell(r, c))}
-                </div>
-              </Fragment>
-            );
-          })}
-          {removed?.get(rows)?.map(gone => removedRow(gone))}
-          {big && <div class="dt-gap" style={{ height: `${(rows - to) * ROW}px` }} aria-hidden="true" />}
+                </Fragment>
+              );
+            })}
+            {removed?.get(rows)?.map(gone => removedRow(gone))}
+            {big && <div class="dt-gap" style={{ height: `${(rows - to) * ROW}px` }} aria-hidden="true" />}
+          </div>
         </div>
       </div>
+      {menu && !readOnly && <HitMenu table={table} top={menu.top} onPick={pickHit} onClose={closeMenu} />}
       {!rows && <p class="dt-empty">This table has no rules. {!readOnly && <button class="link" onClick={() => ruleCmd.add(true)}>Add the first rule</button>}</p>}
       {activeIssue && (
         <p class="dt-issue" role="status">

@@ -377,16 +377,15 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     } catch { /* the list is extra: the preview goes on without it */ }
     return [];
   }, [preview, settled]);
-  const page = form ? (form.atResult ? 'the result' : `step ${form.cursor + 1} of ${form.plan.steps.length}, “${form.step?.title ?? ''}”`) : guided ? (guided.atResult ? 'the result' : `question “${guided.current?.result.question?.key ?? ''}”`) : '';
+  const page = form ? (!form.started ? 'the first screen' : form.atResult ? 'the result' : `step ${form.cursor + 1} of ${form.plan.steps.length}, “${form.step?.title ?? ''}”`) : guided ? (guided.atResult ? 'the result' : `question “${guided.current?.result.question?.key ?? ''}”`) : '';
 
   const testCase = currentCase(s);
-  const canSaveRun = !!form && form.atResult && !proposal && check.ok && current && (() => { try { return form.result().value !== null; } catch { return false; } })();
-  const fillFromCase = () => {
-    if (!form || !testCase || !preview.restart) return;
-    const steps = form.plan.steps.filter(st => testCase.inputs && st.input in testCase.inputs);
-    preview.restart({ mode: 'form', values: Object.fromEntries(steps.map(st => [st.input, structuredClone(testCase.inputs[st.input])])), cursor: 0, atResult: false });
-    toast(steps.length ? `The wizard has the values of “${testCase.name}”.` : `“${testCase.name}” has no values for this wizard.`);
-  };
+  // The wizard has its own button "Use example values", on the first screen and on each step: the
+  // example is the selected test case. That button is the one way to fill in test case values.
+  useEffect(() => {
+    try { preview.handle?.setExample?.(testCase?.inputs ? { name: testCase.name, values: structuredClone(testCase.inputs) } : null); } catch { /* the example is extra */ }
+  }, [preview.handle, testCase]);
+  const canSaveRun = !!form && form.started && form.atResult && !proposal && check.ok && current && (() => { try { return form.result().value !== null; } catch { return false; } })();
   const saveRun = () => {
     if (!form) return;
     const expect = Object.fromEntries(Object.values(form.evaluation.decisions).map(d => [d.name, d.json]));
@@ -492,7 +491,6 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         <span class="grow" />
         {check.mode === 'form' ? (
           <>
-            {testCase && <button class="btn" disabled={!form} title={`Fill the wizard with the values of the selected test case “${testCase.name}”`} onClick={fillFromCase}>Use test case values</button>}
             <button class="btn" data-save-run disabled={!canSaveRun} title={canSaveRun ? 'Make a test case from the values and the results of this run' : 'Go to the result page of the wizard first. Then the run can become a test case.'} onClick={saveRun}>Save as test case</button>
           </>
         ) : (

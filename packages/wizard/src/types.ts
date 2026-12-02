@@ -25,6 +25,8 @@ export interface EngineIssue {
   message: string;
   elementId?: string;
   elementName?: string;
+  /** For a problem with an input value: the field, for example `Applicant.age` or `Orders[2].amount` (the first item is 1). */
+  path?: string;
 }
 
 export interface EngineItemDefinition {
@@ -58,6 +60,7 @@ export interface EngineDrgElement {
 }
 
 export interface EngineModel {
+  /** The name of the model (the `name` of `definitions`). */
   name: string;
   sourceVersion: string;
   itemDefinitions: EngineItemDefinition[];
@@ -238,6 +241,20 @@ export interface FormFieldCopy {
   widget?: string;
   /** Labels for the allowed values, by value. */
   choices?: Record<string, string>;
+  /** For a list of groups: the label of one item, with field names in braces: `{id} · {kind}`. */
+  item?: string;
+  /** For a list: the word for one item, for example `vehicle`. Used in "Add a vehicle". */
+  itemName?: string;
+  /** `true`: the step does not go on while the field is empty. `false`: the field is marked "optional". */
+  required?: boolean;
+}
+
+/** How to show a number of a result. */
+export interface FormNumberFormat {
+  /** Fixed number of decimals, 0 to 10. */
+  decimals?: number;
+  /** A unit after the value, for example `DKK`. */
+  unit?: string;
 }
 
 export interface FormStepCopy {
@@ -268,6 +285,8 @@ export interface FormSidecar {
     restart?: string;
     next?: string;
     showResult?: string;
+    /** The text of the button on the first screen. */
+    start?: string;
   };
   steps?: FormStepCopy[];
   results?: {
@@ -279,6 +298,12 @@ export interface FormSidecar {
     reasonsTitle?: string;
     /** Labels for the sub-decisions in the reasons list, by decision name. `hide: true` leaves one out. */
     decisions?: Record<string, { label?: string; hide?: boolean }>;
+    /** The decisions to show under "Why", by name, in this order. Default: all decisions behind the result. */
+    why?: string[];
+    /** For a result that is a group of values: the fields to show large, in this order. The first one is the answer. */
+    headline?: string[];
+    /** Number format by decision name, or by decision name and field: `Gross premium`, `Payment schedule.amount`. */
+    format?: Record<string, FormNumberFormat>;
   };
   record?: { title?: string; sections?: ('result' | 'reasons' | 'inputs' | 'problems')[]; note?: string };
   export?: { explicitActions?: string[] };
@@ -381,6 +406,30 @@ export const DEFAULT_LABELS = {
   fixFirst: 'Check the marked fields first.',
   optional: 'optional',
   item: 'Item',
+  start: 'Start',
+  useExample: 'Use example values',
+  exampleFilled: 'Example values are filled in. Change what you like.',
+  youNeed: 'What you will need',
+  youGet: 'What you get',
+  soFar: 'Your answers so far',
+  nothingEntered: 'Nothing entered yet',
+  noItems: 'No {items} yet',
+  addItem: 'Add {item}',
+  edit: 'Edit',
+  done: 'Done',
+  duplicate: 'Duplicate',
+  moveUp: 'Move up',
+  moveDown: 'Move down',
+  required: 'Fill in this field.',
+  hasProblem: 'Check this',
+  details: 'Details',
+  rows: 'rows',
+  row: 'row',
+  values: 'values',
+  value: 'value',
+  showAll: 'Show all {count} rows',
+  showFewer: 'Show fewer',
+  recordActions: 'Record',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
@@ -388,7 +437,7 @@ export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
 export function labelsOf(sidecar: Sidecar | null | undefined): Labels {
   const out: Record<string, string> = { ...DEFAULT_LABELS };
   const p = (sidecar?.presentation ?? {}) as Record<string, unknown>;
-  for (const k of ['back', 'restart', 'next', 'showResult']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
+  for (const k of ['back', 'restart', 'next', 'showResult', 'start']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
   const own = sidecar?.labels;
   if (own && typeof own === 'object') for (const k of Object.keys(own)) if (k in DEFAULT_LABELS && typeof own[k] === 'string' && own[k]) out[k] = own[k];
   return out as Labels;

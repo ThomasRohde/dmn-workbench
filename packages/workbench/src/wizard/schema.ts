@@ -76,8 +76,9 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
     specification: text('The DMN version, for example \'OMG DMN 1.6\'. For information only.'),
   }),
   presentation: map('The words at the top of the wizard and on its buttons.', {
-    title: text('The title of the wizard. Default: the name of the model file.'),
-    intro: text('One or two sentences under the title that say what the wizard is for.'),
+    title: text('The title of the wizard. Default: the name of the model.'),
+    intro: text('One or two sentences on the first screen that say what the wizard is for. Default: a sentence made from the model.'),
+    start: text('The words on the button of the first screen. Default: Start.'),
     disclaimer: text('A short note that says what the answer is and what it is not.'),
     back: text('The word on the Back button.'),
     restart: text('The words on the Start again button.'),
@@ -101,6 +102,9 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
           placeholder: text('An example value that shows in the empty field.'),
           widget: text('How the field looks. Permitted values: radio or select. Yes or no: toggle or radio. Other fields: text, textarea, number or date.', { values: WIDGETS }),
           choices: { doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', each: text('The label for this value.'), eachRef: 'allowedValue' },
+          item: text('For a list of groups: the label of one item, with field names in braces, for example "{id} · {kind}".'),
+          itemName: text('For a list: the word for one item, for example vehicle. Used in "Add a vehicle".'),
+          required: { doc: 'true: the step waits while the field is empty. false: the field is marked "optional".', kind: 'boolean', values: ['true', 'false'] },
         }),
       },
     }),
@@ -110,6 +114,15 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
     reasonsTitle: text('The heading above the reasons. Default: Why this result.'),
     values: { doc: 'Wording for each result value, by the value as text (Approved, Yes, 42).', kind: 'map', each: resultCopy('Tone, title and message for this result value.'), eachRef: 'resultValue' },
     default: resultCopy('Wording for a result value that has no entry in "values".'),
+    headline: { doc: 'For a result that is a group of values: the fields to show large, in this order. The first one is the answer.', kind: 'list', item: text('The name of a field of the result.') },
+    why: { doc: 'The decisions to show under "Why", in this order. Default: all decisions behind the result.', kind: 'list', item: text('The name of a decision.', { ref: 'decision' }) },
+    format: {
+      doc: 'Number formats, by decision name, or by decision name and field (Payment schedule.amount).', kind: 'map',
+      each: map('How the numbers of this decision or field show.', {
+        decimals: { doc: 'A fixed number of decimals, 0 to 10.', kind: 'number' },
+        unit: text('A unit after the number, for example EUR.'),
+      }),
+    },
     decisions: {
       doc: 'Labels for the decisions in the list of reasons, by decision name.', kind: 'map', eachRef: 'decision',
       each: map('How this decision shows in the reasons.', {

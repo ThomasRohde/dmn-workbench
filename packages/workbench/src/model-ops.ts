@@ -245,8 +245,8 @@ export function renameNode(model: DmnModel, tests: TestsDoc | null, id: string, 
   if (node.kind === 'decision' && node.expression?.kind === 'decisionTable' && node.expression.outputs.length === 1 && (!node.expression.outputs[0].name || node.expression.outputs[0].name === old)) node.expression.outputs[0].name = name;
   if (old) {
     for (const el of model.drgElements) {
-      if (el.id === id) continue;
-      const uses = linksOf(model).some(l => l.source === id && l.target === el.id);
+      // a BKM can call itself: its own text uses its name too
+      const uses = el.id === id ? el.kind === 'bkm' : linksOf(model).some(l => l.source === id && l.target === el.id);
       if (uses) eachFeelText(exprOf(el), t => replaceName(t, old, name));
     }
     if (tests) for (const c of tests.cases) {
