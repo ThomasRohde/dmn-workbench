@@ -42,8 +42,9 @@ function openBrackets(before: string): Open[] {
       else stack.push({ bracket: '[', dots: false });
     } else if (c === ']' && BEFORE_VALUE.test(text.slice(0, i)) && top()?.bracket !== '[') stack.push({ bracket: 'rev', dots: false });
     else if (c === ')' || c === ']' || c === '}') {
-      // a range closes with either bracket: `(1..2]`. A `rev` that is still open is not a range: forget it.
-      while (top()?.bracket === 'rev') stack.pop();
+      // A range closes with either bracket: `(1..2]`, and `]1..2]` too: then only the range closes, not the bracket
+      // around it. A `rev` without dots is not a range: forget it.
+      while (top()?.bracket === 'rev' && !top().dots) stack.pop();
       stack.pop();
     }
   }

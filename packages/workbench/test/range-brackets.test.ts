@@ -19,6 +19,12 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix('[', ']1..2[, ]3..4', '')).toEqual({ kind: 'insert-only' });
     expect(rangeBracketFix('[', ']1..2[ + list', '')).toBeNull();     // the range is closed: this is a filter
   });
+  it('a range that opens with ] and closes with ] or ) does not close the bracket around it', () => {
+    expect(rangeBracketFix(']', 'f(]1..2], (3..4', ')')).toBeNull();          // the ) closes the call: it must stay
+    expect(rangeBracketFix(']', 'f(]1..2], (3..4', '))')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', 'f(]1..2), [3..4', ']')).toBeNull();
+    expect(rangeBracketFix(')', 'f(]1..2), [3..4', '])')).toEqual({ kind: 'replace-next' });
+  });
   it('a quote after a backslash does not end a text', () => {
     expect(rangeBracketFix(')', '["a\\"b".."z"', ']')).toEqual({ kind: 'replace-next' });
     expect(rangeBracketFix(']', '("a\\"(b".."z"', ')')).toEqual({ kind: 'replace-next' });
