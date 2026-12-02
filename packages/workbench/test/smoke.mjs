@@ -164,6 +164,16 @@ try {
   await page.keyboard.press('Control+a'); await page.keyboard.type('< 700'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
   check('an edit of a merged cell changes all its rules, as the tooltip says', (await table()).col0.join(' | ') === '>= 720 | < 700 | < 700 | < 620', (await table()).col0.join(' | '));
   await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
+  // a range can close with another bracket than it opened with: the bracket that the editor added must not stay
+  const cellsBefore = (await table()).col0.join(' | ');
+  await page.click('.cell[data-r="0"][data-c="0"]'); await page.keyboard.press('Enter');
+  await page.waitForSelector('.cell.editing .cm-content');
+  const typedAs = async typed => { await page.keyboard.press('Control+a'); await page.keyboard.type(typed); return page.textContent('.cell.editing .cm-content .cm-line'); };
+  const typedRanges = [];
+  for (const typed of ['[600..700)', '(600..700]', ']600..700[', '[600..700]', 'count([1, 2])']) typedRanges.push(await typedAs(typed));
+  check('a range with two different brackets is in the editor as it was typed', typedRanges.join(' | ') === '[600..700) | (600..700] | ]600..700[ | [600..700] | count([1, 2])', typedRanges.join(' | '));
+  await typedAs(cellsBefore.split(' | ')[0]); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check('the cell has its first text again', (await table()).col0.join(' | ') === cellsBefore, (await table()).col0.join(' | '));
   check('and it is one undo step', (await table()).col0.join(' | ') === '>= 720 | [620..720) | [620..720) | < 620' && !(await state()).dirty);
   await page.click('.cell[data-r="2"][data-c="0"]');
   await page.click('[data-split]');

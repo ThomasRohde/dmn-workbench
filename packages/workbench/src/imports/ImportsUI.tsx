@@ -146,8 +146,10 @@ export function ImportProblems({ s }: { s: State }) {
 // ------------------------------------------------------------------ the Imports panel
 
 function FilePicker({ label, files, onPick, onCancel, action }: { label: string; files: ModelIndexEntry[] | null; onPick: (path: string) => void; onCancel?: () => void; action: string }) {
-  const [path, setPath] = useState('');
-  useEffect(() => { if (files && !files.some(f => f.path === path)) setPath(files[0]?.path ?? ''); }, [files]);
+  // The first file is chosen until the user chooses one. (Not with an effect: an effect that runs after the first
+  // paint could put the first file in the place of a file that the user chose in that moment.)
+  const [picked, setPath] = useState('');
+  const path = files?.some(f => f.path === picked) ? picked : files?.[0]?.path ?? '';
   if (!files) return <p class="muted small">Reading the files of the workspace…</p>;
   if (!files.length) return <p class="muted small">The workspace has no other .dmn file that can be used here.{onCancel && <> <button class="link small" onClick={onCancel}>Cancel</button></>}</p>;
   return (
