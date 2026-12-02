@@ -469,10 +469,12 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const exact = numbers('median', a, rt);
       if (exact === null || exact.length === 0) return null;
-      const n = plainNumbers(exact);
-      const s = [...n].sort((x, y) => x - y);
+      // On the exact values: the middle one, or half of the sum of the two in the middle.
+      const s = [...exact].sort(numCompare);
       const mid = s.length >> 1;
-      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+      if (s.length % 2) return s[mid];
+      const sum = numAdd(s[mid - 1], s[mid]);
+      return sum === null ? null : numDivide(sum, 2);
     },
   },
   stddev: {

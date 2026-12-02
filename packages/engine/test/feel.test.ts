@@ -125,6 +125,16 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('odd(2.5)').issues[0].code).toBe('BAD_ARGUMENT');
   });
 
+  it('keeps exact values in the median, and very small or very large numbers', () => {
+    expect(evaluateFeel('median([0.1234567890123456789]) = 0.1234567890123456789').json).toBe(true);
+    expect(formatValue(evaluateFeel('median([1, 0.1234567890123456789, 0.1234567890123456791, 0])').value)).toBe('0.123456789012345679');
+    expect(evaluateFeel('median([6, 1, 2, 3])').json).toBe(2.5);
+    expect(evaluateFeel('(1e-200 * 1e-200) / 1e-200 = 1e-200').json).toBe(true);
+    expect(evaluateFeel('1e-200 * 1e-200 > 0').json).toBe(true);
+    expect(evaluateFeel('(1e200 * 1e200) / 1e200 = 1e200').json).toBe(true);
+    expect(evaluateFeel('1e-200 * 0').json).toBe(0);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);

@@ -8685,9 +8685,11 @@ function fit(d, sticky = false) {
 }
 function toNum(d, sticky = false) {
   const f = fit(d, sticky);
+  if (f.c === ZERO) return 0;
   if (digitCount(f.c) <= SAFE_DIGITS) {
     const n = Number(`${f.c}e${f.e}`);
-    return Number.isFinite(n) ? n : null;
+    const size = Math.abs(n);
+    if (Number.isFinite(n) && size >= 1e-290 && size <= 1e290) return n;
   }
   if (f.e > 6e3 || f.e < -6e3) return null;
   return new FeelDecimal(f.c, f.e);
@@ -10342,10 +10344,11 @@ var B = {
     fn: (a, rt) => {
       const exact = numbers("median", a, rt);
       if (exact === null || exact.length === 0) return null;
-      const n = plainNumbers(exact);
-      const s = [...n].sort((x, y) => x - y);
+      const s = [...exact].sort(numCompare);
       const mid = s.length >> 1;
-      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+      if (s.length % 2) return s[mid];
+      const sum = numAdd(s[mid - 1], s[mid]);
+      return sum === null ? null : numDivide(sum, 2);
     }
   },
   stddev: {

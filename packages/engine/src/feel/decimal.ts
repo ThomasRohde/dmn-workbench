@@ -111,9 +111,13 @@ function fit(d: Dec, sticky = false): Dec {
 
 function toNum(d: Dec, sticky = false): Num | null {
   const f = fit(d, sticky);
+  if (f.c === ZERO) return 0;
   if (digitCount(f.c) <= SAFE_DIGITS) {
+    // A JavaScript number holds the value only inside its own range. A very small value would turn
+    // into 0 and a very large one into Infinity, so those stay exact decimals.
     const n = Number(`${f.c}e${f.e}`);
-    return Number.isFinite(n) ? n : null;
+    const size = Math.abs(n);
+    if (Number.isFinite(n) && size >= 1e-290 && size <= 1e290) return n;
   }
   if (f.e > 6000 || f.e < -6000) return null;
   return new FeelDecimal(f.c, f.e);
