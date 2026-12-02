@@ -17,7 +17,7 @@
 .btn.cp-btn.outline { border-color: var(--copilot); }
 .cp-split { display: inline-flex; margin-left: auto; flex: none; }
 .cp-split .ask-here { margin-left: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.cp-split .btn.cp-btn { border: 1px solid var(--color-prussian-500); border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; width: 30px; }
+.cp-split .btn.cp-btn { border: 1px solid var(--color-navy-500); border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; width: 30px; }
 .app.narrow .cp-split { margin-left: 0; }
 
 /* one action in the page: a button or a link, and the small "show the text" button next to it */
@@ -36,11 +36,11 @@
 .cp-menu { position: fixed; z-index: 60; min-width: 240px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto; display: flex; flex-direction: column; padding: 4px; background: var(--bg-surface); border: 1px solid var(--border-1); border-radius: 6px; box-shadow: var(--shadow-lg); font-size: 14px; }
 .cp-menu-title { padding: 6px 10px 4px; font-size: 12px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cp-menu button.cp-plain, .cp-menu button.cp-item, .menu button.cp-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--fg-brand); text-align: left; width: 100%; min-width: 0; }
-.cp-menu button.cp-plain:hover:not(:disabled), .cp-menu button.cp-plain:focus-visible, .cp-menu button.cp-item:hover, .cp-menu button.cp-item:focus-visible { background: var(--color-cerulean-50); outline: none; }
+.cp-menu button.cp-plain:hover:not(:disabled), .cp-menu button.cp-plain:focus-visible, .cp-menu button.cp-item:hover, .cp-menu button.cp-item:focus-visible { background: var(--color-sky-50); outline: none; }
 .cp-menu button.cp-item:hover, .cp-menu button.cp-item:focus-visible, .menu button.cp-item:hover, .menu button.cp-item:focus-visible { background: var(--copilot-bg); }
 .cp-menu button:disabled { color: var(--color-neutral-400); }
 .cp-menu button.danger { color: var(--color-danger); }
-.cp-menu button > svg { flex: none; color: var(--color-prussian-300); }
+.cp-menu button > svg { flex: none; color: var(--color-navy-300); }
 .cp-menu button.danger > svg { color: currentColor; }
 .cp-menu button > span:not(.cp-noicon) { flex: 1 1 auto; min-width: 0; }
 .cp-menu kbd { margin-left: 12px; flex: none; }

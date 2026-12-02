@@ -1,15 +1,15 @@
 /* Imported models: the nodes on the Map, the list of imported elements, the Imports panel, and the notes. */
 
 /* ---- nodes of imported elements: a lighter fill, a thin dashed outline and a small mark */
-.node.imported .shape { fill: var(--bg-subtle); stroke: var(--color-prussian-300); stroke-dasharray: 2 3; stroke-linecap: round; }
-.node.imported.selected .shape { fill: var(--color-cerulean-50); stroke: var(--color-cerulean-500); }
+.node.imported .shape { fill: var(--bg-subtle); stroke: var(--color-navy-300); stroke-dasharray: 2 3; stroke-linecap: round; }
+.node.imported.selected .shape { fill: var(--color-sky-50); stroke: var(--color-sky-500); }
 .node.imported .node-label { color: var(--fg-2); font-weight: 400; }
 .node.imported .node-label .imp-prefix { font-style: normal; color: var(--fg-3); }
 .node.imported.missing .shape { stroke: var(--color-danger); fill: var(--color-danger-bg); }
-.imp-mark rect { fill: var(--bg-surface); stroke: var(--color-prussian-300); stroke-width: 1; }
+.imp-mark rect { fill: var(--bg-surface); stroke: var(--color-navy-300); stroke-width: 1; }
 .imp-mark text { font: 10px var(--font-sans); letter-spacing: 0.02em; fill: var(--fg-2); }
 .imp-mark.missing rect { fill: var(--color-danger); stroke: var(--color-danger); } .imp-mark.missing text { fill: #fff; }
-.node.imported.selected .imp-mark rect { stroke: var(--color-cerulean-500); }
+.node.imported.selected .imp-mark rect { stroke: var(--color-sky-500); }
 
 /* ---- the Imports button of the Map toolbar */
 .imports-btn.warn { color: var(--color-danger); }
@@ -22,7 +22,7 @@
 .imp-group h3 { display: flex; align-items: baseline; gap: 8px; font-size: 13px; font-weight: 500; color: var(--fg-brand); margin-bottom: 4px; }
 .imp-group h3 .muted { font-weight: 400; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .imp-group ul { list-style: none; display: flex; flex-direction: column; gap: 2px; }
-.imp-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 1px dashed var(--color-prussian-300); border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--fg-brand); text-align: left; font-size: 13px; cursor: grab; }
+.imp-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 4px 8px; border: 1px dashed var(--color-navy-300); border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--fg-brand); text-align: left; font-size: 13px; cursor: grab; }
 .imp-item:hover { background: var(--bg-muted); border-style: solid; }
 .imp-item svg { flex: none; }
 .imp-item-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -32,8 +32,8 @@
 
 /* ---- notes about an imported element */
 .imp-facts { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; }
-.imp-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px dashed var(--color-prussian-300); border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: 13px; color: var(--fg-2); }
-.imp-banner > svg { flex: none; color: var(--color-prussian-400); }
+.imp-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; border: 1px dashed var(--color-navy-300); border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: 13px; color: var(--fg-2); }
+.imp-banner > svg { flex: none; color: var(--color-navy-400); }
 .imp-banner > span { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
 .imp-banner b { font-weight: 500; color: var(--fg-brand); }
 .imp-problems b { font-weight: 500; }
@@ -77,5 +77,5 @@
 .imp-rail-menu label { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
 .cases th.imported .th-link, .cases th.imported { color: var(--fg-3); }
 .cases td.imported { color: var(--fg-2); }
-.field .imp-tag, .th-imp { font-size: 11px; font-weight: 400; color: var(--fg-3); border: 1px dashed var(--color-prussian-300); border-radius: var(--radius-pill); padding: 0 6px; margin-left: 6px; white-space: nowrap; }
+.field .imp-tag, .th-imp { font-size: 11px; font-weight: 400; color: var(--fg-3); border: 1px dashed var(--color-navy-300); border-radius: var(--radius-pill); padding: 0 6px; margin-left: 6px; white-space: nowrap; }
 .app.narrow .imp-banner > span { flex-basis: 100%; }
