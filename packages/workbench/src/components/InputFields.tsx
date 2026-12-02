@@ -67,7 +67,7 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
     );
   } else if (base === 'number') {
     control = <DraftInput id={id} class="input num" inputMode="decimal" value={value === null || value === undefined ? '' : String(value)}
-      onText={text => { const raw = text.trim().replace(',', '.'); if (raw === '') onChange(null); else if (/^-?\d*\.?\d+(e-?\d+)?$/i.test(raw)) onChange(Number(raw)); }} />;
+      onText={text => { const raw = text.trim().replace(',', '.'); if (raw === '') onChange(null); else if (/^-?\d*\.?\d+(e-?\d+)?$/i.test(raw)) onChange(numberOrText(raw)); }} />;
   } else if (base === 'boolean') {
     control = (
       <select id={id} class="input" value={value === true ? 'true' : value === false ? 'false' : ''} onChange={e => { const v = (e.target as HTMLSelectElement).value; onChange(v === '' ? null : v === 'true'); }}>
@@ -87,4 +87,14 @@ export function ValueField({ model, typeRef, def, label, value, onChange, path =
       {control}
     </div>
   );
+}
+
+/**
+ * A number as the user wrote it. A number with more digits than a JavaScript number keeps (more than 15) stays text:
+ * the engine reads it as an exact number. `Number()` would change it without a word (9007199254740993 becomes ...992).
+ */
+export function numberOrText(raw: string): number | string {
+  const digits = raw.replace(/e.*$/i, '').replace(/[-.]/g, '').replace(/^0+/, '').replace(/0+$/, '');
+  const n = Number(raw);
+  return digits.length > 15 || !Number.isFinite(n) ? raw : n;
 }

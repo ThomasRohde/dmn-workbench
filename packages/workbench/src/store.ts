@@ -334,7 +334,11 @@ export async function init() {
 
 export async function refreshFiles() { try { setState({ files: await api.listFiles() }); } catch { /* keep the old list */ } }
 
-export async function openFile(path: string): Promise<void> {
+/**
+ * `stillWanted`: for a reload that the user did not ask for. It is asked after the files are read and before the
+ * model is replaced. When it says no (the user edited in the meantime), nothing is replaced.
+ */
+export async function openFile(path: string, stillWanted?: () => boolean): Promise<void> {
   try {
     const file = await api.readFile(path);
     const parsed = engine.parseDmn(file.content);
@@ -353,6 +357,7 @@ export async function openFile(path: string): Promise<void> {
     // the models that this model imports are read before the model shows, so that the first check knows them
     const loaded = await loadImportsOf(model, path);
     const importsPatch = applyLoadedImports(loaded, path, model);
+    if (stillWanted && !stillWanted()) return;
     syncDiagram(model);
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;
@@ -367,6 +372,7 @@ export async function openFile(path: string): Promise<void> {
     runNow();
     if (parsed.issues.length) toast(parsed.issues[0].message, 'error');
   } catch (e: any) {
+    if (stillWanted && !stillWanted()) return;
     setState({ ready: true, loadError: `The file "${path}" could not be opened. ${e.message}` });
   }
 }
@@ -454,11 +460,23 @@ function onFileChanged(path: string) {
   if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); onImportFileChanged(path); return; }
   if (state.saving) return;
   if (isDirty()) setState({ diskChanged: true });
-  else openFileKeepingPlace(state.filePath);
+  else {
+    // The files are read while the user can go on working. An edit, a save or another model in that time wins:
+    // the reload is dropped, and the warning about the change on disk shows when there are changes to lose.
+    const rev = state.rev, session = openSession, filePath = state.filePath;
+    openFileKeepingPlace(filePath, () => {
+      if (session !== openSession || state.filePath !== filePath) return false;
+      if (state.rev === rev && !state.saving) return true;
+      if (isDirty()) setState({ diskChanged: true });
+      return false;
+    });
+  }
 }
-export async function openFileKeepingPlace(path: string) {
+export async function openFileKeepingPlace(path: string, stillWanted?: () => boolean) {
   const keep = { selectedId: state.selectedId, caseIndex: state.caseIndex, showTypes: state.showTypes };
-  await openFile(path);
+  const session = openSession;
+  await openFile(path, stillWanted);
+  if (stillWanted && session === openSession) return;
   if (state.model) setState({ selectedId: findNode(state.model, keep.selectedId) ? keep.selectedId : state.selectedId, caseIndex: Math.min(keep.caseIndex, Math.max(0, state.tests.cases.length - 1)), showTypes: keep.showTypes });
 }
 
