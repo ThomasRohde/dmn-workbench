@@ -20,19 +20,19 @@
     "@codemirror/lint": "^6.8.0",
     "@codemirror/state": "^6.4.0",
     "@codemirror/view": "^6.26.0",
-    "@dagrejs/dagre": "^1.1.4",
+    "@dagrejs/dagre": "^3.1.4",
     "@dmn-workbench/engine": "*",
     "@dmn-workbench/wizard": "*",
     "@lezer/highlight": "^1.2.0",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",
-    "lezer-feel": "^1.2.0",
-    "preact": "^10.24.0",
+    "lezer-feel": "^3.0.1",
+    "preact": "^11.2.0",
     "yaml": "^2.6.0"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
-    "typescript": "^5.6.0",
-    "vitest": "^3.0.0"
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -76,7 +76,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
   if (naming) {
     return (
       <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
-        <form class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}
+        <form class="dialog goto" role={'dialog' as never /* the types of Preact do not allow this role on a form */} aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}
           onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; close(); requestNew(v); }}>
           <div class="dialog-body">
             <div class="field">

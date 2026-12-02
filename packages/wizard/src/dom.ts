@@ -82,7 +82,7 @@ export function disclosure(title: Child, body: HTMLElement, options: { open?: bo
   body.hidden = !options.open;
   const button = h('button', { type: 'button', class: 'wz-disclosure-button', 'aria-expanded': String(!!options.open), 'aria-controls': id }, icon('chevron'), h('span', null, title));
   button.addEventListener('click', () => {
-    const open = body.hidden;
+    const open = !!body.hidden;
     body.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
     options.onToggle?.(open);

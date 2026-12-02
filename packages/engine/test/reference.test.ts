@@ -4,7 +4,9 @@
  *
  * Left out on purpose, because the reference differs from the DMN standard there:
  * `instance of` (the reference gives false for `1 instance of number`), and the names of days
- * and months (the reference gives them in the language of the computer, the standard says English).
+ * and months (the reference gives them in the language of the computer, the standard says English),
+ * and a duration divided by a duration (the reference, from version 8, gives null; the standard
+ * says a number).
  */
 import { describe, expect, it } from 'vitest';
 import { evaluate as feelinEvaluate, unaryTest as feelinUnaryTest } from 'feelin';
@@ -107,7 +109,6 @@ const expressions = [
   'date("2026-03-15") < date("2026-04-01")',
   'date("2026-03-15") + duration("P1M") = date("2026-04-15")',
   'date("2026-01-31") + duration("P1M") = date("2026-02-28")',
-  '(date("2026-03-15") - date("2026-03-01")) / duration("P1D")',
   'duration("P1D") + duration("PT12H") = duration("PT36H")',
   'duration("P1Y6M").years',
   'duration("P2DT5H").hours',
@@ -136,7 +137,7 @@ describe('same result as the reference engine (expressions)', () => {
     it(text, () => {
       const ours = evaluateFeel(text, context);
       expect(ours.issues.filter((i) => i.code === 'FEEL_SYNTAX')).toEqual([]);
-      const reference = JSON.parse(JSON.stringify(feelinEvaluate(text, context) ?? null));
+      const reference = JSON.parse(JSON.stringify(feelinEvaluate(text, context).value ?? null));
       expect(sameDigits(ours.json)).toEqual(sameDigits(reference));
     });
   }
@@ -172,7 +173,7 @@ describe('same result as the reference engine (table cells)', () => {
     it(`${JSON.stringify(input)} against "${text}"`, () => {
       const ours = evaluateUnaryTests(text, input, context);
       expect(ours.issues.filter((i) => i.code === 'FEEL_SYNTAX')).toEqual([]);
-      const reference = feelinUnaryTest(text, { ...context, '?': input });
+      const reference = feelinUnaryTest(text, { ...context, '?': input }).value;
       expect(ours.matches).toBe(reference);
     });
   }
