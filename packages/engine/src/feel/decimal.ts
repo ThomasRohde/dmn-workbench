@@ -111,9 +111,13 @@ function fit(d: Dec, sticky = false): Dec {
 
 function toNum(d: Dec, sticky = false): Num | null {
   const f = fit(d, sticky);
+  if (f.c === ZERO) return 0;
   if (digitCount(f.c) <= SAFE_DIGITS) {
+    // A JavaScript number holds the value only inside its own range. A very small value would turn
+    // into 0 and a very large one into Infinity, so those stay exact decimals.
     const n = Number(`${f.c}e${f.e}`);
-    return Number.isFinite(n) ? n : null;
+    const size = Math.abs(n);
+    if (Number.isFinite(n) && size >= 1e-290 && size <= 1e290) return n;
   }
   if (f.e > 6000 || f.e < -6000) return null;
   return new FeelDecimal(f.c, f.e);
@@ -136,6 +140,9 @@ function toDec(n: Num): Dec {
 /** Brings two values to the same exponent. */
 function align(a: Dec, b: Dec): [bigint, bigint, number] {
   if (a.e === b.e) return [a.c, b.c, a.e];
+  // Zero has no digits to line up: the other value keeps its own exponent.
+  if (a.c === ZERO) return [ZERO, b.c, b.e];
+  if (b.c === ZERO) return [a.c, ZERO, a.e];
   // A very large distance cannot change the 34 digits; avoid giant numbers.
   if (Math.abs(a.e - b.e) > 5000) return a.e > b.e ? [a.c * pow10(80), b.c === ZERO ? ZERO : b.c < ZERO ? -ONE : ONE, a.e - 80] : [a.c === ZERO ? ZERO : a.c < ZERO ? -ONE : ONE, b.c * pow10(80), b.e - 80];
   return a.e > b.e ? [a.c * pow10(a.e - b.e), b.c, b.e] : [a.c, b.c * pow10(b.e - a.e), a.e];
@@ -232,7 +239,13 @@ export function numPower(a: Num, b: Num): Num | null {
     if (result === null || base === null) return null;
     return numToNumber(b) < 0 ? numDivide(1, result) : result;
   }
-  const v = Math.pow(numToNumber(a), numToNumber(b));
+  // A power that is not a whole number is calculated in binary. An exact number that a binary number
+  // cannot hold (it would become 0 or Infinity) has no honest result this way.
+  const x = numToNumber(a);
+  const y = numToNumber(b);
+  const lost = (exact: Num, binary: number) => exact instanceof FeelDecimal && (!Number.isFinite(binary) || binary === 0);
+  if (lost(a, x) || lost(b, y)) return null;
+  const v = Math.pow(x, y);
   return Number.isFinite(v) ? Number(v.toPrecision(SAFE_DIGITS)) : null;
 }
 
@@ -243,12 +256,23 @@ export function numRound(a: Num, scale: number, mode: RoundingMode): Num | null 
   return toNum({ c: shiftRound(d.c, -scale - d.e, mode), e: -scale });
 }
 
-/** a - b * floor(a / b). Null when b is zero. */
+/**
+ * a - b * floor(a / b). Null when b is zero.
+ * The remainder is taken on the whole digits of both values, with no rounded quotient in between,
+ * so it is exact also when the quotient has more than 34 digits (modulo(1e40, 3) = 1).
+ */
 export function numModulo(a: Num, b: Num): Num | null {
-  const q = numDivide(a, b);
-  if (q === null) return null;
-  const floor = numRound(q, 0, 'floor');
-  if (floor === null) return null;
-  const product = numMultiply(b, floor);
-  return product === null ? null : numSubtract(a, product);
+  const x = toDec(a);
+  const y = toDec(b);
+  if (y.c === ZERO) return null;
+  if (x.c === ZERO) return 0;
+  // Too far apart to write out all digits: no exact answer is possible here.
+  if (Math.abs(x.e - y.e) > 12000) return null;
+  const e = Math.min(x.e, y.e);
+  const top = x.c * pow10(x.e - e);
+  const bottom = y.c * pow10(y.e - e);
+  let rest = top % bottom;
+  // The result takes the sign of the divisor, as floor division gives it.
+  if (rest !== ZERO && rest < ZERO !== bottom < ZERO) rest += bottom;
+  return toNum({ c: rest, e });
 }

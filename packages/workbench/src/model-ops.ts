@@ -8,6 +8,7 @@ import type {
 } from './engine';
 import type { TestsDoc } from './tests-file';
 import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames } from './imports/registry';
+import { renameInFeel } from './engine';
 
 export type NodeKind = DrgElement['kind'] | 'textAnnotation';
 export type AnyNode = DrgElement | TextAnnotation;
@@ -230,6 +231,10 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  */
 export function replaceName(text: string, from: string, to: string): string {
   if (!text || !from || !text.includes(from)) return text;
+  // The engine knows which uses of the name mean the element and which are a name of the text itself.
+  const exact = renameInFeel(text, from, to);
+  if (exact !== null) return exact;
+  // Text with a syntax error cannot be read by the engine: a careful text replace is the best that is left.
   const re = new RegExp(`"(?:[^"\\\\]|\\\\.)*"|(?<![\\w]|\\.\\s*)${escapeRe(from)}(?![\\w])(?!\\s*:(?!:))`, 'g');
   return text.replace(re, m => (m.startsWith('"') && from[0] !== '"' ? m : to));
 }

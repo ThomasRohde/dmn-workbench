@@ -7,13 +7,17 @@ Last update: 2 December 2026.
 
 ## In work now
 
-- **Copilot entry points.** Copilot actions in the node menu, the decision table, the FEEL editors,
-  the test rail, the data types editor and the Go to palette.
+- Nothing at the moment. (Imported models in the workbench are done: see the list under "Workbench"
+  for what is missing or weak.)
 
 ## Next
 
-- **Check the live "Ask Copilot" path inside the Copilot app.** It uses `session.sendAndWait` and was
-  only tested with a simulated agent outside the app.
+- **Copilot in the app: one check left.** Confirmed by Thomas in the Copilot app on 2 December
+  2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
+  table" (answered with no change) and "Fix this cell". Still to see with the real agent: a
+  proposal with several choices (`alternatives`).
+- **Help: describe the Copilot menus.** The help text does not cover them yet (only the Shift F10
+  line in the shortcuts).
 - **CI.** The repository has no automatic test run. All tests were run by hand on Windows.
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
@@ -22,8 +26,6 @@ Last update: 2 December 2026.
 ## Engine
 
 - Rename of a type field does not update FEEL text or test files.
-- Rename is a text replace with rules, not a scope analysis: a local name that hides an element
-  (for example a loop variable with the same name) is renamed too.
 - DMN TCK, level 3: 124 results still fail (the largest groups: regular-expression flags in
   `matches`, Java functions, some type conversions, time zone equality). 18 are skipped because
   they call a BKM or decision service directly.
@@ -33,6 +35,9 @@ Last update: 2 December 2026.
 - Imports: a model imported twice shares one set of input values (as DMN 1.6 and the TCK do).
   `validateModel` checks the main model only. An input value cannot replace the result of an
   imported decision (TCK `1162-import-same-name`, test 02).
+- `sqrt`, `log`, `exp` and powers that are not whole numbers work in binary with 15 digits. For a
+  number that is too large or too small for a binary number (beyond about 1e308, or nearer to 0
+  than about 1e-308) they give null with a clear problem. A decimal-aware version would give a result.
 - Java and PMML functions are kept in the file but not evaluated.
 - The boxed expressions conditional, filter, for, some and every are evaluated, but the model keeps
   them as XML and the workbench cannot edit them.
@@ -60,6 +65,9 @@ Last update: 2 December 2026.
 - Values of context entries show only for a decision, not for a BKM body or for lists.
 - Renaming a context entry does not rename its uses in later entries.
 - The answer panel of Ask Copilot shows only simple Markdown.
+- Copilot actions: none inside nested tables of boxed expressions; a cell that is being edited has
+  no button of its own; the test rail column action has no visible button (right-click or
+  Shift F10 only); the agent cannot move nodes, so "tidy the layout" is renames only.
 - A sidecar that was created, saved and then undone is removed on save; there is no general
   "delete file" in the workbench.
 - The fleet insurance sample has no diagram positions, so the Map uses auto layout and is crowded.

@@ -7396,6 +7396,7 @@ __export(src_exports, {
   listImports: () => listImports,
   modelNames: () => modelNames,
   parseDmn: () => parseDmn,
+  renameInFeel: () => renameInFeel,
   resolveImports: () => resolveImports,
   resolveImportsAsync: () => resolveImportsAsync,
   serializeDmn: () => serializeDmn,
@@ -7437,7 +7438,8 @@ function escapeText(s) {
 function escapeAttribute(s) {
   return escapeText(s).replace(/"/g, "&quot;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;").replace(/\t/g, "&#9;");
 }
-function parseXml(source) {
+function parseXml(input) {
+  const source = input.indexOf("\r") < 0 ? input : input.replace(/\r\n?/g, "\n");
   let pos = 0;
   const len = source.length;
   const fail = (message, at = pos) => {
@@ -8684,9 +8686,11 @@ function fit(d, sticky = false) {
 }
 function toNum(d, sticky = false) {
   const f = fit(d, sticky);
+  if (f.c === ZERO) return 0;
   if (digitCount(f.c) <= SAFE_DIGITS) {
     const n = Number(`${f.c}e${f.e}`);
-    return Number.isFinite(n) ? n : null;
+    const size = Math.abs(n);
+    if (Number.isFinite(n) && size >= 1e-290 && size <= 1e290) return n;
   }
   if (f.e > 6e3 || f.e < -6e3) return null;
   return new FeelDecimal(f.c, f.e);
@@ -8705,6 +8709,8 @@ function toDec(n) {
 }
 function align(a, b) {
   if (a.e === b.e) return [a.c, b.c, a.e];
+  if (a.c === ZERO) return [ZERO, b.c, b.e];
+  if (b.c === ZERO) return [a.c, ZERO, a.e];
   if (Math.abs(a.e - b.e) > 5e3) return a.e > b.e ? [a.c * pow10(80), b.c === ZERO ? ZERO : b.c < ZERO ? -ONE : ONE, a.e - 80] : [a.c === ZERO ? ZERO : a.c < ZERO ? -ONE : ONE, b.c * pow10(80), b.e - 80];
   return a.e > b.e ? [a.c * pow10(a.e - b.e), b.c, b.e] : [a.c, b.c * pow10(b.e - a.e), a.e];
 }
@@ -8784,7 +8790,11 @@ function numPower(a, b) {
     if (result === null || base === null) return null;
     return numToNumber(b) < 0 ? numDivide(1, result) : result;
   }
-  const v = Math.pow(numToNumber(a), numToNumber(b));
+  const x = numToNumber(a);
+  const y = numToNumber(b);
+  const lost = (exact, binary2) => exact instanceof FeelDecimal && (!Number.isFinite(binary2) || binary2 === 0);
+  if (lost(a, x) || lost(b, y)) return null;
+  const v = Math.pow(x, y);
   return Number.isFinite(v) ? Number(v.toPrecision(SAFE_DIGITS)) : null;
 }
 function numRound(a, scale, mode) {
@@ -8793,12 +8803,17 @@ function numRound(a, scale, mode) {
   return toNum({ c: shiftRound(d.c, -scale - d.e, mode), e: -scale });
 }
 function numModulo(a, b) {
-  const q = numDivide(a, b);
-  if (q === null) return null;
-  const floor = numRound(q, 0, "floor");
-  if (floor === null) return null;
-  const product = numMultiply(b, floor);
-  return product === null ? null : numSubtract(a, product);
+  const x = toDec(a);
+  const y = toDec(b);
+  if (y.c === ZERO) return null;
+  if (x.c === ZERO) return 0;
+  if (Math.abs(x.e - y.e) > 12e3) return null;
+  const e = Math.min(x.e, y.e);
+  const top = x.c * pow10(x.e - e);
+  const bottom = y.c * pow10(y.e - e);
+  let rest = top % bottom;
+  if (rest !== ZERO && rest < ZERO !== bottom < ZERO) rest += bottom;
+  return toNum({ c: rest, e });
 }
 
 // ../engine/src/feel/parser.ts
@@ -9994,7 +10009,13 @@ function typed(name, kinds, fn, min = kinds.length) {
       const ok = want === "integer" ? isInt(x) : want === "date" ? t === "date" || t === "date and time" : want === "any" ? true : t === want;
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === "integer" ? "a whole number" : `of type ${want}`}, but it is ${show(v)}.`);
     }
-    return fn(a.map((v, i) => v instanceof FeelDecimal && kinds[i] === "number" ? v.toNumber() : v), rt);
+    const plain2 = a.map((v, i) => v instanceof FeelDecimal && kinds[i] === "number" ? v.toNumber() : v);
+    for (let i = 0; i < plain2.length; i++) {
+      const p = plain2[i];
+      if (a[i] instanceof FeelDecimal && typeof p === "number" && (!Number.isFinite(p) || p === 0))
+        return bad(rt, name, `argument ${i + 1} (${show(a[i])}) is too large or too small for this function.`);
+    }
+    return fn(plain2, rt);
   };
 }
 var listArg = (a) => a.length === 1 && Array.isArray(a[0]) ? a[0] : a;
@@ -10009,7 +10030,6 @@ function numbers(name, a, rt) {
   }
   return list2;
 }
-var plainNumbers = (list2) => list2.map(numToNumber);
 function fold(list2, start, step) {
   let total = start;
   for (const n of list2) {
@@ -10341,10 +10361,11 @@ var B = {
     fn: (a, rt) => {
       const exact = numbers("median", a, rt);
       if (exact === null || exact.length === 0) return null;
-      const n = plainNumbers(exact);
-      const s = [...n].sort((x, y) => x - y);
+      const s = [...exact].sort(numCompare);
       const mid = s.length >> 1;
-      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+      if (s.length % 2) return s[mid];
+      const sum = numAdd(s[mid - 1], s[mid]);
+      return sum === null ? null : numDivide(sum, 2);
     }
   },
   stddev: {
@@ -10352,10 +10373,18 @@ var B = {
     fn: (a, rt) => {
       const exact = numbers("stddev", a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      if (n.length < 2) return bad(rt, "stddev", "needs two numbers or more.");
-      const mean = n.reduce((x, y) => x + y, 0) / n.length;
-      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+      if (exact.length < 2) return bad(rt, "stddev", "needs two numbers or more.");
+      const total = fold(exact, 0, numAdd);
+      const mean = total === null ? null : numDivide(total, exact.length);
+      if (mean === null) return null;
+      let squares = 0;
+      for (const x of exact) {
+        const d = numSubtract(x, mean);
+        const sq = d === null ? null : numMultiply(d, d);
+        squares = squares === null || sq === null ? null : numAdd(squares, sq);
+      }
+      const variance = squares === null ? null : numDivide(squares, exact.length - 1);
+      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
     }
   },
   mode: {
@@ -10520,8 +10549,8 @@ var B = {
     fn: typed("log", ["number"], (a, rt) => a[0] <= 0 ? bad(rt, "log", "the number must be more than 0.") : roundNumber(Math.log(a[0])))
   },
   exp: { params: [["number"]], fn: typed("exp", ["number"], (a) => roundNumber(Math.exp(a[0]))) },
-  odd: { params: [["number"]], fn: typed("odd", ["integer"], (a) => Math.abs(a[0]) % 2 === 1) },
-  even: { params: [["number"]], fn: typed("even", ["integer"], (a) => a[0] % 2 === 0) },
+  odd: { params: [["number"]], fn: (a, rt) => parity("odd", a, rt, 1) },
+  even: { params: [["number"]], fn: (a, rt) => parity("even", a, rt, 0) },
   // ---- date and time
   now: {
     params: [[]],
@@ -10628,6 +10657,13 @@ var B = {
     })
   }
 };
+function parity(name, a, rt, want) {
+  const v = a[0] ?? null;
+  if (v === null) return null;
+  if (!isNum(v) || !numIsInteger(v)) return bad(rt, name, `needs a whole number, but got ${show(v)}.`);
+  const rest = numModulo(numAbs(v), 2);
+  return rest === null ? null : numCompare(rest, want) === 0;
+}
 function extreme(name, a, rt, sign) {
   const list2 = listArg(a);
   if (list2.length === 0) return null;
@@ -11274,6 +11310,94 @@ function evaluateTests(node, value, scope, rt) {
   return matchTest(node, value, scope, rt);
 }
 
+// ../engine/src/feel/names.ts
+function findUnknownNames(root, isKnown, isKnownMember, intoFilters = false) {
+  const found = [];
+  const walk = (node, locals) => {
+    switch (node.type) {
+      case "name":
+        if (node.name !== "?" && !locals.has(node.name) && !isKnown(node.name)) found.push({ name: node.name, span: { start: node.start, end: node.end } });
+        return;
+      case "context": {
+        const inner = new Set(locals);
+        for (const e of node.entries) {
+          walk(e.value, inner);
+          inner.add(e.key);
+        }
+        return;
+      }
+      case "for":
+      case "quantified": {
+        const inner = new Set(locals);
+        if (node.type === "for") inner.add("partial");
+        for (const it of node.iterators) {
+          walk(it.in, inner);
+          if (it.to) walk(it.to, inner);
+          inner.add(it.name);
+        }
+        walk(node.body, inner);
+        return;
+      }
+      case "function": {
+        const inner = new Set(locals);
+        for (const p of node.params) inner.add(p.name);
+        walk(node.body, inner);
+        return;
+      }
+      case "filter":
+        walk(node.expr, locals);
+        if (intoFilters) walk(node.filter, /* @__PURE__ */ new Set([...locals, "item"]));
+        return;
+      case "path":
+        if (isKnownMember && node.expr.type === "name" && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
+          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
+          return;
+        }
+        walk(node.expr, locals);
+        return;
+      case "call":
+        walk(node.fn, locals);
+        node.args.forEach((a) => walk(a, locals));
+        return;
+      case "list":
+        node.items.forEach((a) => walk(a, locals));
+        return;
+      case "range":
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "unaryCmp":
+      case "neg":
+      case "instanceOf":
+        walk(node.expr, locals);
+        return;
+      case "binary":
+        walk(node.left, locals);
+        walk(node.right, locals);
+        return;
+      case "between":
+        walk(node.expr, locals);
+        walk(node.low, locals);
+        walk(node.high, locals);
+        return;
+      case "in":
+        walk(node.expr, locals);
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+      case "if":
+        walk(node.cond, locals);
+        walk(node.then, locals);
+        walk(node.else, locals);
+        return;
+      case "unaryTests":
+        node.tests.forEach((a) => walk(a, locals));
+        return;
+    }
+  };
+  walk(root, /* @__PURE__ */ new Set());
+  return found;
+}
+
 // ../engine/src/feel/index.ts
 var NameSet = class _NameSet {
   static {
@@ -11402,96 +11526,19 @@ function evaluateUnaryTests(text, input, context, options) {
   const matches = safely(() => evaluateTests(c.node, fromJson(input), new Scope(vars), rt), rt);
   return { matches, issues: rt.warnings.map((w) => warningToIssue(w, { source: text })) };
 }
+function renameInFeel(text, from, to, opts = {}) {
+  const name = from.trim().replace(/\s+/g, " ");
+  if (!name || !text.trim()) return text;
+  const c = compile(text, opts.mode ?? "expression", new NameSet([...opts.names ?? [], name]));
+  if (!c.node) return null;
+  const spans = findUnknownNames(c.node, (n) => n !== name, void 0, true).map((u) => u.span).sort((a, b) => b.start - a.start);
+  let out = text;
+  for (const s of spans) out = out.slice(0, s.start) + to + out.slice(s.end);
+  return out;
+}
 function checkFeel(text, opts = {}) {
   const c = compile(text, opts.mode ?? "expression", new NameSet(opts.names ?? []));
   return c.error ? [c.error] : [];
-}
-
-// ../engine/src/feel/names.ts
-function findUnknownNames(root, isKnown, isKnownMember) {
-  const found = [];
-  const walk = (node, locals) => {
-    switch (node.type) {
-      case "name":
-        if (node.name !== "?" && !locals.has(node.name) && !isKnown(node.name)) found.push({ name: node.name, span: { start: node.start, end: node.end } });
-        return;
-      case "context": {
-        const inner = new Set(locals);
-        for (const e of node.entries) {
-          walk(e.value, inner);
-          inner.add(e.key);
-        }
-        return;
-      }
-      case "for":
-      case "quantified": {
-        const inner = new Set(locals);
-        if (node.type === "for") inner.add("partial");
-        for (const it of node.iterators) {
-          walk(it.in, inner);
-          if (it.to) walk(it.to, inner);
-          inner.add(it.name);
-        }
-        walk(node.body, inner);
-        return;
-      }
-      case "function": {
-        const inner = new Set(locals);
-        for (const p of node.params) inner.add(p.name);
-        walk(node.body, inner);
-        return;
-      }
-      case "filter":
-        walk(node.expr, locals);
-        return;
-      case "path":
-        if (isKnownMember && node.expr.type === "name" && !locals.has(node.expr.name) && isKnown(node.expr.name) && !isKnownMember(node.expr.name, node.name)) {
-          found.push({ name: `${node.expr.name}.${node.name}`, span: { start: node.start, end: node.end } });
-          return;
-        }
-        walk(node.expr, locals);
-        return;
-      case "call":
-        walk(node.fn, locals);
-        node.args.forEach((a) => walk(a, locals));
-        return;
-      case "list":
-        node.items.forEach((a) => walk(a, locals));
-        return;
-      case "range":
-        walk(node.low, locals);
-        walk(node.high, locals);
-        return;
-      case "unaryCmp":
-      case "neg":
-      case "instanceOf":
-        walk(node.expr, locals);
-        return;
-      case "binary":
-        walk(node.left, locals);
-        walk(node.right, locals);
-        return;
-      case "between":
-        walk(node.expr, locals);
-        walk(node.low, locals);
-        walk(node.high, locals);
-        return;
-      case "in":
-        walk(node.expr, locals);
-        node.tests.forEach((a) => walk(a, locals));
-        return;
-      case "if":
-        walk(node.cond, locals);
-        walk(node.then, locals);
-        walk(node.else, locals);
-        return;
-      case "unaryTests":
-        node.tests.forEach((a) => walk(a, locals));
-        return;
-    }
-  };
-  walk(root, /* @__PURE__ */ new Set());
-  return found;
 }
 
 // ../engine/src/engine.ts

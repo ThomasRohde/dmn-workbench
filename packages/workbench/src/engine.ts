@@ -135,6 +135,17 @@ export function inputsFor(model: DmnModel): EngineInput[] {
   return inputs;
 }
 
+/**
+ * Renames a name in FEEL text with the engine's parser, so that a name the text defines itself (a context key,
+ * a loop variable) and a field of another value keep their meaning. Null when the text cannot be read.
+ */
+export function renameInFeel(text: string, from: string, to: string): string | null {
+  const fn = pick<(t: string, f: string, to: string, o: { mode?: 'expression' | 'unaryTests'; names?: string[] }) => string | null>('renameInFeel');
+  if (!fn) return null;
+  const names = [...namesOfModel, from];
+  return fn(text, from, to, { mode: 'expression', names }) ?? fn(text, from, to, { mode: 'unaryTests', names });
+}
+
 /** Checks the syntax of FEEL text, with the names of the current model and the names given. */
 export function checkFeel(text: string, opts: { mode?: 'expression' | 'unaryTests'; names?: string[] } = {}) {
   return real.checkFeel(text, { ...opts, names: [...(opts.names ?? []), ...namesOfModel] });

@@ -21,6 +21,14 @@ describe('XML', () => {
     expect(writeXml(root, { declaration: false }).trim()).toBe('<a x="1 &lt; 2" y="A&quot;"><b/>text &amp; more<![CDATA[<raw>]]><!-- c --><ns:c d="e"/></a>');
   });
 
+  it('gives Windows line ends (CR LF) as one line feed, as the XML standard says', () => {
+    const root = parseXml('<a>\r\n  <text>one\r\ntwo\rthree</text>\r\n</a>');
+    const text = root.children.find((c) => 'name' in c && c.name === 'text') as any;
+    expect(text.children[0].text).toBe('one\ntwo\nthree');
+    const model = parseDmn(fixture('loan-pre-approval.dmn').replace(/\r?\n/g, '\r\n')).model!;
+    expect(JSON.stringify(model)).not.toContain('\\r');
+  });
+
   it('says where the XML is broken', () => {
     expect(() => parseXml('<a>\n  <b>\n</a>')).toThrow('The closing tag </a> does not match <b> (line 3, column 4)');
     expect(() => parseXml('<a x=1/>')).toThrow('must be in quotes');

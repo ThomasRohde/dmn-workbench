@@ -43,6 +43,12 @@ export function parseTests(text: string): { doc: TestsDoc; error?: string } {
   try { raw = YAML.parse(text); } catch (e) { return { doc: empty, error: 'The test file is not valid YAML: ' + String((e as Error).message).split('\n')[0] }; }
   if (!isRecord(raw)) return { doc: empty, error: 'The test file must start with "cases:".' };
   const { model, cases, ...extra } = raw;
+  // A file whose cases are not a list (a missing "-", for example) is reported, not read as "no cases":
+  // the next save would then write an empty list over the cases of the user.
+  if (cases !== undefined && cases !== null && !Array.isArray(cases))
+    return { doc: empty, error: 'The test file is not in the right form: "cases:" must be a list, and each case starts with "- name:".' };
+  const notCases = Array.isArray(cases) ? cases.findIndex(c => !isRecord(c)) : -1;
+  if (notCases >= 0) return { doc: empty, error: `The test file is not in the right form: case ${notCases + 1} must have a name, inputs and expected values.` };
   const doc: TestsDoc = { model: typeof model === 'string' ? model : undefined, cases: [], extra, source: text };
   (Array.isArray(cases) ? cases : []).forEach((c, origin) => {
     if (!isRecord(c)) return;

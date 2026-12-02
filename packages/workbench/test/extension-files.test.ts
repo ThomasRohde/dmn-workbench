@@ -97,3 +97,47 @@ describe('the extension server and files', () => {
     expect(existsSync(join(workspace, 'loan.dmn'))).toBe(true);
   });
 });
+
+describe('the extension server and imported models', () => {
+  const sample = (name: string) => readFileSync(resolve(here, '../samples', name), 'utf8');
+
+  it('lists every model of the workspace with its namespace and name', async () => {
+    cpSync(resolve(here, '../samples/rates.dmn'), join(workspace, 'shared', 'rates.dmn'), { recursive: true });
+    // a root element with a prefix, attributes in single quotes, a comment in front and an escaped character
+    writeFileSync(join(workspace, 'odd.dmn'), `<?xml version="1.0"?>\n<!-- <definitions namespace="not this one"> -->\n<dmn:definitions xmlns:dmn="https://www.omg.org/spec/DMN/20240513/MODEL/"\n  name='Odd &amp; even' namespace='urn:odd'/>`);
+    writeFileSync(join(workspace, 'broken.dmn'), 'not xml');
+    const models = ((await (await fetch(url('api/models'))).json()) as { models: { path: string; namespace: string; name: string }[] }).models;
+    expect(models).toEqual(expect.arrayContaining([
+      { path: 'loan.dmn', namespace: expect.stringContaining('loan'), name: expect.any(String) },
+      { path: 'shared/rates.dmn', namespace: 'https://example.org/dmn/rates', name: 'Rates' },
+      { path: 'odd.dmn', namespace: 'urn:odd', name: 'Odd & even' },
+      { path: 'broken.dmn', namespace: '', name: '' },
+    ]));
+  });
+
+  it('builds a wizard for a model with an import: the file named by locationURI goes into the HTML file', async () => {
+    writeFileSync(join(workspace, 'shared', 'quote.dmn'), sample('quote-with-rates.dmn'));
+    const r = await post('api/wizard/build', { path: 'shared/quote.dmn' });
+    expect(r.body.problems?.filter((p: { severity: string }) => p.severity === 'error')).toEqual([]);
+    expect(r.body).toMatchObject({ ok: true, mode: 'form', importedModels: 1, path: 'shared/quote.wizard.html' });
+    const html = readFileSync(join(workspace, 'shared', 'quote.wizard.html'), 'utf8');
+    const data = JSON.parse(/<script type="application\/json" id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]);
+    expect(data.imports).toHaveLength(1);
+    expect(data.imports[0]).toContain('namespace="https://example.org/dmn/rates"');
+  });
+
+  it('finds the imported model anywhere in the workspace by its namespace', async () => {
+    writeFileSync(join(workspace, 'quote-far.dmn'), sample('quote-with-rates.dmn').replace(' locationURI="rates.dmn"', ' locationURI="not-here.dmn"'));
+    const r = await post('api/wizard/build', { path: 'quote-far.dmn' });
+    expect(r.body).toMatchObject({ ok: true, importedModels: 1 });
+  });
+
+  it('refuses to build when the imported model is nowhere, and says which import', async () => {
+    writeFileSync(join(workspace, 'quote-lost.dmn'), sample('quote-with-rates.dmn').split('https://example.org/dmn/rates').join('https://example.org/dmn/rates-lost'));
+    const r = await post('api/wizard/build', { path: 'quote-lost.dmn' });
+    expect(r.body.ok).toBe(false);
+    expect(r.body.importedModels).toBe(0);
+    expect(r.body.problems.map((p: { message: string }) => p.message).join(' ')).toMatch(/imports the model "rates"/);
+    expect(existsSync(join(workspace, 'quote-lost.wizard.html'))).toBe(false);
+  });
+});

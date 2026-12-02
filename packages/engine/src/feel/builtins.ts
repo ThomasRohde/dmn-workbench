@@ -30,7 +30,7 @@ import {
   valueToString,
 } from './values';
 
-import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numDivide, numModulo, numMultiply, numRound, numToNumber, parseNum } from './decimal';
+import { FeelDecimal, Num, RoundingMode, isNum as isNumber, numAbs, numAdd, numCompare, numIsInteger, numDivide, numModulo, numMultiply, numRound, numSubtract, numToNumber, parseNum } from './decimal';
 
 export interface Builtin {
   /** One list of parameter names for each way to call the function. '...' at the end means "and more". */
@@ -86,7 +86,14 @@ function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.
     // Functions that work in binary get ordinary numbers.
     // A parameter that is a number goes to binary arithmetic and gets an ordinary number. A value that is only
     // compared or passed on (the item to find, the item to insert) keeps all its digits.
-    return fn(a.map((v, i) => (v instanceof FeelDecimal && kinds[i] === 'number' ? v.toNumber() : v)), rt);
+    const plain = a.map((v, i) => (v instanceof FeelDecimal && kinds[i] === 'number' ? v.toNumber() : v));
+    // An exact number can be larger or smaller than a binary number can hold. Then there is no honest result.
+    for (let i = 0; i < plain.length; i++) {
+      const p = plain[i];
+      if (a[i] instanceof FeelDecimal && typeof p === 'number' && (!Number.isFinite(p) || p === 0))
+        return bad(rt, name, `argument ${i + 1} (${show(a[i])}) is too large or too small for this function.`);
+    }
+    return fn(plain, rt);
   };
 }
 
@@ -469,10 +476,12 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const exact = numbers('median', a, rt);
       if (exact === null || exact.length === 0) return null;
-      const n = plainNumbers(exact);
-      const s = [...n].sort((x, y) => x - y);
+      // On the exact values: the middle one, or half of the sum of the two in the middle.
+      const s = [...exact].sort(numCompare);
       const mid = s.length >> 1;
-      return s.length % 2 ? s[mid] : roundNumber((s[mid - 1] + s[mid]) / 2);
+      if (s.length % 2) return s[mid];
+      const sum = numAdd(s[mid - 1], s[mid]);
+      return sum === null ? null : numDivide(sum, 2);
     },
   },
   stddev: {
@@ -480,10 +489,19 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const exact = numbers('stddev', a, rt);
       if (exact === null) return null;
-      const n = plainNumbers(exact);
-      if (n.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
-      const mean = n.reduce((x, y) => x + y, 0) / n.length;
-      return roundNumber(Math.sqrt(n.reduce((x, y) => x + (y - mean) * (y - mean), 0) / (n.length - 1)));
+      if (exact.length < 2) return bad(rt, 'stddev', 'needs two numbers or more.');
+      // The mean and the squared distances are calculated on the exact values. Only the square root at the end is binary.
+      const total = fold(exact, 0, numAdd);
+      const mean = total === null ? null : numDivide(total, exact.length);
+      if (mean === null) return null;
+      let squares: Num | null = 0;
+      for (const x of exact) {
+        const d = numSubtract(x, mean);
+        const sq = d === null ? null : numMultiply(d, d);
+        squares = squares === null || sq === null ? null : numAdd(squares, sq);
+      }
+      const variance = squares === null ? null : numDivide(squares, exact.length - 1);
+      return variance === null ? null : roundNumber(Math.sqrt(numToNumber(variance)));
     },
   },
   mode: {
@@ -650,8 +668,8 @@ const B: Record<string, Builtin> = {
     fn: typed('log', ['number'], (a, rt) => ((a[0] as number) <= 0 ? bad(rt, 'log', 'the number must be more than 0.') : roundNumber(Math.log(a[0] as number)))),
   },
   exp: { params: [['number']], fn: typed('exp', ['number'], (a) => roundNumber(Math.exp(a[0] as number))) },
-  odd: { params: [['number']], fn: typed('odd', ['integer'], (a) => Math.abs(a[0] as number) % 2 === 1) },
-  even: { params: [['number']], fn: typed('even', ['integer'], (a) => (a[0] as number) % 2 === 0) },
+  odd: { params: [['number']], fn: (a, rt) => parity('odd', a, rt, 1) },
+  even: { params: [['number']], fn: (a, rt) => parity('even', a, rt, 0) },
 
   // ---- date and time
   now: {
@@ -762,6 +780,15 @@ const B: Record<string, Builtin> = {
     }),
   },
 };
+
+/** odd() and even(), on the exact value: a whole number with more than 15 digits keeps its last digit. */
+function parity(name: string, a: FeelValue[], rt: Runtime, want: number): FeelValue {
+  const v = a[0] ?? null;
+  if (v === null) return null;
+  if (!isNumber(v) || !numIsInteger(v)) return bad(rt, name, `needs a whole number, but got ${show(v)}.`);
+  const rest = numModulo(numAbs(v), 2);
+  return rest === null ? null : numCompare(rest, want) === 0;
+}
 
 function extreme(name: string, a: FeelValue[], rt: Runtime, sign: number): FeelValue {
   const list = listArg(a);

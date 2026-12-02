@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue } from '../src';
+import { checkFeel, evaluateFeel, evaluateUnaryTests, formatValue, renameInFeel } from '../src';
 
 /** Evaluates and shows the result as FEEL text. */
 function feel(text: string, context?: Record<string, unknown>): string {
@@ -115,6 +115,56 @@ describe('numbers have 34 digits', () => {
     expect(formatValue(evaluateFeel('mode([0.1234567890123456781, 0.1234567890123456781, 0.1234567890123456782])').value)).toBe('[0.1234567890123456781]');
     expect(evaluateFeel('mode([6, 1, 9, 6, 1])').json).toEqual([1, 6]);
     expect(evaluateFeel('mode([])').json).toEqual([]);
+  });
+
+  it('checks odd and even on exact whole numbers', () => {
+    expect(evaluateFeel('odd(9007199254740993)').json).toBe(true);
+    expect(evaluateFeel('even(9007199254740993)').json).toBe(false);
+    expect(evaluateFeel('even(12345678901234567890)').json).toBe(true);
+    expect(evaluateFeel('[odd(-3), even(-3), odd(0), even(0)]').json).toEqual([true, false, false, true]);
+    expect(evaluateFeel('odd(2.5)').issues[0].code).toBe('BAD_ARGUMENT');
+  });
+
+  it('keeps exact values in the median, and very small or very large numbers', () => {
+    expect(evaluateFeel('median([0.1234567890123456789]) = 0.1234567890123456789').json).toBe(true);
+    expect(formatValue(evaluateFeel('median([1, 0.1234567890123456789, 0.1234567890123456791, 0])').value)).toBe('0.123456789012345679');
+    expect(evaluateFeel('median([6, 1, 2, 3])').json).toBe(2.5);
+    expect(evaluateFeel('(1e-200 * 1e-200) / 1e-200 = 1e-200').json).toBe(true);
+    expect(evaluateFeel('1e-200 * 1e-200 > 0').json).toBe(true);
+    expect(evaluateFeel('(1e200 * 1e200) / 1e200 = 1e200').json).toBe(true);
+    expect(evaluateFeel('1e-200 * 0').json).toBe(0);
+  });
+
+  it('takes the modulo without a rounded quotient, and adds a tiny number to zero', () => {
+    expect(evaluateFeel('modulo(1e40, 3)').json).toBe(1);
+    expect(evaluateFeel('modulo(1e40, 7)').json).toBe(4);
+    expect(evaluateFeel('[modulo(12, 5), modulo(-12, 5), modulo(12, -5), modulo(-12, -5)]').json).toEqual([2, 3, -3, -2]);
+    expect(evaluateFeel('[modulo(5.5, 2), modulo(-5.5, 2), modulo(1, 0.3), modulo(10.1, 0)]').json).toEqual([1.5, 0.5, 0.1, null]);
+    expect(evaluateFeel('1e-5990 = (0 + 1e-5990)').json).toBe(true);
+    expect(evaluateFeel('sum([1e-5990]) = 1e-5990').json).toBe(true);
+    expect(evaluateFeel('1e-5990 - 0 = 1e-5990').json).toBe(true);
+  });
+
+  it('calculates the standard deviation on exact values', () => {
+    expect(evaluateFeel('stddev([9007199254740992, 9007199254740993])').json).toBeCloseTo(0.707106781186548, 12);
+    expect(evaluateFeel('stddev(2, 4, 7, 5)').json).toBe(2.08166599946613);
+  });
+
+  it('says when a number is too large or too small for a binary function', () => {
+    const r = evaluateFeel('sqrt(1e400)');
+    expect(r.value).toBe(null);
+    expect(r.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT' });
+    expect(r.issues[0].message).toContain('too large or too small for this function');
+    expect(evaluateFeel('log(1e400)').value).toBe(null);
+    expect(evaluateFeel('exp(1e-400)').value).toBe(null);
+    expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
+    // the same for a power that is not a whole number
+    const p = evaluateFeel('1e-400 ** 0.5');
+    expect(p.value).toBe(null);
+    expect(p.issues[0].code).toBe('NO_RESULT');
+    expect(evaluateFeel('1e400 ** 0.5').value).toBe(null);
+    expect(evaluateFeel('2 ** 0.5').json).toBe(1.4142135623731);
+    expect(evaluateFeel('1e-400 ** 2 = 1e-800').json).toBe(true);
   });
 
   it('gives plain JSON numbers to the host', () => {
@@ -420,6 +470,26 @@ describe('unary tests', () => {
       expect(r.matches).toBe(expected);
     });
   }
+});
+
+describe('rename of a name in FEEL text', () => {
+  const names = ['Loan request', 'A', 'age', 'Applicant'];
+  const cases: [string, string, string, string][] = [
+    ['{A: 2, B: A + 1}.B + A', 'A', 'X', '{A: 2, B: A + 1}.B + X'],
+    ['A + (for A in [1, 2] return A) [1] + A', 'A', 'X', 'X + (for A in [1, 2] return A) [1] + X'],
+    ['(function(A) A + 1)(A)', 'A', 'X', '(function(A) A + 1)(X)'],
+    ['some A in [A] satisfies A > 1', 'A', 'X', 'some A in [X] satisfies A > 1'],
+    ['Applicant.age + age', 'age', 'years', 'Applicant.age + years'],
+    ['{age: age + 1}.age', 'age', 'years', '{age: years + 1}.age'],
+    ['"age" + string(age)', 'age', 'years', '"age" + string(years)'],
+    ['Loan  request.amount > A', 'Loan request', 'The loan', 'The loan.amount > A'],
+    ['[1, 2, 3][item > A]', 'A', 'X', '[1, 2, 3][item > X]'],
+  ];
+  for (const [text, from, to, expected] of cases) it(`${text}: ${from} to ${to}`, () => expect(renameInFeel(text, from, to, { names })).toBe(expected));
+  it('works in table cells, and says when the text cannot be read', () => {
+    expect(renameInFeel('> A, < A - 5', 'A', 'X', { mode: 'unaryTests', names })).toBe('> X, < X - 5');
+    expect(renameInFeel('A +', 'A', 'X', { names })).toBe(null);
+  });
 });
 
 describe('errors are clear', () => {

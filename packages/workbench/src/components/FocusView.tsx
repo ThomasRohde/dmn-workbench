@@ -2,6 +2,7 @@
  * Focus: the full-size editor for the selected decision, BKM or input.
  * Top line: what it reads and where it is used. Then the logic. Then why the result came out.
  */
+import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
 import { useStore, update, select, openFocus, openTypes, show, currentCase, currentResult, setState, openAsk, type State } from '../store';
@@ -344,21 +345,24 @@ export function FocusView({ narrow }: { narrow: boolean }) {
     const old = exprOf(liveNode);
     const oldTable = old?.kind === 'decisionTable' ? old : undefined;
     const text = (r: TableRule) => JSON.stringify([r.inputEntries.map(c => c.text), r.outputEntries.map(c => c.text), r.annotationEntries]);
-    const oldRules = new Map((oldTable?.rules ?? []).map(r => [r.id, text(r)]));
+    // rules are matched by id, or by content and place when the model has no rule ids
+    const oldRules = oldTable?.rules ?? [];
+    const match = matchRules(oldRules, expr.rules);
     marks = new Map();
     expr.rules.forEach((r, i) => {
-      const before = oldRules.get(r.id);
-      if (before === undefined) marks!.set(i, 'added');
-      else if (before !== text(r)) marks!.set(i, 'changed');
+      const from = match.from[i];
+      if (from === undefined) marks!.set(i, 'added');
+      else if (text(oldRules[from]) !== text(r)) marks!.set(i, 'changed');
     });
     removed = new Map();
-    const kept = new Map(expr.rules.map((r, i) => [r.id, i]));
+    const newPlace = new Map<number, number>();
+    match.from.forEach((from, i) => { if (from !== undefined) newPlace.set(from, i); });
     let waiting: TableRule[] = [];
-    for (const r of oldTable?.rules ?? []) {
-      const at = kept.get(r.id);
+    oldRules.forEach((r, i) => {
+      const at = newPlace.get(i);
       if (at === undefined) waiting.push(r);
-      else if (waiting.length) { removed.set(at, [...(removed.get(at) ?? []), ...waiting]); waiting = []; }
-    }
+      else if (waiting.length) { removed!.set(at, [...(removed!.get(at) ?? []), ...waiting]); waiting = []; }
+    });
     if (waiting.length) removed.set(expr.rules.length, waiting);
   }
 
