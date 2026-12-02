@@ -10,8 +10,21 @@ interface Open { bracket: '(' | '[' | '{' | 'rev'; /** `..` was seen directly in
 /** The words after which a value starts, so that a `]` there opens a range. */
 const BEFORE_VALUE = /(^|[,(\[{:=<>+\-*/]|\b(in|not|and|or|then|else|return|satisfies|between))\s*$/;
 
-/** Texts are replaced by `""`, so that brackets, dots and quotes inside them do not count. A text that is not closed stays. */
-const withoutTexts = (text: string) => text.replace(/"(\\.|[^"\\])*"/g, '""');
+/** A text, a block comment (slash star ... star slash), or a comment from two slashes to the end of the line. */
+const TEXT_OR_COMMENT = /"(\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/.*/g;
+
+/**
+ * Texts are replaced by `""` and comments by a space, so that brackets, dots and quotes inside them do not count.
+ * A text or a comment that is not closed stays.
+ */
+const withoutTexts = (text: string) => text.replace(TEXT_OR_COMMENT, found => (found[0] === '"' ? '""' : ' '));
+
+/** The end of the text is inside a text or a comment: a quote or a `/*` is not closed, or a `//` comment is open. */
+function endsInTextOrComment(before: string): boolean {
+  let lineComment = false;
+  const rest = before.replace(TEXT_OR_COMMENT, found => { if (found.startsWith('//')) lineComment = true; return ' '; });
+  return lineComment || rest.includes('"') || rest.includes('/*');
+}
 
 /** The brackets that are open at the end of the text, the outer one first. */
 function openBrackets(before: string): Open[] {
@@ -58,8 +71,8 @@ export type BracketFix =
  */
 export function rangeBracketFix(typed: string, before: string, after: string): BracketFix | null {
   if (typed !== ')' && typed !== ']' && typed !== '[') return null;
-  // inside a text (a quote that is not closed before the cursor) a bracket is only a character
-  if (withoutTexts(before).replace(/""/g, '').includes('"')) return null;
+  // inside a text or a comment a bracket is only a character
+  if (endsInTextOrComment(before)) return null;
   const stack = openBrackets(before);
   const open = stack[stack.length - 1];
   if (!open) return null;

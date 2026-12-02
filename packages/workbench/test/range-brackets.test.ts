@@ -23,6 +23,15 @@ describe('brackets of a FEEL range in the editor', () => {
     expect(rangeBracketFix(')', '["a\\"b".."z"', ']')).toEqual({ kind: 'replace-next' });
     expect(rangeBracketFix(']', '("a\\"(b".."z"', ')')).toEqual({ kind: 'replace-next' });
   });
+  it('brackets inside a comment do not count', () => {
+    expect(rangeBracketFix(')', '/* [1..2', '] */ 3')).toBeNull();            // the cursor is inside a comment
+    expect(rangeBracketFix(')', '1 // [1..2', ']')).toBeNull();
+    expect(rangeBracketFix('[', '/* ]1..2', ' */')).toBeNull();
+    expect(rangeBracketFix(')', '[1..2 /* ] */', ']')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', '[1..2', '] /* ) */')).toEqual({ kind: 'replace-next' });
+    expect(rangeBracketFix(')', '[1 /* .. */, 2', ']')).toBeNull();           // the dots are inside a comment
+    expect(rangeBracketFix(')', '"/*" + [1..2', ']')).toEqual({ kind: 'replace-next' }); // a text, not a comment
+  });
   it('lists, calls and other text stay as they are', () => {
     expect(rangeBracketFix(')', '[1, 2', ']')).toBeNull();            // a list, not a range
     expect(rangeBracketFix(']', 'sum(1, 2', ')')).toBeNull();          // a call
