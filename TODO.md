@@ -7,8 +7,8 @@ Last update: 2 December 2026.
 
 ## In work now
 
-- **Imported models in the workbench.** Load imports, an imports panel, imported nodes on the Map,
-  qualified names in editors and tests, wizards for models with imports. The engine part is done.
+- Nothing at the moment. (Imported models in the workbench are done: see the list under "Workbench"
+  for what is missing or weak.)
 
 ## Next
 
@@ -45,6 +45,19 @@ Last update: 2 December 2026.
 
 ## Workbench
 
+- Imported models, what is missing or weak:
+  - Imported elements are read only, and lines between two imported elements are not drawn on the Map.
+  - Only files of the workspace are loaded. A web address in `locationURI` is not.
+  - The list of problems covers the open model. An imported model shows its own problems only when it is opened.
+  - Removing an import does not touch FEEL text; a rename of an import is a text replace with rules (as element renames).
+  - "Try it" and the list of calls do not show for an imported BKM in Focus; an imported decision service shows as a
+    plain box without its decisions.
+  - The wizard starter (`Create sidecar`) makes steps for the inputs of the model only; the wizard still asks for
+    imported inputs. A rename of an import updates input and decision names in the sidecar, not field paths.
+  - A model that is imported under two names shows its elements under the first name on the Map.
+  - Imported models are not part of undo: a change of an imported file on disk is loaded at once.
+  - When "Choose the file…" picks a file with another namespace, the import takes that namespace without asking.
+  - Columns for imported results in the test rail are kept in the browser (local storage), not in a file.
 - Decision table: the text of a merged cell sits at the top of the group, not in the middle. A split
   cell is forgotten when another table opens. No sticky header for large tables.
 - Decision service frames on the Map cannot be resized by hand; auto layout can put other nodes

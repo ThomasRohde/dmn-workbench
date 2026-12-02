@@ -4,7 +4,12 @@
  * actions and check IDs that can be found in the FEEL text. No engine calls.
  */
 import type { DmnModel, ItemDefinition } from '../engine';
-import { decisionsOf, inputsOf, eachFeelText, exprOf, linksOf } from '../model-ops';
+import { decisionsOf, eachFeelText, exprOf, findType, linksOf } from '../model-ops';
+import * as engine from '../engine';
+import { importsVersion } from '../imports/registry';
+
+/** The inputs of the model and the inputs of imported models that its decisions need (`rates.Customer`). */
+const inputsOf = (model: DmnModel) => engine.inputsFor(model);
 
 export interface FieldFact { path: string; typeRef?: string; group: boolean; allowed: string[] }
 export interface IntakeFact { decision: string; input: string; version?: string }
@@ -39,7 +44,8 @@ type TypeLike = { typeRef?: string; allowedValues?: { text: string }; typeConstr
 
 /** The field paths of a type, as the form wizard names them: `age`, `address.city`, or `value` for a type without fields. */
 export function fieldsOfType(model: DmnModel, typeRef: string | undefined): FieldFact[] {
-  const types = new Map(model.itemDefinitions.map(t => [t.name, t]));
+  // a type of the model, or a type of an imported model (`rates.tCustomer`)
+  const types = { has: (name: string) => !!findType(model, name), get: (name: string) => findType(model, name) };
   const resolve = (def: TypeLike) => {
     let components = def.components ?? [];
     let ref = def.typeRef;
@@ -86,10 +92,11 @@ export function topDecisionOf(model: DmnModel): string | undefined {
 }
 
 const cache = new WeakMap<DmnModel, ModelFacts>();
+const cacheVersion = new WeakMap<DmnModel, number>();
 
 export function modelFacts(model: DmnModel): ModelFacts {
   const known = cache.get(model);
-  if (known) return known;
+  if (known && cacheVersion.get(model) === importsVersion()) return known;
   const texts: string[] = [];
   for (const el of model.drgElements) eachFeelText(exprOf(el), t => { texts.push(t); return t; });
   const all = texts.join('\n');
@@ -112,5 +119,6 @@ export function modelFacts(model: DmnModel): ModelFacts {
   }
   const facts: ModelFacts = { decisions: decisionsOf(model).map(d => d.name), inputs: inputsOf(model).map(i => i.name), topDecision: topDecisionOf(model), questionKeys, actions, gateIds, intake };
   cache.set(model, facts);
+  cacheVersion.set(model, importsVersion());
   return facts;
 }

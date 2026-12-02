@@ -4,7 +4,9 @@
  */
 import type { DmnModel, ItemDefinition } from '../engine';
 import { useStore, update } from '../store';
-import { BUILTIN_TYPES, uid } from '../model-ops';
+import { BUILTIN_TYPES, uid, findType } from '../model-ops';
+import { importedTypeNames } from '../imports/registry';
+import { openImports } from '../imports/state';
 import { IconClose, IconPlus, IconTrash } from './icons';
 import { CopilotButton } from '../copilot/CopilotUI';
 
@@ -39,7 +41,9 @@ export function TypesEditor() {
   const model = s.model!;
   const defs = model.itemDefinitions;
   const change = (label: string, fn: (defs: ItemDefinition[], m: DmnModel) => string | null | void, key?: string) => update(label, m => fn(m.itemDefinitions, m), { key });
-  const typeOptions = (own?: string) => [...BUILTIN_TYPES, ...defs.map(d => d.name).filter(n => n !== own)];
+  // the types of imported models can be used as the type of a field or as a base type (rates.tCustomer)
+  const imported = importedTypeNames(model);
+  const typeOptions = (own?: string) => [...BUILTIN_TYPES, ...defs.map(d => d.name).filter(n => n !== own), ...imported];
 
   return (
     <div class="focus-main types">
@@ -113,6 +117,19 @@ export function TypesEditor() {
         <button class="btn" onClick={() => change('Add type', list => { let n = 't' + 'Type'; for (let i = 2; list.some(x => x.name === n); i++) n = 'tType' + i; list.push({ id: uid('type'), name: n, typeRef: 'string', isCollection: false, components: [] }); })}><IconPlus />Simple type</button>
         <button class="btn" onClick={() => change('Add type', list => { let n = 'tRecord'; for (let i = 2; list.some(x => x.name === n); i++) n = 'tRecord' + i; list.push({ id: uid('type'), name: n, isCollection: false, components: [{ id: uid('field'), name: 'field1', typeRef: 'string', isCollection: false, components: [] }] }); })}><IconPlus />Structure</button>
       </div>
+      {imported.length > 0 && (
+        <section class="type-imported" aria-label="Types of imported models" data-imported-types>
+          <h2>Types of imported models <span class="muted">Read only. Use them by their full name.</span></h2>
+          <ul class="field-list">
+            {imported.map(name => {
+              const def = findType(model, name);
+              const fields = def?.components ?? [];
+              return <li key={name}><span class="mono">{name}</span><span class="muted">{fields.length ? fields.map(f => `${f.name}: ${f.typeRef ?? 'Any'}`).join(', ') : `${def?.typeRef ?? 'Any'}${def?.allowedValues?.text ? ` · ${def.allowedValues.text}` : ''}`}</span></li>;
+            })}
+          </ul>
+          <button class="link" onClick={openImports}>Open the imports</button>
+        </section>
+      )}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 // decision services), a table with 200 rules, the file watcher, the wizard (smoke-wizard.mjs), the Copilot actions
 // (smoke-copilot.mjs), the Help view (smoke-help.mjs) and three panel widths.
 // ONLY=wizard runs the wizard part alone. ONLY=copilot runs the Copilot actions part alone. ONLY=help runs the help part alone.
+// ONLY=imports runs the imported models part alone (smoke-imports.mjs).
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -16,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
+import { importsChecks } from './smoke-imports.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // PORT=<number> runs the test on another port, for two runs at the same time
@@ -83,7 +85,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
@@ -480,6 +482,15 @@ try {
   if (!ONLY || ONLY === 'copilot') {
     try { await copilotChecks({ page, check, action, post, shot, ws, URL, count, text }); } catch (e) {
       if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped.png') }).catch(() => {}); }
+      throw e;
+    }
+    await action('open_file', { path: 'models/order-price.dmn' });
+  }
+
+  // ---------------------------------------------------------------- imported models
+  if (!ONLY || ONLY === 'imports') {
+    try { await importsChecks({ page, check, action, shot, ws, URL, count, text }); } catch (e) {
+      if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, 'stopped-imports.png') }).catch(() => {}); }
       throw e;
     }
     await action('open_file', { path: 'models/order-price.dmn' });

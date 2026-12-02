@@ -1,0 +1,15 @@
+# Test cases for the shared rates model.
+model: rates.dmn
+
+cases:
+  - name: North
+    inputs:
+      Customer: { name: Ann, region: North, loyalty years: 1 }
+    expect:
+      Base rate: 0.05
+
+  - name: West
+    inputs:
+      Customer: { name: Bo, region: West, loyalty years: 6 }
+    expect:
+      Base rate: 0.09

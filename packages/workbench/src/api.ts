@@ -16,6 +16,8 @@ const post = <T>(url: string, body: unknown) => call<T>(url, { method: 'POST', h
 
 export const getInfo = () => call<ServerInfo>('api/info');
 export const listFiles = async () => (await call<{ files: FileEntry[] }>('api/files')).files;
+/** Every .dmn file of the workspace with the namespace and the name of its model: for finding and choosing imported models. */
+export const listModelIndex = async () => (await call<{ models: { path: string; namespace: string; name: string }[] }>('api/models')).models;
 export const readFile = (path: string) => call<{ path: string; content: string; mtime: number }>('api/file?path=' + encodeURIComponent(path));
 export async function readFileOrNull(path: string) {
   try { return await readFile(path); } catch (e) { if ((e as { status?: number }).status === 404) return null; throw e; }

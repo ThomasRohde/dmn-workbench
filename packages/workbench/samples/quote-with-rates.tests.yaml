@@ -1,0 +1,31 @@
+# Test cases for the quote model. The customer is an input of the imported model "rates":
+# its value is given under the qualified name rates.Customer.
+model: quote-with-rates.dmn
+
+cases:
+  - name: New customer in the North
+    inputs:
+      Order: { amount: 1000, express: false }
+      rates.Customer: { name: Ann, region: North, loyalty years: 1 }
+    expect:
+      Discount: 0
+      Customer band: Standard
+      Price: 1050
+      rates.Base rate: 0.05   # a result of the imported model
+
+  - name: Loyal customer in the West, express
+    inputs:
+      Order: { amount: 1000, express: true }
+      rates.Customer: { name: Bo, region: West, loyalty years: 6 }
+    expect:
+      Discount: 0.1
+      Customer band: Gold
+      Price: 996   # 1000 * 1.09 * 0.9 + 15
+
+  - name: Three years in the South
+    inputs:
+      Order: { amount: 200, express: false }
+      rates.Customer: { name: Cy, region: South, loyalty years: 3 }
+    expect:
+      Discount: 0.05
+      Price: 203.3

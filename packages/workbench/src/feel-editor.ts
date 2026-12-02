@@ -130,6 +130,32 @@ function applyName(label: string, insert = label, cursorBack = 0) {
   };
 }
 
+/**
+ * After the name of an import and a dot (`rates.`): the elements of that imported model.
+ * The scope has them with their qualified names (`rates.Base rate`), so the text before the dot is looked up
+ * as the first part of those names.
+ */
+function qualifiedCompletion(ctx: CompletionContext, scope: ScopeName[], head: string, typed: string): CompletionResult | null {
+  const prefixes = new Set<string>();
+  for (const s of scope) {
+    if (s.kind === 'field' || s.kind === 'parameter' || s.kind === 'entry') continue;
+    for (let i = s.name.indexOf('.'); i > 0; i = s.name.indexOf('.', i + 1)) prefixes.add(s.name.slice(0, i));
+  }
+  const prefix = [...prefixes].sort((a, b) => b.length - a.length).find(p => head.endsWith(p) && !/[\w]/.test(head[head.length - p.length - 1] ?? ''));
+  if (!prefix) return null;
+  const kids = scope.filter(s => s.kind !== 'field' && s.name.startsWith(prefix + '.'));
+  if (!kids.length) return null;
+  return {
+    from: ctx.pos - typed.length, validFor: /^[\w ]*$/,
+    options: kids.map(s => {
+      const label = s.name.slice(prefix.length + 1);
+      return s.kind === 'function'
+        ? { label, type: 'function', detail: `(${(s.params ?? []).join(', ')}) · imported`, apply: applyName(label, label + '()', s.params?.length ? 1 : 0) }
+        : { label, type: 'variable', detail: [s.typeRef, 'imported'].filter(Boolean).join(' · '), apply: applyName(label) };
+    }),
+  };
+}
+
 function completionSource(opts: FeelEditorOptions) {
   return (ctx: CompletionContext): CompletionResult | null => {
     const scope = opts.scope();
@@ -139,7 +165,7 @@ function completionSource(opts: FeelEditorOptions) {
       const head = before.slice(0, dot.index).trimEnd();
       const owner = scope.filter(s => s.kind !== 'function').sort((a, b) => b.name.length - a.name.length)
         .find(s => head.endsWith(s.name) && !/[\w]/.test(head[head.length - s.name.length - 1] ?? ''));
-      if (!owner) return null;
+      if (!owner) return qualifiedCompletion(ctx, scope, head, dot[1]);
       const kids = scope.filter(s => s.name.startsWith(owner.name + '.') && !s.name.slice(owner.name.length + 1).includes('.'));
       if (!kids.length) return null;
       return {

@@ -10,6 +10,8 @@ import {
 import { MapView } from './MapView';
 import { FocusView } from './FocusView';
 import { TestRail, CaseDialog } from './TestRail';
+import { ImportsPanel, ImportProblems, IconImport } from '../imports/ImportsUI';
+import { openImports } from '../imports/state';
 import { GoTo } from './GoTo';
 import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
@@ -40,6 +42,12 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
           <button class="file" title={`${s.filePath ?? 'No model is open'}${dirty ? ' (changes not saved)' : ''}. Click to open another model.`} onClick={() => setState({ goTo: true })}>
             <span class="file-name">{file}</span>{dirty && <span class="dirty" aria-label="Changes not saved" />}
           </button>
+          {s.model && (s.imports.length > 0 || !narrow) && (
+            <button class={`btn ghost sm imports-top${s.imports.some(i => i.state !== 'loaded') ? ' warn' : ''}`} data-imports-top aria-label={`Imports: ${s.imports.length}`}
+              title={s.imports.length ? `This model imports ${s.imports.map(i => i.name || '(no name)').join(', ')}. Click to see and change the imports.` : 'This model imports no other model. Click to add an import.'} onClick={openImports}>
+              <IconImport />{s.imports.length > 0 && <span>{s.imports.length}</span>}
+            </button>
+          )}
         </div>
         {!narrow && nav}
         <span class="grow" />
@@ -127,6 +135,7 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       // Esc closes the window on top, also when the focus is not inside it (yet)
+      if (e.key === 'Escape' && !e.defaultPrevented && !s.confirm && !s.help && !s.ask && !s.goTo && s.importsPanel) { e.preventDefault(); setState({ importsPanel: false }); return; }
       if (e.key === 'Escape' && !e.defaultPrevented && (s.confirm || s.help || s.ask || s.goTo)) {
         e.preventDefault();
         setState(s.confirm ? { confirm: null } : s.help ? { help: false } : s.ask ? { ask: null } : { goTo: false });
@@ -165,6 +174,7 @@ export function App() {
       {!s.ready ? <main class="welcome loading" aria-busy="true"><span class="spinner" aria-hidden="true" /><p class="muted">Loading the workbench…</p></main> : !s.model ? (view === 'help' ? <HelpView narrow={narrow} /> : <Welcome s={s} />) : (
         <>
           {s.engine === 'stub' && <div class="banner warn">The stub engine is in use. Results are rough. Build with the real engine before you trust them.</div>}
+          <ImportProblems s={s} />
           {s.diskChanged && (
             <div class="banner warn" role="alert">
               <span>The file changed on disk while you have changes that are not saved.</span>
@@ -189,6 +199,7 @@ export function App() {
       )}
       {s.answerOpen && <AnswerPanel />}
       {s.goTo && <GoTo narrow={narrow} />}
+      {s.importsPanel && s.model && <ImportsPanel />}
       {s.ask && <AskDialog />}
       <CopilotHost />
       {s.help && <HelpSheet />}

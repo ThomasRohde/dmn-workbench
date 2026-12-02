@@ -585,10 +585,10 @@ results:
         <Sub id="copilot-actions">What Copilot can do</Sub>
         <p>Copilot works on the model through actions of the workbench. It sees the model as it is on your screen, with the changes that are not saved.</p>
         <dl class="hp-defs">
-          <div><dt>Explain</dt><dd>Read the model: a summary, one element in full, what you selected, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
+          <div><dt>Explain</dt><dd>Read the model: a summary, one element in full (also an imported one), what you selected, the imports, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
           <div><dt>Check</dt><dd>Check the whole model, check one table for gaps and overlaps, and check the wizard.</dd></div>
           <div><dt>Test</dt><dd>Run all test cases, evaluate one case or new input values with the reasons, and propose new test cases.</dd></div>
-          <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
+          <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
         </dl>
         <Note>Copilot cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
         <Note tone="warn">Without a connection to Copilot, the window says “Not connected to Copilot”. The request is then not sent. The panel shows the text that Copilot would get. You can copy it into a chat.</Note>
@@ -610,6 +610,7 @@ results:
           <div class="hp-filecard"><File>name.wizard.html</File><b>The built wizard</b><span>Written by <Ui>Build HTML file</Ui>. One file that runs alone.</span></div>
         </div>
         <p>Click the file name in the top bar, or press <Keys k="Ctrl|K" />, to open another model of the workspace or to make a new one.</p>
+        <p>A model can also use other models: see <a href="#help-imports" data-help-go="imports">Imported models</a>. An imported model is a <File>.dmn</File> file of its own, somewhere in the workspace. The model that imports it keeps only the name of the import, the namespace and the place of the file. Saving never writes to an imported file.</p>
 
         <Sub id="files-save">Saving</Sub>
         <p><Ui>Save</Ui> (<Keys k="Ctrl|S" />) writes the model, the tests and the sidecar in one go. The diagram is saved in the model file: the positions of the nodes and the bends of the lines.</p>
@@ -629,7 +630,70 @@ results:
         <ul>
           <li>When you have no unsaved changes, the new file loads at once. Your place in the model is kept.</li>
           <li>When you have unsaved changes, a yellow bar asks: <Ui>Load the file from disk</Ui> or <Ui>Keep my version</Ui>.</li>
+          <li>When the file of an imported model changes, it is loaded again at once. Your own changes are not touched.</li>
         </ul>
+      </>
+    ),
+  },
+  // ------------------------------------------------------------------ imported models
+  {
+    id: 'imports', title: 'Imported models', about: 'Use the decisions, inputs, functions and data types of another model.',
+    subs: [
+      { id: 'imports-what', title: 'What an import is' }, { id: 'imports-panel', title: 'The Imports panel' }, { id: 'imports-map', title: 'Imported nodes on the Map' },
+      { id: 'imports-names', title: 'Names in FEEL and in types' }, { id: 'imports-tests', title: 'Test cases and wizards' }, { id: 'imports-problems', title: 'When an import is not loaded' },
+    ],
+    body: () => (
+      <>
+        <Sub id="imports-what">What an import is</Sub>
+        <p>A model can use parts of another model: its decisions, its input data, its functions (BKMs and decision services) and its data types. The other model stays a file of its own. Many models can share it, for example one file with the rates of the company.</p>
+        <p>Each import has a <b>name</b>. That name comes first in the names of the imported elements: with the import <Code>rates</Code>, the decision “Base rate” of that model is <Code>rates.Base rate</Code> here.</p>
+        <p>The samples show it: <File>quote-with-rates.dmn</File> imports <File>rates.dmn</File>.</p>
+        <Note>Imported elements are read only. To change one, open its own model: <Ui>Open in its own model</Ui>.</Note>
+
+        <Sub id="imports-panel">The Imports panel</Sub>
+        <p>Open it with the small <Ui>Imports</Ui> button beside the file name, with <Ui>Imports</Ui> in the toolbar of the Map, or with <Keys k="Ctrl|K" /> and “Imports”.</p>
+        <dl class="hp-defs">
+          <div><dt>Add an import</dt><dd>Choose a <File>.dmn</File> file of the workspace and press <Ui>Add import</Ui>. The name comes from the name of that model, made safe for FEEL. The file and the namespace are filled in.</dd></div>
+          <div><dt>Rename</dt><dd>Type a new name and press <Keys k="Enter" />. The names in FEEL, in types, in the test cases and in the wizard sidecar change with it, in one undo step.</dd></div>
+          <div><dt>Open</dt><dd>Opens the imported model in the workbench. With unsaved changes, the workbench asks first.</dd></div>
+          <div><dt>Choose the file…</dt><dd>Points the import at another file of the workspace. The import takes the namespace of that file.</dd></div>
+          <div><dt>Remove</dt><dd>An import that is still used is not removed. The panel lists where it is used. <Ui>Remove the uses too</Ui> takes away the lines, the nodes, the types and the values in the test cases. FEEL text is never changed for you.</dd></div>
+        </dl>
+        <p>The panel shows for each import its file, the name of its model, its namespace, and if it is loaded.</p>
+
+        <Sub id="imports-map">Imported nodes on the Map</Sub>
+        <p><Ui>Imports</Ui> in the toolbar of the Map opens the list of imported elements. Click one to put it on the Map, or drag it there. Then drag from its small circle to a decision of your model: that makes the line.</p>
+        <ul>
+          <li>An imported node has a lighter fill, a dotted outline and the small mark “imported”. Its name starts with the name of the import.</li>
+          <li>It cannot be renamed or changed. <Keys k="Del" /> takes it off the Map, with the lines to it. The element stays in its own model.</li>
+          <li>Double-click it to see it in Focus, read only, with its own table or FEEL and with the result for the selected test case.</li>
+          <li>A line always ends at an element of your model. Lines between two imported elements are not drawn.</li>
+        </ul>
+
+        <Sub id="imports-names">Names in FEEL and in types</Sub>
+        <p>A decision can use an imported element when it has a line to it, as with every other element. Then write the qualified name:</p>
+        <ul>
+          <li><Code>rates.Base rate</Code> is the result of an imported decision.</li>
+          <li><Code>rates.Customer.region</Code> is a field of an imported input.</li>
+          <li><Code>rates.Loyalty discount(3)</Code> calls an imported function.</li>
+          <li><Code>rates.tCustomer</Code> is an imported data type. It is in every list of types.</li>
+        </ul>
+        <p>The FEEL editor offers these names. Type the name of the import and a dot to see what the import has.</p>
+
+        <Sub id="imports-tests">Test cases and wizards</Sub>
+        <ul>
+          <li>An input of an imported model is an input of your test cases, under its qualified name: <Code>rates.Customer</Code>. The case editor shows its fields.</li>
+          <li><Ui>Imported results</Ui> in the test rail adds the result of an imported decision as a column. A case can then check it too.</li>
+          <li>The wizard asks for the imported inputs as its own steps. <Ui>Build HTML file</Ui> puts the imported models into the HTML file.</li>
+        </ul>
+
+        <Sub id="imports-problems">When an import is not loaded</Sub>
+        <p>The workbench looks for the file that the import names, seen from the folder of your model. When there is no such file, it looks for a <File>.dmn</File> file in the workspace with the namespace of the import.</p>
+        <dl class="hp-defs">
+          <div><dt>File not found</dt><dd>No file was found. A bar at the top says so. Press <Ui>Choose the file…</Ui> and pick the right file.</dd></div>
+          <div><dt>Wrong namespace</dt><dd>The file is another model than the import asks for. Choose the right file, or choose this file again to take its namespace.</dd></div>
+        </dl>
+        <p>The workbench watches the files of the imported models. When one changes on disk, it is loaded again and all test cases run again.</p>
       </>
     ),
   },
@@ -709,7 +773,7 @@ results:
       <>
         <p>These things do not work yet, or work in a limited way.</p>
         <dl class="hp-defs">
-          <div><dt>Imported models</dt><dd>The engine can evaluate a model that imports other models. The screens of the workbench for imported models are being built. Until then, the workbench opens one model at a time. It keeps the imports in the file, but it does not load the imported models.</dd></div>
+          <div><dt>Imported models</dt><dd>Imported elements are read only: open the imported model to change them. The files must be in the workspace: a web address is not loaded. A type of an imported model is written <Code>rates.tCustomer</Code>; the older way with an XML prefix is kept in the file but not understood. A model that is imported under two names has one set of input values. Lines between two imported elements are not drawn. The list of problems covers the open model: open an imported model to see its own problems.</dd></div>
           <div><dt>Java and PMML functions</dt><dd>They are kept in the file. A call gives null and a message.</dd></div>
           <div><dt>Some boxed expressions</dt><dd>Boxed conditional, for, every, some and filter are kept in the file and shown as read only. Write them as FEEL expressions to change them.</dd></div>
           <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code>, <Code>stddev</Code> and <Code>median</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>

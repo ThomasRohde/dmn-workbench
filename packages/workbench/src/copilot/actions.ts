@@ -14,7 +14,7 @@ import { contextText, HOW, HOW_WIZARD } from '../ask';
 
 /** Where an action shows. */
 export type Place =
-  | 'node' | 'nodes' | 'canvas' | 'next' | 'link'
+  | 'node' | 'importedNode' | 'nodes' | 'canvas' | 'next' | 'link'
   | 'rule' | 'cell' | 'column' | 'table' | 'gap' | 'overlap'
   | 'feel' | 'case' | 'railColumn' | 'rail' | 'types' | 'type'
   | 'wizardProblem' | 'wizardPart' | 'wizard';
@@ -100,12 +100,12 @@ const thing = (c: Ctx) => (c.el?.kind === 'bkm' ? 'function' : c.el?.kind === 'd
 export const ACTIONS: CopilotAction[] = [
   // ---------------------------------------------------------------- a node on the Map (also the Focus header)
   {
-    id: 'explain', label: c => `Explain this ${thing(c)}`, hint: 'Says in plain words what it does and how.', places: ['node'], expects: 'explanation',
+    id: 'explain', label: c => `Explain this ${thing(c)}`, hint: 'Says in plain words what it does and how.', places: ['node', 'importedNode'], expects: 'explanation',
     when: c => hasLogic(c) || c.el?.kind === 'decisionService',
     request: c => `Explain ${c.q} in plain words for a business reader: what it decides, what it reads, and how its ${c.table ? 'rules work' : 'logic works'}. Give one short example with the values of the selected test case.`,
   },
   {
-    id: 'why-result', label: 'Why this result?', hint: 'Explains the result of this decision for the selected test case, step by step.', places: ['node'], expects: 'explanation',
+    id: 'why-result', label: 'Why this result?', hint: 'Explains the result of this decision for the selected test case, step by step.', places: ['node', 'importedNode'], expects: 'explanation',
     when: c => c.el?.kind === 'decision' && !!caseOf(c) && !!resultOf(c)?.evaluation?.decisions[c.el.id],
     request: c => `Why is ${c.q} ${show(resultOf(c)!.evaluation!.decisions[c.el!.id].value, 60)} for the test case "${caseOf(c)!.name}"? Explain it step by step: the input values, the rule or the formula that gives the result, and the results of the decisions it reads.`,
   },
@@ -330,6 +330,7 @@ export function actionsFor(s: State, t: Target): CopilotAction[] {
 
 const GETS: Record<Place, string> = {
   node: 'this element as text, with its table or FEEL, the check of its table and the selected test case',
+  importedNode: 'this imported element as text, with its table or FEEL, and the selected test case',
   nodes: 'the selected elements as text and the selected test case',
   canvas: 'the list of elements, the test results and the problems of the model',
   next: 'this element as text and the decisions that use it already',
@@ -416,6 +417,7 @@ export function targetLabel(s: State, t: Target): string {
   const c = ctxOf(s, t);
   const name = c.el ? `“${nodeLabel(c.el)}”` : '';
   switch (t.place) {
+    case 'importedNode':
     case 'node': return c.el ? `${thing(c)} ${name}` : 'the model';
     case 'nodes': return `${t.elementIds?.length ?? 0} selected nodes`;
     case 'canvas': return 'the whole model';
@@ -447,9 +449,11 @@ export function focusText(s: State, t: Target): string {
   if (!model) return out.concat('No model is open.').join('\n');
   const name = (id?: string) => { const x = findNode(model, id); return x ? `"${nodeLabel(x)}"` : 'a node that does not exist any more'; };
   switch (t.place) {
+    case 'importedNode':
     case 'node': {
       if (!el) break;
       out.push(`The ${thing(c)} ${c.q}. Its text is in the context below.`);
+      if (t.place === 'importedNode') out.push('It belongs to an imported model and is read only in this model: explain it, but do not propose a change of it.');
       if (el.kind === 'textAnnotation') out.push('The note:', '"""', el.text, '"""');
       if (el.kind === 'knowledgeSource') out.push(`Knowledge source "${el.name}"${el.locationURI ? `, location ${el.locationURI}` : ''}${el.description ? `. Description: ${el.description}` : ''}`);
       if (el.kind === 'inputData') {

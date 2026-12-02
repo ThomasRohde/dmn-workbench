@@ -19,6 +19,9 @@ import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
 import { HelpLink } from '../help/nav';
+import { importedInfo, importedOnDiagram } from '../imports/registry';
+import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
+import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -103,10 +106,12 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const [bend, setBend] = useState<{ linkId: string; mids: Point[]; index: number } | null>(null);
 
   const nodes = useMemo(() => {
-    const all = [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[];
+    // elements of imported models that are on this diagram come with the model's own nodes
+    const all = [...model.drgElements, ...importedOnDiagram(model), ...model.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[];
     // frames first, so that the decisions inside a decision service are drawn on top of it
     return [...all.filter(n => n.kind === 'decisionService'), ...all.filter(n => n.kind !== 'decisionService')];
-  }, [model]);
+  }, [model, s.importsRev]);
+  const [palette, setPalette] = useState(false);
   const override = useMemo(() => {
     if (!drag) return undefined;
     const map = new Map<string, Bounds>();
@@ -116,16 +121,17 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const boundsOf = (id: string) => override?.get(id) ?? shapeOf(model, id)?.bounds;
   const edges = useMemo(() => {
     const list = edgeGeometry(model, override);
+    void s.importsRev; // lines to imported nodes are worked out again when the imported models are loaded
     if (!bend) return list;
     return list.map(e => (e.link.id === bend.linkId ? { ...e, points: [e.points[0], ...bend.mids, e.points[e.points.length - 1]] } : e));
-  }, [model, override, bend]);
+  }, [model, override, bend, s.importsRev]);
 
   // proposal: nodes and lines that would be new
   const ghost = useMemo(() => {
     const p = s.proposal?.model;
     if (!p) return null;
     const have = new Set(nodes.map(n => n.id));
-    const newNodes = ([...p.drgElements, ...p.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[]).filter(n => !have.has(n.id));
+    const newNodes = ([...p.drgElements, ...importedOnDiagram(p), ...p.artifacts.filter(a => a.kind === 'textAnnotation')] as AnyNode[]).filter(n => !have.has(n.id));
     const haveLinks = new Set(edges.map(e => e.link.source + '>' + e.link.target));
     const newEdges = edgeGeometry(p).filter(e => !haveLinks.has(e.link.source + '>' + e.link.target));
     const changed = new Set(s.proposal!.changes.filter(c => c.elementId && have.has(c.elementId) && findNode(p, c.elementId)).map(c => c.elementId!));
@@ -205,7 +211,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const removeMany = (ids: string[]) => {
     const list = ids.map(id => findNode(model, id)).filter((n): n is AnyNode => !!n);
     if (!list.length) return;
-    update(list.length === 1 ? `Delete "${nodeLabel(list[0])}"` : `Delete ${list.length} nodes`, m => { for (const n of list) removeNode(m, n.id); });
+    // an imported node is only taken off the diagram (with the lines to it): the element stays in its own model
+    update(list.length === 1 ? (importedInfo(list[0]) ? `Remove ${nodeLabel(list[0])} from the Map` : `Delete "${nodeLabel(list[0])}"`) : `Delete ${list.length} nodes`, m => { for (const n of list) removeNode(m, n.id); });
   };
   const moveMany = (ids: string[], dx: number, dy: number, key?: string) => {
     const all = withMembers(model, ids);
@@ -225,15 +232,21 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const group = s.selectedIds.includes(n.id) && s.selectedIds.length > 1 ? s.selectedIds : null;
     if (!group && !s.selectedIds.includes(n.id)) select(n.id);
     setMenu(null);
+    const imported = importedInfo(n);
     const items: MenuItem[] = group
       ? [{ key: 'delete', label: `Delete ${group.length} nodes`, icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany(group) }]
+      : imported ? [
+        { key: 'open', label: 'Open in Focus (read only)', icon: <IconOpen />, kbd: 'Enter', disabled: !!imported.missing, run: () => openFocus(n.id, narrow) },
+        { key: 'open-model', label: 'Open in its own model', icon: <IconImport />, disabled: !s.importPaths[imported.namespace], run: () => openImportedModel(imported.namespace) },
+        { key: 'delete', label: 'Remove from the Map', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany([n.id]) },
+      ]
       : [
         ...(n.kind !== 'textAnnotation' ? [{ key: 'open', label: 'Open in Focus', icon: <IconOpen />, kbd: 'Enter', run: () => openFocus(n.id, narrow) }] : []),
         { key: 'rename', label: n.kind === 'textAnnotation' ? 'Edit the text' : 'Rename', icon: <IconEdit />, kbd: 'F2', run: () => setRenaming(n.id) },
         ...(n.kind === 'decisionService' ? [{ key: 'fit', label: 'Fit around its decisions', icon: <IconFit />, run: () => { update('Fit the decision service', m => fitService(m, n.id)); } }] : []),
         { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany([n.id]) },
       ];
-    return openMenu(menuAt(at), { label: group ? `Menu for ${group.length} selected nodes` : `Menu for ${nodeLabel(n)}`, title: group ? `${group.length} nodes selected` : nodeLabel(n), items, targets: group ? [{ place: 'nodes', elementIds: group }] : [{ place: 'node', elementId: n.id }], returnTo: returnTo as SVGGElement | null });
+    return openMenu(menuAt(at), { label: group ? `Menu for ${group.length} selected nodes` : `Menu for ${nodeLabel(n)}`, title: group ? `${group.length} nodes selected` : nodeLabel(n), items, targets: group ? [{ place: 'nodes', elementIds: group }] : imported ? (imported.missing ? [] : [{ place: 'importedNode', elementId: n.id }]) : [{ place: 'node', elementId: n.id }], returnTo: returnTo as SVGGElement | null });
   };
   const linkMenu = (at: MouseEvent | Element, linkId: string, returnTo: Element | null) => {
     selectLink(linkId);
@@ -417,7 +430,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     if (isMenuKey(e)) { e.preventDefault(); e.stopPropagation(); nodeMenu(e.currentTarget as Element, n, e.currentTarget as Element); return; }
     if (e.key === 'Enter') { e.preventDefault(); if (n.kind === 'textAnnotation') setRenaming(n.id); else openFocus(n.id, narrow); }
     else if (e.key === ' ' && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); select(n.id, true); }
-    else if (e.key === 'F2') { e.preventDefault(); setRenaming(n.id); }
+    else if (e.key === 'F2') { e.preventDefault(); if (importedInfo(n)) toast('This element is imported. Rename it in its own model.'); else setRenaming(n.id); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeMany(group); }
     else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
@@ -453,12 +466,14 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const chip = isGhost ? null : chipFor(s, model, n);
     const cw = chip ? textWidth(chip.text) + 20 : 0;
     const label = nodeLabel(n);
-    const isService = n.kind === 'decisionService';
+    const imported = importedInfo(n);
+    // an imported decision service is a plain box: its decisions are not on this diagram
+    const isService = n.kind === 'decisionService' && !imported;
     const shape = isService ? shapeOf(m, n.id) : undefined;
-    const cls = `node kind-${n.kind}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
+    const cls = `node kind-${n.kind}${imported ? ' imported' : ''}${imported?.missing ? ' missing' : ''}${isSel ? ' selected' : ''}${isMain ? ' main' : ''}${isGhost ? ' ghost' : ''}${!isGhost && ghost?.changed.has(n.id) ? ' changed' : ''}${!isGhost && ghost?.gone.has(n.id) ? ' gone' : ''}${conn?.over === n.id ? ' drop' : ''}${drag?.ids.includes(n.id) ? ' dragging' : ''}`;
     return (
       <g key={n.id} class={cls} transform={`translate(${b.x} ${b.y})`} data-nozoom data-node={n.id}
-        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${KIND_LABEL[n.kind]}: ${label}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
+        tabindex={isGhost ? -1 : 0} role="button" aria-label={`${imported ? 'Imported ' + KIND_LABEL[n.kind].toLowerCase() : KIND_LABEL[n.kind]}: ${label}${imported?.missing ? ', not found' : ''}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
         onDblClick={isGhost ? undefined : () => (n.kind === 'textAnnotation' ? setRenaming(n.id) : openFocus(n.id, narrow))}
         onContextMenu={isGhost || renaming === n.id ? undefined : (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); nodeMenu(e, n, e.currentTarget as Element); }}
@@ -471,8 +486,11 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitRename(n.id, (e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(null); }}
                 onBlur={e => { if (renaming === n.id) commitRename(n.id, (e.target as HTMLInputElement).value); }} />
-            : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>Proposal from Copilot</small>}</div>}
+            : imported
+              ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>Proposal from Copilot</small>}</div>
+              : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>Proposal from Copilot</small>}</div>}
         </foreignObject>
+        {imported && <ImportedMark missing={!!imported.missing} />}
         {chip && (
           <g class={`chip ${chip.tone === 'bad' ? 'bad' : isMain || n.kind === 'inputData' ? 'on' : ''}`} transform={n.kind === 'inputData' ? `translate(${(b.width - cw) / 2} ${b.height - 7})` : `translate(${b.width - cw + 12} ${-11})`}>
             <rect width={cw} height="22" rx="11" />
@@ -508,6 +526,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           </button>
         ))}
         <span class="grow" />
+        <button class={`btn ghost sm imports-btn${s.imports.some(i => i.state !== 'loaded') ? ' warn' : ''}`} data-imports aria-expanded={palette} aria-label="Imports" title={s.imports.length ? 'Imported models: put their elements on the Map, or manage the imports' : 'Import another model, to use its decisions, inputs, functions and types'}
+          onClick={() => (s.imports.length ? setPalette(!palette) : openImports())}><IconImport /><span class="tb-text">Imports{s.imports.length ? ` (${s.imports.length})` : ''}</span></button>
         <button class="btn ghost sm icon" aria-pressed={boxMode} aria-label="Select with a box" title="Select several nodes with a box (or hold Shift and drag)" onClick={() => setBoxMode(!boxMode)}><IconSelect /></button>
         <button class="btn ghost sm" onClick={layoutNow} title="Arrange all nodes in layers. Line bends are removed."><IconLayout /><span class="tb-text">Auto layout</span></button>
         <button class="btn ghost sm" onClick={() => fit()} title="Show the whole diagram"><IconFit /><span class="tb-text">Fit</span></button>
@@ -519,7 +539,21 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
         <HelpLink section="map" about="the Map" />
       </div>
       <div class="map-body">
-        <div class="map-stage" ref={wrapRef} tabIndex={-1}>
+        <div class="map-stage" ref={wrapRef} tabIndex={-1}
+          onDragOver={(e: DragEvent) => { if (e.dataTransfer?.types.includes(IMPORT_DRAG_TYPE)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } }}
+          onDrop={(e: DragEvent) => { const id = e.dataTransfer?.getData(IMPORT_DRAG_TYPE); if (!id) return; e.preventDefault(); const p = toWorld(e.clientX, e.clientY); placeImported(id, { x: snap(p.x), y: snap(p.y) }); }}>
+          {palette && s.imports.length > 0 && (
+            <ImportedPalette s={s} onClose={() => setPalette(false)} onPlace={id => {
+              // in the middle of what is shown, a little lower for each node that is there already
+              const svg = svgRef.current!;
+              const r = svg.getBoundingClientRect();
+              const c = toWorld(r.left + svg.clientWidth / 2, r.top + svg.clientHeight / 2);
+              let at = { x: snap(c.x), y: snap(c.y) };
+              const taken = (p: Point) => (model.diagrams[0]?.shapes ?? []).some(sh => Math.abs(sh.bounds.x + sh.bounds.width / 2 - p.x) < 60 && Math.abs(sh.bounds.y + sh.bounds.height / 2 - p.y) < 40);
+              for (let i = 0; i < 30 && taken(at); i++) at = { x: at.x + 40, y: at.y + 40 };
+              placeImported(id, at);
+            }} />
+          )}
           <svg ref={svgRef} class={`map-svg${conn ? ' connecting' : ''}${boxMode || box ? ' boxing' : ''}`} onPointerDown={onStageDown} onPointerMove={onStageMove} onPointerUp={onStageUp} onPointerCancel={onStageUp}
             onContextMenu={(e: MouseEvent) => { if (e.target === svgRef.current && canvasMenu(e)) e.preventDefault(); }}>
             <defs>
@@ -601,10 +635,11 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           {!many && selected && selB && !drag && !conn && !renaming && !menu && (
             <div class="node-actions" style={{ left: `${(selB.x + selB.width / 2) * t.k + t.x}px`, top: `${(selB.y + selB.height) * t.k + t.y + 10}px` }} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
               {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
-              <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>
+              {!importedInfo(selected) && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
+              {importedInfo(selected) && s.importPaths[importedInfo(selected)!.namespace] && <button class="btn sm" data-open-own onClick={() => openImportedModel(importedInfo(selected)!.namespace)} title="Open the model that this element belongs to"><IconImport />Its own model</button>}
               {selected.kind === 'decisionService' && <button class="btn sm" onClick={() => update('Fit the decision service', m => fitService(m, selected.id))} title="Make the frame fit around its decisions"><IconFit />Fit</button>}
-              <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: 'node', elementId: selected.id }]} />
-              <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label="Delete" title="Delete (Del)"><IconTrash /></button>
+              {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
+              <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label={importedInfo(selected) ? 'Remove from the Map' : 'Delete'} title={importedInfo(selected) ? 'Remove from the Map (Del). The element stays in its own model.' : 'Delete (Del)'}><IconTrash /></button>
             </div>
           )}
           {selEdge && !bend && (() => {
@@ -676,13 +711,14 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => select(x.id)}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
   return (
     <aside class="inspector" aria-label="Selected node">
-      <div class="stack-4"><span class="cap">{KIND_LABEL[node.kind]}</span><h2>{node.name}</h2></div>
+      <div class="stack-4"><span class="cap">{importedInfo(node) ? 'Imported ' + KIND_LABEL[node.kind].toLowerCase() : KIND_LABEL[node.kind]}</span><h2>{node.name}</h2></div>
+      <ImportedFacts s={s} node={node} />
       {node.kind === 'decision' && node.question && <div class="stack-4"><span class="cap">Question</span><span>{node.question}</span></div>}
       {node.description && <div class="stack-4"><span class="cap">Description</span><span>{node.description}</span></div>}
       <dl class="facts">
         {'variable' in node && <><dt>{node.kind === 'inputData' ? 'Type' : 'Result type'}</dt><dd class="mono">{node.variable.typeRef ?? 'Any'}</dd></>}
         {(node.kind === 'decision' || node.kind === 'bkm') && <><dt>Logic</dt><dd>{describeLogic(node)}</dd></>}
-        {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd><dt>Check</dt><dd>{checkLabel(tableCheck(model, node.id))}</dd></>}
+        {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd><dt>Check</dt><dd>{checkLabel(tableCheck(homeOf(model, node).model, homeOf(model, node).id))}</dd></>}
         {node.kind !== 'inputData' && node.kind !== 'decisionService' && <><dt>Reads</dt><dd class="links">{links(n.reads)}</dd></>}
         {n.calls.length > 0 && <><dt>Calls</dt><dd class="links">{links(n.calls)}</dd></>}
         {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd></>}

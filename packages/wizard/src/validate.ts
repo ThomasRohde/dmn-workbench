@@ -2,6 +2,7 @@
  * Checks the shape of a sidecar (plain data, already parsed) and checks it against the DMN model.
  * No YAML code here: `sidecar.ts` reads the YAML text and calls these functions.
  */
+import { engineWithImports, type WizardImports } from './imports';
 import {
   RESULT_RESERVED_KEYS,
   modeOf,
@@ -578,6 +579,8 @@ export interface ModelSource {
   /** File name or path of the DMN file. Only the last part is compared with `model.file`. */
   fileName?: string;
   xml: string;
+  /** The models that the model imports: DMN XML texts or parsed models. Models that those import must be in the list too. */
+  imports?: WizardImports;
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -586,8 +589,9 @@ const baseName = (path: string) => path.split(/[\\/]/).pop() ?? path;
  * Checks a sidecar with a valid shape against its DMN model: file name, decisions, inputs, and the
  * first question. This does not prove that every route works: walk the routes with tests.
  */
-export function checkSidecarAgainstModel(sidecar: Sidecar | null, source: ModelSource, engine: EngineApi, positions?: Positions): Problem[] {
+export function checkSidecarAgainstModel(sidecar: Sidecar | null, source: ModelSource, baseEngine: EngineApi, positions?: Positions): Problem[] {
   const c = new Check(positions);
+  const engine = engineWithImports(baseEngine, source.imports);
   const parsed = engine.parseDmn(source.xml);
   for (const i of parsed.issues) if (i.severity === 'error') c.error('model.file', `The DMN file cannot be read: ${i.message}`);
   const model = parsed.model as EngineModel | undefined;

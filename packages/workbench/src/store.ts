@@ -21,6 +21,10 @@ import { formStarter, guidedStarter } from './wizard/starter';
 import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
 import { formatReference } from './wizard/schema';
 import { agentExtras } from './copilot/agent';
+import { mergeImportIssues, type ImportEntry } from './imports/load';
+import { importedModels, importsVersion, importedByName, importedInfo } from './imports/registry';
+import { describeImportChanges } from './imports/ops';
+import { importsMaybeChanged, loadImportsOf, applyLoadedImports, onImportFileChanged, describeImports, prepareImportOperations, importableModels, importedNames, homeOf, issueText } from './imports/state';
 
 declare const __ENGINE__: string;
 
@@ -55,6 +59,8 @@ export interface WizardCheck {
   problems: Problem[];
   /** Where each path of the sidecar is in its text (1-based line and column). */
   positions: Map<string, { line: number; column: number }>;
+  /** The imported models that the wizard needs (the loaded ones). */
+  imports: DmnModel[];
 }
 /** One request that was sent to Copilot from the canvas, and what came back. */
 export interface AskEntry {
@@ -119,6 +125,18 @@ export interface State {
   help: boolean;
   /** Rules that are marked in the table of an element, for example the rules of an overlap. */
   flagged: { elementId: string; rules: number[]; label: string } | null;
+  /** The imports of the open model, with the file that was found for each. */
+  imports: ImportEntry[];
+  /** The problems with loading the imported models. */
+  importIssues: Issue[];
+  /** The workspace path of each loaded imported model, by namespace. */
+  importPaths: Record<string, string>;
+  /** Counts the loads of the imported models: views that show imported elements paint again when it changes. */
+  importsRev: number;
+  /** The Imports panel is open. */
+  importsPanel: boolean;
+  /** The decisions of imported models that have a column in the test rail (their ids). */
+  railImported: string[];
 }
 
 let state: State = {
@@ -128,6 +146,7 @@ let state: State = {
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
   proposal: null, proposalOptions: [], decided: [], goTo: false, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
+  imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
 };
 const listeners = new Set<() => void>();
@@ -184,7 +203,8 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
       return { evaluation: null, error: String(e.message ?? e), checks: {}, pass: false };
     }
   });
-  return { results, issues };
+  // the problems with loading the imports come first; the check does not say the same thing again
+  return { results, issues: mergeImportIssues(state.importIssues, issues) };
 }
 
 let evalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -232,6 +252,7 @@ export function update(label: string, fn: (model: DmnModel, tests: TestsDoc, sid
   const flagged = state.flagged && findNode(model, state.flagged.elementId) ? state.flagged : null;
   setState({ model, tests, sidecar: side.text, undo, redo: [], rev: nextRev++, caseIndex, selectedId: findNode(model, state.selectedId) ? state.selectedId : selectedIds[selectedIds.length - 1] ?? null, selectedIds, selectedLink: opts.keepLink ? state.selectedLink : null, flagged });
   scheduleRun();
+  importsMaybeChanged();
   return true;
 }
 /** A text edit of the sidecar, as an undo step. Edits that follow each other closely are one step. */
@@ -253,6 +274,7 @@ export function undo() {
     caseIndex: Math.min(state.caseIndex, Math.max(0, snap.tests.cases.length - 1)),
   });
   runNow();
+  importsMaybeChanged();
   toast('Undo: ' + snap.label);
 }
 export function redo() {
@@ -264,6 +286,7 @@ export function redo() {
     selectedId: findNode(snap.model, state.selectedId) ? state.selectedId : null, selectedIds: state.selectedIds.filter(id => findNode(snap.model, id)), flagged: null,
   });
   runNow();
+  importsMaybeChanged();
   toast('Redo: ' + snap.label);
 }
 
@@ -327,6 +350,9 @@ export async function openFile(path: string): Promise<void> {
     const sidecarFile = entry?.hasSidecar === false ? null : await api.readFileOrNull(sidecarPathFor(path));
     const sidecar = sidecarFile ? normalizeText(sidecarFile.content) : null;
     const model = parsed.model;
+    // the models that this model imports are read before the model shows, so that the first check knows them
+    const loaded = await loadImportsOf(model, path);
+    const importsPatch = applyLoadedImports(loaded, path, model);
     syncDiagram(model);
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;
@@ -335,6 +361,7 @@ export async function openFile(path: string): Promise<void> {
       ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
       undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
       selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, results: [], issues: [], editCase: null, flagged: null,
+      ...importsPatch,
     });
     try { localStorage.setItem('dmnwb.file:' + (state.info?.workspace ?? ''), path); } catch { /* ignore */ }
     runNow();
@@ -424,7 +451,7 @@ export const requestNew = (path: string) => leaveModel('make a new model', () =>
 
 function onFileChanged(path: string) {
   if (!state.filePath) return;
-  if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); return; }
+  if (path !== state.filePath && path !== testsPathFor(state.filePath) && path !== sidecarPathFor(state.filePath)) { refreshFiles(); onImportFileChanged(path); return; }
   if (state.saving) return;
   if (isDirty()) setState({ diskChanged: true });
   else openFileKeepingPlace(state.filePath);
@@ -453,7 +480,7 @@ export function addCase(copyFrom?: number) {
     const names = new Set(tests.cases.map(c => c.name));
     let name = src ? src.name + ' (copy)' : `Case ${tests.cases.length + 1}`;
     while (names.has(name)) name += ' 2';
-    const c: TestCase = src ? { ...detachCase(src), name } : { name, inputs: Object.fromEntries(inputsOf(model).map(i => [i.name, blankValue(model, i.variable.typeRef)])), expect: {} };
+    const c: TestCase = src ? { ...detachCase(src), name } : { name, inputs: Object.fromEntries(engine.inputsFor(model).map(i => [i.name, blankValue(model, i.variable.typeRef)])), expect: {} };
     index = src ? copyFrom! + 1 : tests.cases.length;
     tests.cases.splice(index, 0, c);
   });
@@ -502,7 +529,7 @@ function makeProposal(input: ProposalInput, id: string) {
   syncDiagram(model);
   // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text
   if (!givenSidecar && sidecar !== null) { const renames = nameChanges(state.model, model); if (renames) sidecar = renameInSidecar(sidecar, renames); }
-  const changes = describeChanges(state.model, model, state.tests, tests);
+  const changes: Change[] = [...describeImportChanges(state.model, model), ...describeChanges(state.model, model, state.tests, tests)];
   if (sidecar !== state.sidecar) {
     const d = diffCounts(lineDiff(state.sidecar ?? '', sidecar ?? ''));
     changes.push({ kind: state.sidecar === null ? 'add' : 'change', sidecar: true, text: state.sidecar === null ? `New wizard sidecar (${d.added} lines)` : `The wizard sidecar changes: ${d.added} ${d.added === 1 ? 'line' : 'lines'} added, ${d.removed} removed` });
@@ -590,22 +617,23 @@ export function rejectProposal() {
 // ------------------------------------------------------------------ the wizard
 
 const problemLine = (p: Problem) => ({ severity: p.severity, path: p.path, message: p.message, line: p.line, column: p.column });
-let lastCheck: { model: DmnModel; sidecar: string | null; file: string | null; result: WizardCheck } | null = null;
+let lastCheck: { model: DmnModel; sidecar: string | null; file: string | null; imports: number; result: WizardCheck } | null = null;
 
 /** Check the wizard of a model: the YAML, the shape of the sidecar and its names against the model. Never throws. */
 export function checkWizard(model: DmnModel, sidecar: string | null, filePath: string | null): WizardCheck {
-  if (lastCheck && lastCheck.model === model && lastCheck.sidecar === sidecar && lastCheck.file === filePath) return lastCheck.result;
+  if (lastCheck && lastCheck.model === model && lastCheck.sidecar === sidecar && lastCheck.file === filePath && lastCheck.imports === importsVersion()) return lastCheck.result;
+  const imports = Object.values(importedModels());
   let result: WizardCheck;
   let xml = '';
   try {
     xml = engine.serializeDmn(model);
     const positions = sidecar === null ? new Map() : loadSidecar(sidecar).positions;
-    const checked = validateWizard({ ...(sidecar === null ? {} : { sidecarText: sidecar }), xml, ...(filePath ? { fileName: baseName(filePath) } : {}) }, engine.wizardEngine);
-    result = { xml, mode: checked.mode, ok: checked.ok, sidecar: checked.sidecar, problems: checked.problems, positions };
+    const checked = validateWizard({ ...(sidecar === null ? {} : { sidecarText: sidecar }), xml, ...(filePath ? { fileName: baseName(filePath) } : {}), imports }, engine.wizardEngine);
+    result = { xml, mode: checked.mode, ok: checked.ok, sidecar: checked.sidecar, problems: checked.problems, positions, imports };
   } catch (e: any) {
-    result = { xml, mode: 'form', ok: false, problems: [{ severity: 'error', path: '', message: 'The wizard could not be checked: ' + String(e?.message ?? e) }], positions: new Map() };
+    result = { xml, mode: 'form', ok: false, problems: [{ severity: 'error', path: '', message: 'The wizard could not be checked: ' + String(e?.message ?? e) }], positions: new Map(), imports };
   }
-  lastCheck = { model, sidecar, file: filePath, result };
+  lastCheck = { model, sidecar, file: filePath, imports: importsVersion(), result };
   return result;
 }
 
@@ -700,12 +728,19 @@ function onAskUpdate(update: api.AskUpdate) {
 // ------------------------------------------------------------------ what the agent can see and ask
 
 function needElement(model: DmnModel, ref: unknown): AnyNode {
-  const el = model.drgElements.find(e => e.name === ref) ?? model.drgElements.find(e => e.id === ref) ?? model.drgElements.find(e => e.name.toLowerCase() === String(ref).toLowerCase());
-  if (!el) throw new Error(`There is no element with the name "${ref}". The elements are: ${model.drgElements.map(e => e.name).join(', ')}.`);
+  const el = model.drgElements.find(e => e.name === ref) ?? model.drgElements.find(e => e.id === ref) ?? model.drgElements.find(e => e.name.toLowerCase() === String(ref).toLowerCase())
+    // an element of an imported model, by its qualified name (rates.Base rate)
+    ?? importedByName(model, String(ref));
+  if (!el) throw new Error(`There is no element with the name "${ref}". The elements are: ${[...model.drgElements.map(e => e.name), ...importedNames(model)].join(', ')}.`);
   return el;
 }
+/** The gap and overlap check of an element. For an imported element, its own model is checked. */
+function checkOf(model: DmnModel, el: AnyNode) {
+  const home = homeOf(model, el);
+  return tableCheck(home.model, home.id);
+}
 function describeCheck(model: DmnModel, el: AnyNode) {
-  const a = tableCheck(model, el.id);
+  const a = checkOf(model, el);
   return {
     element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason,
     gaps: a.gaps.map(g => ({ description: g.description, exampleInputs: g.example })),
@@ -730,10 +765,12 @@ function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
       out.inputs = e.inputs.map(i => i.expression.text);
       out.outputs = e.outputs.map((o, i) => o.name ?? `Output ${i + 1}`);
       out.rules = e.rules.map((r, i) => ({ rule: i + 1, when: r.inputEntries.map(c => c.text), then: r.outputEntries.map(c => c.text), note: r.annotationEntries.filter(Boolean).join('; ') || undefined }));
-      out.check = checkLabel(tableCheck(model, el.id));
+      out.check = checkLabel(checkOf(model, el));
     }
   }
-  if (full) out.asText = elementText(model, el);
+  const from = importedInfo(el);
+  if (from) out.imported = { import: from.importName, nameInItsModel: from.localName, namespace: from.namespace, file: state.importPaths[from.namespace], note: 'This element belongs to an imported model. It cannot be changed here: open its own model to change it.' };
+  if (full) { const home = homeOf(model, el); out.asText = elementText(home.model, home.node); }
   return out;
 }
 function describeTests(s: State) {
@@ -749,7 +786,7 @@ function describeTests(s: State) {
     }),
   };
 }
-const issueLine = (i: Issue) => ({ severity: i.severity, message: i.message, element: i.elementName, cell: i.cell ? { ...i.cell, rule: i.cell.rule === undefined ? undefined : i.cell.rule + 1, column: i.cell.column === undefined ? undefined : i.cell.column + 1 } : undefined });
+const issueLine = (i: Issue) => ({ severity: i.severity, message: issueText(i), element: i.elementName, importedModel: i.importName, cell: i.cell ? { ...i.cell, rule: i.cell.rule === undefined ? undefined : i.cell.rule + 1, column: i.cell.column === undefined ? undefined : i.cell.column + 1 } : undefined });
 
 /** Evaluate one set of inputs and say why each decision gave its value. */
 function explainEvaluation(model: DmnModel, inputs: Record<string, unknown>, only?: string[]) {
@@ -768,6 +805,7 @@ function explainEvaluation(model: DmnModel, inputs: Record<string, unknown>, onl
         problems: r?.issues.length ? r.issues.map(i => i.message) : undefined,
       };
     }),
+    importedDecisions: Object.values(evaluation.decisions).filter(r => r.importName !== undefined && (!wanted || wanted.has(r.id))).map(r => ({ decision: r.qualifiedName ?? r.name, import: r.importName, value: r.json ?? null, asFeel: show(r.value), problems: r.issues.length ? r.issues.map(i => i.message) : undefined })),
     functionCalls: (evaluation.invocations ?? []).map(c => ({ function: c.elementName, calledBy: model.drgElements.find(e => e.id === c.callerId)?.name, arguments: c.arguments, result: c.json })),
     problems: evaluation.issues.map(issueLine),
   };
@@ -781,6 +819,7 @@ export function buildSnapshot(s: State = state) {
     file: s.filePath, unsavedChanges: isDirty(s), engine: s.engine, view: s.view,
     summary: model ? {
       name: model.name,
+      imports: describeImports(s),
       elements: [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')].map(el => describeElement(model, el as AnyNode, false)),
       dataTypes: model.itemDefinitions.map(d => ({ name: d.name, typeRef: d.typeRef, isCollection: d.isCollection || undefined, allowedValues: d.allowedValues?.text, fields: d.components.length ? d.components.map(f => ({ name: f.name, typeRef: f.typeRef, allowedValues: f.allowedValues?.text })) : undefined })),
       issues: s.issues.map(issueLine),
@@ -814,7 +853,8 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
       if (state.loadError) throw new Error(state.loadError);
       return buildSnapshot().summary;
     }
-    case 'propose_change': return propose(input);
+    case 'propose_change': await prepareImportOperations(input); return propose(input);
+    case 'list_imports': { open(); return { file: state.filePath, imports: describeImports(state, true), modelsInTheWorkspace: await importableModels() }; }
     case 'propose_test_cases': {
       open();
       if (!Array.isArray(input.cases) || !input.cases.length) throw new Error('Give at least one case in "cases".');

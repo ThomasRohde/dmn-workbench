@@ -3,7 +3,10 @@
  * shows, every built-in function of the engine is in the help, and the hit policy examples are right.
  */
 import { describe, expect, it } from 'vitest';
-import { BUILTIN_NAMES } from '../src/engine';
+import { existsSync, readFileSync } from 'node:fs';
+import { BUILTIN_NAMES, checkFeel, createEngine, parseDmn } from '../src/engine';
+import { typeNames } from '../src/model-ops';
+import { importedByName, setImportedModels } from '../src/imports/registry';
 import { BUILTIN_GROUPS, EXAMPLE_CONTEXT, EXAMPLE_CONTEXT_TEXT, FEEL_GROUPS, HIT_DEMO, HIT_POLICY_DEMOS, PROBLEM_EXAMPLES } from '../src/help/feel-data';
 import { runFeel, runHitDemo } from '../src/help/run';
 
@@ -91,5 +94,51 @@ describe('the hit policy examples of the help', () => {
       expect(out.text.replace(/[[\]]/g, ''), demo.label).toBe('"Low"');
     }
     expect(HIT_DEMO.rules.length).toBe(3);
+  });
+});
+
+describe('the help about imported models', () => {
+  // the text is read as source: the section must say what the samples and the engine really do
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const source = read('../src/help/sections.tsx');
+  const section = source.slice(source.indexOf("id: 'imports'"), source.indexOf("id: 'problems'"));
+
+  it('is a section of its own, with its parts', () => {
+    expect(section.length).toBeGreaterThan(2000);
+    for (const id of ['imports-what', 'imports-panel', 'imports-map', 'imports-names', 'imports-tests', 'imports-problems']) {
+      expect(section, id).toContain(`{ id: '${id}'`);
+      expect(section, id).toContain(`<Sub id="${id}">`);
+    }
+  });
+
+  it('names sample files that exist', () => {
+    const files = [...section.matchAll(/<File>([\w.-]+\.dmn)<\/File>/g)].map(m => m[1]);
+    expect(files).toEqual(expect.arrayContaining(['quote-with-rates.dmn', 'rates.dmn']));
+    for (const f of files) expect(existsSync(new URL('../samples/' + f, import.meta.url)), f).toBe(true);
+  });
+
+  it('shows qualified names that work on the sample', () => {
+    const quote = parseDmn(read('../samples/quote-with-rates.dmn')).model!;
+    const rates = parseDmn(read('../samples/rates.dmn')).model!;
+    setImportedModels({ [rates.namespace]: rates });
+    try {
+      createEngine(quote); // the checks of FEEL text then know the names of the model and of its imports
+      const names = [...section.matchAll(/<Code>(rates\.[^<]+)<\/Code>/g)].map(m => m[1]);
+      expect(names).toEqual(expect.arrayContaining(['rates.Base rate', 'rates.Customer.region', 'rates.Loyalty discount(3)', 'rates.tCustomer']));
+      for (const name of names.filter(n => n !== 'rates.tCustomer')) expect(checkFeel(name).filter(i => i.severity === 'error'), name).toEqual([]);
+      expect(typeNames(quote)).toContain('rates.tCustomer');
+      expect(importedByName(quote, 'rates.Base rate')?.kind).toBe('decision');
+    } finally { setImportedModels({}); }
+  });
+
+  it('is linked from "Files", and "Limits" says what is true now', () => {
+    const files = source.slice(source.indexOf("id: 'files'"), source.indexOf("id: 'imports'"));
+    expect(files).toContain('data-help-go="imports"');
+    expect(files).toContain('Saving never writes to an imported file');
+    const limits = source.slice(source.indexOf("id: 'limits'"));
+    expect(limits).toContain('<dt>Imported models</dt>');
+    expect(limits).toContain('Imported elements are read only');
+    expect(source).not.toContain('are being built');
+    expect(source).not.toContain('does not load the imported models');
   });
 });

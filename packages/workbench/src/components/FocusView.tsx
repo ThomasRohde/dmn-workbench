@@ -22,6 +22,9 @@ import { ValueField, DraftInput } from './InputFields';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
+import { importedId, importedInfo, qualify } from '../imports/registry';
+import { homeOf, issueText } from '../imports/state';
+import { ImportedBanner, ImportedFacts } from '../imports/ImportsUI';
 
 export function TypeSelect({ model, value, onChange, label, pill }: { model: DmnModel; value: string | undefined; onChange: (v: string | undefined) => void; label: string; pill?: boolean }) {
   const names = typeNames(model);
@@ -52,7 +55,7 @@ function EditableTitle({ node, readOnly }: { node: AnyNode; readOnly: boolean })
 function Breadcrumb({ model, node, narrow }: { model: DmnModel; node: AnyNode; narrow: boolean }) {
   if (node.kind === 'textAnnotation') return null;
   const n = neighbours(model, node.id);
-  const chip = (x: AnyNode) => { const name = x.kind === 'textAnnotation' ? x.text : x.name; return <button class={`crumb kind-${x.kind}`} onClick={() => openFocus(x.id, narrow)} title={`Open ${KIND_LABEL[x.kind].toLowerCase()} "${name}"`}>{name}</button>; };
+  const chip = (x: AnyNode) => { const name = x.kind === 'textAnnotation' ? x.text : x.name; return <button class={`crumb kind-${x.kind}${importedInfo(x) ? ' imported' : ''}`} onClick={() => openFocus(x.id, narrow)} title={`Open ${importedInfo(x) ? 'the imported ' : ''}${KIND_LABEL[x.kind].toLowerCase()} "${name}"${importedInfo(x) ? ' (read only)' : ''}`}>{name}</button>; };
   return (
     <nav class="crumbs" aria-label="Position in the model">
       {node.kind !== 'inputData' && <><span class="crumb-label">Reads</span>{n.reads.length ? n.reads.map(chip) : <span class="muted">nothing</span>}</>}
@@ -67,11 +70,13 @@ function Breadcrumb({ model, node, narrow }: { model: DmnModel; node: AnyNode; n
 
 // ------------------------------------------------------------------ live values next to an expression
 
-function leafValues(s: State, scope: ScopeName[], text: string) {
+function leafValues(s: State, scope: ScopeName[], text: string, prefix = '') {
   const c = currentCase(s), r = currentResult(s);
-  const lookup = (path: string[]): unknown => {
+  const lookup = (given: string[]): unknown => {
+    // inside an imported model the names are short; the test case has them with the import name in front
+    const path = prefix ? [qualify(prefix, given[0]), ...given.slice(1)] : given;
     let v: unknown = c?.inputs?.[path[0]];
-    if (v === undefined) { const d = Object.values(r?.evaluation?.decisions ?? {}).find(x => x.name === path[0]); v = d?.value; }
+    if (v === undefined) { const d = Object.values(r?.evaluation?.decisions ?? {}).find(x => (x.qualifiedName ?? x.name) === path[0]); v = d?.value; }
     for (const p of path.slice(1)) v = v && typeof v === 'object' ? (v as Record<string, unknown>)[p] : undefined;
     return v;
   };
@@ -79,11 +84,12 @@ function leafValues(s: State, scope: ScopeName[], text: string) {
   const used = leaves.filter(x => text.includes(x.name));
   return { rows: (used.length ? used : leaves).slice(0, 14).map(x => ({ name: x.name, value: lookup(x.path!) })), lookup };
 }
-function makeValueOf(s: State) {
+function makeValueOf(s: State, prefix = '') {
   const c = currentCase(s), r = currentResult(s);
-  return (path: string[]): string | undefined => {
+  return (given: string[]): string | undefined => {
+    const path = prefix ? [qualify(prefix, given[0]), ...given.slice(1)] : given;
     let v: unknown = c?.inputs?.[path[0]];
-    if (v === undefined) v = Object.values(r?.evaluation?.decisions ?? {}).find(x => x.name === path[0])?.value;
+    if (v === undefined) v = Object.values(r?.evaluation?.decisions ?? {}).find(x => (x.qualifiedName ?? x.name) === path[0])?.value;
     for (const p of path.slice(1)) v = v && typeof v === 'object' ? (v as Record<string, unknown>)[p] : undefined;
     return v === undefined || (v && typeof v === 'object') ? undefined : show(v, 24);
   };
@@ -94,7 +100,7 @@ function IssueList({ issues, elementId }: { issues: Issue[]; elementId: string }
   return (
     <ul class="issues" role="status">
       {issues.slice(0, 6).map(i => (
-        <li class={i.severity}><IconWarn /><span>{i.message}</span>
+        <li class={i.severity}><IconWarn /><span>{issueText(i)}</span>
           {i.severity === 'error' && <button class="link" onClick={() => openAsk({ elementId, issue: i.message, preset: 'fix' })}>Ask Copilot to fix this</button>}
         </li>
       ))}
@@ -300,19 +306,33 @@ export function FocusView({ narrow }: { narrow: boolean }) {
     );
   }
   const id = liveNode.id;
-  const proposed = s.proposal && s.proposal.changes.some(c => c.elementId === id) ? findNode(s.proposal.model, id) : undefined;
+  // An element of an imported model is shown read only, as its own model has it: with its own names and its own types.
+  const importedFrom = importedInfo(liveNode);
+  if (importedFrom?.missing) {
+    return (
+      <section class="focus imported" aria-label="Focus">
+        <div class="focus-empty"><h1 class="title">{'name' in liveNode ? liveNode.name : ''}</h1><ImportedFacts s={s} node={liveNode} /></div>
+      </section>
+    );
+  }
+  const home = importedFrom ? homeOf(model, liveNode) : null;
+  const proposed = !home && s.proposal && s.proposal.changes.some(c => c.elementId === id) ? findNode(s.proposal.model, id) : undefined;
   const removedByProposal = !!s.proposal && !findNode(s.proposal.model, id);
-  const viewModel = proposed ? s.proposal!.model : model;
-  const node = proposed ?? liveNode;
-  const readOnly = !!proposed;
+  const viewModel = home ? home.model : proposed ? s.proposal!.model : model;
+  const node = home ? home.node : proposed ?? liveNode;
+  const readOnly = !!proposed || !!home;
+  /** The id of the element inside the model that is shown. */
+  const localId = node.id;
+  /** The id that the results of a test case use for an element of the model that is shown. */
+  const resultId = (x: string) => (home && importedFrom && !x.includes('#') ? importedId(importedFrom.namespace, x) : x);
   const expr = exprOf(node);
   const scope = scopeFor(viewModel, node);
   const results = proposed ? s.proposal!.results : s.results;
   const result = node.kind === 'decision' ? results[s.caseIndex]?.evaluation?.decisions[id] : undefined;
   const elementIssues = (proposed ? s.proposal!.issues : s.issues).filter(i => i.elementId === id);
   const runIssues = (result?.issues ?? []).filter(i => !elementIssues.some(e => e.message === i.message));
-  const check = node.kind === 'decision' ? results[s.caseIndex]?.checks[node.name] : undefined;
-  const valueOf = makeValueOf(s);
+  const check = node.kind === 'decision' && liveNode.kind === 'decision' ? results[s.caseIndex]?.checks[home ? liveNode.name : node.name] : undefined;
+  const valueOf = makeValueOf(s, importedFrom?.importName);
   const testCase = currentCase(s);
 
   const mutateNode: Mutate = (label, fn, key) => update(label, m => { const el = findNode(m, id); return el ? fn(el, m) : 'This node does not exist any more.'; }, { key });
@@ -348,9 +368,9 @@ export function FocusView({ narrow }: { narrow: boolean }) {
 
   const typeRef = 'variable' in node ? node.variable.typeRef : undefined;
   const hasLogic = node.kind === 'decision' || node.kind === 'bkm';
-  const live = expr?.kind === 'literal' && node.kind === 'decision' ? leafValues(s, scope, expr.text) : null;
-  const reqDecisions = node.kind === 'decision' ? neighbours(viewModel, id).reads.filter(x => x.kind === 'decision') : [];
-  const analysis = expr?.kind === 'decisionTable' ? tableCheck(viewModel, id) : null;
+  const live = expr?.kind === 'literal' && node.kind === 'decision' ? leafValues(s, scope, expr.text, importedFrom?.importName) : null;
+  const reqDecisions = node.kind === 'decision' ? neighbours(viewModel, localId).reads.filter(x => x.kind === 'decision') : [];
+  const analysis = expr?.kind === 'decisionTable' ? tableCheck(viewModel, localId) : null;
   const flagged = s.flagged?.elementId === id && !readOnly ? new Set(s.flagged.rules) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
   const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
@@ -358,9 +378,11 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const showCheck = !!analysis && analysis.status !== 'complete' && checkOpen;
 
   return (
-    <section class={`focus${readOnly ? ' proposed' : ''}`} aria-label="Focus">
+    <section class={`focus${proposed ? ' proposed' : ''}${home ? ' imported' : ''}`} aria-label="Focus">
       <div class="focus-main">
-        <Breadcrumb model={viewModel} node={node} narrow={narrow} />
+        {home
+          ? <ImportedBanner s={s} node={liveNode} usedBy={neighbours(model, id).usedBy} narrow={narrow} />
+          : <Breadcrumb model={viewModel} node={node} narrow={narrow} />}
         <header class="focus-head">
           <EditableTitle node={node} readOnly={readOnly} />
           <div class="pills">
@@ -378,7 +400,8 @@ export function FocusView({ narrow }: { narrow: boolean }) {
               : <TypeSelect pill model={model} value={typeRef} label={node.kind === 'inputData' ? 'Type' : 'Result type'} onChange={v => mutateNode('Change type', el => { el.variable.typeRef = v; })} />)}
             {analysis && <CheckPill check={analysis} open={showCheck} onToggle={() => setCheckOpen(!checkOpen)} />}
             {errors > 0 && <span class="pill bad">{errors} {errors === 1 ? 'error' : 'errors'}</span>}
-            {readOnly && <span class="pill prop">Proposal: not in the model yet</span>}
+            {proposed && <span class="pill prop">Proposal: not in the model yet</span>}
+            {home && <span class="pill prop">Imported: read only</span>}
             {removedByProposal && <span class="pill prop">The proposal removes this</span>}
           </div>
           <span class="cp-split">
@@ -414,7 +437,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         )}
 
         {expr?.kind === 'decisionTable' && (
-          <DecisionTableGrid model={viewModel} elementId={id} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
+          <DecisionTableGrid model={viewModel} elementId={localId} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
             mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>Why {show(result.value, 60)}?</b> {whyText(expr, result.table, result.value)}</p>}
@@ -443,8 +466,9 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         <IssueList issues={[...elementIssues.filter(i => !i.cell), ...runIssues]} elementId={id} />
 
         {node.kind === 'bkm' && !readOnly && <FunctionCalls s={s} model={model} node={node} />}
-        {node.kind === 'decisionService' && <ServicePanel model={viewModel} node={node} readOnly={readOnly} mutateNode={mutateNode} />}
-        {node.kind === 'inputData' && <InputPanel s={s} model={model} node={node} />}
+        {node.kind === 'decisionService' && !home && <ServicePanel model={viewModel} node={node} readOnly={readOnly} mutateNode={mutateNode} />}
+        {node.kind === 'decisionService' && home && <p class="muted">This decision service belongs to the imported model. Call it in FEEL with its qualified name, for example <span class="mono">{'name' in liveNode ? liveNode.name : ''}(…)</span>.</p>}
+        {node.kind === 'inputData' && liveNode.kind === 'inputData' && <InputPanel s={s} model={model} node={home ? liveNode : node as typeof liveNode} />}
         {node.kind === 'knowledgeSource' && (
           <div class="form-stack">
             <div class="field"><label for="ks-uri">Location</label><input id="ks-uri" class="input" key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="A link or a document name" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
@@ -468,7 +492,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             <span class="muted">{testCase ? `Case: ${testCase.name}` : 'No test case is selected'}</span>
           </div>
           {live.rows.length > 0 && <dl class="values">{live.rows.map(r => <><dt>{r.name}</dt><dd>{r.value === undefined ? <span class="muted">no value</span> : show(r.value, 28)}</dd></>)}</dl>}
-          {reqDecisions.some(d => !live.rows.some(r => r.name === d.name)) && <dl class="values sep">{reqDecisions.filter(d => !live.rows.some(r => r.name === d.name)).map(d => <><dt>{d.name}</dt><dd>{show(results[s.caseIndex]?.evaluation?.decisions[d.id]?.value, 28)}</dd></>)}</dl>}
+          {reqDecisions.some(d => !live.rows.some(r => r.name === d.name)) && <dl class="values sep">{reqDecisions.filter(d => !live.rows.some(r => r.name === d.name)).map(d => <><dt>{d.name}</dt><dd>{show(results[s.caseIndex]?.evaluation?.decisions[resultId(d.id)]?.value, 28)}</dd></>)}</dl>}
           {(() => {
             const calls = (results[s.caseIndex]?.evaluation?.invocations ?? []).filter(c => c.callerId === id);
             return calls.length > 0 && <dl class="values sep">{calls.slice(0, 6).map(c => <><dt><button class="link" onClick={() => openFocus(c.elementId, narrow)}>{c.elementName}(…)</button></dt><dd>{show(c.value, 28)}</dd></>)}</dl>;

@@ -15,6 +15,10 @@ export type { LoadedSidecar, ValidateInput, ValidatedWizard } from './sidecar';
 export { validateSidecarShape, checkSidecarAgainstModel, fieldNameProblem } from './validate';
 export type { ModelSource, Positions, ShapeResult } from './validate';
 
+// Imported models
+export { engineWithImports, importsByNamespace, importedTypes } from './imports';
+export type { WizardImports } from './imports';
+
 // Guided mode: the state machine (no DOM)
 export {
   GuidedWizard,
