@@ -649,8 +649,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               </div>
             );
           })()}
-          {!many && selected && selB && !drag && !conn && !renaming && !menu && (
-            <div class="node-actions" ref={measureBar} data-side={barPlace(selB).side} style={barPlace(selB).style} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
+          {!many && selected && selB && !drag && !conn && !renaming && !menu && (place => (
+            <div class="node-actions" ref={measureBar} data-side={place.side} style={place.style} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
               {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
               {!importedInfo(selected) && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
               {importedInfo(selected) && s.importPaths[importedInfo(selected)!.namespace] && <button class="btn sm" data-open-own onClick={() => openImportedModel(importedInfo(selected)!.namespace)} title="Open the model that this element belongs to"><IconImport />Its own model</button>}
@@ -658,7 +658,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
               <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label={importedInfo(selected) ? 'Remove from the Map' : 'Delete'} title={importedInfo(selected) ? 'Remove from the Map (Del). The element stays in its own model.' : 'Delete (Del)'}><IconTrash /></button>
             </div>
-          )}
+          ))(barPlace(selB))}
           {selEdge && !bend && (() => {
             const pts = selEdge.points;
             const a = pts[Math.floor((pts.length - 1) / 2)], b = pts[Math.ceil((pts.length - 1) / 2)] ?? a;
