@@ -206,13 +206,6 @@ export const ACTIONS: CopilotAction[] = [
     request: c => `Find the rules of the decision table of ${c.q} that conflict with rule ${ruleNo(c)}: rules that match some of the same input values and give another output, and rules that make rule ${ruleNo(c)} impossible to reach. Use analyze_table. For each one give the rule number, example input values and which rule wins with the hit policy.`,
   },
   {
-    id: 'describe-to-feel', label: 'Turn a description into FEEL', hint: 'You write a sentence. Copilot writes the FEEL for this place only.', places: ['cell', 'feel'], expects: 'proposal',
-    input: { label: 'Say it in your own words', placeholder: 'For example: at least 18 and under 65' },
-    request: c => (c.t.place === 'cell'
-      ? `Write the FEEL for this cell of the decision table of ${c.q} from the description below. ${c.t.column?.part === 'input' ? 'An input cell is a unary test (for example >= 18, [18..65) or "Gold", "Silver").' : 'An output cell is a FEEL expression.'} Change only this cell (set_cell).`
-      : `Write the FEEL for this expression of ${c.q} from the description below. Use the names that the expression can read. Change only this expression (${c.t.feel?.entry ? `set_expression with entry "${c.t.feel.entry}"` : c.t.feel?.path ? `set_expression with path "${c.t.feel.path}"` : 'set_expression'}).`),
-  },
-  {
     id: 'allowed-values', label: 'Suggest allowed values', hint: 'The values that this column can have, from the type and the rules.', places: ['column'], expects: 'proposal', when: c => c.t.column?.part !== 'annotation',
     request: c => `Suggest the allowed values of the ${c.t.column?.part} column "${colName(c.table, c.t.column)}" of the decision table of ${c.q}: from its data type, from the values that the rules use, and from the values in the test cases. Propose them with set_column {allowedValues}. For an output column, say which value should be the default when no rule matches.`,
   },
@@ -251,6 +244,13 @@ export const ACTIONS: CopilotAction[] = [
     request: c => `Rewrite ${c.t.feel?.selection ? 'the selected part of this FEEL expression' : 'this FEEL expression'} of ${c.q} more simply, with the same result for every input. Change only this expression, and check with run_tests that every test case gives the same result.`,
   },
 
+  {
+    id: 'describe-to-feel', label: 'Turn a description into FEEL', hint: 'You write a sentence. Copilot writes the FEEL for this place only.', places: ['cell', 'feel'], expects: 'proposal',
+    input: { label: 'Say it in your own words', placeholder: 'For example: at least 18 and under 65' },
+    request: c => (c.t.place === 'cell'
+      ? `Write the FEEL for this cell of the decision table of ${c.q} from the description below. ${c.t.column?.part === 'input' ? 'An input cell is a unary test (for example >= 18, [18..65) or "Gold", "Silver").' : 'An output cell is a FEEL expression.'} Change only this cell (set_cell).`
+      : `Write the FEEL for this expression of ${c.q} from the description below. Use the names that the expression can read. Change only this expression (${c.t.feel?.entry ? `set_expression with entry "${c.t.feel.entry}"` : c.t.feel?.path ? `set_expression with path "${c.t.feel.path}"` : 'set_expression'}).`),
+  },
   // ---------------------------------------------------------------- the test rail
   {
     id: 'why-fail', label: 'Why did it fail?', hint: 'Finds out if the model or the test case is wrong.', places: ['case'], expects: 'explanation', when: failed,

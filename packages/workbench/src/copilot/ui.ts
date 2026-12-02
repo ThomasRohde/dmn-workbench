@@ -20,7 +20,7 @@ export interface MenuState {
   /** The element that gets the focus back when the menu closes. */
   returnTo: { focus?: (o?: FocusOptions) => void } | null;
 }
-export interface DraftState { actionId: string; target: Target; /** Open with the text for Copilot in view. */ peek: boolean }
+export interface DraftState { actionId: string; target: Target; /** Open with the text for Copilot in view. */ peek: boolean; /** The element that gets the focus back when the box closes. */ returnTo: MenuState['returnTo'] }
 interface Ui { menu: MenuState | null; draft: DraftState | null; hidden: boolean }
 
 const KEY = 'dmnwb.copilot.menus';
@@ -67,7 +67,12 @@ export function closeMenu(refocus = true) {
   setUi({ menu: null });
   if (refocus) try { m.returnTo?.focus?.({ preventScroll: true }); } catch { /* the element is gone */ }
 }
-export const closeDraft = () => setUi({ draft: null });
+export function closeDraft() {
+  const d = ui.draft;
+  if (!d) return;
+  setUi({ draft: null });
+  setTimeout(() => { try { if (typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body)) d.returnTo?.focus?.({ preventScroll: true }); } catch { /* the element is gone */ } }, 0);
+}
 
 /** True for the keys that open a context menu: the menu key and Shift F10. */
 export const isMenuKey = (e: KeyboardEvent) => e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10');
@@ -85,8 +90,9 @@ export function sendAction(action: CopilotAction, target: Target, typed = '', re
  * So does `peek`: the box then shows the text for Copilot before anything is sent. Everything else is sent at once.
  */
 export function runAction(action: CopilotAction, target: Target, peek = false) {
+  const returnTo = ui.menu ? ui.menu.returnTo : typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
   closeMenu(false);
-  if (action.input || peek) setUi({ draft: { actionId: action.id, target, peek } });
+  if (action.input || peek) setUi({ draft: { actionId: action.id, target, peek, returnTo } });
   else sendAction(action, target);
 }
 

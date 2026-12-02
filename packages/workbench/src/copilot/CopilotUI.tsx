@@ -100,8 +100,9 @@ function Menu() {
     if (!box) return;
     const r = box.getBoundingClientRect();
     setPos({ left: Math.max(8, Math.min(m.x, window.innerWidth - r.width - 8)), top: Math.max(8, m.y + r.height > window.innerHeight - 8 ? Math.max(8, window.innerHeight - r.height - 8) : m.y) });
-    items()[0]?.focus({ preventScroll: true });
   }, [m]);
+  // the menu is hidden until it has its place, and a hidden entry cannot take the focus
+  useLayoutEffect(() => { if (pos) items()[0]?.focus({ preventScroll: true }); }, [!!pos]);
   useLayoutEffect(() => {
     if (!more) return;
     const box = ref.current!;
@@ -110,7 +111,11 @@ function Menu() {
     box.querySelector<HTMLButtonElement>('[data-rest] .cp-item')?.focus({ preventScroll: true });
   }, [more]);
   useEffect(() => {
-    const away = (e: Event) => { if (!ref.current?.contains(e.target as Node)) closeMenu(false); };
+    const away = (e: Event) => {
+      // Shift F10 and the menu key also make a 'contextmenu' event (not from the right mouse button): it must not close the menu that the key just opened
+      if (e.type === 'contextmenu' && (e as MouseEvent).button !== 2) { e.preventDefault(); e.stopPropagation(); return; }
+      if (!ref.current?.contains(e.target as Node)) closeMenu(false);
+    };
     const gone = () => closeMenu(false);
     document.addEventListener('mousedown', away, true);
     document.addEventListener('contextmenu', away, true);
@@ -169,6 +174,8 @@ function Draft() {
   const [sending, setSending] = useState(false);
   const connected = s.info?.copilot === true;
   const label = labelOf(s, action, d.target);
+  // the focus goes to the first field at once, so that the user can type without a wait
+  useLayoutEffect(() => { document.querySelector<HTMLElement>('.cp-dialog [data-autofocus]')?.focus(); }, []);
   const canSend = request.trim().length > 0 && (!action.input || action.input.optional || typed.trim().length > 0) && !sending;
   const send = async () => {
     if (!canSend) return;
@@ -217,6 +224,15 @@ function Draft() {
 /** The one place where the menu and the request box are drawn. It sits at the end of the app. */
 export function CopilotHost() {
   const { menu, draft } = useUi();
+  // Esc closes the menu or the request box also when the focus is not inside it (yet)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (getUi().menu) { e.preventDefault(); closeMenu(); } else if (getUi().draft) { e.preventDefault(); closeDraft(); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   return <>{menu && <Menu key={`${menu.x}:${menu.y}:${menu.label}`} />}{draft && <Draft key={draft.actionId + JSON.stringify(draft.target)} />}</>;
 }
 
