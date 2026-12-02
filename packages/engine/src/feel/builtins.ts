@@ -86,7 +86,14 @@ function typed(name: string, kinds: (string | undefined)[], fn: Fn, min = kinds.
     // Functions that work in binary get ordinary numbers.
     // A parameter that is a number goes to binary arithmetic and gets an ordinary number. A value that is only
     // compared or passed on (the item to find, the item to insert) keeps all its digits.
-    return fn(a.map((v, i) => (v instanceof FeelDecimal && kinds[i] === 'number' ? v.toNumber() : v)), rt);
+    const plain = a.map((v, i) => (v instanceof FeelDecimal && kinds[i] === 'number' ? v.toNumber() : v));
+    // An exact number can be larger or smaller than a binary number can hold. Then there is no honest result.
+    for (let i = 0; i < plain.length; i++) {
+      const p = plain[i];
+      if (a[i] instanceof FeelDecimal && typeof p === 'number' && (!Number.isFinite(p) || p === 0))
+        return bad(rt, name, `argument ${i + 1} (${show(a[i])}) is too large or too small for this function.`);
+    }
+    return fn(plain, rt);
   };
 }
 

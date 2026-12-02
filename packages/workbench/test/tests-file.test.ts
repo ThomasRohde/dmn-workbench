@@ -112,3 +112,14 @@ describe('tests file', () => {
     expect(matchesExpected({ a: [1, 2] }, { a: [1, 2], b: 3 })).toBe(true);
   });
 });
+
+describe('a tests file in the wrong form', () => {
+  it('is reported, so that a save cannot replace it with an empty list', async () => {
+    const { parseTests } = await import('../src/tests-file');
+    const mapping = parseTests('model: m.dmn\ncases:\n  name: A\n  inputs: { X: 1 }\n');
+    expect(mapping.error).toMatch(/"cases:" must be a list/);
+    expect(parseTests('cases:\n  - name: A\n  - just text\n').error).toMatch(/case 2/);
+    expect(parseTests('cases:\n  - name: A\n    inputs: { X: 1 }\n').error).toBeUndefined();
+    expect(parseTests('model: m.dmn\n').error).toBeUndefined();
+  });
+});

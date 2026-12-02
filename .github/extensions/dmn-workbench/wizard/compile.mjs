@@ -10005,7 +10005,13 @@ function typed(name, kinds, fn, min = kinds.length) {
       const ok = want === "integer" ? isInt(x) : want === "date" ? t === "date" || t === "date and time" : want === "any" ? true : t === want;
       if (!ok) return bad(rt, name, `argument ${i + 1} must be ${want === "integer" ? "a whole number" : `of type ${want}`}, but it is ${show(v)}.`);
     }
-    return fn(a.map((v, i) => v instanceof FeelDecimal && kinds[i] === "number" ? v.toNumber() : v), rt);
+    const plain2 = a.map((v, i) => v instanceof FeelDecimal && kinds[i] === "number" ? v.toNumber() : v);
+    for (let i = 0; i < plain2.length; i++) {
+      const p = plain2[i];
+      if (a[i] instanceof FeelDecimal && typeof p === "number" && (!Number.isFinite(p) || p === 0))
+        return bad(rt, name, `argument ${i + 1} (${show(a[i])}) is too large or too small for this function.`);
+    }
+    return fn(plain2, rt);
   };
 }
 var listArg = (a) => a.length === 1 && Array.isArray(a[0]) ? a[0] : a;

@@ -150,6 +150,16 @@ describe('numbers have 34 digits', () => {
     expect(evaluateFeel('stddev(2, 4, 7, 5)').json).toBe(2.08166599946613);
   });
 
+  it('says when a number is too large or too small for a binary function', () => {
+    const r = evaluateFeel('sqrt(1e400)');
+    expect(r.value).toBe(null);
+    expect(r.issues[0]).toMatchObject({ code: 'BAD_ARGUMENT' });
+    expect(r.issues[0].message).toContain('too large or too small for this function');
+    expect(evaluateFeel('log(1e400)').value).toBe(null);
+    expect(evaluateFeel('exp(1e-400)').value).toBe(null);
+    expect(evaluateFeel('sqrt(0.25000000000000000000)').json).toBe(0.5);
+  });
+
   it('gives plain JSON numbers to the host', () => {
     expect(evaluateFeel('1 / 3').json).toBe(1 / 3);
     expect(evaluateFeel('12345678901234567890 + 1').json).toBe(12345678901234567891);
