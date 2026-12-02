@@ -356,8 +356,9 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     const model = parsed.model;
     // the models that this model imports are read before the model shows, so that the first check knows them
     const loaded = await loadImportsOf(model, path);
-    const importsPatch = applyLoadedImports(loaded, path, model);
+    // a reload that is dropped must not replace the imported models that the edited model uses
     if (stillWanted && !stillWanted()) return;
+    const importsPatch = applyLoadedImports(loaded, path, model);
     syncDiagram(model);
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;

@@ -252,7 +252,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   await page.selectOption('.imports-dialog .imp-row [data-import-file]', 'models/rates.dmn');
   await page.click('.imports-dialog .imp-row [data-import-use]');
   await loaded('rates');
-  await page.waitForFunction(() => window.__workbench.getState().results.every(r => r.pass === true));
+  await page.waitForFunction(() => window.__workbench.getState().results.every(r => r.pass === true)).catch(async e => { throw new Error(e.message + ' State: ' + JSON.stringify(await st()).slice(0, 1500)); });
   s = await st();
   check('"Choose the file…" sets locationURI and the namespace of the chosen file, and the model works', s.modelImports[0].locationURI === 'rates.dmn' && s.modelImports[0].namespace === NS && s.passed === 3 && s.issues.length === 0 && s.dirty && s.reqPrice.includes(`${NS}#d_base_rate`), JSON.stringify([s.modelImports, s.passed, s.issues, s.reqPrice]));
   check('the panel shows the import as loaded', /Loaded/.test(await text('.imports-dialog [data-import-state]')) && (await count('.imports-dialog [data-import-message]')) === 0 && (await count('[data-import-problems]')) === 0);

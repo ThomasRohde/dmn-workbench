@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      codemirror:
+        patterns: ["@codemirror/*", "@lezer/*", "lezer-feel", "codemirror"]
+      build-and-test:
+        patterns: ["esbuild", "typescript", "vitest", "feelin"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
