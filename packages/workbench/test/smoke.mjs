@@ -527,7 +527,7 @@ try {
 } catch (e) {
   // a step that could not run at all (a wait that timed out): count it as a failed check
   failed++;
-  console.log(`FAIL the test stopped: ${String(e.message).split('\n')[0]}`);
+  console.log(`FAIL the test stopped: ${String(e.message).split('\n').slice(0, 12).join(' / ')}`);
   console.log(String(e.stack).split('\n').filter(l => /smoke/.test(l)).slice(0, 3).join('\n'));
   if (consoleErrors.length) console.log('Browser console: ' + consoleErrors.join(' | '));
 } finally {

@@ -387,6 +387,7 @@ const ACTIONS = [
 async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMode = 'auto' }) {
   const clients = new Set();
   const pending = new Map();
+  /** By path: the change time of the version that the page has (it wrote it, or it read it). */
   const ownWrites = new Map();
   const devAsks = [];
   /** The wizard files that this process built, with the hash of their content. Only these can be opened through the server. */
@@ -477,6 +478,9 @@ async function startWorkbench({ root, port = 0, base = '/', ask = null, watchMod
         const rel = url.searchParams.get('path') ?? '';
         const full = await insideRoot(root, rel, { mustExist: true });
         const [content, info] = await Promise.all([readFile(full, 'utf8'), stat(full)]);
+        // The page has this version now. A late message about the change that made it (the change times are
+        // looked at every 1.5 seconds where fs.watch is not used) must not make the page load the file again.
+        ownWrites.set(relative(root, full).split(sep).join('/'), info.mtimeMs);
         return json(200, { path: rel, content, mtime: info.mtimeMs });
       }
       if (req.method === 'POST' && resource === 'api/file') {
