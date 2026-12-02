@@ -13,6 +13,32 @@ import { randomBytes as randomBytes2 } from "node:crypto";
 import { dirname as dirname3, join as join4, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// src/answer.ts
+async function askSession(session, prompt, timeout) {
+  const heard = [];
+  const textOf = (message) => typeof message?.data?.content === "string" ? message.data.content.trim() : "";
+  let stop = void 0;
+  try {
+    stop = session.on?.("assistant.message", (event) => {
+      if (!event?.data?.agentId && textOf(event)) heard.push({ turn: event.data?.originatingMessageId, text: textOf(event) });
+    });
+  } catch {
+  }
+  try {
+    const reply = await session.sendAndWait({ prompt }, timeout);
+    const turn = reply?.data?.originatingMessageId;
+    const parts = turn === void 0 || turn === null ? [] : heard.filter((m) => m.turn === turn).map((m) => m.text);
+    const last = textOf(reply);
+    if (last && parts[parts.length - 1] !== last) parts.push(last);
+    return parts.join("\n\n");
+  } finally {
+    try {
+      stop?.();
+    } catch {
+    }
+  }
+}
+
 // ../host-core/src/version.ts
 var HOST_VERSION = "0.3.0";
 
@@ -371,6 +397,7 @@ import { readFile as readFile3, stat as stat2, unlink as unlink2 } from "node:fs
 import { extname, join as join3, relative as relative3, resolve as resolve3, sep as sep4 } from "node:path";
 var RPC_TIMEOUT_MS = 2e4;
 var MAX_PROMPT = 6e4;
+var PAGE_WAIT_MS = 1e4;
 async function readBody(req, limit = 8 * 1024 * 1024) {
   const chunks = [];
   let size = 0;
@@ -386,7 +413,7 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
     throw fail(400, "The request body is not JSON.");
   }
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, watchMode = "auto", dev = false }) {
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
@@ -401,8 +428,28 @@ data: ${JSON.stringify(data)}
 
 `);
   };
-  function askPage(action, input) {
-    if (!clients.size) return Promise.reject(new Error("The DMN Workbench canvas is not open. Open the canvas first."));
+  const waiters = /* @__PURE__ */ new Set();
+  function waitForPage(ready) {
+    if (ready()) return Promise.resolve(true);
+    return new Promise((done) => {
+      const end = (ok) => {
+        clearTimeout(timer);
+        waiters.delete(waiter);
+        done(ok);
+      };
+      const waiter = { check: () => {
+        if (ready()) end(true);
+      }, stop: () => end(false) };
+      const timer = setTimeout(waiter.stop, pageWaitMs);
+      waiters.add(waiter);
+    });
+  }
+  const pageChanged = () => {
+    for (const waiter of [...waiters]) waiter.check();
+  };
+  const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${pageWaitMs >= 1e3 ? Math.round(pageWaitMs / 100) / 10 + " seconds" : pageWaitMs + " ms"}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
+  async function askPage(action, input) {
+    if (!await waitForPage(() => clients.size > 0)) throw new Error(NOT_LOADED);
     const id = String(nextId++);
     return new Promise((done, reject) => {
       const timer = setTimeout(() => {
@@ -423,28 +470,28 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
     if (own && Math.abs(own - mtime) < 5) return;
     send("file-changed", { path: rel, mtime });
   });
-  const needState = () => {
-    if (!pageState) throw new Error("The DMN Workbench canvas is not open, or it has not loaded a model yet.");
+  const needState = async () => {
+    if (!await waitForPage(() => !!pageState)) throw new Error(clients.size ? "The DMN Workbench canvas has not loaded a model yet. Try again in a moment." : NOT_LOADED);
     return pageState;
   };
   const actions = {
     async get_model_summary() {
-      const s = needState();
+      const s = await needState();
       return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals };
     },
     async get_selection() {
-      const s = needState();
+      const s = await needState();
       return { file: s.file, view: s.view, ...s.selection };
     },
     async get_proposal_status() {
-      const s = needState();
+      const s = await needState();
       return { waiting: s.proposal, decided: s.decidedProposals };
     },
     async list_models() {
       return { workspace: root, models: await listModels(root) };
     },
     async build_wizard() {
-      const s = needState();
+      const s = await needState();
       if (!s.file) throw new Error("No model is open in the workbench.");
       if (s.unsavedChanges) throw new Error("The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).");
       const result = await wizard.build(root, s.file, built);
@@ -532,6 +579,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
         res.write("retry: 1000\n\n");
         clients.add(res);
+        pageChanged();
         const beat = setInterval(() => res.write(": keep-alive\n\n"), 25e3);
         req.on("close", () => {
           clearInterval(beat);
@@ -541,6 +589,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       }
       if (req.method === "POST" && resource === "api/state") {
         pageState = await readBody(req);
+        pageChanged();
         return json(200, { ok: true });
       }
       if (req.method === "POST" && resource === "api/reply") {
@@ -603,6 +652,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
     actionList: ACTIONS.map((a) => ({ ...a, run: (input) => actions[a.name](input ?? {}) })),
     close() {
       watcher.close();
+      for (const waiter of [...waiters]) waiter.stop();
       for (const p of pending.values()) {
         clearTimeout(p.timer);
         p.reject(new Error("The workbench was closed."));
@@ -644,8 +694,7 @@ if (argv.includes("--dev")) {
     connected: () => !!session,
     async ask(prompt) {
       if (!session) throw new Error("The workbench is not connected to a Copilot session yet. Try again in a moment.");
-      const reply = await session.sendAndWait({ prompt }, ASK_TIMEOUT_MS);
-      return typeof reply?.data?.content === "string" ? reply.data.content : "";
+      return askSession(session, prompt, ASK_TIMEOUT_MS);
     }
   };
   const find = async (ctx) => {

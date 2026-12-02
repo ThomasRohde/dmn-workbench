@@ -62,7 +62,7 @@ describe('a workbench with the options of a host', () => {
 
   beforeAll(async () => {
     bench = await startWorkbench({
-      root: workspace, uiDir: ui, compilerPlaces: [], base: '/secret/',
+      root: workspace, uiDir: ui, compilerPlaces: [], base: '/secret/', pageWaitMs: 300,
       assistant: { name: 'Test assistant', connected: () => true, async ask(prompt, about) { asked.push({ prompt, title: about.title }); return 'the answer'; } },
     });
     open.push(bench);
@@ -90,10 +90,31 @@ describe('a workbench with the options of a host', () => {
     const models = bench.actionList.find(a => a.name === 'list_models')!;
     expect(await models.run()).toEqual({ workspace, models: [{ path: 'loan.dmn', hasTests: true, hasSidecar: false }] });
     // an action that the page answers: no page is open
-    await expect(bench.actionList.find(a => a.name === 'run_tests')!.run()).rejects.toThrow('canvas is not open');
+    await expect(bench.actionList.find(a => a.name === 'run_tests')!.run()).rejects.toThrow('has not loaded');
     // open_file takes a model only
     await expect(bench.actions.open_file({ path: 'loan.tests.yaml' })).rejects.toThrow('Only .dmn files');
-    await expect(bench.actions.open_file({ path: 'loan.dmn' })).rejects.toThrow('canvas is not open');
+    await expect(bench.actions.open_file({ path: 'loan.dmn' })).rejects.toThrow('bring the DMN Workbench canvas to the front');
+  });
+  it('an action that comes before the page waits for the page', async () => {
+    const late = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], pageWaitMs: 5000 });
+    open.push(late);
+    const summary = late.actions.get_model_summary();
+    const tests = late.actions.run_tests();
+    await new Promise(r => setTimeout(r, 150));
+    // the page loads: it opens the event stream, sends its state, and answers the request
+    const events = await fetch(late.url + 'api/events');
+    const reader = events.body!.getReader();
+    const post = (path: string, body: unknown) => fetch(late.url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await post('api/state', { file: 'loan.dmn', unsavedChanges: false, summary: { decisions: 2 } });
+    expect(await summary).toMatchObject({ file: 'loan.dmn', decisions: 2 });
+    let seen = '';
+    const REQUEST = /event: request\ndata: (.*)\n/;
+    while (!REQUEST.test(seen)) seen += new TextDecoder().decode((await reader.read()).value);
+    const request = JSON.parse(REQUEST.exec(seen)![1]);
+    expect(request.action).toBe('run_tests');
+    await post('api/reply', { id: request.id, result: { passed: 3 } });
+    expect(await tests).toEqual({ passed: 3 });
+    await reader.cancel();
   });
   it('without an assistant it keeps the requests (the dev server)', async () => {
     const dev = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], dev: true });
