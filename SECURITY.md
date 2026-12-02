@@ -4,7 +4,7 @@
 
 Do not open a public issue for a security problem.
 
-Report it privately to the owner of the repository through GitHub: https://github.com/ThomasRohde .
+Report it privately to the owner of the repository through GitHub: <https://github.com/ThomasRohde>.
 If the repository shows "Report a vulnerability" on its Security tab, use that.
 
 Write these things in the report:

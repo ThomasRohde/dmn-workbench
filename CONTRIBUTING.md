@@ -29,7 +29,8 @@ Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
 3. Run the build, the type check and the tests before you push.
 4. Commit the built extension bundle together with the source (see below).
 5. Open a pull request to `main`.
-6. Codex reviews each push. Correct each finding, or say in the pull request why it does not apply.
+6. Automated reviewers (Codex and Copilot, set up on GitHub for this repository) comment on each
+   push. Correct each finding, or say in the pull request why it does not apply.
 7. CI must pass before the merge.
 8. Update `TODO.md` in the same pull request.
 
