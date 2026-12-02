@@ -27,7 +27,7 @@
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",
     "lezer-feel": "^1.2.0",
-    "preact": "^10.24.0",
+    "preact": "^11.2.0",
     "yaml": "^2.6.0"
   },
   "devDependencies": {
