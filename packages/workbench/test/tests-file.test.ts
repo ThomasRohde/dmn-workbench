@@ -170,6 +170,24 @@ cases:
     expect(out).toContain('    Policy: {"start date":"2026-03-01","months":18, "cover":"comprehensive"}\n');
     expect(out).toContain('    Tags: [ a,b ,  c ]\n');
   });
+
+  it('keeps a change of only spaces inside a block of text', () => {
+    const BLOCK = `model: m.dmn
+cases:
+  - name: Block
+    inputs:
+      Text: |
+        {"a": 1}
+    expect:
+      Out: 1
+`;
+    const { doc } = parseTests(BLOCK);
+    expect(doc.cases[0].inputs.Text).toBe('{"a": 1}\n');
+    doc.cases[0].inputs.Text = '{"a":1}\n';
+    const out = stringifyTests(doc, 'm.dmn');
+    expect(parseTests(out).doc.cases[0].inputs.Text).toBe('{"a":1}\n');
+    expect(stringifyTests(parseTests(BLOCK).doc, 'm.dmn')).toBe(BLOCK);
+  });
 });
 
 describe('a tests file in the wrong form', () => {

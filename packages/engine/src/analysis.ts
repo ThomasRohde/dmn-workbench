@@ -195,6 +195,8 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
 
   // Build the regions of each column.
   const columns: Column[] = [];
+  // Allowed values that the check cannot use. A gap or an overlap can then be outside of what is allowed.
+  const notUsed: string[] = [];
   for (let c = 0; c < table.inputs.length; c++) {
     const input = table.inputs[c];
     const title = input.expression.text.trim() || input.label || `Input ${c + 1}`;
@@ -222,6 +224,8 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
       if (compiled.node && isStatic(compiled.node)) {
         allowed.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
+      } else if (!notUsed.length) {
+        notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, ' ')}". ${compiled.node ? 'They use other values' : 'They have a syntax error'}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
     const all = [...points, ...allowedPoints];
@@ -432,6 +436,8 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   }
 
   if (!gaps.length && !overlaps.length) return { status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] };
+  // Without the allowed values every problem here could be about values that are not allowed.
+  if (notUsed.length) return unknown(notUsed[0]);
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
   return { status: 'problems', summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };

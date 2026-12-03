@@ -201,4 +201,19 @@ describe('a save into the text of the file', () => {
     expect(serializeDmnInPlace(m, old)).toBe(serializeDmn(m));
     expect(serializeDmnInPlace(open(FILE), 'not a file')).toBe(serializeDmn(open(FILE)));
   });
+
+  it('keeps the diagram of the file also when the whole file is written new', () => {
+    const old = readFileSync(new URL('./fixtures/dish-1.1.dmn', import.meta.url), 'utf8');
+    const m = open(old);
+    expect(m.diagrams).toEqual([]);
+    // a layout that the app made by itself, in memory only
+    const first = m.drgElements[0];
+    m.diagrams = [{ id: 'made', shapes: [{ id: 's1', dmnElementRef: first.id, bounds: { x: 0, y: 0, width: 100, height: 50 } }], edges: [] }];
+    expect(serializeDmn(m)).toContain('<dmndi:DMNDI');
+    const out = serializeDmnInPlace(m, old, { keepDiagram: true });
+    expect(out).not.toContain('<dmndi:DMNDI');
+    expect(out).toBe(serializeDmn(open(old)));
+    // without the option the diagram is written
+    expect(serializeDmnInPlace(m, old)).toContain('<dmndi:DMNDI');
+  });
 });

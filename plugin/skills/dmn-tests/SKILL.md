@@ -76,6 +76,10 @@ Rules for `expect`:
 
 In YAML, write a text that looks like another type in quotes: `"yes"`, `"2026"`, `"1.10"`.
 
+The file is YAML 1.2. There, `yes` and `no` without quotes are text. A tool that reads YAML 1.1
+(for example PyYAML) reads them as true and false. So put `"yes"` and `"no"` in quotes when you
+mean the words.
+
 ## Good test cases
 
 1. **One case for each rule** of each decision table. `get_rule` shows the test cases that match a

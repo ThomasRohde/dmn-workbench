@@ -26,6 +26,9 @@ Do not edit the sidecar on disk while the workbench has the model open, and neve
 
 ## YAML rules
 
+- The file is YAML 1.2. There, `yes` and `no` without quotes are text. A tool that reads YAML 1.1
+  (for example PyYAML) reads them as true and false. So put `"yes"` and `"no"` in quotes when you
+  mean the words.
 - The file is a map. Each key is text: put a key such as `yes`, `no`, `true` or `123` in quotes.
 - A key can be used only once in a map.
 - No anchors, aliases, merge keys or tags.

@@ -299,7 +299,12 @@ function keepSpacing(source: string, text: string): string {
   const known = new Map<string, string>();
   for (const line of source.split('\n')) { const n = norm(line); if (n !== line && !known.has(n)) known.set(n, line.replace(/\r$/, '')); }
   if (!known.size) return text;
-  return text.split('\n').map(line => known.get(norm(line)) ?? line).join('\n');
+  const kept = text.split('\n').map(line => known.get(norm(line)) ?? line).join('\n');
+  if (kept === text) return text;
+  // The check: the text must still say the same. A line inside a block of text (`text: |`) is a value, not
+  // layout, and a change of only its spaces is a real change.
+  try { if (JSON.stringify(YAML.parse(kept)) === JSON.stringify(YAML.parse(text))) return kept; } catch { /* use the text as written */ }
+  return text;
 }
 
 /** A number from the engine or from a test file. The engine can give a long decimal as text. */

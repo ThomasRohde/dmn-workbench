@@ -316,6 +316,12 @@ export function serializeDmnInPlace(model: DmnModel, original: string, options: 
   try {
     return inPlace(original, model, options);
   } catch {
+    // The whole file is written new. The diagram of the file still stays when the caller asked for that.
+    if (options.keepDiagram) {
+      let onDisk: DmnModel | undefined;
+      try { onDisk = parseDmn(original).model ?? undefined; } catch { onDisk = undefined; }
+      if (onDisk) return serializeDmn({ ...model, diagrams: onDisk.diagrams, diagramExtra: onDisk.diagramExtra });
+    }
     return serializeDmn(model);
   }
 }
