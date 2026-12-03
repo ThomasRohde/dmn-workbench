@@ -250,7 +250,14 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         req.on('close', () => { clearInterval(beat); clients.delete(res); });
         return;
       }
-      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); pageChanged(); for (const listener of [...stateListeners]) { try { listener(); } catch { /* a listener must not break the page */ } } return json(200, { ok: true }); }
+      if (req.method === 'POST' && resource === 'api/state') {
+        pageState = await readBody(req);
+        pageChanged();
+        for (const listener of [...stateListeners]) {
+          try { listener(); } catch { /* a listener must not break the page */ }
+        }
+        return json(200, { ok: true });
+      }
       if (req.method === 'POST' && resource === 'api/reply') {
         const body = await readBody(req);
         const waiting = pending.get(String(body.id));
