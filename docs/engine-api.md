@@ -307,6 +307,12 @@ Checks one decision table for gaps and overlaps. `elementId` is the id of the de
 | `gaps` | Input values that no rule covers. Each has `description`, `example` and `cells`. |
 | `overlaps` | Input values that more than one rule covers. Each has `rules` (from 0), `conflict`, `description`, `example` and `cells`. |
 
+The check uses the allowed values of an input column and of its type. A list such as `0, >= 1` or
+`[0..10], > 100` allows each of its entries, and `not(...)` allows all other values. A gap or an
+overlap is reported only for values that are allowed. When the allowed values use other values or
+have a syntax error, and the table has a gap or an overlap, the status is `unknown`: the check
+cannot tell if the problem is inside the allowed values.
+
 `conflict` is `true` when the rules of the overlap give different outputs.
 `cells` has one unary test text for each input column. You can use it as the input cells of a new rule.
 

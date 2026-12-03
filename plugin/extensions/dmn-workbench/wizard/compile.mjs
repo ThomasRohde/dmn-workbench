@@ -13152,6 +13152,7 @@ function analyzeTable(model, elementId, options = {}) {
     cells.push(row);
   }
   const columns = [];
+  const notUsed = [];
   for (let c = 0; c < table.inputs.length; c++) {
     const input = table.inputs[c];
     const title = input.expression.text.trim() || input.label || `Input ${c + 1}`;
@@ -13177,6 +13178,8 @@ function analyzeTable(model, elementId, options = {}) {
       if (compiled.node && isStatic(compiled.node)) {
         allowed.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
+      } else if (!notUsed.length) {
+        notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, " ")}". ${compiled.node ? "They use other values" : "They have a syntax error"}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
     const all = [...points, ...allowedPoints];
@@ -13358,6 +13361,7 @@ function analyzeTable(model, elementId, options = {}) {
     }
   }
   if (!gaps.length && !overlaps.length) return { status: "complete", summary: "No gaps or overlaps", gaps: [], overlaps: [] };
+  if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
   return { status: "problems", summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
