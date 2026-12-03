@@ -18,6 +18,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   change notes, six ready-made requests as prompts, and the rules for an assistant. It listens on
   the local address only and needs a secret token. No host starts it yet. See
   `docs/mcp-server.md`.
+- The MCP server gives the five skills to an assistant: with the Skills extension of MCP, and with
+  the tool `read_skill` for a client that does not know the extension. The skill `dmn-workbench`
+  has an edition for an MCP client.
+
+### Changed
+
+- The skills `dmn-tests`, `feel` and `wizard-sidecar` say "the workbench" where they said "the
+  canvas", so that the same text fits the desktop app.
 
 ## [0.4.1] - 2026-12-03
 

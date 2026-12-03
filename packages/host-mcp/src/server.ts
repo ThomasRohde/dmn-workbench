@@ -22,6 +22,7 @@ import { createMcpHandler, fromJsonSchema, McpServer, type CallToolResult } from
 import type { Action } from '@dmn-workbench/host-core';
 import { ANNOTATIONS, titleOf } from './annotations';
 import { PROMPTS } from './prompts';
+import { attachSkills, skillInstructions, type LoadedSkills } from './skills';
 
 /** The part of a running workbench that the MCP server needs. */
 export interface ActionSource {
@@ -39,7 +40,9 @@ export interface McpOptions {
   port?: number;
   /** The rules for an assistant. A client gets them with the description of the server. */
   instructions?: string;
-  /** Add more to each new server, for example the skills. */
+  /** The skills (see skills.ts): the server gives them to the client, and its rules name them. */
+  skills?: LoadedSkills;
+  /** Add more to each new server. */
   extend?(server: McpServer): void | Promise<void>;
   onError?(error: Error): void;
 }
@@ -82,10 +85,11 @@ export function toolResult(value: unknown): CallToolResult {
 }
 
 /** A new MCP server with the tools, the resources and the prompts. The library asks for one for each request. */
-export async function buildServer({ workbench, version, instructions = DEFAULT_INSTRUCTIONS, extend }: Pick<McpOptions, 'workbench' | 'version' | 'instructions' | 'extend'>, era: 'legacy' | 'modern' = 'modern'): Promise<McpServer> {
+export async function buildServer({ workbench, version, instructions = DEFAULT_INSTRUCTIONS, skills, extend }: Pick<McpOptions, 'workbench' | 'version' | 'instructions' | 'skills' | 'extend'>, era: 'legacy' | 'modern' = 'modern'): Promise<McpServer> {
   // Change notes for a resource go over `subscriptions/listen` of the 2026 revision. A client of a 2025 revision is
   // served one request at a time, with nothing that stays open, so it is not told that it can subscribe.
-  const server = new McpServer({ name: SERVER_NAME, title: 'DMN Workbench', version }, { instructions, capabilities: era === 'modern' ? { resources: { subscribe: true } } : {} });
+  const rules = skills?.skills.length ? instructions + '\n\n' + skillInstructions(skills.skills) : instructions;
+  const server = new McpServer({ name: SERVER_NAME, title: 'DMN Workbench', version }, { instructions: rules, capabilities: era === 'modern' ? { resources: { subscribe: true } } : {} });
   const byName = new Map(workbench.actionList.map(action => [action.name, action]));
 
   for (const action of workbench.actionList) {
@@ -116,6 +120,7 @@ export async function buildServer({ workbench, version, instructions = DEFAULT_I
     server.registerPrompt(prompt.name, { title: prompt.title, description: prompt.description, argsSchema }, args => messages(args ?? {}));
   }
 
+  if (skills) attachSkills(server, skills);
   await extend?.(server);
   return server;
 }

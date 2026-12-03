@@ -1,14 +1,14 @@
 ---
 name: dmn-tests
-description: Use when you write, change or explain test cases for a DMN model in DMN Workbench, or when you read the file name.tests.yaml. It gives the format of the tests file, how values are compared, and how to propose and run test cases through the canvas.
+description: Use when you write, change or explain test cases for a DMN model in DMN Workbench, or when you read the file name.tests.yaml. It gives the format of the tests file, how values are compared, and how to propose and run test cases through the workbench.
 ---
 
 # Test cases for a DMN model
 
-The test cases of `name.dmn` are in `name.tests.yaml`, in the same folder. The canvas runs all cases
+The test cases of `name.dmn` are in `name.tests.yaml`, in the same folder. The workbench runs all cases
 again after every change of the model. Each case passes, fails, or has no expectation.
 
-## Work through the canvas
+## Work through the workbench
 
 - Read the cases and their results with `get_test_cases`. Run them with `run_tests`.
 - Try input values with `evaluate_case` before you write a case. It gives the value of each decision
@@ -17,8 +17,8 @@ again after every change of the model. Each case passes, fails, or has no expect
   model gives. A case with the name of an existing case replaces that case.
 - Change or remove a case with the operations `update_test_case` and `remove_test_case` of
   `propose_change`. To replace the whole file, give its full text in `tests` of `propose_change`.
-- Do not edit the tests file on disk while the canvas has the model open. The user accepts each
-  change on the canvas.
+- Do not edit the tests file on disk while the workbench has the model open. The user accepts each
+  change in the workbench.
 
 ## The file
 
