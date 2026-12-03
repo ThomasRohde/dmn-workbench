@@ -78,7 +78,7 @@ start at 1.
 | `propose_change` | Propose a change of the model, the tests or the sidecar. |
 | `propose_test_cases` | Propose new test cases. The answer says if each case would pass. |
 | `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. |
-| `open_file` | Open another `.dmn` file. It is refused when the open model has unsaved changes. |
+| `open_file` | Open another `.dmn` file. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
 | `select` | Select an element or a test case, so that the user sees it. |
 | `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. |
 

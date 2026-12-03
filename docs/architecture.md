@@ -203,6 +203,7 @@ The extension gives the agent 22 actions in four groups: Build, Check, Test and 
 The extension answers six of them itself: `get_model_summary`, `get_selection` and `get_proposal_status` (from the last state that the page sent), `list_models`, `build_wizard` and `open_file` (it checks the path and then asks the page).
 All other actions go to the page as a `request` event, because the model and the engine are there.
 The page must answer in 20 seconds. Only the newest page gets the request.
+The actions run one at a time, in the order they come: an action that comes while `open_file` loads a file waits for it.
 The full list is in [copilot-actions.md](copilot-actions.md).
 
 ### Dev mode

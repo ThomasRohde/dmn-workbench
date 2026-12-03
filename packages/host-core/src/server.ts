@@ -172,6 +172,18 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   // everything else is answered by the page, where the model and the engine are
   for (const a of ACTIONS) if (!actions[a.name]) actions[a.name] = input => askPage(a.name, input);
 
+  // One action at a time, in the order they came. An assistant can send two actions at once, for example
+  // open_file and analyze_table. Without the queue the second one ran on the model that was open before.
+  let last: Promise<unknown> = Promise.resolve();
+  for (const name of Object.keys(actions)) {
+    const run = actions[name];
+    actions[name] = input => {
+      const mine = last.then(() => run(input));
+      last = mine.catch(() => {});
+      return mine;
+    };
+  }
+
   /** Send an "Ask Copilot" request of the page to the agent. The answer comes back to the page as an event. */
   function startAsk(prompt: string, title: string) {
     const id = 'ask' + (nextId++);

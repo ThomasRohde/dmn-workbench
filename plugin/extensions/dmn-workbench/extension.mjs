@@ -507,6 +507,16 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
     }
   };
   for (const a of ACTIONS) if (!actions[a.name]) actions[a.name] = (input) => askPage(a.name, input);
+  let last = Promise.resolve();
+  for (const name of Object.keys(actions)) {
+    const run = actions[name];
+    actions[name] = (input) => {
+      const mine = last.then(() => run(input));
+      last = mine.catch(() => {
+      });
+      return mine;
+    };
+  }
   function startAsk(prompt, title) {
     const id = "ask" + nextId++;
     if (!assistant) {

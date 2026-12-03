@@ -889,7 +889,12 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
       await refreshFiles();
       await openFile(String(input.path));
       if (state.loadError) throw new Error(state.loadError);
-      return buildSnapshot().summary;
+      // The host answers get_model_summary from the state that the page sent. Send it now, before the answer,
+      // so that the next action does not see the model that was open before.
+      clearTimeout(pushTimer);
+      const snapshot = buildSnapshot();
+      await api.pushState(snapshot);
+      return snapshot.summary;
     }
     case 'propose_change': await prepareImportOperations(input); return propose(input);
     case 'list_imports': { open(); return { file: state.filePath, imports: describeImports(state, true), modelsInTheWorkspace: await importableModels() }; }

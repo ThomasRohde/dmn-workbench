@@ -122,6 +122,50 @@ describe('a workbench with the options of a host', () => {
     expect(await tests).toEqual({ passed: 3 });
     await reader.cancel();
   });
+  it('runs one action at a time: an action that comes with open_file waits for it', async () => {
+    const bench2 = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], pageWaitMs: 5000 });
+    open.push(bench2);
+    const events = await fetch(bench2.url + 'api/events');
+    const reader = events.body!.getReader();
+    const post = (path: string, body: unknown) => fetch(bench2.url + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    await post('api/state', { file: 'old.dmn', unsavedChanges: false, summary: { name: 'Old' } });
+    let seen = '';
+    const requests = () => [...seen.matchAll(/event: request\ndata: (.*)\n/g)].map(m => JSON.parse(m[1]) as { id: string; action: string });
+    const read = async (count: number) => { while (requests().length < count) seen += new TextDecoder().decode((await reader.read()).value); return requests(); };
+
+    // the assistant sends three actions at the same moment
+    const opened = bench2.actions.open_file({ path: 'loan.dmn' });
+    const analysis = bench2.actions.analyze_table({ element: 'D' });
+    const summary = bench2.actions.get_model_summary();
+    let summaryDone = false;
+    void summary.then(() => { summaryDone = true; });
+
+    const first = await read(1);
+    expect(first.map(r => r.action)).toEqual(['open_file']);
+    // while the page loads the file, the other actions are not sent and not answered
+    await new Promise(r => setTimeout(r, 200));
+    expect(requests().map(r => r.action)).toEqual(['open_file']);
+    expect(summaryDone).toBe(false);
+
+    // the page has loaded the file: it sends its new state, then it answers
+    await post('api/state', { file: 'loan.dmn', unsavedChanges: false, summary: { name: 'Loan' } });
+    await post('api/reply', { id: first[0].id, result: { name: 'Loan' } });
+    expect(await opened).toEqual({ name: 'Loan' });
+    const second = await read(2);
+    expect(second.map(r => r.action)).toEqual(['open_file', 'analyze_table']);
+    await post('api/reply', { id: second[1].id, result: { summary: 'No gaps or overlaps' } });
+    expect(await analysis).toEqual({ summary: 'No gaps or overlaps' });
+    expect(await summary).toMatchObject({ file: 'loan.dmn', name: 'Loan' });
+
+    // an action that fails does not stop the ones after it
+    await expect(bench2.actions.open_file({ path: 'nothing.dmn' })).rejects.toThrow();
+    const after = bench2.actions.run_tests();
+    const third = await read(3);
+    expect(third[2].action).toBe('run_tests');
+    await post('api/reply', { id: third[2].id, result: { passed: 1 } });
+    expect(await after).toEqual({ passed: 1 });
+    await reader.cancel();
+  });
   it('without an assistant it keeps the requests (the dev server)', async () => {
     const dev = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], dev: true });
     open.push(dev);
