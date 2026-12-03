@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "DMN Workbench: a GitHub Copilot canvas extension for DMN, FEEL and BKM decision models.",
+  "description": "DMN Workbench: develop, test and manage DMN, FEEL and BKM decision models. A GitHub Copilot canvas extension, and a desktop app for Windows.",
   "workspaces": [
     "packages/*"
   ],
@@ -14,7 +14,9 @@
     "test": "npm run test --workspaces --if-present",
     "check": "npm run check -w @dmn-workbench/workbench",
     "dev": "npm run dev -w @dmn-workbench/workbench",
-    "check:versions": "node scripts/check-versions.mjs"
+    "check:versions": "node scripts/check-versions.mjs",
+    "desktop": "npm run build && npm run start -w @dmn-workbench/host-desktop",
+    "check:desktop": "npm run test:app -w @dmn-workbench/host-desktop"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

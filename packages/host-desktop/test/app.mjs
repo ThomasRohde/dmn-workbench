@@ -1,0 +1,233 @@
+// The desktop app, started for real (Electron, driven by Playwright). Run: npm run test:app -w @dmn-workbench/host-desktop
+// Build first (npm run build). Playwright is not a dependency of this repository: install it globally.
+// The test opens the app with its own settings folder and a copy of the sample models. It checks the start page,
+// the menu, a folder, an assistant over MCP (a real MCP client), the dialog "Connect an assistant", the question
+// about changes that are not saved, and a second start. The word "Copilot" must show nowhere.
+// SHOTS=<folder> writes screenshots.
+import { execSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const appDir = resolve(here, '..');
+const require = createRequire(import.meta.url);
+const electronPath = require('electron');
+let electron;
+try { ({ _electron: electron } = await import('playwright')); } catch {
+  const globalRoot = execSync('npm root -g').toString().trim();
+  ({ _electron: electron } = createRequire(join(globalRoot, 'x.js'))('playwright'));
+}
+const SHOTS = process.env.SHOTS;
+if (SHOTS) await mkdir(SHOTS, { recursive: true });
+
+const data = await mkdtemp(join(tmpdir(), 'dmnwb-app-data-'));
+const ws = await mkdtemp(join(tmpdir(), 'dmnwb-app-'));
+await cp(resolve(here, '../../workbench/samples'), ws, { recursive: true });
+for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml']) await rm(join(ws, name), { force: true });
+
+let failed = 0;
+const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : '  → ' + detail}`); };
+const exists = path => stat(path).then(() => true, () => false);
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
+const launch = (...args) => electron.launch({ executablePath: electronPath, args: [appDir, '--data', data, ...args] });
+/** Every text, tooltip and label of the page that has the word. */
+const found = page => page.evaluate(() => {
+  const out = [];
+  const word = /copilot/i;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) if (word.test(node.nodeValue) && !node.parentElement.closest('script, style')) out.push('text: ' + node.nodeValue.trim().slice(0, 90));
+  for (const el of document.querySelectorAll('*')) for (const name of ['aria-label', 'title', 'placeholder', 'alt', 'value']) {
+    const value = el.getAttribute(name);
+    if (value && word.test(value)) out.push(`${name}: ${value.slice(0, 90)}`);
+  }
+  if (word.test(document.title)) out.push('page title: ' + document.title);
+  return out;
+});
+const clean = async (page, where) => { const hits = await found(page); check(`no "Copilot" ${where}`, hits.length === 0, hits.slice(0, 5).join(' | ')); };
+const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png') }); };
+/** The labels of the menu, with the path: "File > Open folder...". */
+const menuLabels = app => app.evaluate(({ Menu }) => {
+  const out = [];
+  const walk = (items, path) => { for (const item of items) { if (item.type === 'separator') continue; const here = [...path, item.label.replace(/&/g, '')]; out.push(here.join(' > ')); if (item.submenu) walk(item.submenu.items, here); } };
+  walk(Menu.getApplicationMenu().items, []);
+  return out;
+});
+const clickMenu = (app, top, label) => app.evaluate(({ Menu }, [top, label]) => {
+  const plain = item => item.label.replace(/&/g, '');
+  Menu.getApplicationMenu().items.find(item => plain(item) === top).submenu.items.find(item => plain(item) === label).click();
+}, [top, label]);
+const connection = async () => JSON.parse(await readFile(join(data, 'connection.json'), 'utf8'));
+async function mcpClient({ url, token }) {
+  const client = new Client({ name: 'desktop-app-test', version: '1.0.0' }, { versionNegotiation: { mode: 'auto' } });
+  await client.connect(new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
+  return client;
+}
+const textOf = result => result.content?.[0]?.text ?? '';
+
+let app = await launch();
+let client;
+try {
+  // ---- the start page ----
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // The question about changes that are not saved is a window of the app itself (see the stubs below). Playwright
+  // also sees it as a dialog of the page: with this listener it leaves it alone.
+  page.on('dialog', () => {});
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // the page is ready when it has its data from the main program
+  await page.waitForFunction(() => document.getElementById('version')?.textContent);
+  check('the app starts with the start page', (await page.title()) === 'DMN Workbench' && (await page.textContent('h1')) === 'DMN Workbench');
+  check('the window has the name of the app', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())) === 'DMN Workbench');
+  check('the start page has Open folder, and no folders yet', (await page.locator('#open').count()) === 1 && /No folders yet/.test(await page.textContent('#recent')));
+  check('the start page shows the version', /^Version \d+\.\d+\.\d+$/.test(await page.textContent('#version')), await page.textContent('#version'));
+  await clean(page, 'on the start page');
+  await shot(page, 'start-empty');
+
+  // ---- the menu ----
+  const labels = await menuLabels(app);
+  for (const wanted of ['File > Open folder...', 'File > Open recent', 'File > Close folder', 'File > Exit', 'Assistant > Connect an assistant...', 'Help > About DMN Workbench']) check(`the menu has "${wanted}"`, labels.includes(wanted), labels.join(' | '));
+  check('no menu entry names Copilot', !labels.some(label => /copilot/i.test(label)), labels.filter(label => /copilot/i.test(label)).join(' | '));
+
+  // ---- the MCP server runs before a folder is open ----
+  const first = await connection();
+  check('the app writes where it listens for an assistant', /^http:\/\/127\.0\.0\.1:\d+\/mcp$/.test(first.url) && /^[0-9a-f]{64}$/.test(first.token) && first.folder === null, JSON.stringify({ ...first, token: '…' }));
+  check('a request without the token is refused', (await fetch(first.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status === 401);
+  client = await mcpClient(first);
+  check('an MCP client connects with the newest protocol version', client.getNegotiatedProtocolVersion() === '2026-07-28', String(client.getNegotiatedProtocolVersion()));
+  check('the rules of the server name the skills and not Copilot', /read_skill/.test(client.getInstructions() ?? '') && !/copilot|canvas/i.test(client.getInstructions() ?? ''));
+  const tools = (await client.listTools()).tools.map(tool => tool.name);
+  check('the client gets the actions and the tool for the skills', tools.length === 23 && tools.includes('propose_change') && tools.includes('read_skill'), tools.length + ' tools');
+  const early = await client.callTool({ name: 'get_model_summary', arguments: {} });
+  check('with no folder open, an action says so', early.isError === true && /No folder is open in DMN Workbench/.test(textOf(early)), textOf(early).slice(0, 120));
+  const skill = await client.callTool({ name: 'read_skill', arguments: { name: 'dmn-workbench' } });
+  check('the client reads a skill, in the edition without Copilot', /^# Drive DMN Workbench/.test(textOf(skill)) && !/copilot|canvas/i.test(textOf(skill)), textOf(skill).slice(0, 80));
+
+  // ---- open a folder ----
+  await app.evaluate(({ dialog }, folder) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] }); }, ws);
+  await page.click('#open');
+  await page.waitForSelector('.cases tbody tr', { timeout: 20000 });
+  check('Open folder shows the workbench with the first model', (await page.locator('.node').count()) > 3 && /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}\/$/.test(page.url().split('?')[0]), page.url());
+  const info = await page.evaluate(() => fetch('api/info').then(r => r.json()));
+  check('the page is told that the assistant is of the kind "mcp"', info.assistant === 'mcp', JSON.stringify(info));
+  check('the workbench has no request buttons', (await page.locator('.ask-btn').count()) === 0 && (await page.locator('.cp-btn').count()) === 0);
+  check('the workbench page has no bridge to the main program', (await page.evaluate(() => typeof window.desktop)) === 'undefined');
+  const title = await until(async () => { const t = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()); return t.endsWith(`${basename(ws)} - DMN Workbench`) ? t : null; });
+  check('the title of the window has the model and the folder', !!title && /\.dmn - /.test(title), String(title));
+  await clean(page, 'in the workbench');
+  await page.click('.views button:has-text("Help")');
+  await page.waitForSelector('.hp .hp-section');
+  await clean(page, 'in Help');
+  await page.click('.views button:has-text("Split")');
+  await shot(page, 'workbench');
+  check('the connection file names the open folder', (await until(async () => (await connection()).folder)) !== null);
+
+  // ---- an assistant works on the open model ----
+  const summary = await client.callTool({ name: 'get_model_summary', arguments: {} });
+  check('the assistant reads the open model', !summary.isError && /\.dmn$/.test(summary.structuredContent?.file ?? ''), textOf(summary).slice(0, 160));
+  const resource = await client.readResource({ uri: 'dmn-workbench://open/model.dmn' });
+  check('the assistant reads the model as a resource', /<definitions/.test(resource.contents[0].text ?? ''));
+  const decision = 'Credit risk category';
+  const opened = await client.callTool({ name: 'open_file', arguments: { path: 'loan-pre-approval.dmn' } });
+  await page.waitForFunction(() => /loan-pre-approval/.test(document.title), null, { timeout: 10000 }).catch(() => {});
+  check('the assistant opens another model', !opened.isError, textOf(opened).slice(0, 160));
+  const proposed = await client.callTool({ name: 'propose_change', arguments: { title: 'Low risk starts at 740', description: 'Rule 1 needs a score of 740 or more.', operations: [{ op: 'set_cell', decision, rule: 1, part: 'input', column: 1, text: '>= 740' }] } });
+  check('the assistant makes a proposal', !proposed.isError, textOf(proposed).slice(0, 200));
+  await page.waitForSelector('.proposal', { timeout: 8000 }).catch(() => {});
+  const bar = (await page.locator('.proposal').count()) ? await page.textContent('.proposal') : '';
+  check('the proposal shows with neutral words, Accept and Reject', /The assistant proposes: Low risk starts at 740/.test(bar) && (await page.locator('.proposal button:has-text("Accept")').count()) === 1 && (await page.locator('.proposal button:has-text("Reject")').count()) === 1, bar.slice(0, 120));
+  await clean(page, 'while a proposal waits');
+  await shot(page, 'proposal');
+  await page.click('.proposal button:has-text("Accept")');
+  const status = await until(async () => { const s = await client.callTool({ name: 'get_proposal_status', arguments: {} }); return /accepted/i.test(textOf(s)) ? s : null; });
+  check('the assistant sees that the user accepted', !!status, status ? '' : textOf(await client.callTool({ name: 'get_proposal_status', arguments: {} })).slice(0, 200));
+
+  // ---- the dialog "Connect an assistant" ----
+  const [dialogPage] = await Promise.all([app.waitForEvent('window'), clickMenu(app, 'Assistant', 'Connect an assistant...')]);
+  await dialogPage.waitForSelector('#config');
+  await dialogPage.waitForFunction(() => document.getElementById('config').textContent.length > 20);
+  check('the dialog says that it is ready', /^Ready\./.test(await dialogPage.textContent('#status-text')), await dialogPage.textContent('#status-text'));
+  check('the dialog shows the address, and hides the token', (await dialogPage.inputValue('#url')) === first.url && (await dialogPage.getAttribute('#token', 'type')) === 'password' && (await dialogPage.inputValue('#token')) === first.token);
+  const config = JSON.parse(await dialogPage.textContent('#config'));
+  check('the settings text for VS Code has the address and the token', config.servers?.['dmn-workbench']?.url === first.url && config.servers['dmn-workbench'].type === 'http' && config.servers['dmn-workbench'].headers.Authorization === `Bearer ${first.token}`, JSON.stringify(config).replace(first.token, '…'));
+  await dialogPage.click('#copy-config');
+  const copied = await until(() => app.evaluate(({ clipboard }) => clipboard.readText()));
+  check('Copy puts the settings text on the clipboard', copied === await dialogPage.textContent('#config') && /copied/.test(await dialogPage.textContent('#copied')));
+  await app.evaluate(({ clipboard }) => clipboard.clear());
+  await dialogPage.click('#tabs button:nth-child(2)');
+  check('the second form is for other programs', !!JSON.parse(await dialogPage.textContent('#config')).mcpServers?.['dmn-workbench']);
+  await dialogPage.click('#show-token');
+  check('Show shows the token', (await dialogPage.getAttribute('#token', 'type')) === 'text');
+  await clean(dialogPage, 'in the dialog');
+  await shot(dialogPage, 'connect');
+  await Promise.all([dialogPage.waitForEvent('close'), dialogPage.click('#close')]);
+  check('Close closes the dialog', (await app.windows()).length === 1);
+
+  // ---- links that open a window ----
+  await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async url => { globalThis.__opened.push(url); }; });
+  await page.evaluate(() => { window.open('api/wizard/html?path=loan-pre-approval.wizard.html'); window.open('https://example.com/docs'); window.open('http://127.0.0.1:9/other'); window.open('api/info'); });
+  await sleep(300);
+  const openedUrls = await app.evaluate(() => globalThis.__opened);
+  check('a built wizard and a link to the web open in the browser of the user, and nothing else does', openedUrls.length === 2 && /\/api\/wizard\/html\?path=/.test(openedUrls[0]) && openedUrls[1] === 'https://example.com/docs', JSON.stringify(openedUrls));
+  check('no link opens a second window in the app', (await app.windows()).length === 1);
+
+  // ---- changes that are not saved ----
+  const asked = () => app.evaluate(() => globalThis.__asked ?? 0);
+  const answer = choice => app.evaluate(({ dialog }, choice) => { globalThis.__asked = 0; dialog.showMessageBoxSync = () => { globalThis.__asked++; return choice; }; }, choice);
+  await answer(0);
+  await clickMenu(app, 'File', 'Close folder');
+  check('Close folder asks when the model has changes', (await until(asked)) === 1);
+  await sleep(300);
+  check('"Stay" keeps the folder open, with the change', (await page.locator('.node').count()) > 3 && (await connection()).folder !== null && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError);
+  // Exit, and then "Stay": the app goes on, with its servers
+  await answer(0);
+  await app.evaluate(({ app }) => { app.quit(); });
+  check('Exit asks when the model has changes', (await until(asked)) === 1);
+  await sleep(400);
+  check('"Stay" after Exit keeps the app at work: the page saves and the assistant reads', (await app.windows()).length === 1 && (await page.evaluate(() => fetch('api/info').then(r => r.ok))) === true && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError && (await exists(join(data, 'connection.json'))));
+  await answer(1);
+  await clickMenu(app, 'File', 'Close folder');
+  await page.waitForSelector('#open', { timeout: 10000 });
+  check('"Go on without saving" closes the folder', (await asked()) === 1 && (await until(async () => (await connection()).folder === null)) === true);
+  const after = await client.callTool({ name: 'get_model_summary', arguments: {} });
+  check('the assistant is told that no folder is open', after.isError === true && /No folder is open/.test(textOf(after)));
+  check('the start page lists the folder', (await page.textContent('.recent .name')) === basename(ws) && (await page.getAttribute('.recent .open', 'title')).toLowerCase() === ws.toLowerCase(), await page.textContent('#recent'));
+  check('the menu lists the folder', (await menuLabels(app)).some(label => label.startsWith('File > Open recent > ') && label.toLowerCase().endsWith(ws.toLowerCase())));
+  await clean(page, 'on the start page with a folder in the list');
+  await shot(page, 'start-recent');
+  await page.click('.recent .open');
+  await page.waitForSelector('.cases tbody tr', { timeout: 20000 });
+  check('a click on a recent folder opens it', (await page.locator('.node').count()) > 3);
+  check('the same MCP connection works on the folder that is open now', !(await client.callTool({ name: 'list_models', arguments: {} })).isError);
+  check('no errors in the console of the app', errors.length === 0, errors.slice(0, 4).join(' | '));
+
+  // ---- a second start ----
+  await client.close();
+  client = null;
+  await app.close();
+  app = null;
+  check('the connection file is gone when the app is closed', !(await exists(join(data, 'connection.json'))));
+  app = await launch('--folder', ws);
+  const again = await app.firstWindow();
+  await again.waitForSelector('.cases tbody tr', { timeout: 20000 });
+  check('--folder opens the folder at the start', (await again.locator('.node').count()) > 3);
+  const second = await connection();
+  check('the address and the token are the same after a new start', second.url === first.url && second.token === first.token, `${second.url} / ${first.url}`);
+  client = await mcpClient(second);
+  check('the assistant connects again with the same settings', !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError);
+} catch (error) {
+  failed++;
+  console.log('FAIL the test stopped: ' + (error?.stack ?? error));
+} finally {
+  await client?.close().catch(() => {});
+  await app?.close().catch(() => {});
+  await sleep(300);
+  for (const dir of [data, ws]) await rm(dir, { recursive: true, force: true }).catch(() => {});
+}
+console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+process.exit(failed ? 1 : 0);

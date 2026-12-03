@@ -120,7 +120,11 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   }
   const stateListeners = new Set<() => void>();
   const pageChanged = () => { for (const waiter of [...waiters]) waiter.check(); };
-  const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${pageWaitMs >= 1000 ? Math.round(pageWaitMs / 100) / 10 + ' seconds' : pageWaitMs + ' ms'}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
+  const waited = pageWaitMs >= 1000 ? Math.round(pageWaitMs / 100) / 10 + ' seconds' : pageWaitMs + ' ms';
+  // The words fit the host: the Copilot app loads the page of a canvas only when its tab shows; another host has a window.
+  const NOT_LOADED = assistantKind === 'copilot'
+    ? `The page of the DMN Workbench canvas has not loaded (waited ${waited}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`
+    : `The page of DMN Workbench has not loaded (waited ${waited}). Ask the user to bring the window of DMN Workbench to the front. Then call the action again.`;
 
   /** Ask the page to do something and wait for its answer. */
   async function askPage(action: string, input: unknown): Promise<unknown> {
@@ -144,7 +148,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   });
 
   const needState = async () => {
-    if (!(await waitForPage(() => !!pageState))) throw new Error(clients.size ? 'The DMN Workbench canvas has not loaded a model yet. Try again in a moment.' : NOT_LOADED);
+    if (!(await waitForPage(() => !!pageState))) throw new Error(clients.size ? `${assistantKind === 'copilot' ? 'The DMN Workbench canvas' : 'DMN Workbench'} has not loaded a model yet. Try again in a moment.` : NOT_LOADED);
     return pageState;
   };
   const actions: Workbench['actions'] = {

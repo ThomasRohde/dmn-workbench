@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'">
+<title>Connect an assistant</title>
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<div class="connect">
+  <header class="connect-head">
+    <h1>Connect an assistant</h1>
+    <p>DMN Workbench has no assistant of its own. An AI assistant that you already use can work on the open model. It connects with MCP, the Model Context Protocol. A change that it makes is a proposal: you accept or reject it here.</p>
+  </header>
+  <main class="connect-body">
+    <div class="status" id="status" role="status"><span class="dot"></span><span id="status-text"></span></div>
+    <div id="details" hidden>
+      <div class="field">
+        <span class="label" id="config-title">Settings for your assistant</span>
+        <div class="tabs" role="tablist" aria-labelledby="config-title" id="tabs"></div>
+        <div class="config" role="tabpanel" id="panel">
+          <div class="row"><span class="where" id="where"></span><button class="btn small primary" id="copy-config">Copy</button></div>
+          <pre id="config" tabindex="0"></pre>
+        </div>
+      </div>
+      <ol class="steps">
+        <li>Copy the settings and put them in your assistant.</li>
+        <li>Keep DMN Workbench open, with a folder open.</li>
+        <li>Ask the assistant about your model, for example "Explain the open DMN model".</li>
+      </ol>
+      <div class="field">
+        <label for="url">Address</label>
+        <div class="row"><input id="url" readonly><button class="btn small" id="copy-url">Copy</button></div>
+        <span class="note">Only programs on this computer can reach this address.</span>
+      </div>
+      <div class="field">
+        <label for="token">Token</label>
+        <div class="row"><input id="token" type="password" readonly><button class="btn small" id="show-token" aria-pressed="false">Show</button><button class="btn small" id="copy-token">Copy</button></div>
+        <span class="note">The token is the key to this address. Keep it to yourself. <button class="btn small quiet" id="new-token">Make a new token</button></span>
+      </div>
+    </div>
+  </main>
+  <footer class="connect-foot">
+    <span class="copied" id="copied" role="status"></span>
+    <button class="btn" id="close">Close</button>
+  </footer>
+</div>
+<script src="connect.js"></script>
+</body>
+</html>

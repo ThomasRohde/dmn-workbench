@@ -21,11 +21,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The MCP server gives the five skills to an assistant: with the Skills extension of MCP, and with
   the tool `read_skill` for a client that does not know the extension. The skill `dmn-workbench`
   has an edition for an MCP client.
+- The desktop app (`packages/host-desktop`, Electron): `npm run desktop` starts DMN Workbench as a
+  program of its own. It has a start page with "Open folder" and the recent folders, a menu, and
+  the dialog "Connect an assistant" with the settings for an MCP client. It asks before changes
+  that are not saved are lost. It does not name Copilot. There is no installer yet. See
+  `docs/desktop-app.md`.
 
 ### Changed
 
 - The skills `dmn-tests`, `feel` and `wizard-sidecar` say "the workbench" where they said "the
   canvas", so that the same text fits the desktop app.
+- When the page has not loaded, a host without Copilot tells the assistant to ask for the window
+  of DMN Workbench, not for a canvas tab.
 
 ## [0.4.1] - 2026-12-03
 

@@ -1,0 +1,90 @@
+# The desktop app
+
+DMN Workbench also runs as a program of its own, for Windows. It is the same workbench as in the
+Copilot canvas: the same page, the same engine, the same files. The package is
+`packages/host-desktop`. It uses Electron.
+
+The desktop app has no assistant of its own. An AI assistant that the user already has connects to
+it with MCP (see [mcp-server.md](mcp-server.md)). The app does not name Copilot anywhere.
+
+## Run it from the repository
+
+```
+npm install
+npm run desktop
+```
+
+`npm run desktop` builds all packages and starts the app. The first start gets the Electron
+program (about 130 MB). An installer comes with a later step.
+
+## What the user sees
+
+- **The start page.** A button "Open folder", and the folders that were open before.
+- **The workbench.** After "Open folder", the window shows the workbench for that folder. It has no
+  request buttons. A proposal of an assistant shows with "The assistant proposes", Accept and
+  Reject.
+- **The menu.** File (Open folder, Open recent, Close folder, Exit), Edit, View, Assistant
+  (Connect an assistant) and Help.
+- **The dialog "Connect an assistant".** It shows the settings text for the assistant, with a Copy
+  button, and the address and the token of the MCP server. "Make a new token" makes the old token
+  invalid.
+- **Changes that are not saved.** When the user closes the folder, opens another one or closes the
+  window, the app asks: "Stay" or "Go on without saving".
+
+The app has one window. A second start brings that window to the front.
+
+## How it is built
+
+| File | What it does |
+|---|---|
+| `src/main.ts` | The main program of Electron: the window, the menu, the folders, the MCP server, the dialog. |
+| `src/settings.ts` | The settings file: recent folders, the token, the port, the place of the window. |
+| `src/source.ts` | The actions for the MCP server. A call goes to the folder that is open at that moment. |
+| `src/connect.ts` | The settings text for a client. |
+| `src/preload.ts` | The bridge between the two pages of the app itself and the main program. |
+| `pages/` | The start page and the dialog. Plain HTML, CSS and JavaScript. |
+| `build.mjs` | Bundles `main.ts` and `preload.ts` to `dist/`. Electron is not in the bundle. |
+
+For a folder, the main program calls `startWorkbench` of the host core with `assistantKind: 'mcp'`
+and loads its address in the window. The address has a random first part, as in the canvas.
+
+The MCP server starts once, when the app starts, and runs until the app closes. It does not stop
+when the user closes a folder: an action then answers "No folder is open in DMN Workbench". So an
+assistant keeps its connection when the user changes the folder.
+
+## The files of the user
+
+The app keeps two files in the data folder of the user (`%APPDATA%\DMN Workbench`):
+
+| File | Content |
+|---|---|
+| `settings.json` | The recent folders, the token and the port of the MCP server, the place of the window. |
+| `connection.json` | Only while the app runs: the address, the token, the version, the process and the open folder. A program of the same user reads it to find the running app. The app removes it when it closes. |
+
+The token and the port stay the same between runs. So the settings that the user gave to an
+assistant stay valid. When another program has taken the port, the app takes a free port, and the
+user must copy the settings again.
+
+## Security
+
+- The window runs each page in a sandbox, with no Node.js and with context isolation.
+- The workbench page comes from the local server and gets no bridge to the main program. Only the
+  two pages of the app itself (files of the app) get the bridge, and the main program checks the
+  sender of each call.
+- A page cannot open another window or go to another site. A link to the web opens in the browser
+  of the user.
+- A page gets no permission but to write to the clipboard.
+- The two pages of the app have a content security policy: only their own files, no inline script.
+- The MCP server: see "Security" in [mcp-server.md](mcp-server.md).
+
+## Tests
+
+- `npm test -w @dmn-workbench/host-desktop`: the parts without a window (settings, settings text,
+  actions).
+- `npm run check:desktop`: the app, started for real. Playwright drives Electron. The test opens a
+  folder, connects a real MCP client, makes and accepts a proposal, uses the dialog, answers the
+  question about changes that are not saved, and starts the app a second time. It fails when the
+  word "Copilot" shows in a page or in the menu. CI runs it on Windows.
+
+Arguments for tests and for a shortcut: `--folder <path>` opens that folder at the start, and
+`--data <path>` keeps the settings in that folder.

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'">
+<title>DMN Workbench</title>
+<link rel="stylesheet" href="pages.css">
+</head>
+<body>
+<div class="start">
+  <main class="start-main">
+    <div class="start-card">
+      <div class="brand">
+        <img src="icon.png" alt="">
+        <div>
+          <h1>DMN Workbench</h1>
+          <p>Develop, test and manage DMN decision models.</p>
+        </div>
+      </div>
+      <div class="start-actions">
+        <button class="btn primary" id="open" autofocus>Open folder</button>
+        <span class="hint">Open the folder that has your .dmn files, or a new folder.</span>
+      </div>
+      <section aria-labelledby="recent-title">
+        <h2 id="recent-title">Recent folders</h2>
+        <div id="recent"></div>
+      </section>
+    </div>
+  </main>
+  <footer class="start-foot">
+    <span id="version"></span>
+    <button class="btn small quiet" id="connect">Connect an assistant</button>
+  </footer>
+</div>
+<script src="start.js"></script>
+</body>
+</html>

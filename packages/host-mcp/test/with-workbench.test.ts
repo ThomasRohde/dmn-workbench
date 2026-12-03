@@ -50,6 +50,9 @@ describe('the MCP server on a workbench of the host core', () => {
     const result = await client.callTool({ name: 'get_model_summary', arguments: {} });
     expect(result.isError).toBe(true);
     expect((result.content as { text: string }[])[0].text).toContain('has not loaded');
+    // the words are for a program with a window, not for a canvas
+    expect((result.content as { text: string }[])[0].text).toContain('bring the window of DMN Workbench to the front');
+    expect((result.content as { text: string }[])[0].text).not.toMatch(/canvas|tab/i);
   });
   it('a change that the page reports goes to a client that listens', async () => {
     const updated: string[] = [];
