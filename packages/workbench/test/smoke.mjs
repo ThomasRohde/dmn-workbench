@@ -608,6 +608,16 @@ try {
     { const g = await grip('split'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
     check('Split: a double click takes the normal size back', (await size('.map')) === split0 && (await stored('split')) === null, String(await size('.map')));
 
+    // the view changes in the middle of a drag: nothing of the drag stays behind
+    { const g = await grip('split'); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x + 40, g.y); }
+    const during = await page.evaluate(() => document.documentElement.classList.contains('sash-drag-x'));
+    await page.keyboard.press('Alt+2'); await page.waitForTimeout(200);
+    const left = await page.evaluate(() => document.documentElement.className);
+    await page.mouse.up();
+    check('a drag that the view change cuts off leaves no resize cursor behind', during && !left.includes('sash-drag'), `${during} "${left}"`);
+    await page.click('.views button:has-text("Split")'); await page.waitForTimeout(200);
+    { const g = await grip('split'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+
     await page.click('.views button:has-text("Map")'); await page.waitForTimeout(300);
     const ins0 = await size('.inspector');
     await drag('inspector', -120, 0);

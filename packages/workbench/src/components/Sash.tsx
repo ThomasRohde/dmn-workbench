@@ -55,6 +55,9 @@ interface Props {
 export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [dragging, setDragging] = useState(false);
+  /** Ends a drag that is under way. The divider can go away in the middle of a drag (the user changes the view with the keyboard). */
+  const stopDrag = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopDrag.current?.(), []);
   const [now, setNow] = useState<{ size: number; max: number } | null>(null);
 
   const target = () => (sizes === 'before' ? ref.current?.previousElementSibling : ref.current?.nextElementSibling) as HTMLElement | null;
@@ -109,14 +112,19 @@ export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
       last = sizes === 'before' ? p - grip - rr.start : rr.end - p - grip;
       set(last, false);
     };
-    const end = () => {
+    const stop = () => {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', end);
       el.removeEventListener('pointercancel', end);
       document.documentElement.classList.remove('sash-drag-x', 'sash-drag-y');
+      stopDrag.current = null;
+    };
+    const end = () => {
+      stop();
       setDragging(false);
       set(last, true);
     };
+    stopDrag.current = stop;
     el.addEventListener('pointermove', move);
     el.addEventListener('pointerup', end);
     el.addEventListener('pointercancel', end);
