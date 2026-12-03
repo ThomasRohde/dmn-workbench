@@ -271,6 +271,13 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-stepper-item.is-current .wz-stepper-mark { border-color: var(--wz-sky-700); color: var(--wz-sky-800); box-shadow: 0 0 0 4px var(--wz-sky-100); }
 .wz-stepper-item.is-current .wz-stepper-button { color: var(--wz-navy-500); font-weight: 700; }
 .wz-stepper-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the names do not fit (render-form.ts sets is-tight): only the current step shows its name, in full */
+.wz-stepper.is-tight .wz-stepper-item:not(.is-current) .wz-stepper-label { display: none; }
+.wz-stepper.is-tight .wz-stepper-item:not(.is-current) .wz-stepper-button { padding-right: 4px; }
+.wz-stepper.is-tight .wz-stepper-item:not(.is-current) { flex: 0 0 auto; }
+.wz-stepper.is-tight .wz-stepper-item:not(.is-current):not(:last-child)::after { flex: 0 0 12px; }
+.wz-stepper.is-tight .wz-stepper-item.is-current { flex: 1 1 auto; }
+.wz-stepper.is-tight .wz-stepper-item.is-current .wz-stepper-label { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 @media (max-width: 599px) { .wz-stepper-item:not(.is-current) .wz-stepper-label { display: none; } .wz-stepper-item:not(.is-current) .wz-stepper-button { padding-right: 4px; } }
 
 /* first screen */

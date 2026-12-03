@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- "Open" on a built wizard opens the HTML file in the browser of the user. The host opens the file
+  now. Before, the page tried to open a new window, and in the Copilot canvas nothing happened.
+- The names of the steps at the top of a form wizard are not cut to a few letters. When the names do
+  not fit in one line, the step where the user is shows its name in full, and the other steps show
+  their number. The name of each step is also its tooltip.
+
 ### Added
 
 - The dividers between the panes can be dragged: between the Map and Focus in Split, beside the panel

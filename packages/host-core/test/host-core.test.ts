@@ -86,6 +86,18 @@ describe('a workbench with the options of a host', () => {
   it('has no dev routes when the host does not ask for them', async () => {
     expect((await get('dev/asks')).status).toBe(404);
   });
+  it('opens only a wizard file that it built', async () => {
+    const asked: string[] = [];
+    const own = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], openFile: file => { asked.push(file); } });
+    open.push(own);
+    writeFileSync(join(workspace, 'loan.wizard.html'), '<!doctype html><title>not built here</title>');
+    const ask = (path: unknown) => fetch(own.url + 'api/wizard/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) });
+    expect((await ask('loan.wizard.html')).status).toBe(409);
+    expect((await ask('../other.wizard.html')).status).toBeGreaterThanOrEqual(400);
+    expect((await ask('loan.dmn')).status).toBeGreaterThanOrEqual(400);
+    expect((await ask(undefined)).status).toBeGreaterThanOrEqual(400);
+    expect(asked).toEqual([]);
+  });
   it('gives a request of the page to the assistant of the host', async () => {
     const r = await fetch(bench.url + 'api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: ' Explain this ', title: 'Explain' }) });
     expect(await r.json()).toMatchObject({ connected: true });

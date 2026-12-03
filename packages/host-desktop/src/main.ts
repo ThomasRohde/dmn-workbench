@@ -164,7 +164,7 @@ async function openFolder(folder: string): Promise<void> {
     }
     if (open && open.root === root) { win?.focus(); return; }
     // A random first part of the path, as the canvas has: other pages of this computer cannot guess the address.
-    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', base: '/' + randomBytes(24).toString('hex') + '/' });
+    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); }, base: '/' + randomBytes(24).toString('hex') + '/' });
     const before = open;
     open = { root, workbench };
     if (!(await show(window => window.loadURL(workbench.url)))) {

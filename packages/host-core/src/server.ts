@@ -8,6 +8,7 @@
  *   - sends the "Ask" requests of the page to the assistant of the host.
  * It knows nothing about the program that hosts it. The host gives the places of the files and its assistant.
  */
+import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFile, stat, unlink } from 'node:fs/promises';
@@ -47,6 +48,8 @@ export interface WorkbenchOptions {
   uiDir: string;
   /** Where the built wizard compiler (compile.mjs) can be. */
   compilerPlaces: string[];
+  /** Opens a file for the user (a built wizard). The default is the program that the system uses for the file. */
+  openFile?: (fullPath: string) => void | Promise<void>;
   /** 0 takes a free port. */
   port?: number;
   /** The first part of every path, with `/` at both ends. A random one keeps other pages of the machine out. */
@@ -91,11 +94,25 @@ async function readBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<
 }
 
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS }: WorkbenchOptions): Promise<Workbench> {
+/** Opens a file with the program that the system uses for it (for an HTML file: the browser of the user). */
+export function openWithSystem(fullPath: string): Promise<void> {
+  // no shell: the path goes to the program as one argument, whatever characters it has
+  const [command, args]: [string, string[]] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', fullPath]]
+    : process.platform === 'darwin' ? ['open', [fullPath]] : ['xdg-open', [fullPath]];
+  return new Promise((done, reject) => {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true, windowsHide: true });
+    child.once('error', reject);
+    child.once('spawn', () => { child.unref(); done(); });
+  });
+}
+
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }: WorkbenchOptions): Promise<Workbench> {
   const clients = new Set<ServerResponse>();
   const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const ownWrites = new Map<string, number>();
   const devAsks: { id: string; title: string; prompt: string; at: number }[] = [];
+  /** The dev server opens no program: it keeps the files that the page asked to open (see the `dev/opened` route). */
+  const devOpened: string[] = [];
   /** The wizard files that this process built, with the hash of their content. Only these can be opened through the server. */
   const built = new Map<string, string>();
   const wizard = createWizardBuilder(compilerPlaces);
@@ -125,6 +142,15 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   const NOT_LOADED = assistantKind === 'copilot'
     ? `The page of the DMN Workbench canvas has not loaded (waited ${waited}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`
     : `The page of DMN Workbench has not loaded (waited ${waited}). Ask the user to bring the window of DMN Workbench to the front. Then call the action again.`;
+
+  /** A wizard file that this process built, and that did not change since. Only such a file is served or opened. */
+  async function builtWizard(rel: string) {
+    const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: '.wizard.html' });
+    const data = await readFile(full);
+    const key = relative(root, full).split(sep).join('/');
+    if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
+    return { full, key, data };
+  }
 
   /** Ask the page to do something and wait for its answer. */
   async function askPage(action: string, input: unknown): Promise<unknown> {
@@ -249,13 +275,17 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       }
       if (req.method === 'GET' && resource === 'api/wizard/html') {
         // Only a file that this process built, and that did not change since, is served: the page runs on the origin of this server.
-        const rel = url.searchParams.get('path') ?? '';
-        const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: '.wizard.html' });
-        const data = await readFile(full);
-        const key = relative(root, full).split(sep).join('/');
-        if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
+        const { data } = await builtWizard(url.searchParams.get('path') ?? '');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
         return res.end(data);
+      }
+      if (req.method === 'POST' && resource === 'api/wizard/open') {
+        // The page cannot always open a new window (a canvas is a frame inside another app). So the host opens the
+        // file, with the program that the system uses for HTML files. Only a file that this process built.
+        const { full, key } = await builtWizard(String((await readBody(req)).path ?? ''));
+        if (dev) { devOpened.push(key); if (devOpened.length > 50) devOpened.shift(); }
+        else await openFile(full);
+        return json(200, { ok: true, path: key });
       }
       if (req.method === 'GET' && resource === 'api/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
@@ -297,6 +327,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         try { return json(200, { result: await action(await readBody(req)) }); } catch (error) { return json(200, { error: (error as Error).message }); }
       }
       if (dev && req.method === 'GET' && resource === 'dev/asks') return json(200, { asks: devAsks });
+      if (dev && req.method === 'GET' && resource === 'dev/opened') return json(200, { opened: devOpened });
       if (dev && req.method === 'GET' && resource === 'dev/actions') return json(200, { actions: ACTIONS });
       if (dev && req.method === 'POST' && resource === 'dev/answer') {
         const body = await readBody(req);
