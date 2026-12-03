@@ -41,7 +41,7 @@ have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`).
   2 December 2026, on a change of TODO.md only. The cause is open.
 - **Metadata of the extension.** The Copilot app shows an extension with the name of its folder; an
   extension has no field for a description. The canvas has a name, a description and an icon
-  (`icon.svg`), and since 0.3.1 an `extension.json` file for a start on demand. Open: check in the
+  (`icon.png`), and since 0.3.1 an `extension.json` file for a start on demand. Open: check in the
   Copilot app where the icon shows, and that the extension shows as dormant before the canvas is
   used and starts when the canvas opens.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the

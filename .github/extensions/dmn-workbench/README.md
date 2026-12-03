@@ -61,7 +61,7 @@ A model is up to four files with the same name, next to each other:
 | `extension.json` | The name, the description and the actions of the canvas. With it the app starts the program only when you use the canvas. |
 | `ui/` | The user interface of the workbench. |
 | `wizard/` | The program that builds a wizard to one HTML file. |
-| `icon.svg` | The icon of the canvas. |
+| `icon.png` | The icon of the canvas. |
 
 The extension starts a small web server on your computer only (address `127.0.0.1`). It reads and
 writes only `.dmn` files and their test and wizard files in your project.
