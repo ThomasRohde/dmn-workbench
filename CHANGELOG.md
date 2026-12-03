@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-03
+
 ### Fixed
 
 - Save changes a model file only where the model changed. Before, a change of one cell wrote the
