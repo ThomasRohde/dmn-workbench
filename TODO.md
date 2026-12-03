@@ -47,9 +47,9 @@ newest release (tag `v0.3.2`).
   2 December 2026, on a change of TODO.md only. The cause is open.
 - **Two copies of the extension.** Seen in the Copilot app on 3 December 2026: with a copy for the
   computer (installed from the GitHub address) and a copy in the project folder, both are dormant
-  and the canvas does not open, because both give the canvas id `dmn-workbench`. The READMEs warn
-  about it. Open: say it on the web page too, and find out if the program can see the other copy
-  and tell the user.
+  and the canvas does not open, because both give the canvas id `dmn-workbench`. The READMEs and
+  the web page warn about it. Open: find out if the program can see the other copy and tell the
+  user.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty

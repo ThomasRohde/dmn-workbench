@@ -323,8 +323,29 @@ const hitPolicies = [
     <section class="install" id="install">
       <div class="wrap">
         <p class="kicker">Install</p>
-        <h2>Three steps</h2>
-        <p class="section-lead">You need the GitHub Copilot app. The zip file is the complete extension. You do not have to build it.</p>
+        <h2>Two ways to install</h2>
+        <p class="section-lead">You need the GitHub Copilot app. Use only one of the two ways.</p>
+
+        <div class="warn" role="note">
+          <svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2 14.500 13.500h-13z"/><path d="M8 6.500v3.200M8 11.600v.1"/></svg>
+          <div>
+            <h3>Do not keep two copies</h3>
+            <p>When the extension is installed for your computer and is also in the folder of a project, the app has two canvases with the same id in that project. Then the canvas does not open. Remove one of the two copies, or switch one of them off in the app.</p>
+          </div>
+        </div>
+
+        <div class="way">
+          <div class="way-text">
+            <p class="way-label">Way 1 · for all your projects</p>
+            <h3>From the GitHub address</h3>
+            <p>In the GitHub Copilot app, open Customize. Open the dialog “Install canvas extension” and paste the address. The app installs the extension on your computer, for all your projects.</p>
+            <p>Then use “New session” on the row of the canvas in Customize. The workbench opens at once.</p>
+          </div>
+          <pre><code>{repo}</code></pre>
+        </div>
+
+        <p class="way-label way-2">Way 2 · for one project</p>
+        <h3 class="way-head">By hand, from the zip file</h3>
         <ol class="steps">
           <li>
             <span class="step-n">1</span>
@@ -341,7 +362,7 @@ const hitPolicies = [
             <h3>Put the folder in your project</h3>
             <p>Unzip the file. Put the folder at this path in the project that the Copilot session works in:</p>
             <pre><code>&lt;your project&gt;/.github/extensions/dmn-workbench</code></pre>
-            <p class="small">To use the workbench in all your projects, put the folder in <code>.copilot/extensions/dmn-workbench</code> in your home folder.</p>
+            <p class="small">Do not use this way in a project when the extension is already installed for your computer.</p>
           </li>
           <li>
             <span class="step-n">3</span>
@@ -358,7 +379,7 @@ const hitPolicies = [
           </div>
           <div>
             <h3>After an update</h3>
-            <p>Replace the folder with the new one. Then start a new Copilot session. This page always has the newest release.</p>
+            <p>With way 2, replace the folder with the new one. Then start a new Copilot session. This page always has the newest release.</p>
           </div>
           <div>
             <h3>No Copilot app?</h3>

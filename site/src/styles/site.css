@@ -171,7 +171,17 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 
 /* ---------------------------------------------------------------- install */
 .install { background: var(--sand); padding: 112px 0; }
-.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 48px; }
+.warn { display: flex; gap: 16px; align-items: flex-start; max-width: 860px; margin-top: 32px; padding: 20px 24px; border: 1px solid #EBD3A8; border-left: 4px solid #B5731E; border-radius: 10px; background: #FBF1E1; color: #7A4B0E; }
+.warn svg { flex: none; margin-top: 2px; }
+.warn h3 { color: #7A4B0E; font-size: 17px; }
+.warn p { margin-top: 6px; color: #6B4A1C; font-size: 15.5px; }
+.way { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; align-items: center; margin-top: 32px; padding: 32px; border: 1px solid var(--sand-2); border-radius: 16px; background: #fff; box-shadow: var(--shadow-sm); }
+.way-text p { margin-top: 12px; color: var(--ink-2); font-size: 16px; }
+.way-label { margin: 0 0 8px; color: var(--sky-700); font-size: 13px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.way-text .way-label { margin-top: 0; color: var(--sky-700); font-size: 13px; }
+.way-label.way-2 { margin-top: 48px; }
+.way-head { font-size: 21px; }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 20px; }
 .steps li { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px; border: 1px solid var(--sand-2); border-radius: 16px; background: #fff; box-shadow: var(--shadow-sm); min-width: 0; }
 .steps p { color: var(--ink-2); font-size: 16px; }
 .steps p.small { font-size: 14px; color: var(--ink-3); }
@@ -202,7 +212,7 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
   .feature { gap: 28px; padding: 56px 0; }
   .feature-text { grid-template-columns: 1fr; }
   .feature-text .ticks { grid-column: 1; grid-row: auto; margin-top: 22px; }
-  .steps, .notes { grid-template-columns: 1fr; }
+  .steps, .notes, .way { grid-template-columns: 1fr; }
   .facts-in { grid-template-columns: repeat(2, 1fr); }
   .facts-in > div:nth-child(3) { border-left: 0; }
   .facts-in > div:nth-child(n + 3) { border-top: 1px solid var(--line); }
@@ -214,7 +224,7 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
   .nav-in { justify-content: space-between; }
   .hero { padding-top: 56px; }
   .hero-shot { margin-top: 44px; padding-bottom: 56px; }
-  .card, .steps li { padding: 24px; }
+  .card, .steps li, .way { padding: 24px; }
   .intro { padding-bottom: 72px; }
   .tour { padding-top: 72px; }
   .install { padding: 72px 0; }
