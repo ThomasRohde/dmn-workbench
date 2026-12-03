@@ -111,6 +111,9 @@ describe('gap and overlap check', () => {
     expect(a.status).toBe('unknown');
     expect(a.gaps).toEqual([]);
     expect(a.reason).toBe('The allowed values of input column 1 ("n") are "0, >= Limit". They use other values, so the check cannot tell if a gap or an overlap is inside the allowed values.');
+    // allowed values on more than one line show on one line
+    tableOf(m).inputs[0].inputValues = { text: '0,\n   >= Limit' };
+    expect(analyzeTable(m, 'd').reason).toContain('are "0, >= Limit". They use other values');
     tableOf(m).inputs[0].inputValues = { text: '0, >= ' };
     expect(analyzeTable(m, 'd').reason).toContain('They have a syntax error');
     // a table that has no problem without the allowed values has none with them

@@ -225,7 +225,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         allowed.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
       } else if (!notUsed.length) {
-        notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim()}". ${compiled.node ? 'They use other values' : 'They have a syntax error'}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
+        notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, ' ')}". ${compiled.node ? 'They use other values' : 'They have a syntax error'}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
     const all = [...points, ...allowedPoints];
