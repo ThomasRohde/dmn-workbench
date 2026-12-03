@@ -1,12 +1,16 @@
 # DMN Workbench
 
-DMN Workbench is a GitHub Copilot canvas extension. With it you build, test and manage decision
-models in DMN (Decision Model and Notation), with FEEL expressions and BKMs (business knowledge
-models).
+With DMN Workbench you build, test and manage decision models in DMN (Decision Model and
+Notation), with FEEL expressions and BKMs (business knowledge models). It comes in two forms:
+
+- a **GitHub Copilot canvas extension**, for the GitHub Copilot app;
+- a **desktop app for Windows**, to which you connect an AI assistant of your choice.
+
+The two forms have the same workbench, the same decision engine and the same files.
 
 It is for people who write business decisions as DMN models: business analysts, rule authors and
 developers. You change the model on the screen. The decision engine runs all test cases again after
-every change. Copilot can read the model, check it and propose changes.
+every change. An AI assistant can read the model, check it and propose changes.
 
 ![The Split view: the Map at the left, a decision table at the right, and the test cases below](docs/images/workbench-split.png)
 
@@ -35,8 +39,12 @@ table editor and the diagram. The project does not use dmn-js or KIE.
   of the workspace. Imported elements are read only.
 - **Wizards.** A wizard is a questionnaire made from the model. A YAML file (the "sidecar") adds the
   wording. `Build HTML file` compiles the wizard to one HTML file that runs alone.
-- **Copilot actions and proposals.** Most things on the screen have a Copilot menu with ready-made
-  requests. Copilot does not change the model. It makes a proposal, and you accept or reject it.
+- **Copilot actions and proposals.** In the Copilot canvas, most things on the screen have a
+  Copilot menu with ready-made requests. Copilot does not change the model. It makes a proposal,
+  and you accept or reject it.
+- **Any assistant, over MCP.** The desktop app has an MCP server. An assistant that speaks MCP
+  (the Model Context Protocol) gets the same actions, the skills and ready-made requests. Its
+  changes are proposals too.
 
 A model is up to four files with the same name, next to each other:
 
@@ -46,6 +54,23 @@ A model is up to four files with the same name, next to each other:
 | `name.tests.yaml` | The test cases. |
 | `name.wizard.yaml` | The wizard sidecar. |
 | `name.wizard.html` | The built wizard. |
+
+## Install the desktop app (Windows)
+
+1. Get `DMN-Workbench-Setup-<version>.exe` from the newest
+   [release](https://github.com/ThomasRohde/dmn-workbench/releases/latest) and run it. It installs
+   for your user only and needs no administrator.
+2. The installer is not signed. Windows shows "Windows protected your PC" at the first start:
+   choose "More info" and then "Run anyway".
+3. Start DMN Workbench and choose **Open folder**: the folder with your `.dmn` files, or a new one.
+4. To use an AI assistant, open **Assistant > Connect an assistant**, copy the settings and put
+   them in your assistant (for example GitHub Copilot in VS Code, or GitHub Copilot CLI).
+
+The desktop app has no assistant of its own, and it works without one.
+[docs/desktop-app.md](docs/desktop-app.md) has the details, and
+[docs/mcp-server.md](docs/mcp-server.md) says what an assistant gets.
+
+To run the desktop app from the repository: `npm install`, then `npm run desktop`.
 
 ## Install the extension in the GitHub Copilot app
 
@@ -159,12 +184,15 @@ Run these commands in the repository root.
 | Command | What it does |
 |---|---|
 | `npm ci` | Installs the dependencies. |
-| `npm run build` | Builds the engine, the wizard, the workbench and the extension program. It writes the extension bundle to `plugin/extensions/dmn-workbench`. |
+| `npm run build` | Builds the engine, the wizard, the workbench, the extension program and the program of the desktop app. It writes the extension bundle to `plugin/extensions/dmn-workbench`. |
 | `npm test` | Runs the unit tests of all packages (vitest). |
 | `npm run typecheck` | Runs the TypeScript type check of all packages. |
 | `npm run typecheck -w @dmn-workbench/engine` | Runs the type check of one package. Use the package name that you need. |
 | `npm run check` | Runs the browser smoke tests of the workbench. |
 | `npm run test:browser -w @dmn-workbench/wizard` | Runs the browser tests of the wizard. |
+| `npm run desktop` | Builds all, and starts the desktop app. |
+| `npm run check:desktop` | Starts the desktop app for real and tests it (Playwright drives Electron). |
+| `npm run dist -w @dmn-workbench/host-desktop` | Builds the Windows installer, to `packages/host-desktop/release`. |
 
 Build before you test. Some tests use the built files.
 
@@ -181,7 +209,8 @@ the result file.
 
 **CI.** `.github/workflows/ci.yml` runs on each pull request and on each push to `main`. It
 builds, runs the type check and runs the unit tests. Then it checks that the committed extension
-bundle is the build of the source.
+bundle is the build of the source. A job on Windows starts the desktop app, packs it, and tests
+both.
 
 ## Layout of the repository
 
@@ -192,19 +221,22 @@ bundle is the build of the source.
 | `packages/workbench` | The user interface of the workbench (Preact), the sample models and the browser smoke tests. |
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
+| `packages/host-mcp` | The MCP server: the agent actions, the skills and ready-made requests for an assistant that speaks MCP. Also the bridge for an assistant that starts a command. |
+| `packages/host-desktop` | The desktop app for Windows (Electron), and the settings of its installer. |
 | `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/plugin/marketplace.json` | The marketplace file. It lets the Copilot app and the command line install the plugin by name. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |
-| `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
+| `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions, desktop app, MCP server) and background papers. Start at `docs/README.md`. |
 | `TODO.md` | The open work, the known limits and the postponed work. |
 
 ## Status
 
 The product is in development. Version 0.3.0 was the first release. Each release has the
-extension as a zip file on the Releases page of the repository.
+extension as a zip file on the Releases page of the repository, and from version 0.5.0 on the
+installer of the desktop app.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
 - **DMN TCK, compliance level 3:** 3273 of 3397 tests pass (96 %). 18 more tests are skipped,
@@ -222,7 +254,8 @@ extension as a zip file on the Releases page of the repository.
 - [packages/engine/README.md](packages/engine/README.md): the engine, its API and its limits.
 - [packages/wizard/README.md](packages/wizard/README.md): the wizard, the sidecar and the HTML file.
 - [docs/README.md](docs/README.md): the reference documents. They cover the architecture, the
-  engine API, the wizard sidecar, the tests file and the Copilot actions.
+  engine API, the wizard sidecar, the tests file, the Copilot actions, the desktop app and the MCP
+  server.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to work on the project.
 - [SECURITY.md](SECURITY.md): how to report a problem, and the safety model of the extension.
 - The Help view of the workbench is the user manual. Its text is in
