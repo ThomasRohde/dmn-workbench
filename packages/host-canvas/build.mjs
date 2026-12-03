@@ -22,7 +22,7 @@ await build({
   minify: false,
   legalComments: 'none',
   alias: { '@dmn-workbench/host-core': resolve(here, '../host-core/src/index.ts') },
-  external: ['@microsoft/copilot-sdk', '@microsoft/copilot-sdk/*'],
+  external: ['@microsoft/copilot-sdk', '@microsoft/copilot-sdk/*', '@github/copilot-sdk', '@github/copilot-sdk/*'],
   banner: {
     js: [
       '// DMN Workbench: a GitHub Copilot canvas extension.',
