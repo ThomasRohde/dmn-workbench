@@ -26,10 +26,10 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: The committed extension is the build of this source
-        run: git diff --exit-code -- .github/extensions/dmn-workbench
+        run: git diff --exit-code -- plugin/extensions/dmn-workbench
       - name: Pack the extension
         run: |
-          cd .github/extensions
+          cd plugin/extensions
           zip -r "$GITHUB_WORKSPACE/dmn-workbench-$GITHUB_REF_NAME.zip" dmn-workbench
       - name: Publish the release
         env:

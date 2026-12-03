@@ -1,4 +1,4 @@
-// Bundles the workbench UI into the extension folder: .github/extensions/dmn-workbench/ui
+// Bundles the workbench UI into the extension folder: plugin/extensions/dmn-workbench/ui
 //   node build.mjs                 real engine if packages/engine/src/index.ts exists, else the stub
 //   node build.mjs --engine=stub   force the stub engine (src/engine-stub.ts)
 //   node build.mjs --watch         rebuild on change
@@ -7,7 +7,7 @@
 //   ui/wizard-frame.html + .js     the page inside the preview frame of the Wizard view (the wizard renderer)
 //   wizard/compile.mjs + assets.json   the wizard compiler that "Build HTML file" runs in the extension process.
 //                                  They are built by packages/wizard/scripts/build.mjs and copied here, so the
-//                                  extension works when only .github/extensions/dmn-workbench is present.
+//                                  extension works when only plugin/extensions/dmn-workbench is present.
 import { build, context } from 'esbuild';
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const extension = resolve(here, '../../.github/extensions/dmn-workbench');
+const extension = resolve(here, '../../plugin/extensions/dmn-workbench');
 const out = resolve(extension, 'ui');
 const args = process.argv.slice(2);
 const wanted = args.find(a => a.startsWith('--engine='))?.split('=')[1];

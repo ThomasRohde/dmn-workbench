@@ -19,7 +19,7 @@ Only the newest state of the `main` branch gets corrections.
 ## The safety model of the extension
 
 This part describes what the code does. The code is in
-`packages/host-core/src` (built into `.github/extensions/dmn-workbench/extension.mjs`) and
+`packages/host-core/src` (built into `plugin/extensions/dmn-workbench/extension.mjs`) and
 `packages/wizard/src/compile.ts`.
 
 ### A local HTTP server

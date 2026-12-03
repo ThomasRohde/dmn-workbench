@@ -21,7 +21,7 @@ project, and the canvas does not open. Then remove one of the two copies, or swi
 In the GitHub Copilot app, open the dialog "Install canvas extension" and paste this address:
 
 ```
-https://github.com/ThomasRohde/dmn-workbench
+https://github.com/ThomasRohde/dmn-workbench/tree/main/plugin/extensions/dmn-workbench
 ```
 
 The app installs the extension on your computer, for all your projects. Start a new session after

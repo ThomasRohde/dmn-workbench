@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { ACTIONS } from '@dmn-workbench/host-core';
 import { canvasDeclaration, extensionManifest } from '../src/declaration';
 
-const committed = JSON.parse(readFileSync(new URL('../../../.github/extensions/dmn-workbench/extension.json', import.meta.url), 'utf8'));
+const committed = JSON.parse(readFileSync(new URL('../../../plugin/extensions/dmn-workbench/extension.json', import.meta.url), 'utf8'));
 
 describe('extension.json', () => {
   it('is the declaration that the extension program registers', () => {
@@ -39,11 +39,11 @@ describe('extension.json', () => {
   it('has an icon that is a PNG file in the extension folder', () => {
     // The Copilot app refuses the whole extension when the icon is not a .png file.
     expect(canvasDeclaration.icon).toMatch(/^[\w-]+\.png$/);
-    const icon = readFileSync(new URL('../../../.github/extensions/dmn-workbench/' + canvasDeclaration.icon, import.meta.url));
+    const icon = readFileSync(new URL('../../../plugin/extensions/dmn-workbench/' + canvasDeclaration.icon, import.meta.url));
     expect([...icon.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   });
   it('is below the limit of 256 KiB', () => {
-    const file = readFileSync(new URL('../../../.github/extensions/dmn-workbench/extension.json', import.meta.url));
+    const file = readFileSync(new URL('../../../plugin/extensions/dmn-workbench/extension.json', import.meta.url));
     expect(file.byteLength).toBeLessThan(256 * 1024);
   });
 });

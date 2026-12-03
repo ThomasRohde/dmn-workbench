@@ -36,7 +36,7 @@ Then open http://127.0.0.1:5173/ . The [README](README.md) says more.
 
 ### The built extension bundle
 
-The folder `.github/extensions/dmn-workbench` contains built files: `extension.mjs`, `extension.json`, `ui/` and `wizard/`. They are
+The folder `plugin/extensions/dmn-workbench` contains built files: `extension.mjs`, `extension.json`, `ui/` and `wizard/`. They are
 in the repository, so that the extension works without a build. They must be the build of the
 source in the same commit.
 
@@ -44,10 +44,10 @@ After each change of the source:
 
 ```
 npm run build
-git add .github/extensions/dmn-workbench
+git add plugin/extensions/dmn-workbench
 ```
 
-CI builds the project again and runs `git diff --exit-code -- .github/extensions/dmn-workbench`.
+CI builds the project again and runs `git diff --exit-code -- plugin/extensions/dmn-workbench`.
 The check fails when the committed bundle is different from the build.
 
 Do not change the files in `ui/` and `wizard/`, or `extension.mjs` in the same folder, by hand.

@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const extension = resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs');
+const extension = resolve(here, '../../../plugin/extensions/dmn-workbench/extension.mjs');
 const PORT = 5187;
 const url = (path: string) => `http://127.0.0.1:${PORT}/${path}`;
 

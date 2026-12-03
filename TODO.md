@@ -11,6 +11,14 @@ newest release (tag `v0.3.2`).
 
 ## Now
 
+- **The plugin: check it in the Copilot app, then release it.** The folder `plugin` is a plugin
+  (`plugin/plugin.json`, `plugin/skills`, `plugin/extensions/dmn-workbench`). Not confirmed yet:
+  that the app loads the canvas and the five skills after
+  `copilot plugin install ThomasRohde/dmn-workbench:plugin`, that the dialog "Install canvas
+  extension" takes the address of the new folder (and whether it still takes the short address of
+  the repository), and what happens when the plugin and a copy of the extension alone are both
+  there. Release it (version 0.4.0) only after this check.
+
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
   table" (answered with no change) and "Fix this cell". Still to see with the real agent: a

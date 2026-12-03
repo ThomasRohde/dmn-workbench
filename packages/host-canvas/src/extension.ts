@@ -6,10 +6,10 @@
  * actions in its menus (packages/workbench/src/copilot/actions.ts); each one sends a request with its context and
  * a "requestRef" that the agent passes back with propose_change.
  *
- * The file is bundled to .github/extensions/dmn-workbench/extension.mjs. The places below are from that folder.
+ * The file is bundled to plugin/extensions/dmn-workbench/extension.mjs. The places below are from that folder.
  *
  * The wizard compiler: the extension folder carries its own copy in ./wizard (compile.mjs and assets.json), so the
- * extension works when only .github/extensions/dmn-workbench is present. "npm run build -w @dmn-workbench/workbench"
+ * extension works when only plugin/extensions/dmn-workbench is present. "npm run build -w @dmn-workbench/workbench"
  * builds the wizard package and copies the two files there. In the repository, packages/wizard/dist is used
  * instead when it is newer.
  */

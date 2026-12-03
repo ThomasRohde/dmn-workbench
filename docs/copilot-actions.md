@@ -4,7 +4,7 @@ This document describes what Copilot can do in DMN Workbench.
 
 There are two directions:
 
-- **Agent actions.** The Copilot agent calls an action of the canvas, to read the model or to propose a change. The actions are registered in `.github/extensions/dmn-workbench/extension.mjs`.
+- **Agent actions.** The Copilot agent calls an action of the canvas, to read the model or to propose a change. The actions are registered in `plugin/extensions/dmn-workbench/extension.mjs`.
 - **Ready-made requests.** The user picks a request in the workbench. The workbench sends it to the agent with its context. The requests are in `packages/workbench/src/copilot/actions.ts`.
 
 The agent cannot change the model directly. It makes a proposal, and the user accepts or rejects it.

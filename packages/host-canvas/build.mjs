@@ -1,4 +1,4 @@
-// Bundles the canvas host and the host core into one file: .github/extensions/dmn-workbench/extension.mjs
+// Bundles the canvas host and the host core into one file: plugin/extensions/dmn-workbench/extension.mjs
 // It also writes extension.json next to it (see the end of this file).
 // The Copilot app loads that file. It must work when only the extension folder is present, so it cannot
 // import from packages/. The Copilot SDK is not bundled: the Copilot app gives it to the extension.
@@ -11,7 +11,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 await build({
   entryPoints: ['src/extension.ts'],
-  outfile: '../../.github/extensions/dmn-workbench/extension.mjs',
+  outfile: '../../plugin/extensions/dmn-workbench/extension.mjs',
   // The paths in the comments of the built file are from this folder, on every computer.
   absWorkingDir: here,
   bundle: true,
@@ -32,7 +32,7 @@ await build({
       '// Build: npm run build -w @dmn-workbench/host-canvas',
       '//',
       '// Development without the Copilot app:',
-      '//   node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]',
+      '//   node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]',
       '//   then open http://127.0.0.1:5173/ .',
     ].join('\n'),
   },
@@ -53,6 +53,6 @@ const declaration = await build({
   logLevel: 'silent',
 });
 const { extensionManifest } = await import('data:text/javascript;base64,' + Buffer.from(declaration.outputFiles[0].text).toString('base64'));
-const manifestFile = resolve(here, '../../.github/extensions/dmn-workbench/extension.json');
+const manifestFile = resolve(here, '../../plugin/extensions/dmn-workbench/extension.json');
 writeFileSync(manifestFile, JSON.stringify(extensionManifest, null, 2) + '\n');
 console.log('  ' + manifestFile);

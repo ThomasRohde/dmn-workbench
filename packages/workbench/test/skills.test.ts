@@ -1,0 +1,139 @@
+/**
+ * The skills of the plugin (the folder `plugin/skills`) tell an agent how to drive the canvas.
+ * A skill that is wrong makes the agent wrong, so the examples in the skills are checked here against the real
+ * parts: the list of actions, the operations of a proposal, the FEEL evaluator, the table check, the tests file
+ * and the check of the wizard sidecar.
+ */
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import * as engine from '@dmn-workbench/engine';
+import { validateWizard, type EngineApi } from '@dmn-workbench/wizard';
+import { ACTIONS } from '../../host-core/src/actions';
+import type { DmnModel } from '../src/engine';
+import { findByName } from '../src/model-ops';
+import { applyOperations } from '../src/proposals';
+import { matchesExpected, parseTests } from '../src/tests-file';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '../../..');
+const read = (path: string) => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
+const sample = (name: string) => read('packages/workbench/samples/' + name);
+const skillNames = readdirSync(resolve(root, 'plugin/skills'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+const skill = (name: string) => read(`plugin/skills/${name}/SKILL.md`);
+/** The fenced blocks of one language in a text. */
+const blocks = (text: string, language: string) => [...text.matchAll(new RegExp('```' + language + '\\n([\\s\\S]*?)```', 'g'))].map(match => match[1]);
+const loanModel = () => engine.parseDmn(sample('loan-pre-approval.dmn')).model as unknown as DmnModel;
+const emptyTests = () => parseTests('cases: []\n').doc;
+
+describe('the plugin file', () => {
+  const plugin = JSON.parse(read('plugin/plugin.json'));
+  it('has a name, a description and the version of the product', () => {
+    expect(plugin.name).toBe('dmn-workbench');
+    expect(plugin.description.length).toBeGreaterThan(40);
+    expect(plugin.description.length).toBeLessThanOrEqual(1024);
+    expect(plugin.version).toBe(JSON.parse(read('package.json')).version);
+    expect(plugin.license).toBe('MIT');
+  });
+  it('points to the folder of the skills and to the folder of the one extension', () => {
+    expect(readdirSync(resolve(root, 'plugin', plugin.skills)).sort()).toEqual(skillNames);
+    expect(readdirSync(resolve(root, 'plugin', plugin.extensions))).toEqual(['dmn-workbench']);
+    expect(readdirSync(resolve(root, 'plugin', plugin.extensions, 'dmn-workbench'))).toContain('extension.mjs');
+  });
+});
+
+describe('each skill', () => {
+  it('there are the five skills', () => {
+    expect(skillNames).toEqual(['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'wizard-sidecar']);
+  });
+  it.each(skillNames)('%s has a name that is its folder, and a description that says when to use it', name => {
+    const head = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(skill(name));
+    expect(head, 'the file starts with the name and the description').not.toBeNull();
+    expect(head![1]).toBe(name);
+    expect(head![2]).toMatch(/^Use when /);
+    expect(head![2].length).toBeGreaterThan(80);
+    expect(head![2].length).toBeLessThanOrEqual(1024);
+  });
+  it.each(skillNames)('%s names only actions and operations that exist', name => {
+    // every word in code style that has the form of an action (get_element, add_rule, ...)
+    const words = new Set([...skill(name).matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map(match => match[1]));
+    const actions = new Set(ACTIONS.map(action => action.name));
+    const sources = ['proposals.ts', 'copilot/ops.ts', 'imports/ops.ts', 'wizard/sidecar-edit.ts'].map(file => read('packages/workbench/src/' + file)).join('\n');
+    const unknown = [...words].filter(word => !actions.has(word) && !sources.includes(`'${word}'`));
+    expect(unknown).toEqual([]);
+  });
+});
+
+describe('the skill dmn-workbench', () => {
+  const text = skill('dmn-workbench');
+  it('names every action of the canvas', () => {
+    expect(ACTIONS.map(action => action.name).filter(name => !text.includes('`' + name + '`'))).toEqual([]);
+  });
+  it('its example proposal can be applied, and gives the gap that the text speaks of', () => {
+    const proposal = JSON.parse(blocks(text, 'json')[0]);
+    const model = loanModel();
+    const tests = emptyTests();
+    applyOperations(model, tests, proposal.operations);
+    const table = findByName(model, 'Credit risk category')!;
+    const check = engine.analyzeTable(model as never, table.id);
+    expect(check.status).toBe('problems');
+    expect(check.gaps.length).toBeGreaterThan(0);
+    expect(tests.cases.map(c => c.name)).toEqual(['Score of 745']);
+    const added = tests.cases[0];
+    const result = engine.createEngine(model as never).evaluate(added.inputs as never);
+    for (const [decision, expected] of Object.entries(added.expect)) expect(matchesExpected(expected, result.values[decision])).toBe(true);
+  });
+});
+
+describe('the skill dmn-modeling', () => {
+  it('its example table can be applied and has no gaps and no overlaps', () => {
+    const operation = JSON.parse(blocks(skill('dmn-modeling'), 'json')[0]);
+    const model = loanModel();
+    applyOperations(model, emptyTests(), [operation]);
+    const check = engine.analyzeTable(model as never, findByName(model, 'Credit risk category')!.id);
+    expect(check).toMatchObject({ status: 'complete', gaps: [], overlaps: [] });
+  });
+});
+
+describe('the skill feel', () => {
+  const text = skill('feel');
+  const part = text.slice(text.indexOf('<!-- feel examples: start -->'), text.indexOf('<!-- feel examples: end -->'));
+  const rows = [...part.matchAll(/^\| `(.+?)` \| `(.+?)` \|$/gm)].map(match => [match[1], match[2]]);
+  it('has a table of examples', () => {
+    expect(rows.length).toBeGreaterThan(40);
+  });
+  it.each(rows)('%s gives %s', (expression, expected) => {
+    const actual = engine.evaluateFeel(expression);
+    expect(actual.issues.filter(issue => issue.severity === 'error')).toEqual([]);
+    expect(engine.formatValue(actual.value)).toBe(engine.formatValue(engine.evaluateFeel(expected).value));
+  });
+  it('the cells of the unary test table are valid unary tests', () => {
+    const cells = text.slice(text.indexOf('## Unary tests'), text.indexOf('## The usual mistakes'));
+    const tests = [...cells.matchAll(/^\| `(.+?)` \| /gm)].map(match => match[1]);
+    expect(tests.length).toBeGreaterThan(6);
+    for (const test of tests) expect(engine.checkFeel(test, { mode: 'unaryTests' }), test).toEqual([]);
+  });
+});
+
+describe('the skill dmn-tests', () => {
+  it('its example file is a tests file, and each case passes for the sample model', () => {
+    const { doc, error } = parseTests(blocks(skill('dmn-tests'), 'yaml')[0]);
+    expect(error).toBeUndefined();
+    expect(doc.cases.length).toBeGreaterThan(0);
+    const run = engine.createEngine(loanModel() as never);
+    for (const testCase of doc.cases) {
+      const result = run.evaluate(testCase.inputs as never);
+      expect(Object.keys(testCase.expect).length).toBeGreaterThan(0);
+      for (const [decision, expected] of Object.entries(testCase.expect)) expect(matchesExpected(expected, result.values[decision]), `${testCase.name}: ${decision}`).toBe(true);
+    }
+  });
+});
+
+describe('the skill wizard-sidecar', () => {
+  it('its example sidecar has no problems for the sample model', () => {
+    const sidecarText = blocks(skill('wizard-sidecar'), 'yaml')[0];
+    const checked = validateWizard({ sidecarText, xml: sample('loan-pre-approval.dmn'), fileName: 'loan-pre-approval.dmn' }, engine as unknown as EngineApi);
+    expect(checked.problems).toEqual([]);
+  });
+});

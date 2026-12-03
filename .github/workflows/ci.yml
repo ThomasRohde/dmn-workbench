@@ -31,7 +31,7 @@ jobs:
       - run: npm test
       # The built extension is in the repository. It must be the build of this source.
       - name: The committed extension is up to date
-        run: git diff --exit-code -- .github/extensions/dmn-workbench
+        run: git diff --exit-code -- plugin/extensions/dmn-workbench
 
   browser:
     name: Browser smoke tests

@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "The GitHub Copilot canvas host of DMN Workbench. Bundled into .github/extensions/dmn-workbench/extension.mjs.",
+  "description": "The GitHub Copilot canvas host of DMN Workbench. Bundled into plugin/extensions/dmn-workbench/extension.mjs.",
   "scripts": {
     "build": "node build.mjs",
     "test": "vitest run",

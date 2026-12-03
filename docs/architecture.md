@@ -10,7 +10,7 @@ The repository has five packages and one extension folder.
 | Workbench | `packages/workbench` | The user interface that runs in the canvas. |
 | Host core | `packages/host-core` | The local server behind the page: file rules, file watch, the wizard build and the agent actions. It does not depend on Copilot. |
 | Canvas host | `packages/host-canvas` | The Copilot part: it registers the canvas and talks to the Copilot session. |
-| Extension | `.github/extensions/dmn-workbench` | The built files that Copilot loads: the program (host core and canvas host in one file) and the page that it serves. |
+| Extension | `plugin/extensions/dmn-workbench` | The built files that Copilot loads: the program (host core and canvas host in one file) and the page that it serves. |
 
 The repository does not use dmn-js or KIE. All DMN and FEEL code is in `packages/engine`.
 
@@ -128,7 +128,7 @@ The views are `map`, `focus`, `split`, `wizard` and `help`. The start view is `s
 The import `@dmn-workbench/engine` points to `packages/engine/src/index.ts`. With `--engine=stub` it points to `src/engine-stub.ts`.
 With `--watch` the bundles are built again on each change.
 
-## .github/extensions/dmn-workbench
+## plugin/extensions/dmn-workbench
 
 | Item | What it is |
 |---|---|
@@ -209,7 +209,7 @@ The full list is in [copilot-actions.md](copilot-actions.md).
 You can run the extension without the Copilot app:
 
 ```
-node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
+node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
 ```
 
 Then open `http://127.0.0.1:5173/`. In dev mode there is no path prefix and no Copilot session. The server has four more endpoints:
