@@ -19,6 +19,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the local address only and needs a secret token. No host starts it yet. See
   `docs/mcp-server.md`.
 
+## [0.4.1] - 2026-12-03
+
+### Fixed
+
+- The extension starts in a Copilot app before 1.5 again (found in app 1.1.30). Such an app has the
+  SDK under the name `@github/copilot-sdk` and takes the canvases as a plain list. The extension
+  now tries the new name first and then the old one, and gives the canvases in the form that fits.
+  A Copilot app from 1.5 on works as before.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
