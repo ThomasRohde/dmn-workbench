@@ -176,8 +176,10 @@ try {
 
   // ---- an assistant that starts a command: the settings text of the dialog, used as it is ----
   const started = new Client({ name: 'desktop-app-test-stdio', version: '1.0.0' });
-  // the bridge finds the app through its connection file; the test app keeps that file in its own data folder
-  await started.connect(new StdioClientTransport({ command: entry.command, args: [...entry.args, '--connection', join(data, 'connection.json')], env: { ...process.env, ...entry.env }, stderr: 'pipe' }));
+  // the bridge finds the app through its connection file; the test app keeps that file in its own data folder,
+  // so the settings text names the file
+  check('with a data folder of its own, the settings text names the connection file', entry.args?.[1] === '--connection' && entry.args?.[2] === join(data, 'connection.json'), JSON.stringify(entry.args));
+  await started.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env: { ...process.env, ...entry.env }, stderr: 'pipe' }));
   const viaBridge = await started.callTool({ name: 'get_model_summary', arguments: {} });
   check('an assistant that starts the bridge reads the open model', !viaBridge.isError && /loan-pre-approval\.dmn$/.test(viaBridge.structuredContent?.file ?? ''), textOf(viaBridge).slice(0, 160));
   check('the bridge has the same tools as the app', (await started.listTools()).tools.length === tools.length);
@@ -189,6 +191,14 @@ try {
   await Promise.all([dialogPage.waitForEvent('close'), dialogPage.click('#close')]);
   check('Close closes the dialog', (await app.windows()).length === 1);
 
+  // ---- links that open a window ----
+  await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async url => { globalThis.__opened.push(url); }; });
+  await page.evaluate(() => { window.open('api/wizard/html?path=loan-pre-approval.wizard.html'); window.open('https://example.com/docs'); window.open('http://127.0.0.1:9/other'); window.open('api/info'); });
+  await sleep(300);
+  const openedUrls = await app.evaluate(() => globalThis.__opened);
+  check('a built wizard and a link to the web open in the browser of the user, and nothing else does', openedUrls.length === 2 && /\/api\/wizard\/html\?path=/.test(openedUrls[0]) && openedUrls[1] === 'https://example.com/docs', JSON.stringify(openedUrls));
+  check('no link opens a second window in the app', (await app.windows()).length === 1);
+
   // ---- changes that are not saved ----
   const asked = () => app.evaluate(() => globalThis.__asked ?? 0);
   const answer = choice => app.evaluate(({ dialog }, choice) => { globalThis.__asked = 0; dialog.showMessageBoxSync = () => { globalThis.__asked++; return choice; }; }, choice);
@@ -197,6 +207,12 @@ try {
   check('Close folder asks when the model has changes', (await until(asked)) === 1);
   await sleep(300);
   check('"Stay" keeps the folder open, with the change', (await page.locator('.node').count()) > 3 && (await connection()).folder !== null && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError);
+  // Exit, and then "Stay": the app goes on, with its servers
+  await answer(0);
+  await app.evaluate(({ app }) => { app.quit(); });
+  check('Exit asks when the model has changes', (await until(asked)) === 1);
+  await sleep(400);
+  check('"Stay" after Exit keeps the app at work: the page saves and the assistant reads', (await app.windows()).length === 1 && (await page.evaluate(() => fetch('api/info').then(r => r.ok))) === true && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError && (await exists(join(data, 'connection.json'))));
   await answer(1);
   await clickMenu(app, 'File', 'Close folder');
   await page.waitForSelector('#open', { timeout: 10000 });
