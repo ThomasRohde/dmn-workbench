@@ -3,21 +3,13 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.3.2; phase 1 of the second host is done).
+Last update: 3 December 2026 (version 0.4.0; the plugin with the skills is done).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.3.2. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.3.2 is the
-newest release (tag `v0.3.2`).
+have version 0.4.0. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.4.0 is the
+newest release (tag `v0.4.0`).
 
 ## Now
-
-- **The plugin: check it in the Copilot app, then release it.** The folder `plugin` is a plugin
-  (`plugin/plugin.json`, `plugin/skills`, `plugin/extensions/dmn-workbench`). Not confirmed yet:
-  that the app loads the canvas and the five skills after
-  `copilot plugin install ThomasRohde/dmn-workbench:plugin`, that the dialog "Install canvas
-  extension" takes the address of the new folder (and whether it still takes the short address of
-  the repository), and what happens when the plugin and a copy of the extension alone are both
-  there. Release it (version 0.4.0) only after this check.
 
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
@@ -53,11 +45,13 @@ newest release (tag `v0.3.2`).
   second was a race in the file picker of the Imports panel, now corrected. The other two are open.
   In CI, the check "the tests file keeps comments and formatting on save" failed one time on
   2 December 2026, on a change of TODO.md only. The cause is open.
-- **Two copies of the extension.** Seen in the Copilot app on 3 December 2026: with a copy for the
-  computer (installed from the GitHub address) and a copy in the project folder, both are dormant
-  and the canvas does not open, because both give the canvas id `dmn-workbench`. The READMEs and
-  the web page warn about it. Open: find out if the program can see the other copy and tell the
-  user.
+- **Two copies of the extension.** Seen in the Copilot app on 3 December 2026: with two copies of
+  the extension (for the computer, in the project folder, or in the plugin), the app says that the
+  canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The
+  READMEs warn about it. Open: find out if the program can see the other copy and tell the user.
+- **The plugin in other places.** The plugin was checked in the Copilot app on 3 December 2026 (the
+  canvas opens, the five skills are listed, the agent uses them). Open: add it to the marketplace
+  repository of Thomas, if he wants that.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty

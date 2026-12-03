@@ -41,6 +41,14 @@ describe('the plugin file', () => {
     expect(readdirSync(resolve(root, 'plugin', plugin.extensions))).toEqual(['dmn-workbench']);
     expect(readdirSync(resolve(root, 'plugin', plugin.extensions, 'dmn-workbench'))).toContain('extension.mjs');
   });
+  it('the marketplace file of the repository offers this plugin, from the folder plugin', () => {
+    const marketplace = JSON.parse(read('.github/plugin/marketplace.json'));
+    expect(marketplace.name).toBe('dmn-workbench');
+    expect(marketplace.plugins).toHaveLength(1);
+    const offered = marketplace.plugins[0];
+    expect(offered).toMatchObject({ name: plugin.name, source: './plugin', version: plugin.version });
+    expect(readdirSync(resolve(root, offered.source))).toContain('plugin.json');
+  });
 });
 
 describe('each skill', () => {

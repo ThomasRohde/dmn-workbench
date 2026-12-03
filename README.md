@@ -61,6 +61,7 @@ has its own `README.md` with the install steps and the first steps.
 The Copilot app can also install the extension from the address of this repository: open the
 dialog "Install canvas extension" in the app and paste the address of the folder,
 `https://github.com/ThomasRohde/dmn-workbench/tree/main/plugin/extensions/dmn-workbench`.
+The short address of the repository does not work there.
 The app takes no file that is larger than 1 000 000 bytes, so the build keeps every file of the
 folder below that.
 
@@ -98,18 +99,27 @@ how to drive the canvas and how to write each kind of file.
 | `dmn-tests` | To write test cases in `name.tests.yaml`. |
 | `wizard-sidecar` | To write the wizard sidecar `name.wizard.yaml` and to build the wizard. |
 
+The repository is also a plugin marketplace with this one plugin (`.github/plugin/marketplace.json`).
 To install the plugin, use the Copilot command line:
 
 ```
-copilot plugin install ThomasRohde/dmn-workbench:plugin
+copilot plugin marketplace add ThomasRohde/dmn-workbench
 ```
 
+```
+copilot plugin install dmn-workbench@dmn-workbench
+```
+
+In the Copilot app, the dialog "Install plugin" takes the same name: `dmn-workbench@dmn-workbench`,
+after the marketplace is added.
+
 The plugin has the extension in it. So the rule above holds here too: install the extension in one
-way only, as the plugin or alone.
+way only, as the plugin or alone. With both, the app says that the canvas "dmn-workbench" is
+provided by multiple extensions, and the canvas does not open. Then remove one of the two, or
+switch one of them off in the app.
 
 The tests of the project check the examples in the skills against the engine, the list of actions
-and the sidecar check. The install of the plugin in the Copilot app is not confirmed yet (see
-`TODO.md`).
+and the sidecar check.
 
 ## Run it in a browser for development
 
@@ -179,6 +189,7 @@ bundle is the build of the source.
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
 | `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
+| `.github/plugin/marketplace.json` | The marketplace file. It lets the Copilot app and the command line install the plugin by name. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
