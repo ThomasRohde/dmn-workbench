@@ -70,7 +70,7 @@ The desktop app has no assistant of its own, and it works without one.
 [docs/desktop-app.md](docs/desktop-app.md) has the details, and
 [docs/mcp-server.md](docs/mcp-server.md) says what an assistant gets.
 
-To run the desktop app from the repository: `npm install`, then `npm run desktop`.
+To run the desktop app from the repository: `npm ci`, then `npm run desktop`.
 
 ## Install the extension in the GitHub Copilot app
 
