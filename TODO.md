@@ -16,9 +16,14 @@ have their tags. Version 0.5.0 has the tag `v0.5.0`, with the installer of the d
   plan was at https://claude.ai/artifact/CvsYJ6JoE2W1dU6ug9fPWM). The tests run the app and the
   packed app. Not seen by a person yet: (1) the app from the clone (`npm run desktop`), (2) a real
   assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
+<<<<<<< HEAD
   reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC.
 - **The web page: the download of the desktop app.** The web page (`site/`) does not name the
   desktop app yet. Add it, with the link to the installer of the newest release.
+=======
+  reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC. The
+  release workflow builds the installer on the tag; this job has not run yet.
+>>>>>>> origin/main
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 
