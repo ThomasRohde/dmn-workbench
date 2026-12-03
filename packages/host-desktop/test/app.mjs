@@ -176,8 +176,10 @@ try {
 
   // ---- an assistant that starts a command: the settings text of the dialog, used as it is ----
   const started = new Client({ name: 'desktop-app-test-stdio', version: '1.0.0' });
-  // the bridge finds the app through its connection file; the test app keeps that file in its own data folder
-  await started.connect(new StdioClientTransport({ command: entry.command, args: [...entry.args, '--connection', join(data, 'connection.json')], env: { ...process.env, ...entry.env }, stderr: 'pipe' }));
+  // the bridge finds the app through its connection file; the test app keeps that file in its own data folder,
+  // so the settings text names the file
+  check('with a data folder of its own, the settings text names the connection file', entry.args?.[1] === '--connection' && entry.args?.[2] === join(data, 'connection.json'), JSON.stringify(entry.args));
+  await started.connect(new StdioClientTransport({ command: entry.command, args: entry.args, env: { ...process.env, ...entry.env }, stderr: 'pipe' }));
   const viaBridge = await started.callTool({ name: 'get_model_summary', arguments: {} });
   check('an assistant that starts the bridge reads the open model', !viaBridge.isError && /loan-pre-approval\.dmn$/.test(viaBridge.structuredContent?.file ?? ''), textOf(viaBridge).slice(0, 160));
   check('the bridge has the same tools as the app', (await started.listTools()).tools.length === tools.length);

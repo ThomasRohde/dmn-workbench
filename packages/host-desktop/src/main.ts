@@ -42,7 +42,8 @@ const pagesDir = join(__dirname, '..', 'pages');
 const pagesUrl = pathToFileURL(pagesDir).href + '/';
 const preload = join(__dirname, 'preload.cjs');
 /** What an assistant starts to reach this app: this program as Node.js, with the bridge file. */
-const bridgeCommand = { command: process.execPath, args: [join(__dirname, 'bridge.cjs')] };
+// With --data the connection file is not where the bridge looks by itself: then the settings name the file.
+const bridgeCommand = { command: process.execPath, args: [join(__dirname, 'bridge.cjs'), ...(dataDir ? ['--connection', join(resolve(dataDir), 'connection.json')] : [])] };
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const connectionFile = () => join(app.getPath('userData'), 'connection.json');
