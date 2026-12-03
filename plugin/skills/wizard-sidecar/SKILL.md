@@ -19,10 +19,10 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
 3. Propose it: for a first sidecar or a large change, give the full text in `sidecar` of
    `propose_change`. For a small change, use the operation `set_sidecar` with a `path` such as
    `steps[0].title`, and `remove_sidecar`. Comments in the file stay.
-4. After the user accepted and saved, call `build_wizard`. It is refused while the canvas has
+4. After the user accepted and saved, call `build_wizard`. It is refused while the workbench has
    unsaved changes.
 
-Do not edit the sidecar on disk while the canvas has the model open, and never edit the HTML file.
+Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 
 ## YAML rules
 

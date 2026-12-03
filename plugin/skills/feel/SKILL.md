@@ -1,6 +1,6 @@
 ---
 name: feel
-description: Use when you write, correct or explain a FEEL expression or a decision table cell (a unary test) in a DMN model. It gives the FEEL syntax that DMN Workbench evaluates, the difference between an expression and a unary test, the usual mistakes, and how to check FEEL through the canvas.
+description: Use when you write, correct or explain a FEEL expression or a decision table cell (a unary test) in a DMN model. It gives the FEEL syntax that DMN Workbench evaluates, the difference between an expression and a unary test, the usual mistakes, and how to check FEEL through the workbench.
 ---
 
 # FEEL in DMN Workbench
@@ -17,7 +17,7 @@ Do not mix them. An input cell does not repeat the column expression: write `>= 
 
 ## Check your FEEL
 
-Do not trust FEEL that you did not check. With the canvas:
+Do not trust FEEL that you did not check. With the workbench:
 
 - `evaluate_case` evaluates the model for input values and gives each result with its reason.
 - The answer of `propose_change` lists the problems of the proposed model. A FEEL syntax error or an
