@@ -58,6 +58,11 @@ zip file, always of the newest release, with an introduction to DMN and FEEL. Ea
 [release](https://github.com/ThomasRohde/dmn-workbench/releases) has the same zip file. The folder
 has its own `README.md` with the install steps and the first steps.
 
+The Copilot app can also install the extension from the address of this repository: open the
+dialog "Install canvas extension" in the app and paste `https://github.com/ThomasRohde/dmn-workbench`.
+The app takes no file that is larger than 1 000 000 bytes, so the build keeps every file of the
+folder below that.
+
 This is what the repository confirms:
 
 1. The folder must be at `.github/extensions/dmn-workbench` in the workspace that the Copilot

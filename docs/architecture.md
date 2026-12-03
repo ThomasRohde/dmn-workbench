@@ -120,7 +120,7 @@ The views are `map`, `focus`, `split`, `wizard` and `help`. The start view is `s
 
 `build.mjs` does this:
 
-1. It bundles `src/main.tsx` to `ui/app.js` (ES module). The stylesheet goes to `ui/app.css`.
+1. It bundles `src/main.tsx` to `ui/app.js` (ES module). The stylesheet goes to `ui/app.css`. The libraries and the decision engine go to files of their own, `ui/lib-<hash>.js`, which `app.js` imports. The reason: the Copilot app installs an extension from GitHub only when each file is not larger than 1 000 000 bytes. The files `src/lib-editor.ts`, `src/lib-engine.ts` and `src/lib-other.ts` say which libraries go there. A test (`packages/host-canvas/test/extension-files.test.ts`) fails when a file of the extension folder is larger than 900 000 bytes.
 2. It bundles `src/wizard-frame.ts` to `ui/wizard-frame.js` (one script). This file has the wizard renderer only. The page hands its engine to the frame.
 3. It copies `src/index.html` and `src/wizard-frame.html` to `ui/`.
 4. It runs the build of the wizard package and copies `compile.mjs` and `assets.json` to the `wizard/` folder of the extension.
@@ -134,7 +134,7 @@ With `--watch` the bundles are built again on each change.
 |---|---|
 | `extension.mjs` | The program that Copilot loads. It runs in its own Node process. Built from `packages/host-canvas` and `packages/host-core`. Committed. |
 | `extension.json` | The declaration of the canvas (name, description, icon, input, actions). The Copilot app reads it before the program runs, and starts the program when the canvas or an action is used. Built from `packages/host-canvas/src/declaration.ts`, the same source that the program registers. Committed. |
-| `ui/` | The built workbench: `index.html`, `app.js`, `app.css`, `wizard-frame.html`, `wizard-frame.js`. Committed. |
+| `ui/` | The built workbench: `index.html`, `app.js`, `lib-<hash>.js` (the libraries and the engine), `app.css`, `wizard-frame.html`, `wizard-frame.js`. Committed. |
 | `wizard/` | The built wizard compiler: `compile.mjs` and `assets.json`. Committed. |
 
 The built files are committed. Thus the extension works when only this folder is present.

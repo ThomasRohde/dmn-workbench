@@ -6,7 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [0.3.1] - 2026-12-02
+## [0.3.2] - 2026-12-03
+
+### Fixed
+
+- The Copilot app can install the extension from its GitHub address ("Install canvas extension"). Before, the
+  app refused it, because the file `ui/app.js` was larger than 1 000 000 bytes. The libraries and the decision
+  engine are now in files of their own (`ui/lib-*.js`), and no file of the extension is larger than 900 000 bytes.
+
+## [0.3.1] - 2026-12-03
 
 ### Added
 
