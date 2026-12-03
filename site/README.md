@@ -21,8 +21,9 @@ Then open the address that Astro shows. `npm run build` writes the page to `site
 ## The download
 
 The page has the extension as a zip file. `scripts/pack-extension.mjs` makes this file before each
-build. It packs the folder `.github/extensions/dmn-workbench` from the Git tag of the newest release
-(`git archive`), so the download has the same content as the zip file of that release. It writes:
+build. It packs the folder of the extension from the Git tag of the newest release (`git archive`).
+The folder is `plugin/extensions/dmn-workbench`, or `.github/extensions/dmn-workbench` in an older
+release, so the download has the same content as the zip file of that release. It writes:
 
 - `public/download/dmn-workbench-<tag>.zip` and `public/download/dmn-workbench.zip` (a fixed name)
 - `src/data/release.json`, the version that the page shows
