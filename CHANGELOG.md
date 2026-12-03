@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The dividers between the panes can be dragged: between the Map and Focus in Split, beside the panel
+  of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the
+  test cases. A double click takes the normal size back. With the keyboard: Tab to the divider, then
+  the arrow keys, Home, End and Enter. Each pane keeps a smallest size, and the workbench remembers
+  the sizes.
+
 ## [0.5.2] - 2026-12-03
 
 ### Fixed

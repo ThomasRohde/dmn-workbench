@@ -6,6 +6,7 @@
  * when they are not saved. A model without a sidecar gives a form wizard with the names from the
  * model. Wide panel: preview and sidecar side by side. Narrow panel: one of them and a switch.
  */
+import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState } from '@dmn-workbench/wizard';
 import * as engine from '../engine';
@@ -509,6 +510,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       <BuildResult s={s} />
       <div class={`wv-cols${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}`}>
         {previewPane}
+        {!narrow && <Sash pane="wizard" sizes="before" min={280} rest={320} label="Width of the wizard preview" />}
         {sidecarPane}
       </div>
       {logOpen && guided && <LogDialog wizard={guided} onClose={() => setLogOpen(false)} />}

@@ -13,6 +13,7 @@ import { TestRail, CaseDialog } from './TestRail';
 import { ImportsPanel, ImportProblems, IconImport } from '../imports/ImportsUI';
 import { openImports } from '../imports/state';
 import { GoTo } from './GoTo';
+import { Sash } from './Sash';
 import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
@@ -189,6 +190,7 @@ export function App() {
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (
               <>
                 {(view === 'map' || view === 'split') && <MapView narrow={narrow} withInspector={view === 'map' && width >= 1100} />}
+                {view === 'split' && <Sash pane="split" sizes="before" min={380} rest={420} label="Width of the map" />}
                 {(view === 'focus' || view === 'split') && <FocusView narrow={narrow} />}
               </>
             )}

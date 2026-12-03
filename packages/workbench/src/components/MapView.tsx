@@ -3,6 +3,7 @@
  * Nodes can be selected (one or many), moved, renamed, connected and deleted. Lines can get bends.
  * Positions and bends go to the model's diagram, so they are saved with the file.
  */
+import { Sash } from './Sash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { select as d3select } from 'd3-selection';
@@ -694,6 +695,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           })()}
           <div class="map-hint" aria-hidden="true">{hint}</div>
         </div>
+        {withInspector && <Sash pane="inspector" sizes="after" min={240} rest={380} label="Width of the panel of the selected node" />}
         {withInspector && <Inspector s={s} narrow={narrow} />}
       </div>
     </section>

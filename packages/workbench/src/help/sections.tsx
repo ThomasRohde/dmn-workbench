@@ -118,6 +118,7 @@ const SECTIONS: HelpSection[] = [
         <ScreenPicture legend={
           <ol class="hp-legend">
             <li><b>The view switch.</b> Map, Focus, Split, Wizard and Help. Split shows the Map and Focus side by side. A narrow panel has no Split.</li>
+            <li><b>The dividers.</b> Drag the line between two panes to give one of them more room: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. A double click takes the normal size back. The workbench remembers the sizes.</li>
             <li><b>The Map.</b> The decisions, the inputs and the lines between them. Here you build the structure.</li>
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>
             <li><b>The test rail.</b> The test cases, always at the bottom. The selected case gives the values that you see on the Map and in Focus.</li>
