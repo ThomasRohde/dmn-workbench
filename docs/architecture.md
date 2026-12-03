@@ -59,6 +59,7 @@ The engine has no runtime dependencies. The same code runs in the workbench page
 | `src/model.ts` | The typed DMN model: plain data that can be cloned and compared. |
 | `src/dmn-read.ts` | `parseDmn`: reads DMN XML, versions 1.1 to 1.6, into the model. |
 | `src/dmn-write.ts` | `serializeDmn`: writes the model as DMN 1.6 XML. `createModel`: a new empty model. |
+| `src/dmn-patch.ts` | `serializeDmnInPlace`: writes the model into the text of its file, and changes only what is different. |
 | `src/feel/` | The FEEL parser, the interpreter, the built-in functions, the values and the decimal numbers. |
 | `src/engine.ts` | `createEngine`, `validateModel`, `modelNames`: evaluation of decisions with traces, and the model check. |
 | `src/analysis.ts` | `analyzeTable`: the gap and overlap check of one decision table. |
@@ -268,7 +269,7 @@ It gets back the address of the page, `actions` (each agent action as a function
 2. A rename in the model also changes the names in the sidecar text, in the same step.
 3. After 120 milliseconds the engine checks the model and runs the tests again.
 4. After 200 milliseconds the page sends its new state to `POST api/state`.
-5. On save, the page writes the model with `serializeDmn` and `POST api/file`. The file is always DMN 1.6.
+5. On save, the page writes the model with `serializeDmnInPlace` and `POST api/file`: the text of the file changes only where the model changed, and comments and layout stay. The diagram is written only when it is not the one from the opening (the page makes a layout by itself for a file without a diagram). A file that is older than DMN 1.6 is written new, as DMN 1.6.
 6. The page writes the tests file when the model has test cases, or when a tests file was there before. A tests file that could not be read is not written.
 7. The page writes the sidecar when its text changed. When the sidecar was removed in the page, the page removes the file with `POST api/file/remove`.
 8. The extension remembers its own writes. It does not send `file-changed` for them.

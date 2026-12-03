@@ -362,6 +362,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     if (stillWanted && !stillWanted()) return;
     const importsPatch = applyLoadedImports(loaded, path, model);
     syncDiagram(model);
+    onDisk = { path, text: file.content, diagram: diagramKey(model) };
     const first = decisionsOf(model).find(d => !neighbours(model, d.id).usedBy.length) ?? model.drgElements[0];
     nextRev = 1;
     openSession++;
@@ -392,6 +393,14 @@ export async function newModel(path: string, name: string) {
   } catch (e: any) { toast('The model could not be made. ' + e.message, 'error'); }
 }
 
+/**
+ * The model file as it is on disk: its text, and the diagram as it was right after the file was opened (the
+ * workbench makes a layout by itself for a file that has none). A save changes this text only where the model
+ * changed, and it writes the diagram only when the diagram is not the one from the opening any more.
+ */
+let onDisk: { path: string; text: string; diagram: string } | null = null;
+const diagramKey = (model: DmnModel) => JSON.stringify([model.diagrams, model.diagramExtra ?? null]);
+
 /** Counts the models that were opened. A save that ends after another model was opened must not touch the new model. */
 let openSession = 0;
 
@@ -407,7 +416,13 @@ export async function save(): Promise<boolean> {
   const hasTestsFile = state.files.find(f => f.path === filePath)?.hasTests;
   setState({ saving: true });
   try {
-    await api.writeFile(filePath, engine.serializeDmn(model));
+    const before = onDisk?.path === filePath ? onDisk : null;
+    const diagram = diagramKey(model);
+    const keepDiagram = before?.diagram === diagram;
+    const xml = before ? engine.serializeDmnInPlace(model, before.text, keepDiagram) : engine.serializeDmn(model);
+    await api.writeFile(filePath, xml);
+    // the next save starts from the text that is on disk now (unless another file was opened in the meantime)
+    if (!onDisk || onDisk === before) onDisk = { path: filePath, text: xml, diagram: keepDiagram ? before!.diagram : diagram };
     const testsPath = testsPathFor(filePath);
     let saved: TestsDoc | null = null;
     // A tests file that could not be read is left as it is: writing now would replace it with an empty list.

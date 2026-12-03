@@ -141,6 +141,81 @@ function syncMap(doc: Document, map: YAMLMap, value: Record<string, unknown>, re
  */
 export function stringifyTests(doc: TestsDoc, modelFile?: string): string {
   if (!doc.source?.trim()) return freshText(doc, modelFile);
+  const text = changedText(doc, modelFile);
+  // Nothing changed when the file, read again and written the same way, gives the same text. Then the file
+  // stays as it is, character for character: the YAML library would write its own spacing.
+  const read = parseTests(doc.source);
+  if (!read.error && text === changedText(read.doc)) return doc.source;
+  return (read.error ? null : inSource(doc, read.doc, text)) ?? text;
+}
+
+/** A value as text, to compare two values. Unlike JSON it keeps infinity and "not a number" apart from null. */
+const asText = (value: unknown): string => JSON.stringify(value, (_key, v) => (typeof v === 'number' && !Number.isFinite(v) ? { '(number)': String(v) } : v));
+
+/** The text of a tests file, cut at its cases: what is before the first case, each case with the lines before it, and the rest. */
+function cutAtCases(text: string): { head: string; cases: string[]; tail: string; column: number } | null {
+  let ydoc: Document;
+  try { ydoc = YAML.parseDocument(text); } catch { return null; }
+  if (ydoc.errors.length || !isMap(ydoc.contents)) return null;
+  const seq = (ydoc.contents as YAMLMap).get('cases', true) as unknown;
+  if (!isSeq(seq) || (seq as YAMLSeq).flow || !(seq as YAMLSeq).items.length) return null;
+  const starts: number[] = [];
+  const ends: number[] = [];
+  let column = -1;
+  for (const item of (seq as YAMLSeq).items) {
+    const range = isMap(item) ? (item as YAMLMap).range : null;
+    if (!range) return null;
+    // the "-" of the case must be the first thing on its line, and all cases must start in the same column
+    let dash = range[0] - 1;
+    while (dash >= 0 && text[dash] === ' ') dash--;
+    if (text[dash] !== '-') return null;
+    const lineStart = text.lastIndexOf('\n', dash - 1) + 1;
+    if (text.slice(lineStart, dash).trim() !== '') return null;
+    if (column >= 0 && column !== dash - lineStart) return null;
+    column = dash - lineStart;
+    let end = range[1];
+    if (end > 0 && text[end - 1] !== '\n') { const next = text.indexOf('\n', end); end = next < 0 ? text.length : next + 1; }
+    if (starts.length && lineStart < ends[ends.length - 1]) return null;
+    starts.push(lineStart);
+    ends.push(end);
+  }
+  return { head: text.slice(0, starts[0]), cases: starts.map((start, i) => text.slice(i ? ends[i - 1] : start, ends[i])), tail: text.slice(ends[ends.length - 1]), column };
+}
+
+/**
+ * The new text, made from the text of the file: a case that did not change is copied from the file as it is,
+ * with its layout. Only a case that changed, or a new case, comes from `written` (the text that the YAML library
+ * wrote). Gives null when the file cannot be cut at its cases; then `written` is used.
+ */
+function inSource(doc: TestsDoc, inFile: TestsDoc, written: string): string | null {
+  const source = doc.source!;
+  if (doc.model !== undefined && inFile.model !== doc.model) return null;
+  const old = cutAtCases(source);
+  const now = cutAtCases(written);
+  if (!old || !now || now.cases.length !== doc.cases.length || old.cases.length !== inFile.cases.length) return null;
+  // what is around the cases (the name of the model, other keys) must say the same in both texts
+  try { if (asText(YAML.parse(old.head + old.tail)) !== asText(YAML.parse(now.head + now.tail))) return null; } catch { return null; }
+  const shift = old.column - now.column;
+  const moved = (text: string) => text.split('\n').map(line => (!line.trim() ? line : shift >= 0 ? ' '.repeat(shift) + line : line.replace(new RegExp(`^ {0,${-shift}}`), ''))).join('\n');
+  const closed = (text: string) => (text === '' || text.endsWith('\n') ? text : text + '\n');
+  const used = new Set<number>();
+  // made once: a save that changes many cases must not read the whole file again for each of them
+  const spacing = spacingOf(source);
+  const out = doc.cases.map((c, i) => {
+    const before = c.origin !== undefined && !used.has(c.origin) ? inFile.cases[c.origin] : undefined;
+    if (before) used.add(c.origin!);
+    if (before && asText(caseObject(before)) === asText(caseObject(c))) return closed(old.cases[c.origin!]);
+    return closed(keepSpacing(spacing, moved(now.cases[i])));
+  });
+  let text = closed(old.head) + out.join('') + old.tail;
+  if (!source.endsWith('\n') && old.tail === '') text = text.replace(/\n$/, '');
+  // the check: the text must read as what the YAML library wrote
+  try { if (asText(YAML.parse(text)) !== asText(YAML.parse(written))) return null; } catch { return null; }
+  return text;
+}
+
+function changedText(doc: TestsDoc, modelFile?: string): string {
+  if (!doc.source?.trim()) return freshText(doc, modelFile);
   let ydoc: Document;
   try {
     ydoc = YAML.parseDocument(doc.source, { keepSourceTokens: false });
@@ -185,15 +260,61 @@ export function stringifyTests(doc: TestsDoc, modelFile?: string): string {
 }
 
 /**
- * The YAML library writes one space before a comment at the end of a line. A line that is the
- * same as a line of the source except for that space is written as it was in the source.
+ * A line without the spacing that the YAML library chooses by itself: the spaces before a comment at the end of
+ * the line, and the spaces around the brackets and commas of a list or map that is written on one line
+ * (`{"a":1,"b":[2,3]}`). Text in quotes stays as it is.
  */
-function keepSpacing(source: string, text: string): string {
-  const norm = (line: string) => line.replace(/\s+#/g, ' #').trimEnd();
+function withoutOwnSpacing(line: string): string {
+  let out = '';
+  let depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '"' || c === "'") {
+      let end = i + 1;
+      while (end < line.length && line[end] !== c) end += c === '"' && line[end] === '\\' ? 2 : 1;
+      out += line.slice(i, end + 1);
+      i = end;
+    } else if (c === '{' || c === '[') {
+      // a bracket opens a list or map only where a value starts: at the start of the line, or after ":" or "-"
+      if (depth || /(^|:|-)\s*$/.test(out)) { depth++; out += c; while (line[i + 1] === ' ') i++; }
+      else out += c;
+    } else if (depth && (c === '}' || c === ']')) {
+      depth--;
+      out = out.replace(/ +$/, '') + c;
+    } else if (depth && c === ',') {
+      out = out.replace(/ +$/, '') + c;
+      while (line[i + 1] === ' ') i++;
+    } else if (depth && c === ':' && /["']$/.test(out)) {
+      out += c;
+      while (line[i + 1] === ' ') i++;
+    } else if (!depth && c === '#' && /\s$/.test(out)) {
+      return out.trimEnd() + ' ' + line.slice(i).trimEnd();
+    } else out += c;
+  }
+  return out.trimEnd();
+}
+
+/**
+ * The YAML library writes its own spacing: one space before a comment at the end of a line, and spaces inside
+ * a list or map on one line. A line that is the same as a line of the source except for that spacing is written
+ * as it was in the source.
+ */
+function spacingOf(source: string): Map<string, string> {
+  const norm = withoutOwnSpacing;
   const known = new Map<string, string>();
   for (const line of source.split('\n')) { const n = norm(line); if (n !== line && !known.has(n)) known.set(n, line.replace(/\r$/, '')); }
+  return known;
+}
+function keepSpacing(source: string | Map<string, string>, text: string): string {
+  const norm = withoutOwnSpacing;
+  const known = typeof source === 'string' ? spacingOf(source) : source;
   if (!known.size) return text;
-  return text.split('\n').map(line => known.get(norm(line)) ?? line).join('\n');
+  const kept = text.split('\n').map(line => known.get(norm(line)) ?? line).join('\n');
+  if (kept === text) return text;
+  // The check: the text must still say the same. A line inside a block of text (`text: |`) is a value, not
+  // layout, and a change of only its spaces is a real change.
+  try { if (asText(YAML.parse(kept)) === asText(YAML.parse(text))) return kept; } catch { /* use the text as written */ }
+  return text;
 }
 
 /** A number from the engine or from a test file. The engine can give a long decimal as text. */

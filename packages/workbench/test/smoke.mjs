@@ -22,6 +22,12 @@ import { importsChecks } from './smoke-imports.mjs';
 import { neutralChecks } from './smoke-neutral.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
+/** The lines that are only in one of two texts. */
+function lineChanges(before, after) {
+  const only = (x, y) => { const have = new Map(); for (const l of y) have.set(l, (have.get(l) ?? 0) + 1); return x.filter(l => { const n = have.get(l) ?? 0; if (n) have.set(l, n - 1); return !n; }); };
+  const a = before.split('\n'), b = after.split('\n');
+  return { gone: only(a, b), added: only(b, a) };
+}
 // PORT=<number> runs the test on another port, for two runs at the same time
 const PORT = Number(process.env.PORT) || 5199, URL = `http://127.0.0.1:${PORT}/`;
 const SHOTS = process.env.SHOTS;
@@ -247,6 +253,10 @@ try {
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
   const saved = await readFile(join(ws, 'models', 'loan-pre-approval.dmn'), 'utf8');
   check('save writes DMN 1.6 with the new rule and the diagram', saved.includes('20240513/MODEL') && saved.includes('&lt; 300') && saved.includes('DMNShape'));
+  // a save changes the file only where the model changed: here, the lines of the new rule
+  const sampleLoan = (await readFile(resolve(here, '../samples/loan-pre-approval.dmn'), 'utf8')).replace(/\r\n/g, '\n');
+  const loanDiff = lineChanges(sampleLoan, saved.replace(/\r\n/g, '\n'));
+  check('a save changes only the lines of the new rule, and the rest of the file stays as it was', loanDiff.gone.length === 0 && loanDiff.added.length > 0 && loanDiff.added.length <= 16 && loanDiff.added.some(line => line.includes('&lt; 300')), JSON.stringify(loanDiff));
   // the page sends its state to the extension a moment after the save: ask until the saved state is there
   let summary;
   for (let i = 0; i < 20; i++) { summary = (await action('get_model_summary')).result; if (summary?.unsavedChanges === false) break; await page.waitForTimeout(250); }
@@ -384,6 +394,8 @@ try {
   await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
   const yaml = await readFile(join(ws, 'models', 'order-price.tests.yaml'), 'utf8');
+  // only the tests changed: the model file stays as it was, and it gets no diagram that the user did not make
+  check('a save does not change a model file that did not change', (await readFile(join(ws, 'models', 'order-price.dmn'), 'utf8')) === (await readFile(resolve(here, '../samples/order-price.dmn'), 'utf8')));
   check('the tests file keeps comments and formatting on save',
     yaml.includes('# Comments and the layout of this file stay') && yaml.includes('Order: { amount: 2000, customer: Regular }   # 2000 - 10% = 1800, plus 25% tax') && yaml.includes('# the table has no rule for a regular customer')
     && yaml.includes('Order: { amount: 200, customer: Gold }') && yaml.includes('name: New customer') && !yaml.includes('Price: 111.25'), yaml);

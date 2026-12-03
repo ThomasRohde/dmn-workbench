@@ -57,11 +57,34 @@ export function escapeAttribute(s: string): string {
   return escapeText(s).replace(/"/g, '&quot;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;').replace(/\t/g, '&#9;');
 }
 
-/** Reads an XML document and returns its root element. Throws XmlError when the text is not well formed. */
-export function parseXml(input: string): XmlElement {
+/** Where an element is in the text that was read. The numbers count characters of the text with line feeds only (see `lineFeedsOnly`). */
+export interface XmlSpan {
+  /** The `<` of the start tag. */
+  start: number;
+  /** After the `>` of the start tag. */
+  openEnd: number;
+  /** The `<` of the end tag. For `<a/>` it is the same as `end`. */
+  closeStart: number;
+  /** After the `>` of the end tag. */
+  end: number;
+  selfClosing: boolean;
+  /** For each attribute: `from` is the white space before the name, `valueStart` and `valueEnd` are inside the quotes, `quote` is the quote character. */
+  attributes: Record<string, { from: number; valueStart: number; valueEnd: number; quote: string }>;
+}
+
+/** The text as an XML reader sees it: every line end is one line feed. */
+export function lineFeedsOnly(input: string): string {
+  return input.indexOf('\r') < 0 ? input : input.replace(/\r\n?/g, '\n');
+}
+
+/**
+ * Reads an XML document and returns its root element. Throws XmlError when the text is not well formed.
+ * `spans`, when given, gets the place of each element in the text.
+ */
+export function parseXml(input: string, spans?: Map<XmlElement, XmlSpan>): XmlElement {
   // The XML standard says: a reader gives every line end as one line feed. A file saved on Windows
   // has CR LF, and without this the CR would end up inside FEEL text.
-  const source = input.indexOf('\r') < 0 ? input : input.replace(/\r\n?/g, '\n');
+  const source = lineFeedsOnly(input);
   let pos = 0;
   const len = source.length;
 
@@ -118,14 +141,20 @@ export function parseXml(input: string): XmlElement {
     pos++; // <
     const name = readName();
     const attributes: Record<string, string> = {};
+    const places: XmlSpan['attributes'] = {};
+    const done = (element: XmlElement, openEnd: number, closeStart: number, selfClosing: boolean): XmlElement => {
+      spans?.set(element, { start: open, openEnd, closeStart, end: pos, selfClosing, attributes: places });
+      return element;
+    };
     for (;;) {
+      const from = pos;
       skipSpace();
       if (pos >= len) fail(`The tag <${name}> is not closed`, open);
       const c = source[pos];
       if (c === '/') {
         if (source[pos + 1] !== '>') fail("'>' is expected after '/'");
         pos += 2;
-        return { name, attributes, children: [] };
+        return done({ name, attributes, children: [] }, pos, pos, true);
       }
       if (c === '>') {
         pos++;
@@ -141,8 +170,10 @@ export function parseXml(input: string): XmlElement {
       const end = source.indexOf(q, pos + 1);
       if (end < 0) fail(`The value of attribute "${attr}" is not closed`);
       attributes[attr] = decodeEntities(source.slice(pos + 1, end));
+      places[attr] = { from, valueStart: pos + 1, valueEnd: end, quote: q };
       pos = end + 1;
     }
+    const openEnd = pos;
     const children: XmlNode[] = [];
     for (;;) {
       if (pos >= len) fail(`The element <${name}> is not closed`, open);
@@ -151,13 +182,14 @@ export function parseXml(input: string): XmlElement {
       if (lt > pos) children.push({ text: decodeEntities(source.slice(pos, lt)) });
       pos = lt;
       if (source.startsWith('</', pos)) {
+        const closeStart = pos;
         pos += 2;
         const closeName = readName();
         if (closeName !== name) fail(`The closing tag </${closeName}> does not match <${name}>`);
         skipSpace();
         if (source[pos] !== '>') fail("'>' is expected");
         pos++;
-        return { name, attributes, children };
+        return done({ name, attributes, children }, openEnd, closeStart, false);
       }
       if (source.startsWith('<!--', pos)) {
         const end = source.indexOf('-->', pos);
@@ -191,16 +223,19 @@ export function parseXml(input: string): XmlElement {
 export interface WriteOptions {
   indent?: string;
   declaration?: boolean;
+  /** White space before every line: for a part that goes into a text that is indented already. */
+  prefix?: string;
 }
 
 /** Writes an element as indented XML text. */
 export function writeXml(root: XmlElement, options: WriteOptions = {}): string {
   const indent = options.indent ?? '  ';
+  const prefix = options.prefix ?? '';
   const out: string[] = [];
   if (options.declaration !== false) out.push('<?xml version="1.0" encoding="UTF-8"?>\n');
 
   const writeEl = (el: XmlElement, depth: number, pretty: boolean) => {
-    const pad = pretty ? indent.repeat(depth) : '';
+    const pad = pretty ? prefix + indent.repeat(depth) : '';
     let tag = `${pad}<${el.name}`;
     for (const key of Object.keys(el.attributes)) tag += ` ${key}="${escapeAttribute(el.attributes[key])}"`;
     const kids = el.children.filter((c) => !(isText(c) && !c.cdata && c.text.trim() === '' && hasElementSibling(el)));
@@ -223,7 +258,7 @@ export function writeXml(root: XmlElement, options: WriteOptions = {}): string {
     out.push(tag + '>' + (pretty ? '\n' : ''));
     for (const c of kids) {
       if (isElement(c)) writeEl(c, depth + 1, pretty);
-      else if (!isText(c)) out.push(`${pretty ? indent.repeat(depth + 1) : ''}<!--${c.comment}-->${pretty ? '\n' : ''}`);
+      else if (!isText(c)) out.push(`${pretty ? prefix + indent.repeat(depth + 1) : ''}<!--${c.comment}-->${pretty ? '\n' : ''}`);
     }
     out.push(`${pad}</${el.name}>` + (pretty ? '\n' : ''));
   };

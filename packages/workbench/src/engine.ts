@@ -57,7 +57,21 @@ export function parseDmn(xml: string): ParseDmnResult {
 const RESERVED_PREFIXES = new Set(['xml', 'xmlns', 'dmndi', 'dc', 'di', 'feel', 'dmn']);
 /** Writes DMN 1.6 XML. The shapes of imported elements are written with a namespace prefix. */
 export function serializeDmn(model: DmnModel): string {
-  if (!model.diagrams.some(d => d.shapes.some(s => s.dmnElementRef.includes('#')))) return real.serializeDmn(model as never);
+  return real.serializeDmn(forFile(model) as never);
+}
+
+/**
+ * Writes the model into the text of its file: only what is different changes (see `serializeDmnInPlace` of the
+ * engine). `keepDiagram`: the user did not touch the diagram, so the diagram of the file stays as it is.
+ */
+export function serializeDmnInPlace(model: DmnModel, original: string, keepDiagram: boolean): string {
+  const fn = pick<(m: DmnModel, text: string, o: { keepDiagram: boolean }) => string>('serializeDmnInPlace');
+  return fn ? fn(forFile(model), original, { keepDiagram }) : serializeDmn(model);
+}
+
+/** The model as the file has it: the shapes of imported elements have a namespace prefix. */
+function forFile(model: DmnModel): DmnModel {
+  if (!model.diagrams.some(d => d.shapes.some(s => s.dmnElementRef.includes('#')))) return model;
   const namespaces: Record<string, string> = { ...(model.namespaces ?? {}) };
   const prefixOf = (uri: string): string => {
     const have = Object.keys(namespaces).find(k => namespaces[k] === uri);
@@ -77,7 +91,7 @@ export function serializeDmn(model: DmnModel): string {
       return at < 0 ? s : { ...s, dmnElementRef: prefixOf(s.dmnElementRef.slice(0, at)) + ':' + s.dmnElementRef.slice(at + 1) };
     }),
   }));
-  return real.serializeDmn({ ...model, namespaces, diagrams } as never);
+  return { ...model, namespaces, diagrams } as DmnModel;
 }
 
 // ------------------------------------------------------------------ the engine

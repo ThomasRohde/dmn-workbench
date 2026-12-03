@@ -119,6 +119,101 @@ describe('tests file', () => {
   });
 });
 
+describe('a tests file with its own spacing', () => {
+  const COMPACT = `model: fleet.dmn
+cases:
+- name:   One car
+  inputs:
+    Policy: {"start date":"2026-03-01","months":18, "cover":"comprehensive"}
+    Fleet: {"vehicles":[{"id":"c1","kind":"car","garaged":true},{"id":"c2","kind":"car, large","garaged":false}],"drivers":[]}
+    Tags: [ a,b ,  c ]
+  expect:
+    Premium:    1200.50
+- name: Two cars
+  inputs:
+    Policy: {"start date":"2026-03-01","months":24, "cover":"comprehensive"}
+  expect: {Premium: 2000}
+`;
+
+  it('stays as it is, character for character, when nothing changed', () => {
+    expect(stringifyTests(parseTests(COMPACT).doc, 'fleet.dmn')).toBe(COMPACT);
+  });
+
+  it('the sample files stay as they are when nothing changed', async () => {
+    const { readdirSync, readFileSync } = await import('node:fs');
+    const dir = new URL('../samples/', import.meta.url);
+    const names = readdirSync(dir).filter(n => n.endsWith('.tests.yaml'));
+    expect(names.length).toBeGreaterThan(2);
+    for (const name of names) {
+      const text = readFileSync(new URL(name, dir), 'utf8');
+      const { doc, error } = parseTests(text);
+      expect(error, name).toBeUndefined();
+      expect(stringifyTests(doc, name.replace('.tests.yaml', '.dmn')), name).toBe(text);
+    }
+  });
+
+  it('changes only the line of the value that changed', () => {
+    const { doc } = parseTests(COMPACT);
+    doc.cases[1].expect.Premium = 2100;
+    const out = stringifyTests(doc, 'fleet.dmn').split('\n');
+    const lines = COMPACT.split('\n');
+    expect(out.length).toBe(lines.length);
+    const different = out.map((line, i) => (line === lines[i] ? '' : line)).filter(Boolean);
+    expect(different).toEqual(['  expect: { Premium: 2100 }']);
+  });
+
+  it('does not take a changed text for the old text because only spaces differ', () => {
+    const { doc } = parseTests(COMPACT);
+    doc.cases[0].inputs.Fleet.vehicles[1].kind = 'car,large';
+    const out = stringifyTests(doc, 'fleet.dmn');
+    expect(parseTests(out).doc.cases[0].inputs.Fleet.vehicles[1].kind).toBe('car,large');
+    expect(out).toContain('    Policy: {"start date":"2026-03-01","months":18, "cover":"comprehensive"}\n');
+    expect(out).toContain('    Tags: [ a,b ,  c ]\n');
+  });
+
+  it('saves a file where 2,000 cases changed without a long wait', () => {
+    const text = 'model: m.dmn\ncases:\n' + Array.from({ length: 2000 }, (_, i) => `  - name: Case ${i}\n    inputs: {"a":${i}, "b":[1,2]}\n    expect:\n      Out: ${i}\n`).join('');
+    const { doc } = parseTests(text);
+    for (const c of doc.cases) { c.inputs.c = c.inputs.a; delete c.inputs.a; }
+    const start = Date.now();
+    const out = stringifyTests(doc, 'm.dmn');
+    expect(Date.now() - start).toBeLessThan(4000);
+    expect(parseTests(out).doc.cases[1999].inputs).toEqual({ b: [1, 2], c: 1999 });
+  });
+
+  it('does not take null for infinity', () => {
+    const INF = `model: m.dmn
+cases:
+  - name: Big
+    inputs: { x: .inf }
+    expect:
+      Out: 1
+`;
+    const { doc } = parseTests(INF);
+    expect(stringifyTests(doc, 'm.dmn')).toBe(INF);
+    doc.cases[0].inputs.x = null;
+    expect(parseTests(stringifyTests(doc, 'm.dmn')).doc.cases[0].inputs.x).toBe(null);
+  });
+
+  it('keeps a change of only spaces inside a block of text', () => {
+    const BLOCK = `model: m.dmn
+cases:
+  - name: Block
+    inputs:
+      Text: |
+        {"a": 1}
+    expect:
+      Out: 1
+`;
+    const { doc } = parseTests(BLOCK);
+    expect(doc.cases[0].inputs.Text).toBe('{"a": 1}\n');
+    doc.cases[0].inputs.Text = '{"a":1}\n';
+    const out = stringifyTests(doc, 'm.dmn');
+    expect(parseTests(out).doc.cases[0].inputs.Text).toBe('{"a":1}\n');
+    expect(stringifyTests(parseTests(BLOCK).doc, 'm.dmn')).toBe(BLOCK);
+  });
+});
+
 describe('a tests file in the wrong form', () => {
   it('is reported, so that a save cannot replace it with an empty list', async () => {
     const { parseTests } = await import('../src/tests-file');

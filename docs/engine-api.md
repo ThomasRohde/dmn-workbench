@@ -82,6 +82,27 @@ serializeDmn(model: DmnModel): string
 Writes a model as DMN 1.6 XML text. The output is always DMN 1.6, also when the file that was read had an older version.
 XML that the engine does not know, and the diagram positions, are kept.
 
+### serializeDmnInPlace
+
+```ts
+serializeDmnInPlace(model: DmnModel, original: string, options?: { keepDiagram?: boolean }): string
+```
+
+Writes a model into the text of the file that it was read from. Only what is different changes.
+`original` is the text of that file.
+
+- A cell that changed is one line that changed. The layout of the file, its comments, the order of
+  its attributes and its line ends stay.
+- A new element is written with the indent of the file. An element that is gone is taken out.
+- With `keepDiagram: true` the diagram (DMNDI) of the file stays as it is, and the positions in
+  `model` are not written. Use it when your program made a layout by itself and the user did not
+  move anything.
+- A requirement that got an id only in memory gets that id in the file only when the diagram
+  points to it.
+- The new text is read again and compared with the model. When it is not the same, or the file is
+  older than DMN 1.6, or the file does not use the usual names (a prefix for the DMN namespace),
+  the result is the same as from `serializeDmn`: the whole file, new.
+
 ### createModel
 
 ```ts
