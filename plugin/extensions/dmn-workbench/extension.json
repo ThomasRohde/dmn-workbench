@@ -242,7 +242,7 @@
               },
               "requestRef": {
                 "type": "string",
-                "description": "When the request from the canvas names a requestRef (for example \"r4k2x9\"), pass it here. The canvas then shows which request the proposal answers."
+                "description": "When the request from the workbench names a requestRef (for example \"r4k2x9\"), pass it here. The workbench then shows which request the proposal answers."
               }
             },
             "required": [
@@ -394,7 +394,7 @@
               },
               "requestRef": {
                 "type": "string",
-                "description": "When the request from the canvas names a requestRef (for example \"r4k2x9\"), pass it here. The canvas then shows which request the proposal answers."
+                "description": "When the request from the workbench names a requestRef (for example \"r4k2x9\"), pass it here. The workbench then shows which request the proposal answers."
               },
               "alternatives": {
                 "type": "array",

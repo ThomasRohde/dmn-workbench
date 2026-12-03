@@ -1,0 +1,74 @@
+/* The look of the two pages of the app itself. The colours and the type are those of the workbench. */
+:root {
+  --sky-50: #E6F6FC; --sky-100: #C3E9F8; --sky-500: #009EDC; --sky-700: #0077A4; --sky-800: #005F82;
+  --navy-500: #003755; --navy-300: #5C7F96; --sand: #F6F4F2; --sand-2: #EEEAE5;
+  --ink: #222222; --fg-2: #4B5563; --fg-3: #6B7280; --line: #E5E7EB; --line-2: #D1D5DB; --muted: #F3F4F6;
+  --danger: #B3261E; --danger-bg: #FBE9E8; --success: #2E7D4F; --success-bg: #E8F3EC;
+  --font: "Danske Text", "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--ink); background: var(--sand); -webkit-font-smoothing: antialiased; }
+h1, h2, p { margin: 0; }
+button { font: inherit; cursor: pointer; }
+button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--sky-500); outline-offset: 2px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; color: var(--navy-500); font-size: 14px; white-space: nowrap; transition: background 120ms, border-color 120ms; }
+.btn:hover { background: var(--muted); }
+.btn.primary { border-color: transparent; background: var(--sky-700); color: #fff; font-weight: 500; padding: 0 22px; }
+.btn.primary:hover { background: var(--sky-800); }
+.btn.small { height: 32px; padding: 0 12px; font-size: 13px; }
+.btn.quiet { border-color: transparent; background: transparent; }
+.btn.quiet:hover { background: var(--sand-2); }
+.muted { color: var(--fg-3); }
+
+/* the start page */
+.start { min-height: 100%; display: grid; grid-template-rows: 1fr auto; }
+.start-main { display: grid; place-items: center; padding: 48px 32px 24px; }
+.start-card { width: min(640px, 100%); }
+.brand { display: flex; align-items: center; gap: 18px; margin-bottom: 28px; }
+.brand img { width: 64px; height: 64px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0, 55, 85, 0.12); }
+.brand h1 { font-size: 30px; font-weight: 700; color: var(--navy-500); letter-spacing: -0.01em; line-height: 1.15; }
+.brand p { color: var(--fg-2); margin-top: 4px; }
+.start-actions { display: flex; align-items: center; gap: 14px; margin-bottom: 36px; }
+.start-actions .hint { font-size: 13px; color: var(--fg-3); }
+h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--navy-300); margin-bottom: 10px; }
+.recent { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 55, 85, 0.06); }
+.recent li { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
+.recent li:first-child { border-top: 0; }
+.recent .open { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; padding: 11px 16px; border: 0; background: transparent; color: inherit; }
+.recent .open:hover { background: var(--sky-50); }
+.recent .name { font-weight: 600; color: var(--navy-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent .path { font-size: 12.5px; color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.recent .forget { width: 44px; border: 0; background: transparent; color: var(--fg-3); font-size: 18px; line-height: 1; opacity: 0; }
+.recent li:hover .forget, .recent .forget:focus-visible { opacity: 1; }
+.recent .forget:hover { color: var(--danger); background: var(--danger-bg); }
+.empty { padding: 22px 16px; background: #fff; border: 1px dashed var(--line-2); border-radius: 8px; color: var(--fg-2); }
+.start-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-top: 1px solid var(--sand-2); font-size: 13px; color: var(--fg-3); }
+
+/* the dialog "Connect an assistant" */
+.connect { background: #fff; min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+.connect-head { padding: 24px 28px 16px; border-bottom: 1px solid var(--line); }
+.connect-head h1 { font-size: 22px; font-weight: 700; color: var(--navy-500); }
+.connect-head p { color: var(--fg-2); margin-top: 6px; font-size: 14px; }
+.connect-body { padding: 20px 28px; display: grid; gap: 22px; align-content: start; overflow: auto; }
+.status { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 6px; font-size: 14px; background: var(--success-bg); color: var(--success); }
+.status.bad { background: var(--danger-bg); color: var(--danger); }
+.status .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-top: 6px; flex: none; }
+.field { display: grid; gap: 6px; }
+.field label, .field .label { font-size: 13px; font-weight: 600; color: var(--navy-500); }
+.field .row { display: flex; gap: 8px; }
+.field input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; font-family: var(--mono); font-size: 13px; color: var(--ink); background: var(--muted); }
+.field .note { font-size: 12.5px; color: var(--fg-3); }
+.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; background: transparent; padding: 8px 14px; font-size: 14px; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs button[aria-selected="true"] { color: var(--navy-500); font-weight: 600; border-bottom-color: var(--sky-500); }
+.config { display: grid; gap: 8px; margin-top: 12px; }
+.config pre { margin: 0; padding: 12px 14px; background: var(--navy-500); color: #E6EDF1; border-radius: 6px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; overflow: auto; max-height: 220px; white-space: pre; }
+.config .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.config .where { font-size: 13px; color: var(--fg-2); }
+.steps { margin: 0; padding-left: 20px; color: var(--fg-2); font-size: 14px; display: grid; gap: 4px; }
+.connect-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 28px; border-top: 1px solid var(--line); background: var(--sand); }
+.copied { font-size: 13px; color: var(--success); min-height: 1em; }
+#details { display: grid; gap: 22px; }
+#details[hidden] { display: none; }

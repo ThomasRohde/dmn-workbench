@@ -197,10 +197,10 @@ describe('the prompts', () => {
 });
 
 describe('the words', () => {
-  it('nothing that a client sees names Copilot', async () => {
+  it('nothing that a client sees names Copilot or a canvas', async () => {
     const client = await connect();
-    const seen = JSON.stringify([await client.listPrompts(), await client.listResources(), client.getInstructions(), (await client.listTools()).tools.map(tool => [tool.title, tool.annotations])]);
-    expect(seen).not.toMatch(/copilot/i);
+    const seen = JSON.stringify([await client.listPrompts(), await client.listResources(), client.getInstructions(), (await client.listTools()).tools]);
+    expect(seen).not.toMatch(/copilot|canvas/i);
   });
   it('no error was reported while the tests ran', () => {
     expect(errors.map(error => error.message)).toEqual([]);

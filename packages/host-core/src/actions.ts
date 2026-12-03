@@ -30,7 +30,7 @@ const caseShape = {
   },
   required: ['name', 'inputs'],
 };
-const requestRef = { ...text, description: 'When the request from the canvas names a requestRef (for example "r4k2x9"), pass it here. The canvas then shows which request the proposal answers.' };
+const requestRef = { ...text, description: 'When the request from the workbench names a requestRef (for example "r4k2x9"), pass it here. The workbench then shows which request the proposal answers.' };
 const OPERATIONS =
   'add_rule {decision, when: [one unary test text for each input column, "-" for any] or {"<input expression>": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; ' +
   'update_rule {decision, rule (1-based), when?, then?, note?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; ' +

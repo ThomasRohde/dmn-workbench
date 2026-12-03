@@ -225,13 +225,14 @@ Then open `http://127.0.0.1:5173/`. In dev mode there is no path prefix and no C
 
 ## Hosts
 
-A host is the program around the workbench. It gives the page a place to run, and it can give an assistant. Today there is one host: the Copilot canvas. The code is split so that a second host needs no change of the page and no copy of the server.
+A host is the program around the workbench. It gives the page a place to run, and it can give an assistant. There are two hosts: the Copilot canvas and the desktop app. The code is split so that a second host needs no change of the page and no copy of the server.
 
 | Package | What it has |
 |---|---|
 | `packages/host-core` | `startWorkbench`: the HTTP server with all endpoints and events of this document. `insideRoot` and the other file rules. `watchFiles`. `createWizardBuilder`. `ACTIONS`: the list of agent actions. `startDevServer`: dev mode. |
 | `packages/host-canvas` | `src/extension.ts`: the canvas definition for the Copilot SDK, and the `AssistantPort` that sends a request to the Copilot session with `sendAndWait`. |
 | `packages/host-mcp` | `startMcpServer`: the agent actions as an MCP server, for a host without an assistant of its own (the desktop app). It is not part of the Copilot extension. See [mcp-server.md](mcp-server.md). |
+| `packages/host-desktop` | The desktop app for Windows (Electron): one window with the workbench, a start page, a menu, and the MCP server for an assistant. See [desktop-app.md](desktop-app.md). |
 
 A host calls `startWorkbench` with these options:
 
