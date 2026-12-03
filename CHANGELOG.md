@@ -14,7 +14,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   before the extension program runs, and starts the program only when the canvas or an action is used.
 - The extension folder has a `README.md` (what the extension is, how to install it, first steps), so the
   release zip explains itself.
-- The canvas has an icon (`icon.svg` in the extension folder).
+- The canvas has an icon (`icon.png` in the extension folder).
 
 ### Changed
 

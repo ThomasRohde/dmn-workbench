@@ -12,8 +12,9 @@ export const canvasDeclaration = {
   id: 'dmn-workbench',
   displayName: 'DMN Workbench',
   description: 'Build, check, test and explain DMN decision models (decision tables, FEEL, BKMs) with a diagram, editors and live test results. Read with get_model_summary, get_element, get_neighbourhood and get_rule; change only with propose_change. The user can send ready-made requests from the canvas: answer them as the request says.',
-  // The path is from the folder of extension.mjs. The Copilot SDK has the field; where the app shows the icon is not known.
-  icon: 'icon.svg',
+  // The path is from the folder of extension.mjs. The Copilot app takes a .png file only: with another kind of
+  // file the extension does not load ("canvas dmn-workbench icon must be a .png").
+  icon: 'icon.png',
   inputSchema: { type: 'object', properties: { file: { ...text, description: 'Optional: path of a .dmn file to open, relative to the workspace root.' } } },
   actions: ACTIONS.map(({ group, description, ...action }) => ({ ...action, description: `[${group}] ${description}` })),
 };
