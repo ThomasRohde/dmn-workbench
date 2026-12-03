@@ -7,17 +7,16 @@ Last update: 3 December 2026 (version 0.5.0: the desktop app).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
 have version 0.5.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Version 0.5.0 is ready; its tag `v0.5.0` waits for the word of Thomas.
+have their tags. Version 0.5.0 has the tag `v0.5.0`, with the installer of the desktop app in the release.
 
 ## Now
 
-- **The desktop app: checks by Thomas, then the tag `v0.5.0`.** The desktop app is built
+- **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
   plan was at https://claude.ai/artifact/CvsYJ6JoE2W1dU6ug9fPWM). The tests run the app and the
   packed app. Not seen by a person yet: (1) the app from the clone (`npm run desktop`), (2) a real
   assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
-  reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC. The
-  release workflow builds the installer on the tag; this job has not run yet.
+  reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 
