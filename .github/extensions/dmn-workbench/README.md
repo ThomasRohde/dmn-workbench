@@ -13,8 +13,8 @@ This folder is the complete extension. You do not have to build it.
 ## Install
 
 There are two ways. Use only one of them. When the extension is installed for your computer and is
-also in the folder of a project, the app has two canvases with the same name in that project, and
-the canvas does not open. Then remove one of the two copies, or switch one of them off in the app.
+also in the folder of a project, the app has two canvases with the same id (`dmn-workbench`) in that
+project, and the canvas does not open. Then remove one of the two copies, or switch one of them off in the app.
 
 ### From the GitHub address
 
