@@ -534,6 +534,42 @@ try {
   // ---------------------------------------------------------------- a host without Copilot
   if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
 
+  // ---------------------------------------------------------------- open the same path again after a change on disk
+  {
+    const reopen = (allowed) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="reopen" name="Reopen" namespace="https://example.org/reopen">
+  <inputData id="i" name="items"><variable name="items"/></inputData>
+  <decision id="d" name="D"><variable name="D" typeRef="string"/>
+    <informationRequirement><requiredInput href="#i"/></informationRequirement>
+    <decisionTable hitPolicy="FIRST">
+      <input label="Count"><inputExpression typeRef="number"><text>count(items)</text></inputExpression><inputValues><text>${allowed}</text></inputValues></input>
+      <output name="out" typeRef="string"/>
+      <rule><inputEntry><text>0</text></inputEntry><outputEntry><text>"none"</text></outputEntry></rule>
+      <rule><inputEntry><text>1</text></inputEntry><outputEntry><text>"one"</text></outputEntry></rule>
+      <rule><inputEntry><text>&gt; 1</text></inputEntry><outputEntry><text>"several"</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>
+`;
+    const file = join(ws, 'models', 'reopen.dmn');
+    const seen = async () => [(await action('analyze_table', { element: 'D' })).result?.summary, (await action('validate_model')).result?.tables?.[0]?.summary].join(' / ');
+    const wrong = [];
+    // both directions: from a gap to no gap, and back
+    for (const [allowed, want] of [['&gt;= 0', '1 gap'], ['0, &gt;= 1', 'No gaps or overlaps'], ['&gt;= 0', '1 gap'], ['0, &gt;= 1', 'No gaps or overlaps']]) {
+      await writeFile(file, reopen(allowed));
+      await action('open_file', { path: 'models/reopen.dmn' });
+      const again = await seen();
+      // a fresh load: another file first, then this one
+      await action('open_file', { path: 'models/order-price.dmn' });
+      await action('open_file', { path: 'models/reopen.dmn' });
+      const fresh = await seen();
+      if (again !== fresh || fresh !== `${want} / ${want}`) wrong.push(`${allowed}: ${again} | fresh: ${fresh}`);
+    }
+    check('open_file on the path that is open gives the analysis of the new text', wrong.length === 0, wrong.join(' ; '));
+    await action('open_file', { path: 'models/order-price.dmn' });
+    await rm(file, { force: true }).catch(() => {});
+  }
+
   // ---------------------------------------------------------------- views and widths
   if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });
   await page.click('.views button:has-text("Split")');
