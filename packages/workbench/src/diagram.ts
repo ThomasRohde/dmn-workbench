@@ -137,9 +137,14 @@ export function freeSpot(d: Diagram, size: { width: number; height: number }, ne
 }
 
 /** The size of a note that shows the whole of its text: as wide as given, and as high as its lines need. */
+/** Wide characters: Chinese, Japanese and Korean text, full-width forms and emoji. Each takes a full square of the font. */
+const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+/** About how wide a text is in the 13px font of a note. */
+const textWidth = (text: string) => [...text].reduce((w, ch) => w + (WIDE.test(ch) ? 13 : 6.6), 0);
 export function noteSize(text: string, width = 220): { width: number; height: number } {
-  const perLine = Math.max(8, Math.floor((width - 28) / 6.6));
-  const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  // the label has 28px of padding; lines break between words, so a line is seldom full
+  const room = Math.max(60, (width - 28) * 0.94);
+  const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(textWidth(line) / room)), 0);
   return { width, height: Math.max(DEFAULT_SIZE.textAnnotation.height, Math.ceil((lines * 18 + 12) / GRID) * GRID) };
 }
 

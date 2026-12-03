@@ -12,6 +12,7 @@ import { buildSnapshot, evaluateAll, getState, setState, propose, pickProposal, 
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
+import { noteSize } from '../src/diagram';
 import { ACTIONS, actionById, actionPrompt, actionsFor, actionsForAll, focusText, labelOf, selectionTargets, targetLabel, tipOf, type Place, type Target } from '../src/copilot/actions';
 import { findColumn, parsePath } from '../src/copilot/ops';
 import { agentExtras } from '../src/copilot/agent';
@@ -408,6 +409,14 @@ describe('notes on the diagram', () => {
     expect(at('At a point')).toMatchObject({ x: 1200, y: 400 });
     expect(model.artifacts.filter(a => a.kind === 'association')).toHaveLength(2);
     expect(at('Alone')).toBeTruthy();
+  });
+
+  it('a note with wide characters gets the height that its text needs', () => {
+    const latin = 'a'.repeat(56), wide = '\u8d37'.repeat(56);
+    // 56 wide characters of 13px need 4 lines of a 220px note; 56 latin letters need 2
+    expect(noteSize(wide).height).toBeGreaterThanOrEqual(4 * 18 + 8);
+    expect(noteSize(wide).height).toBeGreaterThan(noteSize(latin).height);
+    expect(noteSize('one\ntwo\nthree\nfour').height).toBeGreaterThanOrEqual(4 * 18 + 8);
   });
 
   it('a note goes next to an element that the same proposal adds', () => {
