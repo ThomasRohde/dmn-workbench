@@ -13,6 +13,8 @@ const inSource = (path, name) =>
 const found = {
   'package.json': json('package.json'),
   'plugin/plugin.json': json('plugin/plugin.json'),
+  '.github/plugin/marketplace.json (metadata)': JSON.parse(read('.github/plugin/marketplace.json')).metadata?.version,
+  '.github/plugin/marketplace.json (the plugin)': JSON.parse(read('.github/plugin/marketplace.json')).plugins?.[0]?.version,
   'packages/engine/package.json': json('packages/engine/package.json'),
   'packages/wizard/package.json': json('packages/wizard/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),
