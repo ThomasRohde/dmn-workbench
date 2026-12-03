@@ -3,13 +3,25 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.4.1; the extension starts in an older Copilot app again).
+Last update: 3 December 2026 (version 0.5.0: the desktop app).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.4.1. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.4.0 has the tag
-`v0.4.0`. Version 0.4.1 is ready; its tag `v0.4.1` waits for the word of Thomas.
+have version 0.5.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Version 0.5.0 is ready; its tag `v0.5.0` waits for the word of Thomas.
 
 ## Now
+
+- **The desktop app: checks by Thomas, then the tag `v0.5.0`.** The desktop app is built
+  (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
+  plan was at https://claude.ai/artifact/CvsYJ6JoE2W1dU6ug9fPWM). The tests run the app and the
+  packed app. Not seen by a person yet: (1) the app from the clone (`npm run desktop`), (2) a real
+  assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
+  reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC. The
+  release workflow builds the installer on the tag; this job has not run yet.
+- **The web page: the download of the desktop app.** The web page (`site/`) does not name the
+  desktop app yet. Add it, with the link to the installer of the newest release.
+- **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
+  macOS and Linux.
 
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
@@ -17,16 +29,6 @@ have version 0.4.1. Version 0.3.0 was the first release (tag `v0.3.0`). Version 
   proposal with several choices (`alternatives`).
 
 ## Next
-
-- **A second host, phase 2: a desktop app** (in work since 3 December 2026; the plan is at
-  https://claude.ai/artifact/CvsYJ6JoE2W1dU6ug9fPWM). An Electron app that uses the host core,
-  with an MCP server so that an assistant can use the actions. Done: (1) the host says which
-  assistant it has, and the page follows, (2) the MCP server (`packages/host-mcp`,
-  `docs/mcp-server.md`), (3) the skills over MCP, (4) the Electron shell
-  (`packages/host-desktop`, `docs/desktop-app.md`, `npm run desktop`), (5) the bridge for clients that start a command, (6) the installer and
-  CI on Windows. Open: (7) documents, web page, release 0.5.0. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done:
-  it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
-  when Thomas says so.
 
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
   as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).

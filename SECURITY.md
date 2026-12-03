@@ -16,7 +16,7 @@ Write these things in the report:
 There is no fixed time for an answer. The project is in development.
 Only the newest state of the `main` branch gets corrections.
 
-## The safety model of the extension
+## The safety model of the extension and of the desktop app
 
 This part describes what the code does. The code is in
 `packages/host-core/src` (built into `plugin/extensions/dmn-workbench/extension.mjs`) and
@@ -82,6 +82,30 @@ This part describes what the code does. The code is in
   and it is refused when the workbench has unsaved changes.
 - "Ask Copilot" sends the text of the request to the Copilot session. The text contains parts of
   the model and of the test cases.
+
+### The desktop app and its MCP server
+
+The desktop app (`packages/host-desktop`) uses the same local server and the same file rules. The
+workspace is the folder that the user opens. These points are added:
+
+- Each page of the app runs in a sandbox, with no Node.js. The workbench page has no way to call
+  the main program. Only the start page and the dialog "Connect an assistant" have one, and the
+  main program checks the sender of each call.
+- A page cannot open a window or go to another site. A link to the web opens in the browser of
+  the user.
+- An assistant reaches the app through the MCP server (`packages/host-mcp`). It listens on
+  `127.0.0.1` only, on a port of its own. Each request needs a secret token. A request with an
+  `Origin` or a `Host` that is not local is refused, so a web page cannot use the server.
+- The MCP server gives the same actions as the Copilot canvas, with the same rule: no action
+  changes the model directly, and a proposal waits for the user in the workbench.
+- The token is in `settings.json` in the data folder of the user (`%APPDATA%\DMN Workbench`).
+  While the app runs, `connection.json` in that folder has the address and the token, so that the
+  bridge can find the app. Every program that runs as the same user can read these files. The app
+  does not protect against such a program.
+- The settings text "By address" has the token in it. The texts for "VS Code" and "Other programs"
+  start the bridge and have no token. "Make a new token" in the dialog makes the old token
+  invalid.
+- The installer is not signed. Get it only from the Releases page of the repository.
 
 ### What the extension does not control
 
