@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#003755"/>
-  <g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-    <rect x="7" y="8" width="18" height="16" rx="2.5"/>
-    <path d="M7 13.5h18M7 18.75h18M14 8v16" stroke="#8FD5F1"/>
-    <rect x="7" y="8" width="18" height="16" rx="2.5"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- The icon of DMN Workbench: a decision table with one chosen cell and a check mark. The PNG files are made from this drawing. -->
+  <rect width="512" height="512" rx="112" fill="#0B1040"/>
+  <path fill="#FFFFFF" fill-rule="evenodd"
+        d="M104 80H408A24 24 0 0 1 432 104V408A24 24 0 0 1 408 432H104A24 24 0 0 1 80 408V104A24 24 0 0 1 104 80Z
+           M96 160H248V280H96Z M264 160H416V280H264Z
+           M264 296H416V408A8 8 0 0 1 408 416H264Z"/>
+  <path d="M96 296H248V416H104A8 8 0 0 1 96 408Z" fill="#19E6B0"/>
+  <path d="M276 358L297 337L325 365L383 307L404 328L325 407Z"
+        fill="#19E6B0"/>
 </svg>
