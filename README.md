@@ -257,7 +257,7 @@ installer of the desktop app.
   engine API, the wizard sidecar, the tests file, the Copilot actions, the desktop app and the MCP
   server.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to work on the project.
-- [SECURITY.md](SECURITY.md): how to report a problem, and the safety model of the extension.
+- [SECURITY.md](SECURITY.md): how to report a problem, and the safety model of the extension and of the desktop app.
 - The Help view of the workbench is the user manual. Its text is in
   `packages/workbench/src/help/sections.tsx`.
 
