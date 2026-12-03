@@ -4,7 +4,8 @@
  */
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
-import { SHORTCUTS } from '../components/Dialogs';
+import { shortcuts } from '../components/Dialogs';
+import { hasChat, Who } from '../assistant';
 import { BUILTIN_GROUPS, EXAMPLE_CONTEXT_TEXT, FEEL_GROUPS, HIT_POLICY_DEMOS, PROBLEM_EXAMPLES, type BuiltinGroup } from './feel-data';
 import { FeelTry, HitPolicyList, ProblemTry } from './FeelTry';
 import { HitDemoTable, Keys, LinePicture, MapPicture, NodePicture, ScreenPicture, TinyTable, type LineKindName, type NodeKindName } from './pictures';
@@ -40,7 +41,7 @@ const LINE_KINDS: { kind: LineKindName; name: string; text: string }[] = [
 ];
 
 function KeyList({ titles }: { titles?: string[] }) {
-  const groups = titles ? SHORTCUTS.filter(g => titles.includes(g.title)) : SHORTCUTS;
+  const groups = titles ? shortcuts().filter(g => titles.includes(g.title)) : shortcuts();
   return (
     <div class="hp-keygroups">
       {groups.map(group => (
@@ -84,7 +85,7 @@ function BuiltinList() {
   );
 }
 
-export const SECTIONS: HelpSection[] = [
+const SECTIONS: HelpSection[] = [
   // ------------------------------------------------------------------ 1
   {
     id: 'introduction', title: 'Introduction', about: 'What DMN is, what the workbench is, and the parts of the screen.',
@@ -109,7 +110,9 @@ export const SECTIONS: HelpSection[] = [
         <Sub id="intro-workbench">The workbench</Sub>
         <p>The workbench opens a DMN file (<File>.dmn</File>) of your workspace. You change the model on the screen. The decision engine runs all test cases again after every change. So you see at once what a change does.</p>
         <p>Next to the model there can be two more files. The tests file has the test cases. The wizard sidecar has the wording of a questionnaire that is made from the model. <a href="#help-files" data-help-go="files">Files and saving</a> says more.</p>
-        <p>Copilot can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-copilot" data-help-go="copilot">Copilot</a> says more.</p>
+        {hasChat()
+          ? <p>Copilot can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-copilot" data-help-go="copilot">Copilot</a> says more.</p>
+          : <p>An assistant that you connect can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-assistant" data-help-go="assistant">Assistants</a> says more.</p>}
 
         <Sub id="intro-screen">The screen</Sub>
         <ScreenPicture legend={
@@ -118,7 +121,7 @@ export const SECTIONS: HelpSection[] = [
             <li><b>The Map.</b> The decisions, the inputs and the lines between them. Here you build the structure.</li>
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>
             <li><b>The test rail.</b> The test cases, always at the bottom. The selected case gives the values that you see on the Map and in Focus.</li>
-            <li><b>The top bar.</b> The file name, Undo, Redo, Save, Go to, Ask Copilot and Run tests.</li>
+            <li><b>The top bar.</b> The file name, Undo, Redo, Save, Go to{hasChat() ? ', Ask Copilot' : ''} and Run tests.</li>
           </ol>
         } />
         <dl class="hp-views">
@@ -152,7 +155,7 @@ export const SECTIONS: HelpSection[] = [
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
           caption="The table of “Credit risk category” in the loan sample. For the credit score 668 and the age 34, rule 2 gives the result. A dash means: any value." />
-        <Note>You can also start from a text. Press <Ui>Ask Copilot</Ui> and choose <Ui>Build a model from a policy text</Ui>. Copilot proposes the inputs, the decisions, the tables and the test cases.</Note>
+        {hasChat() && <Note>You can also start from a text. Press <Ui>Ask Copilot</Ui> and choose <Ui>Build a model from a policy text</Ui>. Copilot proposes the inputs, the decisions, the tables and the test cases.</Note>}
       </>
     ),
   },
@@ -304,7 +307,7 @@ export const SECTIONS: HelpSection[] = [
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
-          <li><Ui>Ask Copilot to fix the table</Ui> sends the list to Copilot.</li>
+          {hasChat() && <li><Ui>Ask Copilot to fix the table</Ui> sends the list to Copilot.</li>}
         </ul>
         <Note tone="warn">The check works when the input cells compare with fixed values, such as <Code>&gt;= 620</Code> or <Code>"High"</Code>. When a cell uses another name or a function, the pill says that the table cannot be checked, and why.</Note>
 
@@ -313,7 +316,7 @@ export const SECTIONS: HelpSection[] = [
         <ul>
           <li>The rule that gives the result is green and has a check mark in place of its number. Other rules that match are light green.</li>
           <li>The line under the table says it in words: “Why "Medium"? Rule 2 matched. …” with the input values that made the rule match.</li>
-          <li>When the test case expects another result, a red line says what it expects and what came out. <Ui>Ask Copilot why</Ui> starts a request about it.</li>
+          <li>When the test case expects another result, a red line says what it expects and what came out.{hasChat() && <> <Ui>Ask Copilot why</Ui> starts a request about it.</>}</li>
         </ul>
 
         <Sub id="focus-feel">FEEL expressions</Sub>
@@ -423,7 +426,7 @@ export const SECTIONS: HelpSection[] = [
           <li><b>Expected results:</b> type the value, or press <Ui>Use …</Ui> to take the result that the model gives now. Leave a field empty when the case does not check that decision.</li>
           <li>Changes apply at once. <Keys k="Ctrl|Z" /> takes them back.</li>
         </ul>
-        <p>A failed case has a spark button: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>
+        {hasChat() && <p>A failed case has a spark button: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>}
 
         <Sub id="tests-file">The tests file</Sub>
         <p>The cases are saved in a YAML file next to the model. For <File>loan-pre-approval.dmn</File> it is <File>loan-pre-approval.tests.yaml</File>.</p>
@@ -647,7 +650,7 @@ results:
         </ul>
 
         <Sub id="files-disk">Changes on disk</Sub>
-        <p>The workbench watches the files. Another program, or Copilot, may change a file on disk.</p>
+        <p>The workbench watches the files. Another program{hasChat() ? ', or Copilot,' : ''} may change a file on disk.</p>
         <ul>
           <li>When you have no unsaved changes, the new file loads at once. Your place in the model is kept.</li>
           <li>When you have unsaved changes, a yellow bar asks: <Ui>Load the file from disk</Ui> or <Ui>Keep my version</Ui>.</li>
@@ -730,7 +733,7 @@ results:
           <li><b>In a table cell:</b> a red line under the cell. Select the cell to read the message under the table.</li>
           <li><b>In a FEEL editor:</b> a red line at the wrong place, and the message under the editor.</li>
           <li><b>In the head of Focus:</b> a red pill with the number of errors.</li>
-          <li><b>Beside a message:</b> <Ui>Ask Copilot to fix this</Ui>.</li>
+          {hasChat() && <li><b>Beside a message:</b> <Ui>Ask Copilot to fix this</Ui>.</li>}
         </ul>
         <p>An <b>error</b> means that there is no result. A <b>warning</b> means that there is a result, often null, but something is not right.</p>
 
@@ -763,7 +766,7 @@ results:
         <dl class="hp-defs msgs">
           <div><dt>The input “Applicant.age” must be of type number, but the value is "old".</dt><dd>The test case, or the person who fills in the wizard, gave a value of the wrong kind. Change the value.</dd></div>
           <div><dt>The value "Pilot" is not allowed for “Applicant.employment”. Allowed values: "Employed", "Self-employed", "Student", "Retired".</dt><dd>The data type has permitted values, and this value is not one of them. Change the value, or add it to the permitted values of the type.</dd></div>
-          <div><dt>A red cell in the test rail: expected "High"</dt><dd>The model gives another result than the case expects. Either the model or the case is wrong. Open the decision to see why the result came out. Or press <Ui>Ask Copilot why</Ui>.</dd></div>
+          <div><dt>A red cell in the test rail: expected "High"</dt><dd>The model gives another result than the case expects. Either the model or the case is wrong. Open the decision to see why the result came out.{hasChat() && <> Or press <Ui>Ask Copilot why</Ui>.</>}</dd></div>
           <div><dt>The tests file has an error</dt><dd>The YAML of the tests file cannot be read. The workbench does not write to a tests file that it cannot read. Fix the file by hand, then open the model again.</dd></div>
         </dl>
       </>
@@ -867,11 +870,47 @@ function WizardPicture() {
   );
 }
 
+/** In place of the Copilot section, for a host where an assistant works through the actions only (an MCP server). */
+const ASSISTANT_SECTION: HelpSection = {
+  id: 'assistant', title: 'Assistants', about: 'Proposals from an assistant that you connect, and what it can do.',
+  subs: [{ id: 'assistant-connect', title: 'Connect an assistant' }, { id: 'assistant-proposals', title: 'Proposals' }, { id: 'assistant-actions', title: 'What an assistant can do' }],
+  body: () => (
+    <>
+      <Sub id="assistant-connect">Connect an assistant</Sub>
+      <p>The workbench has no assistant of its own. It has an MCP server. An AI assistant that you already have can connect to it, when that assistant is an MCP client. You write your requests in that assistant, not here.</p>
+      <p>The assistant then works with the model that is open here. It sees the model as it is on your screen, with the changes that are not saved.</p>
+
+      <Sub id="assistant-proposals">Proposals</Sub>
+      <p>An assistant does not change your model. It makes a <b>proposal</b>. A bar at the top says what it proposes.</p>
+      <ProposalPicture />
+      <ul>
+        <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
+        <li><b>Accept</b> makes the proposal part of the model. It is one undo step.</li>
+        <li><b>Reject</b> drops it. Nothing changes.</li>
+        <li><b>Undo</b> (<Keys k="Ctrl|Z" />) takes an accepted proposal out again.</li>
+        <li>A new proposal replaces one that is waiting. If you changed the model after the proposal was made, it cannot be accepted. Ask for the change again.</li>
+      </ul>
+
+      <Sub id="assistant-actions">What an assistant can do</Sub>
+      <dl class="hp-defs">
+        <div><dt>Explain</dt><dd>Read the model: a summary, one element in full (also an imported one), what you selected, the imports, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
+        <div><dt>Check</dt><dd>Check the whole model, check one table for gaps and overlaps, and check the wizard.</dd></div>
+        <div><dt>Test</dt><dd>Run all test cases, evaluate one case or new input values with the reasons, and propose new test cases.</dd></div>
+        <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
+      </dl>
+      <Note>An assistant cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
+    </>
+  ),
+};
+
+/** The sections of the Help view for this host. */
+export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTIONS.map(section => (section.id === 'copilot' ? ASSISTANT_SECTION : section)));
+
 function ProposalPicture() {
   return (
     <figure class="hp-fig">
       <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept and Reject.">
-        <div><b>Copilot proposes: Extra rule.</b> <span>1 change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
+        <div><b>{Who()} proposes: Extra rule.</b> <span>1 change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
         <span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Reject</span>
       </div>
       <figcaption>The proposal bar. Nothing changes until you press Accept.</figcaption>

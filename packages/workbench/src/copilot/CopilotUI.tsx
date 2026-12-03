@@ -11,6 +11,7 @@ import { Dialog } from '../components/Dialogs';
 import { IconClose, IconSpark } from '../components/icons';
 import { actionById, actionPrompt, actionsFor, actionsForAll, answerNote, labelOf, requestOf, targetLabel, tipOf, type CopilotAction, type Expects, type Target } from './actions';
 import { closeDraft, closeMenu, getUi, openMenu, runAction, sendAction, setCopilotHidden, useUi } from './ui';
+import { Who } from '../assistant';
 
 const svg = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
 /** "Show the text": lines of text in a frame. */
@@ -260,8 +261,8 @@ export function ProposalChoices({ s }: { s: State }) {
   };
   return (
     <div class="cp-choices">
-      <span class="cp-choices-text">Copilot gives {options.length} ways. Look at each one, then accept the one you want.</span>
-      <div class="cp-choice-row" role="radiogroup" aria-label="The ways that Copilot proposes" onKeyDown={onKey}>
+      <span class="cp-choices-text">{Who()} gives {options.length} ways. Look at each one, then accept the one you want.</span>
+      <div class="cp-choice-row" role="radiogroup" aria-label="The ways of the proposal" onKeyDown={onKey}>
         {options.map((p, i) => {
           const c = testCounts(p.results);
           const errors = p.issues.filter(x => x.severity === 'error').length;

@@ -6,6 +6,7 @@
 // (smoke-copilot.mjs), the Help view (smoke-help.mjs) and three panel widths.
 // ONLY=wizard runs the wizard part alone. ONLY=copilot runs the Copilot actions part alone. ONLY=help runs the help part alone.
 // ONLY=imports runs the imported models part alone (smoke-imports.mjs).
+// ONLY=neutral runs the part for a host without Copilot alone (smoke-neutral.mjs).
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -18,6 +19,7 @@ import { wizardChecks } from './smoke-wizard.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
 import { importsChecks } from './smoke-imports.mjs';
+import { neutralChecks } from './smoke-neutral.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // PORT=<number> runs the test on another port, for two runs at the same time
@@ -39,8 +41,8 @@ await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws,
 // a model without tests and without a sidecar, that the other parts of this test do not change
 await copyFile(resolve(here, '../samples/order-price.dmn'), join(ws, 'models', 'plain.dmn'));
 const ONLY = process.env.ONLY;
-const startServer = async (port, extra = []) => {
-  const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', ws, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });
+const startServer = async (port, extra = [], root = ws) => {
+  const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', root, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] });
   await new Promise(done => child.stdout.once('data', done));
   return child;
 };
@@ -85,7 +87,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
@@ -516,6 +518,9 @@ try {
       throw e;
     }
   }
+
+  // ---------------------------------------------------------------- a host without Copilot
+  if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
 
   // ---------------------------------------------------------------- views and widths
   if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });

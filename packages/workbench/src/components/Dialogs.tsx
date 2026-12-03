@@ -9,6 +9,7 @@ import { presetsFor, contextText, buildPrompt, type Preset } from '../ask';
 import { findNode, KIND_LABEL } from '../model-ops';
 import { IconClose, IconSpark } from './icons';
 import { AskSource, CopilotSetting } from '../copilot/CopilotUI';
+import { hasChat } from '../assistant';
 import { openHelp } from '../help/nav';
 
 /** Keep the Tab key inside a dialog, and give the focus back to where it was when the dialog closes. */
@@ -226,7 +227,7 @@ export function ConfirmDialog() {
 // ------------------------------------------------------------------ keyboard shortcuts
 
 /** The one list of the keyboard shortcuts: this sheet and the Help view both show it. */
-export const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
+const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
   { title: 'Everywhere', keys: [['Ctrl|K', 'Go to a decision, a type, a test case, a model or a command'], ['Ctrl|I', 'Ask Copilot'], ['Shift|F10', 'Open the menu of a node, a line, a rule, an expression or a test case, with its Copilot actions'], ['Ctrl|S', 'Save the model, the tests and the wizard sidecar'], ['Ctrl|Z', 'Undo'], ['Ctrl|Y', 'Redo'], ['Alt|1|2|3|4|5', 'Show Map, Focus, Split, Wizard or Help'], ['?', 'Show this sheet'], ['Esc', 'Close a window or a menu']] },
   { title: 'Map', keys: [['Tab', 'Go to the next node or line'], ['Enter', 'Open the node in Focus'], ['F2', 'Rename the node'], ['Arrow keys', 'Move the selected nodes (Shift: larger steps)'], ['Shift click', 'Add a node to the selection'], ['Shift drag', 'Select the nodes in a box'], ['Ctrl|A', 'Select all nodes'], ['Del', 'Delete the selected nodes or line'], ['Double-click a line', 'Add a bend. Double-click a bend to remove it.']] },
   { title: 'Decision table', keys: [['Arrow keys', 'Move from cell to cell'], ['Enter or F2', 'Edit the cell. Typing starts the edit too.'], ['Tab', 'Save the cell and go to the next one'], ['Esc', 'Stop the edit without a change'], ['Ctrl|Enter', 'Add a rule below (with Shift: above)'], ['Ctrl|D', 'Copy the rule'], ['Alt|↑|↓', 'Move the rule'], ['Alt|←|→', 'Move the column'], ['Alt|Del', 'Delete the rule'], ['Ctrl|C, X, V', 'Copy, cut and paste a cell'], ['Home, End', 'First and last cell of the rule'], ['↑ or ← at the top left', 'Go to the hit policy in the corner. Enter opens its menu.'], ['Alt|M', 'Split a merged cell, or merge the cells again'], ['Page Up, Page Down', 'First and last rule']] },
@@ -234,6 +235,8 @@ export const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
   { title: 'Wizard sidecar', keys: [['Ctrl|Space', 'Show the keys and the names from the model that fit at the cursor'], ['Tab or Enter', 'Take the suggestion'], ['Tab', 'Indent the line (Shift Tab: less)'], ['Esc', 'Close the list, then leave the editor'], ['Ctrl|Z', 'Undo, also for a rename that changed the sidecar']] },
   { title: 'Test cases', keys: [['↑|↓', 'Select a case'], ['Enter', 'Edit the case'], ['Del', 'Delete the case']] },
 ];
+/** The shortcuts of this host. A host where the page cannot send requests has no request key. */
+export const shortcuts = (): typeof SHORTCUTS => (hasChat() ? SHORTCUTS : SHORTCUTS.map(group => ({ ...group, keys: group.keys.filter(([key]) => key !== 'Ctrl|I').map(([key, text]): [string, string] => [key, text.replace(', with its Copilot actions', '')]) })));
 
 export function HelpSheet() {
   const close = () => setState({ help: false });
@@ -245,7 +248,7 @@ export function HelpSheet() {
         <button class="btn ghost sm icon" data-autofocus aria-label="Close" title="Close (Esc)" onClick={close}><IconClose /></button>
       </header>
       <div class="dialog-body help-body">
-        {SHORTCUTS.map(group => (
+        {shortcuts().map(group => (
           <section>
             <h3>{group.title}</h3>
             <dl class="keys">{group.keys.map(([k, what]) => <><dt>{/click|drag/i.test(k) ? <span class="key-text">{k}</span> : k.split(/(\|| or |, )/).map(part => (part === '|' ? ' ' : / or |, /.test(part) || !part ? part : <kbd>{part}</kbd>))}</dt><dd>{what}</dd></>)}</dl>

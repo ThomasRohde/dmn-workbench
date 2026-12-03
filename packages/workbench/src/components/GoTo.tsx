@@ -8,8 +8,9 @@ import { dmnImports, importedElements, importedTypeNames } from '../imports/regi
 import { openImports } from '../imports/state';
 import { KindGlyph } from './icons';
 import { paletteItems } from '../copilot/ui';
+import { hasChat } from '../assistant';
 import { openHelp } from '../help/nav';
-import { SECTIONS } from '../help/sections';
+import { helpSections } from '../help/sections';
 
 interface Item { key: string; kind: string; label: string; hint: string; run: () => void }
 
@@ -37,14 +38,14 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       if (f.path !== s.filePath) out.push({ key: 'file:' + f.path, kind: 'file', label: f.path, hint: 'Open model', run: () => requestOpen(f.path) });
     }
     out.push({ key: 'cmd:new', kind: 'command', label: 'New model…', hint: 'Command', run: () => setNaming(true) });
-    out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
+    if (hasChat()) out.push({ key: 'cmd:ask', kind: 'command', label: 'Ask Copilot', hint: 'Ctrl I', run: () => openAsk() });
     out.push(...paletteItems(s));
     out.push({ key: 'cmd:help', kind: 'command', label: 'Keyboard shortcuts', hint: '?', run: () => setState({ help: true }) });
     out.push({ key: 'cmd:helpview', kind: 'command', label: 'Show Help', hint: 'View', run: () => openHelp() });
-    for (const sec of SECTIONS) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
+    for (const sec of helpSections()) out.push({ key: 'help:' + sec.id, kind: 'command', label: 'Help: ' + sec.title, hint: sec.about, run: () => openHelp(sec.id) });
     if (m) {
       out.push({ key: 'cmd:save', kind: 'command', label: 'Save', hint: 'Ctrl S', run: () => { save(); } });
-      if (s.asks.length) out.push({ key: 'cmd:answers', kind: 'command', label: 'Show the answers from Copilot', hint: 'Command', run: () => setState({ answerOpen: true }) });
+      if (s.asks.length && hasChat()) out.push({ key: 'cmd:answers', kind: 'command', label: 'Show the answers from Copilot', hint: 'Command', run: () => setState({ answerOpen: true }) });
       out.push({ key: 'cmd:run', kind: 'command', label: 'Run tests', hint: 'Command', run: () => { runNow(); toast('All test cases ran again.'); } });
       out.push({ key: 'cmd:undo', kind: 'command', label: 'Undo', hint: 'Ctrl Z', run: undo });
       out.push({ key: 'cmd:redo', kind: 'command', label: 'Redo', hint: 'Ctrl Y', run: redo });

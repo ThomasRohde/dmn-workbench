@@ -6,6 +6,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A host can tell the page which assistant it has: `copilot`, `mcp` or `none` (`assistant` in
+  `api/info`). With `mcp` or `none` the page has no request buttons and shows the word "Copilot"
+  nowhere. A proposal still shows with Accept and Reject, with neutral words. The Copilot canvas
+  does not change. This is the first step to the desktop app.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
