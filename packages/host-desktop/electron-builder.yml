@@ -1,0 +1,39 @@
+# The Windows installer of DMN Workbench. Run: npm run dist -w @dmn-workbench/host-desktop
+# The installer is for one user: it needs no administrator, and it installs to the profile of the user.
+# It is not signed, so Windows shows a warning at the first start (see docs/desktop-app.md).
+appId: io.github.thomasrohde.dmn-workbench
+productName: DMN Workbench
+copyright: Copyright 2026 Thomas Klok Rohde
+directories:
+  output: release
+  buildResources: build
+# The program is bundled into dist/. The app needs no node_modules.
+files:
+  - dist/**
+  - pages/**
+  - package.json
+extraResources:
+  - from: staged/workbench
+    to: workbench
+asar: true
+# No rebuild of native modules: there are none.
+npmRebuild: false
+publish: null
+electronLanguages:
+  - en-US
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+  signAndEditExecutable: true
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: DMN-Workbench-Setup-${version}.${ext}
+  shortcutName: DMN Workbench
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  license: staged/LICENSE.txt

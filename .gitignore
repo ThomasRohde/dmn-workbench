@@ -7,3 +7,6 @@ packages/engine/tck/
 packages/engine/tck-results.json
 # wizard HTML files that are built from the examples and samples
 *.wizard.html
+# the desktop app: staged files and the built installer
+packages/host-desktop/staged/
+packages/host-desktop/release/

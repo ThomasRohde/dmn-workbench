@@ -23,8 +23,8 @@ newest release (tag `v0.4.0`).
   with an MCP server so that an assistant can use the actions. Done: (1) the host says which
   assistant it has, and the page follows, (2) the MCP server (`packages/host-mcp`,
   `docs/mcp-server.md`), (3) the skills over MCP, (4) the Electron shell
-  (`packages/host-desktop`, `docs/desktop-app.md`, `npm run desktop`), (5) the bridge for clients that start a command. Open: (6) the installer and
-  CI on Windows, (7) documents, web page, release 0.5.0. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done:
+  (`packages/host-desktop`, `docs/desktop-app.md`, `npm run desktop`), (5) the bridge for clients that start a command, (6) the installer and
+  CI on Windows. Open: (7) documents, web page, release 0.5.0. Phase 1 (the shared host core, packages `host-core` and `host-canvas`) is done:
   it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
   when Thomas says so.
 

@@ -7,6 +7,19 @@ Copilot canvas: the same page, the same engine, the same files. The package is
 The desktop app has no assistant of its own. An AI assistant that the user already has connects to
 it with MCP (see [mcp-server.md](mcp-server.md)). The app does not name Copilot anywhere.
 
+## Install it
+
+1. Get `DMN-Workbench-Setup-<version>.exe` from the newest
+   [release](https://github.com/ThomasRohde/dmn-workbench/releases/latest).
+2. Run it. It installs for your user only and asks for no administrator. The program goes to
+   `%LOCALAPPDATA%\Programs\DMN Workbench`, with an entry in the Start menu.
+3. The installer is not signed. So Windows shows "Windows protected your PC" at the first start.
+   Choose "More info" and then "Run anyway".
+
+The app does not update itself. For a new version, get the new installer and run it: it replaces
+the old version and keeps your settings. To remove the app, use "Installed apps" in the Windows
+settings. Your settings stay in `%APPDATA%\DMN Workbench`.
+
 ## Run it from the repository
 
 ```
@@ -15,7 +28,7 @@ npm run desktop
 ```
 
 `npm run desktop` builds all packages and starts the app. The first start gets the Electron
-program (about 130 MB). An installer comes with a later step.
+program (about 130 MB).
 
 ## What the user sees
 
@@ -95,6 +108,24 @@ and loads its address in the window. The address has a random first part, as in 
 The MCP server starts once, when the app starts, and runs until the app closes. It does not stop
 when the user closes a folder: an action then answers "No folder is open in DMN Workbench". So an
 assistant keeps its connection when the user changes the folder.
+
+## The installer
+
+`npm run dist -w @dmn-workbench/host-desktop` (after `npm run build`) makes
+`packages/host-desktop/release/DMN-Workbench-Setup-<version>.exe` with electron-builder. The
+settings are in `electron-builder.yml`.
+
+- `stage.mjs` first copies what the app needs next to its program to `staged/workbench`: the built
+  page, the wizard compiler, the skills and the icon. In the installed app they are in
+  `resources\workbench`.
+- The program itself (`dist/` and `pages/`) is in `resources\app.asar`. All code is bundled, so the
+  app has no `node_modules`.
+- The installer is an NSIS installer for one user, for x64. It is about 110 MB.
+- `npm run pack` makes only the unpacked app (`release/win-unpacked`), and `npm run test:installed`
+  runs the app test on it. CI does both on Windows.
+- A release tag builds the installer on Windows, tests the packed app, and adds the installer to
+  the release (`.github/workflows/release.yml`).
+- The icon is `build/icon.svg`. `build/icon.png` is that drawing at 512 pixels.
 
 ## The files of the user
 

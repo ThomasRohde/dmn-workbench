@@ -1,6 +1,7 @@
 name: Release
 
-# A tag such as v0.3.0 makes a release with the built extension as a zip file.
+# A tag such as v0.3.0 makes a release with the built extension as a zip file,
+# and with the installer of the desktop app for Windows.
 on:
   push:
     tags: ['v*.*.*']
@@ -35,3 +36,28 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
+
+  installer:
+    name: Build and publish the Windows installer
+    # after the release exists: this job adds a file to it
+    needs: release
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --global playwright@1.65.2
+      - name: Build the installer
+        run: npm run dist -w @dmn-workbench/host-desktop
+      # The packed app must start and work before the installer goes out.
+      - run: npm run test:installed -w @dmn-workbench/host-desktop
+      - name: Add the installer to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "packages/host-desktop/release/DMN-Workbench-Setup-${GITHUB_REF_NAME#v}.exe"
