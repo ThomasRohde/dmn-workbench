@@ -17,6 +17,11 @@ have their tags. Version 0.5.0 has the tag `v0.5.0`, with the installer of the d
   packed app. Not seen by a person yet: (1) the app from the clone (`npm run desktop`), (2) a real
   assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
   reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC.
+- **Seven warnings of `npm audit` (3 December 2026).** All come with `electron-builder`, the tool that builds
+  the installer (`tar`, `minimatch` and others under `app-builder-lib`). They are not in the extension and not
+  in the installed app. `npm audit fix` changes nothing; the fix needs a newer `electron-builder`. Take it when
+  there is one. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
+  22, 24 and 26.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 

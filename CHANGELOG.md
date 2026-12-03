@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Save changes a model file only where the model changed. Before, a change of one cell wrote the
+  whole `.dmn` file new: another layout, no comments, and a diagram that the user did not make.
+  Now one cell is one line. Comments, the layout, the order of attributes and the line ends of the
+  file stay. A diagram is written only when the user changed it, or when an element was added or
+  removed. A file that is older than DMN 1.6 is still written new, as DMN 1.6.
+- Save keeps the spacing of the tests file. A case that did not change is copied as it is, and a
+  file with no changed case is not changed at all. Before, a one-line map such as `{"a":1}` got
+  new spaces in every case.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

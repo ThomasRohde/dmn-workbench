@@ -145,10 +145,12 @@ The workbench changes the text of the file in place. These things stay:
 
 - comments and blank lines;
 - the order of the keys;
-- the one-line style `{ a: 1 }`;
+- the one-line style `{ a: 1 }`, with the spacing of the file (`{"a":1}` stays `{"a":1}`);
 - keys that the workbench does not know.
 
-Only the values that changed are written again.
+A case that did not change is copied from the file as it is, with its indent and its spacing.
+In a case that changed, only the lines with new values are written again.
+When no case changed, the file is not changed at all.
 When the model had no tests file, the workbench writes a new file with `model` first and then `cases`.
 The workbench writes a tests file only when the model has test cases, or when a tests file was there before.
 
