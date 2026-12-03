@@ -1,0 +1,181 @@
+---
+name: wizard-sidecar
+description: Use when you write, change or correct the wizard sidecar file (name.wizard.yaml) of a DMN model in DMN Workbench, or when the user wants a questionnaire, form or wizard made from a DMN model. It gives the YAML format of the sidecar, how to check it, and how to build the HTML wizard.
+---
+
+# The wizard sidecar
+
+A wizard is a questionnaire that is made from a DMN model. The user answers questions, and the
+wizard shows the result of a decision with the reasons. The sidecar `name.wizard.yaml` is next to
+`name.dmn`. It adds the wording, the order and the look. It has no business rules: the model has all
+the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alone.
+
+## How to work
+
+1. Call `get_wizard_sidecar`. It gives the sidecar text, the mode, the problems, **the names in the
+   model that a sidecar can refer to**, and a short reference of the format. Use those names exactly.
+2. Write the sidecar text. Check it with `validate_wizard` and the input `sidecar` (your full text)
+   before you propose it. Correct each error.
+3. Propose it: for a first sidecar or a large change, give the full text in `sidecar` of
+   `propose_change`. For a small change, use the operation `set_sidecar` with a `path` such as
+   `steps[0].title`, and `remove_sidecar`. Comments in the file stay.
+4. After the user accepted and saved, call `build_wizard`. It is refused while the canvas has
+   unsaved changes.
+
+Do not edit the sidecar on disk while the canvas has the model open, and never edit the HTML file.
+
+## YAML rules
+
+- The file is a map. Each key is text: put a key such as `yes`, `no`, `true` or `123` in quotes.
+- A key can be used only once in a map.
+- No anchors, aliases, merge keys or tags.
+- A key that the wizard does not know gives a warning ("not used"). Remove it.
+
+## Two modes
+
+| Mode | For | Sidecar |
+|---|---|---|
+| `form` | Any model. One step for each input data element that the decision needs. The fields come from the data types. | Optional. Each key is optional. |
+| `guided` | A model with an intake decision that says which question comes next. | Necessary, with many necessary keys. |
+
+Use **form** mode unless the model was made for guided mode (it has an intake decision, and the
+existing sidecar has `model.intakeDecision`). For guided mode, start from the existing sidecar and
+from the reference that `get_wizard_sidecar` returns: do not write one from memory.
+
+## Form mode
+
+A good form sidecar for the sample model `loan-pre-approval.dmn`:
+
+```yaml
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+
+model:
+  file: loan-pre-approval.dmn
+  decision: Pre-approval
+
+presentation:
+  title: Loan pre-approval
+  intro: Answer a few questions about the loan and the applicant.
+  disclaimer: The answer is a proposal. It is not a credit decision.
+  start: Start
+  showResult: Show the answer
+
+steps:
+  - input: Loan request
+    title: The loan
+    intro: Use the numbers from the loan request.
+    fields:
+      amount: {label: Loan amount, unit: DKK, placeholder: '180000', required: true}
+      rate: {label: Yearly interest rate, help: 'Write it as a decimal number: 0.041 is 4.1 %.'}
+      months: {label: Term, unit: months}
+  - input: Applicant
+    title: The applicant
+    fields:
+      age: {label: Age, unit: years}
+      monthly income: {label: Monthly income, unit: DKK}
+      employment:
+        label: Employment
+        widget: radio
+        choices:
+          Self-employed: Works for themselves
+
+results:
+  title: Pre-approval
+  reasonsTitle: Why this answer
+  values:
+    Approved: {tone: positive, title: The loan can be pre-approved, message: You can continue with the application.}
+    Referred: {tone: caution, title: A person must review this loan}
+  default: {tone: neutral}
+  why: [Affordability, Credit risk category]
+  decisions:
+    Affordability: {label: Can pay the monthly instalment}
+    Credit risk category: {label: Credit risk}
+
+record:
+  title: Loan pre-approval record
+  sections: [result, reasons, inputs]
+
+export:
+  explicitActions: [print]
+```
+
+### The keys
+
+| Key | What it does |
+|---|---|
+| `schemaVersion` | The integer `1`. |
+| `mode` | `form`. |
+| `contentVersion` | Text: the version of the wording. |
+| `model.file` | The file name of the model, without a folder. It must be the name of the DMN file. |
+| `model.decision` | The decision that the wizard answers. Give it when the model has more than one top decision. |
+| `presentation` | Optional texts: `title`, `intro`, `disclaimer`, `start`, `next`, `showResult`, `back`, `restart`. |
+| `steps` | A list. Each entry is for one input data element. |
+| `results` | The wording of the result page. |
+| `record` | `title`, `sections` (from `result`, `reasons`, `inputs`, `problems`) and `note`. |
+| `export.explicitActions` | `[print]` adds a Print button. |
+| `labels` | Other words for the built-in texts, for example `restart`, `copy`, `yes`, `no`. |
+
+### steps
+
+| Key | What it does |
+|---|---|
+| `input` | Necessary. The name of an input data element that the decision uses. One step for each input. |
+| `title`, `intro` | The title and a text of the step. |
+| `fields` | A map from a field path to the wording of that field. |
+
+A field path is the name of the field, exactly as in the data type. Use dots for nested fields:
+`address.city`. For an input without fields, use the path `value`. A path that the input does not
+have is an error.
+
+Keys of a field: `label`, `help`, `unit`, `placeholder`, `widget`, `choices` (a label for each
+allowed value), `required` (`true`: the step waits while the field is empty), and for a list
+`itemName` and `item`.
+
+The widgets are `radio`, `select`, `toggle`, `textarea`, `number`, `text` and `date`. A widget is
+used only when it fits the type of the field:
+
+| Field type | Widgets that fit | Default |
+|---|---|---|
+| A field with allowed values | `radio`, `select` | `radio` for up to five values, else `select` |
+| Boolean | `toggle`, `radio` | `toggle` |
+| Number | `number`, `text`, `textarea`, `date` | `number` |
+| Date | `date`, `text`, `textarea`, `number` | `date` |
+| Other single values | `text`, `textarea`, `number`, `date` | `text` |
+
+### results
+
+| Key | What it does |
+|---|---|
+| `title`, `reasonsTitle` | The title of the page and the heading above the reasons. |
+| `values` | The wording for each result value. The key is the value as text: `Approved`, `"true"`, `"42"`. |
+| `default` | The wording when no entry of `values` fits. |
+| `why` | The decisions to show under the reasons, in this order. Each must be a decision behind the result. |
+| `decisions` | For each decision name: `label` (another name) or `hide: true`. |
+| `headline` | For a result that is a group of values: the fields to show large. The first is the answer. |
+| `format` | A number format by decision name: `decimals` (0 to 10) and `unit`. |
+
+An entry of `values`, and `default`, has `tone` (`positive`, `caution`, `negative` or `neutral`),
+`title` and `message`.
+
+## Wording
+
+- Write for the person who answers, not for the modeller. "Monthly income", not "Applicant.monthly income".
+- Give a unit and a placeholder to each number, and say in `help` how to write a rate or a percent.
+- Give each result value a `tone`, a `title` and a `message` that says what happens next.
+- Give each value of `results.values` for each value that the decision can return. Read them from
+  the model (`get_element` on the decision, or the allowed values of its type).
+- Keep the business rules out of the texts. A text that repeats a limit ("under 720") is wrong when
+  the model changes.
+
+## The usual mistakes
+
+`validate_wizard` reports each of these as an error:
+
+- a step for an input that the decision does not use;
+- a field path with a wrong name, or with another upper or lower case than in the data type;
+- a name in `why` that is not a decision behind the result;
+- `model.file` with a folder, or with another name than the DMN file;
+- a key such as `yes:` or `no:` without quotes in `choices` or `values`;
+- another word for `tone` or `widget` than the words above.

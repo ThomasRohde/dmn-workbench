@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The repository is a Copilot plugin (`plugin.json`). The plugin has the extension and five skills
+  for the Copilot agent: `dmn-workbench` (drive the canvas), `dmn-modeling`, `feel`, `dmn-tests`
+  and `wizard-sidecar`. Install it with `copilot plugin install ThomasRohde/dmn-workbench`.
+
 ## [0.3.2] - 2026-12-03
 
 ### Fixed

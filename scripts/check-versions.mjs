@@ -12,6 +12,7 @@ const inSource = (path, name) =>
 
 const found = {
   'package.json': json('package.json'),
+  'plugin.json': json('plugin.json'),
   'packages/engine/package.json': json('packages/engine/package.json'),
   'packages/wizard/package.json': json('packages/wizard/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),

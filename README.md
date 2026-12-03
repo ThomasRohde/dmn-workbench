@@ -84,6 +84,34 @@ The repository has no written procedure for the Copilot app itself (which versio
 necessary, and how you open a canvas there). The extension imports `@microsoft/copilot-sdk/extension`.
 This package is not a dependency of the repository, so the Copilot app must supply it.
 
+## Install it as a Copilot plugin, with the skills
+
+The repository is also a Copilot plugin. The file `plugin.json` at the root names the two parts:
+the extension (the canvas) and the folder `skills`. A skill is a text that tells the Copilot agent
+how to do one kind of work. With the skills, the agent knows how to drive the canvas and how to
+write each kind of file.
+
+| Skill | What it teaches the agent |
+|---|---|
+| `dmn-workbench` | To drive the canvas: read first, propose a change, and wait for the user. All actions. |
+| `dmn-modeling` | To build and review a DMN model: the elements, the order of work, tables with no gaps. |
+| `feel` | To write FEEL: expressions, the cells of a decision table, the usual mistakes. |
+| `dmn-tests` | To write test cases in `name.tests.yaml`. |
+| `wizard-sidecar` | To write the wizard sidecar `name.wizard.yaml` and to build the wizard. |
+
+To install the plugin, use the Copilot command line:
+
+```
+copilot plugin install ThomasRohde/dmn-workbench
+```
+
+The plugin has the extension in it. So the rule above holds here too: install the extension in one
+way only.
+
+The tests of the project check the examples in the skills against the engine, the list of actions
+and the sidecar check. The install of the plugin in the Copilot app is not confirmed yet (see
+`TODO.md`).
+
 ## Run it in a browser for development
 
 You do not need the Copilot app to work on the workbench. You need Node.js 22.12 or newer and npm. CI uses
@@ -152,6 +180,8 @@ bundle is the build of the source.
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
 | `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
+| `plugin.json` | The plugin file. It makes the repository a Copilot plugin with the extension and the skills. |
+| `skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |
 | `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |
