@@ -81,9 +81,13 @@ This is what the repository confirms:
    optional input `file`: the path of a `.dmn` file, relative to the workspace root.
 4. The workbench shows the `.dmn` files of the working folder of the session.
 
-The repository has no written procedure for the Copilot app itself (which version of the app is
-necessary, and how you open a canvas there). The extension imports `@microsoft/copilot-sdk/extension`.
-This package is not a dependency of the repository, so the Copilot app must supply it.
+**Which Copilot app.** The oldest app that the extension is known to start in is Copilot app
+1.1.30 (CLI runtime 1.0.99-2). The Copilot app supplies the SDK to the extension: it is not a
+dependency of the repository. From app 1.5 on, the SDK has the name
+`@microsoft/copilot-sdk/extension`. Before 1.5 it has the name `@github/copilot-sdk/extension`
+and takes the canvases in another form. The extension works with both. In an app before 1.5,
+these parts are not checked yet: Accept and Reject of a proposal, the wizard build, and the
+ready-made requests from the canvas.
 
 ## Install it as a Copilot plugin, with the skills
 
