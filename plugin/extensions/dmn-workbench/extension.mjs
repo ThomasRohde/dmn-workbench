@@ -40,7 +40,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "0.4.0";
+var HOST_VERSION = "0.4.1";
 
 // ../host-core/src/actions.ts
 var text = { type: "string" };
@@ -714,7 +714,12 @@ var ASK_TIMEOUT_MS = 10 * 60 * 1e3;
 if (argv.includes("--dev")) {
   await startDevServer({ argv, uiDir, compilerPlaces });
 } else {
-  const { createCanvas, joinSession } = await import("@microsoft/copilot-sdk/extension");
+  let oldSdk = false;
+  const sdk = await import("@microsoft/copilot-sdk/extension").catch(() => {
+    oldSdk = true;
+    return import("@github/copilot-sdk/extension");
+  });
+  const { createCanvas, joinSession } = sdk;
   const instances = /* @__PURE__ */ new Map();
   const rootFromLocation = resolve4(here, "..", "..", "..");
   let session = null;
@@ -754,5 +759,5 @@ if (argv.includes("--dev")) {
     },
     actions: canvasDeclaration.actions.map((a) => ({ ...a, handler: async (ctx) => (await find(ctx)).actions[a.name](ctx.input ?? {}) }))
   });
-  session = await joinSession({ canvases: { definitions: [canvas] } });
+  session = await joinSession({ canvases: oldSdk ? [canvas] : { definitions: [canvas] } });
 }

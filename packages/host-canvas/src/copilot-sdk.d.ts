@@ -6,3 +6,8 @@ declare module '@microsoft/copilot-sdk/extension' {
   export const createCanvas: (definition: any) => any;
   export const joinSession: (options: any) => Promise<any>;
 }
+/** The name of the SDK in a Copilot app before 1.5. */
+declare module '@github/copilot-sdk/extension' {
+  export const createCanvas: (definition: any) => any;
+  export const joinSession: (options: any) => Promise<any>;
+}

@@ -31,7 +31,15 @@ if (argv.includes('--dev')) {
   await startDevServer({ argv, uiDir, compilerPlaces });
 } else {
   // The Copilot app gives this module to the extension when it loads it (see copilot-sdk.d.ts).
-  const { createCanvas, joinSession } = await import('@microsoft/copilot-sdk/extension');
+  // A Copilot app before 1.5 has the SDK under the name @github/copilot-sdk, and wants the canvases as a plain
+  // list. The choice is made by the import that works, not by a version number. Remove the old way when 1.5 is
+  // the oldest app that is supported (see TODO.md).
+  let oldSdk = false;
+  const sdk = await import('@microsoft/copilot-sdk/extension').catch(() => {
+    oldSdk = true;
+    return import('@github/copilot-sdk/extension');
+  });
+  const { createCanvas, joinSession } = sdk;
   const instances = new Map<string, Promise<Workbench>>();
   const rootFromLocation = resolve(here, '..', '..', '..');
   let session: any = null;
@@ -73,5 +81,5 @@ if (argv.includes('--dev')) {
     },
     actions: canvasDeclaration.actions.map(a => ({ ...a, handler: async (ctx: any) => (await find(ctx)).actions[a.name](ctx.input ?? {}) })),
   });
-  session = await joinSession({ canvases: { definitions: [canvas] } });
+  session = await joinSession({ canvases: oldSdk ? [canvas] : { definitions: [canvas] } });
 }
