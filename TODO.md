@@ -3,11 +3,11 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.4.0; the plugin with the skills is done).
+Last update: 3 December 2026 (version 0.4.1; the extension starts in an older Copilot app again).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.4.0. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.4.0 is the
-newest release (tag `v0.4.0`).
+have version 0.4.1. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.4.0 has the tag
+`v0.4.0`. Version 0.4.1 is ready; its tag `v0.4.1` waits for the word of Thomas.
 
 ## Now
 
@@ -28,6 +28,12 @@ newest release (tag `v0.4.0`).
   it is merged, and the canvas was checked in the Copilot app on 2 December 2026. Phase 2 starts
   when Thomas says so.
 
+- **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
+  as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).
+  Checked by Thomas in app 1.1.30: the canvas registers, a model opens, `get_model_summary` reads
+  it. Not checked there yet: Accept and Reject of a proposal, `build_wizard`, and the requests from
+  the canvas (`sendAndWait`). Remove the second way, and the note in the README, when 1.5 is the
+  oldest app that is supported.
 - **The web page: screenshots from the Copilot app.** The web page (`site/`, on GitHub Pages) shows
   the workbench from the development server. Add a screenshot of the canvas in the Copilot app when
   there is one without a personal path and without a font that is not free. Make the screenshots
