@@ -26,6 +26,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the dialog "Connect an assistant" with the settings for an MCP client. It asks before changes
   that are not saved are lost. It does not name Copilot. There is no installer yet. See
   `docs/desktop-app.md`.
+- The bridge: a program that comes with the desktop app, for an assistant that starts a command
+  (MCP over stdio). The dialog "Connect an assistant" gives the settings text in three forms: for
+  VS Code, for other programs, and by address. The first two start the bridge and have no address
+  and no token in them.
 
 ### Changed
 

@@ -41,6 +41,8 @@ const iconFile = app.isPackaged ? join(shipped, 'icon.png') : join(repo, 'plugin
 const pagesDir = join(__dirname, '..', 'pages');
 const pagesUrl = pathToFileURL(pagesDir).href + '/';
 const preload = join(__dirname, 'preload.cjs');
+/** What an assistant starts to reach this app: this program as Node.js, with the bridge file. */
+const bridgeCommand = { command: process.execPath, args: [join(__dirname, 'bridge.cjs')] };
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const connectionFile = () => join(app.getPath('userData'), 'connection.json');
@@ -221,7 +223,7 @@ const calls: Record<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => u
   'connect:show': () => showConnect(),
   'connect:info': () => ({
     version: HOST_VERSION, url: mcp?.url ?? null, problem: mcpProblem, token: settings.token, folder: open?.root ?? null,
-    skills: skills?.skills.map(skill => skill.name) ?? [], configs: mcp ? clientConfigs({ url: mcp.url, token: settings.token }) : [],
+    skills: skills?.skills.map(skill => skill.name) ?? [], configs: mcp ? clientConfigs({ url: mcp.url, token: settings.token }, bridgeCommand) : [],
   }),
   'connect:copy': (_event, text) => { if (typeof text === 'string' && text.length <= 20000) clipboard.writeText(text); },
   'connect:new-token': async () => {

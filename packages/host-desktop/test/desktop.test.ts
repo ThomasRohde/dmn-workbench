@@ -56,11 +56,18 @@ describe('the settings', () => {
 
 describe('the settings text for a client', () => {
   const connection = { url: 'http://127.0.0.1:51234/mcp', token: 'ef'.repeat(32) };
-  const configs = clientConfigs(connection);
-  it('each form is JSON with the address and the token', () => {
-    expect(configs.map(config => config.id)).toEqual(['vscode', 'other']);
-    const servers = [JSON.parse(configs[0].text).servers, JSON.parse(configs[1].text).mcpServers];
-    for (const list of servers) expect(list[SERVER_KEY]).toEqual({ type: 'http', url: connection.url, headers: { Authorization: `Bearer ${connection.token}` } });
+  const bridge = { command: 'C:\\Program Files\\DMN Workbench\\DMN Workbench.exe', args: ['C:\\app\\bridge.cjs'] };
+  const configs = clientConfigs(connection, bridge);
+  const started = { type: 'stdio', command: bridge.command, args: bridge.args, env: { ELECTRON_RUN_AS_NODE: '1' } };
+  it('the forms for VS Code and for other programs start the bridge, with no address and no token', () => {
+    expect(configs.map(config => config.id)).toEqual(['vscode', 'other', 'address']);
+    expect(JSON.parse(configs[0].text)).toEqual({ servers: { [SERVER_KEY]: started } });
+    expect(JSON.parse(configs[1].text)).toEqual({ mcpServers: { [SERVER_KEY]: { ...started, tools: ['*'] } } });
+    for (const config of configs.slice(0, 2)) { expect(config.text).not.toContain(connection.token); expect(config.text).not.toContain('51234'); }
+  });
+  it('the form by address has the address and the token, and says so', () => {
+    expect(JSON.parse(configs[2].text)).toEqual({ mcpServers: { [SERVER_KEY]: { type: 'http', url: connection.url, headers: { Authorization: `Bearer ${connection.token}` } } } });
+    expect(configs[2].where).toMatch(/token/);
   });
   it('no text names Copilot', () => {
     expect(JSON.stringify(configs)).not.toMatch(/copilot/i);

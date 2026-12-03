@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
@@ -154,13 +155,27 @@ try {
   check('the dialog says that it is ready', /^Ready\./.test(await dialogPage.textContent('#status-text')), await dialogPage.textContent('#status-text'));
   check('the dialog shows the address, and hides the token', (await dialogPage.inputValue('#url')) === first.url && (await dialogPage.getAttribute('#token', 'type')) === 'password' && (await dialogPage.inputValue('#token')) === first.token);
   const config = JSON.parse(await dialogPage.textContent('#config'));
-  check('the settings text for VS Code has the address and the token', config.servers?.['dmn-workbench']?.url === first.url && config.servers['dmn-workbench'].type === 'http' && config.servers['dmn-workbench'].headers.Authorization === `Bearer ${first.token}`, JSON.stringify(config).replace(first.token, '…'));
+  const entry = config.servers?.['dmn-workbench'];
+  check('the settings text for VS Code starts the bridge, with no address and no token', entry?.type === 'stdio' && entry.command === electronPath && /bridge\.cjs$/.test(entry.args?.[0] ?? '') && entry.env?.ELECTRON_RUN_AS_NODE === '1' && !(await dialogPage.textContent('#config')).includes(first.token), JSON.stringify(config));
   await dialogPage.click('#copy-config');
   const copied = await until(() => app.evaluate(({ clipboard }) => clipboard.readText()));
   check('Copy puts the settings text on the clipboard', copied === await dialogPage.textContent('#config') && /copied/.test(await dialogPage.textContent('#copied')));
   await app.evaluate(({ clipboard }) => clipboard.clear());
   await dialogPage.click('#tabs button:nth-child(2)');
-  check('the second form is for other programs', !!JSON.parse(await dialogPage.textContent('#config')).mcpServers?.['dmn-workbench']);
+  check('the second form is for other programs', JSON.parse(await dialogPage.textContent('#config')).mcpServers?.['dmn-workbench']?.type === 'stdio');
+  await dialogPage.click('#tabs button:nth-child(3)');
+  const byAddress = JSON.parse(await dialogPage.textContent('#config')).mcpServers?.['dmn-workbench'];
+  check('the third form connects by address, with the token', byAddress?.url === first.url && byAddress.headers.Authorization === `Bearer ${first.token}`);
+  await dialogPage.click('#tabs button:nth-child(1)');
+
+  // ---- an assistant that starts a command: the settings text of the dialog, used as it is ----
+  const started = new Client({ name: 'desktop-app-test-stdio', version: '1.0.0' });
+  // the bridge finds the app through its connection file; the test app keeps that file in its own data folder
+  await started.connect(new StdioClientTransport({ command: entry.command, args: [...entry.args, '--connection', join(data, 'connection.json')], env: { ...process.env, ...entry.env }, stderr: 'pipe' }));
+  const viaBridge = await started.callTool({ name: 'get_model_summary', arguments: {} });
+  check('an assistant that starts the bridge reads the open model', !viaBridge.isError && /loan-pre-approval\.dmn$/.test(viaBridge.structuredContent?.file ?? ''), textOf(viaBridge).slice(0, 160));
+  check('the bridge has the same tools as the app', (await started.listTools()).tools.length === tools.length);
+  await started.close();
   await dialogPage.click('#show-token');
   check('Show shows the token', (await dialogPage.getAttribute('#token', 'type')) === 'text');
   await clean(dialogPage, 'in the dialog');
