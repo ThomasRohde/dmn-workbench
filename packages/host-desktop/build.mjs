@@ -22,3 +22,5 @@ const common = {
 };
 await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs' });
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs' });
+// the bridge for an assistant that starts a command (see src/bridge.ts)
+await build({ ...common, entryPoints: ['src/bridge.ts'], outfile: 'dist/bridge.cjs' });

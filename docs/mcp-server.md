@@ -101,6 +101,24 @@ const mcp = await startMcpServer({ workbench, version, token });
 | `extend` | A function that adds more to the server. |
 | `onError` | Is called with an error of the transport. |
 
+## The bridge
+
+Some assistants start a command and speak MCP over its input and output (stdio). For them there is
+the bridge: `serveBridge` in `packages/host-mcp/src/bridge.ts`. The desktop app builds it as a
+program of its own (`packages/host-desktop/src/bridge.ts`).
+
+- The bridge is an MCP server over stdio. It is made by the same function as the server of the app
+  (`buildServer`), so it has the same tools, resources, prompts, rules and skills.
+- Each action goes to the running app over HTTP. The bridge reads the address and the token from
+  the connection file of the app (`connection.json`, see [desktop-app.md](desktop-app.md)), before
+  each call. It uses an address only when it is `http://127.0.0.1`.
+- When the app does not run, the bridge still starts and lists its tools. An action then answers
+  "DMN Workbench does not run. Ask the user to start DMN Workbench". After a new start of the app,
+  also on another port, the next action works again.
+- The settings of the assistant have no address and no token. Only a program of the same user can
+  read the connection file.
+- The bridge sends no change notes for resources.
+
 ## Tests
 
 `packages/host-mcp/test` asks the server with the client of the official library

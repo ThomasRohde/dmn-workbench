@@ -33,6 +33,49 @@ program (about 130 MB). An installer comes with a later step.
 
 The app has one window. A second start brings that window to the front.
 
+## Connect an assistant
+
+Open **Assistant > Connect an assistant** in the app. The dialog has the settings text in three
+forms. Copy one and give it to your assistant.
+
+| Form | For | What it has |
+|---|---|---|
+| VS Code | GitHub Copilot in VS Code, and other assistants in VS Code | A command that starts the bridge. Top key `servers`. |
+| Other programs | GitHub Copilot CLI and most other MCP clients | The same command. Top key `mcpServers`. |
+| By address | A program that connects to an address | The address and the token of the MCP server. |
+
+The first two forms start **the bridge**: a small program that comes with the app. The assistant
+starts it, and the bridge passes each action on to the running app. These forms have no address
+and no token in them, so they stay right when the app takes another port or a new token. When the
+app does not run, the assistant gets the answer "DMN Workbench does not run".
+
+**GitHub Copilot in VS Code.** Put the text of the form "VS Code" in the file `.vscode/mcp.json`
+of your project. Or run the command "MCP: Open User Configuration" and put it there, for all
+projects. Then start the server `dmn-workbench` in the file (VS Code shows "Start" above it), and
+use the agent mode of the chat.
+
+**GitHub Copilot CLI.** Put the text of the form "Other programs" in the file
+`~/.copilot/mcp-config.json`. When the file has other servers, add only the entry `dmn-workbench`
+to its `mcpServers`. Start `copilot` again. `/mcp` shows the server.
+
+The settings look like this (the paths are those of your computer):
+
+```json
+{
+  "servers": {
+    "dmn-workbench": {
+      "type": "stdio",
+      "command": "C:\\Users\\you\\AppData\\Local\\Programs\\DMN Workbench\\DMN Workbench.exe",
+      "args": ["C:\\Users\\you\\AppData\\Local\\Programs\\DMN Workbench\\resources\\app.asar\\dist\\bridge.cjs"],
+      "env": { "ELECTRON_RUN_AS_NODE": "1" }
+    }
+  }
+}
+```
+
+`ELECTRON_RUN_AS_NODE` makes the program of the app run the bridge file as Node.js, with no
+window. So the user needs no Node.js of their own.
+
 ## How it is built
 
 | File | What it does |
@@ -41,6 +84,7 @@ The app has one window. A second start brings that window to the front.
 | `src/settings.ts` | The settings file: recent folders, the token, the port, the place of the window. |
 | `src/source.ts` | The actions for the MCP server. A call goes to the folder that is open at that moment. |
 | `src/connect.ts` | The settings text for a client. |
+| `src/bridge.ts` | The bridge program for an assistant that starts a command. It is built to `dist/bridge.cjs`. |
 | `src/preload.ts` | The bridge between the two pages of the app itself and the main program. |
 | `pages/` | The start page and the dialog. Plain HTML, CSS and JavaScript. |
 | `build.mjs` | Bundles `main.ts` and `preload.ts` to `dist/`. Electron is not in the bundle. |
@@ -80,10 +124,11 @@ user must copy the settings again.
 ## Tests
 
 - `npm test -w @dmn-workbench/host-desktop`: the parts without a window (settings, settings text,
-  actions).
+  actions), and the bridge, started as a command with a real MCP client over stdio.
 - `npm run check:desktop`: the app, started for real. Playwright drives Electron. The test opens a
   folder, connects a real MCP client, makes and accepts a proposal, uses the dialog, answers the
-  question about changes that are not saved, and starts the app a second time. It fails when the
+  question about changes that are not saved, and starts the app a second time. It also takes the
+  settings text from the dialog and starts the bridge with it, as an assistant does. It fails when the
   word "Copilot" shows in a page or in the menu. CI runs it on Windows.
 
 Arguments for tests and for a shortcut: `--folder <path>` opens that folder at the start, and

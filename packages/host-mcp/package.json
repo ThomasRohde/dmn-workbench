@@ -12,10 +12,10 @@
   "dependencies": {
     "@dmn-workbench/host-core": "*",
     "@modelcontextprotocol/server": "^2.4.0",
-    "@modelcontextprotocol/node": "^2.1.2"
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/client": "^2.4.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
