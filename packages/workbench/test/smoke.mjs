@@ -566,8 +566,8 @@ try {
       if (again !== fresh || fresh !== `${want} / ${want}`) wrong.push(`${allowed}: ${again} | fresh: ${fresh}`);
     }
     check('open_file on the path that is open gives the analysis of the new text', wrong.length === 0, wrong.join(' ; '));
-    await rm(file);
     await action('open_file', { path: 'models/order-price.dmn' });
+    await rm(file, { force: true }).catch(() => {});
   }
 
   // ---------------------------------------------------------------- views and widths
