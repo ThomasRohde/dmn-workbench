@@ -231,6 +231,7 @@ A host is the program around the workbench. It gives the page a place to run, an
 |---|---|
 | `packages/host-core` | `startWorkbench`: the HTTP server with all endpoints and events of this document. `insideRoot` and the other file rules. `watchFiles`. `createWizardBuilder`. `ACTIONS`: the list of agent actions. `startDevServer`: dev mode. |
 | `packages/host-canvas` | `src/extension.ts`: the canvas definition for the Copilot SDK, and the `AssistantPort` that sends a request to the Copilot session with `sendAndWait`. |
+| `packages/host-mcp` | `startMcpServer`: the agent actions as an MCP server, for a host without an assistant of its own (the desktop app). It is not part of the Copilot extension. See [mcp-server.md](mcp-server.md). |
 
 A host calls `startWorkbench` with these options:
 

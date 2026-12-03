@@ -12,6 +12,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `api/info`). With `mcp` or `none` the page has no request buttons and shows the word "Copilot"
   nowhere. A proposal still shows with Accept and Reject, with neutral words. The Copilot canvas
   does not change. This is the first step to the desktop app.
+- The package `host-mcp`: the agent actions as an MCP server, for the desktop app. It uses the
+  2026-07-28 revision of MCP and serves clients of the 2025 revisions too. It has a tool for each
+  action (with annotations and structured results), the files of the open model as resources with
+  change notes, six ready-made requests as prompts, and the rules for an assistant. It listens on
+  the local address only and needs a secret token. No host starts it yet. See
+  `docs/mcp-server.md`.
 
 ## [0.4.0] - 2026-12-03
 

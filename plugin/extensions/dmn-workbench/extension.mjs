@@ -445,6 +445,7 @@ data: ${JSON.stringify(data)}
       waiters.add(waiter);
     });
   }
+  const stateListeners = /* @__PURE__ */ new Set();
   const pageChanged = () => {
     for (const waiter of [...waiters]) waiter.check();
   };
@@ -591,6 +592,12 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (req.method === "POST" && resource === "api/state") {
         pageState = await readBody(req);
         pageChanged();
+        for (const listener of [...stateListeners]) {
+          try {
+            listener();
+          } catch {
+          }
+        }
         return json(200, { ok: true });
       }
       if (req.method === "POST" && resource === "api/reply") {
@@ -651,6 +658,12 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
     url: `http://127.0.0.1:${server.address().port}${base}`,
     actions,
     actionList: ACTIONS.map((a) => ({ ...a, run: (input) => actions[a.name](input ?? {}) })),
+    onPageState(listener) {
+      stateListeners.add(listener);
+      return () => {
+        stateListeners.delete(listener);
+      };
+    },
     close() {
       watcher.close();
       for (const waiter of [...waiters]) waiter.stop();

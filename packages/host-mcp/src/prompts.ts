@@ -1,0 +1,49 @@
+/**
+ * Ready-made requests, as MCP prompts. A host with an MCP server has no request buttons of its own, so the
+ * client offers these: the user picks one, fills in the name, and the assistant starts with a good request.
+ * Each text names the actions to use, and keeps the rule that a change is a proposal.
+ */
+export interface PromptInfo {
+  name: string;
+  title: string;
+  description: string;
+  /** The arguments, each with what it means. All are text. */
+  args: { name: string; description: string; required: boolean }[];
+  text(args: Record<string, string>): string;
+}
+
+const RULE = 'A change of the model is always a proposal (propose_change or propose_test_cases). The user accepts or rejects it in DMN Workbench. After a proposal, say in one line what you proposed, and wait.';
+const named = (value: string | undefined, fallback: string) => (value?.trim() ? `"${value.trim()}"` : fallback);
+
+export const PROMPTS: PromptInfo[] = [
+  {
+    name: 'explain_decision', title: 'Explain a decision', description: 'Explain one decision of the open model in plain words, with its inputs and its rules.',
+    args: [{ name: 'element', description: 'The name of the decision or BKM. Without it: what is selected in the workbench.', required: false }],
+    text: a => `Explain ${named(a.element, 'the element that is selected in DMN Workbench (get_selection)')} of the open DMN model. Use get_element (and get_neighbourhood when the context matters). Say in plain words what it decides, what it reads, and what each rule or expression means. Use select to show the element. Do not propose a change.`,
+  },
+  {
+    name: 'find_gaps', title: 'Find gaps and overlaps', description: 'Check a decision table for cases with no rule and cases with more than one rule, and propose a correction.',
+    args: [{ name: 'element', description: 'The name of the decision with the table. Without it: every decision table of the model.', required: false }],
+    text: a => `Check ${named(a.element, 'every decision table of the open DMN model (get_model_summary lists them)')} with analyze_table. For each gap and each overlap, say which input values it is about. Then propose rules that close the gaps and resolve the overlaps, with a test case for each new rule. Do not change the hit policy to hide an overlap. ${RULE}`,
+  },
+  {
+    name: 'why_failed', title: 'Why did a test case fail?', description: 'Find out if the model or the test case is wrong, for a test case that fails.',
+    args: [{ name: 'case', description: 'The name of the test case. Without it: every case that fails.', required: false }],
+    text: a => `Find out why ${named(a.case, 'each failed test case (get_test_cases)')} of the open DMN model fails. Use evaluate_case to see the matched rules and the reasons. Say whether the model or the expectation is wrong, and why you think so. When the business rule is not clear, ask the user: do not change an expectation only to make the case pass. ${RULE}`,
+  },
+  {
+    name: 'add_limit_tests', title: 'Add test cases for the limits', description: 'Propose test cases at the limits of the rules of a decision.',
+    args: [{ name: 'element', description: 'The name of the decision.', required: true }],
+    text: a => `Propose test cases for the limits of ${named(a.element, 'the selected decision')} of the open DMN model. Read it with get_element and the existing cases with get_test_cases. For each limit in a rule (for example ">= 720"), add cases just below, at and just above it. Take each expected value from the rule, and check the inputs with evaluate_case first. Use propose_test_cases. ${RULE}`,
+  },
+  {
+    name: 'build_model', title: 'Build a model from a policy text', description: 'Propose decisions, tables, data types and test cases from the text of a policy or a set of business rules.',
+    args: [{ name: 'policy', description: 'The text of the policy.', required: true }],
+    text: a => `Build a DMN model in DMN Workbench from this policy text. First call get_model_summary to see what is open. Propose the map and the data types first, then the logic of each decision with its test cases, in small proposals. Check each table with analyze_table. ${RULE}\n\nThe policy text:\n\n${a.policy ?? ''}`,
+  },
+  {
+    name: 'write_wizard', title: 'Write the wizard of the model', description: 'Write or improve the wizard sidecar, so that the model becomes a questionnaire for people.',
+    args: [],
+    text: () => `Write or improve the wizard sidecar of the open DMN model. Call get_wizard_sidecar first: it gives the text, the mode, the problems, the names of the model and the format. Write for the person who answers. Check your text with validate_wizard before you propose it. ${RULE}`,
+  },
+];
