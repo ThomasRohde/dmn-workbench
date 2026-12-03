@@ -3,12 +3,12 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (after version 0.5.2: dividers that can be dragged, two fixes in the wizard,
-and notes on the diagram for the assistant. These are in `main` and not in a release yet).
+Last update: 3 December 2026 (version 0.5.3: dividers that can be dragged, two fixes in the wizard,
+and notes on the diagram for the assistant).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.5.2. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1 and 0.5.2 have their tags, each with the installer of the desktop app in the release.
+have version 0.5.3. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
