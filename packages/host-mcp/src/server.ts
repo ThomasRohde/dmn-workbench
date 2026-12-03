@@ -15,7 +15,7 @@
  * request from a web page of another origin is refused.
  */
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, fromJsonSchema, McpServer, type CallToolResult } from '@modelcontextprotocol/server';
@@ -69,7 +69,9 @@ export const DEFAULT_INSTRUCTIONS = [
   'Check your work: the answer of a proposal lists the problems and the test results of the proposed model. Use analyze_table for a table that you wrote.',
 ].join('\n');
 
-const sameToken = (given: string, wanted: string) => { const a = Buffer.from(given), b = Buffer.from(wanted); return a.length === b.length && timingSafeEqual(a, b); };
+/** Compares the hashes, which have one length: so the time does not tell the length of the token, or how much of it was right. */
+const digest = (text: string) => createHash('sha256').update(text).digest();
+const sameToken = (given: string, wanted: string) => timingSafeEqual(digest(given), digest(wanted));
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** One action as the result of a tool call: the JSON as text, and as a structured value when it is an object. */
