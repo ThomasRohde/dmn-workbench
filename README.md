@@ -63,6 +63,11 @@ dialog "Install canvas extension" in the app and paste `https://github.com/Thoma
 The app takes no file that is larger than 1 000 000 bytes, so the build keeps every file of the
 folder below that.
 
+Install the extension in one way only. A copy for the computer and a copy in the project folder
+give two canvases with the same name, and then the canvas does not open in that project. This is
+so in this repository too: when you installed the extension from the address, switch that copy
+off while you work in a clone of this repository.
+
 This is what the repository confirms:
 
 1. The folder must be at `.github/extensions/dmn-workbench` in the workspace that the Copilot
