@@ -73,6 +73,8 @@ export interface Workbench {
   actions: Record<string, (input?: any) => Promise<unknown>>;
   /** The same actions as a list with their descriptions, for the assistant of the host. */
   actionList: Action[];
+  /** Call `listener` each time the page reports a new state (the model, the tests, the sidecar or the selection changed). Gives a function that stops it. */
+  onPageState(listener: () => void): () => void;
   close(): void;
 }
 
@@ -116,6 +118,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       waiters.add(waiter);
     });
   }
+  const stateListeners = new Set<() => void>();
   const pageChanged = () => { for (const waiter of [...waiters]) waiter.check(); };
   const NOT_LOADED = `The page of the DMN Workbench canvas has not loaded (waited ${pageWaitMs >= 1000 ? Math.round(pageWaitMs / 100) / 10 + ' seconds' : pageWaitMs + ' ms'}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.`;
 
@@ -247,7 +250,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         req.on('close', () => { clearInterval(beat); clients.delete(res); });
         return;
       }
-      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); pageChanged(); return json(200, { ok: true }); }
+      if (req.method === 'POST' && resource === 'api/state') { pageState = await readBody(req); pageChanged(); for (const listener of [...stateListeners]) { try { listener(); } catch { /* a listener must not break the page */ } } return json(200, { ok: true }); }
       if (req.method === 'POST' && resource === 'api/reply') {
         const body = await readBody(req);
         const waiting = pending.get(String(body.id));
@@ -299,6 +302,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}${base}`,
     actions,
     actionList: ACTIONS.map(a => ({ ...a, run: (input?: unknown) => actions[a.name](input ?? {}) })),
+    onPageState(listener) { stateListeners.add(listener); return () => { stateListeners.delete(listener); }; },
     close() {
       watcher.close();
       for (const waiter of [...waiters]) waiter.stop();
