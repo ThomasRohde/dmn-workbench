@@ -49,7 +49,7 @@ A model is up to four files with the same name, next to each other:
 
 ## Install the extension in the GitHub Copilot app
 
-The extension is the folder `.github/extensions/dmn-workbench`. The folder is complete: it has the
+The extension is the folder `plugin/extensions/dmn-workbench`. The folder is complete: it has the
 extension program (`extension.mjs`), the built user interface (`ui/`) and the wizard compiler
 (`wizard/`). You do not have to build it.
 
@@ -59,21 +59,21 @@ zip file, always of the newest release, with an introduction to DMN and FEEL. Ea
 has its own `README.md` with the install steps and the first steps.
 
 The Copilot app can also install the extension from the address of this repository: open the
-dialog "Install canvas extension" in the app and paste `https://github.com/ThomasRohde/dmn-workbench`.
+dialog "Install canvas extension" in the app and paste the address of the folder,
+`https://github.com/ThomasRohde/dmn-workbench/tree/main/plugin/extensions/dmn-workbench`.
 The app takes no file that is larger than 1 000 000 bytes, so the build keeps every file of the
 folder below that.
 
 Install the extension in one way only. A copy for the computer and a copy in the project folder
 give two canvases with the same id (`dmn-workbench`), and then the canvas does not open in that
-project. A clone of this repository has the project copy. So when you installed the extension
-from the address, switch that copy off while you work in a clone.
+project.
 
 This is what the repository confirms:
 
-1. The folder must be at `.github/extensions/dmn-workbench` in the workspace that the Copilot
-   session works in. When you open this repository as the workspace, the folder is in the correct
-   place. To use the workbench with other models, copy the folder to the same path in that
-   workspace.
+1. For an install by hand, the folder must be at `.github/extensions/dmn-workbench` in the
+   workspace that the Copilot session works in. Copy the folder `plugin/extensions/dmn-workbench`
+   to that path. A clone of this repository has no copy at that path, so install the extension or
+   the plugin to use the canvas in a clone.
 2. The extension loads when a Copilot session starts. Start a new session after you add the folder,
    and after each rebuild.
 3. The extension gives the session a canvas with the name `DMN Workbench`. The canvas has an
@@ -86,10 +86,9 @@ This package is not a dependency of the repository, so the Copilot app must supp
 
 ## Install it as a Copilot plugin, with the skills
 
-The repository is also a Copilot plugin. The file `plugin.json` at the root names the two parts:
-the extension (the canvas) and the folder `skills`. A skill is a text that tells the Copilot agent
-how to do one kind of work. With the skills, the agent knows how to drive the canvas and how to
-write each kind of file.
+The folder `plugin` is a Copilot plugin. It has the extension (the canvas) and five skills. A skill
+is a text that tells the Copilot agent how to do one kind of work. With the skills, the agent knows
+how to drive the canvas and how to write each kind of file.
 
 | Skill | What it teaches the agent |
 |---|---|
@@ -102,11 +101,11 @@ write each kind of file.
 To install the plugin, use the Copilot command line:
 
 ```
-copilot plugin install ThomasRohde/dmn-workbench
+copilot plugin install ThomasRohde/dmn-workbench:plugin
 ```
 
 The plugin has the extension in it. So the rule above holds here too: install the extension in one
-way only.
+way only, as the plugin or alone.
 
 The tests of the project check the examples in the skills against the engine, the list of actions
 and the sidecar check. The install of the plugin in the Copilot app is not confirmed yet (see
@@ -136,7 +135,7 @@ Then open http://127.0.0.1:5173/ .
 To use another workspace folder, start the extension program directly:
 
 ```
-node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 --root <workspace folder>
+node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 --root <workspace folder>
 ```
 
 ## Build and test
@@ -146,7 +145,7 @@ Run these commands in the repository root.
 | Command | What it does |
 |---|---|
 | `npm ci` | Installs the dependencies. |
-| `npm run build` | Builds the engine, the wizard, the workbench and the extension program. It writes the extension bundle to `.github/extensions/dmn-workbench`. |
+| `npm run build` | Builds the engine, the wizard, the workbench and the extension program. It writes the extension bundle to `plugin/extensions/dmn-workbench`. |
 | `npm test` | Runs the unit tests of all packages (vitest). |
 | `npm run typecheck` | Runs the TypeScript type check of all packages. |
 | `npm run typecheck -w @dmn-workbench/engine` | Runs the type check of one package. Use the package name that you need. |
@@ -179,9 +178,9 @@ bundle is the build of the source.
 | `packages/workbench` | The user interface of the workbench (Preact), the sample models and the browser smoke tests. |
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
-| `.github/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
-| `plugin.json` | The plugin file. It makes the repository a Copilot plugin with the extension and the skills. |
-| `skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
+| `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
+| `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
+| `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |
 | `docs` | The reference documents (architecture, engine API, wizard sidecar, tests file, Copilot actions) and background papers. Start at `docs/README.md`. |

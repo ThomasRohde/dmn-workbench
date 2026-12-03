@@ -29,7 +29,7 @@ try { ({ chromium } = await import('playwright')); } catch {
   ({ chromium } = createRequire(join(globalRoot, 'x.js'))('playwright'));
 }
 
-const extension = resolve(here, '../../../.github/extensions/dmn-workbench/extension.mjs');
+const extension = resolve(here, '../../../plugin/extensions/dmn-workbench/extension.mjs');
 const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
 // the large stress model would be opened first (it comes first by name); this test starts on the loan model

@@ -5,7 +5,7 @@
 // Build: npm run build -w @dmn-workbench/host-canvas
 //
 // Development without the Copilot app:
-//   node .github/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
+//   node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
 //   then open http://127.0.0.1:5173/ .
 
 // src/extension.ts

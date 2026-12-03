@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { join, relative, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const folder = fileURLToPath(new URL('../../../.github/extensions/dmn-workbench/', import.meta.url));
+const folder = fileURLToPath(new URL('../../../plugin/extensions/dmn-workbench/', import.meta.url));
 const LIMIT_OF_THE_APP = 1_000_000;
 const OUR_LIMIT = 900_000;
 

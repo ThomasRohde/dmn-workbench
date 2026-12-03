@@ -11,5 +11,5 @@
   "license": "MIT",
   "keywords": ["dmn", "feel", "decision-table", "business-rules", "canvas"],
   "skills": "skills/",
-  "extensions": ".github/extensions/"
+  "extensions": "extensions/"
 }

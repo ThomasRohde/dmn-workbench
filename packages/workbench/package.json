@@ -4,11 +4,11 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "The DMN Workbench canvas UI (Studio layout): Map, Focus and the test rail. Bundled into .github/extensions/dmn-workbench/ui.",
+  "description": "The DMN Workbench canvas UI (Studio layout): Map, Focus and the test rail. Bundled into plugin/extensions/dmn-workbench/ui.",
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "dev": "node ../host-canvas/build.mjs && node build.mjs && node ../../.github/extensions/dmn-workbench/extension.mjs --dev --port 5173",
+    "dev": "node ../host-canvas/build.mjs && node build.mjs && node ../../plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "check": "node test/smoke.mjs"

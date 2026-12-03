@@ -8,9 +8,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
-- The repository is a Copilot plugin (`plugin.json`). The plugin has the extension and five skills
-  for the Copilot agent: `dmn-workbench` (drive the canvas), `dmn-modeling`, `feel`, `dmn-tests`
-  and `wizard-sidecar`. Install it with `copilot plugin install ThomasRohde/dmn-workbench`.
+- The folder `plugin` is a Copilot plugin. It has the extension and five skills for the Copilot
+  agent: `dmn-workbench` (drive the canvas), `dmn-modeling`, `feel`, `dmn-tests` and
+  `wizard-sidecar`. Install it with `copilot plugin install ThomasRohde/dmn-workbench:plugin`.
+
+### Changed
+
+- The extension is now in the folder `plugin/extensions/dmn-workbench` of the repository (before:
+  `.github/extensions/dmn-workbench`). The zip file of a release is the same as before. For the
+  dialog "Install canvas extension", use the address of the new folder. A clone of the repository
+  no longer has a copy of the canvas for the project.
 
 ## [0.3.2] - 2026-12-03
 

@@ -1,5 +1,5 @@
 /**
- * The skills of the plugin (the folder `skills` at the repository root) tell an agent how to drive the canvas.
+ * The skills of the plugin (the folder `plugin/skills`) tell an agent how to drive the canvas.
  * A skill that is wrong makes the agent wrong, so the examples in the skills are checked here against the real
  * parts: the list of actions, the operations of a proposal, the FEEL evaluator, the table check, the tests file
  * and the check of the wizard sidecar.
@@ -20,15 +20,15 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
 const sample = (name: string) => read('packages/workbench/samples/' + name);
-const skillNames = readdirSync(resolve(root, 'skills'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
-const skill = (name: string) => read(`skills/${name}/SKILL.md`);
+const skillNames = readdirSync(resolve(root, 'plugin/skills'), { withFileTypes: true }).filter(entry => entry.isDirectory()).map(entry => entry.name).sort();
+const skill = (name: string) => read(`plugin/skills/${name}/SKILL.md`);
 /** The fenced blocks of one language in a text. */
 const blocks = (text: string, language: string) => [...text.matchAll(new RegExp('```' + language + '\\n([\\s\\S]*?)```', 'g'))].map(match => match[1]);
 const loanModel = () => engine.parseDmn(sample('loan-pre-approval.dmn')).model as unknown as DmnModel;
 const emptyTests = () => parseTests('cases: []\n').doc;
 
 describe('the plugin file', () => {
-  const plugin = JSON.parse(read('plugin.json'));
+  const plugin = JSON.parse(read('plugin/plugin.json'));
   it('has a name, a description and the version of the product', () => {
     expect(plugin.name).toBe('dmn-workbench');
     expect(plugin.description.length).toBeGreaterThan(40);
@@ -37,9 +37,9 @@ describe('the plugin file', () => {
     expect(plugin.license).toBe('MIT');
   });
   it('points to the folder of the skills and to the folder of the one extension', () => {
-    expect(readdirSync(resolve(root, plugin.skills)).sort()).toEqual(skillNames);
-    expect(readdirSync(resolve(root, plugin.extensions))).toEqual(['dmn-workbench']);
-    expect(readdirSync(resolve(root, plugin.extensions, 'dmn-workbench'))).toContain('extension.mjs');
+    expect(readdirSync(resolve(root, 'plugin', plugin.skills)).sort()).toEqual(skillNames);
+    expect(readdirSync(resolve(root, 'plugin', plugin.extensions))).toEqual(['dmn-workbench']);
+    expect(readdirSync(resolve(root, 'plugin', plugin.extensions, 'dmn-workbench'))).toContain('extension.mjs');
   });
 });
 
