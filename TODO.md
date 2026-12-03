@@ -22,6 +22,12 @@ have their tags. Version 0.5.0 has the tag `v0.5.0`, with the installer of the d
   in the installed app. `npm audit fix` changes nothing; the fix needs a newer `electron-builder`. Take it when
   there is one. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
   22, 24 and 26.
+- **A stale table check after `open_file` on the open path (reported 3 December 2026, not reproduced).**
+  The report: `open_file` on the path that is already open loaded the new XML, but the table check showed the
+  result of the old text, in both directions. Another file and back made it right. 120 tries on one view with
+  one model without imports gave the right result every time, and the browser check now has this case. Not
+  known: whether the model had imports, and whether a second view was open (the assistant talks only to the
+  newest view). If it happens again: keep the file open, note the version, and copy the answer of the tool.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 
