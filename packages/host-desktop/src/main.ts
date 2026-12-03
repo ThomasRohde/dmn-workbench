@@ -93,11 +93,16 @@ function writeConnection(): void {
 
 const isOwnPage = (url: string) => url.startsWith(pagesUrl);
 const isWorkbenchPage = (url: string) => !!open && url.startsWith(open.workbench.url);
+const isBuiltWizard = (url: string) => !!open && url.startsWith(open.workbench.url + 'api/wizard/html?');
 const titleOf = (pageTitle?: string) => (open ? `${pageTitle && pageTitle !== NAME ? pageTitle + ' - ' : ''}${basename(open.root)} - ${NAME}` : NAME);
 
 /** A page of the app never opens another page in the app: a link to the web goes to the browser of the user. */
 function guard(contents: WebContents): void {
-  contents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' }; });
+  contents.setWindowOpenHandler(({ url }) => {
+    // A wizard that this app built ("Open" in the Wizard view) is a page of the local server: it also goes to the browser.
+    if (/^https:\/\//.test(url) || isBuiltWizard(url)) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
   contents.on('will-navigate', (event, url) => {
     if (isOwnPage(url) || isWorkbenchPage(url)) return;
     event.preventDefault();
@@ -295,7 +300,9 @@ if (!app.requestSingleInstanceLock({ folder: folderArg() ?? null })) {
     if (typeof folder === 'string' && folder) void openFolder(resolve(folder));
   });
   app.on('window-all-closed', () => app.quit());
-  app.on('before-quit', () => {
+  // 'will-quit' and not 'before-quit': the user can still choose to stay with changes that are not saved, and
+  // then the servers must go on.
+  app.on('will-quit', () => {
     try { rmSync(connectionFile(), { force: true }); } catch { /* the file can stay */ }
     open?.workbench.close();
     void mcp?.close();
