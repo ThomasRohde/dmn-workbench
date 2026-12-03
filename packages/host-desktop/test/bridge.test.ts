@@ -1,7 +1,8 @@
 /**
- * The bridge program (dist/bridge.cjs, so build first), started as an assistant starts it: as a command, with MCP
+ * The bridge program (dist/bridge.cjs, built here when it is not there), started as an assistant starts it: as a command, with MCP
  * over stdio. Behind it is the MCP server of the app, here with a stand-in for the workbench.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -36,7 +37,9 @@ const writeConnection = (url: string, token = TOKEN) => writeFileSync(connection
 const textOf = (result: { content?: unknown }) => (result.content as { text: string }[])[0].text;
 
 beforeAll(async () => {
-  expect(existsSync(bridge), 'dist/bridge.cjs is there: run "npm run build" first').toBe(true);
+  // the bridge is a built file: build it here when it is not there, so that this test also runs alone
+  if (!existsSync(bridge)) execFileSync(process.execPath, [resolve(here, '../build.mjs')], { cwd: resolve(here, '..'), stdio: 'inherit' });
+  expect(existsSync(bridge), 'dist/bridge.cjs is there').toBe(true);
   dir = mkdtempSync(join(tmpdir(), 'dmnwb-bridge-'));
   connectionFile = join(dir, 'connection.json');
   // the assistant starts the bridge before the app runs
