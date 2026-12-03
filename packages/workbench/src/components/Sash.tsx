@@ -79,8 +79,8 @@ export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
     const t = target();
     if (!t || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(measure);
-    ro.observe(t);
-    ro.observe(ref.current!.parentElement!);
+    // both panes, and the parent: a banner that comes or goes changes the room
+    for (const el of [ref.current!.previousElementSibling, ref.current!.nextElementSibling, ref.current!.parentElement]) if (el) ro.observe(el);
     return () => ro.disconnect();
   }, [pane]);
 
