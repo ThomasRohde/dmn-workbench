@@ -3,11 +3,11 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.3.1 is released; phase 1 of the second host is done).
+Last update: 3 December 2026 (version 0.3.2; phase 1 of the second host is done).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.3.1 is the
-newest release (tag `v0.3.1`).
+have version 0.3.2. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.3.2 is the
+newest release (tag `v0.3.2`).
 
 ## Now
 
@@ -30,8 +30,9 @@ newest release (tag `v0.3.1`).
   again when the look of the workbench changes (see `site/README.md`).
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
-- **More quality gates.** Lint and format rules, test coverage, and a check of the size of the
-  bundle (app.js is 1375 KB).
+- **More quality gates.** Lint and format rules and test coverage. (The size of the files of the
+  extension has a test since 0.3.2: no file is larger than 900 000 bytes, because the Copilot app
+  installs no file that is larger than 1 000 000 bytes.)
 - **The browser tests of the wizard in CI.** CI runs the browser smoke tests of the workbench. The
   wizard tests (`npm run test:browser -w @dmn-workbench/wizard`) still run by hand.
 - **Tests and sidecars that end in `.yml`.** The server reads and writes `<name>.tests.yml` and

@@ -12,6 +12,21 @@ This folder is the complete extension. You do not have to build it.
 
 ## Install
 
+There are two ways.
+
+### From the GitHub address
+
+In the GitHub Copilot app, open the dialog "Install canvas extension" and paste this address:
+
+```
+https://github.com/ThomasRohde/dmn-workbench
+```
+
+The app installs the extension on your computer, for all your projects. Start a new session after
+the install.
+
+### By hand, from the zip file
+
 1. Open the folder of your project (the folder that the Copilot session works in).
 2. Put this folder in your project at this path:
 
