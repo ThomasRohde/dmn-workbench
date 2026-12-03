@@ -3,10 +3,11 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 2 December 2026 (version 0.3.1; phase 1 of the second host is done).
+Last update: 3 December 2026 (version 0.3.1 is released; phase 1 of the second host is done).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`).
+have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`). Version 0.3.1 is the
+newest release (tag `v0.3.1`).
 
 ## Now
 
@@ -43,11 +44,6 @@ have version 0.3.1. Version 0.3.0 was the first release (tag `v0.3.0`).
   second was a race in the file picker of the Imports panel, now corrected. The other two are open.
   In CI, the check "the tests file keeps comments and formatting on save" failed one time on
   2 December 2026, on a change of TODO.md only. The cause is open.
-- **Metadata of the extension.** The Copilot app shows an extension with the name of its folder; an
-  extension has no field for a description. The canvas has a name, a description and an icon
-  (`icon.png`), and since 0.3.1 an `extension.json` file for a start on demand. Open: check in the
-  Copilot app where the icon shows, and that the extension shows as dormant before the canvas is
-  used and starts when the canvas opens.
 - **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
   renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty
@@ -133,3 +129,8 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 - **Danske fonts.** Thomas decided on 1 December 2026 not to include the font files. The UI uses the
   font when it is installed, and the system font when it is not. Nothing is left to do.
+- **Metadata of the extension.** Checked in the Copilot app on 3 December 2026 (SDK 1.0.115-7). An
+  extension has no description, version or icon of its own: the app shows the name of its folder.
+  With `extension.json` the extension is dormant until the canvas is used, and then it starts. The
+  icon of a canvas must be a `.png` file, or the extension does not load. The app shows the icon
+  nowhere that we could find. Nothing is left to do.
