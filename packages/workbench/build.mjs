@@ -9,7 +9,7 @@
 //                                  They are built by packages/wizard/scripts/build.mjs and copied here, so the
 //                                  extension works when only .github/extensions/dmn-workbench is present.
 import { build, context } from 'esbuild';
-import { copyFile, mkdir, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -34,10 +34,18 @@ const shared = {
   define: { __ENGINE__: JSON.stringify(engine) },
   logLevel: 'info',
 };
+// The Copilot app installs an extension from GitHub only when each file is smaller than 1 000 000 bytes. One file
+// with the page and all libraries is larger. So the libraries go into files of their own: the "lib" entry
+// points import the libraries, and esbuild puts the code that the page and a lib entry both use into a shared
+// file (lib-<hash>.js). app.js imports those files. The output of the lib entries themselves is not used.
+const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other'];
 const app = {
   ...shared,
-  entryPoints: [resolve(here, 'src/main.tsx')],
-  outfile: resolve(out, 'app.js'),
+  entryPoints: { app: resolve(here, 'src/main.tsx'), ...Object.fromEntries(LIB_ENTRIES.map(name => [name, resolve(here, `src/${name}.ts`)])) },
+  outdir: out,
+  entryNames: '[name]',
+  chunkNames: 'lib-[hash]',
+  splitting: true,
   format: 'esm',
   jsx: 'automatic',
   jsxImportSource: 'preact',
@@ -71,9 +79,13 @@ if (watch) {
   await copyCompiler();
   console.log(`Watching. Engine: ${engine}.`);
 } else {
+  // the shared files have a hash in their name: take the old ones away
+  for (const name of await readdir(out)) if (/^lib-.*\.(js|css)$/.test(name)) await rm(resolve(out, name));
   await build(app);
+  for (const name of LIB_ENTRIES) for (const end of ['.js', '.css']) await rm(resolve(out, name + end), { force: true });
   await build(frame);
   await copyCompiler();
   const kb = async name => Math.round((await stat(resolve(extension, name))).size / 1024) + ' KB';
-  console.log(`Built with the ${engine} engine: app.js ${await kb('ui/app.js')}, app.css ${await kb('ui/app.css')}, wizard-frame.js ${await kb('ui/wizard-frame.js')}, wizard compiler ${await kb('wizard/compile.mjs')} + ${await kb('wizard/assets.json')}`);
+  const libs = (await readdir(out)).filter(name => /^lib-.*\.js$/.test(name));
+  console.log(`Built with the ${engine} engine: app.js ${await kb('ui/app.js')}, ${(await Promise.all(libs.map(async name => `${name} ${await kb('ui/' + name)}`))).join(', ')}, app.css ${await kb('ui/app.css')}, wizard-frame.js ${await kb('ui/wizard-frame.js')}, wizard compiler ${await kb('wizard/compile.mjs')} + ${await kb('wizard/assets.json')}`);
 }
