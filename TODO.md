@@ -3,11 +3,11 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.5.0: the desktop app).
+Last update: 3 December 2026 (version 0.5.1: save keeps the form of the file, a new icon).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.5.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Version 0.5.0 has the tag `v0.5.0`, with the installer of the desktop app in the release.
+have version 0.5.1. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0 and 0.5.1 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
