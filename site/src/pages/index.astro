@@ -19,7 +19,7 @@ const repo = 'https://github.com/ThomasRohde/dmn-workbench';
 const sizeKb = Math.round(release.bytes / 1024);
 // The desktop app for Windows came with version 0.5.0. Its installer is a file of the release on GitHub.
 const [major, minor] = release.version.split('.').map(Number);
-const hasDesktop = major > 0 || minor >= 5;
+const hasDesktop = release.released && (major > 0 || minor >= 5);
 const installerFile = `DMN-Workbench-Setup-${release.version}.exe`;
 const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${installerFile}` : `${repo}/releases/latest`;
 const title = 'DMN Workbench: build, test and manage decision models';
