@@ -58,10 +58,16 @@ export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
   const [now, setNow] = useState<{ size: number; max: number } | null>(null);
 
   const target = () => (sizes === 'before' ? ref.current?.previousElementSibling : ref.current?.nextElementSibling) as HTMLElement | null;
-  /** The room that both panes share, and where it starts on the screen. */
+  /**
+   * The room that the two panes share, and where it starts on the screen: from the start of the pane before the
+   * divider to the end of the pane after it. Other things in the same parent (the top bar, a banner) are not in it.
+   */
   const room = () => {
-    const box = ref.current!.parentElement!.getBoundingClientRect();
-    return axis === 'x' ? { start: box.left, end: box.right } : { start: box.top, end: box.bottom };
+    const el = ref.current!;
+    const parent = el.parentElement!.getBoundingClientRect();
+    const before = el.previousElementSibling?.getBoundingClientRect() ?? parent;
+    const after = el.nextElementSibling?.getBoundingClientRect() ?? parent;
+    return axis === 'x' ? { start: before.left, end: after.right } : { start: before.top, end: after.bottom };
   };
   const limit = () => { const r = room(); return Math.max(min, r.end - r.start - rest); };
   const sizeNow = () => { const box = target()?.getBoundingClientRect(); return box ? (axis === 'x' ? box.width : box.height) : min; };

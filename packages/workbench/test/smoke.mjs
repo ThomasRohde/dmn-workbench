@@ -628,6 +628,15 @@ try {
     await drag('rail', 0, -100);
     const rail1 = await size('.rail', 'height');
     { const g = await grip('rail'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+    // the view above the tests keeps its room, also with the top bar in the same parent
+    await drag('rail', 0, -2000);
+    const above = await size('.workspace', 'height');
+    check('Tests: the view above the test cases keeps its smallest height', above === 200, String(above));
+    await page.setViewportSize({ width: 1500, height: 520 }); await page.waitForTimeout(200);
+    const aboveSmall = await size('.workspace', 'height');
+    await page.setViewportSize({ width: 1500, height: 900 }); await page.waitForTimeout(200);
+    check('Tests: in a small window the test cases give way first', aboveSmall === 200, String(aboveSmall));
+    { const g = await grip('rail'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
     check('Tests: the divider above the test cases', rail1 === rail0 + 100 && (await size('.rail', 'height')) === rail0, `${rail0} -> ${rail1}`);
   }
 

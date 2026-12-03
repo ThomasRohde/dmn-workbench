@@ -783,4 +783,7 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 [data-pane-split] .view-split .map { flex: 0 0 var(--pane-split); max-width: calc(100% - 420px); }
 [data-pane-inspector] .view-map .inspector { flex-basis: var(--pane-inspector); min-width: 240px; max-width: calc(100% - 380px); }
 [data-pane-wizard] .wv-cols:not(.narrow) { grid-template-columns: minmax(280px, min(var(--pane-wizard), calc(100% - 320px))) minmax(0, 1fr); }
-[data-pane-rail] .rail:not(.closed) { height: var(--pane-rail); min-height: 120px; max-height: calc(100% - 200px); }
+/* the tests share their room with the view above them. When the room gets small (a banner, a small window), the
+   tests give way first, and the view keeps 200 pixels. */
+[data-pane-rail] .rail:not(.closed) { flex: 0 1 var(--pane-rail); min-height: 120px; max-height: none; }
+[data-pane-rail] .workspace { min-height: 200px; }
