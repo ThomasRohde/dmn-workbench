@@ -133,4 +133,4 @@ Known limits and gaps, by part. None of them stops the use of the product.
   extension has no description, version or icon of its own: the app shows the name of its folder.
   With `extension.json` the extension is dormant until the canvas is used, and then it starts. The
   icon of a canvas must be a `.png` file, or the extension does not load. The app shows the icon
-  nowhere that we found. Nothing is left to do.
+  nowhere that we could find. Nothing is left to do.
