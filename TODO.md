@@ -18,8 +18,6 @@ have their tags. Version 0.5.0 is ready; its tag `v0.5.0` waits for the word of 
   assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
   reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC. The
   release workflow builds the installer on the tag; this job has not run yet.
-- **The web page: the download of the desktop app.** The web page (`site/`) does not name the
-  desktop app yet. Add it, with the link to the installer of the newest release.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 
