@@ -15,6 +15,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- A new icon: a decision table with one chosen cell and a check mark. It is used by the desktop app,
+  the installer and the Copilot canvas.
 - The skills `dmn-tests` and `wizard-sidecar` say that the files are YAML 1.2, and that `yes` and
   `no` need quotes for a tool that reads YAML 1.1.
 
