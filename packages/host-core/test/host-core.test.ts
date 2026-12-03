@@ -75,7 +75,13 @@ describe('a workbench with the options of a host', () => {
   });
   it('says what it is', async () => {
     const info = JSON.parse((await get('api/info')).text);
-    expect(info).toMatchObject({ workspace, dev: false, version: HOST_VERSION, copilot: true, wizardCompiler: false });
+    expect(info).toMatchObject({ workspace, dev: false, version: HOST_VERSION, copilot: true, assistant: 'copilot', wizardCompiler: false });
+  });
+  it('tells the page the kind of assistant that the host names', async () => {
+    for (const kind of ['mcp', 'none'] as const) {
+      const other = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], assistantKind: kind });
+      try { expect(((await (await fetch(other.url + 'api/info')).json()) as { assistant: string }).assistant).toBe(kind); } finally { other.close(); }
+    }
   });
   it('has no dev routes when the host does not ask for them', async () => {
     expect((await get('dev/asks')).status).toBe(404);

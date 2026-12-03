@@ -2,6 +2,7 @@
  * The small drawings of the Help view: the screen, the node shapes, the line kinds, key caps and
  * small tables. They are drawn with SVG and HTML, with the shapes and colours of the workbench itself.
  */
+import { hasChat } from '../assistant';
 import type { ComponentChildren } from 'preact';
 import { HIT_DEMO } from './feel-data';
 
@@ -129,7 +130,7 @@ export function ScreenPicture({ legend }: { legend: ComponentChildren }) {
         <text class="hp-s-file" x="126" y="28">loan-pre-approval.dmn</text>
         {['Map', 'Focus', 'Split', 'Wizard', 'Help'].map((t, i) => <text class={`hp-s-tab${t === 'Split' ? ' on' : ''}`} x={282 + i * 42} y="28" text-anchor="middle">{t}</text>)}
         <path class="hp-s-tabline" d="M346 43H386" />
-        <rect class="hp-s-btn" x="494" y="13" width="54" height="20" rx="3" /><text class="hp-s-small" x="521" y="27" text-anchor="middle">Ask Copilot</text>
+        {hasChat() && <><rect class="hp-s-btn" x="494" y="13" width="54" height="20" rx="3" /><text class="hp-s-small" x="521" y="27" text-anchor="middle">Ask Copilot</text></>}
         <rect class="hp-s-btn primary" x="556" y="13" width="68" height="20" rx="3" /><text class="hp-s-small on-primary" x="590" y="27" text-anchor="middle">Run tests</text>
         {/* map */}
         <path class="hp-s-rule" d="M300 44V268" />

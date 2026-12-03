@@ -24,6 +24,7 @@ import type { WizardFrameApi } from '../wizard-frame';
 import { Dialog } from './Dialogs';
 import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn } from './icons';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
+import { hasChat, who, Who } from '../assistant';
 import { HelpLink } from '../help/nav';
 
 type Pane = 'preview' | 'sidecar';
@@ -170,7 +171,7 @@ function ProblemList({ problems, jump }: { problems: Problem[]; jump: (p: Proble
             <span class="wv-problem-text">{p.message}</span>
             <span class="wv-where">{p.line ? `Line ${p.line}` : 'Model'}{p.path ? ` · ${p.path}` : ''}</span>
           </button>
-          <button class="btn ghost sm icon" aria-label="Ask Copilot to explain this problem" title="Ask Copilot to explain this problem" onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>
+          {hasChat() && <button class="btn ghost sm icon" aria-label="Ask Copilot to explain this problem" title="Ask Copilot to explain this problem" onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>}
           <CopilotInline variant="link" actionId="fix-sidecar-problem" target={{ place: 'wizardProblem', issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, line: p.line }} />
         </li>
       ))}
@@ -417,7 +418,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       <div class="wv-preview-head">
         <span class="muted small">Preview. This is what the user sees in the HTML file. It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
       </div>
-      {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from Copilot.</p>}
+      {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
       {!check.ok && current && (
         <div class="wv-stale" role="alert" data-preview-stale>
           <IconWarn />
@@ -443,7 +444,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         </header>
         {proposedSidecar ? (
           <>
-            <p class="banner prop" role="status"><b>Copilot proposes {s.sidecar === null ? 'this sidecar' : 'these changes of the sidecar'}.</b> Accept or reject the proposal at the top of the canvas.</p>
+            <p class="banner prop" role="status"><b>{Who()} proposes {s.sidecar === null ? 'this sidecar' : 'these changes of the sidecar'}.</b> Accept or reject the proposal at the top of the canvas.</p>
             <Diff before={s.sidecar ?? ''} after={proposal!.sidecar ?? ''} />
           </>
         ) : s.sidecar === null ? (
@@ -454,7 +455,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <div class="row">
               {facts.intake && <button class="btn primary" data-create="guided" onClick={() => createSidecar('guided')}><IconPlus />Create guided sidecar</button>}
               <button class={`btn${facts.intake ? '' : ' primary'}`} data-create="form" onClick={() => createSidecar('form')}><IconPlus />{facts.intake ? 'Create form sidecar' : 'Create sidecar'}</button>
-              <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask Copilot to write it</button>
+              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask Copilot to write it</button>}
             </div>
             <p class="muted small">The starter has a step for each input and a label for each field, with hints as comments. Nothing is written to disk until you save.</p>
           </div>

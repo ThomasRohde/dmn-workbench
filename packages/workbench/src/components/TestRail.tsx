@@ -13,6 +13,7 @@ import { RailImportedMenu } from '../imports/ImportsUI';
 import { callsOf } from '../insight';
 import { ValueField, DraftInput, looseText } from './InputFields';
 import { CopilotButton } from '../copilot/CopilotUI';
+import { hasChat } from '../assistant';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu } from '../copilot/ui';
 import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
@@ -134,7 +135,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
         {fail && (
           <div class="rail-fail">
             <span><b>{fail.name}.</b> {fail.text}</span>
-            <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask Copilot why</button>
+            {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask Copilot why</button>}
             <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
           </div>
         )}

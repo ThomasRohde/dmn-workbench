@@ -5,14 +5,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../help/help.css';
 import { useStore } from '../store';
-import { SECTIONS } from '../help/sections';
+import { assistantKind } from '../assistant';
+import { helpSections } from '../help/sections';
 import { leaveHelp, rememberSection, useHelpPlace } from '../help/nav';
 import { IconClose, IconDown, IconRight, IconSearch } from './icons';
 
 const VIEW_NAME: Record<string, string> = { map: 'Map', focus: 'Focus', split: 'Split', wizard: 'Wizard' };
 /** Every place that the help can open at: the sections and their parts. */
-const SECTION_OF = new Map<string, string>(SECTIONS.flatMap(s => [[s.id, s.id] as [string, string], ...s.subs.map(x => [x.id, s.id] as [string, string])]));
-const TITLE_OF = new Map<string, string>(SECTIONS.flatMap(s => [[s.id, s.title] as [string, string], ...s.subs.map(x => [x.id, x.title] as [string, string])]));
+const sectionOf = () => new Map<string, string>(helpSections().flatMap(s => [[s.id, s.id] as [string, string], ...s.subs.map(x => [x.id, s.id] as [string, string])]));
+const titleOf = () => new Map<string, string>(helpSections().flatMap(s => [[s.id, s.title] as [string, string], ...s.subs.map(x => [x.id, x.title] as [string, string])]));
 
 interface Found { counts: Record<string, number>; total: number }
 type HighlightApi = { highlights?: { set(name: string, value: unknown): void; delete(name: string): void } };
@@ -56,7 +57,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
   /** The match that is shown now. -1: none yet. */
   const matchAt = useRef(-1);
   const [tocOpen, setTocOpen] = useState(false);
-  const [here, setHere] = useState<{ section: string; sub: string | null }>({ section: SECTION_OF.get(place.section) ?? 'introduction', sub: null });
+  const [here, setHere] = useState<{ section: string; sub: string | null }>({ section: sectionOf().get(place.section) ?? 'introduction', sub: null });
   const marks = useRef<{ ranges: Range[]; boxes: HTMLTextAreaElement[] }>({ ranges: [], boxes: [] });
   const jumping = useRef(0);
   const hereRef = useRef(here);
@@ -68,29 +69,29 @@ export function HelpView({ narrow }: { narrow: boolean }) {
     if (!el || !box) return;
     jumping.current = Date.now();
     box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
-    const section = SECTION_OF.get(id) ?? id;
+    const section = sectionOf().get(id) ?? id;
     setHere({ section, sub: section === id ? null : id });
     if (focus) (el.matches('h3') ? el : el.querySelector<HTMLElement>('h2') ?? el).focus({ preventScroll: true });
   };
   const goTo = (id: string) => {
-    if (!SECTION_OF.has(id)) return;
+    if (!sectionOf().has(id)) return;
     setTocOpen(false);
     rememberSection(id);
     // a section that the search hides must show first
-    if (query && anchor(SECTION_OF.get(id)!)?.hidden) { setQuery(''); setTimeout(() => scrollTo(id, true), 0); } else scrollTo(id, true);
+    if (query && anchor(sectionOf().get(id)!)?.hidden) { setQuery(''); setTimeout(() => scrollTo(id, true), 0); } else scrollTo(id, true);
   };
 
   // the text of the help is made once: a change of the search or of the place does not draw it again
-  const doc = useMemo(() => SECTIONS.map((sec, i) => (
+  const doc = useMemo(() => helpSections().map((sec, i) => (
     <section class="hp-section" id={`help-${sec.id}`} data-help-section={sec.id} key={sec.id} aria-labelledby={`help-title-${sec.id}`}>
       <h2 id={`help-title-${sec.id}`} tabIndex={-1}><span class="hp-num" aria-hidden="true">{i + 1}</span>{sec.title}</h2>
       {sec.body()}
     </section>
-  )), []);
+  )), [assistantKind()]);
 
   // open at the section that was asked for (a help link in another view, Go to), or at the place of the last visit
   useLayoutEffect(() => {
-    const id = SECTION_OF.has(place.section) ? place.section : 'introduction';
+    const id = sectionOf().has(place.section) ? place.section : 'introduction';
     if (query) setQuery('');
     // wait one frame: the text must have its size before the place is right
     const frame = requestAnimationFrame(() => scrollTo(id, place.jump > 0));
@@ -195,10 +196,10 @@ export function HelpView({ narrow }: { narrow: boolean }) {
 
   const hasModel = !!s.model;
   const back = hasModel ? `Back to ${VIEW_NAME[place.cameFrom ?? 'split'] ?? 'the model'}` : 'Close the help';
-  const shownSections = SECTIONS.filter(sec => !found || found.counts[sec.id] !== undefined);
+  const shownSections = helpSections().filter(sec => !found || found.counts[sec.id] !== undefined);
   const toc = (
     <ol class="hp-toc-list">
-      {SECTIONS.map((sec, i) => {
+      {helpSections().map((sec, i) => {
         const on = here.section === sec.id;
         const count = found?.counts[sec.id];
         if (found && count === undefined) return null;
@@ -241,7 +242,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
       {narrow && (
         <div class="hp-menu">
           <button type="button" class="hp-menu-btn" aria-expanded={tocOpen} aria-controls="hp-menu-list" onClick={() => setTocOpen(!tocOpen)}>
-            {tocOpen ? <IconDown /> : <IconRight />}<span class="cap">Contents</span><span class="hp-menu-here">{TITLE_OF.get(here.section)}{here.sub ? ` · ${TITLE_OF.get(here.sub)}` : ''}</span>
+            {tocOpen ? <IconDown /> : <IconRight />}<span class="cap">Contents</span><span class="hp-menu-here">{titleOf().get(here.section)}{here.sub ? ` · ${titleOf().get(here.sub)}` : ''}</span>
           </button>
           {tocOpen && <nav class="hp-menu-list" id="hp-menu-list" aria-label="Contents" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setTocOpen(false); } }}>{toc}</nav>}
         </div>

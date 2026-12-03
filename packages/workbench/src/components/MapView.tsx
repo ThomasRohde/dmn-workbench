@@ -15,6 +15,7 @@ import {
 } from '../model-ops';
 import { callsOf, tableCheck, checkLabel } from '../insight';
 import { CopilotButton, CopilotItem } from '../copilot/CopilotUI';
+import { hasChat, proposalFrom } from '../assistant';
 import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
@@ -503,8 +504,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitRename(n.id, (e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(null); }}
                 onBlur={e => { if (renaming === n.id) commitRename(n.id, (e.target as HTMLInputElement).value); }} />
             : imported
-              ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>Proposal from Copilot</small>}</div>
-              : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>Proposal from Copilot</small>}</div>}
+              ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>{proposalFrom()}</small>}</div>
+              : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>{proposalFrom()}</small>}</div>}
         </foreignObject>
         {imported && <ImportedMark missing={!!imported.missing} />}
         {chip && (
@@ -628,11 +629,11 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           {!nodes.length && !ghost?.nodes.length && (
             <div class="map-empty">
               <h2>This model is empty</h2>
-              <p>Add the first node. Then drag from the small circle on a node to make the next one. Or let Copilot build the model from a policy text.</p>
+              <p>Add the first node. Then drag from the small circle on a node to make the next one.{hasChat() && ' Or let Copilot build the model from a policy text.'}</p>
               <div class="row">
                 <button class="btn primary" onClick={() => addFree('decision')}>Add a decision</button>
                 <button class="btn" onClick={() => addFree('inputData')}>Add input data</button>
-                <button class="btn outline" data-action="build-model" title="Paste the text of a policy. Copilot proposes the decisions, the tables and the tests." onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>
+                {hasChat() && <button class="btn outline" data-action="build-model" title="Paste the text of a policy. Copilot proposes the decisions, the tables and the tests." onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>}
               </div>
             </div>
           )}
@@ -687,7 +688,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                     <KindGlyph kind={k} />{KIND_LABEL[k]}
                   </button>
                 ))}
-                {from.kind !== 'textAnnotation' && <div class="cp-next" role="none"><CopilotItem action={actionById('suggest-next')!} target={{ place: 'next', elementId: from.id }} onDone={() => setMenu(null)} /></div>}
+                {from.kind !== 'textAnnotation' && hasChat() && <div class="cp-next" role="none"><CopilotItem action={actionById('suggest-next')!} target={{ place: 'next', elementId: from.id }} onDone={() => setMenu(null)} /></div>}
               </div>
             );
           })()}

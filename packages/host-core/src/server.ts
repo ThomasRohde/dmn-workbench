@@ -23,6 +23,10 @@ const RPC_TIMEOUT_MS = 20000;
 const MAX_PROMPT = 60000;
 const PAGE_WAIT_MS = 10000;
 
+/** What a host tells the page about its assistant (see `WorkbenchOptions.assistantKind`). */
+export type AssistantKind = 'copilot' | 'mcp' | 'none';
+export const ASSISTANT_KINDS: AssistantKind[] = ['copilot', 'mcp', 'none'];
+
 /** The assistant of a host, for example the Copilot session of the canvas. */
 export interface AssistantPort {
   /** The name for people, for example "GitHub Copilot". */
@@ -49,6 +53,12 @@ export interface WorkbenchOptions {
   base?: string;
   /** Without an assistant, the requests of the page are kept (see the `dev/asks` route). */
   assistant?: AssistantPort | null;
+  /**
+   * What the page is told about the assistant of the host. `copilot` (the default): the page can send requests
+   * and shows the Copilot functions. `mcp`: an assistant uses the actions through an MCP server, the page sends
+   * no requests and uses neutral words. `none`: no assistant.
+   */
+  assistantKind?: AssistantKind;
   /** `poll`, `watch` or `auto`. */
   watchMode?: string;
   /** Opens the `dev/` routes. Only for development and tests. */
@@ -79,7 +89,7 @@ async function readBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<
 }
 
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS }: WorkbenchOptions): Promise<Workbench> {
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS }: WorkbenchOptions): Promise<Workbench> {
   const clients = new Set<ServerResponse>();
   const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const ownWrites = new Map<string, number>();
@@ -187,7 +197,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       if (!url.pathname.startsWith(base)) return json(404, { error: 'Not found.' });
       const resource = url.pathname.slice(base.length);
 
-      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
       if (req.method === 'GET' && resource === 'api/models') return json(200, { models: await modelIndex(root) });
       if (req.method === 'GET' && resource === 'api/file') {

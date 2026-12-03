@@ -18,6 +18,7 @@ import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
+import { hasChat, proposalFrom, Who } from '../assistant';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
 
 const NARROW = 900;
@@ -64,7 +65,7 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
         {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconHelp /></button>}
         <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
         {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
-        <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>
+        {hasChat() && <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>}
         {s.model && <button class="btn primary" title="Run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
       </header>
       {narrow && nav}
@@ -78,10 +79,10 @@ function ProposalBar({ s }: { s: State }) {
   const before = testCounts(s.results), after = testCounts(p.results);
   const errors = p.issues.filter(i => i.severity === 'error').length;
   return (
-    <section class="proposal" aria-label="Proposal from Copilot">
+    <section class="proposal" aria-label={proposalFrom()}>
       <div class="proposal-text">
         <ProposalSource s={s} />
-        <span><b>Copilot proposes: {p.title}.</b> {p.description}</span>
+        <span><b>{Who()} proposes: {p.title}.</b> {p.description}</span>
         <span class="proposal-facts">
           <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>{p.changes.length} {p.changes.length === 1 ? 'change' : 'changes'}</button>
           <span>· Tests with this change: <b class="ok-text">{after.passed} passed</b>{after.failed > 0 && <>, <b class="bad-text">{after.failed} failed</b></>} (now {before.passed} passed{before.failed ? `, ${before.failed} failed` : ''})</span>

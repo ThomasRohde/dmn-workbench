@@ -19,6 +19,7 @@ import {
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
 import { show, toast, openAsk } from '../store';
+import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
@@ -624,7 +625,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           <span><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</span>
           {!nested && !readOnly && (a.r >= 0
             ? <CopilotInline variant="link" actionId="fix-cell" target={copilotTargets()[0]} />
-            : <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>)}
+            : hasChat() && <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>)}
         </p>
       )}
     </div>

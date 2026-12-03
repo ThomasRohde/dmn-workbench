@@ -8,5 +8,5 @@ export { ACTIONS, text, type Action, type ActionInfo } from './actions';
 export { cleanRoot, fail, insideRoot, isModelFile, isSidecarFile, isTestsFile, isTextFile, isWizardHtml, listModels, modelHead, modelIndex, walkFiles, writeReplacing, type FoundFile, type HttpError, type InsideRootOptions } from './files';
 export { watchFiles, type FileWatcher } from './watch';
 export { createWizardBuilder, type WizardBuilder } from './wizard-build';
-export { startWorkbench, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
+export { startWorkbench, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
 export { startDevServer, type DevOptions } from './dev';

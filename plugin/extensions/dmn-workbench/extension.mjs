@@ -398,6 +398,7 @@ import { extname, join as join3, relative as relative3, resolve as resolve3, sep
 var RPC_TIMEOUT_MS = 2e4;
 var MAX_PROMPT = 6e4;
 var PAGE_WAIT_MS = 1e4;
+var ASSISTANT_KINDS = ["copilot", "mcp", "none"];
 async function readBody(req, limit = 8 * 1024 * 1024) {
   const chunks = [];
   let size = 0;
@@ -413,7 +414,7 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
     throw fail(400, "The request body is not JSON.");
   }
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS }) {
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
@@ -531,7 +532,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return json(403, { error: "Forbidden." });
       if (!url.pathname.startsWith(base)) return json(404, { error: "Not found." });
       const resource = url.pathname.slice(base.length);
-      if (req.method === "GET" && resource === "api/info") return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      if (req.method === "GET" && resource === "api/info") return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
       if (req.method === "GET" && resource === "api/files") return json(200, { files: await listModels(root) });
       if (req.method === "GET" && resource === "api/models") return json(200, { models: await modelIndex(root) });
       if (req.method === "GET" && resource === "api/file") {
@@ -671,7 +672,9 @@ async function startDevServer({ argv: argv2, uiDir: uiDir2, compilerPlaces: comp
     return i >= 0 ? argv2[i + 1] : void 0;
   };
   const root = cleanRoot(argValue("--root") ?? process.cwd());
-  const instance = await startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port: Number(argValue("--port") ?? 5173), base: "/", watchMode: argValue("--watch") ?? "auto", dev: true });
+  const asked = argValue("--assistant") ?? "copilot";
+  if (!ASSISTANT_KINDS.includes(asked)) throw new Error(`--assistant must be one of ${ASSISTANT_KINDS.join(", ")}.`);
+  const instance = await startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, assistantKind: asked, port: Number(argValue("--port") ?? 5173), base: "/", watchMode: argValue("--watch") ?? "auto", dev: true });
   console.log(`DMN Workbench dev server: ${instance.url}  (workspace: ${root})`);
   return instance;
 }

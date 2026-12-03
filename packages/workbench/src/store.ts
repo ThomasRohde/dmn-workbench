@@ -21,6 +21,7 @@ import { formStarter, guidedStarter } from './wizard/starter';
 import { fieldsOfInput, modelFacts, resultValues } from './wizard/facts';
 import { formatReference } from './wizard/schema';
 import { agentExtras } from './copilot/agent';
+import { hasChat, setAssistantKind, who } from './assistant';
 import { mergeImportIssues, type ImportEntry } from './imports/load';
 import { importedModels, importsVersion, importedByName, importedInfo } from './imports/registry';
 import { describeImportChanges } from './imports/ops';
@@ -318,6 +319,7 @@ export function selectCase(i: number) { setState({ caseIndex: i }); }
 export async function init() {
   try {
     const [info, files] = await Promise.all([api.getInfo(), api.listFiles()]);
+    setAssistantKind(info.assistant);
     let view = state.view;
     try { view = (localStorage.getItem('dmnwb.view') as View) || view; } catch { /* ignore */ }
     setState({ info, files, view });
@@ -557,7 +559,7 @@ function makeProposal(input: ProposalInput, id: string) {
   }
   if (!changes.length) throw new Error('The proposal does not change anything.');
   const proposal: Proposal = {
-    id, title: input.title?.trim() || 'Change from Copilot', description: input.description?.trim() ?? '',
+    id, title: input.title?.trim() || `Change from ${who()}`, description: input.description?.trim() ?? '',
     model, tests, sidecar, changes, ...evaluateAll(model, tests), baseRev: state.rev, source: sourceOf(input.requestRef),
   };
   const wizard = sidecar !== state.sidecar || changes.some(c => !c.sidecar && c.kind !== 'test') ? checkWizard(model, sidecar, state.filePath) : null;
@@ -616,7 +618,7 @@ export function acceptProposal() {
   // since then, accepting it would throw those changes away without a word. So it is not applied.
   if (state.rev !== p.baseRev) {
     setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
-    toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask Copilot for the change again.', 'error');
+    toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask ' + who() + ' for the change again.', 'error');
     return;
   }
   setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
@@ -725,7 +727,7 @@ function describeWizard(s: State, draft?: string) {
 
 // ------------------------------------------------------------------ Ask Copilot
 
-export function openAsk(ctx: AskContext = {}) { setState({ ask: ctx, goTo: false }); }
+export function openAsk(ctx: AskContext = {}) { if (hasChat()) setState({ ask: ctx, goTo: false }); }
 
 /** Send a request to the Copilot agent, with the context of the selection. The answer comes back as an event. */
 export function sendAsk(title: string, request: string, ctx: AskContext = {}, pasted = '') {

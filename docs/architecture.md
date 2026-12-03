@@ -171,7 +171,7 @@ All paths are relative to the path prefix.
 
 | Method and path | What it does |
 |---|---|
-| `GET api/info` | The workspace path, the version, dev mode or not, Copilot connected or not, the watch mode, and wizard compiler present or not. |
+| `GET api/info` | The workspace path, the version, dev mode or not, Copilot connected or not, the kind of assistant (`assistant`: `copilot`, `mcp` or `none`), the watch mode, and wizard compiler present or not. |
 | `GET api/files` | The `.dmn` files of the workspace. For each: has it a tests file, has it a sidecar. |
 | `GET api/models` | Each `.dmn` file with the namespace and the name of its model. The page uses it to find imported models. |
 | `GET api/file?path=` | The content and the change time of one file. |
@@ -209,7 +209,7 @@ The full list is in [copilot-actions.md](copilot-actions.md).
 You can run the extension without the Copilot app:
 
 ```
-node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll]
+node plugin/extensions/dmn-workbench/extension.mjs --dev --port 5173 [--root <workspace folder>] [--watch poll] [--assistant copilot|mcp|none]
 ```
 
 Then open `http://127.0.0.1:5173/`. In dev mode there is no path prefix and no Copilot session. The server has four more endpoints:
@@ -240,6 +240,7 @@ A host calls `startWorkbench` with these options:
 | `uiDir` | The folder with the built page (`ui/`). |
 | `compilerPlaces` | Where the built wizard compiler can be. |
 | `assistant` | An `AssistantPort` with `name`, `connected()` and `ask(prompt, {title})`. Without it, the requests of the page are kept and not sent (dev mode). |
+| `assistantKind` | What the page is told about the assistant: `copilot` (the default), `mcp` or `none`. With `mcp` or `none` the page sends no requests, has no request buttons and does not show the word "Copilot" (`packages/workbench/src/assistant.ts`). The browser test `smoke-neutral.mjs` guards this. |
 | `base`, `port`, `watchMode`, `dev` | The path prefix, the port, how files are watched, and dev mode. |
 
 It gets back the address of the page, `actions` (each agent action as a function, by name), `actionList` (the same with name, group, description and input schema) and `close()`.
