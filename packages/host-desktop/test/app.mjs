@@ -3,7 +3,7 @@
 // The test opens the app with its own settings folder and a copy of the sample models. It checks the start page,
 // the menu, a folder, an assistant over MCP (a real MCP client), the dialog "Connect an assistant", the question
 // about changes that are not saved, and a second start. The word "Copilot" must show nowhere.
-// SHOTS=<folder> writes screenshots.
+// SHOTS=<folder> writes screenshots. --installed tests the packed app: npm run test:installed (after npm run pack).
 import { execSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -16,7 +16,10 @@ import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 const here = dirname(fileURLToPath(import.meta.url));
 const appDir = resolve(here, '..');
 const require = createRequire(import.meta.url);
-const electronPath = require('electron');
+// --installed [path of the program] tests the packed app (npm run pack) and not the app from the source.
+const at = process.argv.indexOf('--installed');
+const installed = at < 0 ? null : resolve(process.argv[at + 1] ?? join(appDir, 'release', 'win-unpacked', 'DMN Workbench.exe'));
+const electronPath = installed ?? require('electron');
 let electron;
 try { ({ _electron: electron } = await import('playwright')); } catch {
   const globalRoot = execSync('npm root -g').toString().trim();
@@ -35,7 +38,7 @@ const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok 
 const exists = path => stat(path).then(() => true, () => false);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
-const launch = (...args) => electron.launch({ executablePath: electronPath, args: [appDir, '--data', data, ...args] });
+const launch = (...args) => electron.launch({ executablePath: electronPath, args: [...(installed ? [] : [appDir]), '--data', data, ...args] });
 /** Every text, tooltip and label of the page that has the word. */
 const found = page => page.evaluate(() => {
   const out = [];
@@ -92,6 +95,8 @@ try {
 
   // ---- the menu ----
   const labels = await menuLabels(app);
+  check(installed ? 'the packed app has no developer tools in the menu' : 'the app from the source has the developer tools in the menu', labels.includes('View > Developer tools') === !installed);
+  if (installed) check('the packed app says that it is packed', await app.evaluate(({ app }) => app.isPackaged));
   for (const wanted of ['File > Open folder...', 'File > Open recent', 'File > Close folder', 'File > Exit', 'Assistant > Connect an assistant...', 'Help > About DMN Workbench']) check(`the menu has "${wanted}"`, labels.includes(wanted), labels.join(' | '));
   check('no menu entry names Copilot', !labels.some(label => /copilot/i.test(label)), labels.filter(label => /copilot/i.test(label)).join(' | '));
 
@@ -116,6 +121,7 @@ try {
   check('Open folder shows the workbench with the first model', (await page.locator('.node').count()) > 3 && /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{48}\/$/.test(page.url().split('?')[0]), page.url());
   const info = await page.evaluate(() => fetch('api/info').then(r => r.json()));
   check('the page is told that the assistant is of the kind "mcp"', info.assistant === 'mcp', JSON.stringify(info));
+  check('the app has the wizard compiler', info.wizardCompiler === true, JSON.stringify(info));
   check('the workbench has no request buttons', (await page.locator('.ask-btn').count()) === 0 && (await page.locator('.cp-btn').count()) === 0);
   check('the workbench page has no bridge to the main program', (await page.evaluate(() => typeof window.desktop)) === 'undefined');
   const title = await until(async () => { const t = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()); return t.endsWith(`${basename(ws)} - DMN Workbench`) ? t : null; });

@@ -11,18 +11,23 @@
     "start": "electron .",
     "test": "vitest run",
     "test:app": "node test/app.mjs",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@dmn-workbench/host-core": "*",
-    "@dmn-workbench/host-mcp": "*"
+    "typecheck": "tsc --noEmit",
+    "stage": "node stage.mjs",
+    "pack": "npm run stage && electron-builder --win --dir",
+    "dist": "npm run stage && electron-builder --win",
+    "test:installed": "node test/app.mjs --installed"
   },
   "devDependencies": {
+    "@dmn-workbench/host-core": "*",
+    "@dmn-workbench/host-mcp": "*",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^26.6.11",
-    "electron": "^45.6.0",
+    "electron": "45.6.0",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
-  }
+  },
+  "author": "Thomas Klok Rohde",
+  "homepage": "https://github.com/ThomasRohde/dmn-workbench"
 }

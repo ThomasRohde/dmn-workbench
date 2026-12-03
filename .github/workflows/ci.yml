@@ -67,3 +67,6 @@ jobs:
       - run: npm install --global playwright@1.65.2
       # The app starts for real: the start page, a folder, an assistant over MCP, the dialog and a second start.
       - run: npm run check:desktop
+      # The packed app (the same files as the installer puts on a computer) must pass the same test.
+      - run: npm run pack -w @dmn-workbench/host-desktop
+      - run: npm run test:installed -w @dmn-workbench/host-desktop
