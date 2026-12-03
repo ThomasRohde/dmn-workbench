@@ -2,6 +2,7 @@
  * The test rail: always at the bottom. Cases are rows, decisions are columns.
  * The selected case drives the value chips on the Map and the highlight in Focus.
  */
+import { Sash } from './Sash';
 import { useMemo, useRef } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
 import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, openAsk, type CaseResult, type State } from '../store';
@@ -144,6 +145,8 @@ export function TestRail({ narrow }: { narrow: boolean }) {
   }
 
   return (
+    <>
+    <Sash pane="rail" axis="y" sizes="after" min={120} rest={200} label="Height of the tests" />
     <section class="rail" aria-label="Tests">
       {head}
       {s.testsError && <p class="expect-fail">{s.testsError}</p>}
@@ -207,6 +210,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
         </div>
       )}
     </section>
+    </>
   );
 }
 

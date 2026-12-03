@@ -578,6 +578,78 @@ try {
     await rm(file, { force: true }).catch(() => {});
   }
 
+  // ---------------------------------------------------------------- dividers between the panes
+  if (ONLY !== 'wizard') {
+    const size = (sel, side = 'width') => page.evaluate(([s, k]) => Math.round(document.querySelector(s)?.getBoundingClientRect()[k] ?? -1), [sel, side]);
+    const grip = async (pane) => { const b = await page.locator(`.sash[data-pane="${pane}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    const drag = async (pane, dx, dy) => { const g = await grip(pane); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x + dx / 2, g.y + dy / 2); await page.mouse.move(g.x + dx, g.y + dy); await page.mouse.up(); await page.waitForTimeout(150); };
+    const stored = (pane) => page.evaluate(p => localStorage.getItem('dmnwb.pane:' + p), pane);
+    await page.setViewportSize({ width: 1500, height: 900 });
+    await page.click('.views button:has-text("Split")'); await page.waitForTimeout(300);
+    const split0 = await size('.map');
+    await drag('split', 150, 0);
+    const split1 = await size('.map');
+    check('Split: a drag of the divider gives the map more room', split1 === split0 + 150 && (await stored('split')) === String(split1), `${split0} -> ${split1}`);
+    await drag('split', -2000, 0);
+    check('Split: the map keeps its smallest width', (await size('.map')) === 380, String(await size('.map')));
+    await drag('split', 3000, 0);
+    check('Split: Focus keeps its smallest width', (await size('.focus')) >= 420, String(await size('.focus')));
+    // with the keyboard
+    await page.locator('.sash[data-pane="split"]').focus();
+    await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('Shift+ArrowRight'); await page.waitForTimeout(150);
+    const sep = await page.locator('.sash[data-pane="split"]').evaluate(el => [el.getAttribute('role'), el.getAttribute('aria-orientation'), el.getAttribute('aria-valuenow')].join());
+    check('Split: the arrow keys move the divider, and it says its place', (await size('.map')) === 460 && sep === 'separator,vertical,460', `${await size('.map')} ${sep}`);
+    // the size is there again when the page starts: a second page of the same browser has it before it shows a model
+    const second = await page.context().newPage();
+    await second.goto(page.url()); await second.waitForSelector('.app');
+    const again = await second.evaluate(() => [document.documentElement.hasAttribute('data-pane-split'), document.documentElement.style.getPropertyValue('--pane-split')].join());
+    await second.close();
+    check('Split: the size is remembered', again === 'true,460px', again);
+    { const g = await grip('split'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+    check('Split: a double click takes the normal size back', (await size('.map')) === split0 && (await stored('split')) === null, String(await size('.map')));
+
+    // the view changes in the middle of a drag: nothing of the drag stays behind
+    { const g = await grip('split'); await page.mouse.move(g.x, g.y); await page.mouse.down(); await page.mouse.move(g.x + 40, g.y); }
+    const during = await page.evaluate(() => document.documentElement.classList.contains('sash-drag-x'));
+    await page.keyboard.press('Alt+2'); await page.waitForTimeout(200);
+    const left = await page.evaluate(() => document.documentElement.className);
+    await page.mouse.up();
+    check('a drag that the view change cuts off leaves no resize cursor behind', during && !left.includes('sash-drag'), `${during} "${left}"`);
+    await page.click('.views button:has-text("Split")'); await page.waitForTimeout(200);
+    { const g = await grip('split'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+
+    await page.click('.views button:has-text("Map")'); await page.waitForTimeout(300);
+    const ins0 = await size('.inspector');
+    await drag('inspector', -120, 0);
+    const ins1 = await size('.inspector');
+    await page.locator('.sash[data-pane="inspector"]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(150);
+    check('Map: the divider beside the panel of the selected node', ins1 === ins0 + 120 && (await size('.inspector')) === ins0, `${ins0} -> ${ins1}`);
+
+    await page.click('.views button:has-text("Wizard")'); await page.waitForSelector('.wv-cols'); await page.waitForTimeout(300);
+    const wz0 = await size('.wv-preview');
+    await drag('wizard', -100, 0);
+    const wz1 = await size('.wv-preview');
+    { const g = await grip('wizard'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+    check('Wizard: the divider between the preview and the sidecar', wz1 === wz0 - 100 && (await size('.wv-preview')) === wz0, `${wz0} -> ${wz1}`);
+
+    await page.click('.views button:has-text("Split")'); await page.waitForTimeout(300);
+    if (!(await page.locator('.rail:not(.closed)').count())) { await page.click('.rail-head button[aria-expanded]'); await page.waitForTimeout(200); }
+    const rail0 = await size('.rail', 'height');
+    await drag('rail', 0, -100);
+    const rail1 = await size('.rail', 'height');
+    { const g = await grip('rail'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+    // the view above the tests keeps its room, also with the top bar in the same parent
+    await drag('rail', 0, -2000);
+    const above = await size('.workspace', 'height');
+    check('Tests: the view above the test cases keeps its smallest height', above === 200, String(above));
+    await page.setViewportSize({ width: 1500, height: 520 }); await page.waitForTimeout(200);
+    const aboveSmall = await size('.workspace', 'height');
+    await page.setViewportSize({ width: 1500, height: 900 }); await page.waitForTimeout(200);
+    check('Tests: in a small window the test cases give way first', aboveSmall === 200, String(aboveSmall));
+    { const g = await grip('rail'); await page.mouse.dblclick(g.x, g.y); await page.waitForTimeout(150); }
+    check('Tests: the divider above the test cases', rail1 === rail0 + 100 && (await size('.rail', 'height')) === rail0, `${rail0} -> ${rail1}`);
+  }
+
   // ---------------------------------------------------------------- views and widths
   if (ONLY === 'wizard') await action('open_file', { path: 'models/order-price.dmn' });
   await page.click('.views button:has-text("Split")');
