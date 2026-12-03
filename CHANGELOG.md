@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03
+
 ### Fixed
 
 - Actions of the assistant run one at a time, in the order they come. Before, an assistant that sent
