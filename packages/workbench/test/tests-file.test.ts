@@ -171,6 +171,20 @@ cases:
     expect(out).toContain('    Tags: [ a,b ,  c ]\n');
   });
 
+  it('does not take null for infinity', () => {
+    const INF = `model: m.dmn
+cases:
+  - name: Big
+    inputs: { x: .inf }
+    expect:
+      Out: 1
+`;
+    const { doc } = parseTests(INF);
+    expect(stringifyTests(doc, 'm.dmn')).toBe(INF);
+    doc.cases[0].inputs.x = null;
+    expect(parseTests(stringifyTests(doc, 'm.dmn')).doc.cases[0].inputs.x).toBe(null);
+  });
+
   it('keeps a change of only spaces inside a block of text', () => {
     const BLOCK = `model: m.dmn
 cases:

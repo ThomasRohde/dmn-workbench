@@ -149,6 +149,9 @@ export function stringifyTests(doc: TestsDoc, modelFile?: string): string {
   return (read.error ? null : inSource(doc, read.doc, text)) ?? text;
 }
 
+/** A value as text, to compare two values. Unlike JSON it keeps infinity and "not a number" apart from null. */
+const asText = (value: unknown): string => JSON.stringify(value, (_key, v) => (typeof v === 'number' && !Number.isFinite(v) ? { '(number)': String(v) } : v));
+
 /** The text of a tests file, cut at its cases: what is before the first case, each case with the lines before it, and the rest. */
 function cutAtCases(text: string): { head: string; cases: string[]; tail: string; column: number } | null {
   let ydoc: Document;
@@ -191,7 +194,7 @@ function inSource(doc: TestsDoc, inFile: TestsDoc, written: string): string | nu
   const now = cutAtCases(written);
   if (!old || !now || now.cases.length !== doc.cases.length || old.cases.length !== inFile.cases.length) return null;
   // what is around the cases (the name of the model, other keys) must say the same in both texts
-  try { if (JSON.stringify(YAML.parse(old.head + old.tail)) !== JSON.stringify(YAML.parse(now.head + now.tail))) return null; } catch { return null; }
+  try { if (asText(YAML.parse(old.head + old.tail)) !== asText(YAML.parse(now.head + now.tail))) return null; } catch { return null; }
   const shift = old.column - now.column;
   const moved = (text: string) => text.split('\n').map(line => (!line.trim() ? line : shift >= 0 ? ' '.repeat(shift) + line : line.replace(new RegExp(`^ {0,${-shift}}`), ''))).join('\n');
   const closed = (text: string) => (text === '' || text.endsWith('\n') ? text : text + '\n');
@@ -199,13 +202,13 @@ function inSource(doc: TestsDoc, inFile: TestsDoc, written: string): string | nu
   const out = doc.cases.map((c, i) => {
     const before = c.origin !== undefined && !used.has(c.origin) ? inFile.cases[c.origin] : undefined;
     if (before) used.add(c.origin!);
-    if (before && JSON.stringify(caseObject(before)) === JSON.stringify(caseObject(c))) return closed(old.cases[c.origin!]);
+    if (before && asText(caseObject(before)) === asText(caseObject(c))) return closed(old.cases[c.origin!]);
     return closed(keepSpacing(source, moved(now.cases[i])));
   });
   let text = closed(old.head) + out.join('') + old.tail;
   if (!source.endsWith('\n') && old.tail === '') text = text.replace(/\n$/, '');
   // the check: the text must read as what the YAML library wrote
-  try { if (JSON.stringify(YAML.parse(text)) !== JSON.stringify(YAML.parse(written))) return null; } catch { return null; }
+  try { if (asText(YAML.parse(text)) !== asText(YAML.parse(written))) return null; } catch { return null; }
   return text;
 }
 
@@ -303,7 +306,7 @@ function keepSpacing(source: string, text: string): string {
   if (kept === text) return text;
   // The check: the text must still say the same. A line inside a block of text (`text: |`) is a value, not
   // layout, and a change of only its spaces is a real change.
-  try { if (JSON.stringify(YAML.parse(kept)) === JSON.stringify(YAML.parse(text))) return kept; } catch { /* use the text as written */ }
+  try { if (asText(YAML.parse(kept)) === asText(YAML.parse(text))) return kept; } catch { /* use the text as written */ }
   return text;
 }
 
