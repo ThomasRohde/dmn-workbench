@@ -199,11 +199,13 @@ function inSource(doc: TestsDoc, inFile: TestsDoc, written: string): string | nu
   const moved = (text: string) => text.split('\n').map(line => (!line.trim() ? line : shift >= 0 ? ' '.repeat(shift) + line : line.replace(new RegExp(`^ {0,${-shift}}`), ''))).join('\n');
   const closed = (text: string) => (text === '' || text.endsWith('\n') ? text : text + '\n');
   const used = new Set<number>();
+  // made once: a save that changes many cases must not read the whole file again for each of them
+  const spacing = spacingOf(source);
   const out = doc.cases.map((c, i) => {
     const before = c.origin !== undefined && !used.has(c.origin) ? inFile.cases[c.origin] : undefined;
     if (before) used.add(c.origin!);
     if (before && asText(caseObject(before)) === asText(caseObject(c))) return closed(old.cases[c.origin!]);
-    return closed(keepSpacing(source, moved(now.cases[i])));
+    return closed(keepSpacing(spacing, moved(now.cases[i])));
   });
   let text = closed(old.head) + out.join('') + old.tail;
   if (!source.endsWith('\n') && old.tail === '') text = text.replace(/\n$/, '');
@@ -297,10 +299,15 @@ function withoutOwnSpacing(line: string): string {
  * a list or map on one line. A line that is the same as a line of the source except for that spacing is written
  * as it was in the source.
  */
-function keepSpacing(source: string, text: string): string {
+function spacingOf(source: string): Map<string, string> {
   const norm = withoutOwnSpacing;
   const known = new Map<string, string>();
   for (const line of source.split('\n')) { const n = norm(line); if (n !== line && !known.has(n)) known.set(n, line.replace(/\r$/, '')); }
+  return known;
+}
+function keepSpacing(source: string | Map<string, string>, text: string): string {
+  const norm = withoutOwnSpacing;
+  const known = typeof source === 'string' ? spacingOf(source) : source;
   if (!known.size) return text;
   const kept = text.split('\n').map(line => known.get(norm(line)) ?? line).join('\n');
   if (kept === text) return text;

@@ -171,6 +171,16 @@ cases:
     expect(out).toContain('    Tags: [ a,b ,  c ]\n');
   });
 
+  it('saves a file where 2,000 cases changed without a long wait', () => {
+    const text = 'model: m.dmn\ncases:\n' + Array.from({ length: 2000 }, (_, i) => `  - name: Case ${i}\n    inputs: {"a":${i}, "b":[1,2]}\n    expect:\n      Out: ${i}\n`).join('');
+    const { doc } = parseTests(text);
+    for (const c of doc.cases) { c.inputs.c = c.inputs.a; delete c.inputs.a; }
+    const start = Date.now();
+    const out = stringifyTests(doc, 'm.dmn');
+    expect(Date.now() - start).toBeLessThan(4000);
+    expect(parseTests(out).doc.cases[1999].inputs).toEqual({ b: [1, 2], c: 1999 });
+  });
+
   it('does not take null for infinity', () => {
     const INF = `model: m.dmn
 cases:
