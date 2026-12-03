@@ -8556,17 +8556,24 @@ function print(el2) {
   return `<${el2.name} ${attrs}>${kids}</>`;
 }
 var token = (el2) => el2.attributes.id !== void 0 ? `${el2.name}#${el2.attributes.id}` : `${el2.name}=${print(el2)}`;
+var MAX_COMPARE = 4e6;
 function steps(old, now) {
   const a = old.map(token);
   const b = now.map(token);
-  const n = a.length;
-  const m = b.length;
-  const table = [];
-  for (let i2 = 0; i2 <= n; i2++) table.push(new Uint32Array(m + 1));
-  for (let i2 = n - 1; i2 >= 0; i2--) for (let j2 = m - 1; j2 >= 0; j2--) table[i2][j2] = a[i2] === b[j2] ? table[i2 + 1][j2 + 1] + 1 : Math.max(table[i2 + 1][j2], table[i2][j2 + 1]);
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const n = a.length - head - tail;
+  const m = b.length - head - tail;
+  if (n * m > MAX_COMPARE) giveUp("too many children changed places");
   const out = [];
   let i = 0;
   let j = 0;
+  for (; i < head; i++, j++) out.push({ old: i, now: j });
+  const table = [];
+  for (let r = 0; r <= n; r++) table.push(new Uint32Array(m + 1));
+  for (let r = n - 1; r >= 0; r--) for (let c = m - 1; c >= 0; c--) table[r][c] = a[head + r] === b[head + c] ? table[r + 1][c + 1] + 1 : Math.max(table[r + 1][c], table[r][c + 1]);
   const between2 = (toI, toJ) => {
     while (i < toI && j < toJ && old[i].name === now[j].name) out.push({ old: i++, now: j++ });
     while (i < toI) out.push({ old: i++ });
@@ -8575,15 +8582,16 @@ function steps(old, now) {
   let x = 0;
   let y = 0;
   while (x < n && y < m) {
-    if (a[x] === b[y]) {
-      between2(x, y);
+    if (a[head + x] === b[head + y]) {
+      between2(head + x, head + y);
       out.push({ old: i++, now: j++ });
       x++;
       y++;
     } else if (table[x + 1][y] >= table[x][y + 1]) x++;
     else y++;
   }
-  between2(n, m);
+  between2(head + n, head + m);
+  for (let k = 0; k < tail; k++) out.push({ old: i++, now: j++ });
   return out;
 }
 function indentAt(source, at) {

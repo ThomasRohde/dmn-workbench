@@ -202,6 +202,23 @@ describe('a save into the text of the file', () => {
     expect(serializeDmnInPlace(open(FILE), 'not a file')).toBe(serializeDmn(open(FILE)));
   });
 
+  it('saves one changed cell of a table with 10,000 rules fast, as one line', () => {
+    const m = open(FILE);
+    const table = m.drgElements.map((e) => (e as Decision).expression).find((x) => x?.kind === 'decisionTable') as DecisionTable;
+    const first = table.rules[0];
+    table.rules = Array.from({ length: 10000 }, (_, i) => ({ ...structuredClone(first), id: `big_${i}` }));
+    const big = serializeDmn(m);
+    const again = open(big);
+    const t = again.drgElements.map((e) => (e as Decision).expression).find((x) => x?.kind === 'decisionTable') as DecisionTable;
+    t.rules[5000].outputEntries[0].text = '"changed"';
+    t.rules.splice(7000, 1);
+    const start = Date.now();
+    const out = serializeDmnInPlace(again, big);
+    expect(Date.now() - start).toBeLessThan(2500);
+    expect(serializeDmn(open(out))).toBe(serializeDmn(again));
+    expect(changed(big, out).added.length).toBe(1);
+  });
+
   it('keeps the diagram of the file also when the whole file is written new', () => {
     const old = readFileSync(new URL('./fixtures/dish-1.1.dmn', import.meta.url), 'utf8');
     const m = open(old);

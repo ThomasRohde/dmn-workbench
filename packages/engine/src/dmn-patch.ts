@@ -83,19 +83,30 @@ const token = (el: XmlElement) => (el.attributes.id !== undefined ? `${el.name}#
 
 type Step = { old?: number; now?: number };
 
+/** The most cells of the table that compares two lists of children. Above it the whole file is written new. */
+const MAX_COMPARE = 4_000_000;
+
 /** The steps from the old list to the new list: keep (both), take away (`old` only), put in (`now` only). */
 function steps(old: XmlElement[], now: XmlElement[]): Step[] {
   const a = old.map(token);
   const b = now.map(token);
-  const n = a.length;
-  const m = b.length;
-  // the longest list of children that both have, in the same order
-  const table: Uint32Array[] = [];
-  for (let i = 0; i <= n; i++) table.push(new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) table[i][j] = a[i] === b[j] ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  // What both lists start with and end with stays. Only the part between is compared, so a change of one rule in
+  // a table with many rules costs little.
+  let head = 0;
+  while (head < a.length && head < b.length && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const n = a.length - head - tail;
+  const m = b.length - head - tail;
+  if (n * m > MAX_COMPARE) giveUp('too many children changed places');
   const out: Step[] = [];
   let i = 0;
   let j = 0;
+  for (; i < head; i++, j++) out.push({ old: i, now: j });
+  // the longest list of children that both have, in the same order
+  const table: Uint32Array[] = [];
+  for (let r = 0; r <= n; r++) table.push(new Uint32Array(m + 1));
+  for (let r = n - 1; r >= 0; r--) for (let c = m - 1; c >= 0; c--) table[r][c] = a[head + r] === b[head + c] ? table[r + 1][c + 1] + 1 : Math.max(table[r + 1][c], table[r][c + 1]);
   const between = (toI: number, toJ: number) => {
     // Children between two that stay. One that was taken away and one that was put in, with the same name, are
     // one child that changed.
@@ -106,15 +117,16 @@ function steps(old: XmlElement[], now: XmlElement[]): Step[] {
   let x = 0;
   let y = 0;
   while (x < n && y < m) {
-    if (a[x] === b[y]) {
-      between(x, y);
+    if (a[head + x] === b[head + y]) {
+      between(head + x, head + y);
       out.push({ old: i++, now: j++ });
       x++;
       y++;
     } else if (table[x + 1][y] >= table[x][y + 1]) x++;
     else y++;
   }
-  between(n, m);
+  between(head + n, head + m);
+  for (let k = 0; k < tail; k++) out.push({ old: i++, now: j++ });
   return out;
 }
 
