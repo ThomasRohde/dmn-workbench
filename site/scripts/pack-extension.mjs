@@ -13,7 +13,9 @@ import { fileURLToPath } from 'node:url';
 
 const site = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repo = resolve(site, '..');
-const FOLDER = '.github/extensions/dmn-workbench';
+// The folder of the extension in the repository. Newer releases have the plugin layout. Older
+// releases have the extension in .github/extensions. The first folder that the tag has is used.
+const FOLDERS = ['plugin/extensions/dmn-workbench', '.github/extensions/dmn-workbench'];
 const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim();
 const TAG = /^v\d+\.\d+\.\d+$/;
 
@@ -30,6 +32,12 @@ if (tag) {
   tag = 'v' + JSON.parse(git('show', 'HEAD:package.json')).version;
   console.warn(`No release tag found. The download is the folder of HEAD, with the name of ${tag}.`);
 }
+
+const hasFolder = folder => {
+  try { return execFileSync('git', ['cat-file', '-t', `${ref}:${folder}`], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() === 'tree'; } catch { return false; }
+};
+const FOLDER = FOLDERS.find(hasFolder);
+if (!FOLDER) throw new Error(`${ref} has no extension folder. Looked for: ${FOLDERS.join(', ')}.`);
 
 const out = join(site, 'public', 'download');
 rmSync(out, { recursive: true, force: true });
@@ -50,4 +58,4 @@ const info = {
 };
 mkdirSync(join(site, 'src', 'data'), { recursive: true });
 writeFileSync(join(site, 'src', 'data', 'release.json'), JSON.stringify(info, null, 2) + '\n');
-console.log(`Packed ${file} (${Math.round(info.bytes / 1024)} KB) from ${ref}.`);
+console.log(`Packed ${file} (${Math.round(info.bytes / 1024)} KB) from ${ref}:${FOLDER}.`);
