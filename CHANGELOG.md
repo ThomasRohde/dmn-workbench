@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-03
+
 ### Fixed
 
 - "Open" on a built wizard opens the HTML file in the browser of the user. The host opens the file
