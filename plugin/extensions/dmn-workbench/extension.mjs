@@ -391,6 +391,7 @@ function createWizardBuilder(places) {
 }
 
 // ../host-core/src/server.ts
+import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { createHash as createHash2 } from "node:crypto";
 import { readFile as readFile3, stat as stat2, unlink as unlink2 } from "node:fs/promises";
@@ -414,11 +415,23 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
     throw fail(400, "The request body is not JSON.");
   }
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS }) {
+function openWithSystem(fullPath) {
+  const [command, args] = process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", fullPath]] : process.platform === "darwin" ? ["open", [fullPath]] : ["xdg-open", [fullPath]];
+  return new Promise((done, reject) => {
+    const child = spawn(command, args, { stdio: "ignore", detached: true, windowsHide: true });
+    child.once("error", reject);
+    child.once("spawn", () => {
+      child.unref();
+      done();
+    });
+  });
+}
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
   const devAsks = [];
+  const devOpened = [];
   const built = /* @__PURE__ */ new Map();
   const wizard = createWizardBuilder(compilerPlaces2);
   let pageState = null;
@@ -451,6 +464,13 @@ data: ${JSON.stringify(data)}
   };
   const waited = pageWaitMs >= 1e3 ? Math.round(pageWaitMs / 100) / 10 + " seconds" : pageWaitMs + " ms";
   const NOT_LOADED = assistantKind === "copilot" ? `The page of the DMN Workbench canvas has not loaded (waited ${waited}). The page loads when its tab shows: ask the user to bring the DMN Workbench canvas to the front, and to close an older DMN Workbench tab if there is one. Then call the action again.` : `The page of DMN Workbench has not loaded (waited ${waited}). Ask the user to bring the window of DMN Workbench to the front. Then call the action again.`;
+  async function builtWizard(rel) {
+    const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: ".wizard.html" });
+    const data = await readFile3(full);
+    const key = relative3(root, full).split(sep4).join("/");
+    if (built.get(key) !== createHash2("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
+    return { full, key, data };
+  }
   async function askPage(action, input) {
     if (!await waitForPage(() => clients.size > 0)) throw new Error(NOT_LOADED);
     const id = String(nextId++);
@@ -580,13 +600,17 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         return json(200, await wizard.build(root, body.path, built));
       }
       if (req.method === "GET" && resource === "api/wizard/html") {
-        const rel = url.searchParams.get("path") ?? "";
-        const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: ".wizard.html" });
-        const data = await readFile3(full);
-        const key = relative3(root, full).split(sep4).join("/");
-        if (built.get(key) !== createHash2("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
+        const { data } = await builtWizard(url.searchParams.get("path") ?? "");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
         return res.end(data);
+      }
+      if (req.method === "POST" && resource === "api/wizard/open") {
+        const { full, key } = await builtWizard(String((await readBody(req)).path ?? ""));
+        if (dev) {
+          devOpened.push(key);
+          if (devOpened.length > 50) devOpened.shift();
+        } else await openFile(full);
+        return json(200, { ok: true, path: key });
       }
       if (req.method === "GET" && resource === "api/events") {
         res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
@@ -639,6 +663,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         }
       }
       if (dev && req.method === "GET" && resource === "dev/asks") return json(200, { asks: devAsks });
+      if (dev && req.method === "GET" && resource === "dev/opened") return json(200, { opened: devOpened });
       if (dev && req.method === "GET" && resource === "dev/actions") return json(200, { actions: ACTIONS });
       if (dev && req.method === "POST" && resource === "dev/answer") {
         const body = await readBody(req);

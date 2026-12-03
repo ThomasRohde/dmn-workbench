@@ -265,6 +265,20 @@ function LogDialog({ wizard, onClose }: { wizard: GuidedWizard; onClose: () => v
 
 // ------------------------------------------------------------------ the result of "Build HTML file"
 
+/**
+ * Opens the built HTML file. The host opens it in the browser of the user, because the page cannot always open a
+ * new window (the Copilot canvas is a frame inside another app). If the host cannot, the page tries a new window.
+ */
+async function openBuilt(path: string) {
+  try {
+    await api.openWizardHtml(path);
+    toast('The HTML file opens in your browser.');
+  } catch (error) {
+    window.open(api.wizardHtmlUrl(path), '_blank', 'noopener');
+    toast(`The host could not open the file (${String((error as Error)?.message ?? error)}). If no window opened, copy the path and open the file in a browser.`, 'error');
+  }
+}
+
 function BuildResult({ s }: { s: State }) {
   const b = s.wizardBuild;
   if (!b) return null;
@@ -293,7 +307,7 @@ function BuildResult({ s }: { s: State }) {
         {stale && <span class="small muted">You changed the model or the sidecar after this build. Build again to get the changes into the file.</span>}
       </div>
       <span class="grow" />
-      <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built><IconOpen />Open</a>
+      <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built title="Open the HTML file in your browser" onClick={e => { e.preventDefault(); void openBuilt(b.path!); }}><IconOpen />Open</a>
       <button class="btn sm" onClick={async () => { if (!(await copyText(b.fullPath ?? b.path!, 'The path is on the clipboard.'))) toast('The clipboard cannot be used here. Select the path and copy it.', 'error'); }}><IconCopy />Copy path</button>
       {close}
     </div>

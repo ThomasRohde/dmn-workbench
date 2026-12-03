@@ -212,6 +212,10 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the build writes <name>.wizard.html next to the model and shows size and path', size > 100000 && /Built loan-pre-approval\.wizard\.html/.test(await text('[data-build="ok"]')) && /KB|MB/.test(await text('[data-build="ok"]')) && (await text('.wv-build-path')).replace(/\\/g, '/').endsWith('models/loan-pre-approval.wizard.html') && !(await st()).dirty, `${size} ${await text('[data-build="ok"]')}`);
   await shot('24-wizard-built');
   const href = await page.getAttribute('[data-open-built]', 'href');
+  // "Open" asks the host to open the file. The dev server opens no program: it keeps what was asked.
+  await page.click('[data-open-built]'); await page.waitForTimeout(400);
+  const opened = (await (await fetch(URL + 'dev/opened')).json()).opened;
+  check('"Open" asks the host to open the built file in the browser of the user', opened.length === 1 && opened[0] === 'models/loan-pre-approval.wizard.html' && /opens in your browser/.test(await text('.toast')), JSON.stringify(opened));
   const built = await page.context().newPage();
   const builtErrors = [];
   built.on('pageerror', e => builtErrors.push(e.message));
@@ -229,6 +233,19 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await built.locator('.wz-actions button').last().click();
   await built.waitForSelector('.wz-title:has-text("The applicant")');
   check('the built file runs from disk without the workbench', builtErrors.length === 0, builtErrors.join(' | '));
+  // the names of the steps at the top: when they do not fit, only the current step shows its name, and in full
+  const stepper = () => built.evaluate(() => {
+    const nav = document.querySelector('.wz-stepper');
+    const labels = [...nav.querySelectorAll('.wz-stepper-label')];
+    const current = nav.querySelector('.is-current .wz-stepper-label');
+    return { tight: nav.classList.contains('is-tight'), shown: labels.filter(l => l.offsetWidth > 0).length, all: labels.length, cut: labels.some(l => l.offsetWidth > 0 && l.scrollWidth > l.clientWidth + 1), current: current.textContent };
+  });
+  await built.setViewportSize({ width: 1400, height: 900 }); await built.waitForTimeout(300);
+  const roomy = await stepper();
+  await built.evaluate(() => { for (const l of document.querySelectorAll('.wz-stepper-label')) l.textContent += ', with a long name that takes a lot of room'; });
+  await built.setViewportSize({ width: 760, height: 900 }); await built.waitForTimeout(300);
+  const tight = await stepper();
+  check('the step names of a wizard are never cut: when they do not fit, only the current step shows its name', !roomy.tight && roomy.shown === roomy.all && !roomy.cut && tight.tight && tight.shown === 1 && !tight.cut && /The applicant/.test(tight.current), JSON.stringify({ roomy, tight }));
   await built.close();
   const viaAction = (await action('build_wizard')).result;
   check('build_wizard builts the saved wizard and gives path and size', viaAction?.ok === true && viaAction.path === 'models/loan-pre-approval.wizard.html' && viaAction.bytes === size && viaAction.mode === 'form', JSON.stringify(viaAction)?.slice(0, 200));

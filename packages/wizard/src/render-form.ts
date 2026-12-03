@@ -97,18 +97,34 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const done = current >= steps.length;
     const item = (label: string, index: number, state: 'done' | 'current' | 'todo', last = false) => {
       const mark = h('span', { class: 'wz-stepper-mark', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 14) : last ? icon('star', 14) : String(index + 1));
-      const text = h('span', { class: 'wz-stepper-label' }, label);
+      const text = h('span', { class: 'wz-stepper-label', title: label }, label);
       const inner =
         state === 'done' && !last
           ? h('button', { type: 'button', class: 'wz-stepper-button', 'data-goto': String(index), title: `${L.change}: ${label}`, onClick: () => { showProblems = false; wizard.goTo(index); } }, mark, text)
           : h('span', { class: 'wz-stepper-button' }, mark, text);
       return h('li', { class: `wz-stepper-item is-${state}`, 'aria-current': state === 'current' ? 'step' : null }, inner);
     };
-    return h(
+    const nav = h(
       'nav',
       { class: 'wz-stepper', 'aria-label': done ? L.result : `${L.step} ${current + 1} ${L.of} ${steps.length}: ${steps[current]?.title ?? ''}` },
       h('ol', null, steps.map((st, i) => item(st.title, i, i < current ? 'done' : i === current ? 'current' : 'todo')), item(L.result, steps.length, done ? 'current' : 'todo', true)),
     );
+    fitStepper(nav);
+    return nav;
+  };
+
+  /**
+   * When the names of the steps do not fit in one line, each name would be cut to a few letters. Then only the
+   * step where the user is shows its name, in full, and the other steps show their number (the name is the tooltip).
+   */
+  const fitStepper = (nav: HTMLElement) => {
+    const fit = () => {
+      nav.classList.remove('is-tight');
+      const cut = Array.from(nav.querySelectorAll<HTMLElement>('.wz-stepper-label')).some(label => label.scrollWidth > label.clientWidth + 1);
+      nav.classList.toggle('is-tight', cut);
+    };
+    // the observer also calls once when the stepper is on the page, and again when its width changes
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(nav);
   };
 
   const backButton = () =>
