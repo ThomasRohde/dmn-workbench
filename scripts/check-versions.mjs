@@ -10,11 +10,12 @@ const escapeForPattern = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const inSource = (path, name) =>
   new RegExp(String.raw`\b${escapeForPattern(name)}\s*=\s*${QUOTE}([^'"\`]+)${QUOTE}`).exec(read(path))?.[1];
 
+const marketplace = JSON.parse(read('.github/plugin/marketplace.json'));
 const found = {
   'package.json': json('package.json'),
   'plugin/plugin.json': json('plugin/plugin.json'),
-  '.github/plugin/marketplace.json (metadata)': JSON.parse(read('.github/plugin/marketplace.json')).metadata?.version,
-  '.github/plugin/marketplace.json (the plugin)': JSON.parse(read('.github/plugin/marketplace.json')).plugins?.[0]?.version,
+  '.github/plugin/marketplace.json (metadata)': marketplace.metadata?.version,
+  '.github/plugin/marketplace.json (the plugin)': marketplace.plugins?.[0]?.version,
   'packages/engine/package.json': json('packages/engine/package.json'),
   'packages/wizard/package.json': json('packages/wizard/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),
