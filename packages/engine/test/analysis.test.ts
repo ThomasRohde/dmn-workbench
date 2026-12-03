@@ -82,6 +82,43 @@ describe('gap and overlap check', () => {
     expect(d.gaps[0].description).toBe('No rule matches when Day in [date("2026-01-01")..date("2026-06-30")].');
   });
 
+  it('uses a list of allowed numbers: each entry is a value or a range, and together they are what is allowed', () => {
+    // a count: 0, or 1 and more. No value between 0 and 1 is allowed, so the table has no gap there.
+    const counts = (allowed: string, rules: string[][]) => {
+      const m = model('FIRST', ['count(items)'], rules);
+      m.drgElements[0] = { kind: 'inputData', id: 'in_count(items)', name: 'items', variable: { name: 'items' } };
+      tableOf(m).inputs[0].expression.typeRef = 'number';
+      tableOf(m).inputs[0].inputValues = { text: allowed };
+      return analyzeTable(m, 'd');
+    };
+    const rules = [['0', '"none"'], ['1', '"one"'], ['> 1', '"several"']];
+    expect(counts('0, >= 1', rules)).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
+    // a single range leaves the values between 0 and 1 in
+    expect(counts('>= 0', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (0..1).']);
+    // two ranges: the values between them, and after the first, are not allowed
+    expect(counts('[0..10], > 100', [['[0..10]', '"low"'], ['> 100', '"high"']]).status).toBe('complete');
+    expect(counts('[0..10], > 100', [['[0..5]', '"low"'], ['> 100', '"high"']]).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (5..10].']);
+    // not(...): all but these
+    expect(counts('not(< 0, (0..1))', rules).status).toBe('complete');
+    expect(counts('not(< 0)', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (0..1).']);
+  });
+
+  it('says "cannot be checked", and not "gap", when it cannot use the allowed values', () => {
+    const m = model('FIRST', ['n'], [['0', '"none"'], ['>= 1', '"some"']]);
+    // the allowed values use another value: the check does not know them
+    tableOf(m).inputs[0].inputValues = { text: '0, >= Limit' };
+    const a = analyzeTable(m, 'd');
+    expect(a.status).toBe('unknown');
+    expect(a.gaps).toEqual([]);
+    expect(a.reason).toBe('The allowed values of input column 1 ("n") are "0, >= Limit". They use other values, so the check cannot tell if a gap or an overlap is inside the allowed values.');
+    tableOf(m).inputs[0].inputValues = { text: '0, >= ' };
+    expect(analyzeTable(m, 'd').reason).toContain('They have a syntax error');
+    // a table that has no problem without the allowed values has none with them
+    const full = model('FIRST', ['n'], [['< 1', '"none"'], ['>= 1', '"some"']]);
+    tableOf(full).inputs[0].inputValues = { text: '0, >= Limit' };
+    expect(analyzeTable(full, 'd').status).toBe('complete');
+  });
+
   it('does not take a constraint such as not("x") for a full list of values', () => {
     const m = model('UNIQUE', ['Kind'], [['"a"', '1']]);
     tableOf(m).inputs[0].inputValues = { text: 'not("x")' };

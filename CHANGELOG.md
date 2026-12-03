@@ -6,6 +6,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The gap and overlap check does not report a gap when it cannot read the allowed values of a
+  column (they use other values, or have a syntax error). It says "Cannot be checked", with the
+  reason. Before, it left such allowed values out and could report a gap for values that are not
+  allowed. A list of allowed numbers such as `0, >= 1` has tests now.
+
+### Changed
+
+- The skills `dmn-tests` and `wizard-sidecar` say that the files are YAML 1.2, and that `yes` and
+  `no` need quotes for a tool that reads YAML 1.1.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
