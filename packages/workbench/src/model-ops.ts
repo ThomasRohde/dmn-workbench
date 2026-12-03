@@ -178,6 +178,33 @@ export function connect(model: DmnModel, sourceId: string, targetId: string): st
   return null;
 }
 
+const isNote = (a: Artifact): a is TextAnnotation => a.kind === 'textAnnotation';
+/** The notes of the model. */
+export const notesOf = (model: DmnModel): TextAnnotation[] => model.artifacts.filter(isNote);
+/** The elements that a note is attached to. */
+export function attachedTo(model: DmnModel, noteId: string): DrgElement[] {
+  const ids = linksOf(model).filter(l => l.kind === 'association' && (l.source === noteId || l.target === noteId)).map(l => (l.source === noteId ? l.target : l.source));
+  return ids.map(id => model.drgElements.find(e => e.id === id)).filter((e): e is DrgElement => !!e);
+}
+/** The notes that are attached to an element. */
+export function notesOn(model: DmnModel, elementId: string): TextAnnotation[] {
+  return notesOf(model).filter(n => attachedTo(model, n.id).some(e => e.id === elementId));
+}
+/** Find a note by its id or by its text. Throws a clear error when no note fits, or more than one. */
+export function findNote(model: DmnModel, ref: unknown): TextAnnotation {
+  const notes = notesOf(model);
+  const want = String(ref ?? '').trim();
+  const list = () => (notes.length ? ' The notes are: ' + notes.map(n => `${n.id} ("${n.text.length > 60 ? n.text.slice(0, 60) + '…' : n.text}")`).join(', ') + '.' : ' The model has no notes.');
+  if (!want) throw new Error('Give the note: its id or its text.' + list());
+  const byId = notes.find(n => n.id === want);
+  if (byId) return byId;
+  const same = (a: string) => a.trim().replace(/\s+/g, ' ').toLowerCase();
+  let found = notes.filter(n => same(n.text) === same(want));
+  if (!found.length) found = notes.filter(n => same(n.text).startsWith(same(want)));
+  if (found.length === 1) return found[0];
+  throw new Error((found.length ? `More than one note fits "${want}". Use the id of the note.` : `There is no note with the id or the text "${want}".`) + list());
+}
+
 export function removeLink(model: DmnModel, linkId: string) {
   for (const el of model.drgElements) {
     const holder = el as Partial<Record<RequirementKey, { id?: string }[]>>;

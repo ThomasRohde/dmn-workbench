@@ -125,7 +125,7 @@ export function nearestSegment(points: Point[], p: Point): number {
   return best;
 }
 
-function freeSpot(d: Diagram, size: { width: number; height: number }, near?: Point): Bounds {
+export function freeSpot(d: Diagram, size: { width: number; height: number }, near?: Point): Bounds {
   let x = snap(near?.x ?? 40), y = snap(near?.y ?? 40);
   if (!near && d.shapes.length) {
     x = snap(Math.max(...d.shapes.map(s => s.bounds.x + s.bounds.width)) + 40);
@@ -134,6 +134,47 @@ function freeSpot(d: Diagram, size: { width: number; height: number }, near?: Po
   const hit = (bx: number, by: number) => d.shapes.some(s => bx < s.bounds.x + s.bounds.width + 10 && bx + size.width + 10 > s.bounds.x && by < s.bounds.y + s.bounds.height + 10 && by + size.height + 10 > s.bounds.y);
   for (let i = 0; i < 40 && hit(x, y); i++) { x += 30; y += 30; }
   return { x, y, ...size };
+}
+
+/** The size of a note that shows the whole of its text: as wide as given, and as high as its lines need. */
+export function noteSize(text: string, width = 220): { width: number; height: number } {
+  const perLine = Math.max(8, Math.floor((width - 28) / 6.6));
+  const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
+  return { width, height: Math.max(DEFAULT_SIZE.textAnnotation.height, Math.ceil((lines * 18 + 12) / GRID) * GRID) };
+}
+
+export type NoteSide = 'right' | 'left' | 'above' | 'below';
+export const NOTE_SIDES: NoteSide[] = ['right', 'left', 'above', 'below'];
+
+/**
+ * Give a new note its shape. `at` is a point (the top left corner of the note) or a side of the element `besideId`.
+ * Without `at` the note goes to the right of that element, in a spot where nothing else is. Without an element it
+ * goes to the right of the diagram.
+ */
+export function placeNote(model: DmnModel, noteId: string, text: string, besideId?: string, at?: Point | NoteSide) {
+  const d = mainDiagram(model);
+  const size = noteSize(text);
+  d.shapes = d.shapes.filter(s => s.dmnElementRef !== noteId);
+  let bounds: Bounds;
+  if (at && typeof at === 'object') bounds = { x: snap(at.x), y: snap(at.y), ...size };
+  else {
+    const b = besideId ? shapeOf(model, besideId)?.bounds : undefined;
+    const side = at ?? 'right';
+    const gap = 40;
+    const near: Point | undefined = !b ? undefined
+      : side === 'left' ? { x: b.x - gap - size.width, y: b.y + b.height / 2 - size.height / 2 }
+      : side === 'above' ? { x: b.x + b.width / 2 - size.width / 2, y: b.y - gap - size.height }
+      : side === 'below' ? { x: b.x + b.width / 2 - size.width / 2, y: b.y + b.height + gap }
+      : { x: b.x + b.width + gap, y: b.y + b.height / 2 - size.height / 2 };
+    bounds = freeSpot(d, size, near);
+  }
+  d.shapes.push({ id: uid('shape'), dmnElementRef: noteId, bounds });
+}
+
+/** A note with a new text gets more height when the text needs it. It never gets smaller: the user may have set its size. */
+export function growNote(model: DmnModel, noteId: string, text: string) {
+  const shape = shapeOf(model, noteId);
+  if (shape) shape.bounds.height = Math.max(shape.bounds.height, noteSize(text, shape.bounds.width).height);
 }
 
 // ------------------------------------------------------------------ decision services

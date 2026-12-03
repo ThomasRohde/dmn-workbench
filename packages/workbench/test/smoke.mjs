@@ -247,6 +247,23 @@ try {
   check('the proposal view has the same notation, and its hit policy cannot be changed', (await text('.read-only .dt-corner .hit')) === 'U' && (await count('.hit-menu')) === 0 && (await text('.read-only .dt-name')).trim() === 'Credit risk category' && (await count('.read-only .cell[data-merge]')) === 0);
   await shot('03-proposal-removed-rule');
   await page.click('.proposal button:has-text("Reject")');
+  // a note on the diagram from the assistant: the text in full, next to its element, with a line to it
+  {
+    const noteText = 'The limit of 620 comes from the credit policy of 2024, section 3.2. A score of exactly 620 is referred.';
+    const notesBefore = await count('.node.kind-textAnnotation');
+    const noted = await action('propose_change', { title: 'Say where the limit comes from', operations: [{ op: 'add_annotation', text: noteText, attachTo: ['Credit risk category'] }] });
+    await page.waitForFunction(n => document.querySelectorAll('.node.kind-textAnnotation').length === n + 1, notesBefore);
+    const seen = await page.evaluate(text => {
+      const node = [...document.querySelectorAll('.node.kind-textAnnotation')].find(n => n.textContent.includes(text));
+      const span = node?.querySelector('.node-label span'), label = node?.querySelector('.node-label');
+      const box = node?.getBoundingClientRect(), el = document.querySelector('[data-node="d_risk"]').getBoundingClientRect();
+      return node ? { cut: span.scrollHeight > span.clientHeight + 1 || label.scrollHeight > label.clientHeight + 1, rightOf: box.left >= el.right - 1, near: Math.abs((box.top + box.bottom) / 2 - (el.top + el.bottom) / 2) < 120 } : null;
+    }, noteText);
+    check('a note from the assistant shows on the Map with all of its text, next to its element', /New note .* on Credit risk category/.test(noted.result?.changes?.[0] ?? '') && !!seen && !seen.cut && seen.rightOf && seen.near, JSON.stringify({ noted: noted.result?.changes ?? noted, seen }));
+    await shot('03b-proposal-note');
+    await page.click('.proposal button:has-text("Reject")');
+    await page.waitForFunction(n => document.querySelectorAll('.node.kind-textAnnotation').length === n, notesBefore);
+  }
   await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
   await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
   check('accept changes the model', (await state()).dirty);

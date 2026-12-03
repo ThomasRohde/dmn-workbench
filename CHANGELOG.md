@@ -16,6 +16,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Notes on the diagram, for the assistant.** `propose_change` has three new operations: `add_annotation`
+  (a text, the elements that the note is about, and where it goes), `update_annotation` and
+  `remove_annotation`. The note gets a line to each element and a place next to the first one.
+  `get_model_summary` lists the notes with the elements they are attached to, and `get_element` gives the
+  notes of an element. A note on the Map now shows all of its text that has room, not two lines only.
 - The dividers between the panes can be dragged: between the Map and Focus in Split, beside the panel
   of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the
   test cases. A double click takes the normal size back. With the keyboard: Tab to the divider, then

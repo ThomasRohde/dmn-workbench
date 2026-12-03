@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { buildSnapshot, evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
@@ -350,5 +350,108 @@ describe('changes of a table whose rules have no ids', () => {
     // with ids, the ids decide
     const withIds = before.map((r, i) => ({ ...r, id: 'r' + i }));
     expect(matchRules(withIds, [withIds[2], { ...withIds[0], outputEntries: [{ text: '7' }] }])).toEqual({ from: [2, 0], removed: [1] });
+  });
+});
+
+describe('notes on the diagram', () => {
+  const notes = () => getState().model!.artifacts.filter(a => a.kind === 'textAnnotation') as { id: string; text: string }[];
+  const shape = (id: string) => getState().model!.diagrams[0].shapes.find(s => s.dmnElementRef === id)!.bounds;
+  const summary = () => buildSnapshot().summary!.elements as { id: string; name?: string; kind: string; text?: string; attachedTo?: string[]; notes?: { id: string; text: string }[] }[];
+  const overlap = (a: { x: number; y: number; width: number; height: number }, b: typeof a) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+  it('add_annotation makes the note, a line to each element and a shape next to the first element', () => {
+    load('loan-pre-approval');
+    const text = 'The limit of 620 comes from the credit policy of 2024, section 3.2. A score of exactly 620 is referred.';
+    const answer = propose({ title: 'Say where the limit comes from', operations: [{ op: 'add_annotation', text, attachTo: ['Credit risk category', 'Pre-approval'] }] }) as { changes: string[]; testsWithThisChange: { failed: number } };
+    expect(answer.changes).toEqual([`New note "${text.slice(0, 60)}…" on Credit risk category, Pre-approval`]);
+    expect(notes()).toHaveLength(0); // nothing changes before the user accepts
+    const failedBefore = getState().results.filter(r => r.pass === false).length;
+    expect(answer.testsWithThisChange.failed).toBe(failedBefore);
+    acceptProposal();
+
+    const [note] = notes();
+    expect(note.text).toBe(text);
+    const model = getState().model!;
+    const lines = model.artifacts.filter(a => a.kind === 'association') as { id: string; sourceRef: string; targetRef: string }[];
+    expect(lines.map(l => [l.sourceRef, l.targetRef])).toEqual([[note.id, findByName(model, 'Credit risk category')!.id], [note.id, findByName(model, 'Pre-approval')!.id]]);
+    // the diagram: a shape for the note and an edge for each line
+    const box = shape(note.id), first = shape(findByName(model, 'Credit risk category')!.id);
+    expect(box.x).toBeGreaterThanOrEqual(first.x + first.width);
+    expect(box.height).toBeGreaterThan(46); // as high as the text needs
+    for (const s of model.diagrams[0].shapes) if (s.dmnElementRef !== note.id && !model.drgElements.some(e => e.id === s.dmnElementRef && e.kind === 'decisionService')) expect(overlap(box, s.bounds), s.dmnElementRef).toBe(false);
+    for (const l of lines) expect(model.diagrams[0].edges.find(e => e.dmnElementRef === l.id)?.waypoints.length).toBeGreaterThanOrEqual(2);
+    // the file keeps all of it
+    const again = engine.parseDmn(engine.serializeDmn(model)).model!;
+    expect(again.artifacts.filter(a => a.kind === 'textAnnotation').map(a => (a as { text: string }).text)).toEqual([text]);
+    expect(again.artifacts.filter(a => a.kind === 'association')).toHaveLength(2);
+    expect(again.diagrams[0].shapes.some(s => s.dmnElementRef === note.id)).toBe(true);
+
+    // the summary and get_element list the note and what it is attached to
+    expect(summary().find(e => e.kind === 'textAnnotation')).toEqual({ id: note.id, kind: 'textAnnotation', text, attachedTo: ['Credit risk category', 'Pre-approval'] });
+    expect(summary().find(e => e.name === 'Pre-approval')!.notes).toEqual([{ id: note.id, text }]);
+    expect(summary().find(e => e.name === 'Applicant')!.notes).toBeUndefined();
+  });
+
+  it('a note takes a side or a point, and it can stand alone', () => {
+    load('loan-pre-approval');
+    const model = structuredClone(getState().model!), tests = structuredClone(getState().tests);
+    applyOperations(model, tests, [
+      { op: 'add_annotation', text: 'Left', attachTo: 'Pre-approval', position: 'left' },
+      { op: 'add_annotation', text: 'Below', attachTo: ['Pre-approval'], position: 'below' },
+      { op: 'add_annotation', text: 'At a point', position: { x: 1203, y: 404 } },
+      { op: 'add_annotation', text: 'Alone' },
+    ]);
+    const at = (text: string) => model.diagrams[0].shapes.find(s => s.dmnElementRef === (model.artifacts.find(a => a.kind === 'textAnnotation' && a.text === text)!.id))!.bounds;
+    const el = model.diagrams[0].shapes.find(s => s.dmnElementRef === findByName(model, 'Pre-approval')!.id)!.bounds;
+    expect(at('Left').x + at('Left').width).toBeLessThanOrEqual(el.x);
+    expect(at('Below').y).toBeGreaterThanOrEqual(el.y + el.height);
+    expect(at('At a point')).toMatchObject({ x: 1200, y: 400 });
+    expect(model.artifacts.filter(a => a.kind === 'association')).toHaveLength(2);
+    expect(at('Alone')).toBeTruthy();
+  });
+
+  it('a note goes next to an element that the same proposal adds', () => {
+    load('loan-pre-approval');
+    propose({ title: 'New decision with a note', operations: [{ op: 'add_element', kind: 'decision', name: 'Manual review', requires: ['Pre-approval'], expression: 'Pre-approval = "Refer"' }, { op: 'add_annotation', text: 'Asked for by the risk team', attachTo: ['Manual review'] }] });
+    acceptProposal();
+    const model = getState().model!;
+    const el = shape(findByName(model, 'Manual review')!.id), box = shape(notes()[0].id);
+    expect(box.x).toBeGreaterThanOrEqual(el.x + el.width);
+    expect(Math.abs(box.y - el.y)).toBeLessThan(200);
+  });
+
+  it('update_annotation and remove_annotation find the note by its id or by its text', () => {
+    load('loan-pre-approval');
+    propose({ title: 'Two notes', operations: [{ op: 'add_annotation', text: 'From policy 3.2', attachTo: ['Credit risk category'] }, { op: 'add_annotation', text: 'From policy 4.1', attachTo: ['Affordability'] }] });
+    acceptProposal();
+    const [first, second] = notes();
+    const height = shape(first.id).height;
+
+    const long = 'From policy 3.2, in the version of March 2025. The limits changed then: ask the credit team before you change them again, and keep the test cases at the limits.';
+    let answer = propose({ title: 'More detail', operations: [{ op: 'update_annotation', annotation: 'from policy 3.2', text: long }] }) as { changes: string[] };
+    expect(answer.changes).toEqual([`The note "From policy 3.2" changes to "${long.slice(0, 60)}…"`]);
+    acceptProposal();
+    expect(notes().map(n => n.text)).toEqual([long, 'From policy 4.1']);
+    expect(shape(first.id).height).toBeGreaterThan(height);
+
+    answer = propose({ title: 'Remove', operations: [{ op: 'remove_annotation', annotation: second.id }] }) as { changes: string[] };
+    expect(answer.changes).toEqual(['The note "From policy 4.1" is removed']);
+    acceptProposal();
+    const model = getState().model!;
+    expect(notes().map(n => n.id)).toEqual([first.id]);
+    expect(model.artifacts.filter(a => a.kind === 'association')).toHaveLength(1);
+    expect(model.diagrams[0].shapes.some(s => s.dmnElementRef === second.id)).toBe(false);
+    expect(model.diagrams[0].edges.every(e => model.artifacts.some(a => a.id === e.dmnElementRef) || model.drgElements.some(d => JSON.stringify(d).includes(e.dmnElementRef)))).toBe(true);
+  });
+
+  it('says clearly what is wrong with a note operation', () => {
+    load('loan-pre-approval');
+    const run = (ops: Record<string, unknown>[]) => applyOperations(structuredClone(getState().model!), structuredClone(getState().tests), ops as never);
+    expect(() => run([{ op: 'add_annotation', text: ' ' }])).toThrow(/needs a text/);
+    expect(() => run([{ op: 'add_annotation', text: 'x', attachTo: ['Nothing'] }])).toThrow(/no element with the name "Nothing"/);
+    expect(() => run([{ op: 'add_annotation', text: 'x', position: 'middle' }])).toThrow(/right, left, above or below/);
+    expect(() => run([{ op: 'update_annotation', annotation: 'nothing', text: 'x' }])).toThrow(/no note with the id or the text "nothing".*has no notes/);
+    expect(() => run([{ op: 'add_annotation', text: 'Policy A' }, { op: 'add_annotation', text: 'Policy B' }, { op: 'remove_annotation', annotation: 'Policy' }])).toThrow(/More than one note fits "Policy"/);
+    expect(() => run([{ op: 'add_annotation', text: 'Policy A' }, { op: 'update_annotation', annotation: 'Policy A', text: '' }])).toThrow(/Use remove_annotation/);
   });
 });
