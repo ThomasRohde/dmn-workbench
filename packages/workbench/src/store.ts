@@ -771,7 +771,11 @@ function needElement(model: DmnModel, ref: unknown): AnyNode {
     ?? importedByName(model, String(ref))
     // a note, by its id
     ?? notesOf(model).find(n => n.id === ref);
-  if (!el) throw new Error(`There is no element with the name "${ref}". The elements are: ${[...model.drgElements.map(e => e.name), ...importedNames(model)].join(', ')}.`);
+  if (!el) {
+    const notes = notesOf(model);
+    throw new Error(`There is no element with the name or the id "${ref}". The elements are: ${[...model.drgElements.map(e => e.name), ...importedNames(model)].join(', ')}.`
+      + (notes.length ? ` The notes, by id: ${notes.map(n => `${n.id} ("${n.text.length > 60 ? n.text.slice(0, 60) + '…' : n.text}")`).join(', ')}.` : ''));
+  }
   return el;
 }
 /** The gap and overlap check of an element. For an imported element, its own model is checked. */
