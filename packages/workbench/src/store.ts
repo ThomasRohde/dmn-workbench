@@ -12,7 +12,7 @@ import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
 import { elementText, show, whyText } from './describe';
 import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
-import { findNode, decisionsOf, inputsOf, exprOf, neighbours, describeLogic, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
+import { findNode, decisionsOf, inputsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';
@@ -768,8 +768,14 @@ function onAskUpdate(update: api.AskUpdate) {
 function needElement(model: DmnModel, ref: unknown): AnyNode {
   const el = model.drgElements.find(e => e.name === ref) ?? model.drgElements.find(e => e.id === ref) ?? model.drgElements.find(e => e.name.toLowerCase() === String(ref).toLowerCase())
     // an element of an imported model, by its qualified name (rates.Base rate)
-    ?? importedByName(model, String(ref));
-  if (!el) throw new Error(`There is no element with the name "${ref}". The elements are: ${[...model.drgElements.map(e => e.name), ...importedNames(model)].join(', ')}.`);
+    ?? importedByName(model, String(ref))
+    // a note, by its id
+    ?? notesOf(model).find(n => n.id === ref);
+  if (!el) {
+    const notes = notesOf(model);
+    throw new Error(`There is no element with the name or the id "${ref}". The elements are: ${[...model.drgElements.map(e => e.name), ...importedNames(model)].join(', ')}.`
+      + (notes.length ? ` The notes, by id: ${notes.map(n => `${n.id} ("${n.text.length > 60 ? n.text.slice(0, 60) + '…' : n.text}")`).join(', ')}.` : ''));
+  }
   return el;
 }
 /** The gap and overlap check of an element. For an imported element, its own model is checked. */
@@ -788,13 +794,15 @@ function describeCheck(model: DmnModel, el: AnyNode) {
 const hasTable = (el: AnyNode) => exprOf(el)?.kind === 'decisionTable';
 
 function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
-  if (el.kind === 'textAnnotation') return { id: el.id, kind: 'textAnnotation', text: el.text };
+  if (el.kind === 'textAnnotation') return { id: el.id, kind: 'textAnnotation', text: el.text, attachedTo: attachedTo(model, el.id).map(x => x.name) };
   const n = neighbours(model, el.id);
   const e = exprOf(el);
   const out: Record<string, unknown> = {
     id: el.id, name: el.name, kind: el.kind, typeRef: 'variable' in el ? el.variable.typeRef : undefined, logic: describeLogic(el),
     reads: n.reads.map(x => x.name), calls: n.calls.map(x => x.name), usedBy: n.usedBy.map(x => x.name),
   };
+  const notes = notesOn(model, el.id);
+  if (notes.length) out.notes = notes.map(x => ({ id: x.id, text: x.text }));
   if (el.kind === 'bkm') out.parameters = (el.encapsulatedLogic?.parameters ?? []).map(p => ({ name: p.name, typeRef: p.typeRef }));
   if (full && e?.kind === 'literal') out.expression = e.text;
   if (e?.kind === 'decisionTable') {

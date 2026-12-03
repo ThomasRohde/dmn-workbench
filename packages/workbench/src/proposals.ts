@@ -6,7 +6,8 @@ import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engi
 import type { TestsDoc } from './tests-file';
 import { applyExtraOperation, boxedTarget, normalizeOperation } from './copilot/ops';
 import { applyImportOperation } from './imports/ops';
-import { connect, createNode, exprOf, findByName, findByNameOrImported, insertRule, newRule, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
+import { attachedTo, connect, createNode, exprOf, findByName, findByNameOrImported, findNote, insertRule, isImported, newRule, notesOf, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
+import { growNote, placeNote, syncDiagram, NOTE_SIDES, type NoteSide } from './diagram';
 
 export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
 
@@ -144,6 +145,37 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
       case 'add_requirement': { const err = connect(model, needRequired(model, op.requires).id, need(model, op.element ?? op.decision).id); if (err) throw new Error(err); break; }
       case 'remove_element': removeNode(model, needRequired(model, op.element).id); break; // for an imported element: only its node on the Map and the lines to it
       case 'rename_element': { const err = renameNode(model, tests, need(model, op.element).id, String(op.name ?? '')); if (err) throw new Error(err); break; }
+      case 'add_annotation': {
+        const text = String(op.text ?? '').trim();
+        if (!text) throw new Error('add_annotation needs a text.');
+        const names: unknown[] = Array.isArray(op.attachTo) ? op.attachTo : op.attachTo !== undefined && op.attachTo !== null ? [op.attachTo] : [];
+        const targets = [...new Set(names.map(n => needRequired(model, n)))];
+        for (const t of targets) if (isImported(t)) throw new Error(`"${t.name}" is an element of an imported model. A note can be attached only to an element of this model.`);
+        let at: { x: number; y: number } | NoteSide | undefined;
+        const pos = op.position;
+        if (pos && typeof pos === 'object') {
+          if (!Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) throw new Error('The position of a note is {x, y} in the units of the diagram, or one of: right, left, above, below.');
+          at = { x: Number(pos.x), y: Number(pos.y) };
+        } else if (pos !== undefined && pos !== null) {
+          at = String(pos).toLowerCase() as NoteSide;
+          if (!NOTE_SIDES.includes(at)) throw new Error(`The position "${pos}" is not known. Use right, left, above or below, or {x, y}.`);
+        }
+        // the elements of this proposal get their shapes first, so that the note can go next to one of them
+        syncDiagram(model);
+        const note = createNode(model, 'textAnnotation', text);
+        for (const t of targets) { const err = connect(model, note.id, t.id); if (err) throw new Error(err); }
+        placeNote(model, note.id, text, targets[0]?.id, at);
+        break;
+      }
+      case 'update_annotation': {
+        const note = findNote(model, op.annotation ?? op.note);
+        const text = String(op.text ?? '').trim();
+        if (!text) throw new Error('update_annotation needs a text. Use remove_annotation to remove the note.');
+        note.text = text;
+        growNote(model, note.id, text);
+        break;
+      }
+      case 'remove_annotation': removeNode(model, findNote(model, op.annotation ?? op.note).id); break;
       case 'add_test_case': {
         if (!op.name) throw new Error('add_test_case needs a name.');
         if (tests.cases.some(x => x.name === op.name)) throw new Error(`A test case with the name "${op.name}" exists already. Use update_test_case.`);
@@ -237,6 +269,18 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
   }
   const kept = new Set(after.drgElements.map(e => e.id));
   for (const el of before.drgElements) if (!kept.has(el.id)) out.push({ kind: 'remove', elementId: el.id, text: `"${el.name}" is removed` });
+  // the notes on the diagram, and the elements that each one is attached to
+  const short = (t: string) => (t.length > 60 ? t.slice(0, 60) + '…' : t);
+  const on = (m: DmnModel, id: string) => attachedTo(m, id).map(e => e.name);
+  const oldNotes = new Map(notesOf(before).map(n => [n.id, n]));
+  for (const n of notesOf(after)) {
+    const prev = oldNotes.get(n.id);
+    const names = on(after, n.id);
+    if (!prev) { out.push({ kind: 'add', elementId: n.id, text: `New note "${short(n.text)}"${names.length ? ' on ' + names.join(', ') : ''}` }); continue; }
+    if (prev.text !== n.text) out.push({ kind: 'change', elementId: n.id, text: `The note "${short(prev.text)}" changes to "${short(n.text)}"` });
+    if (strip(on(before, n.id).sort()) !== strip([...names].sort())) out.push({ kind: 'change', elementId: n.id, text: `The note "${short(n.text)}" is ${names.length ? 'now on ' + names.join(', ') : 'not attached to an element any more'}` });
+  }
+  for (const n of notesOf(before)) if (!notesOf(after).some(x => x.id === n.id)) out.push({ kind: 'remove', elementId: n.id, text: `The note "${short(n.text)}" is removed` });
   if (strip(before.itemDefinitions) !== strip(after.itemDefinitions)) out.push({ kind: 'change', text: 'The data types change' });
   const oldCases = new Map(testsBefore.cases.map(c => [c.name, c]));
   for (const c of testsAfter.cases) {

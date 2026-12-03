@@ -104,6 +104,9 @@ The most used operations:
 | `add_requirement` | `element`, `requires` |
 | `rename_element` | `element`, `name` (the name also changes in FEEL, tests and sidecar) |
 | `remove_element` | `element` |
+| `add_annotation` | `text`, `attachTo?` (names of elements), `position?` (`right`, `left`, `above`, `below` or `{x, y}`) |
+| `update_annotation` | `annotation` (the id of the note, or its text), `text` |
+| `remove_annotation` | `annotation` |
 | `set_type` | `element`, `typeRef` |
 | `set_expression` | `element`, `text` |
 | `set_table` | `element`, `hitPolicy?`, `inputs` (`{expression, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?}`) |
@@ -116,6 +119,11 @@ The most used operations:
 | `add_test_case` | `name`, `inputs`, `expect`, `description?` |
 | `set_sidecar` | `path`, `value` |
 | `add_import` | `file`, `name?` |
+
+A note on the diagram (a DMN text annotation) explains something to the reader, for example where a rule
+comes from. It changes no result. `add_annotation` puts the note next to the first element of `attachTo`
+and draws a line to each element. `get_model_summary` lists the notes with `kind: textAnnotation` and
+`attachedTo`, and `get_element` gives the `notes` of an element.
 
 Example: change one cell, add a note and add a test case in one proposal. The model is the sample
 `loan-pre-approval.dmn`. Its table `Credit risk category` has two input columns and one output column.

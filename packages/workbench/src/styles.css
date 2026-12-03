@@ -174,7 +174,9 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .node-label span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .node-label small { font-size: 11px; line-height: 14px; color: var(--fg-2); }
 .kind-decision .node-label { font-size: 15px; font-weight: 500; }
-.kind-textAnnotation .node-label { align-items: flex-start; text-align: left; font-size: 13px; color: var(--fg-2); padding-left: 16px; }
+.kind-textAnnotation .node-label { align-items: flex-start; justify-content: safe center; text-align: left; font-size: 13px; color: var(--fg-2); padding-left: 16px; }
+/* a note shows all of its text that has room, not two lines only */
+.kind-textAnnotation .node-label span { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; }
 .node-rename { width: calc(100% - 12px); height: calc(100% - 12px); margin: 6px; border: 1px solid var(--color-sky-500); border-radius: 3px; text-align: center; font: 14px var(--font-sans); color: var(--fg-brand); background: #fff; outline: none; padding: 0 6px; }
 .chip rect { fill: var(--bg-surface); stroke: var(--color-navy-300); stroke-width: 1; }
 .chip text { font: 12px var(--font-mono); fill: var(--fg-brand); }

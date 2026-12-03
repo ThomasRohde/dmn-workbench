@@ -146,6 +146,21 @@ In these operations, `decision` is the name of the decision or BKM that has the 
 | `set_type` | `element`, `typeRef` | Sets the type of an element. |
 | `set_description` | `element`, `description?`, `question?` | Sets the description, and the question of a decision. |
 
+#### Notes on the diagram
+
+A note (a DMN text annotation) explains something to the reader, right on the diagram: where a rule comes from, or
+what is special about it. A note changes no result.
+
+| `op` | Fields | What it does |
+|---|---|---|
+| `add_annotation` | `text`, `attachTo?`, `position?` | Adds a note. `attachTo` is a list of element names: the note gets a line to each one, and it goes next to the first one. `position` is `right` (the default), `left`, `above` or `below` of that element, or `{x, y}` on the diagram. Without `attachTo` the note goes to the right of the diagram. The note is as high as its text needs. |
+| `update_annotation` | `annotation`, `text` | Changes the text of a note. `annotation` is the id of the note, or its text (the whole text, or the start of it when only one note starts so). |
+| `remove_annotation` | `annotation` | Removes a note and its lines. |
+
+`get_model_summary` lists each note in `elements` with `kind: "textAnnotation"`, its `id`, its `text` and
+`attachedTo` (the names of the elements). `get_element` gives the `notes` of an element (`id` and `text`),
+and it takes the id of a note too. A note cannot be attached to an element of an imported model.
+
 #### Data types
 
 | `op` | Fields | What it does |
