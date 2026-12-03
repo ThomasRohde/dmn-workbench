@@ -566,6 +566,14 @@ try {
       if (again !== fresh || fresh !== `${want} / ${want}`) wrong.push(`${allowed}: ${again} | fresh: ${fresh}`);
     }
     check('open_file on the path that is open gives the analysis of the new text', wrong.length === 0, wrong.join(' ; '));
+    // the cause that was found: the assistant sent open_file and the next action at the same moment
+    await writeFile(file, reopen('&gt;= 0'));
+    const atOnce = () => Promise.all([action('open_file', { path: 'models/reopen.dmn' }), action('analyze_table', { element: 'D' }), action('validate_model'), action('get_model_summary')]);
+    const told = (r) => [r[1].result?.summary ?? r[1].error, r[2].result?.tables?.[0]?.summary ?? r[2].error, r[3].result?.file ?? r[3].error].join(' / ');
+    const samePath = told(await atOnce());
+    await action('open_file', { path: 'models/order-price.dmn' });
+    const otherPath = told(await atOnce());
+    check('actions that come together with open_file wait for it', samePath === '1 gap / 1 gap / models/reopen.dmn' && otherPath === samePath, `${samePath} | ${otherPath}`);
     await action('open_file', { path: 'models/order-price.dmn' });
     await rm(file, { force: true }).catch(() => {});
   }

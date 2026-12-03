@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-03
+
+### Fixed
+
+- Actions of the assistant run one at a time, in the order they come. Before, an assistant that sent
+  `open_file` and another action at the same moment (for example `analyze_table`) got the answer of
+  the second action for the model that was open before. `get_model_summary` right after `open_file`
+  could also tell about the old model for a moment.
+
 ## [0.5.1] - 2026-12-03
 
 ### Fixed

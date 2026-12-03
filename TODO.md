@@ -3,11 +3,11 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.5.1: save keeps the form of the file, a new icon).
+Last update: 3 December 2026 (version 0.5.2: the actions of the assistant run one at a time).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.5.1. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0 and 0.5.1 have their tags, each with the installer of the desktop app in the release.
+have version 0.5.2. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1 and 0.5.2 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
@@ -22,12 +22,6 @@ have their tags. Versions 0.5.0 and 0.5.1 have their tags, each with the install
   in the installed app. `npm audit fix` changes nothing; the fix needs a newer `electron-builder`. Take it when
   there is one. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
   22, 24 and 26.
-- **A stale table check after `open_file` on the open path (reported 3 December 2026, not reproduced).**
-  The report: `open_file` on the path that is already open loaded the new XML, but the table check showed the
-  result of the old text, in both directions. Another file and back made it right. 120 tries on one view with
-  one model without imports gave the right result every time, and the browser check now has this case. Not
-  known: whether the model had imports, and whether a second view was open (the assistant talks only to the
-  newest view). If it happens again: keep the file open, note the version, and copy the answer of the tool.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
 

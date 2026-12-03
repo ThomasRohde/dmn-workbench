@@ -68,6 +68,7 @@ A case in `propose_test_cases` has `name` and `inputs` (both necessary), `expect
 
 The extension process answers these actions itself: `get_model_summary`, `get_selection` and `get_proposal_status` (from the last state that the page sent), `list_models` and `build_wizard`.
 For `open_file` it checks the path, and then the page opens the file.
+The actions run one at a time, in the order they come. So an action that is sent together with `open_file` waits until the file is loaded.
 The page answers all other actions, because the model and the engine are there.
 
 An action that comes just after the canvas opened waits up to 10 seconds for the page to load. An action fails with a clear message when the page has not loaded (the message says how to show it), when no model is open, or when the page does not answer in 20 seconds.
