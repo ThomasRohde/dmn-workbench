@@ -40,7 +40,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "0.4.1";
+var HOST_VERSION = "0.5.0";
 
 // ../host-core/src/actions.ts
 var text = { type: "string" };
