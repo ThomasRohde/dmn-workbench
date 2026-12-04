@@ -46,3 +46,6 @@ export function KindGlyph({ kind }: { kind: string }) {
     </svg>
   );
 }
+export const IconTable = icon(<><rect x="2" y="2.500" width="12" height="11" rx="1" /><path d="M2 6.500h12M2 10h12M6.500 6.500v7" /></>);
+export const IconList = icon(<><path d="M6 4h8M6 8h8M6 12h8" /><path d="M2.500 4h.5M2.500 8h.5M2.500 12h.5" /></>);
+export const IconGroup = icon(<><rect x="2" y="2.500" width="12" height="11" rx="1" /><path d="M4.500 6.500h2.500M9 6.500h2.500M4.500 9.500h2.500M9 9.500h2.500" /></>);

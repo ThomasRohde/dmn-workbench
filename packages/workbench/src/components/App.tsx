@@ -18,6 +18,7 @@ import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
+import { ValueViewer } from './ValueView';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
@@ -206,6 +207,7 @@ export function App() {
       {s.ask && <AskDialog />}
       <CopilotHost />
       {s.help && <HelpSheet />}
+      <ValueViewer />
       {s.confirm && <ConfirmDialog />}
       {s.toast && <div class={`toast ${s.toast.kind}`} role="status">{s.toast.text}</div>}
     </div>

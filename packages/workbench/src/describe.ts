@@ -22,12 +22,12 @@ export function shortNumber(text: string, places = 4): string {
   return (m[1] && /[1-9]/.test(out) ? '-' : '') + out;
 }
 
-/** Show a value. The engine formats it; long decimals are cut for display only. */
-export function show(value: unknown, max = 0): string {
+/** Show a value as FEEL text. The engine formats it; long decimals are cut for display only, unless `exact`. */
+export function show(value: unknown, max = 0, exact = false): string {
   let text: string;
   try {
     text = value === undefined ? '' : engine.formatValue(value);
-    if (engine.typeOf(value) === 'number') text = shortNumber(text);
+    if (!exact && engine.typeOf(value) === 'number') text = shortNumber(text);
   } catch { text = String(value); }
   return max && text.length > max ? text.slice(0, max - 1) + '…' : text;
 }

@@ -8,6 +8,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Readable values in the test cases table.** A result that is a list or a group of values no longer
+  shows as cut FEEL text such as `[{id: "t1", ki…`. It shows as a summary, for example "6 rows", and a
+  click opens the value viewer: a list of groups is a table, a group is rows of name and value, a list
+  is chips or lines. A single value reads as text for people: no quotes, digit groups, "1 Mar 2026",
+  Yes and No. The switch "Readable / FEEL" in the viewer shows the exact FEEL text; the workbench
+  remembers the choice, and with FEEL the single values in the table are FEEL text as before. The
+  viewer copies the value as text (a table pastes into a sheet), as FEEL or as JSON. This is the first
+  part of "Readable values"; the other views follow.
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.
