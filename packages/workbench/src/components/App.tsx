@@ -19,6 +19,7 @@ import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ValueViewer } from './ValueView';
+import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
 import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
@@ -122,6 +123,7 @@ function Welcome({ s }: { s: State }) {
 
 export function App() {
   const s = useStore();
+  useValues(); // a change of "Readable or FEEL" draws all values again
   const rootRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(() => window.innerWidth);
   useEffect(() => {

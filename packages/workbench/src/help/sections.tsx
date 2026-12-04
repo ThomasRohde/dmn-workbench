@@ -327,7 +327,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>The editor</b> colours the text: names, numbers, text and words such as <Code>if</Code>. A line that starts with <Code>//</Code> is a comment.</li>
           <li><b>Completion.</b> Press <Keys k="Ctrl|Space" /> to see the names that you can use here: the inputs and decisions that this node reads, their fields, and the built-in functions. <Keys k="Tab" /> or <Keys k="Enter" /> takes the suggestion.</li>
           <li><b>Errors.</b> The engine checks the text while you type. A wrong place gets a red line. Point at the line to read the message. The problems are also listed under the editor.</li>
-          <li><b>Live values.</b> Beside the editor, Focus lists the values that the expression reads in the selected test case, and the result.</li>
+          <li><b>Live values.</b> Beside the editor, Focus lists the values that the expression reads in the selected test case, and the result. A list or a group shows as a summary such as “6 rows”; click it to see the full value. The result of the open decision shows in full.</li>
         </ul>
         <Note>An expression can only use the nodes that have a line to this node on the Map. If a name is “not known here”, draw the line first.</Note>
         <p><a href="#help-feel" data-help-go="feel">FEEL in short</a> is a reference with examples that you can change.</p>

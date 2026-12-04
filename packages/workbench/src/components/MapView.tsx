@@ -25,6 +25,7 @@ import { importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 import { placeToolbar, withDecorations } from '../toolbar-place';
+import { ValueInline, lineText } from './ValueView';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -54,13 +55,13 @@ function chipFor(s: State, model: DmnModel, node: AnyNode): { text: string; tone
     const r = result?.evaluation?.decisions[node.id];
     if (!r) return null;
     const check = result?.checks[node.name];
-    return { text: show(r.value, 26), tone: check && !check.pass ? 'bad' : 'plain' };
+    return { text: lineText(r.value, 26), tone: check && !check.pass ? 'bad' : 'plain' };
   }
   if (node.kind === 'bkm') {
     // a function has a value each time it is called: show the first call, and how many there were
     const calls = callsOf(result?.evaluation, node.id);
     if (!calls.first) return null;
-    return { text: show(calls.first.value, 22) + (calls.count > 1 ? ` ×${calls.count}` : ''), tone: 'plain' };
+    return { text: lineText(calls.first.value, 22) + (calls.count > 1 ? ` ×${calls.count}` : ''), tone: 'plain' };
   }
   if (node.kind === 'inputData') {
     // inputs show their value when they are selected or when the selected node reads them
@@ -73,10 +74,10 @@ function chipFor(s: State, model: DmnModel, node: AnyNode): { text: string; tone
       const logic = reads ? JSON.stringify(exprOf(sel) ?? '') : '';
       const all = Object.entries(v);
       const used = all.filter(([k]) => logic.includes(node.name + '.' + k));
-      const text = (used.length ? used : all).map(([k, x]) => k + ' ' + (typeof x === 'object' && x ? '…' : show(x))).join(', ');
+      const text = (used.length ? used : all).map(([k, x]) => k + ' ' + (typeof x === 'object' && x ? '…' : lineText(x))).join(', ');
       return { text: text.length > 40 ? text.slice(0, 39) + '…' : text, tone: 'plain' };
     }
-    return { text: show(v, 26), tone: 'plain' };
+    return { text: lineText(v, 26), tone: 'plain' };
   }
   return null;
 }
@@ -728,6 +729,8 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const e = exprOf(node);
   const result = node.kind === 'decision' ? currentResult(s)?.evaluation?.decisions[node.id] : undefined;
   const calls = node.kind === 'bkm' ? callsOf(currentResult(s)?.evaluation, node.id) : null;
+  const shownCase = currentCase(s);
+  const caseCaption = shownCase ? `Test case “${shownCase.name}”` : undefined;
   const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => select(x.id)}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
   return (
     <aside class="inspector" aria-label="Selected node">
@@ -748,14 +751,14 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
       {result && (
         <div class="stack-4 sep">
           <span class="cap">Result for the selected case</span>
-          <span class="big-value">{show(result.value, 60)}</span>
+          <span class="big-value"><ValueInline value={result.value} title={node.name} caption={caseCaption} max={60} maxRows={4} /></span>
           {result.table && <span class="muted">{result.table.selectedRules.length ? `Rule ${result.table.selectedRules.map(i => i + 1).join(', ')} matched.` : 'No rule matched.'}</span>}
         </div>
       )}
       {calls?.first && (
         <div class="stack-4 sep">
           <span class="cap">{calls.count === 1 ? 'Result of its call in the selected case' : `First of ${calls.count} calls in the selected case`}</span>
-          <span class="big-value">{show(calls.first.value, 60)}</span>
+          <span class="big-value"><ValueInline value={calls.first.value} title={`${node.name}, first call`} caption={caseCaption} max={60} maxRows={4} /></span>
         </div>
       )}
       <button class="btn outline" onClick={() => openFocus(node.id, narrow)}>Open in Focus</button>

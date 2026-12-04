@@ -7,8 +7,9 @@ import { useState } from 'preact/hooks';
 import { shapeOf, summarize, readable, readableText, differences, pathKey, pathLabel, type Difference, type ValuePath, type ValueShape, type ValueSummary } from '@dmn-workbench/wizard';
 import { matchesExpected } from '../tests-file';
 import { show } from '../describe';
+import * as engine from '../engine';
 import { toast } from '../store';
-import { closeViewer, openViewer, setValueMode, useValues, type ViewerState } from '../value-viewer';
+import { closeViewer, openViewer, setValueMode, useValues, valueMode, type ValueMode, type ViewerState } from '../value-viewer';
 import { Dialog } from './Dialogs';
 import { IconClose, IconCopy, IconGroup, IconList, IconTable } from './icons';
 
@@ -105,9 +106,61 @@ export function valueText(json: unknown, feel: string, mode: 'readable' | 'feel'
   return mode === 'feel' ? feel : readable(json);
 }
 
+/** A value of the engine as plain JSON. A value that is JSON already stays as it is. */
+export const jsonOf = (value: unknown): unknown => {
+  if (value === undefined) return undefined;
+  try { return engine.toJson(value as never); } catch { return value; }
+};
+
+const cutAt = (text: string, max: number) => (max > 0 && text.length > max ? text.slice(0, max - 1) + '…' : text);
+
+/** A value in one line of text, for a sentence or a label: a single value as text, a list or a group as its count ("6 rows"). */
+export function lineText(value: unknown, max = 0, mode: ValueMode = valueMode()): string {
+  const json = jsonOf(value);
+  return summarize(json)?.count ?? cutAt(valueText(json, show(value), mode), max);
+}
+
+/** True for a list or a group: a value that does not fit in a sentence. */
+export const isStructured = (value: unknown): boolean => summarize(jsonOf(value)) !== null;
+
+interface InlineProps {
+  /** The value of the engine, or a JSON value. */
+  value: unknown;
+  title: string;
+  caption?: string;
+  /** Cut the text of a single value after this many characters. */
+  max?: number;
+  /** Rows of a table to show before "Show all". */
+  maxRows?: number;
+  /** For a failed check of a test case: the expected value. The viewer then shows what differs. */
+  expected?: unknown;
+}
+
+/**
+ * A value in a place with room. A single value is text. A list or a group shows in full with its shape,
+ * and a link opens it in the value viewer (with what differs, when the test case expects another value).
+ */
+export function ValueInline({ value, title, caption, max = 0, maxRows = 4, expected }: InlineProps) {
+  const { mode } = useValues();
+  const json = jsonOf(value);
+  if (!summarize(json)) {
+    const feel = show(value);
+    const text = valueText(json, feel, mode);
+    return <span class="v-one" title={mode === 'feel' && text.length <= (max || Infinity) ? undefined : feel}>{cutAt(text, max)}</span>;
+  }
+  const marks = expected === undefined ? undefined : new Set(testDifferences(expected, json).map(d => pathKey(d.path)));
+  const open = (e: Event) => openViewer({ title, caption, json, feel: feelOf(value), ...(expected === undefined ? {} : { expected: { json: expected, feel: feelOf(expected) } }), returnTo: e.currentTarget as HTMLElement });
+  return (
+    <span class="v-inline">
+      {mode === 'readable' ? <ValueView json={json} maxRows={maxRows} marks={marks} /> : <span class="v-feel">{cutAt(show(value), 240)}</span>}
+      <button type="button" class="link small v-open" onClick={open}>{expected === undefined ? 'Open in the viewer' : 'Show what differs'}</button>
+    </span>
+  );
+}
+
 interface CellProps {
-  /** The value as plain JSON. */
-  json: unknown;
+  /** The value as plain JSON. Left out: it is made from `value`. */
+  json?: unknown;
   /** The FEEL value of the engine when there is one, else the JSON value. For the FEEL text. */
   value?: unknown;
   /** The name of the value, for the viewer. */
@@ -128,6 +181,7 @@ interface CellProps {
  */
 export function ValueCell({ json, value, title, caption, preview = true, cls = 'val', max = 0, expected }: CellProps) {
   const { mode } = useValues();
+  if (json === undefined) json = jsonOf(value);
   const summary = summarize(json);
   const raw = value === undefined ? json : value;
   if (!summary) {

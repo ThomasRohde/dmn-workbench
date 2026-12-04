@@ -19,6 +19,7 @@ import {
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
 import { show, toast, openAsk } from '../store';
+import { lineText } from './ValueView';
 import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
@@ -502,7 +503,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     } else if (r === DEF) {
       content = <><span class="def-label">Default</span>{value ? <u class="def-value">{value}</u> : <span class="placeholder">none</span>}</>;
     } else if (r === TYPE) {
-      const live = trace && column.part === 'input' ? show(trace.inputValues[column.i], 22) : undefined;
+      const live = trace && column.part === 'input' ? lineText(trace.inputValues[column.i], 22) : undefined;
       content = <><span class={value ? '' : 'inferred'}>{value || inferred || 'Any'}</span>{live !== undefined && <span class="live-val" title="Value in the selected test case">{live}</span>}</>;
     } else if (kind === 'text') {
       content = value ? <span class="plain">{value}</span> : r === HEAD ? <span class="placeholder">Name</span> : null;

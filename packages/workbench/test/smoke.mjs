@@ -227,7 +227,7 @@ try {
   check('the function node on the map has a value chip', /1100.27/.test(await text('[data-node="bkm_instalment"] .chip')));
   await page.click('[data-node="bkm_instalment"] .shape');
   await page.waitForSelector('.call-list li');
-  check('Focus lists the call of the function with arguments and result', /Affordability/.test(await text('.call-list li')) && /180000/.test(await text('.call-list li')) && /1100.27/.test(await text('.call-result')));
+  check('Focus lists the call of the function with arguments and result', /Affordability/.test(await text('.call-list li')) && /180.000/.test(await text('.call-list li')) && /1100.27/.test(await text('.call-result')));
   check('"Try it" starts with the values of the case', /^1100.27/.test(await text('[data-try-result]')), await text('[data-try-result]'));
   await page.fill('#try-0', '1200'); await page.fill('#try-1', '0'.padEnd(1)); await page.fill('#try-1', '0.12'); await page.fill('#try-2', '12');
   await page.waitForTimeout(200);
