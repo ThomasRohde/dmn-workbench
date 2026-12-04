@@ -5,7 +5,8 @@
  * for "no value" gives the expected result. So a warning never makes a case fail, but every answer and the
  * test rail show it.
  */
-import type { DmnModel, EvaluationResult, ItemDefinition } from './engine';
+import { inputsFor } from './engine';
+import type { DmnModel, EngineInput, EvaluationResult, ItemDefinition } from './engine';
 
 export interface CaseNotes {
   /** An input value does not fit the model: a wrong kind, a wrong form, an unknown name or field, no value. */
@@ -47,6 +48,22 @@ function missingInItem(model: DmnModel, v: unknown, item: ItemDefinition, label:
 }
 
 /**
+ * Does the case give a value to this input of an imported model? The engine takes the value by namespace
+ * (`namespace#id`, `namespace#name`), under the qualified name (`rates.Customer`), nested under the import
+ * names (`{ rates: { Customer } }`), or under the plain name when the import has no name. A model can be
+ * imported under more than one name, so a nested value under any name counts.
+ */
+function givenImported(values: Record<string, unknown>, i: EngineInput): boolean {
+  const local = i.localName ?? i.name;
+  if (own(values, i.id) || own(values, `${i.modelNamespace}#${local}`) || own(values, i.name)) return true;
+  if (Object.keys(values).some(k => k.endsWith('.' + local))) return true;
+  const nested = (node: unknown, depth: number): boolean =>
+    depth <= 4 && typeof node === 'object' && node !== null && !Array.isArray(node) &&
+    (own(node, local) && depth > 0 || Object.values(node).some(v => nested(v, depth + 1)));
+  return nested(values, 0);
+}
+
+/**
  * The notes of a case. `evaluation`: what the engine gave for these inputs. `modelProblems`: the messages of the
  * check of the model, so that a problem of the model is not said again for each case.
  */
@@ -69,6 +86,11 @@ export function caseNotes(model: DmnModel, inputs: Record<string, unknown> | und
       continue;
     }
     missingFields(model, values[key], e.variable.typeRef, e.name, remarks, 0);
+  }
+  // the inputs of imported models that a decision of this model needs
+  for (const i of inputsFor(model)) {
+    if (i.modelNamespace === undefined || i.modelNamespace === model.namespace) continue;
+    if (!givenImported(values, i)) add(inputWarnings, `The input "${i.name}" has no value. A decision reads it, and gets null.`);
   }
   if (remarks.length > MAX_REMARKS) {
     const more = remarks.length - MAX_REMARKS;
