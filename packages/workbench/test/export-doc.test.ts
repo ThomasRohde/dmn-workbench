@@ -305,3 +305,14 @@ describe('the type that an expression declares for itself', () => {
     expect(exprBlocks(list as never)[0].kind).toBe('table');
   });
 });
+
+describe('a call of a function that is written in place', () => {
+  it('shows the whole body of the function, not a placeholder', () => {
+    const callee = { kind: 'function', parameters: [], body: { kind: 'relation', columns: [{ name: 'a' }], rows: [{ cells: [{ kind: 'context', entries: [{ expression: { kind: 'literal', text: '42' } }] }] }] } };
+    const blocks = exprBlocks({ kind: 'invocation', callee, bindings: [] } as never);
+    const facts = blocks.find(b => b.kind === 'facts') as { rows: { label: string; value: string }[] };
+    const calls = facts.rows.find(r => r.label === 'Calls')!.value;
+    expect(calls).toContain('42');
+    expect(calls).toBe(logicText(callee as never));
+  });
+});
