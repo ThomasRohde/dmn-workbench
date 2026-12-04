@@ -35,8 +35,8 @@ const OPERATIONS =
   'add_rule {decision, when: [one unary test text for each input column, "-" for any] or {"<input expression>": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; ' +
   'update_rule {decision, rule (1-based), when?, then?, note?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; ' +
   'remove_rule {decision, rule}; duplicate_rule {decision, rule}; move_rule {decision, rule, to (new position, 1-based)}; ' +
-  'set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, "" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER}; ' +
-  'set_table {element, hitPolicy?, inputs: [{expression (FEEL), typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; ' +
+  'set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, "" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy?: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER, aggregation?: SUM|MIN|MAX|COUNT (only with COLLECT: the table then gives one number and not a list; "" removes it)}; ' +
+  'set_table {element, hitPolicy?, aggregation? (SUM|MIN|MAX|COUNT, only with COLLECT), inputs: [{expression (FEEL), label?, typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; ' +
   'set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With "entry" (the name of an entry of a boxed context, "result" for the last one) or "path" (as in the request, for example "entry0/body") it changes only that one expression inside a boxed expression; ' +
   'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; ' +
   'add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); ' +
@@ -46,7 +46,8 @@ const OPERATIONS =
   'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; ' +
   'set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: ["steps", 0, "fields", "monthly income", "label"], value: "Income per month"} or {path: "presentation.title", value: "Loan check"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar; ' +
   'add_import {file (path of a .dmn file from the workspace root, see list_imports), name? (default: from the name of that model)} imports another model: its elements then have qualified names such as rates.Base rate, usable in the same proposal (add_requirement {element: "Price", requires: "rates.Base rate"}, then use rates.Base rate in the FEEL); ' +
-  'rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true).';
+  'rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true). ' +
+  'An operation with a field that is not named here is refused, and so is the whole proposal: use only these fields.';
 
 export const ACTIONS: ActionInfo[] = [
   // ---- read the state
@@ -137,6 +138,7 @@ export const ACTIONS: ActionInfo[] = [
               entry: { ...text, description: 'set_expression: the name of one entry of a boxed context. Only that entry changes.' },
               allowedValues: { ...text, description: 'Unary tests text, for example "\\"Low\\", \\"High\\"" or "[0..100]".' },
               note: text, name: text, kind: text, typeRef: text, hitPolicy: text, label: text,
+              aggregation: { type: 'string', enum: ['SUM', 'MIN', 'MAX', 'COUNT', ''], description: 'set_table, set_hit_policy: only with the hit policy COLLECT. The table then gives one number and not a list. "" removes it.' },
               text: { ...text, description: 'set_expression, set_cell, add_annotation and update_annotation: the new text. Not for set_description: that one takes "description" and "question".' },
               description: { ...text, description: 'set_description, add_element, add_input: the description of the element ("" removes it). add_test_case, update_test_case: why the case exists.' },
               question: { ...text, description: 'set_description, add_element: the question that a decision answers ("" removes it).' },
@@ -145,7 +147,7 @@ export const ACTIONS: ActionInfo[] = [
               expression: { ...text, description: 'add_element: the FEEL expression of the new decision or BKM. set_column: the new expression of an input column.' },
               parameters: { type: 'array', description: 'add_element with kind bkm: the parameters, each {name, typeRef?}.', items: { type: 'object', properties: { name: text, typeRef: text }, required: ['name'] } },
               index: { type: 'integer', minimum: 1, description: 'add_rule: the position of the new rule, from 1. Default: at the end.' },
-              inputs: { description: 'set_table: the input columns, each {expression, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name.' },
+              inputs: { description: 'set_table: the input columns, each {expression, label?, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name.' },
               outputs: { type: 'array', description: 'set_table: the output columns, each {name?, typeRef?}.' },
               rules: { type: 'array', description: 'set_table: the rules, each {when: [...], then: [...], note?}.' },
               expect: { type: 'object', description: 'add_test_case, update_test_case: the expected result of each decision that the case checks, by decision name.' },

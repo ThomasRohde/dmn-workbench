@@ -12115,6 +12115,23 @@ var EngineImpl = class _EngineImpl {
     return void 0;
   }
   /** Finds a type by the name in a typeRef: a type of this model, or `importName.typeName` for a type of an imported model. */
+  /** Whether a type is a list or one value. Undefined when the type is open (none, `Any`) or not known. */
+  shapeOfType(typeRef) {
+    let ref = typeRef?.trim();
+    let unit = this;
+    for (let depth = 0; ref && depth < 20; depth++) {
+      if (ref === "Any") return void 0;
+      if (/^list</.test(ref)) return "list";
+      if (SIMPLE_TYPES[ref] || /^(context|function|range)</.test(ref)) return "single";
+      const found = unit.lookupType(ref);
+      if (!found) return void 0;
+      if (found.item.isCollection) return "list";
+      if (found.item.components.length || !found.item.typeRef) return found.item.components.length ? "single" : void 0;
+      ref = found.item.typeRef.trim();
+      unit = found.unit;
+    }
+    return void 0;
+  }
   lookupType(typeRef, seen) {
     if (!typeRef) return void 0;
     const mine = this.types.get(typeRef);
@@ -12456,6 +12473,15 @@ var EngineImpl = class _EngineImpl {
         continue;
       }
       this.checkExpression(expr, scope, e, issues, imports);
+      if (e.kind === "decision" && expr.kind === "decisionTable") {
+        const type = e.variable.typeRef;
+        const shape = this.shapeOfType(type);
+        const manyRules = expr.hitPolicy === "RULE ORDER" || expr.hitPolicy === "OUTPUT ORDER" || expr.hitPolicy === "COLLECT" && !expr.aggregation;
+        if (manyRules && shape === "single")
+          add("warning", "RESULT_TYPE", `The table of "${e.name}" gives a list (hit policy ${expr.hitPolicy}${expr.hitPolicy === "COLLECT" ? " with no aggregation" : ""}), but the type "${type}" of "${e.name}" is one value. The result does not fit the type, so a decision that reads "${e.name}" gets no value.${expr.hitPolicy === "COLLECT" ? " Set an aggregation (SUM, MIN, MAX or COUNT), or" : " Change the hit policy, or"} give "${e.name}" a type that is a list.`, e);
+        else if (expr.hitPolicy === "COLLECT" && expr.aggregation && shape === "list")
+          add("warning", "RESULT_TYPE", `The table of "${e.name}" gives one number (hit policy COLLECT with ${expr.aggregation}), but the type "${type}" of "${e.name}" is a list. Remove the aggregation, or give "${e.name}" the type number.`, e);
+      }
     }
     const state = /* @__PURE__ */ new Map();
     const visit = (from, ref, path) => {

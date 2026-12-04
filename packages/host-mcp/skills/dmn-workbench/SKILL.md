@@ -92,7 +92,7 @@ Give a `title` (a few words) and a `description` (one or two sentences for the u
 or more of these parts:
 
 - `operations`: a list of small operations. Use this for most changes. Use only the fields of the
-  table below: a field that an operation does not know is ignored today.
+  table below: an operation with another field is refused, and the proposal with it.
 - `dmn`: the full new DMN XML. Use it only for a large change. Elements that stay must keep their ids.
 - `tests`: the full new text of the tests file.
 - `sidecar`: the full new text of the wizard sidecar.
@@ -115,12 +115,12 @@ The most used operations:
 | `set_type` | `element`, `typeRef` |
 | `set_description` | `element`, `description?`, `question?` (at least one of the two; `""` removes it) |
 | `set_expression` | `element`, `text` |
-| `set_table` | `element`, `hitPolicy?`, `inputs` (`{expression, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?}`) |
+| `set_table` | `element`, `hitPolicy?`, `aggregation?`, `inputs` (`{expression, label?, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?}`) |
 | `add_rule` | `decision`, `when`, `then`, `note?`, `index?` |
 | `update_rule` | `decision`, `rule`, `when?`, `then?`, `note?` |
 | `set_cell` | `decision`, `rule`, `column`, `part?` (`input`, `output`, `annotation`), `text` |
 | `remove_rule` | `decision`, `rule` |
-| `set_hit_policy` | `decision`, `hitPolicy` |
+| `set_hit_policy` | `decision`, `hitPolicy?`, `aggregation?` (`SUM`, `MIN`, `MAX`, `COUNT`: only with `COLLECT`, `""` removes it) |
 | `add_type` | `name`, `typeRef?`, `allowedValues?`, `isCollection?`, `fields?` |
 | `add_test_case` | `name`, `inputs`, `expect`, `description?` |
 | `set_sidecar` | `path`, `value` |
