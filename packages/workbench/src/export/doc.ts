@@ -102,8 +102,10 @@ export function logicText(e: Expression | undefined, pad = ''): string {
   const inner = pad + '  ';
   const lines = (text: string, at: string) => text.split(/\r?\n/).map(line => at + line).join('\n');
   /** One named part: on the same line when it is one line of FEEL, under the name when it is more. */
-  const part = (label: string, x: Expression | undefined): string => {
-    if (!x) return `${pad}${label}: (empty)`;
+  const part = (name: string, x: Expression | undefined): string => {
+    if (!x) return `${pad}${name}: (empty)`;
+    // An expression can declare a type for itself. The engine makes a value that does not fit it null.
+    const label = name + (x.typeRef && x.kind !== 'function' ? ` (as ${x.typeRef})` : '');
     if (x.kind === 'literal' && !/\n/.test(clean(x.text))) return `${pad}${label}: ${clean(x.text) || '(empty)'}`;
     return `${pad}${label}:\n${logicText(x, inner)}`;
   };
@@ -122,10 +124,19 @@ export function logicText(e: Expression | undefined, pad = ''): string {
 }
 
 /** A part of a boxed expression in one cell: FEEL text as it is, everything else as indented text. */
-const inCell = (e: Expression | undefined): Cell => code(!e ? '' : logicText(e));
+const inCell = (e: Expression | undefined): Cell => code(!e ? '' : logicText(e) + (e.typeRef && e.kind !== 'function' ? `\n(as ${e.typeRef})` : ''));
 
-/** The logic of a decision or a BKM. */
-export function exprBlocks(e: Expression | undefined): Block[] {
+/**
+ * The logic of a decision or a BKM. `known`: the type that the page says already (the result type of the
+ * decision). Another type that the expression declares for itself shows as a fact.
+ */
+export function exprBlocks(e: Expression | undefined, known?: string): Block[] {
+  const blocks = logicBlocks(e);
+  const own = e && e.kind !== 'function' ? clean(e.typeRef) : '';
+  if (own && own !== clean(known)) blocks.unshift({ kind: 'facts', rows: [{ label: 'Type of the expression', value: own }] });
+  return blocks;
+}
+function logicBlocks(e: Expression | undefined): Block[] {
   if (!e) return [p('No logic yet.', true)];
   switch (e.kind) {
     case 'literal': return clean(e.text) ? [{ kind: 'code', text: clean(e.text) }] : [p('No logic yet.', true)];
@@ -169,7 +180,7 @@ export function elementBlocks(model: DmnModel, el: AnyNode): Block[] {
   const out: Block[] = [];
   if (clean(el.description)) out.push(p(clean(el.description)));
   if (facts.length) out.push({ kind: 'facts', rows: facts });
-  if (el.kind === 'decision' || el.kind === 'bkm') out.push(...exprBlocks(el.kind === 'bkm' ? el.encapsulatedLogic?.body : exprOf(el)));
+  if (el.kind === 'decision' || el.kind === 'bkm') out.push(...exprBlocks(el.kind === 'bkm' ? el.encapsulatedLogic?.body : exprOf(el), el.kind === 'decision' ? el.variable.typeRef : undefined));
   return out;
 }
 
