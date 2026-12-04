@@ -1,0 +1,58 @@
+/**
+ * The documentation blocks as Markdown, in the form that GitHub, GitLab, Azure DevOps and most wikis read.
+ */
+import type { Block, Cell } from './doc';
+
+/** Text in a table cell: no bar ends the cell, and a new line stays a new line. */
+const inCell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+
+/** FEEL in a table cell. Backticks would not survive a bar or a new line in every reader, so each line gets its own. */
+function codeCell(s: string): string {
+  if (!s) return '';
+  return s.split(/\r?\n/).map(line => {
+    if (!line.trim()) return '';
+    const fence = line.includes('`') ? '``' : '`';
+    const pad = line.includes('`') ? ' ' : '';
+    // A bar inside backticks still ends the cell, so it is escaped. Leading spaces show the nesting.
+    const indent = line.match(/^ */)![0].length;
+    return '&nbsp;'.repeat(indent) + fence + pad + line.trim().replace(/\|/g, '\\|') + pad + fence;
+  }).join('<br>');
+}
+const cell = (c: Cell) => (c.code ? codeCell(c.text) : inCell(c.text));
+
+const PART = { when: 'When', then: 'Then', note: 'Note' } as const;
+
+function table(b: Extract<Block, { kind: 'table' }>): string {
+  // Markdown has one head row. So the part of a decision table goes in front of the column name.
+  const columns = b.head[b.head.length - 1].map(c => {
+    const name = cell(c);
+    return b.head.length > 1 && c.part ? (name && name !== PART[c.part] ? `${PART[c.part]}: ${name}` : PART[c.part]) : name || (b.head.length > 1 ? '#' : '');
+  });
+  const line = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  return [line(columns), line(columns.map(() => '---')), ...b.rows.map(r => line(r.map(cell)))].join('\n');
+}
+
+function fenced(text: string): string {
+  let fence = '```';
+  while (text.includes(fence)) fence += '`';
+  return `${fence}\n${text}\n${fence}`;
+}
+
+/** The blocks as Markdown. `diagram`: the file name of the picture, for the diagram block. */
+export function toMarkdown(blocks: Block[], diagram?: string | null): string {
+  const out: string[] = [];
+  for (const b of blocks) {
+    switch (b.kind) {
+      case 'heading': out.push(`${'#'.repeat(b.level)} ${b.text.replace(/\r?\n/g, ' ')}`); break;
+      case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${l.trim()}_`).join('  \n') : b.text.replace(/\r?\n/g, '  \n')); break;
+      case 'facts': out.push(b.rows.map(r => `- **${r.label}:** ${r.code ? codeCell(r.value).replace(/<br>/g, ' ') : r.value.replace(/\r?\n/g, ' ')}`).join('\n')); break;
+      case 'table': out.push(table(b)); break;
+      case 'code': out.push(fenced(b.text)); break;
+      case 'diagram':
+        if (diagram) out.push(`![Diagram](${encodeURI(diagram)})`);
+        else if (out.length && out[out.length - 1].startsWith('## ')) out.pop();
+        break;
+    }
+  }
+  return out.join('\n\n') + '\n';
+}

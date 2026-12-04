@@ -1,6 +1,6 @@
 // The Export dialog in a real browser. Called by smoke.mjs (ONLY=export runs this part alone).
 // It checks the diagram as a picture: the preview, the files that the host writes next to the model, and the
-// picture on the clipboard.
+// picture on the clipboard. And the documentation: the formatted copy, the page for print and Markdown.
 import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -63,9 +63,55 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     check('"Copy SVG text" puts the SVG on the clipboard', (await page.evaluate(() => navigator.clipboard.readText())) === preview.src);
 
     // without a background
-    await page.uncheck('.ex-check input');
+    await page.uncheck('[data-export-background]');
     const clear = await page.locator('[data-export-preview] img').evaluate(img => decodeURIComponent(img.src.split(',')[1]));
     check('without "White background" the picture is see-through', clear.length < preview.src.length && !/<rect x="-?\d+" y="-?\d+" width="\d+" height="\d+" fill="#FFFFFF"\/>/.test(clear) && (await page.locator('[data-export-preview].clear').count()) === 1);
+
+    // the documentation
+    const clipboard = () => page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const read = async type => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+      return { html: await read('text/html'), plain: await read('text/plain') };
+    }).catch(e => ({ html: '', plain: '', error: String(e) }));
+    const toastSays = pattern => page.waitForFunction(p => new RegExp(p).test(document.querySelector('.toast')?.textContent ?? ''), pattern, { timeout: 8000 }).catch(() => {});
+    await page.click('[data-export="copy-doc"]');
+    await toastSays('with headings and tables');
+    const whole = await clipboard();
+    check('"Copy formatted" puts the documentation on the clipboard, as formatted content and as text',
+      /<h1[^>]*>Loan pre-approval<\/h1>/.test(whole.html) && /<th colspan="2"[^>]*>When<\/th>/.test(whole.html) && whole.html.includes('&gt;= 720') && /<h2[^>]*>Test cases<\/h2>/.test(whole.html)
+      && !/<style|<script|class=|<svg/.test(whole.html) && whole.plain.startsWith('# Loan pre-approval') && whole.plain.includes('| 1 | `>= 720` | `-` | `"Low"` |'), JSON.stringify({ html: whole.html.length, plain: whole.plain.length, error: whole.error }));
+    await page.uncheck('[data-doc-opt="tests"]');
+    await page.click('[data-export="copy-md"]');
+    await toastSays('as Markdown');
+    const markdown = await page.evaluate(() => navigator.clipboard.readText());
+    check('"Copy as Markdown" leaves out what is not ticked', markdown.includes('## Data types') && !markdown.includes('## Test cases') && !markdown.includes('![Diagram]'), markdown.slice(0, 80));
+    await page.check('[data-doc-opt="tests"]');
+
+    await page.click('[data-export="save-html"]');
+    await page.waitForFunction(() => document.querySelector('[data-export-saved]')?.textContent.includes('.docs.html'));
+    const html = await readFile(join(ws, 'models', 'loan-pre-approval.docs.html'), 'utf8').catch(() => '');
+    check('"Save as HTML file" writes one page with the diagram in it', html.startsWith('<!doctype html>') && html.includes('<title>Loan pre-approval</title>') && html.includes('>Pre-approval</tspan>') && html.includes('@media print') && !/<script|foreignObject|src=|href=/.test(html), String(html.length));
+    const shown = await context.newPage();
+    await shown.setContent(html);
+    const layout = await shown.evaluate(() => ({ tables: document.querySelectorAll('table').length, svg: document.querySelector('.diagram svg')?.getBoundingClientRect().width ?? 0, wide: document.documentElement.scrollWidth > innerWidth }));
+    const pdf = await shown.pdf({ format: 'A4' }).catch(() => Buffer.alloc(0));
+    check('the page shows the tables and the diagram, and prints to a PDF file', layout.tables >= 8 && layout.svg > 300 && !layout.wide && pdf.subarray(0, 4).toString('latin1') === '%PDF', JSON.stringify({ ...layout, pdf: pdf.length }));
+    await shown.close();
+
+    await rm(join(ws, 'models', 'loan-pre-approval.diagram.svg'));
+    await page.click('[data-export="save-md"]');
+    await page.waitForFunction(() => document.querySelector('[data-export-saved]')?.textContent.includes('.docs.md'));
+    const md = await readFile(join(ws, 'models', 'loan-pre-approval.docs.md'), 'utf8').catch(() => '');
+    const again = await readFile(join(ws, 'models', 'loan-pre-approval.diagram.svg'), 'utf8').catch(() => '');
+    check('"Save as Markdown file" writes the text, and the diagram as its own file', md.startsWith('# Loan pre-approval') && md.includes('![Diagram](loan-pre-approval.diagram.svg)') && md.includes('## Test cases') && again.startsWith('<svg'), String(md.length));
+
+    await page.selectOption('[data-doc-scope]', { label: 'Decision: Credit risk category' });
+    check('one element has no options for the whole model', (await page.locator('[data-doc-opt]').count()) === 0);
+    await page.click('[data-export="copy-doc"]');
+    await toastSays('"Credit risk category" is on the clipboard');
+    const single = await clipboard();
+    check('one element can be copied alone', /<h2[^>]*>Credit risk category<\/h2>/.test(single.html) && single.html.includes('Hit policy: Unique') && !single.html.includes('Monthly instalment(') && !single.html.includes('<h1'), String(single.html.length));
+
     await page.keyboard.press('Escape');
     check('Escape closes the dialog', (await page.locator('.export-dialog').count()) === 0);
 
@@ -74,7 +120,7 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.keyboard.type('export');
     await page.keyboard.press('Enter');
     await page.waitForSelector('.export-dialog');
-    check('"Go to" has the command "Export the diagram as a picture"', (await page.locator('[data-export-preview] img').count()) === 1);
+    check('"Go to" has the command "Export the diagram or the documentation"', (await page.locator('[data-export-preview] img').count()) === 1);
     await page.keyboard.press('Escape');
     check('the Export dialog reports no errors', errors.length === 0, errors.join(' | '));
   } finally {

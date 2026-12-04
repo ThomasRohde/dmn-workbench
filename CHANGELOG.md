@@ -17,8 +17,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Export the documentation of a model.** The Export dialog has the new part "Documentation": the
+  model in words and tables, with the inputs, each decision with its question and its logic, the
+  business knowledge models, the data types and the test cases. A decision table stays a real table,
+  with the conditions under "When" and the results under "Then". "Copy formatted" puts it on the
+  clipboard with headings and tables, to paste into Confluence, Word, Outlook or Teams. "Save as
+  HTML file" writes `<name>.docs.html`: one page with the diagram in it, which prints well to paper
+  or to a PDF file. "Save as Markdown file" writes `<name>.docs.md` for a wiki or a repository, and
+  "Copy as Markdown" copies the same text. You export the whole model or one element, for example
+  one decision table.
+
 - **Export the diagram as a picture.** The new button "Export" in the top bar (and the command
-  "Export the diagram as a picture" in "Go to") gives the Map as a picture for a wiki page such as
+  "Export the diagram or the documentation" in "Go to") gives the Map as a picture for a wiki page such as
   Confluence, a document, a mail or a chat. "Copy as picture" puts it on the clipboard. "Save as
   PNG" and "Save as SVG" write `<name>.diagram.png` or `<name>.diagram.svg` next to the model, with
   "Open" and "Copy path". You choose the size of the PNG picture, and a white or a see-through
