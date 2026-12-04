@@ -87,6 +87,8 @@ This part describes what the code does. The code is in
   unsaved changes.
 - `build_wizard` writes `<name>.wizard.html` without a proposal. It builds from the saved files,
   and it is refused when the workbench has unsaved changes.
+- `preview_wizard` opens the preview page of a wizard that was built in this session, in the
+  browser of the user. It opens an address of the local server only, and it changes no file.
 - "Ask Copilot" sends the text of the request to the Copilot session. The text contains parts of
   the model and of the test cases.
 

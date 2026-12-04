@@ -210,7 +210,8 @@ var ACTIONS = [
   // ---- wizards
   { name: "get_wizard_sidecar", group: "Explain", description: "Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard." },
   { name: "validate_wizard", group: "Check", description: 'Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give "sidecar" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked.', inputSchema: { type: "object", properties: { sidecar: { ...text, description: "Optional: a full sidecar text to check instead of the one in the workbench." } } } },
-  { name: "build_wizard", group: "Build", description: "Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems." }
+  { name: "build_wizard", group: "Build", description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and "previewUrl": the address of the preview page of the built wizard, which the user can open in a browser on this computer.' },
+  { name: "preview_wizard", group: "Build", description: "Opens the preview of the built wizard of the open model in the browser of the user. The preview shows the wizard inside a page that stands in for the real host page, the message that the wizard sends when the user presses Submit, and lets the user choose what the host answers. Use it after build_wizard, when the user wants to try the wizard or to see what it sends. It opens a window on the screen of the user, so call it only when the user asked to see or try the wizard. It is refused when the wizard was not built in this session, or when the built file changed: call build_wizard first. Returns the address and the Submit setting of the sidecar." }
 ];
 
 // ../host-core/src/files.ts
@@ -578,6 +579,14 @@ data: ${JSON.stringify(data)}
     return { full, key, data };
   }
   const previewUrl = (key) => `http://127.0.0.1:${server.address().port}${base}preview.html?path=${encodeURIComponent(key)}`;
+  async function openPreview(key) {
+    const address = previewUrl(key);
+    if (dev) {
+      devOpened.push("preview:" + key);
+      if (devOpened.length > 50) devOpened.shift();
+    } else await openUrl(address);
+    return address;
+  }
   async function askPage(action, input) {
     if (!await waitForPage(() => clients.size > 0)) throw new Error(NOT_LOADED);
     const id = String(nextId++);
@@ -626,7 +635,22 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (s.unsavedChanges) throw new Error("The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).");
       const result = await wizard.build(root, s.file, built);
       send("wizard-built", result);
-      return result;
+      return result.ok && typeof result.path === "string" ? { ...result, previewUrl: previewUrl(result.path) } : result;
+    },
+    async preview_wizard() {
+      const s = await needState();
+      if (!s.file) throw new Error("No model is open in the workbench.");
+      const path = s.file.replace(/\.dmn$/i, "") + ".wizard.html";
+      let file;
+      try {
+        file = await builtWizard(path);
+      } catch {
+        throw new Error(`The wizard of "${s.file}" was not built in this session, or the built file changed since. Call build_wizard first.`);
+      }
+      const info = previewInfo(file.data.toString("utf8"));
+      if (!info) throw new Error(`"${file.key}" is not a built wizard. Call build_wizard first.`);
+      const url = await openPreview(file.key);
+      return { ok: true, path: file.key, url, opened: true, submit: info.submit, note: info.submit ? "The preview page is open in the browser of the user. It shows the message that the wizard sends on Submit, and the user chooses what the host answers." : 'The preview page is open in the browser of the user. This wizard has no Submit button, so it sends nothing to a host page. To add one, put "submit" in export.explicitActions of the sidecar, with export.submit.targetOrigin.' };
     },
     async create_model(input) {
       const asked = typeof input?.path === "string" ? input.path.trim().replace(/\\/g, "/") : "";
@@ -736,12 +760,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       }
       if (req.method === "POST" && resource === "api/wizard/preview") {
         const { key } = await builtWizard(String((await readBody(req)).path ?? ""));
-        const address = previewUrl(key);
-        if (dev) {
-          devOpened.push("preview:" + key);
-          if (devOpened.length > 50) devOpened.shift();
-        } else await openUrl(address);
-        return json(200, { ok: true, path: key, url: address });
+        return json(200, { ok: true, path: key, url: await openPreview(key) });
       }
       if (req.method === "POST" && resource === "api/wizard/open") {
         const { full, key } = await builtWizard(String((await readBody(req)).path ?? ""));

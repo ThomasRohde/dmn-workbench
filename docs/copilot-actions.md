@@ -13,7 +13,7 @@ The lists in this document are made from the code.
 
 ## Agent actions
 
-The canvas has the id `dmn-workbench`. It registers 24 actions in four groups: Build, Check, Test and Explain.
+The canvas has the id `dmn-workbench`. It registers 25 actions in four groups: Build, Check, Test and Explain.
 The description that the agent sees starts with the group in brackets, for example `[Explain]`.
 
 In the tables, "element" is the name or the id of a decision, a BKM, an input data element or a decision service.
@@ -64,11 +64,12 @@ A case in `propose_test_cases` has `name` and `inputs` (both necessary), `expect
 | `create_model` | `path` (from the workspace root), `name?`, `open?` | Makes a new, empty model in a new `.dmn` file and opens it. The user sees a message with the name of the file. The answer has `created` (the path), `name`, `namespace` and `opened`. A file that exists is never replaced: the action fails and changes nothing. When the open model has unsaved changes, or a proposal waits, the file is made but not opened (`opened: false`), the open model stays as it is, and `note` says what to do. With `open: false` the file is only made. |
 | `propose_change` | See [propose_change](#propose_change) | The only way to change the model, the tests or the wizard sidecar. |
 | `get_proposal_status` | None | The proposal that waits for the user (with the titles of its alternatives), and the proposals that the user accepted or rejected. |
-| `build_wizard` | None | Builds the wizard of the open model into `<name>.wizard.html`, next to the model. Returns the path, the size and the problems. It is refused when the workbench has unsaved changes. |
+| `build_wizard` | None | Builds the wizard of the open model into `<name>.wizard.html`, next to the model. Returns the path, the size and the problems, and `previewUrl`: the address of the preview page. It is refused when the workbench has unsaved changes. |
+| `preview_wizard` | None | Opens the preview of the built wizard of the open model in the browser of the user: the wizard in a stand-in host page, the message that it sends on Submit, and the answer of the host. Returns the address and the Submit setting of the sidecar. It is refused when the wizard was not built in this session, or when the built file changed. |
 
 ### Where an action runs
 
-The extension process answers these actions itself: `get_model_summary`, `get_selection` and `get_proposal_status` (from the last state that the page sent), `list_models` and `build_wizard`.
+The extension process answers these actions itself: `get_model_summary`, `get_selection` and `get_proposal_status` (from the last state that the page sent), `list_models`, `build_wizard` and `preview_wizard`.
 For `open_file` and `create_model` it checks the path, and then the page opens or makes the file. The write of a new file refuses a path that is taken, so a file is never replaced.
 The actions run one at a time, in the order they come. So an action that is sent together with `open_file` waits until the file is loaded.
 The page answers all other actions, because the model and the engine are there.

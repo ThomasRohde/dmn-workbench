@@ -163,6 +163,14 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   /** The address of the preview page for a built wizard. */
   const previewUrl = (key: string) => `http://127.0.0.1:${(server.address() as AddressInfo).port}${base}preview.html?path=${encodeURIComponent(key)}`;
 
+  /** Opens the preview page of a built wizard in the browser of the user. The dev server opens no program: it keeps what was asked. */
+  async function openPreview(key: string): Promise<string> {
+    const address = previewUrl(key);
+    if (dev) { devOpened.push('preview:' + key); if (devOpened.length > 50) devOpened.shift(); }
+    else await openUrl(address);
+    return address;
+  }
+
   /** Ask the page to do something and wait for its answer. */
   async function askPage(action: string, input: unknown): Promise<unknown> {
     if (!(await waitForPage(() => clients.size > 0))) throw new Error(NOT_LOADED);
@@ -199,7 +207,18 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       if (s.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
       const result = await wizard.build(root, s.file, built);
       send('wizard-built', result);
-      return result;
+      return result.ok && typeof result.path === 'string' ? { ...result, previewUrl: previewUrl(result.path) } : result;
+    },
+    async preview_wizard() {
+      const s = await needState();
+      if (!s.file) throw new Error('No model is open in the workbench.');
+      const path = s.file.replace(/\.dmn$/i, '') + '.wizard.html';
+      let file: Awaited<ReturnType<typeof builtWizard>>;
+      try { file = await builtWizard(path); } catch { throw new Error(`The wizard of "${s.file}" was not built in this session, or the built file changed since. Call build_wizard first.`); }
+      const info = previewInfo(file.data.toString('utf8'));
+      if (!info) throw new Error(`"${file.key}" is not a built wizard. Call build_wizard first.`);
+      const url = await openPreview(file.key);
+      return { ok: true, path: file.key, url, opened: true, submit: info.submit, note: info.submit ? 'The preview page is open in the browser of the user. It shows the message that the wizard sends on Submit, and the user chooses what the host answers.' : 'The preview page is open in the browser of the user. This wizard has no Submit button, so it sends nothing to a host page. To add one, put "submit" in export.explicitActions of the sidecar, with export.submit.targetOrigin.' };
     },
     async create_model(input) {
       const asked = typeof input?.path === 'string' ? input.path.trim().replace(/\\/g, '/') : '';
@@ -321,10 +340,7 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       if (req.method === 'POST' && resource === 'api/wizard/preview') {
         // The host opens the preview page in the browser of the user: a canvas cannot open a window by itself.
         const { key } = await builtWizard(String((await readBody(req)).path ?? ''));
-        const address = previewUrl(key);
-        if (dev) { devOpened.push('preview:' + key); if (devOpened.length > 50) devOpened.shift(); }
-        else await openUrl(address);
-        return json(200, { ok: true, path: key, url: address });
+        return json(200, { ok: true, path: key, url: await openPreview(key) });
       }
       if (req.method === 'POST' && resource === 'api/wizard/open') {
         // The page cannot always open a new window (a canvas is a frame inside another app). So the host opens the

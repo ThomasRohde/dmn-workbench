@@ -11,6 +11,8 @@ const SHOW: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, ide
 /** Makes a proposal that waits for the user. A new proposal replaces the one that waits. */
 const PROPOSE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 /** Writes a built file next to the model, and replaces the file of the build before. */
+/** Opens a page of the local server in the browser of the user. It changes no file. */
+const OPEN: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 const BUILD: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
 /** Makes a new file. It never replaces or removes a file. */
@@ -24,6 +26,7 @@ export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   create_model: CREATE,
   propose_test_cases: PROPOSE, propose_change: PROPOSE,
   build_wizard: BUILD,
+  preview_wizard: OPEN,
 };
 
 /** "get_model_summary" as "Get model summary", for the lists of a client. */
