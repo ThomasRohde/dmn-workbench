@@ -106,7 +106,7 @@ html.bar-page, .bar-page body { height: auto; background: transparent; overflow:
 .bar-menus button:focus-visible { outline-offset: -2px; }
 .bar-folder { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); line-height: 18px; }
 .bar-folder:empty { display: none; }
-.drop { position: fixed; top: calc(var(--bar-height) - 2px); left: 0; width: max-content; min-width: 220px; max-width: 400px; padding: 5px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); display: grid; overflow-y: auto; }
+.drop { position: fixed; top: calc(var(--bar-height) - 2px); left: 0; width: max-content; min-width: 220px; max-width: 400px; padding: 5px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); display: grid; overflow-y: auto; max-height: calc(100vh - var(--bar-height) - 4px); }
 .drop[hidden] { display: none; }
 .drop button { display: flex; align-items: center; gap: 28px; height: 30px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; min-width: 0; }
 .drop button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; line-height: 20px; }
