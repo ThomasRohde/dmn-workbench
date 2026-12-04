@@ -168,7 +168,8 @@ function createWindow(): BrowserWindow {
   bar = view;
   barSize = { ...BAR_START };
   void view.webContents.loadFile(join(pagesDir, 'bar.html'));
-  created.on('resize', () => { placeBar(); });
+  // A menu that is open was placed for the room of the window before: the bar page places it again.
+  created.on('resize', () => { placeBar(); if (barSize.height > BAR_HEIGHT) view.webContents.send('desktop:changed'); });
   // Alt with the letter of a menu (Alt+F), or F10, opens that menu in the bar. AltGr (Ctrl+Alt) writes a character.
   created.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown' || input.control || input.meta || !view.getVisible()) return;

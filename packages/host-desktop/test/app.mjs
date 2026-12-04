@@ -119,6 +119,16 @@ try {
   check('the view is larger while a menu is open', ((await barBounds(app))?.height ?? 0) > 100, JSON.stringify(await barBounds(app)));
   const fits = await barPage.evaluate(() => { const drop = document.getElementById('drop'); return { max: parseFloat(getComputedStyle(drop).maxHeight), bottom: drop.getBoundingClientRect().bottom, room: innerHeight, scrolls: getComputedStyle(drop).overflowY }; });
   check('an open menu stays in the window, and scrolls when the window is small', fits.max > 0 && fits.max <= fits.room - 36 && fits.bottom <= fits.room && fits.scrolls === 'auto', JSON.stringify(fits));
+  // the window gets narrow while the last menu is open: the menu moves to the left, into the view
+  const sizeBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize());
+  await barPage.click('#menus button:has-text("Help")');
+  await barPage.waitForSelector('#drop button:has-text("About")', { state: 'visible' });
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(560, 420); });
+  const inside = () => barPage.evaluate(() => { const drop = document.getElementById('drop'); const box = drop.getBoundingClientRect(); return !drop.hidden && drop.style.visibility !== 'hidden' && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; });
+  check('an open menu stays in the view when the window gets narrow', !!(await until(inside)), JSON.stringify(await barPage.evaluate(() => ({ box: document.getElementById('drop').getBoundingClientRect().toJSON(), w: innerWidth, h: innerHeight }))));
+  await app.evaluate(({ BrowserWindow }, [width, height]) => { BrowserWindow.getAllWindows()[0].setSize(width, height); }, sizeBefore);
+  await barPage.click('#menus button:has-text("File")');
+  await barPage.waitForSelector('#drop button:has-text("Open folder")', { state: 'visible' });
   await shot(barPage, 'bar-file');
   await barPage.keyboard.press('ArrowRight');
   await barPage.waitForSelector('#drop button:has-text("Cut")', { state: 'visible' });
