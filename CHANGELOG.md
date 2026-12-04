@@ -17,6 +17,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A skill for the way from a policy text to a model: `policy-to-dmn`.** The plugin and the MCP
+  server now have six skills. The new one tells an assistant how to turn a policy, a law or a
+  standard into a DMN model that a person can trust: read the full text and list its clauses
+  first, say what goes into the model and what does not, give each rule a note with its source,
+  start the note of a rule that the text does not have with "Assumption:", write a test case for
+  each clause and for each limit, and end with a coverage report. The request "Build a model from
+  a policy text" (on the canvas and as MCP prompt) follows it. The other skills learned from a
+  trial with four real texts: `dmn-modeling` has patterns for the hit policy from the words of a
+  text, `dmn-tests` has "A second reading" and a warning about input in a wrong form, and `feel`
+  has more examples.
+
 - **Export the documentation of a model.** The Export dialog has the new part "Documentation": the
   model in words and tables, with the inputs, each decision with its question and its logic, the
   business knowledge models, the data types and the test cases. A decision table stays a real table,

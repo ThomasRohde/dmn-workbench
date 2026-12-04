@@ -18,8 +18,10 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
 - **6. Policy text to DMN** (Thomas follows all recommendations, 4 December 2026, and wants it
   "really useful and awesome"; report at https://claude.ai/artifact/6pj6SUsJ6x6TH4pWXw1Jxy; the full
   handover is in the project files, folder `policy-trials/handover/`: start with `HANDOVER.md`, then
-  `policy-to-dmn.SKILL.md` and `skill-changes.md`). Order: (1) skills: the new skill `policy-to-dmn`
-  and the changes to the other skills, with the places that count five skills; (2) strict
+  `policy-to-dmn.SKILL.md` and `skill-changes.md`). Part (1), the skills, is done: the new skill
+  `policy-to-dmn` and the changes to the other skills. The web page (`site/`) still says five
+  skills. Each next part also changes skill text, as `skill-changes.md` says ("after function
+  ..."). Left: (2) strict
   operations: `propose_change` refuses fields that it does not know, `set_table` and
   `set_hit_policy` take an aggregation (SUM, MIN, MAX, COUNT), and a warning when the type of a
   decision cannot be the result of its table; (3) a type check of test input (`propose_test_cases`,
