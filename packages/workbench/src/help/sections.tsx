@@ -413,6 +413,7 @@ const SECTIONS: HelpSection[] = [
         <ul>
           <li>A cell shows the result of that decision. A check mark means: as expected. A red cell shows what the case expected.</li>
           <li><b>Lists and groups.</b> A result that is a list or a group of values shows as a summary, for example “6 rows”. Click it to see the full value as a table. In that window, <Ui>FEEL</Ui> shows the exact FEEL text. The workbench remembers your choice.</li>
+          <li><b>Numbers and dates.</b> A value for people follows the language settings of your system. A Danish system shows 362.000 and 1. mar. 2026. An American system shows 362,000 and Mar 1, 2026. FEEL text and the fields that you type in keep the plain form: 362000 and 2026-03-01.</li>
           <li><b>What differs.</b> When a case expects a list or a group and the result is not the same, the red cell says “what differs?”. Click it to see the result beside the expected value, with a mark on each value that differs.</li>
           <li>The small blocks at the top show all cases at a glance: green passed, red failed. Click a block to select that case.</li>
           <li><b>BKM columns.</b> A function has a column too, just before the first decision that calls it. It shows the result of its first call in each case. “×2” means two calls.</li>
