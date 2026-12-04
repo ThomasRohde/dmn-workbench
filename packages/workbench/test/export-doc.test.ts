@@ -269,3 +269,12 @@ describe('names and restrictions that must not get lost', () => {
     expect(text).toContain('`> 0`<br>`and also: < 10`');
   });
 });
+
+describe('code in a list of facts', () => {
+  it('keeps a bar and the text "<br>" of a FEEL value as they are', () => {
+    const text = toMarkdown([{ kind: 'facts', rows: [{ label: 'Default', value: '"a|b<br>c"', code: true }, { label: 'Two lines', value: '1\n2', code: true }] }]);
+    expect(text.trim()).toBe('- **Default:** `"a|b<br>c"`\n- **Two lines:** `1`; `2`');
+    // in a table the bar still needs its backslash
+    expect(toMarkdown([{ kind: 'table', head: [[{ text: 'x' }]], rows: [[{ text: '"a|b"', code: true }]] }])).toContain('`"a\\|b"`');
+  });
+});
