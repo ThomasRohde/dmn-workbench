@@ -50,6 +50,10 @@ export type { NumberFormat } from './format';
 export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';
 export type { RecordOptions } from './record';
 
+// Submit: the result as a message for the page that embeds the wizard
+export { SUBMIT_TYPE, SUBMITTED_TYPE, SUBMIT_VERSION, submitSettingOf, formSubmitContent, guidedSubmitContent, isTargetOrigin } from './submit';
+export type { SubmitMessage, SubmittedMessage, SubmitSetting, SubmitContent } from './submit';
+
 // The answers as data, to start a wizard again where another one was
 export { captureState, restoreState } from './state';
 export type { WizardState, RestoreOutcome } from './state';

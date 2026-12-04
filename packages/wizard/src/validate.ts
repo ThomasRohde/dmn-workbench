@@ -18,6 +18,7 @@ import {
 import { RESERVED_NAMES, checkAsk, createGuidedEvaluator, readGuidedResult, terminalActions } from './runtime';
 import { buildFormPlan, type FormField } from './form';
 import { templateFields } from './format';
+import { isTargetOrigin } from './submit';
 
 /** Place of a path in the YAML text. */
 export type Positions = Map<string, { line: number; column: number }>;
@@ -31,7 +32,7 @@ const ROUTE_NODES = ['scope', 'handover', 'requirements', 'roster', 'designs', '
 const ROUTE_TEXTS = ['title', 'here', 'notApproved', 'empty', 'compared', 'preferred', 'mitigation', 'boundary'];
 const PRESENTATION_TEXTS = ['title', 'intro', 'disclaimer', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle', 'back', 'restart'];
 const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'governanceReview', 'sources'];
-const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy'];
+const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels',
@@ -320,6 +321,23 @@ function exportShape(exp: Obj, c: Check, required: boolean) {
     if (typeof a !== 'string') c.error(`${p}[${i}]`, `Entry ${i + 1} of "explicitActions" must be text, but it is ${describe(a)}.`);
     else if (!EXPORT_ACTIONS.includes(a)) c.warn(`${p}[${i}]`, `"${a}" is not a known export action, so it does nothing. Known actions: ${EXPORT_ACTIONS.join(', ')}.`);
   });
+  submitShape(exp, list.includes('submit'), c);
+}
+
+/** `export.submit`: where the Submit button sends the result. */
+function submitShape(exp: Obj, asked: boolean, c: Check) {
+  const p = 'export.submit';
+  if (!has(exp, 'submit') || exp.submit === undefined) {
+    if (asked) c.error(p, '"explicitActions" has submit, but "export.submit" is missing. Add it with "targetOrigin": the origin of the page that embeds the wizard (for example https://example.sharepoint.com), or \'*\' for any page.');
+    return;
+  }
+  const submit = c.map(exp, 'submit', 'export');
+  if (!submit) return;
+  if (!asked) c.warn(p, '"export.submit" is set, but "explicitActions" does not have submit, so there is no Submit button. Add submit to the list.');
+  const origin = c.text(submit, 'targetOrigin', p);
+  if (origin !== undefined && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
+  c.text(submit, 'label', p, false);
+  c.unknownKeys(submit, ['targetOrigin', 'label'], p);
 }
 
 function whyBlock(o: Obj, path: string, c: Check) {

@@ -117,7 +117,8 @@ export:
 | `steps` | A list. Each entry is for one input data element. |
 | `results` | The wording of the result page. |
 | `record` | `title`, `sections` (from `result`, `reasons`, `inputs`, `problems`) and `note`. |
-| `export.explicitActions` | `[print]` adds a Print button. |
+| `export.explicitActions` | `[print]` adds a Print button. `[submit]` adds a Submit button; it needs `export.submit`. |
+| `export.submit` | `targetOrigin` (the origin of the page that embeds the wizard, or `'*'`) and `label?`. The wizard then sends its result to the parent page with `postMessage` when the user clicks Submit. Use it only when the user asks for it. |
 | `labels` | Other words for the built-in texts, for example `restart`, `copy`, `yes`, `no`. |
 
 ### steps

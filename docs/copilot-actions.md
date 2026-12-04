@@ -101,6 +101,7 @@ For one proposal:
 | `proposalId`, `status` | The id, and the text that the proposal waits for the user. |
 | `changes` | The list of changes, as text. |
 | `issues` | The problems of the proposed model. |
+| `operationsWithoutEffect` | Only when there are some: the operations that ran but changed nothing, each with its place in the list, its name and its element. For example a type that the element has already. |
 | `tableChecks` | The gap and overlap check of each changed decision table. |
 | `testsWithThisChange` | The number of passed and failed cases with the change, and the names of the failed cases. |
 | `wizardWithThisChange` | Only when the change can affect the wizard: mode, ok or not, and the problems. |
@@ -144,7 +145,7 @@ In these operations, `decision` is the name of the decision or BKM that has the 
 | `remove_element` | `element` | Removes an element. |
 | `rename_element` | `element`, `name` | Renames an element. The name also changes in FEEL, in the tests and in the wizard sidecar. |
 | `set_type` | `element`, `typeRef` | Sets the type of an element. |
-| `set_description` | `element`, `description?`, `question?` | Sets the description, and the question of a decision. |
+| `set_description` | `element`, `description?`, `question?` | Sets the description, and the question of a decision. Give at least one of the two: without them the operation is an error. An empty text (`""`) removes the description or the question. |
 
 #### Notes on the diagram
 

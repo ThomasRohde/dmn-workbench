@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
@@ -478,9 +478,81 @@ describe('the table check of a table that may match more than one rule (issue 58
     expect(check.note).toMatch(/more than one rule matches. Hit policy PRIORITY allows that/);
     // the page and the assistant get the same words
     expect(checkLabel(check)).toBe('No gaps. Overlaps are allowed');
+  });
+
+  it('the answer of analyze_table and of validate_model has the count and the note', async () => {
+    load('fleet-insurance');
+    const model = getState().model!;
+    const check = engine.analyzeTable(model, findByName(model, 'Quote decision')!.id);
+    type Answer = { element: string; status: string; summary: string; allowedOverlaps?: number; note?: string; overlaps: unknown[] };
+    const one = (await handleAgentRequest({ id: 't1', action: 'analyze_table', input: { element: 'Quote decision' } })) as Answer;
+    expect(one).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', allowedOverlaps: check.allowedOverlaps, note: check.note, overlaps: [] });
+    const all = (await handleAgentRequest({ id: 't2', action: 'validate_model', input: {} })) as { tables: Answer[] };
+    expect(all.tables.find(t => t.element === 'Quote decision')).toMatchObject({ allowedOverlaps: check.allowedOverlaps, note: check.note });
+  });
+
+  it('a UNIQUE table without overlaps keeps the old words', () => {
     // a UNIQUE table without overlaps keeps the old words
     load('loan-pre-approval');
     const loan = getState().model!;
     expect(checkLabel(engine.analyzeTable(loan, findByName(loan, 'Credit risk category')!.id))).toBe('No gaps or overlaps');
+  });
+});
+
+describe('set_description, and operations that change nothing (issue 57)', () => {
+  it('a proposal with a description, a question and a note changes all three in the file', () => {
+    load('fleet-insurance');
+    const answer = propose({ title: 'Describe the fleet', operations: [
+      { op: 'set_description', element: 'Fleet', description: 'Vehicles and their drivers.' },
+      { op: 'set_description', element: 'Quote decision', description: 'Accept, refer or decline the quote.', question: 'What do we do with this quote?' },
+      { op: 'add_annotation', text: 'From the underwriting guide', attachTo: ['Quote decision'] },
+    ] }) as { changes: string[]; operationsWithoutEffect?: string[] };
+    expect(answer.changes).toHaveLength(3);
+    expect(answer.operationsWithoutEffect).toBeUndefined();
+    acceptProposal();
+    const xml = engine.serializeDmn(getState().model!);
+    const again = engine.parseDmn(xml).model!;
+    expect(findByName(again, 'Fleet')!.description).toBe('Vehicles and their drivers.');
+    expect(findByName(again, 'Quote decision')).toMatchObject({ description: 'Accept, refer or decline the quote.', question: 'What do we do with this quote?' });
+    expect(xml).toContain('<description>Vehicles and their drivers.</description>');
+    expect(xml).toContain('<question>What do we do with this quote?</question>');
+    expect(again.artifacts.some(a => a.kind === 'textAnnotation' && a.text === 'From the underwriting guide')).toBe(true);
+  });
+
+  it('refuses a set_description with nothing to set, and names the operation and the element', () => {
+    load('fleet-insurance');
+    // "text" is a field of other operations: here it is a mistake, and the answer says what to use
+    expect(() => propose({ title: 'Mixed', operations: [
+      { op: 'add_annotation', text: 'A note', attachTo: ['Fleet'] },
+      { op: 'set_description', element: 'Fleet', text: 'Vehicles and their drivers.' },
+    ] })).toThrow(/^Operation 2 \(set_description "Fleet"\): set_description for "Fleet" has no "description" and no "question".*It has "text".*goes in "description"/);
+    expect(getState().proposal).toBeNull();
+    expect(() => propose({ title: 'One', operations: [{ op: 'set_description', element: 'Fleet' }] })).toThrow(/has no "description" and no "question"/);
+    expect(() => propose({ title: 'One', operations: [{ op: 'set_description', element: 'Fleet', question: 'Which fleet?' }] })).toThrow(/only a decision has a question/);
+  });
+
+  it('an empty text removes a description, and null too', () => {
+    load('fleet-insurance');
+    propose({ title: 'Set', operations: [{ op: 'set_description', element: 'Fleet', description: 'x' }, { op: 'set_description', element: 'Quote decision', question: 'q' }] });
+    acceptProposal();
+    propose({ title: 'Clear', operations: [{ op: 'set_description', element: 'Fleet', description: '' }, { op: 'set_description', element: 'Quote decision', question: '' }] });
+    acceptProposal();
+    expect(findByName(getState().model!, 'Fleet')!.description).toBeUndefined();
+    expect((findByName(getState().model!, 'Quote decision') as { question?: string }).question).toBeUndefined();
+  });
+
+  it('names the operations of a mixed proposal that changed nothing', () => {
+    load('fleet-insurance');
+    const type = (findByName(getState().model!, 'Fleet') as { variable: { typeRef?: string } }).variable.typeRef;
+    const answer = propose({ title: 'Mixed', operations: [
+      { op: 'set_sidecar', path: 'presentation.title', value: 'Fleet quote' },
+      { op: 'set_type', element: 'Fleet', typeRef: type },
+      { op: 'set_description', element: 'Fleet', description: 'Vehicles and their drivers.' },
+    ] }) as { changes: string[]; operationsWithoutEffect?: string[]; note?: string };
+    // the place is the place in the list that was sent, with the sidecar operation counted
+    expect(answer.operationsWithoutEffect).toEqual(['Operation 2 (set_type "Fleet")']);
+    expect(answer.note).toMatch(/changed nothing/);
+    // an error in a mixed list has the same numbering
+    expect(() => propose({ title: 'Mixed', operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'x' }, { op: 'set_type', element: 'Fleet', typeRef: type }, { op: 'remove_rule', decision: 'Quote decision', rule: 99 }] })).toThrow(/^Operation 3 \(remove_rule "Quote decision", rule 99\): Rule 99 does not exist/);
   });
 });

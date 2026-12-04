@@ -181,6 +181,9 @@ const BASE_CSS = /* css */ `
 .wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }
 .wz-export-status:empty { display: none; }
+.wz-export-buttons .wz-submit-status { flex: 0 0 100%; margin: 0; }
+.wz-export-status.is-error { color: var(--wz-danger, #b42318); }
+.wz-btn[data-action="submit"][data-state="done"]:disabled { opacity: 1; background: var(--wz-success); color: #fff; }
 .wz-note { font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
 .wz-record-panel { display: flex; flex-direction: column; gap: 6px; }
 .wz-record-text { width: 100%; padding: 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: var(--wz-sand); font: 12px/18px var(--wz-mono); color: var(--wz-ink); resize: vertical; }

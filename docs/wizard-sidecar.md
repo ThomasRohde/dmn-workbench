@@ -255,10 +255,94 @@ An entry of `format` needs one or both of these keys:
 
 | Key | Type | What it does |
 |---|---|---|
-| `explicitActions` | List of texts | The known words are `print`, `download-markdown` and `copy`. Another word gives a warning. |
+| `explicitActions` | List of texts | The known words are `print`, `download-markdown`, `copy` and `submit`. Another word gives a warning. |
+| `submit` | Map | Necessary when `explicitActions` has `submit`. See "Submit" below. |
 
-The renderer reads only `print` from this list: with `print`, the result page has a Print button.
-The Copy and Download buttons do not depend on this list.
+The renderer reads `print` and `submit` from this list. With `print`, the result page has a Print button.
+With `submit`, it has a Submit button. The Copy and Download buttons do not depend on this list.
+
+#### Submit: send the result to the page that embeds the wizard
+
+A built wizard can run inside another page, in an `<iframe>`. With this setting, the result page has a
+Submit button. A click sends the result to the parent page, and the parent page saves it, for example
+to a SharePoint list. The setting works in form mode and in guided mode.
+
+```yaml
+export:
+  explicitActions: [submit]
+  submit:
+    targetOrigin: https://example.sharepoint.com   # or '*'
+    label: Submit assessment
+```
+
+| Key | Type | What it does | Default |
+|---|---|---|---|
+| `targetOrigin` | Text | Necessary. The origin of the parent page: scheme and host, with no path. Only a page from this origin gets the result. `'*'` sends it to any parent page. | None. |
+| `label` | Text | The text of the button. | `Submit` |
+
+Without the setting, the wizard is the same as before: no button, and nothing is sent.
+
+- Nothing is sent until the user clicks Submit.
+- The wizard uses `window.parent.postMessage`. It makes no network request, so the
+  Content-Security-Policy of the built file does not change.
+- When the file is open in its own tab, the button is off and a note says why.
+
+The wizard sends this message:
+
+```js
+{
+  type: 'dmn-wizard:submit',
+  version: 1,
+  id: '3f6c…',                        // one id for one set of answers
+  model: 'loan-pre-approval.dmn',     // file name of the model, or null
+  contentVersion: '1.0',              // contentVersion of the sidecar, or null
+  decision: 'Pre-approval',           // the decision that the wizard answers
+  result: 'Approved',                 // its value, as JSON
+  decisions: { 'Pre-approval': 'Approved', 'Credit risk category': 'Medium', Affordability: true },
+  inputs: { Applicant: { age: 34, … }, 'Loan request': { amount: 180000, … } },   // by input data name
+  record: '# Loan pre-approval record…',   // the Markdown record
+  completedAt: '2026-12-04T10:00:00.000Z'
+}
+```
+
+In guided mode, `decision` is the intake decision, `result` is the action of the result (for example
+`NO_DESIGN`), `decisions` has the full answer of the intake decision, and `inputs` has the intake.
+
+The parent page answers with one of these:
+
+```js
+{ type: 'dmn-wizard:submitted', id, ok: true }
+{ type: 'dmn-wizard:submitted', id, ok: false, message: 'The list is not there.' }
+```
+
+- With `ok: true` the button shows "Submitted" and stays off. The same answers are not sent twice,
+  also when the user goes to a step and comes back.
+- With `ok: false` the wizard shows the message, and the user can try again. A second try of the same
+  answers has the same `id`, so the parent page can see it.
+- Other answers get a new `id` and can be sent.
+- When no answer comes in 15 seconds, the wizard says so, and the user can try again.
+- With a `targetOrigin` other than `'*'`, the wizard reads an answer only from that origin.
+
+A parent page with the wizard in a sandboxed frame:
+
+```js
+const frame = document.querySelector('iframe');   // <iframe sandbox="allow-scripts" srcdoc="…">
+window.addEventListener('message', async (event) => {
+  // The origin of a sandboxed frame is "null". The frame is known by its window.
+  if (event.source !== frame.contentWindow) return;
+  const m = event.data;
+  if (m?.type !== 'dmn-wizard:submit' || m.version !== 1) return;
+  try {
+    await save(m);   // your code. Use m.id to see a second try.
+    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: true }, '*');
+  } catch (e) {
+    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: false, message: String(e.message ?? e) }, '*');
+  }
+});
+```
+
+The parent page must answer with the target `'*'`, because a sandboxed frame has no origin.
+A frame with `sandbox="allow-scripts"` is enough. The wizard does not need `allow-forms`.
 
 ### labels
 
@@ -441,6 +525,7 @@ An entry of `gateGuidance` has these keys:
 ### export
 
 When `export` is present in guided mode, `explicitActions` is necessary. Use `[]` for no extra actions.
+The `submit` setting is the same as in form mode: see "Submit" in the form mode part.
 The known words and the effect are the same as in form mode: see [export](#export).
 
 ### adr

@@ -137,7 +137,8 @@ Known limits and gaps, by part. None of them stops the use of the product.
   in the built HTML file.
 - In a sandboxed frame, Download shows the text instead, and Print is off.
 - Built-in words are English only (the sidecar can replace them).
-- More export targets from the first plan: Microsoft Power Platform, with results in SharePoint Lists.
+- More export targets from the first plan: Microsoft Power Platform. A wizard in a frame can now send its
+  result to the parent page (`export.submit`), and that page can save it to a SharePoint list.
 
 ## Postponed
 

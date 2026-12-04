@@ -59,8 +59,41 @@ function fillRule(t: DecisionTable, rule: DecisionTable['rules'][number], op: Op
 }
 
 /** Apply a list of operations to copies of the model and tests. Throws a clear error for a bad operation. */
-export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation[]) {
-  for (const raw of ops) {
+/** A short name for an operation in a message: its place in the list, its name and what it is about. */
+export function operationName(op: Operation, index: number): string {
+  const about = [op.element, op.decision, op.annotation, op.name, op.import].find(v => typeof v === 'string' && v);
+  const rule = op.rule !== undefined ? `, rule ${op.rule}` : '';
+  return `Operation ${index + 1} (${op.op}${about ? ` "${about}"` : ''}${rule})`;
+}
+
+/**
+ * Apply a list of operations to copies of the model and tests. Throws a clear error for a bad operation.
+ * Gives the operations that ran but changed nothing (for example a description that the element has already),
+ * so that the answer of a proposal can name them.
+ */
+export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation[]): { withoutEffect: string[] } {
+  const withoutEffect: string[] = [];
+  const picture = () => JSON.stringify([model, tests]);
+  let before = ops.length > 1 ? picture() : '';
+  ops.forEach((raw, index) => {
+    try {
+      applyOperation(model, tests, raw);
+    } catch (e) {
+      // in a list of operations, say which one failed
+      if (ops.length > 1 && e instanceof Error) e.message = `${operationName(raw, index)}: ${e.message}`;
+      throw e;
+    }
+    if (ops.length > 1) {
+      const after = picture();
+      if (after === before) withoutEffect.push(operationName(raw, index));
+      before = after;
+    }
+  });
+  return { withoutEffect };
+}
+
+function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
+  {
     const op = normalizeOperation(raw);
     switch (op.op) {
       case 'add_rule': {
@@ -107,8 +140,14 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
       }
       case 'set_description': {
         const el = need(model, op.element);
-        if (op.description !== undefined) el.description = String(op.description) || undefined;
-        if (op.question !== undefined && el.kind === 'decision') el.question = String(op.question) || undefined;
+        // an operation with nothing to set must not pass without a word
+        if (op.description === undefined && op.question === undefined) {
+          const other = ['text', 'value', 'note', 'label'].find(k => op[k] !== undefined);
+          throw new Error(`set_description for "${el.name}" has no "description" and no "question", so it would change nothing.${other ? ` It has "${other}": the text of a description goes in "description".` : ''} Give at least one of the two. An empty text ("") removes it.`);
+        }
+        if (op.question !== undefined && el.kind !== 'decision' && op.description === undefined) throw new Error(`set_description for "${el.name}" has only a "question", but only a decision has a question. "${el.name}" is ${KIND_LABEL[el.kind].toLowerCase()}. Use "description".`);
+        if (op.description !== undefined) el.description = String(op.description ?? '') || undefined;
+        if (op.question !== undefined && el.kind === 'decision') el.question = String(op.question ?? '') || undefined;
         break;
       }
       case 'add_type': {
