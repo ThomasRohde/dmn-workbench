@@ -402,6 +402,24 @@ export class EngineImpl implements Engine {
   }
 
   /** Finds a type by the name in a typeRef: a type of this model, or `importName.typeName` for a type of an imported model. */
+  /** Whether a type is a list or one value. Undefined when the type is open (none, `Any`) or not known. */
+  shapeOfType(typeRef: string | undefined): 'list' | 'single' | undefined {
+    let ref = typeRef?.trim();
+    let unit: EngineImpl = this;
+    for (let depth = 0; ref && depth < 20; depth++) {
+      if (ref === 'Any') return undefined;
+      if (/^list</.test(ref)) return 'list';
+      if (SIMPLE_TYPES[ref] || /^(context|function|range)</.test(ref)) return 'single';
+      const found = unit.lookupType(ref);
+      if (!found) return undefined;
+      if (found.item.isCollection) return 'list';
+      if (found.item.components.length || !found.item.typeRef) return found.item.components.length ? 'single' : undefined;
+      ref = found.item.typeRef.trim();
+      unit = found.unit;
+    }
+    return undefined;
+  }
+
   lookupType(typeRef: string | undefined, seen?: Set<EngineImpl>): { item: ItemDefinition; unit: EngineImpl } | undefined {
     if (!typeRef) return undefined;
     const mine = this.types.get(typeRef);
@@ -774,6 +792,15 @@ export class EngineImpl implements Engine {
         continue;
       }
       this.checkExpression(expr, scope, e, issues, imports);
+      // A table that gives a list where the type says one value. The value then does not fit the type: a
+      // decision that reads it gets no value, and its answer can still look right. The other way (one number
+      // for a list type) is fine: the engine makes the number a list of one.
+      if (e.kind === 'decision' && expr.kind === 'decisionTable') {
+        const type = e.variable.typeRef;
+        const shape = this.shapeOfType(type);
+        const manyRules = expr.hitPolicy === 'RULE ORDER' || expr.hitPolicy === 'OUTPUT ORDER' || (expr.hitPolicy === 'COLLECT' && !expr.aggregation);
+        if (manyRules && shape === 'single')
+          add('warning', 'RESULT_TYPE', `The table of "${e.name}" gives a list (hit policy ${expr.hitPolicy}${expr.hitPolicy === 'COLLECT' ? ' with no aggregation' : ''}), but the type "${type}" of "${e.name}" is one value. When more than one rule matches, the result does not fit the type, and a decision that reads "${e.name}" then gets no value.${expr.hitPolicy === 'COLLECT' ? ' Set an aggregation (SUM, MIN, MAX or COUNT), or' : ' Change the hit policy, or'} give "${e.name}" a type that is a list.`, e);      }
     }
 
     // Cycles (a loop can go through an imported model when models import each other)

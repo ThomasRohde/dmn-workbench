@@ -129,8 +129,8 @@ In these operations, `decision` is the name of the decision or BKM that has the 
 | `duplicate_rule` | `decision`, `rule` | Adds a copy of the rule after it. |
 | `move_rule` | `decision`, `rule`, `to` | Moves the rule to a new position, from 1. |
 | `set_column` | `decision`, `column`, `part?`, `expression?`, `label?`, `name?`, `typeRef?`, `allowedValues?`, `defaultOutput?` | Changes one column. `expression` and `label` are for an input column. `name` is for an output column or a note column. `defaultOutput` is for an output column. An empty `allowedValues` removes the allowed values. |
-| `set_hit_policy` | `decision`, `hitPolicy` | Sets the hit policy: `UNIQUE`, `FIRST`, `PRIORITY`, `ANY`, `COLLECT`, `RULE ORDER` or `OUTPUT ORDER`. |
-| `set_table` | `element`, `hitPolicy?`, `inputs`, `outputs`, `rules` | Replaces the logic of a decision or BKM with a decision table. `inputs` is a list of `{expression, typeRef?}`. `outputs` is a list of `{name?, typeRef?}`. `rules` is a list of `{when, then, note?}`. |
+| `set_hit_policy` | `decision`, `hitPolicy?`, `aggregation?` | Sets the hit policy: `UNIQUE`, `FIRST`, `PRIORITY`, `ANY`, `COLLECT`, `RULE ORDER` or `OUTPUT ORDER`. With `COLLECT`, `aggregation` (`SUM`, `MIN`, `MAX`, `COUNT`) makes the table give one number; `""` removes it. An aggregation with another hit policy is refused. |
+| `set_table` | `element`, `hitPolicy?`, `aggregation?`, `inputs`, `outputs`, `rules` | Replaces the logic of a decision or BKM with a decision table. `aggregation` is as for `set_hit_policy`. `inputs` is a list of `{expression, label?, typeRef?}`. `outputs` is a list of `{name?, typeRef?}`. `rules` is a list of `{when, then, note?}`. |
 
 #### Expressions
 

@@ -120,12 +120,17 @@ The words of a policy tell you the hit policy.
 | "exactly one category", bands of a value | `UNIQUE` | Nothing more. |
 | "the first that applies", an order of priority | `FIRST`, with a last rule for "else" | Say in the note of each rule why it is before the next one. |
 | "each exemption (reason, fee) that applies" | `COLLECT`, one rule for each item | The result is a list. No match gives an empty list `[]`, and that is a correct answer ("no exemption"). The top decision reads it: `count(Exemptions that apply) = 0`. |
-| "the highest (worst) category applies" | `COLLECT` with numbers as output, and `max(...)` where the result is used | Give the table a first rule with `-` in each column and the lowest level, so that the list is never empty. The type of the table is a list (`isCollection`), the type of the decision that takes the maximum is a number. |
+| "the highest (worst) category applies" | `COLLECT` with numbers as output and `"aggregation": "MAX"` | The result is one number. Give the table a first rule with `-` in each column and the lowest level, so that there is always a result. The type of the decision is `number`. |
+| "points", "fees" or "surcharges" that add up | `COLLECT` with `"aggregation": "SUM"` | The result is one number. No match gives no value: add a first rule with `-` and `0` when the total must be 0 then. |
+| "how many of the conditions apply" | `COLLECT` with `"aggregation": "COUNT"` | The result is the number of rules that match. |
 | "one of the following combinations" (alternatives in a matrix) | `COLLECT` with one output column for each limit; each rule is one allowed combination | The result is a list of structures. Test it with `some l in Allowed limits satisfies Front ratio <= l.front and Back ratio <= l.back`. |
 
 For a `COLLECT` table, `analyze_table` can report gaps: input values with no rule. Read each one. When
 an empty list is right for those values, it is not a fault: say so to the user and do not add a rule
 only to remove the message.
+
+A `COLLECT` table with no aggregation gives a list. The type of its decision must then be a list.
+`validate_model` and the answer of `propose_change` warn when the table and the type do not fit.
 
 A table that is the logic of a BKM works the same way. Call it as a function:
 `max(Level for impacts(Authentication failure impacts))`.

@@ -6,7 +6,7 @@ import type { DmnModel, DecisionTable, DrgElement, ItemDefinition } from './engi
 import type { TestsDoc } from './tests-file';
 import { applyExtraOperation, boxedTarget, normalizeOperation } from './copilot/ops';
 import { applyImportOperation } from './imports/ops';
-import { attachedTo, connect, createNode, exprOf, findByName, findByNameOrImported, findNote, insertRule, isImported, newRule, notesOf, removeNode, renameNode, setExprOf, uid, KIND_LABEL, type NodeKind } from './model-ops';
+import { attachedTo, connect, createNode, exprOf, findByName, findByNameOrImported, findNote, insertRule, isImported, newRule, notesOf, removeNode, renameNode, setExprOf, uid, HIT_POLICIES, KIND_LABEL, type NodeKind } from './model-ops';
 import { growNote, placeNote, syncDiagram, NOTE_SIDES, type NoteSide } from './diagram';
 
 export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
@@ -58,7 +58,98 @@ function fillRule(t: DecisionTable, rule: DecisionTable['rules'][number], op: Op
   if (op.note !== undefined && t.annotations.length) rule.annotationEntries[0] = String(op.note);
 }
 
-/** Apply a list of operations to copies of the model and tests. Throws a clear error for a bad operation. */
+// ------------------------------------------------------------------ the fields of each operation
+
+const TABLE = ['decision', 'element'];
+/**
+ * The fields that each operation knows. An operation with another field is refused: a field that is ignored in
+ * silence makes a change that looks complete and is not (an aggregation that was never set, for example).
+ */
+export const OPERATION_FIELDS: Record<string, string[]> = {
+  add_rule: [...TABLE, 'when', 'then', 'note', 'index'],
+  update_rule: [...TABLE, 'rule', 'when', 'then', 'note'],
+  remove_rule: [...TABLE, 'rule'],
+  duplicate_rule: [...TABLE, 'rule'],
+  move_rule: [...TABLE, 'rule', 'to'],
+  set_cell: [...TABLE, 'rule', 'column', 'part', 'text'],
+  set_column: [...TABLE, 'column', 'part', 'expression', 'label', 'name', 'typeRef', 'allowedValues', 'defaultOutput'],
+  set_hit_policy: [...TABLE, 'hitPolicy', 'aggregation'],
+  set_table: [...TABLE, 'hitPolicy', 'aggregation', 'inputs', 'outputs', 'rules'],
+  set_expression: [...TABLE, 'text', 'entry', 'path'],
+  set_type: ['element', 'typeRef'],
+  set_description: ['element', 'description', 'question'],
+  add_element: ['kind', 'name', 'typeRef', 'description', 'question', 'requires', 'usedBy', 'expression', 'parameters'],
+  add_input: ['name', 'typeRef', 'description', 'usedBy'],
+  add_decision: ['name', 'typeRef', 'description', 'question', 'requires', 'usedBy', 'expression'],
+  add_requirement: [...TABLE, 'requires'],
+  remove_element: ['element'],
+  rename_element: ['element', 'name'],
+  add_annotation: ['text', 'attachTo', 'position'],
+  update_annotation: ['annotation', 'note', 'text'],
+  remove_annotation: ['annotation', 'note'],
+  add_type: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields'],
+  update_type: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields', 'removeFields'],
+  remove_type: ['name'],
+  add_test_case: ['name', 'description', 'inputs', 'expect', 'expected'],
+  update_test_case: ['name', 'description', 'inputs', 'expect', 'expected', 'newName'],
+  remove_test_case: ['name'],
+  add_import: ['file', 'name'],
+  rename_import: ['import', 'element', 'name'],
+  remove_import: ['import', 'name', 'removeUses'],
+  set_sidecar: ['path', 'value'],
+  remove_sidecar: ['path'],
+};
+/** The fields of the parts of an operation: a rule, a column and a field of a type. */
+const PART_FIELDS = { rule: ['when', 'then', 'note'], input: ['expression', 'label', 'typeRef'], output: ['name', 'typeRef'], field: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields'], parameter: ['name', 'typeRef'] };
+/** What the workbench adds to an operation itself, before it applies it. */
+const OWN_FIELDS = ['op', 'namespace', 'locationURI', 'problem'];
+
+/**
+ * Refuses an operation that the workbench does not know, or that has a field that its kind does not know.
+ * The message names the operation, the field and the fields that are allowed.
+ */
+export function checkOperationFields(op: Operation): void {
+  const known = typeof op?.op === 'string' ? OPERATION_FIELDS[op.op] : undefined;
+  if (!known) throw new Error(`The operation "${op?.op}" is not known. The operations are: ${Object.keys(OPERATION_FIELDS).join(', ')}.`);
+  // an operation with nothing to set gets its own, better message below
+  if (op.op === 'set_description' && op.description === undefined && op.question === undefined) return;
+  const unknown = (given: unknown, allowed: string[], own: string[] = []) => (given && typeof given === 'object' && !Array.isArray(given) ? Object.keys(given).filter(k => !allowed.includes(k) && !own.includes(k)) : []);
+  const refuse = (what: string, fields: string[], allowed: string[]) => {
+    if (!fields.length) return;
+    const hint = fields.includes('aggregation') ? ' An aggregation is a field of set_table and of set_hit_policy.' : '';
+    throw new Error(`${what} does not know the field${fields.length > 1 ? 's' : ''} ${fields.map(f => `"${f}"`).join(', ')}. Its fields are: ${allowed.join(', ')}.${hint} Nothing was changed.`);
+  };
+  refuse(op.op, unknown(op, known, OWN_FIELDS), known);
+  const parts = (list: unknown, kind: keyof typeof PART_FIELDS, what: string) => {
+    for (const [i, item] of (Array.isArray(list) ? list : []).entries()) {
+      refuse(`${what} ${i + 1} of ${op.op}`, unknown(item, PART_FIELDS[kind]), PART_FIELDS[kind]);
+      if (kind === 'field') parts((item as { fields?: unknown })?.fields, 'field', 'A field of field');
+    }
+  };
+  if (op.op === 'set_table') { parts(op.rules, 'rule', 'Rule'); parts(op.inputs, 'input', 'Input column'); parts(op.outputs, 'output', 'Output column'); }
+  if (op.op === 'add_type' || op.op === 'update_type') parts(op.fields, 'field', 'Field');
+  if (op.op === 'add_element') parts(op.parameters, 'parameter', 'Parameter');
+}
+
+const AGGREGATIONS = ['SUM', 'MIN', 'MAX', 'COUNT'] as const;
+/** Sets the hit policy and the aggregation of a table. An aggregation needs COLLECT; `""` removes it. */
+function setPolicy(t: DecisionTable, name: string, hitPolicy: unknown, aggregation: unknown) {
+  if (hitPolicy !== undefined) {
+    const policy = String(hitPolicy).trim().toUpperCase().replace(/[_-]+/g, ' ');
+    if (!HIT_POLICIES.some(h => h.value === policy)) throw new Error(`The hit policy "${hitPolicy}" is not known. Use ${HIT_POLICIES.map(h => h.value).join(', ')}.`);
+    t.hitPolicy = policy as DecisionTable['hitPolicy'];
+  }
+  if (aggregation !== undefined) {
+    const wanted = String(aggregation ?? '').trim().toUpperCase();
+    if (wanted && !(AGGREGATIONS as readonly string[]).includes(wanted)) throw new Error(`The aggregation "${aggregation}" is not known. Use ${AGGREGATIONS.join(', ')}, or "" for a list of all results.`);
+    if (wanted && t.hitPolicy !== 'COLLECT') throw new Error(`An aggregation (${wanted}) needs the hit policy COLLECT, but "${name}" has ${t.hitPolicy}. Give "hitPolicy": "COLLECT" with it.`);
+    t.aggregation = wanted ? (wanted as DecisionTable['aggregation']) : undefined;
+  }
+  // only COLLECT has an aggregation: another hit policy must not keep an old one
+  if (t.hitPolicy !== 'COLLECT') t.aggregation = undefined;
+  if (t.aggregation === undefined) delete t.aggregation;
+}
+
 /** A short name for an operation in a message: its place in the list, its name and what it is about. */
 export function operationName(op: Operation, index: number): string {
   const about = [op.element, op.decision, op.annotation, op.name, op.import].find(v => typeof v === 'string' && v);
@@ -94,6 +185,7 @@ export function applyOperations(model: DmnModel, tests: TestsDoc, ops: Operation
 
 function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
   {
+    checkOperationFields(raw);
     const op = normalizeOperation(raw);
     switch (op.op) {
       case 'add_rule': {
@@ -122,12 +214,13 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         if (!Array.isArray(op.outputs) || !op.outputs.length) throw new Error('set_table needs at least one output.');
         const old = exprOf(el);
         const t: DecisionTable = {
-          kind: 'decisionTable', id: old?.id ?? uid('table'), hitPolicy: String(op.hitPolicy ?? 'UNIQUE').toUpperCase() as DecisionTable['hitPolicy'],
+          kind: 'decisionTable', id: old?.id ?? uid('table'), hitPolicy: 'UNIQUE',
           inputs: (Array.isArray(op.inputs) ? op.inputs : []).map((i: any) => ({ id: uid('in'), label: typeof i === 'object' ? i.label : undefined, expression: { kind: 'literal' as const, text: String(typeof i === 'string' ? i : i.expression ?? ''), typeRef: typeof i === 'object' ? i.typeRef : undefined } })),
           outputs: op.outputs.map((o: any, n: number) => ({ id: uid('out'), name: typeof o === 'string' ? o : o.name ?? (op.outputs.length === 1 ? el.name : `Output ${n + 1}`), typeRef: typeof o === 'object' ? o.typeRef : undefined })),
           annotations: [{ name: 'Note' }],
           rules: [],
         };
+        setPolicy(t, el.name, op.hitPolicy ?? 'UNIQUE', op.aggregation);
         for (const r of Array.isArray(op.rules) ? op.rules : []) { const rule = newRule(t); fillRule(t, rule, r); t.rules.push(rule); }
         setExprOf(el, t);
         break;
@@ -165,7 +258,11 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         model.itemDefinitions.splice(i, 1);
         break;
       }
-      case 'set_hit_policy': { tableOf(model, op.decision ?? op.element).hitPolicy = String(op.hitPolicy).toUpperCase() as DecisionTable['hitPolicy']; break; }
+      case 'set_hit_policy': {
+        if (op.hitPolicy === undefined && op.aggregation === undefined) throw new Error('set_hit_policy needs "hitPolicy", "aggregation" or both.');
+        setPolicy(tableOf(model, op.decision ?? op.element), String(op.decision ?? op.element), op.hitPolicy, op.aggregation);
+        break;
+      }
       case 'add_element': {
         const kind = ({ decision: 'decision', inputData: 'inputData', input: 'inputData', bkm: 'bkm', businessKnowledgeModel: 'bkm', knowledgeSource: 'knowledgeSource' } as Record<string, NodeKind>)[op.kind];
         if (!kind) throw new Error(`The kind "${op.kind}" is not known. Use decision, inputData, bkm or knowledgeSource.`);
@@ -296,7 +393,8 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
       for (const i of match.removed) out.push({ kind: 'remove', elementId: el.id, text: `${el.name}: rule ${i + 1} is removed (${cellsOf(a.rules[i])})` });
       const kept = match.from.filter((x): x is number => x !== undefined);
       if (kept.some((x, k) => k > 0 && x < kept[k - 1])) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the rules are in a new order` });
-      if (a.hitPolicy !== b.hitPolicy) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: hit policy changes to ${b.hitPolicy}` });
+      const policy = (t: DecisionTable) => t.hitPolicy + (t.hitPolicy === 'COLLECT' && t.aggregation ? ' ' + t.aggregation : '');
+      if (policy(a) !== policy(b)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: hit policy changes to ${policy(b)}${b.hitPolicy === 'COLLECT' ? (b.aggregation ? ' (one number)' : ' (a list)') : ''}` });
       if (strip(a.inputs) !== strip(b.inputs) || strip(a.outputs) !== strip(b.outputs)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the columns change` });
     } else if (strip(a) !== strip(b)) {
       out.push({ kind: 'change', elementId: el.id, text: b?.kind === 'literal' ? `${el.name}: the expression changes to ${b.text.length > 80 ? b.text.slice(0, 80) + '…' : b.text}` : `${el.name}: the logic changes` });
