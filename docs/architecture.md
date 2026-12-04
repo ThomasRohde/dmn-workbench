@@ -184,6 +184,8 @@ All paths are relative to the path prefix.
 | `GET api/wizard/preview-info?path=` | What the preview page shows about a built wizard: the title, the mode, the model and the Submit setting. |
 | `GET api/wizard/preview-frame?path=` | The copy of a built wizard for the frame of the preview. Only the origin that may get the result differs: it is `*`. The answer has a `Content-Security-Policy: sandbox` header, so the copy never runs on the origin of the server. |
 | `POST api/wizard/preview` | The host opens the preview page in the browser of the user. Body: `{path}`. Returns the address. |
+| `POST api/export` | Writes one export file next to the model. Body: `{path, kind, content}`. `kind` is `svg` or `png` (the diagram: `<name>.diagram.svg`, `<name>.diagram.png`), `html` or `md` (the documentation: `<name>.docs.html`, `<name>.docs.md`). `content` is text, or base64 for a PNG picture. |
+| `POST api/export/open` | The host opens an export file with the program of the computer for it. Only a file that this process wrote, and that did not change after that. |
 | `GET api/events` | The event stream to the page (server-sent events). |
 | `POST api/state` | The page sends its state. The extension keeps the last one. |
 | `POST api/reply` | The page answers a request from the agent. Body: `{id, result}` or `{id, error}`. |

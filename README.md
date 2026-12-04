@@ -55,6 +55,7 @@ A model is up to four files with the same name, next to each other:
 | `name.tests.yaml` | The test cases. |
 | `name.wizard.yaml` | The wizard sidecar. |
 | `name.wizard.html` | The built wizard. |
+| `name.diagram.png`, `name.diagram.svg` | The diagram as a picture, written by Export. |
 
 ## Install the desktop app (Windows)
 
