@@ -92,6 +92,11 @@ This part describes what the code does. The code is in
 - The server opens an export file (`Open`) only when this process wrote it and the file did not
   change after that.
 - The SVG picture stands alone: it loads no font, no style sheet and no other file.
+- Export also writes the documentation of the model: `<name>.docs.html` and `<name>.docs.md`, under
+  the same rules and with the same check of the content. Every text of the model is escaped. The page loads no font, no
+  picture and no other file, and it has no link.
+- "Copy formatted" puts HTML and Markdown on the clipboard. The HTML has only elements with styles
+  on them: no script, no style sheet, no picture and no link.
 
 ### Copilot
 

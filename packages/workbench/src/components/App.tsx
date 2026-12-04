@@ -65,7 +65,7 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
             <button class="btn ghost icon" aria-label="Undo" title={s.undo.length ? `Undo: ${s.undo[s.undo.length - 1].label} (Ctrl Z)` : 'Nothing to undo'} disabled={!s.undo.length} onClick={undo}><IconUndo /></button>
             <button class="btn ghost icon" aria-label="Redo" title={s.redo.length ? `Redo: ${s.redo[s.redo.length - 1].label} (Ctrl Y)` : 'Nothing to redo'} disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
             <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model, the tests and the wizard sidecar (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
-            {!narrow && <button class="btn ghost icon" data-export-open aria-label="Export" title="Export: the diagram as a picture" onClick={() => setState({ exportOpen: true })}><IconExport /></button>}
+            {!narrow && <button class="btn ghost icon" data-export-open aria-label="Export" title="Export: the diagram as a picture, and the documentation" onClick={() => setState({ exportOpen: true })}><IconExport /></button>}
           </div>
         )}
         {!narrow && hasThemeSelector() && (

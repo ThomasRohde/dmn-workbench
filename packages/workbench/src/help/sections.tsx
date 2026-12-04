@@ -632,7 +632,7 @@ results:
   // ------------------------------------------------------------------ 9
   {
     id: 'files', title: 'Files and saving', about: 'The four files, undo, unsaved changes and changes on disk.',
-    subs: [{ id: 'files-kinds', title: 'The files' }, { id: 'files-save', title: 'Saving' }, { id: 'files-undo', title: 'Undo and redo' }, { id: 'files-unsaved', title: 'Unsaved changes' }, { id: 'files-disk', title: 'Changes on disk' }, { id: 'files-export', title: 'Export the diagram' }],
+    subs: [{ id: 'files-kinds', title: 'The files' }, { id: 'files-save', title: 'Saving' }, { id: 'files-undo', title: 'Undo and redo' }, { id: 'files-unsaved', title: 'Unsaved changes' }, { id: 'files-disk', title: 'Changes on disk' }, { id: 'files-export', title: 'Export' }],
     body: () => (
       <>
         <Sub id="files-kinds">The files</Sub>
@@ -667,14 +667,23 @@ results:
           <li>When the file of an imported model changes, it is loaded again at once. Your own changes are not touched.</li>
         </ul>
 
-        <Sub id="files-export">Export the diagram</Sub>
-        <p>The button with the arrow up in the top bar opens <Ui>Export</Ui>. It gives the Map as a picture, for a wiki page such as Confluence, a document, a mail or a chat.</p>
+        <Sub id="files-export">Export</Sub>
+        <p>The button with the arrow up in the top bar opens <Ui>Export</Ui>. It gives the Map as a picture, and the model as documentation, for a wiki page such as Confluence, a document, a mail or a chat.</p>
+        <p>The diagram:</p>
         <ul>
           <li><Ui>Copy as picture</Ui> puts the diagram on the clipboard. Paste it where you want it.</li>
           <li><Ui>Save as PNG</Ui> and <Ui>Save as SVG</Ui> write a file next to the model: <File>name.diagram.png</File> or <File>name.diagram.svg</File>. An SVG picture stays sharp at every size. <Ui>Open</Ui> opens the file, and <Ui>Copy path</Ui> copies where it is.</li>
           <li><Ui>Size of the PNG picture</Ui> sets how many pixels the picture has. Sharp (2x) is right for most pages and for print.</li>
           <li>Without <Ui>White background</Ui>, the picture is see-through.</li>
         </ul>
+        <p>The documentation is the model in words and tables: the inputs, each decision with its question and its logic, the business knowledge models, the data types and the test cases. A decision table stays a real table, with the conditions under "When" and the results under "Then".</p>
+        <ul>
+          <li><Ui>Copy formatted</Ui> puts the documentation on the clipboard with headings and tables. Paste it into a page of Confluence, a Word document, a mail in Outlook or a message in Teams. A copy holds no picture: add the diagram with <Ui>Copy as picture</Ui>.</li>
+          <li><Ui>Save as HTML file</Ui> writes <File>name.docs.html</File> next to the model: one page with the diagram in it. Open it in a browser and print it to get a PDF file. A table row is never cut by the end of a page.</li>
+          <li><Ui>Save as Markdown file</Ui> writes <File>name.docs.md</File>, for a wiki or a repository. With the diagram, it also writes <File>name.diagram.svg</File>, and the text points to it. <Ui>Copy as Markdown</Ui> puts the same text on the clipboard.</li>
+          <li><Ui>What</Ui> chooses the whole model or one element, for example one decision table. For the whole model, you choose if the data types, the test cases and the diagram are a part of it.</li>
+        </ul>
+        <p>An export shows the model as it is now, with the changes that are not saved.</p>
         <p>The picture shows the model as it is now, also with changes that are not saved. It is always in the light colours. The values of a test case and the selection are not in it.</p>
       </>
     ),

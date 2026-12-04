@@ -1,7 +1,8 @@
 /**
- * The Export dialog: the diagram of the model as a picture, for a wiki page, a document or a mail.
+ * The Export dialog: the diagram of the model as a picture, and the documentation of the model as formatted
+ * content, as a page for print and as Markdown. For a wiki page, a document or a mail.
  *
- * "Copy" puts the picture on the clipboard. "Save" writes a file next to the model: the host writes it, because
+ * "Copy" puts the content on the clipboard. "Save" writes a file next to the model: the host writes it, because
  * the page of a canvas cannot save a file by itself.
  */
 import { useMemo, useState } from 'preact/hooks';
@@ -10,6 +11,10 @@ import { useStore, setState, toast, isDirty } from '../store';
 import { Dialog } from '../components/Dialogs';
 import { IconClose, IconCopy, IconOpen, IconSave } from '../components/icons';
 import { diagramSvg, svgToPng, type DiagramSvg } from './diagram-svg';
+import { elementDoc, modelDoc, type Block } from './doc';
+import { htmlDocument, toClipboardHtml } from './doc-html';
+import { toMarkdown } from './doc-markdown';
+import { KIND_LABEL } from '../model-ops';
 
 const SCALES: [number, string][] = [[1, 'Normal'], [2, 'Sharp (2x)'], [4, 'Large (4x)']];
 const kb = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -29,6 +34,20 @@ export async function copyPicture(picture: DiagramSvg, scale: number): Promise<v
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(picture, scale) })]);
 }
 
+/**
+ * The documentation on the clipboard, in two forms. A program that takes formatted content (Confluence, Word,
+ * Outlook, Teams) reads the HTML and shows real headings and tables. A plain text field reads the Markdown.
+ */
+export async function copyFormatted(blocks: Block[]): Promise<void> {
+  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('The clipboard cannot take formatted content here.');
+  await navigator.clipboard.write([new ClipboardItem({
+    'text/html': new Blob([toClipboardHtml(blocks)], { type: 'text/html' }),
+    'text/plain': new Blob([toMarkdown(blocks)], { type: 'text/plain' }),
+  })]);
+}
+
+const today = () => new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
 interface Saved { path: string; fullPath: string; bytes: number }
 
 export function ExportDialog() {
@@ -38,9 +57,22 @@ export function ExportDialog() {
   const [busy, setBusy] = useState('');
   const [saved, setSaved] = useState<Saved | null>(null);
   const picture = useMemo(() => (s.model ? diagramSvg(s.model, { background }) : null), [s.model, s.importsRev, background]);
+  const [scope, setScope] = useState('');
+  const [withTypes, setWithTypes] = useState(true);
+  const [withTests, setWithTests] = useState(true);
+  const [withDiagram, setWithDiagram] = useState(true);
   const close = () => setState({ exportOpen: false });
   if (!s.model) return null;
+  const model = s.model;
   const file = s.filePath;
+  const elements = model.drgElements;
+  const one = elements.find(e => e.id === scope) ?? null;
+  const hasTests = s.tests.cases.length > 0;
+  const hasTypes = model.itemDefinitions.length > 0;
+  /** The blocks of the documentation. `diagram`: with the place for the picture (only a file has one). */
+  const blocks = (diagram: boolean): Block[] => one ? elementDoc(model, one)
+    : modelDoc(model, { file: file ? baseName(file) : null, date: today(), diagram: diagram && withDiagram && !!picture, types: withTypes, tests: withTests ? s.tests : null });
+  const what = one ? `"${one.name}"` : 'The documentation';
 
   /** Runs one button. The other buttons wait, and a failure shows as a message. */
   const run = (name: string, work: () => Promise<void>) => async () => {
@@ -70,6 +102,29 @@ export function ExportDialog() {
     try { await navigator.clipboard.writeText(picture.svg); } catch { throw new Error('The clipboard cannot be used here. Use "Save as SVG" and take the file.'); }
     toast('The SVG text of the diagram is on the clipboard.');
   });
+  const copyDoc = run('copy-doc', async () => {
+    try { await copyFormatted(blocks(false)); } catch (error) { throw new Error(`The content is not on the clipboard (${why(error)}). Use "Save as HTML file", open the file and copy from there.`); }
+    toast(`${what} is on the clipboard, with headings and tables. Paste it into the page, the document or the mail.`);
+  });
+  const copyMd = run('copy-md', async () => {
+    try { await navigator.clipboard.writeText(toMarkdown(blocks(false))); } catch { throw new Error('The clipboard cannot be used here. Use "Save as Markdown file" and take the file.'); }
+    toast(`${what} is on the clipboard, as Markdown.`);
+  });
+  const saveHtml = run('save-html', async () => {
+    if (!file) return;
+    const result = await api.exportFile(file, 'html', htmlDocument(one ? `${one.name} - ${model.name}` : model.name || 'Decision model', blocks(true), picture?.svg));
+    setSaved(result);
+    toast(`Saved ${baseName(result.path)} next to the model. Open it and print it to get a PDF file.`);
+  });
+  const saveMd = run('save-md', async () => {
+    if (!file) return;
+    const list = blocks(true);
+    // Markdown holds no picture. So the diagram is saved as its own file, and the text points to it.
+    const diagram = list.some(b => b.kind === 'diagram') && picture ? baseName((await api.exportFile(file, 'svg', picture.svg)).path) : null;
+    const result = await api.exportFile(file, 'md', toMarkdown(list, diagram));
+    setSaved(result);
+    toast(diagram ? `Saved ${baseName(result.path)} and ${diagram} next to the model.` : `Saved ${baseName(result.path)} next to the model.`);
+  });
   const open = run('open', async () => {
     if (!saved) return;
     try { await api.openExport(saved.path); toast('The file opens with the program of your computer for it.'); } catch (error) { throw new Error(`The host could not open the file (${why(error)}). Copy the path and open the file yourself.`); }
@@ -98,7 +153,7 @@ export function ExportDialog() {
                 <img alt={`The diagram of ${s.model.name || 'the model'}`} src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(picture.svg)} width={picture.width} height={picture.height} />
               </div>
               <div class="ex-options">
-                <label class="ex-check"><input type="checkbox" checked={background} onChange={e => setBackground((e.target as HTMLInputElement).checked)} /> White background</label>
+                <label class="ex-check"><input type="checkbox" data-export-background checked={background} onChange={e => setBackground((e.target as HTMLInputElement).checked)} /> White background</label>
                 <label class="ex-select">Size of the PNG picture
                   <select class="input" value={scale} data-export-scale onChange={e => setScale(Number((e.target as HTMLSelectElement).value))}>
                     {SCALES.map(([value, label]) => <option value={value}>{label}: {Math.round(picture.width * value)} × {Math.round(picture.height * value)}</option>)}
@@ -113,6 +168,32 @@ export function ExportDialog() {
               </div>
             </>
           ) : <p class="ex-empty">The Map has no nodes yet, so there is no diagram to export.</p>}
+        </section>
+        <section class="ex-part" aria-labelledby="ex-doc">
+          <div class="ex-head">
+            <h3 id="ex-doc">Documentation</h3>
+            <p class="muted small">The model in words and tables: the inputs, each decision with its logic, the data types and the test cases. Decision tables stay real tables.</p>
+          </div>
+          <div class="ex-options">
+            <label class="ex-select">What
+              <select class="input" value={scope} data-doc-scope onChange={e => setScope((e.target as HTMLSelectElement).value)}>
+                <option value="">The whole model</option>
+                {elements.map(e => <option value={e.id}>{KIND_LABEL[e.kind]}: {e.name || 'No name'}</option>)}
+              </select>
+            </label>
+            {!one && hasTypes && <label class="ex-check"><input type="checkbox" data-doc-opt="types" checked={withTypes} onChange={e => setWithTypes((e.target as HTMLInputElement).checked)} /> Data types</label>}
+            {!one && hasTests && <label class="ex-check"><input type="checkbox" data-doc-opt="tests" checked={withTests} onChange={e => setWithTests((e.target as HTMLInputElement).checked)} /> Test cases</label>}
+            {!one && picture && <label class="ex-check" title="A copy holds no picture. Use &quot;Copy as picture&quot; for the diagram."><input type="checkbox" data-doc-opt="diagram" checked={withDiagram} onChange={e => setWithDiagram((e.target as HTMLInputElement).checked)} /> Diagram, in the files</label>}
+          </div>
+          <div class="ex-actions">
+            <button class="btn primary" data-export="copy-doc" disabled={!!busy} title="Put the documentation on the clipboard with headings and tables. Paste it into Confluence, Word, a mail or a chat." onClick={copyDoc}><IconCopy />Copy formatted</button>
+            <button class="btn" data-export="save-html" disabled={!!busy || !file} title="Write one HTML file next to the model. It opens in a browser and prints well, also to a PDF file." onClick={saveHtml}><IconSave />Save as HTML file</button>
+            <button class="btn" data-export="save-md" disabled={!!busy || !file} title="Write a Markdown file next to the model, for a wiki or a repository" onClick={saveMd}><IconSave />Save as Markdown file</button>
+            <button class="btn ghost" data-export="copy-md" disabled={!!busy} title="Put the documentation on the clipboard as Markdown text" onClick={copyMd}>Copy as Markdown</button>
+          </div>
+          <p class="muted small">A copy holds no picture: add the diagram with "Copy as picture". For a PDF file, save the HTML file, open it and print it.</p>
+        </section>
+        <section class="ex-part ex-result" aria-live="polite">
           {saved && (
             <div class="ex-saved" role="status" data-export-saved>
               <div class="ex-saved-text">

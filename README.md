@@ -56,6 +56,7 @@ A model is up to four files with the same name, next to each other:
 | `name.wizard.yaml` | The wizard sidecar. |
 | `name.wizard.html` | The built wizard. |
 | `name.diagram.png`, `name.diagram.svg` | The diagram as a picture, written by Export. |
+| `name.docs.html`, `name.docs.md` | The documentation of the model, written by Export: a page that prints well, and Markdown. |
 
 ## Install the desktop app (Windows)
 
