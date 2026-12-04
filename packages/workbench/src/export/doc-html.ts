@@ -26,7 +26,7 @@ const cellStyle = (extra = '') => `border:1px solid ${LINE};padding:5px 9px;text
 
 function tableHtml(b: Extract<Block, { kind: 'table' }>): string {
   const head = b.head.map(row => `<tr>${row.map(c =>
-    `<th${c.span && c.span > 1 ? ` colspan="${c.span}"` : ''} style="${cellStyle(`background:${c.part ? PART[c.part] : HEAD};font-weight:600;`)}">${c.code ? mono(c.text) : text(c.text)}</th>`).join('')}</tr>`).join('');
+    `<th${c.span && c.span > 1 ? ` colspan="${c.span}"` : ''} style="${cellStyle(`background:${c.part ? PART[c.part] : HEAD};font-weight:600;`)}">${c.code ? mono(c.text) : text(c.text)}${c.detail ? `<br><span style="font-weight:400">${mono(c.detail)}</span>` : ''}</th>`).join('')}</tr>`).join('');
   const rows = b.rows.map(row => `<tr>${row.map(c => `<td style="${cellStyle()}">${c.code ? mono(c.text) : text(c.text)}</td>`).join('')}</tr>`).join('');
   return `<table style="border-collapse:collapse;margin:8px 0 14px;font-size:14px"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
 }

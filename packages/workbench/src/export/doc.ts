@@ -14,6 +14,8 @@ export interface Cell {
   text: string;
   /** FEEL or another text where every character counts: shown in a fixed-width font. */
   code?: boolean;
+  /** FEEL under the text, on its own line: the expression of a column that has a label. */
+  detail?: string;
   /** How many columns the cell takes (a cell of the first head row). */
   span?: number;
   /** The part of a decision table that the column belongs to. */
@@ -59,7 +61,11 @@ export function tableBlocks(t: DecisionTable): Block[] {
   const typed = (text: string, type: string | undefined) => text + (type ? ` (${type})` : '');
   const columns: Cell[] = [
     { text: '' },
-    ...t.inputs.map((i): Cell => ({ text: typed(clean(i.label) || clean(i.expression.text), i.expression.typeRef), code: !clean(i.label), part: 'when' })),
+    // a label says what the column is for a person, the expression says what the rules test: both show
+    ...t.inputs.map((i): Cell => {
+      const label = clean(i.label), expression = clean(i.expression.text);
+      return { text: typed(label || expression, i.expression.typeRef), ...(label ? (expression && expression !== label ? { detail: expression } : {}) : { code: true }), part: 'when' };
+    }),
     ...t.outputs.map((o, i): Cell => ({ text: typed(clean(o.label) || clean(o.name) || (t.outputs.length > 1 ? `Output ${i + 1}` : clean(t.outputLabel) || 'Result'), o.typeRef), part: 'then' })),
     ...t.annotations.map((a): Cell => ({ text: clean(a.name) || 'Note', part: 'note' })),
   ];
@@ -72,6 +78,11 @@ export function tableBlocks(t: DecisionTable): Block[] {
   out.push({ kind: 'table', head: [groups, columns], rows });
   if (!t.rules.length) out.push(p('The table has no rules yet.', true));
   const defaults = t.outputs.map((o, i) => (clean(o.defaultOutputEntry?.text) ? `${clean(o.name) || `Output ${i + 1}`} = ${clean(o.defaultOutputEntry?.text)}` : '')).filter(Boolean);
+  // with these two hit policies the order of the allowed values of the output decides which rule wins
+  if (t.hitPolicy === 'PRIORITY' || t.hitPolicy === 'OUTPUT ORDER') {
+    const orders = t.outputs.map((o, i) => (clean(o.outputValues?.text) ? (t.outputs.length > 1 ? `${clean(o.name) || `Output ${i + 1}`}: ` : '') + clean(o.outputValues?.text) : '')).filter(Boolean);
+    out.push({ kind: 'facts', rows: [{ label: 'Order of priority, highest first', value: orders.join('\n') || 'not set: the output has no list of allowed values', ...(orders.length ? { code: true } : {}) }] });
+  }
   if (defaults.length) out.push({ kind: 'facts', rows: [{ label: 'When no rule matches', value: defaults.join(', '), code: true }] });
   return out;
 }
