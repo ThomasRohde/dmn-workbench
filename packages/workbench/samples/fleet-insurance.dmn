@@ -439,8 +439,10 @@
         <dc:Bounds x="660" y="160" width="180" height="52"/>
       </dmndi:DMNShape>
       <dmndi:DMNEdge id="edge_f22a5u3" dmnElementRef="req_67knzuo">
-        <di:waypoint x="125" y="413"/>
-        <di:waypoint x="125" y="413"/>
+        <di:waypoint x="210" y="402"/>
+        <di:waypoint x="240" y="402"/>
+        <di:waypoint x="240" y="424"/>
+        <di:waypoint x="210" y="424"/>
       </dmndi:DMNEdge>
       <dmndi:DMNEdge id="edge_mkn5mnx" dmnElementRef="req_cvfa9d8">
         <di:waypoint x="1069" y="730"/>
