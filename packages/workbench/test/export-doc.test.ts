@@ -289,3 +289,19 @@ describe('the type of a context entry', () => {
     expect(logicText({ kind: 'relation', columns: [{ name: 'n', typeRef: 'number' }], rows: [{ cells: [{ kind: 'literal', text: '1' }] }] } as never)).toBe('Row 1:\n  n (number): 1');
   });
 });
+
+describe('the type that an expression declares for itself', () => {
+  const list = { kind: 'list', items: [{ kind: 'literal', text: '"oops"', typeRef: 'number' }, { kind: 'literal', text: '2' }] };
+  it('shows on an item of a list, in the table and in the nested text', () => {
+    const table = tablesOf(exprBlocks(list as never))[0];
+    expect(table.rows.map(r => r[1].text)).toEqual(['"oops"\n(as number)', '2']);
+    expect(logicText(list as never)).toBe('Item 1 (as number): "oops"\nItem 2: 2');
+    expect(logicText({ kind: 'context', entries: [{ variable: { name: 'a', typeRef: 'tA' }, expression: { ...list, typeRef: 'tList' } }] } as never)).toBe('a (tA) (as tList):\n  Item 1 (as number): "oops"\n  Item 2: 2');
+  });
+  it('shows as a fact at the top, unless it is the result type that the page says already', () => {
+    const typed = { ...list, typeRef: 'tNumbers' };
+    expect(exprBlocks(typed as never)[0]).toEqual({ kind: 'facts', rows: [{ label: 'Type of the expression', value: 'tNumbers' }] });
+    expect(exprBlocks(typed as never, 'tNumbers')[0].kind).toBe('table');
+    expect(exprBlocks(list as never)[0].kind).toBe('table');
+  });
+});
