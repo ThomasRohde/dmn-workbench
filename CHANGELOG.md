@@ -29,6 +29,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of a boxed expression shows with its shape, and a failed check says where the value differs, with
   "Show what differs". The calls of a function, "Try it", the value pills of a decision table and of a
   boxed expression follow the same rule. With FEEL chosen in the viewer, single values are FEEL text.
+- **Tables in the test case editor, in place of JSON.** An input that is a list is a table with a row
+  for each group of values, with "Add row" and a cross to remove a row. A list of single values is a
+  row of fields with "Add value". "Edit as FEEL" shows the same list as FEEL text. An expected result
+  that is a list or a group shows as people read it, with "Use the result", "Edit", "Do not check"
+  and, when the check fails, "What differs?". A value without a type in the model gets its fields from
+  the value. An input without a type has a hint in plain words. Yes or no fields say "Yes" and "No".
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.

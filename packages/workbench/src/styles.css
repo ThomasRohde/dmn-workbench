@@ -863,3 +863,32 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .why .why-value .v-inline { margin-top: 6px; }
 .values dd .vsum, .bx-live .vsum, .call-result .vsum { max-width: 100%; }
 .bx-live .vsum { min-height: 20px; padding: 0 6px 0 4px; font-size: 12px; line-height: 18px; }
+
+/* ---- editing a list or a group in the test case editor ---- */
+.field-hint { font: 400 12px/16px var(--font-sans); color: var(--fg-3); }
+.field-hint.bad { color: var(--color-danger); }
+.feel-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.list-field { min-width: 0; }
+.list-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.edit-table-wrap { overflow-x: auto; border: 1px solid var(--border-1); border-radius: var(--radius-sm); }
+.edit-table { width: 100%; border-collapse: collapse; }
+.edit-table th { text-align: left; font: 500 12px/16px var(--font-sans); color: var(--fg-2); padding: 6px 8px; background: var(--bg-muted); white-space: nowrap; }
+.edit-table td { padding: 3px 4px; border-top: 1px solid var(--border-1); vertical-align: middle; }
+.edit-table td.act, .edit-table th:last-child { width: 32px; padding: 0 2px; }
+.edit-table .input { height: 32px; min-width: 84px; width: 100%; border-color: transparent; background: transparent; padding: 0 6px; }
+.edit-table .input:hover { border-color: var(--border-2); }
+.edit-table .input:focus { border-color: var(--color-navy-300); background: var(--bg-surface); }
+.edit-values { display: flex; flex-wrap: wrap; gap: 6px; }
+.edit-value { display: inline-flex; align-items: center; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.edit-value .input { height: 30px; width: 110px; border-color: transparent; background: transparent; padding: 0 6px; }
+.edit-value .input[type="date"] { width: 140px; }
+.edit-value .input:focus { border-color: var(--color-navy-300); }
+.edit-group { display: flex; align-items: flex-start; gap: 6px; padding: 8px 4px 8px 10px; border: 1px solid var(--border-1); border-radius: var(--radius-sm); }
+.edit-group > .field-group { flex: 1; min-width: 0; }
+.expect-name { font-size: 13px; font-weight: 500; color: var(--fg-1); }
+.expect-box { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); min-width: 0; }
+.expect-box.ok { border-color: var(--color-success); }
+.expect-box.bad { border-color: var(--color-danger); }
+.expect-box .v-inline { max-height: 260px; overflow: auto; }
+.expect-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.expect-actions .btn { height: 30px; max-width: none; }

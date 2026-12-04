@@ -3,7 +3,7 @@
  * The selected case drives the value chips on the Map and the highlight in Focus.
  */
 import { Sash } from './Sash';
-import { useMemo, useRef } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
 import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, openAsk, type CaseResult, type State } from '../store';
 import { decisionsOf, linksOf } from '../model-ops';
@@ -12,7 +12,7 @@ import { importedNode } from '../imports/registry';
 import { importedDecisions } from '../imports/state';
 import { RailImportedMenu } from '../imports/ImportsUI';
 import { callsOf } from '../insight';
-import { ValueField, DraftInput, looseText } from './InputFields';
+import { ValueField, DraftInput, hasShape, looseText } from './InputFields';
 import { CopilotButton } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import type { Target } from '../copilot/actions';
@@ -20,7 +20,7 @@ import { isMenuKey, openMenu } from '../copilot/ui';
 import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
 import { HelpLink } from '../help/nav';
 import { summarize } from '@dmn-workbench/wizard';
-import { ValueCell, differenceText, feelOf, testDifferences, valueText } from './ValueView';
+import { ValueCell, ValueInline, differenceText, feelOf, lineText, testDifferences, valueText } from './ValueView';
 import { openViewer, useValues, valueMode, type ValueMode } from '../value-viewer';
 
 /** The expected value of a failed check, in one line: a single value as text, a list or a group as its count. */
@@ -232,6 +232,60 @@ export function TestRail({ narrow }: { narrow: boolean }) {
   );
 }
 
+interface ExpectProps {
+  model: DmnModel;
+  decision: { id: string; name: string };
+  /** The type of the result, for a decision of this model. */
+  type: string | undefined;
+  caseName: string;
+  has: boolean;
+  expected: unknown;
+  actual: { value: unknown; json: unknown } | undefined;
+  check: { pass: boolean; expected: unknown } | undefined;
+  onSet: (value: unknown, how: 'use' | 'edit') => void;
+  onClear: () => void;
+}
+
+/**
+ * The expected result of one decision in the test case editor. A single value is a text field.
+ * A list or a group shows as people read it, with "Use the result", "Edit" and "Do not check".
+ */
+function ExpectField({ model, decision: d, type, caseName, has, expected, actual, check, onSet, onClear }: ExpectProps) {
+  const [editing, setEditing] = useState(false);
+  const parseExpected = (text: string): unknown => { const t = text.trim(); try { return JSON.parse(t); } catch { return t; } };
+  const shaped = has && summarize(expected) !== null;
+  const tone = check ? (check.pass ? ' ok' : ' bad') : '';
+  const use = <button class="btn sm" disabled={!actual} title="Use the result that the model gives now" onClick={() => { onSet(actual!.json, 'use'); setEditing(false); }}>Use {actual ? (shaped || editing ? 'the result' : lineText(actual.value, 18)) : 'result'}</button>;
+  if (!shaped && !editing) {
+    return (
+      <div class="field expect">
+        <label for={`ex-${d.id}`}>{d.name}</label>
+        <div class="expect-row">
+          <DraftInput id={`ex-${d.id}`} class={`input${tone}`} placeholder="Not checked" value={has ? looseText(expected) : ''}
+            onText={(v: string) => { if (v.trim() === '') onClear(); else onSet(parseExpected(v), 'edit'); }} />
+          {use}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div class="field expect">
+      <span class="expect-name" id={`exl-${d.id}`}>{d.name}</span>
+      <div class={`expect-box${tone}`} role="group" aria-labelledby={`exl-${d.id}`}>
+        {editing
+          ? <ValueField model={model} typeRef={hasShape(model, type) ? type : undefined} label="Expected value" value={expected} onChange={v => onSet(v, 'edit')} />
+          : <ValueInline value={expected} title={d.name} caption={`Expected in the test case “${caseName}”`} maxRows={6} />}
+        <div class="expect-actions">
+          {use}
+          <button class="btn sm" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit'}</button>
+          <button class="btn sm" onClick={() => { onClear(); setEditing(false); }}>Do not check</button>
+          {check && !check.pass && actual && <button class="link small" onClick={e => openViewer({ title: d.name, caption: `Test case “${caseName}”`, json: actual.json, feel: feelOf(actual.value), expected: { json: expected, feel: feelOf(expected) }, returnTo: e.currentTarget as HTMLElement })}>What differs?</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The editor for one test case: name, input values by type, expected results. Changes apply at once. */
 export function CaseDialog() {
   const s = useStore();
@@ -246,7 +300,6 @@ export function CaseDialog() {
   const r = s.results[i];
   const close = () => setState({ editCase: null });
   const change = (label: string, fn: (tc: typeof c) => void, key: string) => update(label, (_m, tests) => { const tc = tests.cases[i]; if (tc) { tc.inputs ??= {}; tc.expect ??= {}; fn(tc); } }, { key: `case:${i}:${key}` });
-  const parseExpected = (text: string): unknown => { const t = text.trim(); try { return JSON.parse(t); } catch { return t; } };
   return (
     <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
       <div class="dialog case-dialog" role="dialog" aria-modal="true" aria-labelledby="case-title" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }}>
@@ -272,22 +325,13 @@ export function CaseDialog() {
             </div>
             <div class="stack-12">
               <h3>Expected results</h3>
-              <p class="muted small">Leave a field empty when the case does not check that decision.</p>
-              {[...decisions, ...importedResults].map(d => {
-                const actual = r?.evaluation?.decisions[d.id];
-                const has = c.expect && d.name in c.expect;
-                const check = r?.checks[d.name];
-                return (
-                  <div class="field expect" key={d.id}>
-                    <label for={`ex-${d.id}`}>{d.name}</label>
-                    <div class="expect-row">
-                      <DraftInput id={`ex-${d.id}`} class={`input mono${check ? (check.pass ? ' ok' : ' bad') : ''}`} placeholder="Not checked" value={has ? looseText(c.expect[d.name]) : ''}
-                        onText={(v: string) => change('Edit expected result', tc => { if (v.trim() === '') delete tc.expect[d.name]; else tc.expect[d.name] = parseExpected(v); }, 'ex:' + d.name)} />
-                      <button class="btn sm" disabled={!actual} title="Use the result that the model gives now" onClick={() => change('Set expected result', tc => { tc.expect[d.name] = actual!.json; }, 'use:' + d.name + Date.now())}>Use {actual ? show(actual.value, 18) : 'result'}</button>
-                    </div>
-                  </div>
-                );
-              })}
+              <p class="muted small">Leave a field empty when the case does not check that decision. For a list or a group, press “Use the result” and then “Edit”.</p>
+              {[...decisions, ...importedResults].map(d => (
+                <ExpectField key={d.id} model={model} decision={d} type={decisions.find(x => x.id === d.id)?.variable?.typeRef} caseName={c.name} has={!!c.expect && d.name in c.expect} expected={c.expect?.[d.name]}
+                  actual={r?.evaluation?.decisions[d.id]} check={r?.checks[d.name]}
+                  onSet={(v, key) => change(key === 'use' ? 'Set expected result' : 'Edit expected result', tc => { tc.expect[d.name] = v; }, (key === 'use' ? 'use:' + Date.now() : 'ex:') + d.name)}
+                  onClear={() => change('Edit expected result', tc => { delete tc.expect[d.name]; }, 'ex:' + d.name)} />
+              ))}
             </div>
           </div>
         </div>

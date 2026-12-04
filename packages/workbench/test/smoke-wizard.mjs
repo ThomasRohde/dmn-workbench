@@ -398,6 +398,35 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the one line of the hidden rail says where the value differs', /Fleet statistics is not as the test expects\. Count: the result is 2\. The test case expects 3\./.test(await text('.rail')), await text('.rail'));
   await page.click('.rail-head button[aria-expanded="false"]');
 
+  // the test case editor: a list is a table with rows to add and remove, not JSON text
+  // (a double click on the row can land on a summary button, which opens the viewer)
+  await page.locator('.cases tbody tr.failed').first().locator('button[aria-label^="Edit case"]').click();
+  await page.waitForSelector('.case-dialog');
+  const vehicles = page.locator('.case-dialog .list-field[data-list="table"]').first();
+  const fieldTexts = await page.locator('.case-dialog input[type="text"]').evaluateAll(els => els.map(e => e.value));
+  check('the test case editor has no list or group as text', (await vehicles.locator('tbody tr').count()) > 0 && !fieldTexts.some(t => /^\s*[[{]/.test(t)), JSON.stringify(fieldTexts).slice(0, 300));
+  const rowsBefore = await vehicles.locator('tbody tr').count();
+  await vehicles.locator('button:has-text("Add row")').click();
+  check('"Add row" adds a row to the table', (await vehicles.locator('tbody tr').count()) === rowsBefore + 1);
+  await vehicles.locator('tbody tr').last().locator('button[aria-label^="Remove row"]').click();
+  check('a row can be removed', (await vehicles.locator('tbody tr').count()) === rowsBefore);
+  await vehicles.locator('button:has-text("Edit as FEEL")').click();
+  check('"Edit as FEEL" has the list as FEEL text', /^\[\{/.test(await vehicles.locator('.feel-field input').inputValue()), await vehicles.textContent());
+  await vehicles.locator('button:has-text("Edit as a table")').click();
+  const box = page.locator('.case-dialog .expect-box').first();
+  check('an expected group of values shows as rows of name and value, with what differs', (await box.locator('.v-row').count()) === 2 && /Use the result/.test(await box.textContent()) && /What differs\?/.test(await box.textContent()), await box.textContent());
+  await box.locator('button:has-text("Edit")').click();
+  check('"Edit" gives a field for each expected value', (await box.locator('.field-grid .field input').count()) === 2, await box.textContent());
+  await shot('27e-case-editor');
+  await box.locator('button:has-text("Done")').click();
+  await page.click('.case-dialog .dialog-foot button:has-text("Done")');
+  await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z');
+  await page.waitForTimeout(300);
+  check('undo takes the row that was added and removed back', !(await st()).dirty);
+  // back to the first test case (its edit button selects it)
+  await page.locator('.cases tbody tr').first().locator('button[aria-label^="Edit case"]').click();
+  await page.click('.case-dialog .dialog-foot button:has-text("Done")');
+
   await page.click('.views button:has-text("Wizard")').catch(() => {});
   await waitStatus('warnings').catch(() => waitStatus('ok'));
   await inFrame('.wz-step').waitFor({ timeout: 8000 });
