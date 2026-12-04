@@ -177,6 +177,15 @@ describe('gap and overlap check', () => {
     expect(hidden('sum(for n in [-1] return n)')).toBe('problems');
     expect(hidden('sum(for x in [1] return {n: -1, m: n}.m)')).toBe('problems');
     expect(hidden('sum(for x in [1] return n)')).toBe('complete');
+    // a model that is imported without a name can give a BKM with the name "count": then it is not the built-in (review of PR 67)
+    const other = createModel('Other');
+    other.namespace = 'https://example.org/other';
+    other.drgElements = [{ kind: 'bkm', id: 'c', name: 'count', variable: { name: 'count' }, knowledgeRequirements: [], authorityRequirements: [], encapsulatedLogic: { kind: 'function', parameters: [{ name: 'list' }], body: { kind: 'literal', text: '-1' } } }];
+    const main = model('UNIQUE', ['count(items)'], [['>= 0', '"x"']]);
+    main.drgElements[0] = { kind: 'inputData', id: 'in_count(items)', name: 'items', variable: { name: 'items' } };
+    expect(analyzeTable(main, 'd').status).toBe('complete');
+    main.imports = [{ id: 'imp', name: '', namespace: other.namespace, importType: 'https://www.omg.org/spec/DMN/20240513/MODEL/' }];
+    expect(analyzeTable(main, 'd', { imports: { [other.namespace]: other } }).status).toBe('problems');
     // a column is "computed" when it is not a plain value of input data
     expect(gap.computedColumns).toEqual(['count(items)']);
     expect(gap.exampleNote).toMatch(/^Each example gives one value for each column of the table\. This column is computed from other values, not read from input data: "count\(items\)"\./);

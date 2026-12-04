@@ -166,8 +166,10 @@ function domainOf(engine: EngineImpl, text: string, local: Iterable<string> = []
       }
       case 'call': {
         if (n.fn.type !== 'name' || n.names) return NO_DOMAIN;
-        // a local name or an element of the model with the name of a built-in function: then it is not the built-in
-        if (from.bound.has(n.fn.name) || from.unit.byName.has(n.fn.name)) return NO_DOMAIN;
+        // A local name or an element of the model with the name of a built-in function: then it is not the built-in.
+        // An element of a model that is imported without a name is used by its own name too.
+        const fn = n.fn.name;
+        if (from.bound.has(fn) || from.unit.byName.has(fn) || from.unit.links.some((l) => l.name === '' && l.unit?.byName.has(fn))) return NO_DOMAIN;
         if (COUNTS.has(n.fn.name)) return { min0: true, whole: true };
         if (n.fn.name === 'abs' && n.args.length === 1) return { min0: true, whole: of(at(from, n.args[0]), depth + 1).whole };
         if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items(at(from, n.args[0]), depth + 1) : both(n.args.map((x) => of(at(from, x), depth + 1)));
