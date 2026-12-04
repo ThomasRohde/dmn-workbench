@@ -166,13 +166,16 @@ describe('gap and overlap check', () => {
     expect(counts([['>= 0', '"x"']], 'count(items) + count(items) * 2').status).toBe('complete');
     expect(counts([['>= 0', '"x"']], 'count(items) - 1').status).toBe('problems');
     // a local name hides a decision with the same name: nothing is known then, and -1 is tried (review of PR 67)
-    const hidden = (expression: string) => {
+    const hidden = (expression: string, service = false) => {
       const m = model('UNIQUE', [expression], [['>= 0', '"x"']]);
+      if (service) m.drgElements.push({ kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d'], encapsulatedDecisions: [], inputDecisions: ['n'], inputData: [] });
       m.drgElements[0] = { kind: 'inputData', id: `in_${expression}`, name: 'items', variable: { name: 'items' } };
       m.drgElements.unshift({ kind: 'decision', id: 'n', name: 'n', variable: { name: 'n' }, informationRequirements: [], knowledgeRequirements: [], authorityRequirements: [], expression: { kind: 'literal', text: 'count([])' } });
       return analyzeTable(m, 'd').status;
     };
     expect(hidden('n')).toBe('complete');
+    // the caller of a decision service gives the value of its input decision "n": nothing is known then (review of PR 67)
+    expect(hidden('n', true)).toBe('problems');
     expect(hidden('sum([n, n])')).toBe('complete');
     expect(hidden('sum(for n in [-1] return n)')).toBe('problems');
     expect(hidden('sum(for x in [1] return {n: -1, m: n}.m)')).toBe('problems');

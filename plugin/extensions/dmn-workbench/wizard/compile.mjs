@@ -13299,10 +13299,20 @@ function domainOf(engine2, text, local = []) {
     }
     return void 0;
   };
+  let inputDecisions;
+  const given = () => {
+    if (!inputDecisions) {
+      inputDecisions = /* @__PURE__ */ new Set();
+      for (const unit of engine2.units.values())
+        for (const service of unit.model.drgElements)
+          if (service.kind === "decisionService") for (const ref of service.inputDecisions) inputDecisions.add(unit.resolve(ref)?.e);
+    }
+    return inputDecisions;
+  };
   const logicOf = (name, from) => {
     if (from.bound.has(name)) return void 0;
     const e = from.unit.byName.get(name);
-    if (e?.kind === "decision") return { logic: e.expression, bound: NONE };
+    if (e?.kind === "decision") return given().has(e) ? void 0 : { logic: e.expression, bound: NONE };
     if (e?.kind === "bkm") return { logic: e.encapsulatedLogic?.body, bound: plus(NONE, e.encapsulatedLogic?.parameters.map((p) => p.name) ?? []) };
     return void 0;
   };

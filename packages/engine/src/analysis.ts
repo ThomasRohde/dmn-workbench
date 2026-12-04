@@ -85,11 +85,23 @@ function domainOf(engine: EngineImpl, text: string, local: Iterable<string> = []
     }
     return undefined;
   };
+  /** The decisions that are an input decision of a decision service, in all loaded models. */
+  let inputDecisions: Set<unknown> | undefined;
+  const given = () => {
+    if (!inputDecisions) {
+      inputDecisions = new Set();
+      for (const unit of engine.units.values())
+        for (const service of unit.model.drgElements)
+          if (service.kind === 'decisionService') for (const ref of service.inputDecisions) inputDecisions.add(unit.resolve(ref)?.e);
+    }
+    return inputDecisions;
+  };
   /** The logic behind a name of the model, with the names that its own logic binds (the parameters of a BKM). */
   const logicOf = (name: string, from: At): { logic: Expression | undefined; bound: Set<string> } | undefined => {
     if (from.bound.has(name)) return undefined;
     const e = from.unit.byName.get(name);
-    if (e?.kind === 'decision') return { logic: e.expression, bound: NONE };
+    // The caller of a decision service gives the value of an input decision: its own logic says nothing then.
+    if (e?.kind === 'decision') return given().has(e) ? undefined : { logic: e.expression, bound: NONE };
     if (e?.kind === 'bkm') return { logic: e.encapsulatedLogic?.body, bound: plus(NONE, e.encapsulatedLogic?.parameters.map((p) => p.name) ?? []) };
     return undefined;
   };
