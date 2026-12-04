@@ -94,6 +94,9 @@ describe('one element', () => {
     expect(table.head[1].map(c => c.text)).toEqual(['', 'Credit score (number)', 'Age (number)', 'Credit risk category (tRisk)', 'Note']);
     expect(table.rows[2].map(c => c.text)).toEqual(['3', '[620..720)', '< 25', '"High"', 'Policy 4.2']);
     expect(table.rows[0][1].code).toBe(true);
+    // the label is for a person, the expression is what the rules test
+    expect(table.head[1][1]).toEqual({ text: 'Credit score (number)', detail: 'Applicant.credit score', part: 'when' });
+    expect(toHtml([table])).toContain('Credit score (number)<br><span style="font-weight:400"><code');
   });
 });
 
@@ -112,6 +115,17 @@ describe('the logic', () => {
     expect(t.head[1][1]).toEqual({ text: 'order.total', code: true, part: 'when' });
     expect(t.rows[0].map(c => c.text)).toEqual(['1', '-', '5']);
     expect(blocks.at(-1)).toEqual({ kind: 'facts', rows: [{ label: 'When no rule matches', value: 'discount = 0', code: true }] });
+  });
+  it('gives the order of priority for the hit policies that use it', () => {
+    const model = parse(sample('fleet-insurance.dmn'));
+    const blocks = elementDoc(model, model.drgElements.find(e => e.name === 'Quote decision')!);
+    const facts = blocks.flatMap(b => (b.kind === 'facts' ? b.rows : []));
+    expect(facts).toContainEqual({ label: 'Order of priority, highest first', value: '"Decline", "Refer", "Accept"', code: true });
+    const head = tablesOf(blocks)[0].head[1];
+    expect(head.some(c => c.detail === 'count(Referral reasons)')).toBe(true);
+    const none = tableBlocks({ ...table(), hitPolicy: 'PRIORITY', aggregation: undefined } as DecisionTable);
+    expect(none.flatMap(b => (b.kind === 'facts' ? b.rows : []))[0].value).toMatch(/^not set/);
+    expect(tableBlocks(table()).flatMap(b => (b.kind === 'facts' ? b.rows : [])).some(r => r.label.startsWith('Order'))).toBe(false);
   });
   it('says so when there is no logic', () => {
     expect(exprBlocks(undefined)).toEqual([{ kind: 'para', text: 'No logic yet.', soft: true }]);
@@ -173,7 +187,7 @@ describe('Markdown', () => {
   it('puts the part of a decision table in front of the column', () => {
     const model = loan();
     const text = toMarkdown(elementDoc(model, model.drgElements.find(e => e.name === 'Credit risk category')!));
-    expect(text).toContain('| # | When: Credit score (number) | When: Age (number) | Then: Credit risk category (tRisk) | Note |\n| --- | --- | --- | --- | --- |\n| 1 | `>= 720` | `-` | `"Low"` |  |');
+    expect(text).toContain('| # | When: Credit score (number)<br>`Applicant.credit score` | When: Age (number)<br>`Applicant.age` | Then: Credit risk category (tRisk) | Note |\n| --- | --- | --- | --- | --- |\n| 1 | `>= 720` | `-` | `"Low"` |  |');
   });
   it('keeps a bar, a backtick and a new line inside a cell', () => {
     const text = toMarkdown([{ kind: 'table', head: [[{ text: 'a|b' }, { text: 'c' }]], rows: [[{ text: 'x | y\nz' }, { text: 'a | `b`\n  c', code: true }]] }]);
@@ -183,5 +197,6 @@ describe('Markdown', () => {
     const blocks: Block[] = [{ kind: 'heading', level: 2, text: 'Diagram' }, { kind: 'diagram' }, { kind: 'heading', level: 2, text: 'Inputs' }];
     expect(toMarkdown(blocks, 'my model.diagram.svg')).toBe('## Diagram\n\n![Diagram](my%20model.diagram.svg)\n\n## Inputs\n');
     expect(toMarkdown(blocks)).toBe('## Inputs\n');
+    expect(toMarkdown([{ kind: 'diagram' }], 'risk#1 (old)?.diagram.svg')).toBe('![Diagram](risk%231%20%28old%29%3F.diagram.svg)\n');
   });
 });

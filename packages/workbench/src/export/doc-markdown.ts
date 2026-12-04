@@ -18,7 +18,7 @@ function codeCell(s: string): string {
     return '&nbsp;'.repeat(indent) + fence + pad + line.trim().replace(/\|/g, '\\|') + pad + fence;
   }).join('<br>');
 }
-const cell = (c: Cell) => (c.code ? codeCell(c.text) : inCell(c.text));
+const cell = (c: Cell) => (c.code ? codeCell(c.text) : inCell(c.text)) + (c.detail ? '<br>' + codeCell(c.detail) : '');
 
 const PART = { when: 'When', then: 'Then', note: 'Note' } as const;
 
@@ -45,11 +45,12 @@ export function toMarkdown(blocks: Block[], diagram?: string | null): string {
     switch (b.kind) {
       case 'heading': out.push(`${'#'.repeat(b.level)} ${b.text.replace(/\r?\n/g, ' ')}`); break;
       case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${l.trim()}_`).join('  \n') : b.text.replace(/\r?\n/g, '  \n')); break;
-      case 'facts': out.push(b.rows.map(r => `- **${r.label}:** ${r.code ? codeCell(r.value).replace(/<br>/g, ' ') : r.value.replace(/\r?\n/g, ' ')}`).join('\n')); break;
+      case 'facts': out.push(b.rows.map(r => `- **${r.label}:** ${r.code ? codeCell(r.value).replace(/<br>/g, '; ') : r.value.replace(/\r?\n/g, ' ')}`).join('\n')); break;
       case 'table': out.push(table(b)); break;
       case 'code': out.push(fenced(b.text)); break;
       case 'diagram':
-        if (diagram) out.push(`![Diagram](${encodeURI(diagram)})`);
+        // the name of a file, not an address: "#", "?" and a bracket are a part of the name
+        if (diagram) out.push(`![Diagram](${encodeURIComponent(diagram).replace(/[()]/g, c => (c === '(' ? '%28' : '%29'))})`);
         else if (out.length && out[out.length - 1].startsWith('## ')) out.pop();
         break;
     }
