@@ -9,6 +9,7 @@ import * as engine from './engine';
 import type { DmnModel, Issue, EvaluationResult } from './engine';
 import { parseTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
 import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
+import { evaluateBatch } from './batch';
 import { elementText, keptView, keptXml, show, whyText } from './describe';
 import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
@@ -1023,6 +1024,10 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const out = explainEvaluation(model, inputs, Array.isArray(input.decisions) ? input.decisions : undefined);
       const r = named ? state.results[state.tests.cases.indexOf(named)] : undefined;
       return { testCase: named?.name, inputs, ...out, expected: named?.expect, result: named ? (r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation') : undefined };
+    }
+    case 'evaluate_cases': {
+      const model = open();
+      return { file: state.filePath, unsavedChanges: isDirty(), ...evaluateBatch(model, input) };
     }
     case 'select': {
       const el = input.element ? needElement(open(), input.element) : undefined;

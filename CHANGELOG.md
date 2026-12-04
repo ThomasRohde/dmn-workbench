@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
+  rows, each with an id, input values and the expected results. The answer has the number of matches
+  and mismatches, and for each row that does not match its id with the expected and the actual value.
+  It uses the open model with its unsaved changes, changes nothing, and leaves the saved test cases as
+  they are. Up to 5000 rows in one call. (Issue 61)
 - **The assistant can make a new model.** The new action `create_model` takes a path in the workspace and
   a name. It makes an empty model in a new `.dmn` file, shows a message with the file name, and opens the
   model. A file that exists is never replaced. When the open model has unsaved changes, or a proposal

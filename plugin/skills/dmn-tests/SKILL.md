@@ -91,5 +91,8 @@ mean the words.
    do not change the expectation to make the case pass.
 5. **Small, clear names**: `Score at the limit of Low (720)`, not `Test 7`.
 
+To check the model against many records at once (a data set of real decisions), use `evaluate_cases`:
+it gives the rows that do not match and does not change the saved cases.
+
 When a case fails, find the cause first with `evaluate_case` (it gives the matched rules). Then
 propose a change of the model, or of the expectation, and say which one you chose and why.

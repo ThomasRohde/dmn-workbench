@@ -70,6 +70,7 @@ start at 1.
 | `get_test_cases` | Read the test cases with their results. |
 | `run_tests` | Run all test cases. |
 | `evaluate_case` | Evaluate the model for one set of input values, with the reason for each result. It changes nothing. Use it to try values before you write a test case. |
+| `evaluate_cases` | Evaluate many rows of input values in one call and compare each with its expected results. Each row has an `id`. The answer has the counts and the rows that do not match. It changes nothing and does not touch the saved test cases. Use it to check a model against a data set. |
 
 ### Change and build
 

@@ -19,6 +19,7 @@ import { agentExtras } from '../src/copilot/agent';
 import { checkLabel } from '../src/insight';
 import type { DecisionTable } from '../src/engine';
 
+import { setImportedModels } from '../src/imports/registry';
 const here = dirname(fileURLToPath(import.meta.url));
 // the tests must not depend on the line endings of the sample files
 const sample = (name: string) => readFileSync(resolve(here, '../samples', name), 'utf8').replace(/\r\n/g, '\n');
@@ -554,6 +555,106 @@ describe('set_description, and operations that change nothing (issue 57)', () =>
     expect(answer.note).toMatch(/changed nothing/);
     // an error in a mixed list has the same numbering
     expect(() => propose({ title: 'Mixed', operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'x' }, { op: 'set_type', element: 'Fleet', typeRef: type }, { op: 'remove_rule', decision: 'Quote decision', rule: 99 }] })).toThrow(/^Operation 3 \(remove_rule "Quote decision", rule 99\): Rule 99 does not exist/);
+  });
+});
+
+describe('evaluate_cases: many rows in one call (issue 61)', () => {
+  type Row = { id: string | number; outcome: string; mismatched?: { decision: string; expected: unknown; actual: unknown; note?: string }[]; actual?: Record<string, unknown>; error?: string };
+  type Answer = { file: string; unsavedChanges: boolean; evaluated: number; differentInputs: number; withExpectation: number; matches: number; mismatches: number; errors: number; noExpectation: number; rowsListed: number; rows: Row[]; moreRows?: number; note?: string };
+  const run = async (input: Record<string, unknown>) => (await handleAgentRequest({ id: 't', action: 'evaluate_cases', input })) as Answer;
+  const good = { 'Loan request': { amount: 180000, rate: 0.041, months: 240 }, Applicant: { age: 34, 'monthly income': 5200, 'credit score': 668, employment: 'Employed' } };
+
+  it('three rows, two with the same inputs and different recorded outcomes: three results, and the mismatch shows', async () => {
+    const s = load('loan-pre-approval');
+    const tests = JSON.stringify(s.tests);
+    const a = await run({ cases: [
+      { id: 'row-1', inputs: good, expect: { 'Pre-approval': 'Approved' } },
+      { id: 'row-2', inputs: good, expect: { 'Pre-approval': 'Declined' } },
+      { id: 3, inputs: { ...good, Applicant: { ...good.Applicant, 'credit score': 760 } }, expect: { 'Credit risk category': 'Low', 'Pre-approval': 'Approved' } },
+    ] });
+    expect(a).toMatchObject({ file: 'models/loan-pre-approval.dmn', unsavedChanges: false, evaluated: 3, differentInputs: 2, withExpectation: 3, matches: 2, mismatches: 1, errors: 0, noExpectation: 0, rowsListed: 1 });
+    // only the row that does not match is listed, with its id and the expected and the actual value
+    expect(a.rows).toEqual([{ id: 'row-2', outcome: 'mismatch', mismatched: [{ decision: 'Pre-approval', expected: 'Declined', actual: 'Approved' }], actual: { 'Pre-approval': 'Approved' } }]);
+    // the same result as one evaluation of that row, where the rules are
+    const one = (await handleAgentRequest({ id: 't', action: 'evaluate_case', input: { inputs: good, decisions: ['Pre-approval'] } })) as { decisions: { decision: string; value: unknown; why?: string }[] };
+    expect(one.decisions[0]).toMatchObject({ decision: 'Pre-approval', value: 'Approved' });
+    expect(one.decisions[0].why).toBeTruthy();
+    // nothing was changed: the saved test cases and the model
+    expect(JSON.stringify(getState().tests)).toBe(tests);
+    expect(getState().rev).toBe(0);
+    expect(getState().proposal).toBeNull();
+  });
+
+  it('lists all rows when asked, in parts, with the values of the asked decisions', async () => {
+    load('loan-pre-approval');
+    const cases = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, inputs: { ...good, Applicant: { ...good.Applicant, 'credit score': 600 + i * 30 } }, ...(i === 6 ? {} : { expect: { 'Pre-approval': 'Approved' } }) }));
+    const all = await run({ cases, include: 'all', decisions: ['Credit risk category'], limit: 3 });
+    expect(all).toMatchObject({ evaluated: 7, withExpectation: 6, noExpectation: 1, rowsListed: 7, moreRows: 4 });
+    expect(all.matches + all.mismatches).toBe(6);
+    expect(all.rows.map(r => r.id)).toEqual([1, 2, 3]);
+    expect(Object.keys(all.rows[0].actual!)).toEqual(['Credit risk category']);
+    expect(all.note).toContain('"offset": 3');
+    const rest = await run({ cases, include: 'all', decisions: ['Credit risk category'], limit: 3, offset: 6 });
+    expect(rest.rows).toMatchObject([{ id: 7, outcome: 'no expectation', actual: { 'Credit risk category': 'Low' } }]);
+    expect(rest.moreRows).toBeUndefined();
+    // the same values with the keys in another order are other inputs: FEEL can see the order (get entries)
+    const turned = { Applicant: { employment: 'Employed', 'credit score': 668, 'monthly income': 5200, age: 34 }, 'Loan request': { months: 240, rate: 0.041, amount: 180000 } };
+    expect((await run({ cases: [{ id: 1, inputs: good }, { id: 2, inputs: turned }] })).differentInputs).toBe(2);
+    // a row with no expectation and no asked decisions gets every value
+    const open = await run({ cases: [{ id: 'x', inputs: good }], include: 'all' });
+    expect(Object.keys(open.rows[0].actual!).sort()).toEqual(['Affordability', 'Credit risk category', 'Pre-approval']);
+  });
+
+  it('uses the open model with its unsaved changes', async () => {
+    load('loan-pre-approval');
+    const rows = [{ id: 1, inputs: good, expect: { 'Credit risk category': 'Medium' } }];
+    expect((await run({ cases: rows })).matches).toBe(1);
+    for (const r of table(getState(), 'Credit risk category').rules) for (const o of r.outputEntries) if (o.text.trim() === '"Medium"') o.text = '"Low"';
+    const changed = await run({ cases: rows });
+    expect(changed.rows).toMatchObject([{ id: 1, outcome: 'mismatch', mismatched: [{ decision: 'Credit risk category', expected: 'Medium', actual: 'Low' }] }]);
+  });
+
+  it('says what is wrong with the request, and a wrong decision name in a row is a mismatch of that row', async () => {
+    load('loan-pre-approval');
+    await expect(run({})).rejects.toThrow('Give the rows in "cases"');
+    await expect(run({ cases: [{ inputs: good }] })).rejects.toThrow('Row 1 of "cases" has no "id"');
+    await expect(run({ cases: [{ id: 1 }] })).rejects.toThrow('has no "inputs" object');
+    await expect(run({ cases: [{ id: 1, inputs: good, expect: 'Approved' }] })).rejects.toThrow('"expect" of row 1');
+    await expect(run({ cases: [{ id: 1, inputs: good }], decisions: ['Nothing'] })).rejects.toThrow(/There is no decision with the name or id "Nothing" in this model\. The decisions are: .*Pre-approval/);
+    await expect(run({ cases: [{ id: 1, inputs: good }], include: 'some' })).rejects.toThrow('"include" must be');
+    await expect(run({ cases: [{ id: 1, inputs: good }], limit: 501 })).rejects.toThrow('"limit" must be a whole number from 1 to 500');
+    await expect(run({ cases: Array.from({ length: 5001 }, (_, i) => ({ id: i, inputs: good })) })).rejects.toThrow('One call takes at most 5000');
+    const odd = await run({ cases: [{ id: 'r', inputs: good, expect: { 'Pre approval': 'Approved', 'Pre-approval': 'Approved' } }] });
+    expect(odd.rows).toMatchObject([{ id: 'r', outcome: 'mismatch', mismatched: [{ decision: 'Pre approval', expected: 'Approved', note: 'The model has no decision with this name.' }] }]);
+  });
+
+  it('a row that the engine cannot evaluate is an error, also when nothing or null was expected', async () => {
+    load('loan-pre-approval');
+    const bad = { ...good, Applicant: { ...good.Applicant, 'credit score': 'high' } };
+    const a = await run({ cases: [
+      { id: 'none', inputs: bad },
+      { id: 'null', inputs: bad, expect: { 'Credit risk category': null } },
+      { id: 'ok', inputs: good, expect: { 'Pre-approval': 'Approved' } },
+    ] });
+    expect(a).toMatchObject({ evaluated: 3, matches: 1, mismatches: 0, errors: 2, noExpectation: 0, rowsListed: 2 });
+    expect(a.rows.map(r => [r.id, r.outcome])).toEqual([['none', 'error'], ['null', 'error']]);
+    expect(a.rows[0].error).toBeTruthy();
+  });
+
+  it('takes a decision of an imported model by its qualified name', async () => {
+    setImportedModels({});
+    const rates = engine.parseDmn(sample('rates.dmn')).model!;
+    setImportedModels({ [rates.namespace]: rates });
+    try {
+      load('quote-with-rates');
+      const inputs = { Order: { amount: 1000, express: false }, 'rates.Customer': { name: 'Ann', region: 'North', 'loyalty years': 1 } };
+      const a = await run({ cases: [{ id: 1, inputs, expect: { 'rates.Base rate': 0.05, Price: 1050 } }], decisions: ['rates.Base rate', 'Price'], include: 'all' });
+      expect(a).toMatchObject({ evaluated: 1, matches: 1, errors: 0 });
+      expect(a.rows[0].actual).toEqual({ 'rates.Base rate': 0.05, Price: 1050 });
+      await expect(run({ cases: [{ id: 1, inputs }], decisions: ['rates.Nothing'] })).rejects.toThrow('rates.Nothing');
+    } finally {
+      setImportedModels({});
+    }
   });
 });
 

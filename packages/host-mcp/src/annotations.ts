@@ -19,7 +19,7 @@ const CREATE: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, i
 export const ANNOTATIONS: Record<string, ToolAnnotations> = {
   get_model_summary: READ, get_selection: READ, get_element: READ, get_neighbourhood: READ, get_rule: READ, get_data_types: READ,
   get_test_cases: READ, get_model_xml: READ, list_imports: READ, list_models: READ, validate_model: READ, analyze_table: READ,
-  run_tests: READ, evaluate_case: READ, get_proposal_status: READ, get_wizard_sidecar: READ, validate_wizard: READ,
+  run_tests: READ, evaluate_case: READ, evaluate_cases: READ, get_proposal_status: READ, get_wizard_sidecar: READ, validate_wizard: READ,
   open_file: SHOW, select: SHOW,
   create_model: CREATE,
   propose_test_cases: PROPOSE, propose_change: PROPOSE,
