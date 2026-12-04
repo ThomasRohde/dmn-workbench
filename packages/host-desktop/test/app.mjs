@@ -117,6 +117,8 @@ try {
   check('the menu File of the bar has its entries, with the keys', fileItems.some(text => /Open folder\.\.\.\s*Ctrl\+Shift\+O/.test(text)) && fileItems.some(text => /^Exit/.test(text)), fileItems.join(' | '));
   check('with no folder open, "Close folder" cannot be chosen', await barPage.locator('#drop button:has-text("Close folder")').isDisabled());
   check('the view is larger while a menu is open', ((await barBounds(app))?.height ?? 0) > 100, JSON.stringify(await barBounds(app)));
+  const fits = await barPage.evaluate(() => { const drop = document.getElementById('drop'); return { max: parseFloat(drop.style.maxHeight), bottom: drop.getBoundingClientRect().bottom, room: innerHeight, scrolls: getComputedStyle(drop).overflowY }; });
+  check('an open menu stays in the window, and scrolls when the window is small', fits.max > 0 && fits.bottom <= fits.room && fits.scrolls === 'auto', JSON.stringify(fits));
   await shot(barPage, 'bar-file');
   await barPage.keyboard.press('ArrowRight');
   await barPage.waitForSelector('#drop button:has-text("Cut")', { state: 'visible' });

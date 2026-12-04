@@ -50,12 +50,15 @@ async function openMenu(index, focus = 'none') {
   // measure the menu before it shows, ask for the room, and then place it in the room that the window gave
   drop.style.visibility = 'hidden';
   drop.style.left = '0px';
+  drop.style.maxHeight = '';
   drop.hidden = false;
   const size = drop.getBoundingClientRect();
   const left = Math.floor(all[index].getBoundingClientRect().left);
   const room = await bridge.call('bar:size', { width: Math.max(barWidth(), left + size.width + SHADOW), height: BAR_HEIGHT + size.height + SHADOW });
   if (mine !== turn) return;
   drop.style.left = Math.max(0, Math.min(left, (room?.width ?? left + size.width) - size.width - 4)) + 'px';
+  // a small window gives less room than the menu asked for: then the menu scrolls, and no entry is lost
+  drop.style.maxHeight = Math.max(60, (room?.height ?? BAR_HEIGHT + size.height + SHADOW) - BAR_HEIGHT - 6) + 'px';
   drop.style.visibility = '';
   if (focus === 'first') entries()[0]?.focus(); else if (focus === 'button') all[index].focus();
 }
