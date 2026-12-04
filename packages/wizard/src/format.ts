@@ -22,6 +22,8 @@ let groupMark = NBSP;
 let decimalMark = '.';
 let dateFormat: Intl.DateTimeFormat | null = null;
 let currentLocale = 'neutral';
+/** The page chose a language with `setFormatLocale`: the language of the system does not replace it. */
+let chosen = false;
 
 /** The locale in use: a language tag such as `da-DK`, or `neutral`. */
 export const formatLocale = (): string => currentLocale;
@@ -29,8 +31,15 @@ export const formatLocale = (): string => currentLocale;
 /**
  * Sets the language for numbers and dates: a tag such as `da-DK` or `en-US`, a list of tags in order of
  * preference, or `neutral` for the fixed format. A tag that the system does not know gives the neutral format.
+ * The choice stays: a wizard that mounts later does not go back to the language of the system.
+ * `null` takes the choice away: the next `useSystemFormats` follows the system again.
  */
 export function setFormatLocale(locale: string | readonly string[] | null | undefined): void {
+  chosen = locale !== null && locale !== undefined;
+  applyLocale(locale);
+}
+
+function applyLocale(locale: string | readonly string[] | null | undefined): void {
   groupMark = NBSP;
   decimalMark = '.';
   dateFormat = null;
@@ -58,14 +67,16 @@ export function setFormatLocale(locale: string | readonly string[] | null | unde
 /**
  * Follow the language settings of the system: the languages of the browser, which come from the
  * system. A page can choose itself: it sets `DMN_WORKBENCH_LOCALE` on the window before the wizard or
- * the workbench starts, to a tag such as `da-DK` or to `neutral`.
+ * the workbench starts, to a tag such as `da-DK` or to `neutral`. A language set with
+ * `setFormatLocale` stays as it is.
  */
 export function useSystemFormats(): void {
+  if (chosen) return;
   const scope = globalThis as { DMN_WORKBENCH_LOCALE?: unknown; navigator?: { languages?: readonly string[]; language?: string } };
   const own = scope.DMN_WORKBENCH_LOCALE;
-  if (typeof own === 'string' && own) return setFormatLocale(own);
+  if (typeof own === 'string' && own) return applyLocale(own);
   const nav = scope.navigator;
-  setFormatLocale(nav?.languages?.length ? nav.languages : nav?.language ?? 'neutral');
+  applyLocale(nav?.languages?.length ? nav.languages : nav?.language ?? 'neutral');
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

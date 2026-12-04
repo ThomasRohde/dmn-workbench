@@ -1,9 +1,24 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatDate, formatLocale, formatNumber, setFormatLocale } from '../src/format';
+import { formatDate, formatLocale, formatNumber, setFormatLocale, useSystemFormats } from '../src/format';
 import { readable } from '../src/value-shape';
 
 describe('numbers and dates in the language of the system', () => {
-  afterEach(() => setFormatLocale('neutral'));
+  afterEach(() => {
+    setFormatLocale(null);
+    delete (globalThis as { DMN_WORKBENCH_LOCALE?: string }).DMN_WORKBENCH_LOCALE;
+  });
+
+  it('a language that the page set stays when a wizard starts and asks for the language of the system', () => {
+    (globalThis as { DMN_WORKBENCH_LOCALE?: string }).DMN_WORKBENCH_LOCALE = 'en-US';
+    setFormatLocale('da-DK');
+    useSystemFormats();
+    expect(formatLocale()).toBe('da-DK');
+    expect(formatNumber(31277.5)).toBe('31.277,50');
+    // without a choice, the page follows the setting of the window
+    setFormatLocale(null);
+    useSystemFormats();
+    expect(formatNumber(31277.5)).toBe('31,277.50');
+  });
 
   it('the neutral format is the default: a space between the groups, a point, "1 Mar 2026"', () => {
     expect(formatLocale()).toBe('neutral');
