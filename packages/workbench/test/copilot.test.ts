@@ -597,6 +597,9 @@ describe('evaluate_cases: many rows in one call (issue 61)', () => {
     const rest = await run({ cases, include: 'all', decisions: ['Credit risk category'], limit: 3, offset: 6 });
     expect(rest.rows).toMatchObject([{ id: 7, outcome: 'no expectation', actual: { 'Credit risk category': 'Low' } }]);
     expect(rest.moreRows).toBeUndefined();
+    // the same values with the keys in another order are the same inputs
+    const turned = { Applicant: { employment: 'Employed', 'credit score': 668, 'monthly income': 5200, age: 34 }, 'Loan request': { months: 240, rate: 0.041, amount: 180000 } };
+    expect((await run({ cases: [{ id: 1, inputs: good }, { id: 2, inputs: turned }] })).differentInputs).toBe(1);
     // a row with no expectation and no asked decisions gets every value
     const open = await run({ cases: [{ id: 'x', inputs: good }], include: 'all' });
     expect(Object.keys(open.rows[0].actual!).sort()).toEqual(['Affordability', 'Credit risk category', 'Pre-approval']);
