@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readable, readableText, shapeOf, summarize } from '../src/value-shape';
+import { differences, pathLabel, readable, readableText, shapeOf, summarize } from '../src/value-shape';
 
 const premiums = [
   { id: 't1', kind: 'truck', premium: 5983.58, value: 95000 },
@@ -72,7 +72,6 @@ describe('the shape of a value for people', () => {
   });
 });
 
-import { differences, pathLabel } from '../src/value-shape';
 
 describe('the places where a result is not what was expected', () => {
   it('finds the cells of a table that differ', () => {
