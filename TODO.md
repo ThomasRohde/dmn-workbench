@@ -94,7 +94,7 @@ Known limits and gaps, by part. None of them stops the use of the product.
   than about 1e-308) they give null with a clear problem. A decimal-aware version would give a result.
 - Java and PMML functions are kept in the file but not evaluated.
 - The boxed expressions conditional, filter, for, some and every are evaluated, but the model keeps
-  them as XML and the workbench cannot edit them.
+  them as XML and the workbench cannot edit them. `get_element` shows their parts and their XML.
 - Static types for FEEL expressions (to show type errors while typing) do not exist.
 
 ### Workbench
