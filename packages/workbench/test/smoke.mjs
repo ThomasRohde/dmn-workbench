@@ -559,7 +559,7 @@ try {
   <decision id="d" name="D"><variable name="D" typeRef="string"/>
     <informationRequirement><requiredInput href="#i"/></informationRequirement>
     <decisionTable hitPolicy="FIRST">
-      <input label="Count"><inputExpression typeRef="number"><text>count(items)</text></inputExpression><inputValues><text>${allowed}</text></inputValues></input>
+      <input label="Count"><inputExpression typeRef="number"><text>sum(items)</text></inputExpression><inputValues><text>${allowed}</text></inputValues></input>
       <output name="out" typeRef="string"/>
       <rule><inputEntry><text>0</text></inputEntry><outputEntry><text>"none"</text></outputEntry></rule>
       <rule><inputEntry><text>1</text></inputEntry><outputEntry><text>"one"</text></outputEntry></rule>

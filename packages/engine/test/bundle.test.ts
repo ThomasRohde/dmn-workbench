@@ -28,7 +28,8 @@ describe('the single-file bundle', () => {
   });
 
   it('stays small', () => {
-    expect(code.length).toBeLessThan(160_000);
+    // raised from 160 000 when the table check learned the domain of a count (issue 59)
+    expect(code.length).toBeLessThan(170_000);
   });
 
   it('runs in an empty sandbox and evaluates a model', () => {
