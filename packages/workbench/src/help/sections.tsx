@@ -426,7 +426,10 @@ const SECTIONS: HelpSection[] = [
         <p>Double-click a case, or press <Keys k="Enter" />, to open it. Each row also has buttons to edit, copy and delete the case.</p>
         <ul>
           <li><b>Inputs</b> are form fields that follow the data types: numbers, text, choices for permitted values, and a group for a structure.</li>
+          <li><b>A list</b> is a table with a row for each group of values, or a row of fields for a list of single values. Press <Ui>Add row</Ui> or <Ui>Add value</Ui>. The cross at the end removes a row. <Ui>Edit as FEEL</Ui> shows the same list as FEEL text, for the user who wants to type or paste it.</li>
+          <li><b>An input without a type</b> is one text field. A number is read as a number, <Code>true</Code> or <Code>false</Code> as yes or no, and all other text as text. Give the input a data type to get a better field.</li>
           <li><b>Expected results:</b> type the value, or press <Ui>Use …</Ui> to take the result that the model gives now. Leave a field empty when the case does not check that decision.</li>
+          <li><b>An expected list or group</b> shows as people read it. <Ui>Use the result</Ui> takes the result of the model. <Ui>Edit</Ui> opens the value as a table or as fields. <Ui>Do not check</Ui> removes the expected value. When the check fails, <Ui>What differs?</Ui> opens the result beside the expected value.</li>
           <li>Changes apply at once. <Keys k="Ctrl|Z" /> takes them back.</li>
         </ul>
         {hasChat() && <p>A failed case has a spark button: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>}
