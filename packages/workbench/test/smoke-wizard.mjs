@@ -373,6 +373,19 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('.value-viewer .dialog-foot button:has-text("Close")');
   check('Readable is back for the table too', !/"Decline"/.test(await firstRow.textContent()) && (await count('.value-viewer')) === 0, await firstRow.textContent());
 
+  // the Map and the live values: no FEEL text of a list or a group
+  const chips = (await page.locator('.node .chip').allTextContents()).join(' | ');
+  check('the Map shows a list or a group as its count, and a single value as text for people', /6 rows/.test(chips) && /Decline/.test(chips) && !/[\[{"]/.test(chips), chips);
+  await page.click('.cases thead th:has-text("Quote summary")');
+  await page.waitForSelector('.live .values');
+  const liveText = await text('.live');
+  check('the live values show summaries, and the result of the decision in view as rows of name and value', (await count('.live .values .vsum')) >= 3 && (await count('.live .big-value .v-group .v-row')) >= 6 && /1 Mar 2026/.test(liveText) && !/[\[{]|date\(/.test(liveText), liveText);
+  await page.locator('.live .values .vsum[data-shape="table"]').first().click();
+  await page.waitForSelector('.value-viewer [data-autofocus]:focus');
+  check('a summary in the live values opens the viewer', (await count('.value-viewer .v-table tbody tr')) > 0, await text('.value-viewer').catch(() => 'no viewer'));
+  await page.keyboard.press('Escape');
+  await shot('27d-live-values');
+
   // a failed check on a group of values: the result beside the expected value, with a mark on what differs
   const failedRow = page.locator('.cases tbody tr.failed').first();
   check('a failed check on a group says "expected … what differs?"', /expected 2 values · what differs\?/.test(await failedRow.locator('button.want').textContent()), await failedRow.textContent());

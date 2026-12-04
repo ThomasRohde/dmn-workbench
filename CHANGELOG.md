@@ -21,6 +21,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   result beside the expected value. The cells that differ are marked, and a line says where:
   "Row 2, Premium: the result is 8 001.28. The test case expects 7 950." The one line of the hidden
   test rail says the same, in place of two cut FEEL texts.
+- **Readable values in Live values, on the Map and in Focus.** The live values show a single value as
+  text for people and a list or a group as a summary that opens the value viewer. The result of the
+  decision in view shows in full: a group as rows of name and value, a table with its first rows and
+  "Show all". The nodes of the Map show "6 rows" or "8 values" and not cut FEEL text; the detail panel
+  shows the full value. In Focus, "Why …?" reads "Why this result?" for a list or a group, the result
+  of a boxed expression shows with its shape, and a failed check says where the value differs, with
+  "Show what differs". The calls of a function, "Try it", the value pills of a decision table and of a
+  boxed expression follow the same rule. With FEEL chosen in the viewer, single values are FEEL text.
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.

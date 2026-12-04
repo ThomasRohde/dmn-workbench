@@ -851,3 +851,15 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .value-viewer .vv-diffs { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--fg-2); border-top: 1px solid var(--border-1); padding-top: 12px; }
 .cases td button.want { color: var(--color-danger); text-decoration: underline; text-underline-offset: 2px; }
 .cases td button.want:hover { color: var(--color-danger); }
+
+/* values in a place with room: the live values, the result of a decision, a call */
+:root[data-values="readable"] .big-value, :root[data-values="readable"] .values dd, :root[data-values="readable"] .call-result, :root[data-values="readable"] .bx-live, :root[data-values="readable"] .live-val { font-family: var(--font-sans); }
+.v-inline { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; min-width: 0; max-width: 100%; font: 400 13px/20px var(--font-sans); color: var(--fg-1); text-align: left; }
+.v-inline .v-group, .v-inline .v-block { align-self: stretch; }
+.v-inline .v-row { grid-template-columns: minmax(90px, 40%) minmax(0, 1fr); gap: 2px 12px; padding: 5px 0; }
+.v-inline .v-feel { font: 12.5px/20px var(--font-mono); overflow-wrap: anywhere; }
+.v-open { font-size: 12px; }
+.why .why-value { display: inline; }
+.why .why-value .v-inline { margin-top: 6px; }
+.values dd .vsum, .bx-live .vsum, .call-result .vsum { max-width: 100%; }
+.bx-live .vsum { min-height: 20px; padding: 0 6px 0 4px; font-size: 12px; line-height: 18px; }

@@ -12,6 +12,8 @@ import {
 } from '../model-ops';
 import { KINDS, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
 import { whyText, toFeel } from '../describe';
+import { ValueCell, ValueInline, differenceText, feelOf, isStructured, jsonOf, lineText, testDifferences } from './ValueView';
+import { openViewer } from '../value-viewer';
 import { tableCheck, checkLabel, gapCells, callsOf, tryCall, entryValues } from '../insight';
 import { fitService } from '../diagram';
 import { DecisionTableGrid } from './DecisionTableGrid';
@@ -92,7 +94,7 @@ function makeValueOf(s: State, prefix = '') {
     let v: unknown = c?.inputs?.[path[0]];
     if (v === undefined) v = Object.values(r?.evaluation?.decisions ?? {}).find(x => (x.qualifiedName ?? x.name) === path[0])?.value;
     for (const p of path.slice(1)) v = v && typeof v === 'object' ? (v as Record<string, unknown>)[p] : undefined;
-    return v === undefined || (v && typeof v === 'object') ? undefined : show(v, 24);
+    return v === undefined || (v && typeof v === 'object') ? undefined : lineText(v, 24);
   };
 }
 
@@ -203,8 +205,8 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
               {calls.all.slice(0, 20).map((call, i) => (
                 <li key={i}>
                   <span class="call-who">{caller(call.callerId) ? <button class="link" onClick={() => openFocus(call.callerId!)}>{caller(call.callerId)}</button> : 'A decision'}</span>
-                  <span class="call-args">{params.length ? params.map(p => <span class="call-arg"><span class="muted">{p.name}</span> {p.name in call.arguments ? show(call.arguments[p.name], 24) : '–'}</span>) : <span class="muted">no arguments</span>}</span>
-                  <span class="call-result" title={show(call.value)}>{show(call.value, 40)}</span>
+                  <span class="call-args">{params.length ? params.map(p => <span class="call-arg"><span class="muted">{p.name}</span> {p.name in call.arguments ? lineText(call.arguments[p.name], 24) : '–'}</span>) : <span class="muted">no arguments</span>}</span>
+                  <span class="call-result"><ValueCell json={call.json} value={call.value} title={`${node.name}, call ${i + 1}`} caption={`Test case “${c.name}”`} max={40} preview={false} cls="" /></span>
                 </li>
               ))}
               {calls.count > 20 && <li class="muted">and {calls.count - 20} more calls</li>}
@@ -223,7 +225,7 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
           {!params.length && <p class="muted">This function has no parameters.</p>}
           <div class="try-result" role="status" aria-live="polite">
             <span class="cap">Result</span>
-            <span class={`big-value${trial && !trial.ok ? ' bad' : ''}`} data-try-result>{trial ? (trial.ok || trial.value !== null ? show(trial.value, 60) : 'no result') : '—'}</span>
+            <div class={`big-value${trial && !trial.ok ? ' bad' : ''}`} data-try-result>{trial ? (trial.ok || trial.value !== null ? <ValueInline value={trial.value} title={`${node.name}, your values`} max={60} maxRows={6} /> : 'no result') : '—'}</div>
           </div>
         </div>
         {trial && trial.issues.length > 0 && <ul class="issues">{trial.issues.slice(0, 3).map(i => <li class={i.severity}><IconWarn /><span>{i.message}</span></li>)}</ul>}
@@ -335,6 +337,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const check = node.kind === 'decision' && liveNode.kind === 'decision' ? results[s.caseIndex]?.checks[home ? liveNode.name : node.name] : undefined;
   const valueOf = makeValueOf(s, importedFrom?.importName);
   const testCase = currentCase(s);
+  const caseCaption = testCase ? `Test case “${testCase.name}”` : undefined;
 
   const mutateNode: Mutate = (label, fn, key) => update(label, m => { const el = findNode(m, id); return el ? fn(el, m) : 'This node does not exist any more.'; }, { key });
   const mutateExpr = <E extends Expression>(label: string, fn: (e: E) => string | null | void, key?: string) => mutateNode(label, el => { const e = exprOf(el); return e ? fn(e as E) : null; }, key);
@@ -441,7 +444,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
           <DecisionTableGrid model={viewModel} elementId={localId} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
             mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
         )}
-        {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>Why {show(result.value, 60)}?</b> {whyText(expr, result.table, result.value)}</p>}
+        {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>{isStructured(result.value) ? 'Why this result?' : `Why ${lineText(result.value, 60)}?`}</b> {whyText(expr, result.table, result.value)}</p>}
 
         {expr?.kind === 'literal' && (
           <LiteralEditor editorKey={id + ':' + scope.map(x => x.name).join('|')} text={expr.text} scope={scope} readOnly={readOnly} valueOf={valueOf} copilot={{ elementId: id, where: 'the FEEL expression' }}
@@ -454,13 +457,18 @@ export function FocusView({ narrow }: { narrow: boolean }) {
           <>
             {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a kind of boxed expression that the workbench only keeps (conditional, for, every, some or filter).</div>}
             <BoxedEditor model={viewModel} node={node} expr={boxed} scope={scope} readOnly={readOnly} valueOf={valueOf} entryValues={entries} />
-            {result && node.kind === 'decision' && <p class="why" role="status"><b>Result for the selected test case:</b> <span class="mono">{show(result.value, 120)}</span></p>}
+            {result && node.kind === 'decision' && <div class="why" role="status"><b>Result for the selected test case:</b> <div class="why-value"><ValueInline value={result.value} title={node.name} caption={testCase ? `Test case “${testCase.name}”` : undefined} max={120} maxRows={8} /></div></div>}
           </>
         )}
 
         {check && !check.pass && (
           <p class="expect-fail" role="status">
-            <span><b>The selected test case expects {show(check.expected, 60)}.</b> The result is {check.actual === undefined ? 'missing' : show(check.actual, 60)}.</span>
+            {isStructured(check.expected) || isStructured(check.actual)
+              ? <>
+                  <span><b>The selected test case expects another value.</b> {(() => { const d = testDifferences(check.expected, jsonOf(check.actual)); return d.length ? `${differenceText(d[0])}${d.length > 1 ? ` And ${d.length - 1} more.` : ''}` : ''; })()}</span>
+                  {check.actual !== undefined && <button class="link" onClick={e => openViewer({ title: node.name, caption: testCase ? `Test case “${testCase.name}”` : undefined, json: jsonOf(check.actual), feel: feelOf(check.actual), expected: { json: check.expected, feel: feelOf(check.expected) }, returnTo: e.currentTarget as HTMLElement })}>Show what differs</button>}
+                </>
+              : <span><b>The selected test case expects {lineText(check.expected, 60)}.</b> The result is {check.actual === undefined ? 'missing' : lineText(check.actual, 60)}.</span>}
             {hasChat() && <button class="link" onClick={() => openAsk({ elementId: id, preset: 'why-fail' })}>Ask Copilot why</button>}
           </p>
         )}
@@ -492,16 +500,16 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             <h2>Live values</h2>
             <span class="muted">{testCase ? `Case: ${testCase.name}` : 'No test case is selected'}</span>
           </div>
-          {live.rows.length > 0 && <dl class="values">{live.rows.map(r => <><dt>{r.name}</dt><dd>{r.value === undefined ? <span class="muted">no value</span> : show(r.value, 28)}</dd></>)}</dl>}
-          {reqDecisions.some(d => !live.rows.some(r => r.name === d.name)) && <dl class="values sep">{reqDecisions.filter(d => !live.rows.some(r => r.name === d.name)).map(d => <><dt>{d.name}</dt><dd>{show(results[s.caseIndex]?.evaluation?.decisions[resultId(d.id)]?.value, 28)}</dd></>)}</dl>}
+          {live.rows.length > 0 && <dl class="values">{live.rows.map(r => <><dt>{r.name}</dt><dd>{r.value === undefined ? <span class="muted">no value</span> : <ValueCell value={r.value} title={r.name} caption={caseCaption} max={28} preview={false} cls="" />}</dd></>)}</dl>}
+          {reqDecisions.some(d => !live.rows.some(r => r.name === d.name)) && <dl class="values sep">{reqDecisions.filter(d => !live.rows.some(r => r.name === d.name)).map(d => <><dt>{d.name}</dt><dd>{(() => { const dr = results[s.caseIndex]?.evaluation?.decisions[resultId(d.id)]; return dr ? <ValueCell json={dr.json} value={dr.value} title={d.name} caption={caseCaption} max={28} preview={false} cls="" /> : null; })()}</dd></>)}</dl>}
           {(() => {
             const calls = (results[s.caseIndex]?.evaluation?.invocations ?? []).filter(c => c.callerId === id);
-            return calls.length > 0 && <dl class="values sep">{calls.slice(0, 6).map(c => <><dt><button class="link" onClick={() => openFocus(c.elementId, narrow)}>{c.elementName}(…)</button></dt><dd>{show(c.value, 28)}</dd></>)}</dl>;
+            return calls.length > 0 && <dl class="values sep">{calls.slice(0, 6).map(c => <><dt><button class="link" onClick={() => openFocus(c.elementId, narrow)}>{c.elementName}(…)</button></dt><dd><ValueCell json={c.json} value={c.value} title={`${c.elementName}(…)`} caption={caseCaption} max={28} preview={false} cls="" /></dd></>)}</dl>;
           })()}
           <div class="stack-4 sep">
             <span class="cap">Result</span>
-            <span class={`big-value${check && !check.pass ? ' bad' : ''}`}>{result ? show(result.value, 80) : '—'}</span>
-            {check && <span class={check.pass ? 'ok-text' : 'bad-text'}>{check.pass ? 'As the test case expects.' : `The test case expects ${show(check.expected, 40)}.`}</span>}
+            <div class={`big-value${check && !check.pass ? ' bad' : ''}`}>{result ? <ValueInline value={result.value} title={node.name} caption={caseCaption} max={80} maxRows={4} expected={check && !check.pass ? check.expected : undefined} /> : '—'}</div>
+            {check && <span class={check.pass ? 'ok-text' : 'bad-text'}>{check.pass ? 'As the test case expects.' : `The test case expects ${lineText(check.expected, 40)}.`}</span>}
           </div>
         </aside>
       )}

@@ -15,6 +15,7 @@ import { uid } from '../model-ops';
 import { LiteralEditor } from './LiteralEditor';
 import { DecisionTableGrid } from './DecisionTableGrid';
 import { DraftInput } from './InputFields';
+import { ValueCell } from './ValueView';
 import { IconClose, IconDown, IconPlus, IconRight, IconTrash, IconUp } from './icons';
 
 interface Ctx {
@@ -73,7 +74,7 @@ function Row({ ctx, path, expr, name, label, live = NONE, tools, depth, stateKey
   const openKey = stateKey ?? key;
   const simple = !expr || expr.kind === 'literal';
   const open = !ctx.closed.has(openKey);
-  const value = live === NONE ? null : <span class="bx-live" title={`Value in the selected test case: ${show(live)}`}>{show(live, 28)}</span>;
+  const value = live === NONE ? null : <span class="bx-live" title={`Value in the selected test case: ${show(live)}`}><ValueCell value={live} title={label} caption="Value in the selected test case" max={28} preview={false} cls="" /></span>;
   if (simple) {
     return (
       <div class="bx-row" data-path={key}>
