@@ -15,10 +15,6 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **1. An assistant over MCP without a bearer token, when the app runs locally.** "Connect an
-  assistant" in the desktop app should offer a way without a token for a local connection
-  (`packages/host-desktop`, `packages/host-mcp`, `docs/mcp-server.md`). Keep the token as the
-  default for all else, and say in the dialog what the choice means.
 - **2. The menus of the desktop app look ugly.** Restyle them (Thomas sent a screenshot of the File
   menu on 4 December 2026).
 - **3. Title bar and theme.** The title bar of the desktop app should have the theme of the app. Add

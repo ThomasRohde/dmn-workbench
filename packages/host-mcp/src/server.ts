@@ -12,7 +12,8 @@
  * accepts a proposal in the workbench, where the change shows as a diff with the test results.
  *
  * The server listens on the loopback address only. Each request needs the secret token of the host, and a
- * request from a web page of another origin is refused.
+ * request from a web page of another origin is refused. A host can let its user switch the token off
+ * (`withoutToken`): then a program of this computer needs no token, and every web page is refused.
  */
 import { createServer, type IncomingMessage, type Server as HttpServer, type ServerResponse } from 'node:http';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -36,6 +37,12 @@ export interface McpOptions {
   version: string;
   /** The secret that a client must send: `Authorization: Bearer <token>`. */
   token: string;
+  /**
+   * True: a request with no `Authorization` header is served too, when it does not come from a browser.
+   * Asked for each request, so the user can change it while the server runs. A request with a wrong token
+   * is refused as before.
+   */
+  withoutToken?: () => boolean;
   /** 0 takes a free port. */
   port?: number;
   /** The rules for an assistant. A client gets them with the description of the server. */
@@ -141,8 +148,14 @@ export async function startMcpServer(options: McpOptions): Promise<McpEndpoint> 
         if (!validHost(req, res) || !validOrigin(req, res)) return;
         const path = (req.url ?? '').split('?')[0];
         if (path !== MCP_PATH) { res.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Not found. The MCP server is at ' + MCP_PATH })); return; }
-        const given = /^Bearer (.+)$/i.exec(String(req.headers.authorization ?? ''))?.[1] ?? '';
-        if (!sameToken(given, token)) { res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer realm="DMN Workbench"' }).end(JSON.stringify({ error: 'The token is missing or wrong. Copy the configuration again from DMN Workbench.' })); return; }
+        const header = String(req.headers.authorization ?? '');
+        const given = /^Bearer (.+)$/i.exec(header)?.[1] ?? '';
+        const open = !header && options.withoutToken?.() === true;
+        // Without a token, the token no longer keeps a web page of this computer out (a page of another origin is
+        // refused above). A browser says who asks (`Origin`, `Sec-Fetch-Site`), and a program does not: so a
+        // request that a browser made is refused.
+        if (open && (req.headers.origin !== undefined || req.headers['sec-fetch-site'] !== undefined)) { res.writeHead(403, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'Without a token, the MCP server does not answer a web page.' })); return; }
+        if (!open && !sameToken(given, token)) { res.writeHead(401, { 'content-type': 'application/json', 'www-authenticate': 'Bearer realm="DMN Workbench"' }).end(JSON.stringify({ error: 'The token is missing or wrong. Copy the configuration again from DMN Workbench.' })); return; }
         await serve(req, res);
       } catch (error) {
         onError?.(error instanceof Error ? error : new Error(String(error)));

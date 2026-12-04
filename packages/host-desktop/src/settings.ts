@@ -1,6 +1,6 @@
 /**
  * What the desktop app keeps between runs, in one JSON file in the data folder of the user:
- * the folders that were open, the secret token of the MCP server, its port, and the size of the window.
+ * the folders that were open, the secret token of the MCP server (and if it is asked for), its port, and the size of the window.
  * The token and the port stay the same, so that the settings of an assistant stay valid after a new start.
  */
 import { randomBytes } from 'node:crypto';
@@ -13,6 +13,8 @@ export interface Settings {
   recent: string[];
   /** The secret that an MCP client sends. */
   token: string;
+  /** False: the user chose that a program of this computer can connect without the token. */
+  tokenRequired: boolean;
   /** The port of the MCP server. 0: not chosen yet. */
   port: number;
   window?: WindowPlace;
@@ -29,7 +31,7 @@ export function parseSettings(text: string | null): Settings {
   try { const parsed: unknown = text ? JSON.parse(text) : {}; if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>; } catch { /* a broken file: start new */ }
   const recent = Array.isArray(raw.recent) ? raw.recent.filter((folder): folder is string => typeof folder === 'string' && folder.length > 0).slice(0, MAX_RECENT) : [];
   const token = typeof raw.token === 'string' && /^[0-9a-f]{32,}$/.test(raw.token) ? raw.token : newToken();
-  const settings: Settings = { recent, token, port: isPort(raw.port) ? raw.port : 0 };
+  const settings: Settings = { recent, token, tokenRequired: raw.tokenRequired !== false, port: isPort(raw.port) ? raw.port : 0 };
   const place = raw.window as Record<string, unknown> | undefined;
   if (place && typeof place === 'object' && isSize(place.width) && isSize(place.height) && place.width >= 400 && place.height >= 300) {
     settings.window = { width: Math.round(place.width), height: Math.round(place.height), ...(isSize(place.x) && isSize(place.y) ? { x: Math.round(place.x), y: Math.round(place.y) } : {}), ...(place.maximized === true ? { maximized: true } : {}) };

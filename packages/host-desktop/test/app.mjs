@@ -160,6 +160,7 @@ try {
   await dialogPage.waitForFunction(() => document.getElementById('config').textContent.length > 20);
   check('the dialog says that it is ready', /^Ready\./.test(await dialogPage.textContent('#status-text')), await dialogPage.textContent('#status-text'));
   check('the dialog shows the address, and hides the token', (await dialogPage.inputValue('#url')) === first.url && (await dialogPage.getAttribute('#token', 'type')) === 'password' && (await dialogPage.inputValue('#token')) === first.token);
+  check('the token is asked for at first, and the dialog says how to switch it off', (await dialogPage.isChecked('#require-token')) && /cannot send a token/.test(await dialogPage.textContent('#require-note')), await dialogPage.textContent('#require-note'));
   const config = JSON.parse(await dialogPage.textContent('#config'));
   const entry = config.servers?.['dmn-workbench'];
   check('the settings text for VS Code starts the bridge, with no address and no token', entry?.type === 'stdio' && entry.command === electronPath && /bridge\.cjs$/.test(entry.args?.[0] ?? '') && entry.env?.ELECTRON_RUN_AS_NODE === '1' && !(await dialogPage.textContent('#config')).includes(first.token), JSON.stringify(config));

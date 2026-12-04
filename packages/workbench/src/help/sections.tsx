@@ -885,6 +885,7 @@ const ASSISTANT_SECTION: HelpSection = {
     <>
       <Sub id="assistant-connect">Connect an assistant</Sub>
       <p>The workbench has no assistant of its own. It has an MCP server. An AI assistant that you already have can connect to it, when that assistant is an MCP client. You write your requests in that assistant, not here.</p>
+      <p>The dialog <Ui>Connect an assistant</Ui> of the app has the settings for your assistant. The connection has a secret token. For a program that cannot send a token, switch <Ui>Ask for the token</Ui> off. Then each program on your computer can connect. A web page and another computer cannot.</p>
       <p>The assistant then works with the model that is open here. It sees the model as it is on your screen, with the changes that are not saved.</p>
 
       <Sub id="assistant-proposals">Proposals</Sub>
