@@ -361,7 +361,11 @@ interface Entry {
   submenu?: (Entry | 'separator')[];
 }
 
-const zoom = (step: number | null) => () => { const contents = win?.webContents; if (contents) contents.setZoomLevel(step === null ? 0 : Math.min(Math.max(contents.getZoomLevel() + step, -3), 5)); };
+/**
+ * Zoom the page of the window that has the keys: never the bar, which keeps its size. The keys and a click in
+ * the bar do the same, so the entries have no role of Electron (a role would zoom the bar when it has the keys).
+ */
+const zoom = (step: number | null) => () => { const contents = (BrowserWindow.getFocusedWindow() ?? win)?.webContents; if (contents) contents.setZoomLevel(step === null ? 0 : Math.min(Math.max(contents.getZoomLevel() + step, -3), 5)); };
 
 function menuEntries(): Entry[] {
   const recent: (Entry | 'separator')[] = settings.recent.length
@@ -383,9 +387,9 @@ function menuEntries(): Entry[] {
       { label: 'Select &all', role: 'selectAll', keys: 'Ctrl+A', run: () => win?.webContents.selectAll() },
     ] },
     { label: '&View', submenu: [
-      { label: 'Zoom &in', role: 'zoomIn', keys: 'Ctrl++', run: zoom(0.5) },
-      { label: 'Zoom &out', role: 'zoomOut', keys: 'Ctrl+-', run: zoom(-0.5) },
-      { label: '&Actual size', role: 'resetZoom', keys: 'Ctrl+0', run: zoom(null) },
+      { label: 'Zoom &in', accelerator: 'CmdOrCtrl+Plus', keys: 'Ctrl++', run: zoom(0.5) },
+      { label: 'Zoom &out', accelerator: 'CmdOrCtrl+-', keys: 'Ctrl+-', run: zoom(-0.5) },
+      { label: '&Actual size', accelerator: 'CmdOrCtrl+0', keys: 'Ctrl+0', run: zoom(null) },
       'separator',
       { label: '&Full screen', role: 'togglefullscreen', keys: 'F11', run: () => win?.setFullScreen(!win.isFullScreen()) },
       ...(app.isPackaged ? [] : ['separator' as const, { label: '&Developer tools', role: 'toggleDevTools' as const, keys: 'Ctrl+Shift+I', run: () => win?.webContents.toggleDevTools() }]),
