@@ -108,6 +108,7 @@ The most used operations:
 | `update_annotation` | `annotation` (the id of the note, or its text), `text` |
 | `remove_annotation` | `annotation` |
 | `set_type` | `element`, `typeRef` |
+| `set_description` | `element`, `description?`, `question?` (at least one of the two; `""` removes it) |
 | `set_expression` | `element`, `text` |
 | `set_table` | `element`, `hitPolicy?`, `inputs` (`{expression, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?}`) |
 | `add_rule` | `decision`, `when`, `then`, `note?`, `index?` |
