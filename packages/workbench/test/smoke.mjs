@@ -9,6 +9,7 @@
 // ONLY=neutral runs the part for a host without Copilot alone (smoke-neutral.mjs).
 // ONLY=preview runs the preview of a built wizard alone (smoke-preview.mjs).
 // ONLY=export runs the Export dialog alone (smoke-export.mjs).
+// ONLY=warnings runs the warnings of the test cases alone (smoke-warnings.mjs).
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -20,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
 import { previewChecks } from './smoke-preview.mjs';
 import { exportChecks } from './smoke-export.mjs';
+import { warningChecks } from './smoke-warnings.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
 import { importsChecks } from './smoke-imports.mjs';
@@ -108,7 +110,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   // the theme: as the system at first, and the button in the top bar goes round system, light, dark
   const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
@@ -579,6 +581,9 @@ try {
   if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
   if (!ONLY || ONLY === 'export') {
     try { await exportChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 4, check }); } catch (e) { check('the export part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
+  }
+  if (!ONLY || ONLY === 'warnings') {
+    try { await warningChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 5, check }); } catch (e) { check('the warnings part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
   }
   if (!ONLY || ONLY === 'preview') {
     try { await previewChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 3, check }); } catch (e) { check('the preview part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }

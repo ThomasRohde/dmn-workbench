@@ -68,7 +68,11 @@ kbd { font: 11px/1 var(--font-sans); color: var(--fg-3); border: 1px solid var(-
 .grow { flex: 1 1 0; }
 .muted { color: var(--fg-2); } .small { font-size: 12px; line-height: 16px; } .strong { font-weight: 500; color: var(--fg-1); }
 .mono { font-family: var(--font-mono); font-size: 13px; }
-.ok-text { color: var(--color-success); } .bad-text { color: var(--color-danger); }
+.ok-text { color: var(--color-success); } .bad-text { color: var(--color-danger); } .warn-text { color: var(--color-warning); }
+.warn-mark { display: inline-block; margin-left: 5px; width: 15px; height: 15px; line-height: 15px; border-radius: 50%; text-align: center; font-size: 11px; font-weight: 700; background: var(--color-warning-bg); color: var(--color-warning-ink); border: 1px solid var(--color-warning); cursor: help; }
+.case-notes { margin-bottom: 12px; padding: 8px 12px; border-radius: 6px; background: var(--color-surface-2, transparent); border: 1px solid var(--color-border, currentColor); font-size: 13px; }
+.case-notes.warn { background: var(--color-warning-bg); color: var(--color-warning-ink); border-color: var(--color-warning); }
+.case-notes ul { margin: 4px 0 0; padding-left: 18px; }
 .cap { font-size: 12px; line-height: 16px; color: var(--fg-3); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
@@ -384,6 +388,7 @@ button.crumb:hover { background: var(--color-sky-50); border-color: var(--color-
 .segments { display: flex; gap: 3px; flex: 0 1 300px; min-width: 40px; }
 .segments span { flex: 1; height: 8px; border-radius: var(--radius-xs); background: var(--color-sky-500); cursor: pointer; max-width: 40px; }
 .segments span.bad { background: var(--color-danger); } .segments span.open { background: var(--color-progress-light); }
+.segments span.warn { background: var(--color-warning); }
 .segments { align-items: center; } .segments span.cur { height: 14px; }
 .rail-fail { display: flex; align-items: center; gap: 12px; font-size: 13px; } .rail-fail span { flex: 1; min-width: 0; } .rail-fail b { font-weight: 500; }
 .rail-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; padding: 4px 0 6px; } .rail-empty p { flex: 1 1 320px; color: var(--fg-2); font-size: 13px; max-width: 70ch; }

@@ -491,7 +491,7 @@ export class EngineImpl implements Engine {
     const issues: Issue[] = [];
     run.loadInputs(inputs, issues);
     const fn = run.callable(unit, e) as FeelFunction;
-    const report = (code: string, message: string, path?: string) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) });
+    const report = (code: string, message: string, path?: string) => issues.push({ severity: code === 'INPUT_FIELD' ? 'warning' : 'error', code, message, ...where, ...(path ? { path } : {}) });
     const typeOfParam = (i: number) => (e.kind === 'bkm' ? e.encapsulatedLogic?.parameters[i]?.typeRef : undefined);
     const list = Array.isArray(args) ? args : fn.parameters.map((p) => (args as Record<string, unknown>)[p]);
     const values = fn.parameters.map((p, i) => unit.coerce(list[i], typeOfParam(i), p, report, run.rt));
@@ -569,6 +569,11 @@ export class EngineImpl implements Engine {
       const ctx: FeelContext = {};
       const src = v as Record<string, unknown>;
       for (const c of item.components) ctx[c.name] = this.coerceItem(src[c.name], c, `${label}.${c.name}`, report, rt, depth + 1, false);
+      // A field that the type does not have is not used. Most times it is a field name with a typing fault.
+      for (const key of Object.keys(src)) {
+        if (!item.components.some((c) => c.name === key))
+          report('INPUT_FIELD', `The input "${label}" has the field "${key}", but its type has no field with this name, so the value is not used. The fields are ${list(item.components.map((c) => c.name))}.`, `${label}.${key}`);
+      }
       value = ctx;
     } else value = this.coerce(v, item.typeRef, label, report, rt, depth + 1);
     if (value !== null) {
@@ -1130,7 +1135,7 @@ class Run {
         const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)
           issues.push({ severity: 'warning', code: 'INPUT_CONFLICT', message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
-        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) }), this.rt);
+        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: code === 'INPUT_FIELD' ? 'warning' : 'error', code, message, ...where, ...(path ? { path } : {}) }), this.rt);
         this.inputs.set(unit.key(e.id), value);
       }
     }

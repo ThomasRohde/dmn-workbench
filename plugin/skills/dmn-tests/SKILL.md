@@ -90,10 +90,13 @@ mean the words.
    what the model gives now does not find a fault. When the model and the rule differ, tell the user:
    do not change the expectation to make the case pass.
 5. **Small, clear names**: `Score at the limit of Low (720)`, not `Test 7`.
-6. **Give the input in the form of its type.** A list is a list of the right items, a structure has
-   the exact field names. An input in a wrong form does not fail: the model reads "no value", and a
-   rule for "no value" can still give the expected result. Check one case with `evaluate_case` and
-   read `problems` before you propose many cases of the same form.
+6. **Give the input in the form of its type, and read the warnings.** A list is a list of the right
+   items, a structure has the exact field names. An input in a wrong form does not fail: the model
+   reads "no value", and a rule for "no value" can still give the expected result. So
+   `propose_test_cases` and `run_tests` count the cases with a warning at the top of the answer
+   (`casesWithWarnings`, `withWarnings`), and each such case has `inputWarnings` or `problems`.
+   `validate_model` lists them in `testCasesWithWarnings`. A warning does not make a case fail. Do
+   not end with a warning that you did not read: fix the input, or say why it is right.
 7. **A rule with too many or too few cases is a sign.** `get_rule` lists the test cases that reach a
    rule. A rule that all cases reach, or that no case reaches, is often a fault in the input of the
    cases.

@@ -124,6 +124,9 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
     matches: counts.match,
     mismatches: counts.mismatch,
     errors: counts.error,
+    // A row with a problem can match for a wrong reason: an input value in a wrong form reads as "no value".
+    rowsWithWarnings: rows.filter(r => r.problems?.length).length,
+    ...(include !== 'all' && rows.some(r => r.problems?.length && r.outcome !== 'mismatch' && r.outcome !== 'error') ? { warning: 'Some rows that match have a problem, for example an input value that the model does not use. They are not in "rows". Call again with "include": "all" and read "problems" of each row.' } : {}),
     noExpectation: counts['no expectation'],
     include,
     rowsListed: listed.length,

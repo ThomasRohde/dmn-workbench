@@ -6,6 +6,7 @@ import { Sash } from './Sash';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
 import { useStore, selectCase, addCase, deleteCase, setState, show, testCounts, runNow, openFocus, update, blankValue, openAsk, type CaseResult, type State } from '../store';
+import { warningsOf } from '../input-check';
 import { decisionsOf, linksOf } from '../model-ops';
 import * as engine from '../engine';
 import { importedNode } from '../imports/registry';
@@ -63,8 +64,8 @@ export function Segments({ results, onPick, current }: { results: CaseResult[]; 
   const c = testCounts(results);
   if (!results.length) return null;
   return (
-    <div class="segments" role="img" aria-label={`${c.passed} of ${c.total} test cases passed${c.failed ? `, ${c.failed} failed` : ''}`}>
-      {results.map((r, i) => <span class={`${r.pass === true ? 'ok' : r.pass === false ? 'bad' : 'open'}${current === i ? ' cur' : ''}`} onClick={onPick ? () => onPick(i) : undefined} />)}
+    <div class="segments" role="img" aria-label={`${c.passed} of ${c.total} test cases passed${c.failed ? `, ${c.failed} failed` : ''}${c.withWarnings ? `, ${c.withWarnings} with warnings` : ''}`}>
+      {results.map((r, i) => <span class={`${r.pass === true ? 'ok' : r.pass === false ? 'bad' : 'open'}${r.pass !== false && warningsOf(r).length ? ' warn' : ''}${current === i ? ' cur' : ''}`} onClick={onPick ? () => onPick(i) : undefined} />)}
     </div>
   );
 }
@@ -130,7 +131,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
       <Segments results={s.results} onPick={selectCase} current={s.caseIndex} />
       {cases.length > 0 && (
         <span class="counts" aria-live="polite">
-          <b class="ok-text">{counts.passed} passed</b>{counts.failed > 0 && <> · <b class="bad-text">{counts.failed} failed</b></>}{counts.open > 0 && <> · <span class="muted">{counts.open} without expectation</span></>}
+          <b class="ok-text">{counts.passed} passed</b>{counts.failed > 0 && <> · <b class="bad-text">{counts.failed} failed</b></>}{counts.withWarnings > 0 && <> · <b class="warn-text" data-with-warnings title="An input value does not fit the model, or the evaluation had a problem. Such a case can pass for a wrong reason. Open the case to read the warning.">{counts.withWarnings} with warnings</b></>}{counts.open > 0 && <> · <span class="muted">{counts.open} without expectation</span></>}
         </span>
       )}
       {!s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
@@ -213,7 +214,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                         </td>
                       );
                     })}
-                    <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}</td>
+                    <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}{warningsOf(r).length > 0 && <span class="warn-mark" data-case-warning role="img" aria-label={`Warning: ${warningsOf(r).join(' ')}`} title={warningsOf(r).join('\n')}>!</span>}</td>
                     <td class="c-actions">
                       <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? 'Copilot: why did this case fail, fix the model, or fix the expectation' : 'Copilot: why this result, and cases near this one'} />
                       <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
@@ -310,6 +311,15 @@ export function CaseDialog() {
           <button class="btn ghost sm icon" aria-label="Close" onClick={close}><IconClose /></button>
         </header>
         <div class="dialog-body">
+          {(warningsOf(r).length > 0 || !!r?.notes?.remarks.length) && (
+            <div class={`case-notes${warningsOf(r).length ? ' warn' : ''}`} data-case-notes role={warningsOf(r).length ? 'alert' : undefined}>
+              {warningsOf(r).length > 0 && <><b>{warningsOf(r).length === 1 ? 'A warning' : `${warningsOf(r).length} warnings`}.</b> The case can pass for a wrong reason.</>}
+              <ul>
+                {warningsOf(r).map(w => <li>{w}</li>)}
+                {(r?.notes?.remarks ?? []).map(w => <li class="muted">{w}</li>)}
+              </ul>
+            </div>
+          )}
           <div class="field">
             <label for="case-name">Name</label>
             <DraftInput id="case-name" class="input" value={c.name} autoSelect onText={(v: string) => change('Rename test case', tc => { tc.name = v; }, 'name')} />

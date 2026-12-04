@@ -3,6 +3,7 @@
  * one rule of a table, the data types with the values of the tests, and the test cases with their inputs.
  * The store answers them (see handleAgentRequest); they change nothing.
  */
+import { noteFields, warningsOf, warningNote } from '../input-check';
 import type { State } from '../store';
 import type { DmnModel } from '../engine';
 import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL, type AnyNode } from '../model-ops';
@@ -94,12 +95,14 @@ export function agentExtras(s: State, action: string, input: Record<string, any>
     }
     case 'get_test_cases': {
       const only = Array.isArray(input.names) && input.names.length ? new Set(input.names.map(String)) : null;
+      const withWarnings = s.results.filter(r => warningsOf(r).length > 0).length;
       return {
-        total: s.tests.cases.length,
+        total: s.tests.cases.length, withWarnings, ...(withWarnings ? { warning: warningNote(withWarnings) } : {}),
         cases: s.tests.cases.map((c, i) => ({ c, r: s.results[i] })).filter(x => !only || only.has(x.c.name)).map(({ c, r }) => ({
           name: c.name, description: c.description, inputs: c.inputs, expect: c.expect,
           result: r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation', error: r?.error,
           values: r?.evaluation?.values ?? null,
+          ...noteFields(r),
         })),
       };
     }
