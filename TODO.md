@@ -3,14 +3,59 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 3 December 2026 (version 0.5.3: dividers that can be dragged, two fixes in the wizard,
-and notes on the diagram for the assistant).
+Last update: 4 December 2026 (version 0.6.0: readable values for business users, tables in the test
+case editor, numbers and dates in the language of the system, `create_model` and `evaluate_cases`
+for the assistant, and the fixes for the issues that Codex found).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.5.3. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each with the installer of the desktop app in the release.
+have version 0.6.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
+
+The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
+
+- **1. An assistant over MCP without a bearer token, when the app runs locally.** "Connect an
+  assistant" in the desktop app should offer a way without a token for a local connection
+  (`packages/host-desktop`, `packages/host-mcp`, `docs/mcp-server.md`). Keep the token as the
+  default for all else, and say in the dialog what the choice means.
+- **2. The menus of the desktop app look ugly.** Restyle them (Thomas sent a screenshot of the File
+  menu on 4 December 2026).
+- **3. Title bar and theme.** The title bar of the desktop app should have the theme of the app. Add
+  a selector for a light or a dark theme, which follows the system by default, in the extension and
+  in the app.
+- **4. Wizard host preview** (plan approved by Thomas on 4 December 2026; point 4 of the queue after 0.6.0;
+  design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
+  built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system
+  browser on a new preview page of the host-core server. Left: the built wizard in a sandboxed frame
+  (`allow-scripts allow-forms`, `srcdoc`) in a neutral stand-in host page. Right: "1 Message to the
+  host" (readable values from `value-shape.ts`, the record, Technical details, a Readable / JSON
+  switch, Copy JSON) and "2 Answer of the host": Saved (default, automatic), Error with a text, or
+  No answer, and a switch "Ask me each time". One host only, and no product names in the preview.
+  Six small pull requests: (1) the preview route in host-core, only for files that this process
+  built; (2) the preview page and the message panel, plain TypeScript, new package
+  `packages/preview`; (3) the answers of the host, where a second try with the same id is marked;
+  (4) buttons, help and docs; (5) `build_wizard` returns the preview address, a new action
+  `preview_wizard`, and the skill text; (6) browser tests in CI. Main risk: a sidecar with a
+  `targetOrigin` other than `*` makes the browser drop the message for a local page. Fix: a preview
+  copy in memory with only that setting changed (the file on disk stays, and Technical details shows
+  the real address). A strict CSP on the preview page.
+- **5. Export for publication, for example to Confluence.** Great export options: the diagram as SVG
+  or PNG, decision tables and documentation as HTML or Markdown that pastes well. First propose the
+  formats to Thomas, then build.
+- **6. Policy text to DMN** (Thomas follows all recommendations, 4 December 2026, and wants it
+  "really useful and awesome"; report at https://claude.ai/artifact/6pj6SUsJ6x6TH4pWXw1Jxy; the full
+  handover is in the project files, folder `policy-trials/handover/`: start with `HANDOVER.md`, then
+  `policy-to-dmn.SKILL.md` and `skill-changes.md`). Order: (1) skills: the new skill `policy-to-dmn`
+  and the changes to the other skills, with the places that count five skills; (2) strict
+  operations: `propose_change` refuses fields that it does not know, `set_table` and
+  `set_hit_policy` take an aggregation (SUM, MIN, MAX, COUNT), and a warning when the type of a
+  decision cannot be the result of its table; (3) a type check of test input (`propose_test_cases`,
+  `evaluate_case`, `evaluate_cases`, `run_tests`, `validate_model`, and the test rail says
+  "39 passed, 20 with warnings"); (4) a read action `get_coverage` and a Coverage view, with the
+  source of each rule stored as real data in `extensionElements`. Then the second run of the four
+  texts, then a check of 15 minutes in Copilot by Thomas. Further functions later, as `HANDOVER.md`
+  says.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
@@ -33,22 +78,6 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each wi
 
 ## Next
 
-- **Wizard host preview** (plan approved by Thomas on 4 December 2026; start after the next release;
-  design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
-  built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system
-  browser on a new preview page of the host-core server. Left: the built wizard in a sandboxed frame
-  (`allow-scripts allow-forms`, `srcdoc`) in a neutral stand-in host page. Right: "1 Message to the
-  host" (readable values from `value-shape.ts`, the record, Technical details, a Readable / JSON
-  switch, Copy JSON) and "2 Answer of the host": Saved (default, automatic), Error with a text, or
-  No answer, and a switch "Ask me each time". One host only, and no product names in the preview.
-  Six small pull requests: (1) the preview route in host-core, only for files that this process
-  built; (2) the preview page and the message panel, plain TypeScript, new package
-  `packages/preview`; (3) the answers of the host, where a second try with the same id is marked;
-  (4) buttons, help and docs; (5) `build_wizard` returns the preview address, a new action
-  `preview_wizard`, and the skill text; (6) browser tests in CI. Main risk: a sidecar with a
-  `targetOrigin` other than `*` makes the browser drop the message for a local page. Fix: a preview
-  copy in memory with only that setting changed (the file on disk stays, and Technical details shows
-  the real address). A strict CSP on the preview page.
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
   as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).
   Checked by Thomas in app 1.1.30: the canvas registers, a model opens, `get_model_summary` reads
