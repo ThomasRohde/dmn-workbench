@@ -92,7 +92,11 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     const tracesOf = (i: number) => {
       const ev = results[i]?.evaluation;
       if (!ev) return [];
-      if (el.kind === 'decision') { const t = ev.decisions[el.id]?.table; return t ? [t] : []; }
+      if (el.kind === 'decision') {
+        // also the evaluations inside a decision service, which are not in `decisions`
+        const t = ev.decisions[el.id]?.table, all = ev.decisionRules?.[el.id];
+        return [...(t ? [t] : []), ...(all ? [all] : [])];
+      }
       // The engine counts the rules over every call. The list of calls stops at 500, so it is only the way for a result with no count.
       const hits = ev.functionRules?.[el.id];
       if (hits) return [hits];
@@ -107,7 +111,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
 
     const evaluatedBy = tests.cases.filter((_, i) => {
       const ev = results[i]?.evaluation;
-      return !!ev && (el.kind === 'decision' ? el.id in ev.decisions : !!ev.functionRules?.[el.id] || (ev.invocations ?? []).some(c => c.elementId === el.id));
+      return !!ev && (el.kind === 'decision' ? el.id in ev.decisions || !!ev.decisionRules?.[el.id] : !!ev.functionRules?.[el.id] || (ev.invocations ?? []).some(c => c.elementId === el.id));
     }).length;
     elements.push({
       element: name, elementId: el.id, kind: KIND_LABEL[el.kind] ?? el.kind,

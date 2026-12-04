@@ -489,6 +489,23 @@ describe('BKMs and boxed expressions', () => {
     expect(r.values).toMatchObject({ Double: 200, 'Plus one': 201, Caller: 24 });
   });
 
+  it('counts the rules that a decision reaches inside a decision service', () => {
+    const m = model(
+      input('A', 'number'),
+      decision('Kind', table('UNIQUE', ['A'], ['Kind'], [['0', '"zero"'], ['1', '"one"']]), ['in_A']),
+      { kind: 'decisionService', id: 'ds', name: 'Service', variable: { name: 'Service' }, outputDecisions: ['d_Kind'], encapsulatedDecisions: [], inputDecisions: [], inputData: ['in_A'] },
+    );
+    const caller = decision('Caller', 'Service(1)');
+    caller.knowledgeRequirements = [{ requiredKnowledge: 'ds' }];
+    m.drgElements.push(caller);
+    const r = run(m, { A: 0 });
+    expect(r.values).toMatchObject({ Kind: 'zero', Caller: 'one' });
+    // the result of the decision has the rule of the evaluation with the inputs of the case only
+    expect(r.decisions['d_Kind'].table?.matchedRules).toEqual([0]);
+    expect(r.decisionRules?.['d_Kind']).toEqual({ matchedRules: [0, 1], selectedRules: [0, 1] });
+    expect(r.functionRules?.ds.calls).toBe(1);
+  });
+
   it('checks the arguments of a decision service against the types of its inputs', () => {
     const m = model(
       input('A', 'number'),

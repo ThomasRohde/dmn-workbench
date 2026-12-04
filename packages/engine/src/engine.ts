@@ -477,7 +477,10 @@ export class EngineImpl implements Engine {
     for (const d of targets) run.decision(d.unit, d.e);
     const functionRules: NonNullable<EvaluationResult['functionRules']> = {};
     for (const [id, h] of run.functionRules) functionRules[id] = { calls: h.calls, matchedRules: [...h.matched].sort((a, b) => a - b), selectedRules: [...h.selected].sort((a, b) => a - b) };
-    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules };
+    const decisionRules: NonNullable<EvaluationResult['decisionRules']> = {};
+    const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
+    for (const [id, h] of run.decisionRules) decisionRules[id] = { matchedRules: sorted(h.matched), selectedRules: sorted(h.selected) };
+    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules, decisionRules };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
       // A decision of an imported model has its qualified name as key. A decision of the main model wins when both have the same key.
@@ -1075,6 +1078,8 @@ class Run {
   invocations: InvocationTrace[] = [];
   /** The calls and the rules of the table of each function, over all calls of the run. A run inside a decision service shares it. */
   functionRules = new Map<string, { calls: number; matched: Set<number>; selected: Set<number> }>();
+  /** The rules of the table of each decision that matched and that gave the result, over every evaluation of the run. A run inside a decision service shares it. */
+  decisionRules = new Map<string, { matched: Set<number>; selected: Set<number> }>();
   /** The trace of the table of the function body that ran last. `recorded` puts it on the call. */
   private lastTable: TableTrace | undefined;
   /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
@@ -1298,7 +1303,14 @@ class Run {
         } finally {
           this.caller = outer;
         }
-        if (trace.table) result.table = trace.table;
+        if (trace.table) {
+          result.table = trace.table;
+          // also for a run inside a decision service, whose result is not in the result of the evaluation
+          let hits = this.decisionRules.get(id);
+          if (!hits) this.decisionRules.set(id, (hits = { matched: new Set(), selected: new Set() }));
+          for (const r of trace.table.matchedRules) hits.matched.add(r);
+          for (const r of trace.table.selectedRules) hits.selected.add(r);
+        }
         if (trace.entries) result.entries = trace.entries;
         value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
       }
@@ -1408,6 +1420,7 @@ class Run {
           inner.inputs = this.inputs;
           inner.invocations = this.invocations;
           inner.functionRules = this.functionRules;
+          inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;

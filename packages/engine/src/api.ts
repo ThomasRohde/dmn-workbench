@@ -34,6 +34,12 @@ export interface EvaluationResult {
    * calls after the first 500 that `invocations` does not have.
    */
   functionRules?: Record<string, FunctionRules>;
+  /**
+   * For each decision with a decision table (by its id): the rules that matched and that gave the result in
+   * any evaluation of this run. A decision can be evaluated more than one time: a decision service evaluates
+   * its decisions with the arguments of each call, and those results are not in `decisions`.
+   */
+  decisionRules?: Record<string, { matchedRules: number[]; selectedRules: number[] }>;
 }
 export interface FunctionRules {
   calls: number;
