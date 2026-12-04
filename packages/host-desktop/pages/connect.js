@@ -30,6 +30,10 @@ async function draw() {
   if (!ok) return;
   $('url').value = info.url;
   $('token').value = info.token;
+  $('require-token').checked = info.tokenRequired;
+  $('require-note').textContent = info.tokenRequired
+    ? 'Switch this off for a program that cannot send a token. Then each program on this computer can connect.'
+    : 'The token is switched off. Each program that runs on this computer can connect to the address. A web page and another computer cannot.';
   if (chosen >= info.configs.length) chosen = 0;
   $('tabs').replaceChildren(...info.configs.map((config, i) => {
     const tab = Object.assign(document.createElement('button'), { textContent: config.title });
@@ -57,6 +61,7 @@ $('show-token').addEventListener('click', () => {
   $('show-token').setAttribute('aria-pressed', String(show));
 });
 $('new-token').addEventListener('click', () => bridge.call('connect:new-token'));
+$('require-token').addEventListener('change', event => bridge.call('connect:require-token', event.target.checked));
 $('close').addEventListener('click', () => bridge.call('connect:close'));
 document.addEventListener('keydown', event => { if (event.key === 'Escape') bridge.call('connect:close'); });
 bridge.onChange(draw);

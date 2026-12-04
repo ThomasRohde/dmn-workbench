@@ -71,6 +71,11 @@ before it. A skill with a fault stops the start.
 - The server listens on `127.0.0.1` only. Another computer cannot reach it.
 - Each request needs the secret token of the host: `Authorization: Bearer <token>`. A request
   without it gets the answer 401. The host makes the token and shows it to the user.
+- A host can let its user switch the token off (`withoutToken`, in the desktop app the switch "Ask
+  for the token"). Then a request without `Authorization` is served, when it does not come from a
+  browser: a request with an `Origin` or a `Sec-Fetch-Site` header gets the answer 403, also from a
+  page of this computer. A wrong token still gets 401. Each program that the user runs can then use
+  the server, so the token is on by default.
 - A request with an `Origin` that is not local gets the answer 403. So a web page in a browser
   cannot use the server, also when it knows the token.
 - A request with a `Host` that is not local gets the answer 403 (this stops DNS rebinding).
@@ -95,6 +100,7 @@ const mcp = await startMcpServer({ workbench, version, token });
 | `workbench` | The running workbench (its `actionList` and `onPageState`). |
 | `version` | The version of the host. The client sees it. |
 | `token` | The secret. It must have 16 characters or more. |
+| `withoutToken` | A function. True: a request without a token is served, when it does not come from a browser. Asked for each request. |
 | `port` | The port. Without it, a free port. |
 | `instructions` | Other rules for the assistant. |
 | `skills` | The skills, from `loadSkills`. Without it the server has no skills and no tool `read_skill`. |

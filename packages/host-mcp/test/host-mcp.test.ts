@@ -65,6 +65,26 @@ describe('the address and the guards', () => {
     expect((await post({ authorization: `Bearer ${TOKEN}` }, '/')).status).toBe(404);
     expect((await post({ authorization: `Bearer ${TOKEN}` }, '/api/info')).status).toBe(404);
   });
+  it('with the token switched off, a program connects without a token, and a web page does not', async () => {
+    let off = true;
+    const open = await startMcpServer({ workbench, version: HOST_VERSION, token: TOKEN, withoutToken: () => off });
+    try {
+      const ask = (headers: Record<string, string>) => fetch(open.url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
+      const client = new Client({ name: 'host-mcp-test', version: '1.0.0' });
+      await client.connect(new StreamableHTTPClientTransport(new URL(open.url)));
+      clients.push(client);
+      expect((await client.listTools()).tools.length).toBe(ACTIONS.length);
+      // a browser says who asks: a page of this computer is refused too, and a wrong token is still wrong
+      expect((await ask({ origin: 'http://localhost:3000' })).status).toBe(403);
+      expect((await ask({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+      expect((await ask({ origin: 'https://example.com' })).status).toBe(403);
+      expect((await ask({ authorization: 'Bearer wrong-token-wrong-token-wrong' })).status).toBe(401);
+      expect((await ask({ authorization: `Bearer ${TOKEN}` })).status).not.toBe(401);
+      // the user switches the token on again: the next request without it is refused
+      off = false;
+      expect((await ask({})).status).toBe(401);
+    } finally { await open.close(); }
+  });
   it('does not start with a short token', async () => {
     await expect(startMcpServer({ workbench, version: HOST_VERSION, token: 'short' })).rejects.toThrow(/16 characters/);
   });

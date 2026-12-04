@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **The desktop app: connect an assistant without a token.** The dialog "Connect an assistant" has
+  the switch "Ask for the token". It is on at first. Switched off, a program on this computer
+  connects to the address of the MCP server without a token, and the settings text "By address" has
+  the address only. A web page and another computer still cannot connect, and a wrong token is
+  still refused. The app asks before it switches the token off.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added

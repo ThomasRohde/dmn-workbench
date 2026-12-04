@@ -64,7 +64,7 @@ const source = switchingSource();
 // ---- the MCP server ----
 
 async function startMcp(): Promise<void> {
-  const start = (port: number) => startMcpServer({ workbench: source, version: HOST_VERSION, token: settings.token, port, skills, onError: error => console.error('MCP:', error.message) });
+  const start = (port: number) => startMcpServer({ workbench: source, version: HOST_VERSION, token: settings.token, withoutToken: () => !settings.tokenRequired, port, skills, onError: error => console.error('MCP:', error.message) });
   mcpProblem = null;
   try {
     try { mcp = await start(settings.port); } catch (error) {
@@ -228,8 +228,8 @@ const calls: Record<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => u
   'start:forget': (_event, path) => { settings.recent = settings.recent.filter(other => other !== path); save(); changed(); },
   'connect:show': () => showConnect(),
   'connect:info': () => ({
-    version: HOST_VERSION, url: mcp?.url ?? null, problem: mcpProblem, token: settings.token, folder: open?.root ?? null,
-    skills: skills?.skills.map(skill => skill.name) ?? [], configs: mcp ? clientConfigs({ url: mcp.url, token: settings.token }, bridgeCommand) : [],
+    version: HOST_VERSION, url: mcp?.url ?? null, problem: mcpProblem, token: settings.token, tokenRequired: settings.tokenRequired, folder: open?.root ?? null,
+    skills: skills?.skills.map(skill => skill.name) ?? [], configs: mcp ? clientConfigs({ url: mcp.url, token: settings.token, tokenRequired: settings.tokenRequired }, bridgeCommand) : [],
   }),
   'connect:copy': (_event, text) => { if (typeof text === 'string' && text.length <= 20000) clipboard.writeText(text); },
   'connect:new-token': async () => {
@@ -243,6 +243,21 @@ const calls: Record<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => u
     await mcp?.close();
     mcp = null;
     await startMcp();
+    changed();
+  },
+  // The server asks the setting for each request: no new start, and a program that is connected stays connected.
+  'connect:require-token': (_event, wanted) => {
+    if (typeof wanted !== 'boolean' || wanted === settings.tokenRequired) return;
+    if (!wanted) {
+      const choice = dialog.showMessageBoxSync(connectWin ?? win!, {
+        type: 'question', title: NAME, message: 'Connect without a token?',
+        detail: 'Each program that runs on this computer can then reach the address, read the open models and make proposals. You still accept or reject each proposal. A web page and another computer cannot connect.',
+        buttons: ['Cancel', 'Connect without a token'], defaultId: 0, cancelId: 0, noLink: true,
+      });
+      if (choice !== 1) { changed(); return; }
+    }
+    settings.tokenRequired = wanted;
+    save();
     changed();
   },
   'connect:close': () => { connectWin?.close(); },

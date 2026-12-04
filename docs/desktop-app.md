@@ -40,7 +40,10 @@ program (about 130 MB).
   (Connect an assistant) and Help.
 - **The dialog "Connect an assistant".** It shows the settings text for the assistant, with a Copy
   button, and the address and the token of the MCP server. "Make a new token" makes the old token
-  invalid.
+  invalid. The switch "Ask for the token" is on at first. The user can switch it off for a program
+  that cannot send a token: then each program on this computer can connect to the address without
+  the token, and the settings text "By address" has the address only. A web page and another
+  computer still cannot connect. The app asks before it switches the token off, and keeps the choice.
 - **Changes that are not saved.** When the user closes the folder, opens another one or closes the
   window, the app asks: "Stay" or "Go on without saving".
 
@@ -55,7 +58,7 @@ forms. Copy one and give it to your assistant.
 |---|---|---|
 | VS Code | GitHub Copilot in VS Code, and other assistants in VS Code | A command that starts the bridge. Top key `servers`. |
 | Other programs | GitHub Copilot CLI and most other MCP clients | The same command. Top key `mcpServers`. |
-| By address | A program that connects to an address | The address and the token of the MCP server. |
+| By address | A program that connects to an address | The address and the token of the MCP server (the address only, when the token is switched off). |
 
 The first two forms start **the bridge**: a small program that comes with the app. The assistant
 starts it, and the bridge passes each action on to the running app. These forms have no address
@@ -133,7 +136,7 @@ The app keeps two files in the data folder of the user (`%APPDATA%\DMN Workbench
 
 | File | Content |
 |---|---|
-| `settings.json` | The recent folders, the token and the port of the MCP server, the place of the window. |
+| `settings.json` | The recent folders, the token and the port of the MCP server, if the token is asked for (`tokenRequired`), the place of the window. |
 | `connection.json` | Only while the app runs: the address, the token, the version, the process and the open folder. A program of the same user reads it to find the running app. The app removes it when it closes. |
 
 The token and the port stay the same between runs. So the settings that the user gave to an

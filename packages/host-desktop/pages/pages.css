@@ -72,3 +72,5 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .copied { font-size: 13px; color: var(--success); min-height: 1em; }
 #details { display: grid; gap: 22px; }
 #details[hidden] { display: none; }
+.field label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.field label.check input { flex: none; width: 16px; height: 16px; padding: 0; accent-color: var(--navy-500); }

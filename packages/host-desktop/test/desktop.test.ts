@@ -24,7 +24,10 @@ describe('the settings', () => {
     expect(parseSettings('[1,2]').port).toBe(0);
     const token = 'ab'.repeat(32);
     const mixed = parseSettings(JSON.stringify({ recent: ['C:\\a', 7, '', 'C:\\b'], token, port: 70000, window: { width: 10, height: 10 } }));
-    expect(mixed).toEqual({ recent: ['C:\\a', 'C:\\b'], token, port: 0 });
+    expect(mixed).toEqual({ recent: ['C:\\a', 'C:\\b'], token, tokenRequired: true, port: 0 });
+    // the token is asked for, unless the file says no
+    expect(parseSettings(JSON.stringify({ tokenRequired: false })).tokenRequired).toBe(false);
+    expect(parseSettings(JSON.stringify({ tokenRequired: 'no' })).tokenRequired).toBe(true);
     expect(parseSettings(JSON.stringify({ token: 'short' })).token).toMatch(/^[0-9a-f]{64}$/);
   });
   it('keeps the place of the window', () => {
@@ -35,7 +38,7 @@ describe('the settings', () => {
     const dir = mkdtempSync(join(tmpdir(), 'dmnwb-settings-'));
     try {
       const file = join(dir, 'deep', 'settings.json');
-      const settings = { recent: ['C:\\models'], token: 'cd'.repeat(32), port: 51234, window: { width: 1000, height: 700 } };
+      const settings = { recent: ['C:\\models'], token: 'cd'.repeat(32), tokenRequired: false, port: 51234, window: { width: 1000, height: 700 } };
       writeSettings(file, settings);
       expect(readSettings(file)).toEqual(settings);
       expect(readFileSync(file, 'utf8').endsWith('}\n')).toBe(true);
@@ -68,6 +71,12 @@ describe('the settings text for a client', () => {
   it('the form by address has the address and the token, and says so', () => {
     expect(JSON.parse(configs[2].text)).toEqual({ mcpServers: { [SERVER_KEY]: { type: 'http', url: connection.url, headers: { Authorization: `Bearer ${connection.token}` } } } });
     expect(configs[2].where).toMatch(/token/);
+  });
+  it('with the token switched off, the form by address has the address only', () => {
+    const open = clientConfigs({ ...connection, tokenRequired: false }, bridge);
+    expect(JSON.parse(open[2].text)).toEqual({ mcpServers: { [SERVER_KEY]: { type: 'http', url: connection.url } } });
+    expect(JSON.stringify(open)).not.toContain(connection.token);
+    expect(open[2].where).toMatch(/switched off/);
   });
   it('no text names Copilot', () => {
     expect(JSON.stringify(configs)).not.toMatch(/copilot/i);
