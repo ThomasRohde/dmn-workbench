@@ -6,10 +6,15 @@
   --danger: #B3261E; --danger-bg: #FBE9E8; --success: #2E7D4F; --success-bg: #E8F3EC;
   --font: "Danske Text", "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --bar: #F6F4F2; --bar-height: 36px;
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
 body { font-family: var(--font); font-size: 15px; line-height: 1.5; color: var(--ink); background: var(--sand); -webkit-font-smoothing: antialiased; }
+/* The main window has no title bar of Windows. The top of the page is the bar: the page keeps its height free, and
+   the user moves the window with it. In a window with a title bar (the dialog) the height is 0. */
+body { padding-top: env(titlebar-area-height, 0px); }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: var(--bar); box-shadow: inset 0 -1px 0 var(--line); -webkit-app-region: drag; app-region: drag; }
 h1, h2, p { margin: 0; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--sky-500); outline-offset: 2px; }
@@ -74,3 +79,27 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 #details[hidden] { display: none; }
 .field label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .field label.check input { flex: none; width: 16px; height: 16px; padding: 0; accent-color: var(--navy-500); }
+
+/* the bar with the menus, at the top left of the main window (bar.html, in its own view) */
+html.bar-page, .bar-page body { height: auto; background: transparent; overflow: hidden; }
+.bar-page body { padding: 0; font-size: 13px; line-height: 1; user-select: none; }
+.bar-page body::before { content: none; }
+.bar { display: flex; align-items: center; width: max-content; height: var(--bar-height); padding: 0 12px 0 10px; background: var(--bar); box-shadow: inset 0 -1px 0 var(--line); -webkit-app-region: drag; app-region: drag; }
+.bar img { width: 18px; height: 18px; border-radius: 4px; margin-right: 8px; }
+.bar-menus { display: flex; -webkit-app-region: no-drag; app-region: no-drag; }
+.bar-menus button { height: 26px; padding: 0 9px; border: 0; border-radius: 4px; background: transparent; color: var(--navy-500); font-size: 13px; }
+.bar-menus button:hover, .bar-menus button[aria-expanded="true"] { background: var(--sand-2); }
+.bar-menus button:focus-visible { outline-offset: -2px; }
+.bar-folder { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); line-height: 18px; }
+.bar-folder:empty { display: none; }
+.drop { position: fixed; top: calc(var(--bar-height) - 2px); left: 0; width: max-content; min-width: 220px; max-width: 400px; padding: 5px; background: #fff; border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 16px rgba(0, 55, 85, 0.14); display: grid; overflow-y: auto; max-height: calc(100vh - var(--bar-height) - 4px); }
+.drop[hidden] { display: none; }
+.drop button { display: flex; align-items: center; justify-content: space-between; gap: 28px; height: 30px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; min-width: 0; }
+.drop button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; line-height: 20px; }
+/* a long path keeps its end: the name of the folder */
+.drop button .label.path { direction: rtl; text-align: left; }
+.drop button .keys { flex: none; color: var(--fg-3); font-size: 12px; }
+.drop button:hover:not(:disabled), .drop button:focus-visible { background: var(--sky-50); color: var(--navy-500); outline: 0; }
+.drop button:disabled { color: var(--fg-3); opacity: 0.6; cursor: default; }
+.drop .heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--navy-300); }
+.drop hr { height: 1px; margin: 5px 4px; border: 0; background: var(--line); }

@@ -15,11 +15,10 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **2. The menus of the desktop app look ugly.** Restyle them (Thomas sent a screenshot of the File
-  menu on 4 December 2026).
-- **3. Title bar and theme.** The title bar of the desktop app should have the theme of the app. Add
-  a selector for a light or a dark theme, which follows the system by default, in the extension and
-  in the app.
+- **3. Light and dark theme.** Add a selector for a light or a dark theme, which follows the system
+  by default, in the extension and in the app. The title bar of the desktop app is already a bar of
+  the app (pages/bar.html): in the dark theme, the bar, its menus and the window buttons must be
+  dark too (`BAR_COLOR` and `BAR_SYMBOLS` in `src/main.ts`, `setTitleBarOverlay`).
 - **4. Wizard host preview** (plan approved by Thomas on 4 December 2026; point 4 of the queue after 0.6.0;
   design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
   built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system

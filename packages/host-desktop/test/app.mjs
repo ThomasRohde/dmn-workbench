@@ -53,6 +53,14 @@ const found = page => page.evaluate(() => {
   return out;
 });
 const clean = async (page, where) => { const hits = await found(page); check(`no "Copilot" ${where}`, hits.length === 0, hits.slice(0, 5).join(' | ')); };
+/** The bar with the menus is a page of its own, in a view at the top left of the main window. */
+const isBar = page => /\/bar\.html$/.test(page.url());
+/** The pages that are windows: every page but the bar. */
+const pagesOf = app => app.windows().filter(page => !isBar(page));
+const mainPage = app => until(() => app.windows().find(page => page.url() && page.url() !== 'about:blank' && !isBar(page)), 20000);
+const barPageOf = app => until(() => app.windows().find(isBar), 20000);
+/** The place of the view with the menus in the main window. */
+const barBounds = app => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(window => window.contentView.children.length)?.contentView.children[0].getBounds() ?? null);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, name + '.png') }); };
 /** The labels of the menu, with the path: "File > Open folder...". */
 const menuLabels = app => app.evaluate(({ Menu }) => {
@@ -77,7 +85,7 @@ let app = await launch();
 let client;
 try {
   // ---- the start page ----
-  const page = await app.firstWindow();
+  const page = await mainPage(app);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   // The question about changes that are not saved is a window of the app itself (see the stubs below). Playwright
@@ -92,6 +100,50 @@ try {
   check('the start page shows the version', /^Version \d+\.\d+\.\d+$/.test(await page.textContent('#version')), await page.textContent('#version'));
   await clean(page, 'on the start page');
   await shot(page, 'start-empty');
+
+  // ---- the bar at the top of the window ----
+  const barPage = await barPageOf(app);
+  check('the window has a bar with the menus', !!barPage);
+  await barPage.waitForFunction(() => document.querySelectorAll('#menus button').length > 0);
+  check('the bar has the five menus', (await barPage.locator('#menus button').allTextContents()).join(' ') === 'File Edit View Assistant Help', (await barPage.locator('#menus button').allTextContents()).join(' '));
+  check('the menu of Windows is not shown', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMenuBarVisible())) === false);
+  const padding = target => target.evaluate(() => getComputedStyle(document.body).paddingTop);
+  check('the start page keeps the height of the bar free', (await padding(page)) === '36px', await padding(page));
+  const closed = await until(async () => { const bounds = await barBounds(app); return bounds && bounds.height === 36 && bounds.width > 200 && bounds.width < 500 ? bounds : null; });
+  check('the view of the bar is as large as the bar', !!closed, JSON.stringify(await barBounds(app)));
+  await barPage.click('#menus button:has-text("File")');
+  await barPage.waitForSelector('#drop button:has-text("Open folder")', { state: 'visible' });
+  const fileItems = await barPage.locator('#drop button').allTextContents();
+  check('the menu File of the bar has its entries, with the keys', fileItems.some(text => /Open folder\.\.\.\s*Ctrl\+Shift\+O/.test(text)) && fileItems.some(text => /^Exit/.test(text)), fileItems.join(' | '));
+  check('with no folder open, "Close folder" cannot be chosen', await barPage.locator('#drop button:has-text("Close folder")').isDisabled());
+  check('the view is larger while a menu is open', ((await barBounds(app))?.height ?? 0) > 100, JSON.stringify(await barBounds(app)));
+  const fits = await barPage.evaluate(() => { const drop = document.getElementById('drop'); return { max: parseFloat(getComputedStyle(drop).maxHeight), bottom: drop.getBoundingClientRect().bottom, room: innerHeight, scrolls: getComputedStyle(drop).overflowY }; });
+  check('an open menu stays in the window, and scrolls when the window is small', fits.max > 0 && fits.max <= fits.room - 36 && fits.bottom <= fits.room && fits.scrolls === 'auto', JSON.stringify(fits));
+  // the window gets narrow while the last menu is open: the menu moves to the left, into the view
+  const sizeBefore = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getSize());
+  // with a menu open, the pointer on another name opens that menu (a click would close it again)
+  await barPage.hover('#menus button:has-text("Help")');
+  await barPage.waitForSelector('#drop button:has-text("About")', { state: 'visible' });
+  await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0].setSize(560, 420); });
+  const inside = () => barPage.evaluate(() => { const drop = document.getElementById('drop'); const box = drop.getBoundingClientRect(); return !drop.hidden && drop.style.visibility !== 'hidden' && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; });
+  check('an open menu stays in the view when the window gets narrow', !!(await until(inside)), JSON.stringify(await barPage.evaluate(() => ({ box: document.getElementById('drop').getBoundingClientRect().toJSON(), w: innerWidth, h: innerHeight }))));
+  await app.evaluate(({ BrowserWindow }, [width, height]) => { BrowserWindow.getAllWindows()[0].setSize(width, height); }, sizeBefore);
+  await barPage.hover('#menus button:has-text("File")');
+  await barPage.waitForSelector('#drop button:has-text("Open folder")', { state: 'visible' });
+  await shot(barPage, 'bar-file');
+  await barPage.keyboard.press('ArrowRight');
+  await barPage.waitForSelector('#drop button:has-text("Cut")', { state: 'visible' });
+  check('the arrow keys go to the next menu', (await barPage.getAttribute('#menus button:has-text("Edit")', 'aria-expanded')) === 'true');
+  await barPage.keyboard.press('Escape');
+  check('Escape closes the menu, and the view is small again', !!(await until(async () => (await barBounds(app))?.height === 36)) && (await barPage.locator('#drop').isHidden()), JSON.stringify(await barBounds(app)));
+  // zoom with the keys of the menu: the page of the window gets larger, the bar does not
+  const zoomOf = () => app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { page: window.webContents.getZoomLevel(), bar: window.contentView.children[0].webContents.getZoomLevel() }; });
+  await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(item => item.label.replace(/&/g, '') === 'View').submenu.items.find(item => item.label.replace(/&/g, '') === 'Zoom in').click(); });
+  const zoomed = await zoomOf();
+  check('Zoom in makes the page larger and leaves the bar as it is', zoomed.page === 0.5 && zoomed.bar === 0, JSON.stringify(zoomed));
+  await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(item => item.label.replace(/&/g, '') === 'View').submenu.items.find(item => item.label.replace(/&/g, '') === 'Actual size').click(); });
+  check('Actual size takes the zoom back', (await zoomOf()).page === 0);
+  await clean(barPage, 'in the bar');
 
   // ---- the menu ----
   const labels = await menuLabels(app);
@@ -123,6 +175,8 @@ try {
   check('the page is told that the assistant is of the kind "mcp"', info.assistant === 'mcp', JSON.stringify(info));
   check('the app has the wizard compiler', info.wizardCompiler === true, JSON.stringify(info));
   check('the workbench has no request buttons', (await page.locator('.ask-btn').count()) === 0 && (await page.locator('.cp-btn').count()) === 0);
+  check('the workbench page keeps the height of the bar free', (await padding(page)) === '36px', await padding(page));
+  check('the bar shows the folder', !!(await until(async () => (await barPage.textContent('#folder')) === basename(ws))), await barPage.textContent('#folder'));
   check('the workbench page has no bridge to the main program', (await page.evaluate(() => typeof window.desktop)) === 'undefined');
   const title = await until(async () => { const t = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()); return t.endsWith(`${basename(ws)} - DMN Workbench`) ? t : null; });
   check('the title of the window has the model and the folder', !!title && /\.dmn - /.test(title), String(title));
@@ -155,7 +209,10 @@ try {
   check('the assistant sees that the user accepted', !!status, status ? '' : textOf(await client.callTool({ name: 'get_proposal_status', arguments: {} })).slice(0, 200));
 
   // ---- the dialog "Connect an assistant" ----
-  const [dialogPage] = await Promise.all([app.waitForEvent('window'), clickMenu(app, 'Assistant', 'Connect an assistant...')]);
+  await barPage.click('#menus button:has-text("Assistant")');
+  await barPage.waitForSelector('#drop button:has-text("Connect an assistant")', { state: 'visible' });
+  const [dialogPage] = await Promise.all([app.waitForEvent('window'), barPage.click('#drop button:has-text("Connect an assistant")')]);
+  check('a click on an entry closes the menu of the bar', !!(await until(async () => (await barBounds(app))?.height === 36)));
   await dialogPage.waitForSelector('#config');
   await dialogPage.waitForFunction(() => document.getElementById('config').textContent.length > 20);
   check('the dialog says that it is ready', /^Ready\./.test(await dialogPage.textContent('#status-text')), await dialogPage.textContent('#status-text'));
@@ -190,7 +247,7 @@ try {
   await clean(dialogPage, 'in the dialog');
   await shot(dialogPage, 'connect');
   await Promise.all([dialogPage.waitForEvent('close'), dialogPage.click('#close')]);
-  check('Close closes the dialog', (await app.windows()).length === 1);
+  check('Close closes the dialog', pagesOf(app).length === 1);
 
   // ---- links that open a window ----
   await app.evaluate(({ shell }) => { globalThis.__opened = []; shell.openExternal = async url => { globalThis.__opened.push(url); }; });
@@ -198,7 +255,7 @@ try {
   await sleep(300);
   const openedUrls = await app.evaluate(() => globalThis.__opened);
   check('a built wizard and a link to the web open in the browser of the user, and nothing else does', openedUrls.length === 2 && /\/api\/wizard\/html\?path=/.test(openedUrls[0]) && openedUrls[1] === 'https://example.com/docs', JSON.stringify(openedUrls));
-  check('no link opens a second window in the app', (await app.windows()).length === 1);
+  check('no link opens a second window in the app', pagesOf(app).length === 1);
 
   // ---- changes that are not saved ----
   const asked = () => app.evaluate(() => globalThis.__asked ?? 0);
@@ -213,7 +270,7 @@ try {
   await app.evaluate(({ app }) => { app.quit(); });
   check('Exit asks when the model has changes', (await until(asked)) === 1);
   await sleep(400);
-  check('"Stay" after Exit keeps the app at work: the page saves and the assistant reads', (await app.windows()).length === 1 && (await page.evaluate(() => fetch('api/info').then(r => r.ok))) === true && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError && (await exists(join(data, 'connection.json'))));
+  check('"Stay" after Exit keeps the app at work: the page saves and the assistant reads', pagesOf(app).length === 1 && (await page.evaluate(() => fetch('api/info').then(r => r.ok))) === true && !(await client.callTool({ name: 'get_model_summary', arguments: {} })).isError && (await exists(join(data, 'connection.json'))));
   await answer(1);
   await clickMenu(app, 'File', 'Close folder');
   await page.waitForSelector('#open', { timeout: 10000 });
@@ -237,7 +294,7 @@ try {
   app = null;
   check('the connection file is gone when the app is closed', !(await exists(join(data, 'connection.json'))));
   app = await launch('--folder', ws);
-  const again = await app.firstWindow();
+  const again = await mainPage(app);
   await again.waitForSelector('.cases tbody tr', { timeout: 20000 });
   check('--folder opens the folder at the start', (await again.locator('.node').count()) > 3);
   const second = await connection();

@@ -38,6 +38,11 @@ program (about 130 MB).
   Reject.
 - **The menu.** File (Open folder, Open recent, Close folder, Exit), Edit, View, Assistant
   (Connect an assistant) and Help.
+- **The bar at the top.** The window has no title bar of Windows. The top of the window is a bar in
+  the colours of the app: the menus on the left, then the name of the open folder, and the three
+  window buttons of Windows on the right. Move the window with the free part of the bar. A menu
+  opens as a panel in the style of the app. Alt with the letter of a menu (Alt+F), or F10, opens a
+  menu with the keys; the arrow keys move, Escape closes. In full screen (F11) the bar is not shown.
 - **The dialog "Connect an assistant".** It shows the settings text for the assistant, with a Copy
   button, and the address and the token of the MCP server. "Make a new token" makes the old token
   invalid. The switch "Ask for the token" is on at first. The user can switch it off for a program
@@ -97,6 +102,7 @@ window. So the user needs no Node.js of their own.
 | File | What it does |
 |---|---|
 | `src/main.ts` | The main program of Electron: the window, the menu, the folders, the MCP server, the dialog. |
+| `pages/bar.html`, `pages/bar.js` | The bar at the top of the main window, with the menus. It is a page of its own in a small view (`WebContentsView`) at the top left. While a menu is open, the view is larger. The workbench page gets no bridge: the app adds a small style to it, which keeps the height of the bar free. |
 | `src/settings.ts` | The settings file: recent folders, the token, the port, the place of the window. |
 | `src/source.ts` | The actions for the MCP server. A call goes to the folder that is open at that moment. |
 | `src/connect.ts` | The settings text for a client. |
