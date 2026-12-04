@@ -51,24 +51,34 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
   let wanted: string[] | undefined;
   if (input.decisions !== undefined) {
     if (!Array.isArray(input.decisions) || input.decisions.some(d => typeof d !== 'string')) throw new Error('"decisions" must be a list of decision names.');
-    const names = new Map(model.drgElements.filter(e => e.kind === 'decision').flatMap(e => [[e.name, e.name], [e.id, e.name]] as [string, string][]));
-    wanted = (input.decisions as string[]).map(d => {
-      const name = names.get(d);
-      if (!name) throw new Error(`There is no decision with the name "${d}". The decisions are: ${[...new Set(names.values())].join(', ')}.`);
-      return name;
+    // The engine knows the names: of the model, and of imported models ("rates.Base rate"). Ask it with no input values.
+    const asked = input.decisions as string[];
+    const probe = runner.evaluate({}, asked);
+    const unknown = probe.issues.find(i => i.code === 'UNKNOWN_DECISION');
+    if (unknown) {
+      const all = Object.keys(runner.evaluate({}).values);
+      throw new Error(`${unknown.message} The decisions are: ${all.join(', ')}.`);
+    }
+    const results = Object.values(probe.decisions);
+    wanted = asked.map(ref => {
+      const r = results.find(x => (x.qualifiedName ?? x.name) === ref) ?? results.find(x => x.name === ref || x.id === ref);
+      return r ? r.qualifiedName ?? r.name : ref;
     });
     if (!wanted.length) wanted = undefined;
   }
 
   // The same inputs are evaluated one time. Each row still gets its own result.
-  const seen = new Map<string, { values?: Record<string, unknown>; problems?: string[]; error?: string }>();
+  const seen = new Map<string, { values?: Record<string, unknown>; problems?: string[]; errors?: string[]; error?: string }>();
   const run = (inputs: Record<string, unknown>, targets: string[] | undefined) => {
     const key = JSON.stringify([inputs, targets ?? null]);
     let r = seen.get(key);
     if (!r) {
       try {
         const evaluation = runner.evaluate(inputs, targets);
-        r = { values: evaluation.values, problems: evaluation.issues.length ? evaluation.issues.map(i => i.message) : undefined };
+        // A name in "expect" that is not a decision is a mismatch of that row (see below), not an error of the evaluation.
+        const issues = evaluation.issues.filter(i => i.code !== 'UNKNOWN_DECISION');
+        const errors = issues.filter(i => i.severity === 'error').map(i => i.message);
+        r = { values: evaluation.values, problems: issues.length ? issues.map(i => i.message) : undefined, errors: errors.length ? errors : undefined };
       } catch (e) {
         r = { error: String((e as Error).message ?? e) };
       }
@@ -84,9 +94,7 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
     const expected = Object.keys(expect);
     // evaluate what is needed: the asked decisions and the decisions with an expectation, or all
     const targets = wanted ? [...new Set([...wanted, ...expected])] : expected.length ? expected : undefined;
-    let r = run(c.inputs, targets);
-    // an expectation for a name that is not a decision: evaluate all, and say so in the row
-    if (r.error && expected.length) r = run(c.inputs, undefined);
+    const r = run(c.inputs, targets);
     if (r.error || !r.values) {
       counts.error++;
       rows.push({ id: c.id, outcome: 'error', error: r.error });
@@ -95,12 +103,14 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
     const values = r.values;
     const mismatched = expected.filter(name => !(name in values) || !matchesExpected(expect[name], values[name]))
       .map(name => ({ decision: name, expected: expect[name], actual: name in values ? values[name] : undefined, ...(name in values ? {} : { note: 'The model has no decision with this name.' }) }));
-    const outcome: RowOutcome = !expected.length ? 'no expectation' : mismatched.length ? 'mismatch' : 'match';
+    // The engine reports a wrong input value or a decision that cannot be evaluated as a problem with the severity
+    // "error". Such a row is an error, whatever was expected: an expected null must not make it a match.
+    const outcome: RowOutcome = r.errors ? 'error' : !expected.length ? 'no expectation' : mismatched.length ? 'mismatch' : 'match';
     counts[outcome]++;
     const shown = wanted ?? (expected.length ? expected : Object.keys(values));
     const actual: Record<string, unknown> = {};
     for (const name of shown) if (name in values) actual[name] = values[name] ?? null;
-    rows.push({ id: c.id, outcome, ...(mismatched.length ? { mismatched } : {}), actual, ...(r.problems ? { problems: r.problems } : {}) });
+    rows.push({ id: c.id, outcome, ...(r.errors ? { error: r.errors[0] } : {}), ...(mismatched.length ? { mismatched } : {}), actual, ...(r.problems ? { problems: r.problems } : {}) });
   }
 
   const listed = include === 'all' ? rows : rows.filter(r => r.outcome === 'mismatch' || r.outcome === 'error');

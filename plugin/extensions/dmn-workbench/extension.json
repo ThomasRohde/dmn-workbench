@@ -237,7 +237,7 @@
                 "items": {
                   "type": "string"
                 },
-                "description": "Optional: names of the decisions whose values the answer gives for each listed row. Default: the decisions with an expectation in the row, or all decisions for a row with no expectation."
+                "description": "Optional: names of the decisions whose values the answer gives for each listed row. A decision of an imported model has its qualified name, for example \"rates.Base rate\". Default: the decisions with an expectation in the row, or all decisions for a row with no expectation."
               },
               "include": {
                 "type": "string",

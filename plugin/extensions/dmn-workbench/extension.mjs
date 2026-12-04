@@ -103,7 +103,7 @@ var ACTIONS = [
             required: ["id", "inputs"]
           }
         },
-        decisions: { type: "array", items: text, description: "Optional: names of the decisions whose values the answer gives for each listed row. Default: the decisions with an expectation in the row, or all decisions for a row with no expectation." },
+        decisions: { type: "array", items: text, description: 'Optional: names of the decisions whose values the answer gives for each listed row. A decision of an imported model has its qualified name, for example "rates.Base rate". Default: the decisions with an expectation in the row, or all decisions for a row with no expectation.' },
         include: { type: "string", enum: ["failures", "all"], description: '"failures" (default): list only the rows that do not match or that have an error. "all": list every row.' },
         offset: { type: "integer", minimum: 0, description: "Skip this many listed rows. Use it to read the next part of a long list." },
         limit: { type: "integer", minimum: 1, maximum: 500, description: "The most rows in the answer. Default 200." }

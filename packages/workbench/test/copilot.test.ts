@@ -19,6 +19,7 @@ import { agentExtras } from '../src/copilot/agent';
 import { checkLabel } from '../src/insight';
 import type { DecisionTable } from '../src/engine';
 
+import { setImportedModels } from '../src/imports/registry';
 const here = dirname(fileURLToPath(import.meta.url));
 // the tests must not depend on the line endings of the sample files
 const sample = (name: string) => readFileSync(resolve(here, '../samples', name), 'utf8').replace(/\r\n/g, '\n');
@@ -616,11 +617,40 @@ describe('evaluate_cases: many rows in one call (issue 61)', () => {
     await expect(run({ cases: [{ inputs: good }] })).rejects.toThrow('Row 1 of "cases" has no "id"');
     await expect(run({ cases: [{ id: 1 }] })).rejects.toThrow('has no "inputs" object');
     await expect(run({ cases: [{ id: 1, inputs: good, expect: 'Approved' }] })).rejects.toThrow('"expect" of row 1');
-    await expect(run({ cases: [{ id: 1, inputs: good }], decisions: ['Nothing'] })).rejects.toThrow('There is no decision with the name "Nothing". The decisions are:');
+    await expect(run({ cases: [{ id: 1, inputs: good }], decisions: ['Nothing'] })).rejects.toThrow(/There is no decision with the name or id "Nothing" in this model\. The decisions are: .*Pre-approval/);
     await expect(run({ cases: [{ id: 1, inputs: good }], include: 'some' })).rejects.toThrow('"include" must be');
     await expect(run({ cases: [{ id: 1, inputs: good }], limit: 501 })).rejects.toThrow('"limit" must be a whole number from 1 to 500');
     await expect(run({ cases: Array.from({ length: 5001 }, (_, i) => ({ id: i, inputs: good })) })).rejects.toThrow('One call takes at most 5000');
     const odd = await run({ cases: [{ id: 'r', inputs: good, expect: { 'Pre approval': 'Approved', 'Pre-approval': 'Approved' } }] });
     expect(odd.rows).toMatchObject([{ id: 'r', outcome: 'mismatch', mismatched: [{ decision: 'Pre approval', expected: 'Approved', note: 'The model has no decision with this name.' }] }]);
+  });
+
+  it('a row that the engine cannot evaluate is an error, also when nothing or null was expected', async () => {
+    load('loan-pre-approval');
+    const bad = { ...good, Applicant: { ...good.Applicant, 'credit score': 'high' } };
+    const a = await run({ cases: [
+      { id: 'none', inputs: bad },
+      { id: 'null', inputs: bad, expect: { 'Credit risk category': null } },
+      { id: 'ok', inputs: good, expect: { 'Pre-approval': 'Approved' } },
+    ] });
+    expect(a).toMatchObject({ evaluated: 3, matches: 1, mismatches: 0, errors: 2, noExpectation: 0, rowsListed: 2 });
+    expect(a.rows.map(r => [r.id, r.outcome])).toEqual([['none', 'error'], ['null', 'error']]);
+    expect(a.rows[0].error).toBeTruthy();
+  });
+
+  it('takes a decision of an imported model by its qualified name', async () => {
+    setImportedModels({});
+    const rates = engine.parseDmn(sample('rates.dmn')).model!;
+    setImportedModels({ [rates.namespace]: rates });
+    try {
+      load('quote-with-rates');
+      const inputs = { Order: { amount: 1000, express: false }, 'rates.Customer': { name: 'Ann', region: 'North', 'loyalty years': 1 } };
+      const a = await run({ cases: [{ id: 1, inputs, expect: { 'rates.Base rate': 0.05, Price: 1050 } }], decisions: ['rates.Base rate', 'Price'], include: 'all' });
+      expect(a).toMatchObject({ evaluated: 1, matches: 1, errors: 0 });
+      expect(a.rows[0].actual).toEqual({ 'rates.Base rate': 0.05, Price: 1050 });
+      await expect(run({ cases: [{ id: 1, inputs }], decisions: ['rates.Nothing'] })).rejects.toThrow('rates.Nothing');
+    } finally {
+      setImportedModels({});
+    }
   });
 });
