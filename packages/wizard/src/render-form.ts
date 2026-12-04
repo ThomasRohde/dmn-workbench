@@ -8,6 +8,7 @@ import { exportParts } from './export-ui';
 import { FormWizard, type FormField, type Segment } from './form';
 import { lowerFirst, withArticle } from './format';
 import { formRecord, recordFileName } from './record';
+import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { labelsOf, type WizardMeta } from './types';
 import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
 
@@ -23,6 +24,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const s = wizard.sidecar;
   const L = labelsOf(s);
   const disclaimer = s?.presentation?.disclaimer ?? L.proposedNote;
+  const submitSetting = submitSettingOf(s);
+  const submitMemory = newSubmitMemory();
   const steps = wizard.plan.steps;
   const win = root.ownerDocument.defaultView ?? window;
   const title = () => wizard.intro().title;
@@ -520,7 +523,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       draw();
     };
     const form = h('form', { class: 'wz-form', novalidate: true });
-    form.addEventListener('submit', (e) => {
+    // "Next" does not use the submit of the form. A sandboxed frame without "allow-forms" (Microsoft Teams, some
+    // SharePoint web parts) blocks every form submit, and the browser then sends no submit event at all.
+    form.addEventListener('submit', (e) => e.preventDefault());
+    form.addEventListener('keydown', (e) => {
+      // Enter in a field goes to the next step, as a submit would.
+      const el = e.target as HTMLElement | null;
+      if (e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (el?.tagName !== 'INPUT' || ['button', 'submit', 'reset', 'file'].includes((el as HTMLInputElement).type)) return;
       e.preventDefault();
       go();
     });
@@ -529,7 +539,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
       other,
       root0.list ? listNode(root0, [], root0.label, 0) : root0.kind === 'group' ? fieldsNode(root0, [], 0) : h('div', { class: 'wz-fields' }, control(root0, [], root0.label)),
-      h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, exampleButton(index), h('button', { type: 'submit', class: 'wz-btn wz-btn-primary', 'data-action': 'next' }, last ? L.showResult : L.next, icon('chevron')))),
+      h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, exampleButton(index), h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'next', onClick: go }, last ? L.showResult : L.next, icon('chevron')))),
     ]);
     const card = h(
       'article',
@@ -645,6 +655,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       record: () => formRecord(wizard, { meta: options.meta, date: options.now() }),
       fileName: () => recordFileName(s?.record?.title ?? title(), options.now()),
       print: (s?.export?.explicitActions ?? []).includes('print'),
+      ...(submitSetting ? { submit: { setting: submitSetting, content: () => formSubmitContent(wizard, { meta: options.meta, date: options.now() }), memory: submitMemory, now: options.now } } : {}),
     });
 
     return h(

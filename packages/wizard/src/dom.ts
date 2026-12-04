@@ -48,6 +48,7 @@ const ICONS: Record<string, string> = {
   trash: 'M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.5 9h6l.5-9M6.8 7.2v3.6M9.2 7.2v3.6',
   wand: 'M2.5 13.5 9.5 6.5M11 2.5v2M10 3.5h2M13 7v2M12 8h2M5.5 2.5v1.6M4.7 3.3h1.6',
   text: 'M3 4h10M3 8h10M3 12h6',
+  send: 'M13.5 2.5 7 9M13.5 2.5 9.5 13.5 7 9 2.5 6.5z',
 };
 
 /** A small line icon. It is decoration: the text next to it carries the meaning. */

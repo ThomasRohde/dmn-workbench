@@ -44,12 +44,12 @@ const map = (doc: string, keys: Record<string, KeyNode>, more: Partial<KeyNode> 
 export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
-export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy'];
+export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 export const LABEL_KEYS = [
   'confirm', 'next', 'showResult', 'back', 'restart', 'step', 'of', 'result', 'proposed', 'proposedNote', 'selectHint', 'or', 'kept', 'change', 'changeAnswer',
   'answers', 'findings', 'noAnswers', 'design', 'check', 'checks', 'noChecks', 'openItems', 'reasons', 'nextStep', 'designs', 'preferredDesign', 'noPreferred',
   'notAnApproval', 'lenses', 'evidence', 'recovery', 'consider', 'example', 'record', 'copy', 'copied', 'copyManual', 'download', 'downloadBlocked', 'print',
-  'printBlocked', 'recordText', 'close', 'trace', 'routeMap', 'rejected', 'modelProblem', 'unanswered', 'uncertain', 'inputs', 'notGiven', 'problems', 'add',
+  'printBlocked', 'submit', 'submitting', 'submitted', 'submittedNote', 'submitFailed', 'submitNoAnswer', 'submitNoParent', 'recordText', 'close', 'trace', 'routeMap', 'rejected', 'modelProblem', 'unanswered', 'uncertain', 'inputs', 'notGiven', 'problems', 'add',
   'remove', 'yes', 'no', 'choose', 'rule', 'noRule', 'noResult', 'noResultMessage', 'fixFirst', 'optional', 'item',
 ];
 
@@ -58,7 +58,11 @@ const mode: KeyNode = text('guided or form. Not needed: a sidecar with "model.in
 const contentVersion = text('Your own version of the wording, for example \'1.2\'. It goes into the record.');
 const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
 const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
-  explicitActions: { doc: 'The list of export actions. Use [] for none.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
+  explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
+  submit: map('For a wizard that runs inside another page: the Submit button sends the result to that page (postMessage), and the page saves it. Needs "submit" in explicitActions.', {
+    targetOrigin: need('The origin of the page that embeds the wizard, for example https://example.sharepoint.com (no path after the host). Use \'*\' for any page.'),
+    label: text('The text of the button. Default: Submit.'),
+  }),
 });
 
 const resultCopy = (doc: string) => map(doc, {
