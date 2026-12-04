@@ -127,29 +127,42 @@ export function exportParts(options: ExportOptions): ExportParts {
       button.disabled = state === 'sending' || state === 'done' || !embedded;
       label.textContent = state === 'sending' ? L.submitting : state === 'done' ? L.submitted : setting.label ?? L.submit;
     };
-    const key = () => submitKey(content());
+    // The answer of the parent page goes to the page that is on screen, not to the button that was clicked.
+    const watch = (ok: boolean, why: string) => {
+      show(ok ? 'done' : 'failed');
+      sayIn(submitStatus, ok ? L.submittedNote : why, !ok);
+    };
     if (!embedded) {
       show('idle');
       button.title = L.submitNoParent;
-    } else show(memory.sent.get(key())?.done ? 'done' : 'idle');
+    } else {
+      const sentNow = memory.sent.get(submitKey(content()));
+      show(sentNow?.done ? 'done' : sentNow?.pending ? 'sending' : 'idle');
+      // these answers are on their way: this page takes the answer over from the page before it
+      if (sentNow?.pending) sentNow.watch = watch;
+    }
 
     button.addEventListener('click', () => {
       const c = content();
       const k = submitKey(c);
       const before = memory.sent.get(k);
-      if (before?.done || button.getAttribute('data-state') === 'sending') return show(before?.done ? 'done' : 'sending');
+      if (before?.done || before?.pending) return show(before.done ? 'done' : 'sending');
       // the same answers keep their id, so the parent page can see a second try
       const entry = before ?? { id: newSubmitId(win), done: false };
       memory.sent.set(k, entry);
+      entry.pending = true;
+      entry.watch = watch;
       const message: SubmitMessage = { type: SUBMIT_TYPE, version: SUBMIT_VERSION, id: entry.id, ...c, completedAt: now().toISOString() };
       let timer = 0;
       const finish = (ok: boolean, why: string) => {
         win.clearTimeout(timer);
         win.removeEventListener('message', onMessage);
-        // the page was drawn again while the answer was on its way: the next page reads the memory
+        entry.pending = false;
         if (ok) entry.done = true;
-        show(ok ? 'done' : 'failed');
-        sayIn(submitStatus, ok ? L.submittedNote : why, !ok);
+        // the page can be drawn again while the answer is on its way: the page of now gets it
+        const tell = entry.watch;
+        entry.watch = undefined;
+        tell?.(ok, why);
       };
       const onMessage = (e: MessageEvent) => {
         if (e.source !== win.parent) return;

@@ -506,6 +506,30 @@ try {
       assert.notEqual(sent[2].data.id, firstId);
       assert.equal(sent[2].data.result, 'Referred');
     });
+    await step('submit: the page is drawn again before the answer comes: it still says "Sending", and it gets the answer', async () => {
+      await page.evaluate(() => (window.mode = 'silent'));
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await fill('610');
+      await submit.click();
+      assert.equal(await submit.getAttribute('data-state'), 'sending');
+      // to a step and back, with the same answers, while the parent page has not answered
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'sending');
+      assert.ok(await submit.isDisabled(), 'the new page does not send the same answers a second time');
+      assert.equal((await submit.innerText()).trim(), 'Sending…');
+      const sent = await got();
+      assert.equal(sent.length, 4);
+      // now the parent page answers: the page on screen shows it
+      await page.evaluate((id) => document.getElementById('frame').contentWindow.postMessage({ type: 'dmn-wizard:submitted', id, ok: true }, '*'), sent[3].data.id);
+      await f.locator('.wz-export-status', { hasText: 'Submitted. The page has saved the result.' }).waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'done');
+      assert.ok(await submit.isDisabled());
+      assert.equal((await got()).length, 4);
+    });
     await ctx.close();
 
     // the same file in its own tab: there is no page to send to

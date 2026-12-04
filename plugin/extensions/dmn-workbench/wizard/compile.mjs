@@ -14061,7 +14061,16 @@ function sentence(name) {
 
 // ../wizard/src/submit.ts
 function isTargetOrigin(text) {
-  return text === "*" || /^https?:\/\/[^\s/?#@]+$/i.test(text);
+  return text === "*" || originOf(text) !== null;
+}
+function originOf(text) {
+  if (!/^https?:\/\/[^\s/?#@]+$/i.test(text)) return null;
+  try {
+    const origin = new URL(text).origin;
+    return /^https?:\/\//.test(origin) ? origin : null;
+  } catch {
+    return null;
+  }
 }
 
 // ../wizard/src/validate.ts

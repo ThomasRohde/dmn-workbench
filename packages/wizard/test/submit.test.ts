@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { createFormWizard } from '../src/form';
 import { loadSidecar } from '../src/sidecar';
-import { formSubmitContent, guidedSubmitContent, isTargetOrigin, newSubmitId, readSubmitted, submitKey, submitSettingOf } from '../src/submit';
+import { formSubmitContent, guidedSubmitContent, isTargetOrigin, newSubmitId, originOf, readSubmitted, submitKey, submitSettingOf } from '../src/submit';
 import type { FormSidecar } from '../src/types';
 import { LOAN_DMN, LOAN_YAML, REPORT_YAML, SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
 
@@ -45,6 +45,18 @@ describe('the sidecar setting export.submit', () => {
     // a wrong setting gives no button
     expect(submitSettingOf({ export: { explicitActions: ['submit'], submit: { targetOrigin: 'example.com' } } } as unknown as FormSidecar)).toBeNull();
     expect(submitSettingOf({ export: { explicitActions: ['print'], submit: { targetOrigin: '*' } } } as unknown as FormSidecar)).toBeNull();
+  });
+
+  it('gives the origin the form that the browser uses, so the answer of the parent page is known (review of PR 64)', () => {
+    const of = (targetOrigin: string) => submitSettingOf({ export: { explicitActions: ['submit'], submit: { targetOrigin } } } as unknown as FormSidecar)?.targetOrigin;
+    expect(of('https://example.com:443')).toBe('https://example.com');
+    expect(of('http://Example.com:80')).toBe('http://example.com');
+    expect(of(' HTTPS://Example.SharePoint.com ')).toBe('https://example.sharepoint.com');
+    expect(of('https://example.com:8443')).toBe('https://example.com:8443');
+    expect(of('http://localhost:8080')).toBe('http://localhost:8080');
+    expect(of('*')).toBe('*');
+    expect(originOf('https://example.com:99999')).toBeNull();
+    expect(originOf('https://exa mple.com')).toBeNull();
   });
 
   it('knows an origin from a URL', () => {

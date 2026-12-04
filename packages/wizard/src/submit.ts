@@ -73,7 +73,22 @@ const plain = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(
 
 /** True for '*' and for an origin such as https://example.com or http://localhost:8080 (no path, no query). */
 export function isTargetOrigin(text: string): boolean {
-  return text === '*' || /^https?:\/\/[^\s/?#@]+$/i.test(text);
+  return text === '*' || originOf(text) !== null;
+}
+
+/**
+ * The origin in the form that the browser gives it: small letters, and no port when it is the normal one
+ * (https://Example.com:443 is https://example.com). Null when the text is not an origin.
+ * The answer of the parent page comes with its origin in this form, so the setting must have it too.
+ */
+export function originOf(text: string): string | null {
+  if (!/^https?:\/\/[^\s/?#@]+$/i.test(text)) return null;
+  try {
+    const origin = new URL(text).origin;
+    return /^https?:\/\//.test(origin) ? origin : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The submit setting of a sidecar, or null when the sidecar does not ask for Submit (or asks for it in a wrong way). */
@@ -81,8 +96,10 @@ export function submitSettingOf(sidecar: Sidecar | null | undefined): SubmitSett
   const exp = sidecar?.export as { explicitActions?: unknown; submit?: unknown } | undefined;
   if (!exp || !Array.isArray(exp.explicitActions) || !exp.explicitActions.includes('submit') || !isObj(exp.submit)) return null;
   const { targetOrigin, label } = exp.submit;
-  if (typeof targetOrigin !== 'string' || !isTargetOrigin(targetOrigin.trim())) return null;
-  return { targetOrigin: targetOrigin.trim().replace(/^(https?:\/\/[^/]+)$/i, (m) => m.toLowerCase()), ...(typeof label === 'string' && label.trim() ? { label: label.trim() } : {}) };
+  if (typeof targetOrigin !== 'string') return null;
+  const origin = targetOrigin.trim() === '*' ? '*' : originOf(targetOrigin.trim());
+  if (!origin) return null;
+  return { targetOrigin: origin, ...(typeof label === 'string' && label.trim() ? { label: label.trim() } : {}) };
 }
 
 /** The content of a form wizard at its result page. */
@@ -134,7 +151,15 @@ export function newSubmitId(win: Window = window): string {
 /** What the wizard remembers about the answers that it sent, for as long as the page is open. */
 export interface SubmitMemory {
   /** The id of each set of answers that was sent or tried, and if the parent page took it. */
-  sent: Map<string, { id: string; done: boolean }>;
+  sent: Map<string, SubmitEntry>;
+}
+export interface SubmitEntry {
+  id: string;
+  done: boolean;
+  /** Sent, and the parent page did not answer yet. */
+  pending?: boolean;
+  /** The result page that is on screen now. It is told when the answer comes, also when the page was drawn again after the click. */
+  watch?: (ok: boolean, why: string) => void;
 }
 export const newSubmitMemory = (): SubmitMemory => ({ sent: new Map() });
 
