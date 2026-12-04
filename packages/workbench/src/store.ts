@@ -3,6 +3,7 @@
  * undo and redo, and the test results. Components read it with `useStore()` and change it with the
  * functions below.
  */
+import { onThemeChange, setThemeByHost } from './theme';
 import { useEffect, useState } from 'preact/hooks';
 import * as api from './api';
 import * as engine from './engine';
@@ -160,6 +161,8 @@ export function setState(patch: Partial<State>) {
   listeners.forEach(l => l());
   schedulePush();
 }
+// the theme changed (the choice of the user, or the system): draw again, so that the selector shows it
+onThemeChange(() => { listeners.forEach(l => l()); });
 export function useStore(): State {
   const [, force] = useState(0);
   useEffect(() => {
@@ -321,6 +324,7 @@ export async function init() {
   try {
     const [info, files] = await Promise.all([api.getInfo(), api.listFiles()]);
     setAssistantKind(info.assistant);
+    setThemeByHost(info.hostTheme === true);
     let view = state.view;
     try { view = (localStorage.getItem('dmnwb.view') as View) || view; } catch { /* ignore */ }
     setState({ info, files, view });

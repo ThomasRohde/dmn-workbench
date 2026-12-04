@@ -41,8 +41,9 @@ async function openMenu(index, focus = 'none') {
   drop.replaceChildren(...menu.items.map(item => {
     if (item.kind === 'separator') return el('hr');
     if (item.kind === 'heading') return el('div', { className: 'heading', textContent: item.label });
-    const button = el('button', { type: 'button', disabled: !item.enabled, title: item.label }, el('span', { className: /^([A-Za-z]:)?[\\/]/.test(item.label) ? 'label path' : 'label', textContent: item.label }), ...(item.keys ? [el('span', { className: 'keys', textContent: item.keys })] : []));
-    button.setAttribute('role', 'menuitem');
+    const button = el('button', { type: 'button', disabled: !item.enabled, title: item.label }, ...(item.checked !== undefined ? [el('span', { className: 'mark', textContent: item.checked ? '\u2713' : '' })] : []), el('span', { className: /^([A-Za-z]:)?[\\/]/.test(item.label) ? 'label path' : 'label', textContent: item.label }), ...(item.keys ? [el('span', { className: 'keys', textContent: item.keys })] : []));
+    button.setAttribute('role', item.checked !== undefined ? 'menuitemradio' : 'menuitem');
+    if (item.checked !== undefined) button.setAttribute('aria-checked', String(item.checked));
     button.dataset.id = item.id;
     return button;
   }));

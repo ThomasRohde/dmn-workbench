@@ -487,7 +487,7 @@ function openWithSystem(fullPath) {
     });
   });
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }) {
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", hostTheme = false, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
@@ -634,7 +634,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) return json(403, { error: "Forbidden." });
       if (!url.pathname.startsWith(base)) return json(404, { error: "Not found." });
       const resource = url.pathname.slice(base.length);
-      if (req.method === "GET" && resource === "api/info") return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      if (req.method === "GET" && resource === "api/info") return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, ...hostTheme ? { hostTheme: true } : {}, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
       if (req.method === "GET" && resource === "api/files") return json(200, { files: await listModels(root) });
       if (req.method === "GET" && resource === "api/models") return json(200, { models: await modelIndex(root) });
       if (req.method === "GET" && resource === "api/file") {

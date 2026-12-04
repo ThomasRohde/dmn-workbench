@@ -8,7 +8,7 @@
 .node.imported.missing .shape { stroke: var(--color-danger); fill: var(--color-danger-bg); }
 .imp-mark rect { fill: var(--bg-surface); stroke: var(--color-navy-300); stroke-width: 1; }
 .imp-mark text { font: 10px var(--font-sans); letter-spacing: 0.02em; fill: var(--fg-2); }
-.imp-mark.missing rect { fill: var(--color-danger); stroke: var(--color-danger); } .imp-mark.missing text { fill: #fff; }
+.imp-mark.missing rect { fill: var(--color-danger); stroke: var(--color-danger); } .imp-mark.missing text { fill: var(--fg-on-brand); }
 .node.imported.selected .imp-mark rect { stroke: var(--color-sky-500); }
 
 /* ---- the Imports button of the Map toolbar */

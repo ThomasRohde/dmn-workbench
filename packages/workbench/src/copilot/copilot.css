@@ -1,5 +1,6 @@
 /* Copilot in the workbench: one icon (the spark) and one colour for every place where Copilot can be asked. */
 :root { --copilot: #6B4BC8; --copilot-ink: #4A2FA0; --copilot-bg: #F3EFFC; --copilot-line: #D9CEF5; }
+:root[data-theme="dark"] { --copilot: #A58BF0; --copilot-ink: #C9B8F8; --copilot-bg: #251D3D; --copilot-line: #43357A; }
 
 /* the spark has the Copilot colour everywhere: the top bar, the Focus header, the dialogs, the panel */
 .ask-btn > svg, .ask-here > svg, .dialog-head > svg, .answer-head > svg, .map-empty .btn.outline > svg, .focus-empty .btn.outline > svg, .wv-none .btn.outline > svg,
@@ -80,7 +81,7 @@
 .cp-choice > span { font-size: 12px; line-height: 16px; color: var(--fg-2); }
 .cp-choice:hover { border-color: var(--copilot-line); }
 .cp-choice.on { border-color: var(--copilot); background: var(--copilot-bg); box-shadow: 0 0 0 1px var(--copilot); }
-.cp-choice.on .cp-choice-n { background: var(--copilot); color: #fff; }
+.cp-choice.on .cp-choice-n { background: var(--copilot); color: var(--fg-on-brand); }
 
 /* ---------------------------------------------------------------- the answer panel, the settings */
 .cp-ask-source { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

@@ -43,6 +43,11 @@ program (about 130 MB).
   window buttons of Windows on the right. Move the window with the free part of the bar. A menu
   opens as a panel in the style of the app. Alt with the letter of a menu (Alt+F), or F10, opens a
   menu with the keys; the arrow keys move, Escape closes. In full screen (F11) the bar is not shown.
+- **The theme.** The menu View has "Theme": as the system (the default), light or dark. The app
+  keeps the choice in `settings.json` (`theme`). The bar, the menus, the window buttons, the
+  workbench, the start page and the dialog follow. How: the app sets `nativeTheme.themeSource`, so
+  that "the system" is what the user chose, and tells the workbench page that the host has the
+  setting (`hostTheme` in `api/info`). The page then shows no theme button of its own.
 - **The dialog "Connect an assistant".** It shows the settings text for the assistant, with a Copy
   button, and the address and the token of the MCP server. "Make a new token" makes the old token
   invalid. The switch "Ask for the token" is on at first. The user can switch it off for a program
