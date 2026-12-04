@@ -151,10 +151,10 @@ export function ValueInline({ value, title, caption, max = 0, maxRows = 4, expec
   const marks = expected === undefined ? undefined : new Set(testDifferences(expected, json).map(d => pathKey(d.path)));
   const open = (e: Event) => openViewer({ title, caption, json, feel: feelOf(value), ...(expected === undefined ? {} : { expected: { json: expected, feel: feelOf(expected) } }), returnTo: e.currentTarget as HTMLElement });
   return (
-    <span class="v-inline">
+    <div class="v-inline">
       {mode === 'readable' ? <ValueView json={json} maxRows={maxRows} marks={marks} /> : <span class="v-feel">{cutAt(show(value), 240)}</span>}
       <button type="button" class="link small v-open" onClick={open}>{expected === undefined ? 'Open in the viewer' : 'Show what differs'}</button>
-    </span>
+    </div>
   );
 }
 

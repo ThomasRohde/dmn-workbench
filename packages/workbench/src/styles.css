@@ -859,6 +859,7 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .v-inline .v-row { grid-template-columns: minmax(90px, 40%) minmax(0, 1fr); gap: 2px 12px; padding: 5px 0; }
 .v-inline .v-feel { font: 12.5px/20px var(--font-mono); overflow-wrap: anywhere; }
 .v-open { font-size: 12px; }
+.why .why-value { display: inline; }
 .why .why-value .v-inline { margin-top: 6px; }
 .values dd .vsum, .bx-live .vsum, .call-result .vsum { max-width: 100%; }
 .bx-live .vsum { min-height: 20px; padding: 0 6px 0 4px; font-size: 12px; line-height: 18px; }
