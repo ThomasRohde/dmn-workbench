@@ -8,6 +8,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- `get_element` shows what is inside a boxed conditional, filter, for, some or every. The answer has
+  `boxed` (each part with its role and its FEEL text, for example the list and the condition of a
+  filter) and `xml` (the XML of that expression only). The text of the element shows the parts too.
+  Before, the answer said only "Boxed filter", and the assistant had to read the whole model. (Issue 63)
 - **A built wizard can send its result to the page that embeds it.** With `export.submit` in the sidecar
   (and `submit` in `explicitActions`), the result page has a Submit button. A click posts the result to
   the parent page: the decision, its result, all decisions, the inputs and the Markdown record. The
