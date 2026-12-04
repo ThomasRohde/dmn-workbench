@@ -442,6 +442,7 @@ export const DEFAULT_LABELS = {
   showAll: 'Show all {count} rows',
   showFewer: 'Show fewer',
   recordActions: 'Record',
+  anyHint: 'Write a number or a text.',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;

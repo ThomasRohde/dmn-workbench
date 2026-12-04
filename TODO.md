@@ -12,16 +12,6 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each wi
 
 ## Now
 
-- **Readable values for business users** (decided by Thomas on 4 December 2026; design at
-  https://claude.ai/artifact/N7fqYw7bwrSie85xd2wMd6, option C). Done: the shared value shapes
-  (`packages/wizard/src/value-shape.ts`), the summary button and the value viewer
-  (`packages/workbench/src/components/ValueView.tsx`), used in the test cases table, and a failed test that shows the
-  result beside the expected value with marks on the cells that differ. Live values, the Map, Focus and the value pills use the
-  same views. The test case editor has tables to edit in place of JSON, with "Edit as FEEL"
-  (`packages/workbench/src/components/InputFields.tsx`). To do, as a small pull request:
-  (5) the wizard: a field without a type gets a hint in plain words, the answer log of the decision
-  record goes under "Technical details", and `value-view.ts` of the wizard draws from `value-shape.ts`.
-  No change: the text for the assistant, "Connect an assistant", and the results in Help.
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
   plan was at https://claude.ai/artifact/CvsYJ6JoE2W1dU6ug9fPWM). The tests run the app and the
@@ -43,6 +33,22 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each wi
 
 ## Next
 
+- **Wizard host preview** (plan approved by Thomas on 4 December 2026; start after the next release;
+  design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
+  built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system
+  browser on a new preview page of the host-core server. Left: the built wizard in a sandboxed frame
+  (`allow-scripts allow-forms`, `srcdoc`) in a neutral stand-in host page. Right: "1 Message to the
+  host" (readable values from `value-shape.ts`, the record, Technical details, a Readable / JSON
+  switch, Copy JSON) and "2 Answer of the host": Saved (default, automatic), Error with a text, or
+  No answer, and a switch "Ask me each time". One host only, and no product names in the preview.
+  Six small pull requests: (1) the preview route in host-core, only for files that this process
+  built; (2) the preview page and the message panel, plain TypeScript, new package
+  `packages/preview`; (3) the answers of the host, where a second try with the same id is marked;
+  (4) buttons, help and docs; (5) `build_wizard` returns the preview address, a new action
+  `preview_wizard`, and the skill text; (6) browser tests in CI. Main risk: a sidecar with a
+  `targetOrigin` other than `*` makes the browser drop the message for a local page. Fix: a preview
+  copy in memory with only that setting changed (the file on disk stays, and Technical details shows
+  the real address). A strict CSP on the preview page.
 - **Copilot apps before 1.5.** The extension has a second way to start, for an app that has the SDK
   as `@github/copilot-sdk` (`packages/host-canvas/src/extension.ts`, test `sdk-shapes.test.ts`).
   Checked by Thomas in app 1.1.30: the canvas registers, a model opens, `get_model_summary` reads

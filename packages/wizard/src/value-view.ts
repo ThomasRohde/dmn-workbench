@@ -3,11 +3,12 @@
  * one value as text, a list as chips or lines, a group of values as rows of name and value,
  * and a list of groups as a table. Values inside values are shown the same way.
  *
- * Numbers that belong together (a column of a table) get the same number of decimals, so amounts
- * that the model rounds to 2 decimals line up. Dates read "1 Mar 2026".
+ * The shape of a value comes from `value-shape.ts`, which the workbench uses too: a value reads the
+ * same in both. This file makes the elements of the wizard for a shape.
  */
 import { h } from './dom';
-import { formatDate, formatNumber, isDateText, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
+import { formatDate, formatNumber, isDateText, type NumberFormat, type NumberTextOptions } from './format';
+import { shapeOf, type ValueShape } from './value-shape';
 
 type Json = unknown;
 
@@ -50,75 +51,53 @@ export interface ValueViewOptions {
   format?: (path: string[]) => NumberFormat | undefined;
 }
 
-export function valueView(value: Json, options: ValueViewOptions = {}, depth = 0): HTMLElement {
-  const none = options.none ?? '—';
-  const path = options.path ?? [];
-  const formatAt = (p: string[], numbers: number[]): NumberTextOptions => numberFormatFor(options.format?.(p), numbers);
-  const text = (v: Json, format: NumberTextOptions = {}) => plainText(v, none, options.yes, options.no, format);
-  const cellClass = (v: Json) => (typeof v === 'number' ? 'wz-v-num' : isDateText(v) ? 'wz-v-date' : v === null || v === undefined ? 'wz-v-none' : '');
-  const at = (key: string): ValueViewOptions => ({ ...options, path: [...path, key] });
+const TONE_CLASS = { num: 'wz-v-num', date: 'wz-v-date', none: 'wz-v-none', '': '' } as const;
+const toneClass = (shape: ValueShape) => (shape.kind === 'text' ? TONE_CLASS[shape.tone] : '');
 
-  if (isPlain(value)) return h('span', { class: `wz-v ${cellClass(value)}` }, text(value, typeof value === 'number' ? formatAt(path, [value]) : {}));
-  if (depth > 6) return h('span', { class: 'wz-v wz-v-none' }, '…');
+/** A value as elements of the wizard. The shape (text, chips or lines, rows of name and value, table) comes from `shapeOf`. */
+export function valueView(value: Json, options: ValueViewOptions = {}): HTMLElement {
+  const words = { none: options.none ?? '—', yes: options.yes, no: options.no };
+  return drawShape(shapeOf(value, words, { maxColumns: 8, path: options.path ?? [], format: options.format }), options, 0);
+}
 
-  if (Array.isArray(value)) {
-    if (!value.length) return h('span', { class: 'wz-v wz-v-none' }, none);
-    // a list of groups with the same kind of values: a table
-    if (value.every(isGroup)) {
-      const columns: string[] = [];
-      for (const row of value as Record<string, Json>[]) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
-      if (columns.length && columns.length <= 8) {
-        const max = options.maxRows ?? 8;
-        const rows = value as Record<string, Json>[];
-        const formats = new Map(columns.map((c) => [c, formatAt([...path, c], rows.map((r) => r[c]).filter((x): x is number => typeof x === 'number'))]));
-        const numeric = (c: string) => rows.some((r) => typeof r[c] === 'number') && rows.every((r) => typeof r[c] === 'number' || r[c] === null || r[c] === undefined);
-        const cell = (v: Json, c: string): HTMLElement | string => (isPlain(v) ? text(v, formats.get(c)) : valueView(v, at(c), depth + 1));
-        const draw = (list: Record<string, Json>[]) =>
-          list.map((row) => h('tr', null, columns.map((c) => h('td', { class: cellClass(row[c]), 'data-label': labelOf(c) }, cell(row[c], c)))));
-        const body = h('tbody', null, draw(rows.slice(0, max)));
-        const table = h('table', { class: 'wz-v-table' }, h('thead', null, h('tr', null, columns.map((c) => h('th', { scope: 'col', class: numeric(c) ? 'wz-v-num' : '' }, labelOf(c))))), body);
-        const wrap = h('div', { class: 'wz-v-scroll' }, table);
-        if (rows.length <= max) return wrap;
-        const allText = (options.showAll ?? 'Show all {count} rows').replace('{count}', String(rows.length));
-        const more = h('button', { type: 'button', class: 'wz-link wz-v-more', 'aria-expanded': 'false' }, allText);
-        more.addEventListener('click', () => {
-          const open = more.getAttribute('aria-expanded') !== 'true';
-          body.replaceChildren(...draw(open ? rows : rows.slice(0, max)));
-          more.setAttribute('aria-expanded', String(open));
-          more.textContent = open ? options.showFewer ?? 'Show fewer' : allText;
-        });
-        return h('div', { class: 'wz-v-block', 'data-rows': String(rows.length) }, wrap, more);
-      }
-      return h('div', { class: 'wz-v-stack' }, value.map((item) => valueView(item, options, depth + 1)));
-    }
-    // a list of single values: short ones as chips, long ones as lines
-    if (value.every(isPlain)) {
-      const format = formatAt(path, value.filter((x): x is number => typeof x === 'number'));
-      const long = value.some((v) => typeof v === 'string' && v.length > 28);
-      return long
-        ? h('ul', { class: 'wz-v-lines' }, value.map((v) => h('li', null, text(v, format))))
-        : h('ul', { class: 'wz-v-chips' }, value.map((v) => h('li', { class: cellClass(v) }, text(v, format))));
-    }
-    return h('div', { class: 'wz-v-stack' }, value.map((item) => valueView(item, options, depth + 1)));
-  }
-
-  const group = value as Record<string, Json>;
-  const keys = Object.keys(group);
-  if (!keys.length) return h('span', { class: 'wz-v wz-v-none' }, none);
-  return h(
-    'dl',
-    { class: `wz-v-group${depth ? ' wz-v-nested' : ''}` },
-    keys.map((key) => {
-      const v = group[key];
-      const wide = !isPlain(v) || (typeof v === 'string' && v.length > 48);
+function drawShape(shape: ValueShape, options: ValueViewOptions, depth: number): HTMLElement {
+  // a single value inside a list, a group or a table is plain text, a value with a shape is drawn
+  const inside = (s: ValueShape): HTMLElement | string => (s.kind === 'text' ? s.text : drawShape(s, options, depth + 1));
+  switch (shape.kind) {
+    case 'text':
+      return h('span', { class: `wz-v ${toneClass(shape)}` }, shape.text);
+    case 'chips':
+      return h('ul', { class: 'wz-v-chips' }, shape.items.map((i) => h('li', { class: toneClass(i) }, i.text)));
+    case 'lines':
+      return h('ul', { class: 'wz-v-lines' }, shape.items.map((i) => h('li', null, i.text)));
+    case 'stack':
+      return h('div', { class: 'wz-v-stack' }, shape.items.map((i) => drawShape(i, options, depth + 1)));
+    case 'group':
       return h(
-        'div',
-        { class: `wz-v-row${wide ? ' wz-v-row-wide' : ''}`, 'data-key': key },
-        h('dt', null, labelOf(key)),
-        h('dd', { class: cellClass(v) }, isPlain(v) ? text(v, typeof v === 'number' ? formatAt([...path, key], [v]) : {}) : valueView(v, at(key), depth + 1)),
+        'dl',
+        { class: `wz-v-group${depth ? ' wz-v-nested' : ''}` },
+        shape.rows.map((row) =>
+          h('div', { class: `wz-v-row${row.wide ? ' wz-v-row-wide' : ''}`, 'data-key': row.key }, h('dt', null, row.label), h('dd', { class: toneClass(row.value) }, inside(row.value))),
+        ),
       );
-    }),
-  );
+    case 'table': {
+      const max = options.maxRows ?? 8;
+      const draw = (rows: ValueShape[][]) => rows.map((row) => h('tr', null, row.map((cell, i) => h('td', { class: toneClass(cell), 'data-label': shape.columns[i].label }, inside(cell)))));
+      const body = h('tbody', null, draw(shape.rows.slice(0, max)));
+      const table = h('table', { class: 'wz-v-table' }, h('thead', null, h('tr', null, shape.columns.map((c) => h('th', { scope: 'col', class: c.numeric ? 'wz-v-num' : '' }, c.label)))), body);
+      const wrap = h('div', { class: 'wz-v-scroll' }, table);
+      if (shape.rows.length <= max) return wrap;
+      const allText = (options.showAll ?? 'Show all {count} rows').replace('{count}', String(shape.rows.length));
+      const more = h('button', { type: 'button', class: 'wz-link wz-v-more', 'aria-expanded': 'false' }, allText);
+      more.addEventListener('click', () => {
+        const open = more.getAttribute('aria-expanded') !== 'true';
+        body.replaceChildren(...draw(open ? shape.rows : shape.rows.slice(0, max)));
+        more.setAttribute('aria-expanded', String(open));
+        more.textContent = open ? options.showFewer ?? 'Show fewer' : allText;
+      });
+      return h('div', { class: 'wz-v-block', 'data-rows': String(shape.rows.length) }, wrap, more);
+    }
+  }
 }
 
 export const VALUE_VIEW_CSS = `

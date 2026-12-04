@@ -62,6 +62,17 @@ describe('the shape of a value for people', () => {
     expect(summarize(null)).toBeNull();
   });
 
+  it('takes a number format for each place: a column of a table, a value of a group', () => {
+    const format = (path: string[]) => (path.join('.') === 'Quote.lines.premium' ? { decimals: 0, unit: 'DKK' } : path.join('.') === 'Quote.rate' ? { decimals: 3 } : undefined);
+    const shape = shapeOf({ rate: 0.0275, lines: [{ id: 't1', premium: 5983.58 }] }, {}, { path: ['Quote'], format });
+    if (shape.kind !== 'group') throw new Error('not a group');
+    expect(shape.rows[0].value).toMatchObject({ kind: 'text', text: '0.028' });
+    const table = shape.rows[1].value;
+    if (table.kind !== 'table') throw new Error('not a table');
+    // the space before the unit is a space that does not break
+    expect(table.rows[0][1].kind === 'text' && table.rows[0][1].text).toMatch(/^5984\sDKK$/);
+  });
+
   it('the text to copy has a tab between the cells of a table and "Name: value" for a group', () => {
     expect(readableText(premiums)).toBe('Id\tKind\tPremium\tValue\nt1\ttruck\t5983.58\t95 000\nt2\ttruck\t8001.20\t127 000');
     expect(readableText({ decision: 'Decline', reasons: ['a', 'b'] })).toBe('Decision: Decline\nReasons:\n  a\n  b');

@@ -7,7 +7,7 @@
  *
  * Numbers that belong together (a column of a table, a list) get the same number of decimals.
  */
-import { formatDate, formatNumber, isDateText, labelOf, numberFormatFor, type NumberTextOptions } from './format';
+import { formatDate, formatNumber, isDateText, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
 
 type Json = unknown;
 
@@ -48,19 +48,31 @@ function columnsOf(list: Json[]): string[] | null {
   return columns.length ? columns : null;
 }
 
-/** The shape of a value. `maxColumns`: a list of groups with more columns is a stack of groups (default: no limit). */
-export function shapeOf(value: Json, words: ShapeWords = {}, options: { maxColumns?: number } = {}, depth = 0): ValueShape {
+export interface ShapeOptions {
+  /** A list of groups with more columns is a stack of groups. Default: no limit. */
+  maxColumns?: number;
+  /** Where the value is: the name of the decision first, then the names of the fields. Used to find a number format. */
+  path?: string[];
+  /** The number format for a place, for example from the sidecar of a wizard. */
+  format?: (path: string[]) => NumberFormat | undefined;
+}
+
+/** The shape of a value. */
+export function shapeOf(value: Json, words: ShapeWords = {}, options: ShapeOptions = {}, depth = 0): ValueShape {
+  const path = options.path ?? [];
+  const formatAt = (p: string[], numbers: number[]): NumberTextOptions => numberFormatFor(options.format?.(p), numbers);
   const text = (v: Json, format: NumberTextOptions = {}): TextShape => ({ kind: 'text', text: readable(v, words, format), tone: toneOf(v) });
-  if (isPlain(value)) return text(value, typeof value === 'number' ? numberFormatFor(undefined, [value]) : {});
+  if (isPlain(value)) return text(value, typeof value === 'number' ? formatAt(path, [value]) : {});
   if (depth > 6) return { kind: 'text', text: '…', tone: 'none' };
-  const inner = (v: Json) => shapeOf(v, words, options, depth + 1);
+  // a value inside a list is at the place of the list, a value of a group or of a column is one name further
+  const inner = (v: Json, key?: string) => shapeOf(v, words, key === undefined ? options : { ...options, path: [...path, key] }, depth + 1);
 
   if (Array.isArray(value)) {
     if (!value.length) return text(null);
     const columns = columnsOf(value);
     if (columns && columns.length <= (options.maxColumns ?? Infinity)) {
       const rows = value as Record<string, Json>[];
-      const formats = new Map(columns.map((c) => [c, numberFormatFor(undefined, numbersOf(rows.map((r) => r[c])))]));
+      const formats = new Map(columns.map((c) => [c, formatAt([...path, c], numbersOf(rows.map((r) => r[c])))]));
       return {
         kind: 'table',
         columns: columns.map((c) => ({
@@ -68,15 +80,15 @@ export function shapeOf(value: Json, words: ShapeWords = {}, options: { maxColum
           label: labelOf(c),
           numeric: rows.some((r) => typeof r[c] === 'number') && rows.every((r) => typeof r[c] === 'number' || r[c] === null || r[c] === undefined),
         })),
-        rows: rows.map((r) => columns.map((c) => (isPlain(r[c]) ? text(r[c], formats.get(c)) : inner(r[c])))),
+        rows: rows.map((r) => columns.map((c) => (isPlain(r[c]) ? text(r[c], formats.get(c)) : inner(r[c], c)))),
       };
     }
     if (value.every(isPlain)) {
-      const format = numberFormatFor(undefined, numbersOf(value));
+      const format = formatAt(path, numbersOf(value));
       const long = value.some((v) => typeof v === 'string' && v.length > 28);
       return { kind: long ? 'lines' : 'chips', items: value.map((v) => text(v, format)) };
     }
-    return { kind: 'stack', items: value.map(inner) };
+    return { kind: 'stack', items: value.map((v) => inner(v)) };
   }
 
   const group = value as Record<string, Json>;
@@ -86,7 +98,7 @@ export function shapeOf(value: Json, words: ShapeWords = {}, options: { maxColum
     kind: 'group',
     rows: keys.map((key) => {
       const v = group[key];
-      return { key, label: labelOf(key), wide: !isPlain(v) || (typeof v === 'string' && v.length > 48), value: isPlain(v) ? text(v, typeof v === 'number' ? numberFormatFor(undefined, [v]) : {}) : inner(v) };
+      return { key, label: labelOf(key), wide: !isPlain(v) || (typeof v === 'string' && v.length > 48), value: isPlain(v) ? text(v, typeof v === 'number' ? formatAt([...path, key], [v]) : {}) : inner(v, key) };
     }),
   };
 }
