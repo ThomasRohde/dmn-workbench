@@ -1,0 +1,161 @@
+---
+name: policy-to-dmn
+description: Use when the user gives a policy, a law, a standard or a set of written rules and wants a DMN model from it, or wants to check a model against such a text. It says how to read the full text, how to keep the link from each rule to its clause, what to do when the text is silent, how to test each clause, and how to report what the model covers.
+---
+
+# From a policy text to a DMN model
+
+A policy model is good when a person can answer three questions for each rule: where in the text
+does it come from, which test case proves it, and what did the text not say. This skill gives the
+procedure. The skill `dmn-modeling` says how to build the model, `dmn-tests` how to test it.
+
+## The seven steps
+
+1. **Make the clause list.** Read the full text before you model anything.
+2. **Say the scope.** Tell the user which clauses go into the model and which do not.
+3. **Build the model** with the skill `dmn-modeling`: map and types, then logic.
+4. **Give each rule its source.**
+5. **Mark each assumption and ask each open question.** Never fill a hole in the text in silence.
+6. **Write one test case for each clause**, and cases at each limit.
+7. **Report the coverage.**
+
+Do steps 1 and 2 in the chat, before the first proposal. They cost the user one minute and prevent
+a model of the wrong thing.
+
+## 1. The clause list
+
+Go through the text from start to end. Make one line for each point that can stand alone: a
+paragraph, a lettered point, a table row, a step of a procedure, a footnote with a condition.
+Use the reference of the text itself (`Art. 19(4), second subparagraph`, `Section 6.2, Step 2`,
+`Matrix row 3`). When the text has no numbers, number the paragraphs yourself and say so.
+
+Give each line one kind:
+
+| Kind | What it is | In the model? |
+|---|---|---|
+| Rule | A condition with a result: a limit, a category, a permission, an exception. | Yes. |
+| Definition | What a word means, or how a value is calculated. | Yes: a data type, an input description, a BKM or a decision. |
+| Duty | Something a person or a process must do (keep a record, monitor, report). | No. Name it in the scope. |
+| Not relevant | Dates of entry into force, powers of an authority, recitals. | No. |
+
+Look for these words. They change other clauses, and they are the usual place of a fault:
+
+- "by way of derogation from", "notwithstanding", "except", "unless": an exception.
+- "regardless of any exemption or threshold", "in all cases": a rule that wins over the others.
+- "in addition to": a second rule for the same case, not a replacement.
+- "at least": a minimum. A stricter rule can still apply.
+- "subject to", "provided that": a condition for all that follows.
+- "or" and "and" in a list of points: read the last word before the last point.
+- "single or linked", "cumulative", "since the last": a total over more than one event.
+
+A picture, a table as an image, or an annex that you cannot read is a clause that you did not read.
+Put it in the list as "not read" and ask the user for its content. Do not write it from memory.
+
+## 2. The scope
+
+Show the user the clause list as a short table: reference, kind, a few words, in the model or not.
+Then say in two or three sentences what the model will decide and what it will not. Ask the user to
+correct the list. When the user is away, go on with the list as it is and keep it in your answer.
+
+## 3. Build the model
+
+Follow the skill `dmn-modeling`. Three additions for a policy text:
+
+- **One knowledge source for each document.** Add it with `add_element` (`kind: knowledgeSource`),
+  with the full name of the document and its date or version in the name or the description. Link
+  it to each decision that takes rules from it: `add_requirement` with `element` the decision and
+  `requires` the knowledge source.
+- **A decision for each step that has a name in the text.** "Compensating factor", "low-value
+  exemption", "minimum decision credit score": each one is a decision, not a part of a long
+  expression. Then each one has its own description, its own source and its own test results.
+- **Choose the hit policy from the words of the text.** See "Hit policy patterns" in `dmn-modeling`:
+  "each exemption that applies" is a list (COLLECT), "the highest category applies" is a maximum,
+  "one of the following combinations" is a list of alternatives.
+
+## 4. The source of each rule
+
+- **A table rule:** the note of the rule starts with the reference. `Art. 16(a) to (c)`. Add words
+  only when they help: `Art. 19(4), second subparagraph: not where the cash limit is EUR 3 000 or less`.
+- **A decision with a FEEL expression:** put the references in its description (`set_description`),
+  one for each condition of the expression: `Source: Art. 11(a) amount, (b) total, (c) count`.
+- **A clause that explains a decision as a whole**, or a clause that is left out on purpose near
+  it: a note on the diagram (`add_annotation` with `attachTo`). Use `position: "below"` or leave the
+  position out when the element has neighbours on both sides.
+- Use the same form of reference everywhere, exactly as in the clause list. A person or a tool must
+  be able to search for it.
+- Do not write a reference on a rule that the clause does not say. That is an assumption (step 5).
+
+## 5. Assumptions and open questions
+
+The text will be silent or unclear about some cases. The table check will then show a gap. Do not
+close the gap with a rule of your own and a reference that looks right.
+
+- When no result is the honest answer, leave the gap and tell the user about it.
+- When the model needs a rule to be usable, add it, and start its note with `Assumption:` and the
+  reason. `Assumption: the text has no limit for other entities; the general limit of Art. 19(1)(b) is used.`
+- When a clause can be read in two ways, choose the stricter reading, mark it as an assumption, and
+  put the question in your list. `Does the total of Art. 11(b) include the payment itself?`
+- When you make a clause simpler (six indicators become one count, a table becomes one yes/no
+  input), say so in a note on the diagram.
+
+Keep one list of open questions for the user and give it with each summary. An assumption is not a
+fault. An assumption that the user cannot see is a fault.
+
+## 6. Test cases from the text
+
+Follow the skill `dmn-tests`. For a policy text also:
+
+- **One case for each clause of kind Rule**, with the reference at the start of its name:
+  `19(3)(b) Crypto transaction of 999.99`. Take the expected value from the words of the clause.
+- **Three cases at each limit:** at the limit, just below and just above. Read "or more",
+  "exceeds", "does not exceed", "less than" again before you write the value.
+- **A case for each pair of clauses that meet:** an exception and its main rule, a rule that "wins
+  in all cases" and the limit it wins over, two exemptions at one time.
+- **A case for each assumption**, with `Assumption` in its name, so that the user sees what it does.
+- **Look at one normal case with `evaluate_case` before you propose the cases**, and read `problems`
+  in its answer. An input in a wrong form does not fail: it becomes "no value", and a rule for "no
+  value" can give the expected result. Give lists as lists of the right items and structures with
+  the exact field names of the type.
+- **Do not trust "all pass" alone.** You wrote the rule and the test from the same reading. For a
+  model that matters, make a second reading (see `dmn-tests`, "A second reading").
+
+## 7. The coverage report
+
+When the model is ready, check and report. Use `validate_model`, `get_test_cases`, and `get_rule`
+for each rule of each table (it lists the test cases that reach the rule).
+
+Give the user this, in this order:
+
+1. **Covered:** how many clauses of kind Rule and Definition are in the model, of how many.
+2. **Left out:** each clause that is not in the model, with the reason.
+3. **Assumptions:** each rule or reading that is yours and not the text's.
+4. **Open questions** for the owner of the policy.
+5. **Tests:** the count, and each rule or clause that no test case reaches.
+6. **Not read:** pictures, annexes or linked documents that you did not have.
+
+A short table helps:
+
+| Clause | In the model as | Test cases |
+|---|---|---|
+| Art. 16(a) | Low-value exemption, condition 1 | 16(a) Remote payment of 30; 16(a) Remote payment of 30.01 |
+| Art. 18(3) | Left out: a duty of the provider | none |
+
+## When the policy changes
+
+Ask for the new text and compare it with the clause list, clause by clause. Find each rule, description
+and test case that carries the reference of a changed clause (`get_model_summary`, `get_element`,
+`get_test_cases`). Propose the change of the rule and of its test cases in one proposal, and say
+which clauses are new, changed and removed.
+
+## The usual mistakes
+
+| Mistake | Do this |
+|---|---|
+| Model the first table of the text and stop. | Make the clause list first. |
+| "No gaps" by a rule that the text does not have. | Leave the gap, or mark the rule `Assumption:`. |
+| A reference on a rule that the clause does not say. | Only the clause that says it. If none does, it is an assumption. |
+| An exception as a new row that overlaps the main rule, then FIRST to hide it. | Make the main rule narrower, or put the exception in its own decision that wins. |
+| A rule that "applies in all cases" inside the big table. | Its own decision, read first by the top decision. |
+| "At least X" as "exactly X". | The stricter rule still applies above its own limit: test that pair. |
+| A value from memory for an annex that you could not read. | Mark it "not read" and ask. |
+| One test per table rule, named `Test 1`. | One per clause, with the reference in the name. |

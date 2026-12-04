@@ -78,8 +78,8 @@ start at 1.
 |---|---|
 | `propose_change` | Propose a change of the model, the tests or the sidecar. |
 | `propose_test_cases` | Propose new test cases. The answer says if each case would pass. |
-| `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. |
-| `open_file` | Open another `.dmn` file. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
+| `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. Just after a new proposal it can still show the one before for a moment. The answer of `propose_change` has the id of the new one. |
+| `open_file` | Open another `.dmn` file. Give `path`, from the workspace root. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
 | `create_model` | Make a new, empty model in a new `.dmn` file (`path`, `name`) and open it. A file that exists is never replaced. With unsaved changes or a waiting proposal the file is made but not opened: read `opened` and `note` in the answer. |
 | `select` | Select an element or a test case, so that the user sees it. |
 | `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. The answer has `previewUrl`. |
@@ -90,7 +90,8 @@ start at 1.
 Give a `title` (a few words) and a `description` (one or two sentences for the user). Then give one
 or more of these parts:
 
-- `operations`: a list of small operations. Use this for most changes.
+- `operations`: a list of small operations. Use this for most changes. Use only the fields of the
+  table below: a field that an operation does not know is ignored today.
 - `dmn`: the full new DMN XML. Use it only for a large change. Elements that stay must keep their ids.
 - `tests`: the full new text of the tests file.
 - `sidecar`: the full new text of the wizard sidecar.
@@ -173,6 +174,7 @@ in `propose_change` or `propose_test_cases`, so that the canvas shows which requ
 
 ## Other skills
 
+- `policy-to-dmn`: from a policy text to a model with a source on each rule.
 - `dmn-modeling`: how to build a good model.
 - `feel`: the FEEL language in this workbench.
 - `dmn-tests`: test cases.

@@ -90,9 +90,32 @@ mean the words.
    what the model gives now does not find a fault. When the model and the rule differ, tell the user:
    do not change the expectation to make the case pass.
 5. **Small, clear names**: `Score at the limit of Low (720)`, not `Test 7`.
+6. **Give the input in the form of its type.** A list is a list of the right items, a structure has
+   the exact field names. An input in a wrong form does not fail: the model reads "no value", and a
+   rule for "no value" can still give the expected result. Check one case with `evaluate_case` and
+   read `problems` before you propose many cases of the same form.
+7. **A rule with too many or too few cases is a sign.** `get_rule` lists the test cases that reach a
+   rule. A rule that all cases reach, or that no case reaches, is often a fault in the input of the
+   cases.
 
 To check the model against many records at once (a data set of real decisions), use `evaluate_cases`:
 it gives the rows that do not match and does not change the saved cases.
 
 When a case fails, find the cause first with `evaluate_case` (it gives the matched rules). Then
 propose a change of the model, or of the expectation, and say which one you chose and why.
+
+## A second reading
+
+You wrote the rules and the test cases from the same reading of the text. A wrong reading gives a
+wrong rule and a test case that agrees with it. For a model that matters, check it against a second
+reading:
+
+1. Write the rules again in another form: one line of plain logic for each clause, from the text and
+   not from the model. Or ask the user for a table of real cases with their known results.
+2. Make many rows of input values: each value of each category, and each limit with the value just
+   below and just above.
+3. Run them with `evaluate_cases` and the result of the second reading as `expect`.
+4. Read each row that differs. It is a fault in the model, a fault in the second reading, or a place
+   where the text can be read in two ways. Report the third kind to the user as an open question.
+
+Look first at the rules that are marked `Assumption:`. In a trial, each row that differed was there.

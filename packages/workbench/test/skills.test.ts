@@ -52,8 +52,8 @@ describe('the plugin file', () => {
 });
 
 describe('each skill', () => {
-  it('there are the five skills', () => {
-    expect(skillNames).toEqual(['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'wizard-sidecar']);
+  it('there are the six skills', () => {
+    expect(skillNames).toEqual(['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'policy-to-dmn', 'wizard-sidecar']);
   });
   it.each(skillNames)('%s has a name that is its folder, and a description that says when to use it', name => {
     const head = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(skill(name));
@@ -143,5 +143,36 @@ describe('the skill wizard-sidecar', () => {
     const sidecarText = blocks(skill('wizard-sidecar'), 'yaml')[0];
     const checked = validateWizard({ sidecarText, xml: sample('loan-pre-approval.dmn'), fileName: 'loan-pre-approval.dmn' }, engine as unknown as EngineApi);
     expect(checked.problems).toEqual([]);
+  });
+});
+
+describe('the skill policy-to-dmn', () => {
+  const text = skill('policy-to-dmn');
+  it('has the seven steps, each with its part', () => {
+    const steps = [...text.matchAll(/^(\d)\. \*\*/gm)].map(match => match[1]);
+    expect(steps.slice(0, 7)).toEqual(['1', '2', '3', '4', '5', '6', '7']);
+    for (const part of ['## 1. The clause list', '## 2. The scope', '## 3. Build the model', '## 4. The source of each rule', '## 5. Assumptions and open questions', '## 6. Test cases from the text', '## 7. The coverage report']) expect(text).toContain(part);
+  });
+  it('is not longer than the skill dmn-workbench', () => {
+    expect(text.length).toBeLessThan(skill('dmn-workbench').length);
+  });
+  it('the other skills point to it, and it points to them', () => {
+    for (const name of ['dmn-modeling', 'dmn-workbench']) expect(skill(name), name).toContain('`policy-to-dmn`');
+    for (const name of ['dmn-modeling', 'dmn-tests']) expect(text).toContain('`' + name + '`');
+    expect(skill('dmn-modeling')).toContain('## Hit policy patterns');
+    expect(skill('dmn-tests')).toContain('## A second reading');
+  });
+  it('a knowledge source is linked to a decision the way the skill says', () => {
+    const model = loanModel();
+    applyOperations(model, emptyTests(), [
+      { op: 'add_element', kind: 'knowledgeSource', name: 'Lending policy 2026' },
+      { op: 'add_requirement', element: 'Pre-approval', requires: 'Lending policy 2026' },
+      { op: 'set_description', element: 'Pre-approval', description: 'Source: Section 2(a) risk, (b) affordability' },
+    ] as never);
+    const source = findByName(model, 'Lending policy 2026')!;
+    const decision = findByName(model, 'Pre-approval') as unknown as { description?: string; authorityRequirements?: unknown[] };
+    expect(source.kind).toBe('knowledgeSource');
+    expect(decision.description).toMatch(/^Source: /);
+    expect(JSON.stringify(decision)).toContain(source.id);
   });
 });

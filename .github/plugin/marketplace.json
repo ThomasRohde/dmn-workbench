@@ -11,7 +11,7 @@
     {
       "name": "dmn-workbench",
       "source": "./plugin",
-      "description": "Develop, test and manage DMN, FEEL and BKM decision models on a canvas. With skills that tell the agent how to drive the canvas, build a model, write FEEL, write test cases and write the wizard sidecar.",
+      "description": "Develop, test and manage DMN, FEEL and BKM decision models on a canvas. With skills that tell the agent how to drive the canvas, build a model from a policy text with a source on each rule, write FEEL, write test cases and write the wizard sidecar.",
       "version": "0.6.0",
       "author": {
         "name": "Thomas Klok Rohde"
