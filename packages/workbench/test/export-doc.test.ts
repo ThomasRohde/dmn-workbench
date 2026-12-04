@@ -278,3 +278,14 @@ describe('code in a list of facts', () => {
     expect(toMarkdown([{ kind: 'table', head: [[{ text: 'x' }]], rows: [[{ text: '"a|b"', code: true }]] }])).toContain('`"a\\|b"`');
   });
 });
+
+describe('the type of a context entry', () => {
+  it('shows in the table and in a nested context: a value that does not fit it is null', () => {
+    const inner = { kind: 'context', entries: [{ variable: { name: 'amount', typeRef: 'tSmall' }, expression: { kind: 'literal', text: '12' } }, { expression: { kind: 'literal', text: 'amount' } }] };
+    const outer = { kind: 'context', entries: [{ variable: { name: 'part', typeRef: 'tPart' }, expression: inner }, { variable: { name: 'plain' }, expression: { kind: 'literal', text: '1' } }] };
+    const table = tablesOf(exprBlocks(outer as never))[0];
+    expect(table.rows.map(r => r[0].text)).toEqual(['part (tPart)', 'plain']);
+    expect(table.rows[0][1].text).toBe('amount (tSmall): 12\nResult: amount');
+    expect(logicText({ kind: 'relation', columns: [{ name: 'n', typeRef: 'number' }], rows: [{ cells: [{ kind: 'literal', text: '1' }] }] } as never)).toBe('Row 1:\n  n (number): 1');
+  });
+});
