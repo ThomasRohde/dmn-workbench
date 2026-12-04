@@ -10,9 +10,14 @@
  * its address and its token between runs, so that the settings of an assistant stay valid. The dialog
  * "Connect an assistant" shows them.
  *
+ * The window has no title bar of Windows. The top of the window is a bar in the look of the app: the menus on
+ * the left (a small page of the app in its own view, pages/bar.html), a free part to move the window, and the
+ * three window buttons of Windows on the right. The menu of Electron is still there, but not shown: it gives
+ * the keys (Ctrl+Shift+O, F11, ...).
+ *
  * Arguments: --folder <path> opens that folder. --data <path> keeps the settings in that folder (for tests).
  */
-import { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -51,6 +56,17 @@ let settings: Settings;
 const save = () => { try { writeSettings(settingsFile(), settings); } catch (error) { console.error('The settings were not saved:', error); } };
 
 let win: BrowserWindow | null = null;
+/** The view with the menus, at the top left of the window. */
+let bar: WebContentsView | null = null;
+/** The height of the bar at the top of the window, and the part on the right that the window buttons need. */
+const BAR_HEIGHT = 36;
+const WINDOW_BUTTONS = 140;
+/** The colours of the bar. The pages have the same (pages.css, and `BAR_CSS` for the workbench). */
+const BAR_COLOR = '#F6F4F2';
+const BAR_SYMBOLS = '#003755';
+const BAR_START = { width: 420, height: BAR_HEIGHT };
+/** What the bar page asks for: its own width, and more height while a menu is open. */
+let barSize = { ...BAR_START };
 let connectWin: BrowserWindow | null = null;
 let open: { root: string; workbench: Workbench } | null = null;
 let opening = false;
@@ -111,15 +127,58 @@ function guard(contents: WebContents): void {
   });
 }
 
+/**
+ * The workbench page keeps the height of the bar free, and the user moves the window with that part. The page
+ * itself knows nothing of the app: the app adds this to the page. In full screen the height is 0.
+ */
+const BAR_CSS = `
+body { padding-top: env(titlebar-area-height, 0px) !important; }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: ${BAR_COLOR}; box-shadow: inset 0 -1px 0 #E5E7EB; -webkit-app-region: drag; app-region: drag; }
+`;
+
+/** Put the view with the menus at the top left. It never covers the window buttons, and never more than the window. */
+function placeBar(): { width: number; height: number } {
+  if (!win || !bar) return { width: 0, height: 0 };
+  const [width, height] = win.getContentSize();
+  const bounds = { x: 0, y: 0, width: Math.max(0, Math.min(barSize.width, width - WINDOW_BUTTONS)), height: Math.max(0, Math.min(Math.max(BAR_HEIGHT, barSize.height), height)) };
+  bar.setBounds(bounds);
+  return { width: bounds.width, height: bounds.height };
+}
+
 function createWindow(): BrowserWindow {
   const place = settings.window;
   const created = new BrowserWindow({
     width: place?.width ?? 1440, height: place?.height ?? 920, ...(place?.x !== undefined && place.y !== undefined ? { x: place.x, y: place.y } : {}),
     minWidth: 560, minHeight: 420, title: NAME, icon: iconFile, backgroundColor: '#ffffff', show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: { color: BAR_COLOR, symbolColor: BAR_SYMBOLS, height: BAR_HEIGHT },
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
+  created.setMenuBarVisibility(false);
   if (place?.maximized) created.maximize();
   guard(created.webContents);
+  created.webContents.on('dom-ready', () => { if (isWorkbenchPage(created.webContents.getURL())) void created.webContents.insertCSS(BAR_CSS).catch(() => {}); });
+  // The menus. The view has its own store, so the zoom of the pages does not change the size of the bar.
+  const view = new WebContentsView({ webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, partition: 'bar' } });
+  view.setBackgroundColor('#00000000');
+  guard(view.webContents);
+  created.contentView.addChildView(view);
+  bar = view;
+  barSize = { ...BAR_START };
+  void view.webContents.loadFile(join(pagesDir, 'bar.html'));
+  created.on('resize', () => { placeBar(); });
+  // Alt with the letter of a menu (Alt+F), or F10, opens that menu in the bar. AltGr (Ctrl+Alt) writes a character.
+  created.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown' || input.control || input.meta || !view.getVisible()) return;
+    const key = input.key.toLowerCase();
+    const index = input.alt && !input.shift ? menuEntries().findIndex(menu => keyOf(menu.label) === key) : key === 'f10' && !input.alt && !input.shift ? 0 : -1;
+    if (index < 0) return;
+    event.preventDefault();
+    view.webContents.focus();
+    view.webContents.send('desktop:menu', index);
+  });
+  // full screen has no bar: F11 goes back
+  created.on('enter-full-screen', () => view.setVisible(false));
+  created.on('leave-full-screen', () => { view.setVisible(true); placeBar(); });
   created.once('ready-to-show', () => created.show());
   created.on('page-title-updated', (event, title) => { event.preventDefault(); created.setTitle(titleOf(title)); });
   // The page asks to stay when the model has changes that are not saved (its "beforeunload").
@@ -135,20 +194,20 @@ function createWindow(): BrowserWindow {
     settings.window = { width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y, ...(created.isMaximized() ? { maximized: true } : {}) };
     save();
   });
-  created.on('closed', () => { win = null; });
+  created.on('closed', () => { win = null; bar = null; });
   return created;
 }
 
 /** Load a page. Gives false when the user chose to stay on the page that was there. */
 async function show(load: (window: BrowserWindow) => Promise<void>): Promise<boolean> {
-  if (!win) win = createWindow();
+  if (!win) { win = createWindow(); placeBar(); }
   const window = win;
   const stay = new Promise<boolean>(done => { stayed = () => done(false); });
   try { return await Promise.race([load(window).then(() => true, () => false), stay]); } finally { stayed = null; }
 }
 
 const showStart = () => show(window => window.loadFile(join(pagesDir, 'start.html')));
-const changed = () => { buildMenu(); writeConnection(); for (const window of BrowserWindow.getAllWindows()) if (isOwnPage(window.webContents.getURL())) window.webContents.send('desktop:changed'); };
+const changed = () => { buildMenu(); writeConnection(); for (const contents of [...BrowserWindow.getAllWindows().map(window => window.webContents), ...(bar ? [bar.webContents] : [])]) if (isOwnPage(contents.getURL())) contents.send('desktop:changed'); };
 
 // ---- folders ----
 
@@ -261,6 +320,20 @@ const calls: Record<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => u
     changed();
   },
   'connect:close': () => { connectWin?.close(); },
+  // the bar at the top of the window: its menus, a click on an entry, and the room that the bar needs
+  'bar:info': () => barInfo(),
+  'bar:run': (_event, id) => {
+    const entry = typeof id === 'string' ? barEntries.get(id) : undefined;
+    win?.webContents.focus();
+    if (entry && entry.enabled !== false) entry.run?.();
+  },
+  'bar:size': (_event, size) => {
+    const { width, height } = (size ?? {}) as { width?: unknown; height?: unknown };
+    if (typeof width !== 'number' || typeof height !== 'number' || !Number.isFinite(width) || !Number.isFinite(height)) return placeBar();
+    barSize = { width: Math.min(Math.max(Math.ceil(width), 40), 4000), height: Math.min(Math.max(Math.ceil(height), BAR_HEIGHT), 4000) };
+    return placeBar();
+  },
+  'bar:leave': () => { win?.webContents.focus(); },
 };
 
 ipcMain.handle('desktop', (event, name: unknown, ...args: unknown[]) => {
@@ -273,34 +346,92 @@ ipcMain.handle('desktop', (event, name: unknown, ...args: unknown[]) => {
 
 // ---- the menu ----
 
-function buildMenu(): void {
-  const recent: MenuItemConstructorOptions[] = settings.recent.length
-    ? [...settings.recent.map(path => ({ label: path.replace(/&/g, '&&'), click: () => { void openFolder(path); } })), { type: 'separator' }, { label: 'Clear the list', click: () => { settings.recent = []; save(); changed(); } }]
+/**
+ * One entry of the menus. The menu of Electron and the bar of the window are made from the same entries.
+ * `role`: Electron does it for the page that has the keys (cut, copy, zoom). `run`: what a click in the bar does.
+ */
+interface Entry {
+  label: string;
+  /** The keys, as Electron names them. With a role, Electron knows the keys: then `keys` is what the bar shows. */
+  accelerator?: string;
+  keys?: string;
+  enabled?: boolean;
+  role?: MenuItemConstructorOptions['role'];
+  run?: () => void;
+  submenu?: (Entry | 'separator')[];
+}
+
+const zoom = (step: number | null) => () => { const contents = win?.webContents; if (contents) contents.setZoomLevel(step === null ? 0 : Math.min(Math.max(contents.getZoomLevel() + step, -3), 5)); };
+
+function menuEntries(): Entry[] {
+  const recent: (Entry | 'separator')[] = settings.recent.length
+    ? [...settings.recent.map(path => ({ label: path.replace(/&/g, '&&'), run: () => { void openFolder(path); } })), 'separator', { label: 'Clear the list', run: () => { settings.recent = []; save(); changed(); } }]
     : [{ label: 'No folders yet', enabled: false }];
-  const template: MenuItemConstructorOptions[] = [
+  return [
     { label: '&File', submenu: [
-      { label: '&Open folder...', accelerator: 'CmdOrCtrl+Shift+O', click: () => { void chooseFolder(); } },
+      { label: '&Open folder...', accelerator: 'CmdOrCtrl+Shift+O', run: () => { void chooseFolder(); } },
       { label: 'Open &recent', submenu: recent },
-      { type: 'separator' },
-      { label: '&Close folder', enabled: !!open, click: () => { void closeFolder(); } },
-      { type: 'separator' },
-      { label: 'E&xit', role: 'quit' },
+      'separator',
+      { label: '&Close folder', enabled: !!open, run: () => { void closeFolder(); } },
+      'separator',
+      { label: 'E&xit', role: 'quit', keys: 'Alt+F4', run: () => app.quit() },
     ] },
-    { label: '&Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: '&Edit', submenu: [
+      { label: 'Cu&t', role: 'cut', keys: 'Ctrl+X', run: () => win?.webContents.cut() },
+      { label: '&Copy', role: 'copy', keys: 'Ctrl+C', run: () => win?.webContents.copy() },
+      { label: '&Paste', role: 'paste', keys: 'Ctrl+V', run: () => win?.webContents.paste() },
+      { label: 'Select &all', role: 'selectAll', keys: 'Ctrl+A', run: () => win?.webContents.selectAll() },
+    ] },
     { label: '&View', submenu: [
-      { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom', label: 'Actual size' },
-      { type: 'separator' },
-      { role: 'togglefullscreen', label: 'Full screen' },
-      ...(app.isPackaged ? [] : [{ type: 'separator' as const }, { role: 'toggleDevTools' as const, label: 'Developer tools' }]),
+      { label: 'Zoom &in', role: 'zoomIn', keys: 'Ctrl++', run: zoom(0.5) },
+      { label: 'Zoom &out', role: 'zoomOut', keys: 'Ctrl+-', run: zoom(-0.5) },
+      { label: '&Actual size', role: 'resetZoom', keys: 'Ctrl+0', run: zoom(null) },
+      'separator',
+      { label: '&Full screen', role: 'togglefullscreen', keys: 'F11', run: () => win?.setFullScreen(!win.isFullScreen()) },
+      ...(app.isPackaged ? [] : ['separator' as const, { label: '&Developer tools', role: 'toggleDevTools' as const, keys: 'Ctrl+Shift+I', run: () => win?.webContents.toggleDevTools() }]),
     ] },
-    { label: '&Assistant', submenu: [{ label: '&Connect an assistant...', click: () => showConnect() }] },
+    { label: '&Assistant', submenu: [{ label: '&Connect an assistant...', run: () => showConnect() }] },
     { label: '&Help', submenu: [
-      { label: 'DMN Workbench on the &web', click: () => { void shell.openExternal(WEB_PAGE); } },
-      { type: 'separator' },
-      { label: `&About ${NAME}`, click: () => { dialog.showMessageBoxSync({ type: 'info', title: `About ${NAME}`, message: NAME, detail: `Version ${HOST_VERSION}\n\nDevelop, test and manage DMN decision models.\nMIT license. Copyright 2026 Thomas Klok Rohde.`, buttons: ['OK'] }); } },
+      { label: 'DMN Workbench on the &web', run: () => { void shell.openExternal(WEB_PAGE); } },
+      'separator',
+      { label: `&About ${NAME}`, run: () => { dialog.showMessageBoxSync({ type: 'info', title: `About ${NAME}`, message: NAME, detail: `Version ${HOST_VERSION}\n\nDevelop, test and manage DMN decision models.\nMIT license. Copyright 2026 Thomas Klok Rohde.`, buttons: ['OK'] }); } },
     ] },
   ];
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+const nativeEntry = (entry: Entry | 'separator'): MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' }
+  : entry.submenu ? { label: entry.label, submenu: entry.submenu.map(nativeEntry) }
+  : entry.role ? { label: entry.label, role: entry.role }
+  : { label: entry.label, ...(entry.accelerator ? { accelerator: entry.accelerator } : {}), ...(entry.enabled === false ? { enabled: false } : {}), click: () => entry.run?.() };
+
+function buildMenu(): void {
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuEntries().map(nativeEntry)));
+}
+
+/** The entries that the bar shows, by the id that the bar page gives back on a click. */
+const barEntries = new Map<string, Entry>();
+/** A label without the mark of its key: "&File" is "File" with the key "f", and "&&" is "&". */
+const plainLabel = (label: string) => label.replace(/&(.)/g, '$1');
+const keyOf = (label: string) => /(?:^|[^&])&([^&])/.exec(label)?.[1]?.toLowerCase() ?? '';
+
+interface BarItem { kind: 'item' | 'separator' | 'heading'; id?: string; label?: string; keys?: string; enabled?: boolean }
+
+/** The menus for the bar page. A menu in a menu ("Open recent") is a part with a heading: the bar has one level. */
+function barInfo(): { folder: string | null; menus: { label: string; key: string; items: BarItem[] }[] } {
+  barEntries.clear();
+  const menus = menuEntries().map((menu, m) => {
+    const items: BarItem[] = [];
+    const add = (entries: (Entry | 'separator')[], path: string) => entries.forEach((entry, i) => {
+      if (entry === 'separator') { items.push({ kind: 'separator' }); return; }
+      const id = `${path}.${i}`;
+      if (entry.submenu) { items.push({ kind: 'heading', label: plainLabel(entry.label) }); add(entry.submenu, id); return; }
+      barEntries.set(id, entry);
+      items.push({ kind: 'item', id, label: plainLabel(entry.label), keys: entry.keys ?? entry.accelerator?.replace('CmdOrCtrl', 'Ctrl'), enabled: entry.enabled !== false });
+    });
+    add(menu.submenu ?? [], String(m));
+    return { label: plainLabel(menu.label), key: keyOf(menu.label), items };
+  });
+  return { folder: open ? basename(open.root) : null, menus };
 }
 
 // ---- start and stop ----

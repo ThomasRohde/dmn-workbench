@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The desktop app: the title bar and the menus have the look of the app.** The window has no title
+  bar of Windows any more. The top of the window is one bar in the colours of the app: the menus
+  File, Edit, View, Assistant and Help on the left, the name of the open folder, and the three
+  window buttons on the right. A menu opens as a panel in the style of the app, with the keys of
+  each entry. The recent folders are a part of the File menu. The keys work as before
+  (Ctrl+Shift+O, F11), and Alt with the letter of a menu (Alt+F) or F10 opens a menu.
+
 ### Added
 
 - **The desktop app: connect an assistant without a token.** The dialog "Connect an assistant" has
