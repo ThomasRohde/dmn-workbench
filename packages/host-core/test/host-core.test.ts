@@ -55,6 +55,40 @@ describe('the actions for an assistant', () => {
   });
 });
 
+/** The fields of each operation, read from the text that describes the operations to the assistant. */
+function operationFields(text: string, known: string[]): Record<string, string[]> {
+  const found: Record<string, string[]> = {};
+  const re = /([a-z_]+) \{/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (!known.includes(m[1])) continue;
+    let depth = 1, top = '';
+    for (let i = re.lastIndex; i < text.length && depth; i++) {
+      const ch = text[i];
+      if ('{[('.includes(ch)) depth++; else if ('}])'.includes(ch)) depth--;
+      top += depth === 1 && !'}])'.includes(ch) ? ch : ' ';
+    }
+    found[m[1]] = [...(found[m[1]] ?? []), ...top.split(',').map(t => /^\s*([A-Za-z]+)/.exec(t)?.[1]).filter((f): f is string => !!f)];
+  }
+  return found;
+}
+
+describe('the operations of propose_change', () => {
+  const operations = (ACTIONS.find(a => a.name === 'propose_change')!.inputSchema as any).properties.operations;
+  const names: string[] = operations.items.properties.op.enum;
+  const fields = operationFields(operations.description, names);
+
+  it('describes every operation of the list', () => {
+    expect(names.filter(n => !fields[n])).toEqual([]);
+  });
+  it('has every field of every operation in the schema, so that a typed client can send it', () => {
+    const properties = Object.keys(operations.items.properties);
+    const missing = Object.fromEntries(Object.entries(fields).map(([op, list]) => [op, list.filter(f => !properties.includes(f))]).filter(([, list]) => list.length));
+    expect(missing).toEqual({});
+    expect(fields.set_description).toEqual(['element', 'description', 'question']);
+  });
+});
+
 describe('a workbench with the options of a host', () => {
   const asked: { prompt: string; title: string }[] = [];
   let bench: Workbench;

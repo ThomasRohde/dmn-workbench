@@ -19,6 +19,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - A form wizard in a sandboxed frame without `allow-forms` (Microsoft Teams, some SharePoint web parts)
   could not go to the next step: "Next" did nothing. It works now, with a click and with Enter.
+- `propose_change`: a typed assistant can now send every field of every operation. The schema did not
+  have `description` and `question` of `set_description`, and 20 more fields of other operations.
+- `set_description` with nothing to set is an error that names the operation and the element. Before, it
+  passed without a word. In a list of operations, an error says which operation failed, and the answer
+  of a proposal names the operations that changed nothing (`operationsWithoutEffect`).
 
 ## [0.5.3] - 2026-12-03
 
