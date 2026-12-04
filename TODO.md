@@ -15,12 +15,13 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **5. Export for publication, for example to Confluence.** Great export options: the diagram as SVG
-  or PNG, decision tables and documentation as HTML or Markdown that pastes well. Thomas chose all
-  four formats on 4 December 2026, and uses Confluence Cloud: (1) copy a table or the whole model as
-  formatted content that pastes into Confluence, Word, Outlook and Teams, (2) the model
-  documentation as one HTML file that prints well to PDF, (3) the diagram as SVG and PNG, to a file
-  or to the clipboard, (4) Markdown for wikis. No direct upload to Confluence.
+- **5. Export for publication: the documentation** (the rest of point 5 of the queue after 0.6.0).
+  Thomas chose all four formats on 4 December 2026, and uses Confluence Cloud. The diagram as SVG
+  and PNG is done (the Export dialog, `packages/workbench/src/export`, and the routes `api/export`
+  and `api/export/open`, which already take the kinds `html` and `md`). Left: (1) copy one table or
+  the whole model as formatted content that pastes into Confluence, Word, Outlook and Teams,
+  (2) the model documentation as one HTML file that prints well to PDF, (3) Markdown for wikis.
+  No direct upload to Confluence.
 - **6. Policy text to DMN** (Thomas follows all recommendations, 4 December 2026, and wants it
   "really useful and awesome"; report at https://claude.ai/artifact/6pj6SUsJ6x6TH4pWXw1Jxy; the full
   handover is in the project files, folder `policy-trials/handover/`: start with `HANDOVER.md`, then

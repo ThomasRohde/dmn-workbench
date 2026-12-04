@@ -91,3 +91,11 @@ export function connectEvents(handlers: ServerEvents): () => void {
   source.addEventListener('wizard-built', ev => handlers.onWizardBuilt?.(JSON.parse((ev as MessageEvent).data) as WizardBuild));
   return () => source.close();
 }
+
+// ---- export
+export type ExportKind = 'svg' | 'png' | 'html' | 'md';
+export interface ExportResult { ok: boolean; kind: ExportKind; path: string; fullPath: string; bytes: number }
+/** Writes one export file next to the model. `content` is text, or base64 for a PNG picture. */
+export const exportFile = (path: string, kind: ExportKind, content: string) => post<ExportResult>('api/export', { path, kind, content });
+/** Asks the host to open an export file with the program of the computer for it. */
+export const openExport = (path: string) => post<{ ok: boolean }>('api/export/open', { path });

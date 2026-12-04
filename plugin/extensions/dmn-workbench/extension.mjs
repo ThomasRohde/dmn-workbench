@@ -266,7 +266,7 @@ async function writeReplacing(full, content) {
   await mkdir(dirname(full), { recursive: true });
   const temp = full + "." + randomBytes(4).toString("hex") + ".tmp";
   try {
-    await writeFile(temp, content, { encoding: "utf8", flag: "wx" });
+    await writeFile(temp, content, typeof content === "string" ? { encoding: "utf8", flag: "wx" } : { flag: "wx" });
     await rename(temp, full);
   } catch (error) {
     await unlink(temp).catch(() => {
@@ -452,6 +452,44 @@ function createWizardBuilder(places) {
   return { compilerPath, build };
 }
 
+// ../host-core/src/export-files.ts
+import { createHash as createHash2 } from "node:crypto";
+import { relative as relative3, sep as sep4 } from "node:path";
+var EXPORT_KINDS = {
+  svg: { suffix: ".diagram.svg", text: true },
+  png: { suffix: ".diagram.png", text: false },
+  html: { suffix: ".docs.html", text: true },
+  md: { suffix: ".docs.md", text: true }
+};
+var isExportKind = (value) => typeof value === "string" && Object.prototype.hasOwnProperty.call(EXPORT_KINDS, value);
+var isExportFile = (path) => Object.values(EXPORT_KINDS).some((kind) => path.toLowerCase().endsWith(kind.suffix));
+var PNG_START = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+var ACTIVE = /<\s*script\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|<\s*foreignObject\b|<[^>]*\son[a-z]+\s*=|(href|src)\s*=\s*["']?\s*javascript:/i;
+function exportBytes(kind, content) {
+  if (typeof content !== "string" || !content) throw fail(400, "The content is missing.");
+  if (kind === "png") {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(content)) throw fail(400, "The picture is not base64 text.");
+    const bytes = Buffer.from(content, "base64");
+    if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_START)) throw fail(400, "The content is not a PNG picture.");
+    return bytes;
+  }
+  if (kind !== "md" && ACTIVE.test(content)) throw fail(400, "The content has a part that runs in a browser (a script or an event). An export file is a picture or a text only.");
+  if (kind === "svg" && !/^\s*(<\?xml[^>]*\?>\s*)?<svg[\s>]/.test(content)) throw fail(400, "The content is not an SVG picture.");
+  if (kind === "html" && !/^\s*<!doctype html>/i.test(content)) throw fail(400, "The content is not an HTML document.");
+  return Buffer.from(content, "utf8");
+}
+async function writeExport(root, relativeModel, kind, content, written) {
+  if (!isExportKind(kind)) throw fail(400, `The kind of the export must be one of: ${Object.keys(EXPORT_KINDS).join(", ")}.`);
+  const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
+  const { suffix } = EXPORT_KINDS[kind];
+  const rel = (p) => relative3(root, p).split(sep4).join("/");
+  const out = await insideRoot(root, rel(model.replace(/\.dmn$/i, "") + suffix), { allow: (p) => p.toLowerCase().endsWith(suffix), kinds: suffix });
+  const bytes = exportBytes(kind, content);
+  await writeReplacing(out, bytes);
+  written.set(rel(out), createHash2("sha256").update(bytes).digest("hex"));
+  return { ok: true, kind, path: rel(out), fullPath: out, bytes: bytes.length };
+}
+
 // ../host-core/src/wizard-preview.ts
 var DATA = /(<script type="application\/json" id="wizard-data">)([\s\S]*?)(<\/script>)/;
 var isObj = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -499,9 +537,9 @@ function previewCopy(html) {
 // ../host-core/src/server.ts
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { readFile as readFile3, stat as stat2, unlink as unlink2 } from "node:fs/promises";
-import { extname, join as join3, relative as relative3, resolve as resolve3, sep as sep4 } from "node:path";
+import { extname, join as join3, relative as relative4, resolve as resolve3, sep as sep5 } from "node:path";
 var RPC_TIMEOUT_MS = 2e4;
 var MAX_PROMPT = 6e4;
 var PAGE_WAIT_MS = 1e4;
@@ -540,6 +578,7 @@ async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPla
   const devAsks = [];
   const devOpened = [];
   const built = /* @__PURE__ */ new Map();
+  const exported = /* @__PURE__ */ new Map();
   const wizard = createWizardBuilder(compilerPlaces2);
   let pageState = null;
   let nextId = 1;
@@ -574,8 +613,8 @@ data: ${JSON.stringify(data)}
   async function builtWizard(rel) {
     const full = await insideRoot(root, rel, { mustExist: true, allow: isWizardHtml, kinds: ".wizard.html" });
     const data = await readFile3(full);
-    const key = relative3(root, full).split(sep4).join("/");
-    if (built.get(key) !== createHash2("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
+    const key = relative4(root, full).split(sep5).join("/");
+    if (built.get(key) !== createHash3("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
     return { full, key, data };
   }
   const previewUrl = (key) => `http://127.0.0.1:${server.address().port}${base}preview.html?path=${encodeURIComponent(key)}`;
@@ -657,13 +696,13 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (!asked) throw new Error('Give the path of the new model in "path", from the workspace root, for example "models/my-decision.dmn".');
       if (input?.name !== void 0 && (typeof input.name !== "string" || input.name.length > 200)) throw new Error('"name" must be a text of at most 200 characters.');
       const full = await insideRoot(root, /\.dmn$/i.test(asked) ? asked : asked + ".dmn", { allow: isModelFile, kinds: ".dmn" });
-      const path = relative3(root, full).split(sep4).join("/");
+      const path = relative4(root, full).split(sep5).join("/");
       if (await stat2(full).then(() => true, () => false)) throw new Error(`The file "${path}" exists already. Nothing was changed. Open it with open_file, or give another path.`);
       return askPage("create_model", { path, name: typeof input?.name === "string" ? input.name.trim() : "", open: input?.open !== false });
     },
     async open_file(input) {
       const full = await insideRoot(root, String(input?.path ?? ""), { mustExist: true, allow: isModelFile, kinds: ".dmn" });
-      return askPage("open_file", { path: relative3(root, full).split(sep4).join("/") });
+      return askPage("open_file", { path: relative4(root, full).split(sep5).join("/") });
     }
   };
   for (const a of ACTIONS) if (!actions[a.name]) actions[a.name] = (input) => askPage(a.name, input);
@@ -720,7 +759,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         if (body.create === true) await writeNew(full, body.content);
         else await writeReplacing(full, body.content);
         const info = await stat2(full);
-        ownWrites.set(relative3(root, full).split(sep4).join("/"), info.mtimeMs);
+        ownWrites.set(relative4(root, full).split(sep5).join("/"), info.mtimeMs);
         return json(200, { path: body.path, mtime: info.mtimeMs });
       }
       if (req.method === "POST" && resource === "api/file/remove") {
@@ -733,7 +772,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
           if (error.code !== "ENOENT") throw error;
           removed = false;
         }
-        ownWrites.delete(relative3(root, full).split(sep4).join("/"));
+        ownWrites.delete(relative4(root, full).split(sep5).join("/"));
         return json(200, { path: body.path, removed });
       }
       if (req.method === "POST" && resource === "api/wizard/build") {
@@ -766,6 +805,20 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         const { full, key } = await builtWizard(String((await readBody(req)).path ?? ""));
         if (dev) {
           devOpened.push(key);
+          if (devOpened.length > 50) devOpened.shift();
+        } else await openFile(full);
+        return json(200, { ok: true, path: key });
+      }
+      if (req.method === "POST" && resource === "api/export") {
+        const body = await readBody(req, 24 * 1024 * 1024);
+        return json(200, await writeExport(root, body.path, body.kind, body.content, exported));
+      }
+      if (req.method === "POST" && resource === "api/export/open") {
+        const full = await insideRoot(root, String((await readBody(req)).path ?? ""), { mustExist: true, allow: isExportFile, kinds: "export" });
+        const key = relative4(root, full).split(sep5).join("/");
+        if (exported.get(key) !== createHash3("sha256").update(await readFile3(full)).digest("hex")) throw fail(409, "This file was not exported by the workbench in this session, or it changed since. Export it again.");
+        if (dev) {
+          devOpened.push("export:" + key);
           if (devOpened.length > 50) devOpened.shift();
         } else await openFile(full);
         return json(200, { ok: true, path: key });
@@ -832,7 +885,7 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         const name = resource === "" ? "index.html" : resource;
         const full = resolve3(uiDir2, name);
         const type = ASSET_TYPES[extname(full).toLowerCase()];
-        if (!full.startsWith(uiDir2 + sep4) || !type) return json(404, { error: "Not found." });
+        if (!full.startsWith(uiDir2 + sep5) || !type) return json(404, { error: "Not found." });
         const data = await readFile3(full).catch(() => null);
         if (!data) return json(404, { error: "Not found." });
         res.writeHead(200, { "Content-Type": type + (type.startsWith("text/") ? "; charset=utf-8" : ""), "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });

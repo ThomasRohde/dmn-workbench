@@ -8,6 +8,7 @@
  *   - sends the "Ask" requests of the page to the assistant of the host.
  * It knows nothing about the program that hosts it. The host gives the places of the files and its assistant.
  */
+import { isExportFile, writeExport } from './export-files';
 import { previewCopy, previewInfo } from './wizard-preview';
 import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -123,6 +124,8 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
   const devOpened: string[] = [];
   /** The wizard files that this process built, with the hash of their content. Only these can be opened through the server. */
   const built = new Map<string, string>();
+  /** The export files that this process wrote: path from the root, and the hash of the content. */
+  const exported = new Map<string, string>();
   const wizard = createWizardBuilder(compilerPlaces);
   let pageState: any = null;
   let nextId = 1;
@@ -347,6 +350,20 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         // file, with the program that the system uses for HTML files. Only a file that this process built.
         const { full, key } = await builtWizard(String((await readBody(req)).path ?? ''));
         if (dev) { devOpened.push(key); if (devOpened.length > 50) devOpened.shift(); }
+        else await openFile(full);
+        return json(200, { ok: true, path: key });
+      }
+      // ---- export: the diagram as a picture and the documentation, next to the model (see export-files.ts) ----
+      if (req.method === 'POST' && resource === 'api/export') {
+        const body = await readBody(req, 24 * 1024 * 1024);
+        return json(200, await writeExport(root, body.path, body.kind, body.content, exported));
+      }
+      if (req.method === 'POST' && resource === 'api/export/open') {
+        // Only a file that this process wrote, and that did not change since, is opened.
+        const full = await insideRoot(root, String((await readBody(req)).path ?? ''), { mustExist: true, allow: isExportFile, kinds: 'export' });
+        const key = relative(root, full).split(sep).join('/');
+        if (exported.get(key) !== createHash('sha256').update(await readFile(full)).digest('hex')) throw fail(409, 'This file was not exported by the workbench in this session, or it changed since. Export it again.');
+        if (dev) { devOpened.push('export:' + key); if (devOpened.length > 50) devOpened.shift(); }
         else await openFile(full);
         return json(200, { ok: true, path: key });
       }

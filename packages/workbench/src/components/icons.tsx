@@ -20,6 +20,7 @@ export const IconClose = icon(<path d="m4 4 8 8M12 4l-8 8" />);
 export const IconFit = icon(<><path d="M2.5 6v-3.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></>);
 export const IconLayout = icon(<><rect x="5.5" y="1.5" width="5" height="3.5" rx=".5" /><rect x="1.5" y="11" width="5" height="3.5" rx=".5" /><rect x="9.5" y="11" width="5" height="3.5" rx=".5" /><path d="M8 5v3M4 11V8h8v3" /></>);
 export const IconSave = icon(<><path d="M2.5 2.5h8.5l2.5 2.5v8.5h-11z" /><path d="M5 2.5v3.5h5V2.5M5 13.5v-4h6v4" /></>);
+export const IconExport = icon(<><path d="M8 10V2.500M5 5.500l3-3 3 3" /><path d="M2.500 9.500v4h11v-4" /></>);
 export const IconOpen = icon(<><path d="M6.5 3.5h-4v9h9v-4" /><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5" /></>);
 export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5M8 12v.2" /></>);
 export const IconSpark = icon(<><path d="M7 2.5 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200z" /><path d="M12.500 2v3M11 3.500h3M12.500 11.500v2.500M11.250 12.750h2.500" /></>);

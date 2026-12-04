@@ -17,6 +17,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Export the diagram as a picture.** The new button "Export" in the top bar (and the command
+  "Export the diagram as a picture" in "Go to") gives the Map as a picture for a wiki page such as
+  Confluence, a document, a mail or a chat. "Copy as picture" puts it on the clipboard. "Save as
+  PNG" and "Save as SVG" write `<name>.diagram.png` or `<name>.diagram.svg` next to the model, with
+  "Open" and "Copy path". You choose the size of the PNG picture, and a white or a see-through
+  background. The SVG picture stands alone: it needs no font and no style sheet, so it looks the
+  same everywhere.
+
 - **Preview of a built wizard in a host page.** After "Build HTML file", the Wizard view has the
   button "Preview". It opens a page in your browser that stands in for the page that will hold the
   wizard, for example a SharePoint page. The wizard runs on the left, in a frame, as it does in a

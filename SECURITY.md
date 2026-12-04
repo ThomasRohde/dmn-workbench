@@ -76,6 +76,18 @@ This part describes what the code does. The code is in
   policy of its own: scripts and styles from the local server only, and no connection to another
   address.
 
+### Export files
+
+- Export writes the diagram as a picture next to the model: `<name>.diagram.svg` or
+  `<name>.diagram.png`. The page makes the content, and the local server writes the file. The name
+  of the file comes from the name of the model and the kind, so the page cannot write a file of
+  another kind or at another place. A write never follows a link.
+- The server checks the content. A PNG file must be a PNG picture. An SVG file must be an SVG
+  picture without a script, an event attribute, HTML inside it, or a `javascript:` address.
+- The server opens an export file (`Open`) only when this process wrote it and the file did not
+  change after that.
+- The SVG picture stands alone: it loads no font, no style sheet and no other file.
+
 ### Copilot
 
 - The extension gives Copilot actions in four groups: Build, Check, Test and Explain.

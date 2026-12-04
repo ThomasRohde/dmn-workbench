@@ -65,11 +65,11 @@ export async function insideRoot(root: string, relativePath: unknown, { mustExis
 }
 
 /** Writes a file so that an existing file is replaced, never followed: write a temporary file, then rename it. */
-export async function writeReplacing(full: string, content: string): Promise<void> {
+export async function writeReplacing(full: string, content: string | Uint8Array): Promise<void> {
   await mkdir(dirname(full), { recursive: true });
   const temp = full + '.' + randomBytes(4).toString('hex') + '.tmp';
   try {
-    await writeFile(temp, content, { encoding: 'utf8', flag: 'wx' });
+    await writeFile(temp, content, typeof content === 'string' ? { encoding: 'utf8', flag: 'wx' } : { flag: 'wx' });
     await rename(temp, full);
   } catch (error) {
     await unlink(temp).catch(() => {});
