@@ -24,7 +24,8 @@ import { ValueCell, valueText } from './ValueView';
 import { useValues, type ValueMode } from '../value-viewer';
 
 /** The expected value of a failed check, in one line: a single value as text, a list or a group as its count. */
-const expectedText = (json: unknown, mode: ValueMode) => summarize(json)?.count ?? valueText(json, show(json, 30), mode);
+const cutText = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + '…' : text);
+const expectedText = (json: unknown, mode: ValueMode) => summarize(json)?.count ?? cutText(valueText(json, show(json), mode), 30);
 
 /** Decisions in the order of the flow: the ones that others need first, the final ones last. */
 export function orderedDecisions(model: DmnModel) {
@@ -189,7 +190,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                           <td class={`fn${s.selectedId === d.id ? ' cur' : ''}`} data-fn={d.id}>
                             {calls.first ? <>{summarize(calls.first.json)
                               ? <ValueCell json={calls.first.json} value={calls.first.value} title={`${d.name}, first call`} caption={`Test case “${c.name}”`} preview={false} />
-                              : <span class="val" title={`${d.name}(${Object.entries(calls.first.arguments).map(([k, v]) => `${k}: ${show(v)}`).join(', ')}) = ${show(calls.first.value)}`}>{valueText(calls.first.json, show(calls.first.value, 24), mode)}</span>}{calls.count > 1 && <span class="times" title={`Called ${calls.count} times in this case. This is the first result.`}>×{calls.count}</span>}</>
+                              : <span class="val" title={`${d.name}(${Object.entries(calls.first.arguments).map(([k, v]) => `${k}: ${show(v)}`).join(', ')}) = ${show(calls.first.value)}`}>{cutText(valueText(calls.first.json, show(calls.first.value), mode), 24)}</span>}{calls.count > 1 && <span class="times" title={`Called ${calls.count} times in this case. This is the first result.`}>×{calls.count}</span>}</>
                               : <span class="muted" title="No decision called this function in this case">{r?.error ? 'error' : '–'}</span>}
                           </td>
                         );
@@ -198,7 +199,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                       const check = r?.checks[d.name];
                       return (
                         <td class={`${check ? (check.pass ? 'pass' : 'fail') : ''}${s.selectedId === d.id ? ' cur' : ''}`}>
-                          {dr ? <ValueCell json={dr.json} value={dr.value} title={d.name} caption={`Test case “${c.name}”`} /> : <span class="val">{r?.error ? 'error' : '…'}</span>}
+                          {dr ? <ValueCell json={dr.json} value={dr.value} title={d.name} caption={`Test case “${c.name}”`} max={34} /> : <span class="val">{r?.error ? 'error' : '…'}</span>}
                           {check && check.pass && <span class="tick" title={`As expected: ${show(check.expected)}`}><IconCheck /></span>}
                           {check && !check.pass && <span class="want" title={`The test expects ${show(check.expected)}`}>expected {expectedText(check.expected, mode)}</span>}
                         </td>

@@ -65,5 +65,7 @@ describe('the shape of a value for people', () => {
     expect(readableText({ decision: 'Decline', reasons: ['a', 'b'] })).toBe('Decision: Decline\nReasons:\n  a\n  b');
     expect(readableText(['a', 'b'])).toBe('a\nb');
     expect(readableText(5)).toBe('5');
+    // a cell with a tab, a new line or a quote stays one cell in a sheet
+    expect(readableText([{ name: 'Alice\tBob', note: 'first\nsecond', said: 'a "word"' }])).toBe('Name\tNote\tSaid\n"Alice\tBob"\t"first\nsecond"\t"a ""word"""');
   });
 });
