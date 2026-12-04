@@ -151,10 +151,10 @@ describe('a table whose result does not fit the type of its decision', () => {
     apply(open, points(), { op: 'set_type', element: 'Credit risk category', typeRef: 'Any' });
     expect(warnings(open)).toEqual([]);
   });
-  it('one number for a list type gives a warning', () => {
+  it('one number for a list type gives no warning: the engine makes it a list of one', () => {
     const model = loan();
     apply(model, { op: 'add_type', name: 'tPoints', typeRef: 'number', isCollection: true }, points({ aggregation: 'SUM' }), { op: 'set_type', element: 'Credit risk category', typeRef: 'tPoints' });
-    expect(warnings(model)[0]).toMatch(/gives one number \(hit policy COLLECT with SUM\), but the type "tPoints" of "Credit risk category" is a list/);
+    expect(warnings(model)).toEqual([]);
   });
   it('RULE ORDER is a list too', () => {
     const model = loan();

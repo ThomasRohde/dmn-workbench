@@ -30,8 +30,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   MAX (one number)".
 - **A warning when the type of a decision cannot be the result of its table.** A table with
   COLLECT, RULE ORDER or OUTPUT ORDER gives a list. When the decision has the type of one value
-  (for example `number`), the check now says so. The same when a COLLECT table with an aggregation
-  has the type of a list.
+  (for example `number`), the check now says so.
 - **A skill for the way from a policy text to a model: `policy-to-dmn`.** The plugin and the MCP
   server now have six skills. The new one tells an assistant how to turn a policy, a law or a
   standard into a DMN model that a person can trust: read the full text and list its clauses

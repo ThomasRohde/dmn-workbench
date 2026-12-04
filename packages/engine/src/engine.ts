@@ -792,17 +792,15 @@ export class EngineImpl implements Engine {
         continue;
       }
       this.checkExpression(expr, scope, e, issues, imports);
-      // A table that gives a list where the type says one value (or the other way). The value then does not
-      // fit the type: a decision that reads it gets no value, and its answer can still look right.
+      // A table that gives a list where the type says one value. The value then does not fit the type: a
+      // decision that reads it gets no value, and its answer can still look right. The other way (one number
+      // for a list type) is fine: the engine makes the number a list of one.
       if (e.kind === 'decision' && expr.kind === 'decisionTable') {
         const type = e.variable.typeRef;
         const shape = this.shapeOfType(type);
         const manyRules = expr.hitPolicy === 'RULE ORDER' || expr.hitPolicy === 'OUTPUT ORDER' || (expr.hitPolicy === 'COLLECT' && !expr.aggregation);
         if (manyRules && shape === 'single')
-          add('warning', 'RESULT_TYPE', `The table of "${e.name}" gives a list (hit policy ${expr.hitPolicy}${expr.hitPolicy === 'COLLECT' ? ' with no aggregation' : ''}), but the type "${type}" of "${e.name}" is one value. The result does not fit the type, so a decision that reads "${e.name}" gets no value.${expr.hitPolicy === 'COLLECT' ? ' Set an aggregation (SUM, MIN, MAX or COUNT), or' : ' Change the hit policy, or'} give "${e.name}" a type that is a list.`, e);
-        else if (expr.hitPolicy === 'COLLECT' && expr.aggregation && shape === 'list')
-          add('warning', 'RESULT_TYPE', `The table of "${e.name}" gives one number (hit policy COLLECT with ${expr.aggregation}), but the type "${type}" of "${e.name}" is a list. Remove the aggregation, or give "${e.name}" the type number.`, e);
-      }
+          add('warning', 'RESULT_TYPE', `The table of "${e.name}" gives a list (hit policy ${expr.hitPolicy}${expr.hitPolicy === 'COLLECT' ? ' with no aggregation' : ''}), but the type "${type}" of "${e.name}" is one value. The result does not fit the type, so a decision that reads "${e.name}" gets no value.${expr.hitPolicy === 'COLLECT' ? ' Set an aggregation (SUM, MIN, MAX or COUNT), or' : ' Change the hit policy, or'} give "${e.name}" a type that is a list.`, e);      }
     }
 
     // Cycles (a loop can go through an imported model when models import each other)
