@@ -38,7 +38,8 @@ table editor and the diagram. The project does not use dmn-js or KIE.
 - **Imported models.** A model can use the decisions, inputs, BKMs and data types of another model
   of the workspace. Imported elements are read only.
 - **Wizards.** A wizard is a questionnaire made from the model. A YAML file (the "sidecar") adds the
-  wording. `Build HTML file` compiles the wizard to one HTML file that runs alone.
+  wording. `Build HTML file` compiles the wizard to one HTML file that runs alone. `Preview` runs the built
+  file in a stand-in host page, and shows what the wizard sends to the page around it.
 - **Copilot actions and proposals.** In the Copilot canvas, most things on the screen have a
   Copilot menu with ready-made requests. Copilot does not change the model. It makes a proposal,
   and you accept or reject it.

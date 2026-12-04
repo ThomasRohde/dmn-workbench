@@ -451,6 +451,50 @@ function createWizardBuilder(places) {
   return { compilerPath, build };
 }
 
+// ../host-core/src/wizard-preview.ts
+var DATA = /(<script type="application\/json" id="wizard-data">)([\s\S]*?)(<\/script>)/;
+var isObj = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function dataOf(html) {
+  const found = DATA.exec(html);
+  if (!found) return null;
+  try {
+    const data = JSON.parse(found[2]);
+    return isObj(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+function submitOf(data) {
+  const sidecar = data.sidecar;
+  const exp = isObj(sidecar) ? sidecar.export : null;
+  if (!isObj(exp) || !Array.isArray(exp.explicitActions) || !exp.explicitActions.includes("submit") || !isObj(exp.submit)) return null;
+  return typeof exp.submit.targetOrigin === "string" ? exp.submit : null;
+}
+function previewInfo(html) {
+  const data = dataOf(html);
+  if (!data) return null;
+  const sidecar = isObj(data.sidecar) ? data.sidecar : null;
+  const meta = isObj(data.meta) ? data.meta : {};
+  const presentation = sidecar && isObj(sidecar.presentation) ? sidecar.presentation : {};
+  const model = typeof meta.modelFile === "string" ? meta.modelFile : null;
+  const submit = submitOf(data);
+  return {
+    title: typeof presentation.title === "string" && presentation.title.trim() ? presentation.title.trim() : model ?? "Wizard",
+    mode: typeof data.mode === "string" ? data.mode : "form",
+    model,
+    submit: submit ? { targetOrigin: String(submit.targetOrigin).trim(), label: typeof submit.label === "string" && submit.label.trim() ? submit.label.trim() : null } : null
+  };
+}
+function previewCopy(html) {
+  const data = dataOf(html);
+  if (!data) return null;
+  const submit = submitOf(data);
+  if (!submit || submit.targetOrigin === "*") return html;
+  submit.targetOrigin = "*";
+  const text2 = JSON.stringify(data).replace(/</g, "\\u003c");
+  return html.replace(DATA, (_all, open, _old, close) => open + text2 + close);
+}
+
 // ../host-core/src/server.ts
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
@@ -476,6 +520,7 @@ async function readBody(req, limit = 8 * 1024 * 1024) {
     throw fail(400, "The request body is not JSON.");
   }
 }
+var PREVIEW_SANDBOX = "allow-scripts allow-forms allow-downloads";
 function openWithSystem(fullPath) {
   const [command, args] = process.platform === "win32" ? ["rundll32.exe", ["url.dll,FileProtocolHandler", fullPath]] : process.platform === "darwin" ? ["open", [fullPath]] : ["xdg-open", [fullPath]];
   return new Promise((done, reject) => {
@@ -487,7 +532,7 @@ function openWithSystem(fullPath) {
     });
   });
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", hostTheme = false, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }) {
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", hostTheme = false, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
@@ -532,6 +577,7 @@ data: ${JSON.stringify(data)}
     if (built.get(key) !== createHash2("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
     return { full, key, data };
   }
+  const previewUrl = (key) => `http://127.0.0.1:${server.address().port}${base}preview.html?path=${encodeURIComponent(key)}`;
   async function askPage(action, input) {
     if (!await waitForPage(() => clients.size > 0)) throw new Error(NOT_LOADED);
     const id = String(nextId++);
@@ -674,6 +720,28 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         const { data } = await builtWizard(url.searchParams.get("path") ?? "");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
         return res.end(data);
+      }
+      if (req.method === "GET" && resource === "api/wizard/preview-info") {
+        const { data, key } = await builtWizard(url.searchParams.get("path") ?? "");
+        const info = previewInfo(data.toString("utf8"));
+        if (!info) throw fail(409, "This file is not a built wizard. Build the HTML file again.");
+        return json(200, { path: key, ...info });
+      }
+      if (req.method === "GET" && resource === "api/wizard/preview-frame") {
+        const { data } = await builtWizard(url.searchParams.get("path") ?? "");
+        const copy = previewCopy(data.toString("utf8"));
+        if (copy === null) throw fail(409, "This file is not a built wizard. Build the HTML file again.");
+        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": `sandbox ${PREVIEW_SANDBOX}` });
+        return res.end(copy);
+      }
+      if (req.method === "POST" && resource === "api/wizard/preview") {
+        const { key } = await builtWizard(String((await readBody(req)).path ?? ""));
+        const address = previewUrl(key);
+        if (dev) {
+          devOpened.push("preview:" + key);
+          if (devOpened.length > 50) devOpened.shift();
+        } else await openUrl(address);
+        return json(200, { ok: true, path: key, url: address });
       }
       if (req.method === "POST" && resource === "api/wizard/open") {
         const { full, key } = await builtWizard(String((await readBody(req)).path ?? ""));

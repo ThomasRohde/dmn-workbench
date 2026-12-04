@@ -7,6 +7,7 @@
 // ONLY=wizard runs the wizard part alone. ONLY=copilot runs the Copilot actions part alone. ONLY=help runs the help part alone.
 // ONLY=imports runs the imported models part alone (smoke-imports.mjs).
 // ONLY=neutral runs the part for a host without Copilot alone (smoke-neutral.mjs).
+// ONLY=preview runs the preview of a built wizard alone (smoke-preview.mjs).
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -16,6 +17,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wizardChecks } from './smoke-wizard.mjs';
+import { previewChecks } from './smoke-preview.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
 import { importsChecks } from './smoke-imports.mjs';
@@ -104,7 +106,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   // the theme: as the system at first, and the button in the top bar goes round system, light, dark
   const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
@@ -573,6 +575,9 @@ try {
 
   // ---------------------------------------------------------------- a host without Copilot
   if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
+  if (!ONLY || ONLY === 'preview') {
+    try { await previewChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 3, check }); } catch (e) { check('the preview part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
+  }
 
   // ---------------------------------------------------------------- open the same path again after a change on disk
   {

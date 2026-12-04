@@ -180,6 +180,10 @@ All paths are relative to the path prefix.
 | `POST api/file/remove` | Removes one file. Only a wizard sidecar can be removed. |
 | `POST api/wizard/build` | Builds `<name>.wizard.html` from the saved model. Body: `{path}`. |
 | `GET api/wizard/html?path=` | Serves a built wizard file. Only a file that this process built, and that did not change after the build. |
+| `GET preview.html?path=` | The preview page of a built wizard: the wizard in a frame inside a stand-in host page, the message that it sends, and the answer of the host (`packages/preview`). |
+| `GET api/wizard/preview-info?path=` | What the preview page shows about a built wizard: the title, the mode, the model and the Submit setting. |
+| `GET api/wizard/preview-frame?path=` | The copy of a built wizard for the frame of the preview. Only the origin that may get the result differs: it is `*`. The answer has a `Content-Security-Policy: sandbox` header, so the copy never runs on the origin of the server. |
+| `POST api/wizard/preview` | The host opens the preview page in the browser of the user. Body: `{path}`. Returns the address. |
 | `GET api/events` | The event stream to the page (server-sent events). |
 | `POST api/state` | The page sends its state. The extension keeps the last one. |
 | `POST api/reply` | The page answers a request from the agent. Body: `{id, result}` or `{id, error}`. |

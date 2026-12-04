@@ -269,12 +269,12 @@ function LogDialog({ wizard, onClose }: { wizard: GuidedWizard; onClose: () => v
  * Opens the built HTML file. The host opens it in the browser of the user, because the page cannot always open a
  * new window (the Copilot canvas is a frame inside another app). If the host cannot, the page tries a new window.
  */
-async function openBuilt(path: string) {
+async function openBuilt(path: string, preview = false) {
   try {
-    await api.openWizardHtml(path);
-    toast('The HTML file opens in your browser.');
+    if (preview) await api.openWizardPreview(path); else await api.openWizardHtml(path);
+    toast(preview ? 'The preview opens in your browser.' : 'The HTML file opens in your browser.');
   } catch (error) {
-    window.open(api.wizardHtmlUrl(path), '_blank', 'noopener');
+    window.open(preview ? api.wizardPreviewUrl(path) : api.wizardHtmlUrl(path), '_blank', 'noopener');
     toast(`The host could not open the file (${String((error as Error)?.message ?? error)}). If no window opened, copy the path and open the file in a browser.`, 'error');
   }
 }
@@ -307,7 +307,8 @@ function BuildResult({ s }: { s: State }) {
         {stale && <span class="small muted">You changed the model or the sidecar after this build. Build again to get the changes into the file.</span>}
       </div>
       <span class="grow" />
-      <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built title="Open the HTML file in your browser" onClick={e => { e.preventDefault(); void openBuilt(b.path!); }}><IconOpen />Open</a>
+      <a class="btn sm primary" href={api.wizardPreviewUrl(b.path)} target="_blank" rel="noopener" data-preview-built title="Try the built wizard in a stand-in host page: see what it sends, and answer as the host" onClick={e => { e.preventDefault(); void openBuilt(b.path!, true); }}>Preview</a>
+      <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built title="Open the HTML file in your browser" onClick={e => { e.preventDefault(); void openBuilt(b.path!); }}><IconOpen />Open the file</a>
       <button class="btn sm" onClick={async () => { if (!(await copyText(b.fullPath ?? b.path!, 'The path is on the clipboard.'))) toast('The clipboard cannot be used here. Select the path and copy it.', 'error'); }}><IconCopy />Copy path</button>
       {close}
     </div>

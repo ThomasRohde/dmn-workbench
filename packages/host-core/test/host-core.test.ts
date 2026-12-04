@@ -132,6 +132,17 @@ describe('a workbench with the options of a host', () => {
     expect((await ask(undefined)).status).toBeGreaterThanOrEqual(400);
     expect(asked).toEqual([]);
   });
+  it('shows the preview only of a wizard file that it built', async () => {
+    const asked: string[] = [];
+    const own = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], openUrl: address => { asked.push(address); } });
+    open.push(own);
+    writeFileSync(join(workspace, 'loan.wizard.html'), '<!doctype html><script type="application/json" id="wizard-data">{"mode":"form"}</script>');
+    for (const path of ['loan.wizard.html', '../other.wizard.html', 'loan.dmn', '']) {
+      for (const route of ['api/wizard/preview-info', 'api/wizard/preview-frame']) expect((await fetch(`${own.url}${route}?path=${encodeURIComponent(path)}`)).status, route + ' ' + path).toBeGreaterThanOrEqual(400);
+      expect((await fetch(own.url + 'api/wizard/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path }) })).status, path).toBeGreaterThanOrEqual(400);
+    }
+    expect(asked).toEqual([]);
+  });
   it('gives a request of the page to the assistant of the host', async () => {
     const r = await fetch(bench.url + 'api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: ' Explain this ', title: 'Explain' }) });
     expect(await r.json()).toMatchObject({ connected: true });

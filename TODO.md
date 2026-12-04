@@ -15,22 +15,10 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **4. Wizard host preview** (plan approved by Thomas on 4 December 2026; point 4 of the queue after 0.6.0;
-  design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
-  built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system
-  browser on a new preview page of the host-core server. Left: the built wizard in a sandboxed frame
-  (`allow-scripts allow-forms`, `srcdoc`) in a neutral stand-in host page. Right: "1 Message to the
-  host" (readable values from `value-shape.ts`, the record, Technical details, a Readable / JSON
-  switch, Copy JSON) and "2 Answer of the host": Saved (default, automatic), Error with a text, or
-  No answer, and a switch "Ask me each time". One host only, and no product names in the preview.
-  Six small pull requests: (1) the preview route in host-core, only for files that this process
-  built; (2) the preview page and the message panel, plain TypeScript, new package
-  `packages/preview`; (3) the answers of the host, where a second try with the same id is marked;
-  (4) buttons, help and docs; (5) `build_wizard` returns the preview address, a new action
-  `preview_wizard`, and the skill text; (6) browser tests in CI. Main risk: a sidecar with a
-  `targetOrigin` other than `*` makes the browser drop the message for a local page. Fix: a preview
-  copy in memory with only that setting changed (the file on disk stays, and Technical details shows
-  the real address). A strict CSP on the preview page.
+- **4. Wizard host preview: the agent part** (the rest of point 4 of the queue after 0.6.0; design,
+  revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The preview page, its buttons,
+  the help and the tests are done. Left: `build_wizard` returns the preview address, a new action
+  `preview_wizard` opens the preview for the user, and the skill texts say when to use it.
 - **5. Export for publication, for example to Confluence.** Great export options: the diagram as SVG
   or PNG, decision tables and documentation as HTML or Markdown that pastes well. Thomas chose all
   four formats on 4 December 2026, and uses Confluence Cloud: (1) copy a table or the whole model as
