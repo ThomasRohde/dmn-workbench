@@ -38,7 +38,8 @@ const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok 
 const exists = path => stat(path).then(() => true, () => false);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
-const launch = (...args) => electron.launch({ executablePath: electronPath, args: [...(installed ? [] : [appDir]), '--data', data, ...args] });
+// colorScheme: Playwright would hold the pages on the light scheme, and the theme of the app could not show
+const launch = (...args) => electron.launch({ executablePath: electronPath, colorScheme: 'no-override', args: [...(installed ? [] : [appDir]), '--data', data, ...args] });
 /** Every text, tooltip and label of the page that has the word. */
 const found = page => page.evaluate(() => {
   const out = [];
