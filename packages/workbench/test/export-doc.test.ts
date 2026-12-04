@@ -247,3 +247,25 @@ describe('white space and backticks in FEEL', () => {
     expect(toMarkdown([{ kind: 'table', head: [[{ text: 'x' }]], rows: [[{ text: 'a ` b', code: true }]] }])).toContain('`` a ` b ``');
   });
 });
+
+describe('names and restrictions that must not get lost', () => {
+  it('an output with a label shows its name too: the result has a field of that name', () => {
+    const model = loan();
+    const t = (model.drgElements.find(e => e.name === "Credit risk category") as unknown as { expression: DecisionTable }).expression;
+    t.outputs = [{ ...t.outputs[0], name: 'net', label: 'Amount' }, { ...t.outputs[0], id: 'o2', name: 'tax', label: 'Amount' }];
+    const table = tablesOf(tableBlocks(t))[0];
+    const then = table.head[1].filter(c => c.part === 'then');
+    expect(then.map(c => c.detail)).toEqual(['net', 'tax']);
+    expect(toMarkdown([table])).toContain('`net`');
+    expect(toHtml([table])).toContain('net</code>');
+    // a name alone, or a label that is the name, shows one time
+    t.outputs = [{ ...t.outputs[0], name: 'net', label: 'net' }, { ...t.outputs[1], label: undefined }];
+    expect(tablesOf(tableBlocks(t))[0].head[1].filter(c => c.part === 'then').map(c => [c.text.replace(/ \(.*/, ''), c.detail])).toEqual([['net', undefined], ['tax', undefined]]);
+  });
+  it('a type with allowed values and a constraint shows both', () => {
+    const model = loan();
+    model.itemDefinitions.push({ id: 't_small', name: 'tSmall', typeRef: 'number', isCollection: false, components: [], allowedValues: { text: '> 0' }, typeConstraint: { text: '< 10' } } as never);
+    const text = toMarkdown(modelDoc(model));
+    expect(text).toContain('`> 0`<br>`and also: < 10`');
+  });
+});
