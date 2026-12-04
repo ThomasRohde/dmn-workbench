@@ -17,19 +17,24 @@ export const plainText = (s: string) => s
 /** Text in a table cell: no bar ends the cell, and a new line stays a new line. */
 const inCell = (s: string) => plainText(s).replace(/\r?\n/g, '<br>');
 
-/** FEEL in a table cell. Backticks would not survive a bar or a new line in every reader, so each line gets its own. */
-function codeCell(s: string): string {
-  if (!s) return '';
+/**
+ * FEEL as code, one piece for each line: a code span does not survive a new line in every reader.
+ * `inTable`: a bar inside backticks still ends a table cell, so it is escaped there, and only there.
+ */
+function codeLines(s: string, inTable: boolean): string[] {
+  if (!s) return [];
   return s.split(/\r?\n/).map(line => {
     if (!line.trim()) return '';
     // one backtick more than the longest run in the line, so no run in the text can end the code
     const fence = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map(run => run.length)) + 1);
     const pad = line.includes('`') ? ' ' : '';
-    // A bar inside backticks still ends the cell, so it is escaped. Leading spaces show the nesting.
+    // Leading spaces show the nesting.
     const indent = line.match(/^ */)![0].length;
-    return '&nbsp;'.repeat(indent) + fence + pad + line.trim().replace(/\|/g, '\\|') + pad + fence;
-  }).join('<br>');
+    return '&nbsp;'.repeat(indent) + fence + pad + (inTable ? line.trim().replace(/\|/g, '\\|') : line.trim()) + pad + fence;
+  });
 }
+/** FEEL in a table cell. */
+const codeCell = (s: string) => codeLines(s, true).join('<br>');
 const cell = (c: Cell) => (c.code ? codeCell(c.text) : inCell(c.text)) + (c.detail ? '<br>' + codeCell(c.detail) : '');
 
 const PART = { when: 'When', then: 'Then', note: 'Note' } as const;
@@ -57,7 +62,7 @@ export function toMarkdown(blocks: Block[], diagram?: string | null): string {
     switch (b.kind) {
       case 'heading': out.push(`${'#'.repeat(b.level)} ${plainText(b.text.replace(/\r?\n/g, ' '))}`); break;
       case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${plainText(l.trim())}_`).join('  \n') : plainText(b.text).replace(/\r?\n/g, '  \n')); break;
-      case 'facts': out.push(b.rows.map(r => `- **${plainText(r.label)}:** ${r.code ? codeCell(r.value).replace(/<br>/g, '; ') : plainText(r.value.replace(/\r?\n/g, ' '))}`).join('\n')); break;
+      case 'facts': out.push(b.rows.map(r => `- **${plainText(r.label)}:** ${r.code ? codeLines(r.value, false).filter(Boolean).join('; ') : plainText(r.value.replace(/\r?\n/g, ' '))}`).join('\n')); break;
       case 'table': out.push(table(b)); break;
       case 'code': out.push(fenced(b.text)); break;
       case 'diagram':
