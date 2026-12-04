@@ -35,6 +35,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that is a list or a group shows as people read it, with "Use the result", "Edit", "Do not check"
   and, when the check fails, "What differs?". A value without a type in the model gets its fields from
   the value. An input without a type has a hint in plain words. Yes or no fields say "Yes" and "No".
+- **Readable values in the wizard and its record.** The wizard and the workbench now draw a value from
+  the same rules (`value-shape.ts`), so a value reads the same in both. A question without a type in
+  the model has the hint "Write a number or a text." (label `anyHint`). In the record of a guided
+  wizard, the answer log is the last part, under the heading "Technical details".
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.

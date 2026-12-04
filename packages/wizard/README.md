@@ -253,7 +253,7 @@ The specification is the base. These are the places where this package does some
 | Status of a design | A model code | Shown with the text from `results.reasons[status]` when there is one |
 | YAML | Safe loader, no duplicate or non-text keys | Also no anchors, aliases, merge keys or custom tags |
 | Trace | Shows answers and findings | Each answer in the trace is also a button that goes back to that question (later answers are kept) |
-| Answer log | Events | `GuidedWizard.load(events)` replays a saved log and rejects it as a whole when one event does not fit. The record includes the log as JSON |
+| Answer log | Events | `GuidedWizard.load(events)` replays a saved log and rejects it as a whole when one event does not fit. The record includes the log as JSON, as its last part under "Technical details" |
 | Unknown keys | Not said | A warning ("not used"); a wrong key inside `bind` is an error |
 
 ## Example

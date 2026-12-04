@@ -255,7 +255,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const id = uid('wz-f');
       const path = pathOf(segments);
       const errorId = `${id}-e`;
-      const help = [f.help, f.hint].filter(Boolean).join(' ');
+      // a field without a type in the model: a hint in plain words, when the author gave no help text
+      const help = [f.help, f.hint ?? (f.kind === 'any' && !f.help && !f.placeholder ? L.anyHint : '')].filter(Boolean).join(' ');
       const helpId = help && !compact ? `${id}-h` : null;
       const value = wizard.getValue(step.input, segments);
       const set = (v: unknown) => wizard.setValue(step.input, segments, v);
@@ -291,7 +292,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const area = h('textarea', { id, class: 'wz-input wz-textarea', rows: '3', placeholder: f.placeholder, 'aria-describedby': describedBy, ...name });
         area.value = value === null || value === undefined ? '' : typeof value === 'string' ? value : JSON.stringify(value);
         area.addEventListener('input', () => {
-          // A field without a type takes JSON (a number, a list, a map) or plain text.
+          // A field without a type: a number is a number, true and false are yes and no, a list or a map can be written as JSON, all else is text.
           const text = area.value.trim();
           let parsed: unknown = text;
           if (f.kind === 'any' && text) {

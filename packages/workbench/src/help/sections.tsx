@@ -550,7 +550,7 @@ results:
         </ul>
 
         <Sub id="wizards-record">The decision record</Sub>
-        <p>At the end of a wizard, the user can copy or download a decision record. It is a text (Markdown) with the result, the reasons, the inputs and the problems. It is marked <b>Proposed</b>. In guided mode it also has the answer log, so that the route can be played again.</p>
+        <p>At the end of a wizard, the user can copy or download a decision record. It is a text (Markdown) with the result, the reasons, the inputs and the problems. It is marked <b>Proposed</b>. In guided mode it also has the answer log, so that the route can be played again. The log is the last part of the record, under the heading <b>Technical details</b>: a reader can skip it.</p>
       </>
     ),
   },

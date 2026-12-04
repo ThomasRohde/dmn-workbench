@@ -83,6 +83,9 @@ describe('the guided record', () => {
       'Nothing here is verified.',
     ]) expect(text).toContain(part);
     expect(text).toContain(`\`\`\`json\n${JSON.stringify(w.events)}\n\`\`\``);
+    // the answer log is for a tool: it is the last part, under its own heading, after the parts for the reader
+    expect(text.indexOf('## Technical details')).toBeGreaterThan(text.indexOf('## Notes for the Architecture Decision Record'));
+    expect(text.indexOf('```json')).toBeGreaterThan(text.indexOf('## Technical details'));
   });
 
   it('keeps unanswered, uncertain, skipped and failed checks apart, and a planned change apart from evidence', () => {

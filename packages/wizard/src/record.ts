@@ -126,7 +126,6 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
     line(`${i + 1}. ${md(t.stage)}: ${md(t.title)}${about ? ` (${about})` : ''}  `, `   Answer: **${t.answerLabels.map(md).join('; ')}** (${ids.map(code).join(', ')})`);
   });
   if (trail.length) line('');
-  line('Answer log, for replay:', '', '```json', JSON.stringify(wizard.events.slice(0, wizard.cursor)), '```', '');
 
   // ADR guidance
   if (s.adr) {
@@ -142,6 +141,9 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
     if (result) section('Next steps for this result', result.routeActions);
     section('Sources', a.sources);
   }
+
+  // for a tool, not for the reader: the last part of the record
+  line('## Technical details', '', 'Answer log, for replay. A tool reads it to play the same route again.', '', '```json', JSON.stringify(wizard.events.slice(0, wizard.cursor)), '```', '');
 
   if (s.trace?.boundary) line('---', '', md(s.trace.boundary), '');
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
