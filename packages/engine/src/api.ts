@@ -28,6 +28,23 @@ export interface EvaluationResult {
   issues: Issue[];
   /** Every call of a BKM or decision service in this run, in call order (at most 500). */
   invocations: InvocationTrace[];
+  /**
+   * For each BKM or decision service that was called in this run (by its id): the number of calls, and the
+   * rules of its table that matched and that gave the result in any call. This counts every call, also the
+   * calls after the first 500 that `invocations` does not have.
+   */
+  functionRules?: Record<string, FunctionRules>;
+  /**
+   * For each decision with a decision table (by its id): the rules that matched and that gave the result in
+   * any evaluation of this run. A decision can be evaluated more than one time: a decision service evaluates
+   * its decisions with the arguments of each call, and those results are not in `decisions`.
+   */
+  decisionRules?: Record<string, { matchedRules: number[]; selectedRules: number[] }>;
+}
+export interface FunctionRules {
+  calls: number;
+  matchedRules: number[];
+  selectedRules: number[];
 }
 
 export interface DecisionResult {
@@ -134,6 +151,8 @@ export interface InvocationTrace {
   arguments: Record<string, unknown>;
   value: FeelValue;
   json: unknown;
+  /** Present when the logic of the BKM is a decision table: the rules that matched in this call. */
+  table?: TableTrace;
 }
 
 /** Result of the gap and overlap check of one decision table. */

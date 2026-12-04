@@ -122,6 +122,8 @@ export interface GridProps {
   removed?: Map<number, TableRule[]>;
   /** Rules to point out, for example the rules of an overlap. */
   flagged?: Set<number>;
+  /** Rules that no test case reaches. */
+  untested?: Set<number>;
   /** A nested table inside a boxed expression: no "ask Copilot" link, and it scrolls with the page it is in. */
   nested?: boolean;
   /** The name of the table for the title cell: the name of the decision or the function. */
@@ -171,7 +173,7 @@ function CellEditor(props: {
   );
 }
 
-export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, nested, name, valueOf, mutate }: GridProps) {
+export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, untested, nested, name, valueOf, mutate }: GridProps) {
   const cols = useMemo<Col[]>(() => [
     ...table.inputs.map((_, i) => ({ part: 'input' as const, i })),
     ...table.outputs.map((_, i) => ({ part: 'output' as const, i })),
@@ -602,12 +604,14 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
               const hit = trace?.selectedRules.includes(r) ? 'hit' : trace?.matchedRules.includes(r) ? 'hit-other' : '';
               const mark = marks?.get(r);
               const flag = flagged?.has(r);
+              const noTest = !!untested?.has(r) && !mark;
               return (
                 <Fragment key={rule.id ?? r}>
                   {removed?.get(r)?.map(gone => removedRow(gone))}
                   <div role="row" aria-rowindex={r + (showVals ? 5 : 3)} class={`dt-row ${hit} ${mark ? 'prop-' + mark : ''}${flag ? ' flag' : ''}${a.r === r ? ' current' : ''}`}>
-                    <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: Math.max(a.c, 0) }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : flag ? 'One of the rules that overlap' : undefined}>
+                    <div class="idx" onMouseDown={e => { e.preventDefault(); setEditing(null); setActive({ r, c: Math.max(a.c, 0) }); focusGrid(); }} title={hit === 'hit' ? 'This rule gives the result for the selected test case' : hit ? 'This rule matches too' : mark ? 'Proposed' : noTest ? 'No test case reaches this rule' : flag ? 'One of the rules that are pointed out' : undefined}>
                       {hit === 'hit' ? <IconCheck /> : mark === 'added' ? '+' : r + 1}
+                      {noTest && <i class="no-test" data-no-test role="img" aria-label="No test case reaches this rule" />}
                     </div>
                     {cols.map((_, c) => cell(r, c))}
                   </div>

@@ -475,7 +475,12 @@ export class EngineImpl implements Engine {
       }
     }
     for (const d of targets) run.decision(d.unit, d.e);
-    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
+    const functionRules: NonNullable<EvaluationResult['functionRules']> = {};
+    for (const [id, h] of run.functionRules) functionRules[id] = { calls: h.calls, matchedRules: [...h.matched].sort((a, b) => a - b), selectedRules: [...h.selected].sort((a, b) => a - b) };
+    const decisionRules: NonNullable<EvaluationResult['decisionRules']> = {};
+    const sorted = (s: Set<number>) => [...s].sort((a, b) => a - b);
+    for (const [id, h] of run.decisionRules) decisionRules[id] = { matchedRules: sorted(h.matched), selectedRules: sorted(h.selected) };
+    const out: EvaluationResult = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules, decisionRules };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
       // A decision of an imported model has its qualified name as key. A decision of the main model wins when both have the same key.
@@ -1071,6 +1076,12 @@ class Run {
   private visiting: string[] = [];
   private visitingNames: string[] = [];
   invocations: InvocationTrace[] = [];
+  /** The calls and the rules of the table of each function, over all calls of the run. A run inside a decision service shares it. */
+  functionRules = new Map<string, { calls: number; matched: Set<number>; selected: Set<number> }>();
+  /** The rules of the table of each decision that matched and that gave the result, over every evaluation of the run. A run inside a decision service shares it. */
+  decisionRules = new Map<string, { matched: Set<number>; selected: Set<number> }>();
+  /** The trace of the table of the function body that ran last. `recorded` puts it on the call. */
+  private lastTable: TableTrace | undefined;
   /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
   structural: Issue[] = [];
   private caller: string | undefined;
@@ -1292,7 +1303,14 @@ class Run {
         } finally {
           this.caller = outer;
         }
-        if (trace.table) result.table = trace.table;
+        if (trace.table) {
+          result.table = trace.table;
+          // also for a run inside a decision service, whose result is not in the result of the evaluation
+          let hits = this.decisionRules.get(id);
+          if (!hits) this.decisionRules.set(id, (hits = { matched: new Set(), selected: new Set() }));
+          for (const r of trace.table.matchedRules) hits.matched.add(r);
+          for (const r of trace.table.selectedRules) hits.selected.add(r);
+        }
         if (trace.entries) result.entries = trace.entries;
         value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
       }
@@ -1345,11 +1363,23 @@ class Run {
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
   private recorded(unit: EngineImpl, e: BusinessKnowledgeModel | DecisionService, params: string[], invoke: (args: FeelValue[]) => FeelValue): FeelFunction {
     return new FeelFunction(e.name, params, (args) => {
+      this.lastTable = undefined;
       const value = invoke(args);
+      const table = this.lastTable as TableTrace | undefined;
+      this.lastTable = undefined;
+      // every call counts here, also when the list of calls is full
+      const key = unit.key(e.id);
+      let hits = this.functionRules.get(key);
+      if (!hits) this.functionRules.set(key, (hits = { calls: 0, matched: new Set(), selected: new Set() }));
+      hits.calls++;
+      if (table) {
+        for (const r of table.matchedRules) hits.matched.add(r);
+        for (const r of table.selectedRules) hits.selected.add(r);
+      }
       if (this.invocations.length < 500) {
         const named: Record<string, unknown> = {};
         params.forEach((p, i) => (named[p] = toJson(args[i] ?? null)));
-        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value), ...(table ? { table } : {}) });
       }
       return value;
     });
@@ -1389,6 +1419,8 @@ class Run {
           const inner = new Run(unit, this.rt, this);
           inner.inputs = this.inputs;
           inner.invocations = this.invocations;
+          inner.functionRules = this.functionRules;
+          inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;
@@ -1461,7 +1493,10 @@ class Run {
       }
       this.depth++;
       try {
-        const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
+        const trace: { table?: TableTrace } = {};
+        const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, trace));
+        // Set after the body: a call inside the body has set and read its own trace by now.
+        this.lastTable = trace.table;
         // A function body with a declared type: the result must fit it, as for a decision.
         // The type can be written on the body or on the function itself.
         return this.fitType(this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);

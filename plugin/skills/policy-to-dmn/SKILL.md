@@ -121,8 +121,11 @@ Follow the skill `dmn-tests`. For a policy text also:
 
 ## 7. The coverage report
 
-When the model is ready, check and report. Use `validate_model`, `get_test_cases`, and `get_rule`
-for each rule of each table (it lists the test cases that reach the rule).
+When the model is ready, check and report. Call `get_coverage`: one answer has the test cases that
+reach each rule, the source of each rule and element, and the lists `rulesWithNoTest`,
+`rulesWithNoSource`, `assumptions` and `decisionsWithNoExpectation`. Its `sources` say where each
+clause is in the model. Use `validate_model` for the problems, and read the count of the test cases
+with a warning: it must be 0, or you say why not.
 
 Give the user this, in this order:
 

@@ -5,6 +5,7 @@
  */
 import { noteFields, warningsOf, warningNote } from '../input-check';
 import type { State } from '../store';
+import { coverage } from '../coverage';
 import type { DmnModel } from '../engine';
 import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL, type AnyNode } from '../model-ops';
 import { whyText } from '../describe';
@@ -24,7 +25,7 @@ const typeOut = (d: DmnModel['itemDefinitions'][number]): Record<string, unknown
 /** Answer one of the extra actions. Gives undefined when the action is not one of them. */
 export function agentExtras(s: State, action: string, input: Record<string, any>, tools: AgentTools): unknown {
   const model = s.model;
-  if (!['get_neighbourhood', 'get_rule', 'get_data_types', 'get_test_cases'].includes(action)) return undefined;
+  if (!['get_neighbourhood', 'get_rule', 'get_data_types', 'get_test_cases', 'get_coverage'].includes(action)) return undefined;
   if (!model) throw new Error('No model is open in the workbench.');
   switch (action) {
     case 'get_neighbourhood': {
@@ -91,6 +92,23 @@ export function agentExtras(s: State, action: string, input: Record<string, any>
           return t.inputs.map((inp, i) => ({ element: e.name, input: inp.expression.text.trim(), typeRef: inp.expression.typeRef, allowedValues: inp.inputValues?.text, cells: [...new Set(t.rules.map(r => r.inputEntries[i]?.text.trim() || '-'))].slice(0, 30) }));
         }),
         note: 'Change a type with propose_change: add_type, update_type {name, typeRef?, allowedValues?, fields?}, set_type {element, typeRef}.',
+      };
+    }
+    case 'get_coverage': {
+      const el = input.element === undefined || input.element === '' ? undefined : tools.needElement(model, input.element);
+      if (el && el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${nodeLabel(el)}" is not a decision or a BKM, so it has no coverage.`);
+      // An element of an imported model is not in this model. Its coverage belongs to the file of that model.
+      if (el && !model.drgElements.some(e => e.id === el.id)) throw new Error(`"${nodeLabel(el)}" is an element of an imported model. get_coverage reads the model that is open: open the file of the imported model for its coverage.`);
+      const c = coverage(model, s.tests, s.results, el?.id);
+      const { summary, tables, elements, sources, ...lists } = c;
+      // the summary and the short lists come first: they say what needs attention
+      return {
+        ...(el ? { element: nodeLabel(el) } : {}), summary,
+        ...(summary.testCasesWithWarnings ? { warning: warningNote(summary.testCasesWithWarnings) } : {}),
+        ...lists, sources,
+        tables: tables.map(({ elementId: _id, ...t }) => t),
+        elements: elements.map(({ elementId: _id, ...e }) => e),
+        howToRead: 'A test case reaches a rule when every input cell of the rule matches. The source of a rule is the first part of its note, up to the first colon. A note that starts with "Assumption:" marks a rule that the text does not have. The source of an element is "Source: ..." in its description or in a note on the diagram, or a knowledge source that it is linked to. A test case carries a source when its name starts with it.',
       };
     }
     case 'get_test_cases': {

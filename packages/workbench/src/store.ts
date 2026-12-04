@@ -30,6 +30,7 @@ import { describeImportChanges } from './imports/ops';
 import { importsMaybeChanged, loadImportsOf, applyLoadedImports, onImportFileChanged, describeImports, prepareImportOperations, importableModels, importedNames, homeOf, issueText } from './imports/state';
 
 import { caseNotes, noteFields, warningsOf, warningNote, type CaseNotes } from './input-check';
+import { coverage } from './coverage';
 
 declare const __ENGINE__: string;
 
@@ -122,6 +123,8 @@ export interface State {
   goTo: boolean;
   /** The Export dialog is open. */
   exportOpen: boolean;
+  /** The Coverage view is open. */
+  coverageOpen: boolean;
   editCase: number | null;
   railOpen: boolean;
   toast: { text: string; kind: 'info' | 'error'; at: number } | null;
@@ -153,7 +156,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, editCase: null, railOpen: true, toast: null,
+  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
@@ -1020,12 +1023,15 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const model = open();
       runNow();
       const ends = looseEnds(model);
+      const covered = coverage(model, state.tests, state.results);
       return {
         problems: state.issues.map(issueLine),
         tables: model.drgElements.filter(hasTable).map(el => describeCheck(model, el)),
         inputsThatNoDecisionReads: ends.unusedInputs, elementsWithoutLogic: ends.noLogic,
         tests: testCounts(state.results),
         testCasesWithWarnings: state.tests.cases.map((c, i) => ({ name: c.name, warnings: warningsOf(state.results[i]) })).filter(x => x.warnings.length),
+        // the short lists of get_coverage
+        rulesWithNoTest: covered.rulesWithNoTest, decisionsWithNoExpectation: covered.decisionsWithNoExpectation, rulesWithNoSource: covered.rulesWithNoSource,
       };
     }
     case 'evaluate_case': {

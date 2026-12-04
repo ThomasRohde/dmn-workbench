@@ -42,6 +42,11 @@ export const PROMPTS: PromptInfo[] = [
     text: a => `Read and follow the skill policy-to-dmn. Build a DMN model in DMN Workbench from this policy text. First call get_model_summary to see what is open. Show the list of the clauses and the scope first. Then propose the map and the data types, then the logic of each decision with its test cases, in small proposals. Give each rule its source, and mark each assumption. Check each table with analyze_table, and end with the coverage report. ${RULE}\n\nThe policy text:\n\n${a.policy ?? ''}`,
   },
   {
+    name: 'check_coverage', title: 'Check the coverage of the policy', description: 'Report the rules with no test case, the rules with no source, the assumptions, and where each clause is in the model.',
+    args: [],
+    text: () => `Check the coverage of the policy in the open DMN model. Call get_coverage. Report in this order: how many rules have a source and a test case; each rule that no test case reaches; each rule with no source; each assumption; each decision with no expected result; the test cases with a warning; and a short table of the sources (clause, where it is in the model, its test cases). Say what you would do first. Do not propose a change yet. ${RULE}`,
+  },
+  {
     name: 'write_wizard', title: 'Write the wizard of the model', description: 'Write or improve the wizard sidecar, so that the model becomes a questionnaire for people.',
     args: [],
     text: () => `Write or improve the wizard sidecar of the open DMN model. Call get_wizard_sidecar first: it gives the text, the mode, the problems, the names of the model and the format. Write for the person who answers. Check your text with validate_wizard before you propose it. ${RULE}`,

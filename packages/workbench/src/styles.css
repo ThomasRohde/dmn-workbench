@@ -924,6 +924,19 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 
 /* the Export dialog */
 .dialog.export-dialog { width: min(760px, 100%); }
+.dialog.coverage-dialog { width: min(980px, 100%); }
+.coverage-dialog .dialog-body { gap: 14px; }
+.cov-facts { display: flex; flex-wrap: wrap; gap: 8px; }
+.cov-fact { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-1); font-size: 13px; color: var(--fg-2); }
+.cov-fact.warn { background: var(--color-warning-bg); color: var(--color-warning-ink); border-color: transparent; }
+.cov-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.cov-table th { text-align: left; font-weight: 500; color: var(--fg-2); padding: 6px 10px; border-bottom: 1px solid var(--border-1); position: sticky; top: -20px; background: var(--bg-surface); }
+.cov-table td { padding: 5px 10px; border-bottom: 1px solid var(--border-1); vertical-align: top; }
+.cov-table tr.cov-element td { padding-top: 12px; font-weight: 500; }
+.cov-mark { margin-right: 4px; background: var(--color-warning-bg); color: var(--color-warning-ink); border-color: transparent; }
+.cov-mark.no-test, .cov-mark.no-expectation { background: var(--color-danger-bg); color: var(--color-danger); }
+.cov-sources { display: flex; flex-direction: column; gap: 8px; }
+.idx .no-test { position: absolute; left: 5px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-warning); }
 .ex-part { display: flex; flex-direction: column; gap: 12px; }
 .ex-head { display: flex; flex-direction: column; gap: 2px; }
 .ex-preview { display: grid; place-items: center; padding: 12px; height: min(340px, 42vh); border: 1px solid var(--border-1); border-radius: var(--radius-sm); background: #fff; overflow: hidden; }

@@ -68,6 +68,7 @@ start at 1.
 | `analyze_table` | Check one decision table for gaps and overlaps, with example values. |
 | `validate_wizard` | Check the sidecar. With `sidecar`, it checks a text that you give, before you propose it. |
 | `get_test_cases` | Read the test cases with their results. |
+| `get_coverage` | Read the coverage in one answer: the test cases that reach each rule, the source of each rule and element, and the lists of what has no test, no source or is an assumption. |
 | `run_tests` | Run all test cases. |
 | `evaluate_case` | Evaluate the model for one set of input values, with the reason for each result. It changes nothing. Use it to try values before you write a test case. |
 | `evaluate_cases` | Evaluate many rows of input values in one call and compare each with its expected results. Each row has an `id`. The answer has the counts and the rows that do not match. It changes nothing and does not touch the saved test cases. Use it to check a model against a data set. |

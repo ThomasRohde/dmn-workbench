@@ -23,6 +23,23 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A Coverage view: what did nobody test, and where does each rule come from?** The button
+  "Coverage" in the test rail (and "Go to") opens it. It has one row for each rule of each decision
+  table and for each decision: the source, the count of the test cases that reach it, and a mark
+  for "No test", "No source", "Assumption" and "No expected result". "Show only what needs
+  attention" hides the rest. A click on a rule opens its table and marks the rule. A second table
+  lists each source with the rules, the elements and the test cases that carry it. The source of a
+  rule is the first part of its note, up to the first colon ("Art. 16(b): ..."). A note that starts
+  with "Assumption:" marks a rule that the text does not have.
+- **A decision table marks a rule that no test case reaches.** The rule has a small orange dot
+  beside its number. A table in a BKM is counted through the calls of the function.
+- **A new read action for an assistant: `get_coverage`.** One answer has, for each rule (also in a
+  BKM), its note, its source and the test cases that reach it, and the short lists
+  `rulesWithNoTest`, `decisionsWithNoExpectation`, `rulesWithNoSource`, `assumptions` and
+  `elementsWithNoSource`. `sources` says where each clause is in the model. `validate_model` has
+  the first three lists too. The new request "Check the coverage of the policy" (on the canvas, in
+  the test rail and as MCP prompt `check_coverage`) uses it. Before, an assistant needed one call
+  of `get_rule` for each rule.
 - **A test case with input in a wrong form shows a warning.** A case can pass for a wrong reason:
   when an input value does not fit the model, the model reads "no value", and a rule for "no value"
   can still give the expected result. Now each case is checked: a wrong kind of value (text where a

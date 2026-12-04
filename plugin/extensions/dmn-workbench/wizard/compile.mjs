@@ -12176,7 +12176,12 @@ var EngineImpl = class _EngineImpl {
       }
     }
     for (const d of targets) run.decision(d.unit, d.e);
-    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
+    const functionRules = {};
+    for (const [id, h2] of run.functionRules) functionRules[id] = { calls: h2.calls, matchedRules: [...h2.matched].sort((a, b) => a - b), selectedRules: [...h2.selected].sort((a, b) => a - b) };
+    const decisionRules = {};
+    const sorted = (s) => [...s].sort((a, b) => a - b);
+    for (const [id, h2] of run.decisionRules) decisionRules[id] = { matchedRules: sorted(h2.matched), selectedRules: sorted(h2.selected) };
+    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules, decisionRules };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
       if (r.modelNamespace === void 0 || !this.byName.has(normalizeName(r.qualifiedName ?? r.name))) out.values[r.qualifiedName ?? r.name] = r.json;
@@ -12720,6 +12725,10 @@ var Run = class _Run {
     this.visiting = [];
     this.visitingNames = [];
     this.invocations = [];
+    /** The calls and the rules of the table of each function, over all calls of the run. A run inside a decision service shares it. */
+    this.functionRules = /* @__PURE__ */ new Map();
+    /** The rules of the table of each decision that matched and that gave the result, over every evaluation of the run. A run inside a decision service shares it. */
+    this.decisionRules = /* @__PURE__ */ new Map();
     /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
     this.structural = [];
     this.functions = /* @__PURE__ */ new Map();
@@ -12914,7 +12923,13 @@ var Run = class _Run {
         } finally {
           this.caller = outer;
         }
-        if (trace.table) result.table = trace.table;
+        if (trace.table) {
+          result.table = trace.table;
+          let hits = this.decisionRules.get(id);
+          if (!hits) this.decisionRules.set(id, hits = { matched: /* @__PURE__ */ new Set(), selected: /* @__PURE__ */ new Set() });
+          for (const r of trace.table.matchedRules) hits.matched.add(r);
+          for (const r of trace.table.selectedRules) hits.selected.add(r);
+        }
         if (trace.entries) result.entries = trace.entries;
         value = this.fitType(value, d.variable.typeRef ?? expressionType(d.expression), `The result of "${d.name}"`, where);
       }
@@ -12958,11 +12973,22 @@ var Run = class _Run {
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
   recorded(unit, e, params, invoke) {
     return new FeelFunction(e.name, params, (args) => {
+      this.lastTable = void 0;
       const value = invoke(args);
+      const table = this.lastTable;
+      this.lastTable = void 0;
+      const key = unit.key(e.id);
+      let hits = this.functionRules.get(key);
+      if (!hits) this.functionRules.set(key, hits = { calls: 0, matched: /* @__PURE__ */ new Set(), selected: /* @__PURE__ */ new Set() });
+      hits.calls++;
+      if (table) {
+        for (const r of table.matchedRules) hits.matched.add(r);
+        for (const r of table.selectedRules) hits.selected.add(r);
+      }
       if (this.invocations.length < 500) {
         const named = {};
         params.forEach((p, i) => named[p] = toJson(args[i] ?? null));
-        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value), ...table ? { table } : {} });
       }
       return value;
     });
@@ -13001,6 +13027,8 @@ var Run = class _Run {
           const inner = new _Run(unit, this.rt, this);
           inner.inputs = this.inputs;
           inner.invocations = this.invocations;
+          inner.functionRules = this.functionRules;
+          inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;
@@ -13070,7 +13098,9 @@ var Run = class _Run {
       }
       this.depth++;
       try {
-        const result = this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));
+        const trace = {};
+        const result = this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, trace));
+        this.lastTable = trace.table;
         return this.fitType(this.fitType(result, def.body.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;
