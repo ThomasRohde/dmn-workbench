@@ -59,17 +59,23 @@ export function wrapText(text: string, width: number, maxLines: number, font: Fo
   const fits = (s: string) => measure(s, font) <= width;
   const lines: string[] = [];
   const paragraphs = keepBreaks ? text.split(/\r?\n/) : [text.replace(/\s+/g, ' ').trim()];
+  // one line more than what shows is enough to know that the text is cut: the rest is not measured
+  const enough = () => lines.length > maxLines;
   for (const paragraph of paragraphs) {
+    if (enough()) break;
     let line = '';
-    for (let word of paragraph.split(/\s+/).filter(Boolean)) {
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      if (enough()) break;
       if (line && fits(line + ' ' + word)) { line += ' ' + word; continue; }
       if (line) { lines.push(line); line = ''; }
       // a word that does not fit on a line of its own is cut between characters, never inside one (an emoji is two units)
       let rest = Array.from(word);
-      while (rest.length > 1 && !fits(rest.join(''))) {
-        let cut = rest.length - 1;
-        while (cut > 1 && !fits(rest.slice(0, cut).join(''))) cut--;
-        lines.push(rest.slice(0, cut).join(''));
+      while (rest.length > 1 && !enough() && !fits(rest.join(''))) {
+        // the start that fits grows from one character: a line holds few characters, the word can hold thousands
+        let cut = 1;
+        let head = rest[0];
+        while (cut < rest.length - 1 && fits(head + rest[cut])) head += rest[cut++];
+        lines.push(head);
         rest = rest.slice(cut);
       }
       line = rest.join('');
