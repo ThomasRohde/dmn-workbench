@@ -26,10 +26,6 @@ export interface BatchRow {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** JSON text with the keys of each object in order, so the same values in another order give the same text. */
-const stable = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x)
-  ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
-
 export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
   const cases = input.cases;
   if (!Array.isArray(cases) || !cases.length) throw new Error('Give the rows in "cases": a list of { id, inputs, expect }.');
@@ -74,7 +70,8 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
   // The same inputs are evaluated one time. Each row still gets its own result.
   const seen = new Map<string, { values?: Record<string, unknown>; problems?: string[]; errors?: string[]; error?: string }>();
   const run = (inputs: Record<string, unknown>, targets: string[] | undefined) => {
-    const key = stable([inputs, targets ?? null]);
+    // The order of the keys stays in the key: FEEL can see it (get entries), so another order can be another result.
+    const key = JSON.stringify([inputs, targets ?? null]);
     let r = seen.get(key);
     if (!r) {
       try {
@@ -122,7 +119,7 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
   const more = listed.length - (offset + page.length);
   return {
     evaluated: rows.length,
-    differentInputs: new Set((cases as { inputs: unknown }[]).map(c => stable(c.inputs))).size,
+    differentInputs: new Set((cases as { inputs: unknown }[]).map(c => JSON.stringify(c.inputs))).size,
     withExpectation: (cases as { expect?: Record<string, unknown> }[]).filter(c => c.expect && Object.keys(c.expect).length).length,
     matches: counts.match,
     mismatches: counts.mismatch,
