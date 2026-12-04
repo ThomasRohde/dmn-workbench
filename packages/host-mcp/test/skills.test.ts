@@ -1,5 +1,5 @@
 /**
- * The skills over MCP: the four skills of the plugin that fit every host, and the edition of the skill
+ * The skills over MCP: the five skills of the plugin that fit every host, and the edition of the skill
  * `dmn-workbench` for an MCP client. A real client reads them through the Skills extension and through the tool.
  */
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '../../..');
 const PLACES = [resolve(root, 'plugin/skills'), resolve(here, '../skills')];
 const TOKEN = 'a-secret-token-for-the-test-0123456789';
-const NAMES = ['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'wizard-sidecar'];
+const NAMES = ['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'policy-to-dmn', 'wizard-sidecar'];
 const read = (path: string) => readFileSync(resolve(root, path), 'utf8').replace(/\r\n/g, '\n');
 const workbench = { actionList: ACTIONS.map(action => ({ ...action, run: async () => ({ ok: true }) })) as Action[] };
 
@@ -39,7 +39,7 @@ afterAll(async () => {
 });
 
 describe('the skills that the server reads', () => {
-  it('there are the five skills, each with its description', () => {
+  it('there are the six skills, each with its description', () => {
     expect(loaded.skills.map(skill => skill.name)).toEqual(NAMES);
     for (const skill of loaded.skills) {
       expect(skill.description).toMatch(/^Use when /);
@@ -47,7 +47,7 @@ describe('the skills that the server reads', () => {
       expect(skill.body).not.toMatch(/^---/);
     }
   });
-  it('four are the skills of the plugin, and dmn-workbench is the edition for an MCP client', () => {
+  it('five are the skills of the plugin, and dmn-workbench is the edition for an MCP client', () => {
     for (const name of NAMES.filter(n => n !== 'dmn-workbench')) expect(read(`plugin/skills/${name}/SKILL.md`)).toContain(loaded.skills.find(skill => skill.name === name)!.body);
     const own = loaded.skills.find(skill => skill.name === 'dmn-workbench')!;
     expect(read('packages/host-mcp/skills/dmn-workbench/SKILL.md')).toContain(own.body);
@@ -92,7 +92,7 @@ describe('the edition of dmn-workbench for an MCP client', () => {
 });
 
 describe('a client that knows the Skills extension', () => {
-  it('lists the five skills and reads each one, with a checked digest', async () => {
+  it('lists the six skills and reads each one, with a checked digest', async () => {
     const skills = new SkillsClient(await connect());
     expect(skills.supported).toBe(true);
     const listing = await skills.list();

@@ -170,7 +170,7 @@ export const ACTIONS: CopilotAction[] = [
   {
     id: 'build-model', label: 'Build a model from a policy text', hint: 'Paste the text of a policy. Copilot proposes the decisions, tables and tests.', places: ['canvas'], expects: 'proposal',
     input: { label: 'Policy text', placeholder: 'Paste the policy text here. For example: “A loan is approved when the credit score is 620 or more and the monthly instalment is at most 35% of the income …”', long: true },
-    request: c => `Build a DMN model from the policy text below${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Add test cases for the limits. Propose everything as one change.`,
+    request: c => `Build a DMN model from the policy text below${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
   },
   {
     id: 'check-model', label: 'Check the whole model', hint: 'Problems, gaps, overlaps, inputs that nothing reads, and missing tests.', places: ['canvas'], expects: 'either', when: c => !!c.model?.drgElements.length,

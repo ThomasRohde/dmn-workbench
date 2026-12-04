@@ -39,7 +39,7 @@ export const PROMPTS: PromptInfo[] = [
   {
     name: 'build_model', title: 'Build a model from a policy text', description: 'Propose decisions, tables, data types and test cases from the text of a policy or a set of business rules.',
     args: [{ name: 'policy', description: 'The text of the policy.', required: true }],
-    text: a => `Build a DMN model in DMN Workbench from this policy text. First call get_model_summary to see what is open. Propose the map and the data types first, then the logic of each decision with its test cases, in small proposals. Check each table with analyze_table. ${RULE}\n\nThe policy text:\n\n${a.policy ?? ''}`,
+    text: a => `Read and follow the skill policy-to-dmn. Build a DMN model in DMN Workbench from this policy text. First call get_model_summary to see what is open. Show the list of the clauses and the scope first. Then propose the map and the data types, then the logic of each decision with its test cases, in small proposals. Give each rule its source, and mark each assumption. Check each table with analyze_table, and end with the coverage report. ${RULE}\n\nThe policy text:\n\n${a.policy ?? ''}`,
   },
   {
     name: 'write_wizard', title: 'Write the wizard of the model', description: 'Write or improve the wizard sidecar, so that the model becomes a questionnaire for people.',

@@ -119,13 +119,14 @@ ready-made requests from the canvas.
 
 ## Install it as a Copilot plugin, with the skills
 
-The folder `plugin` is a Copilot plugin. It has the extension (the canvas) and five skills. A skill
+The folder `plugin` is a Copilot plugin. It has the extension (the canvas) and six skills. A skill
 is a text that tells the Copilot agent how to do one kind of work. With the skills, the agent knows
 how to drive the canvas and how to write each kind of file.
 
 | Skill | What it teaches the agent |
 |---|---|
 | `dmn-workbench` | To drive the canvas: read first, propose a change, and wait for the user. All actions. |
+| `policy-to-dmn` | To turn a policy, a law or a standard into a model: a list of the clauses first, a source on each rule, a mark on each assumption, a test case for each clause, and a coverage report. |
 | `dmn-modeling` | To build and review a DMN model: the elements, the order of work, tables with no gaps. |
 | `feel` | To write FEEL: expressions, the cells of a decision table, the usual mistakes. |
 | `dmn-tests` | To write test cases in `name.tests.yaml`. |

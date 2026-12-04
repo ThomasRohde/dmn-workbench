@@ -101,6 +101,13 @@ These examples are checked by the tests of the project against the engine.
 | `1 + null` | `null` |
 | `null = null` | `true` |
 | `"a" = 1` | `null` |
+| `median([600, 700, 650])` | `650` |
+| `max([1, 3, 2])` | `3` |
+| `max([])` | `null` |
+| `count([true, false, true][item = true])` | `2` |
+| `[{front: 31, back: 43}, {front: 37, back: 47}][front >= 37].back` | `[47]` |
+| `some l in [{front: 31}, {front: 37}] satisfies 35 <= l.front` | `true` |
+| `min(for s in [[600, 650], [700]] return min(s))` | `600` |
 <!-- feel examples: end -->
 
 ## Unary tests (input cells)
@@ -118,6 +125,7 @@ The value of the column is tested against the cell.
 | `< date("2026-01-01")` | is before the date |
 | `true` | is `true` |
 | `null` | has no value |
+| `< 580, null` | is below 580, or has no value |
 
 In a cell, `?` is the value of the column, for a test that needs a function:
 `string length(?) > 3`, `starts with(?, "DK")`.
@@ -148,6 +156,9 @@ In a cell, `?` is the value of the column, for a test that needs a function:
 - In an input cell, a value of `null` matches only `-` and `null`.
 - A decision table with no matching rule gives `null` (or the default output). That is the usual
   cause of an empty result. `analyze_table` finds such gaps.
+- A function that gets a value of the wrong kind gives `null` with no error. A list where a number
+  is expected (a COLLECT table with no `max()`) is the usual case. `if null > 1 then a else b`
+  gives `b`, so the fault can look like a correct answer.
 
 ## Types
 
