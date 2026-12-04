@@ -21,10 +21,9 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   `policy-to-dmn.SKILL.md` and `skill-changes.md`). Part (1), the skills, is done: the new skill
   `policy-to-dmn` and the changes to the other skills. The web page (`site/`) still says five
   skills. Each next part also changes skill text, as `skill-changes.md` says ("after function
-  ..."). Left: (2) strict
-  operations: `propose_change` refuses fields that it does not know, `set_table` and
-  `set_hit_policy` take an aggregation (SUM, MIN, MAX, COUNT), and a warning when the type of a
-  decision cannot be the result of its table; (3) a type check of test input (`propose_test_cases`,
+  ..."). Part (2) is done too: `propose_change` refuses a field that an operation does not know,
+  `set_table` and `set_hit_policy` take an aggregation (SUM, MIN, MAX, COUNT), and the check gives
+  a warning when the type of a decision cannot be the result of its table. Left: (3) a type check of test input (`propose_test_cases`,
   `evaluate_case`, `evaluate_cases`, `run_tests`, `validate_model`, and the test rail says
   "39 passed, 20 with warnings"); (4) a read action `get_coverage` and a Coverage view, with the
   source of each rule stored as real data in `extensionElements`. Then the second run of the four

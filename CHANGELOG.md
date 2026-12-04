@@ -8,6 +8,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **`propose_change` refuses a field that an operation does not know.** Before, a wrong field
+  (for example `aggregation` in a place where it did nothing, or `rule` in place of `index`) was
+  dropped without a word, and the assistant believed that the change was made. Now the proposal
+  is refused, and the message names the operation, the field and the fields that the operation
+  has. A name of an operation that does not exist is refused in the same way. Nothing changes
+  for a proposal that is right.
 - **The desktop app: the title bar and the menus have the look of the app.** The window has no title
   bar of Windows any more. The top of the window is one bar in the colours of the app: the menus
   File, Edit, View, Assistant and Help on the left, the name of the open folder, and the three
@@ -17,6 +23,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **An assistant can set the aggregation of a COLLECT table.** The operations `set_table` and
+  `set_hit_policy` of `propose_change` take `aggregation`: SUM, MIN, MAX or COUNT. The table then
+  gives one number and not a list. An empty text removes it. It is only allowed with the hit
+  policy COLLECT. The summary of the proposal says it, for example "hit policy changes to COLLECT
+  MAX (one number)".
+- **A warning when the type of a decision cannot be the result of its table.** A table with
+  COLLECT, RULE ORDER or OUTPUT ORDER gives a list. When the decision has the type of one value
+  (for example `number`), the check now says so. The same when a COLLECT table with an aggregation
+  has the type of a list.
 - **A skill for the way from a policy text to a model: `policy-to-dmn`.** The plugin and the MCP
   server now have six skills. The new one tells an assistant how to turn a policy, a law or a
   standard into a DMN model that a person can trust: read the full text and list its clauses
