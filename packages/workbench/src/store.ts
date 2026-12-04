@@ -29,6 +29,8 @@ import { importedModels, importsVersion, importedByName, importedInfo } from './
 import { describeImportChanges } from './imports/ops';
 import { importsMaybeChanged, loadImportsOf, applyLoadedImports, onImportFileChanged, describeImports, prepareImportOperations, importableModels, importedNames, homeOf, issueText } from './imports/state';
 
+import { caseNotes, noteFields, warningsOf, warningNote, type CaseNotes } from './input-check';
+
 declare const __ENGINE__: string;
 
 export type View = 'map' | 'focus' | 'split' | 'wizard' | 'help';
@@ -40,6 +42,8 @@ export interface CaseResult {
   checks: Record<string, Check>;
   /** null when the case expects nothing. */
   pass: boolean | null;
+  /** What is wrong with the input values, and the problems of the evaluation. A warning does not make a case fail. */
+  notes?: CaseNotes;
 }
 export interface Proposal {
   id: string; title: string; description: string;
@@ -194,6 +198,7 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   let runner: ReturnType<typeof engine.createEngine> | null = null;
   let fatal: string | undefined;
   try { runner = engine.createEngine(model); } catch (e: any) { fatal = String(e.message ?? e); }
+  const modelProblems = new Set(issues.map(i => i.message));
   const results = tests.cases.map((c): CaseResult => {
     if (!runner) return { evaluation: null, error: fatal, checks: {}, pass: false };
     try {
@@ -205,7 +210,7 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
         checks[name] = { expected, actual, pass: known && matchesExpected(expected, actual) };
       }
       const list = Object.values(checks);
-      return { evaluation, checks, pass: list.length ? list.every(k => k.pass) : null };
+      return { evaluation, checks, pass: list.length ? list.every(k => k.pass) : null, notes: caseNotes(model, c.inputs, evaluation, modelProblems, runner as never) };
     } catch (e: any) {
       return { evaluation: null, error: String(e.message ?? e), checks: {}, pass: false };
     }
@@ -225,7 +230,7 @@ function scheduleRun() {
   evalTimer = setTimeout(runNow, 120);
 }
 export function testCounts(results: CaseResult[] = state.results) {
-  return { total: results.length, passed: results.filter(r => r.pass === true).length, failed: results.filter(r => r.pass === false).length, open: results.filter(r => r.pass === null).length };
+  return { total: results.length, passed: results.filter(r => r.pass === true).length, failed: results.filter(r => r.pass === false).length, open: results.filter(r => r.pass === null).length, withWarnings: results.filter(r => warningsOf(r).length > 0).length };
 }
 
 export { show };
@@ -850,12 +855,15 @@ function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
 function describeTests(s: State) {
   const counts = testCounts(s.results);
   return {
-    ...counts,
+    // the count of the warnings comes first, so that an assistant cannot miss it
+    withWarnings: counts.withWarnings, ...(counts.withWarnings ? { warning: warningNote(counts.withWarnings) } : {}),
+    total: counts.total, passed: counts.passed, failed: counts.failed, open: counts.open,
     cases: s.tests.cases.map((c, i) => {
       const r = s.results[i];
       return {
         name: c.name, result: r?.pass === true ? 'pass' : r?.pass === false ? 'fail' : 'no expectation', error: r?.error,
         failures: Object.entries(r?.checks ?? {}).filter(([, k]) => !k.pass).map(([decision, k]) => ({ decision, expected: k.expected, actual: k.actual === undefined ? 'no such decision' : k.actual })),
+        ...noteFields(r),
       };
     }),
   };
@@ -866,8 +874,10 @@ const issueLine = (i: Issue) => ({ severity: i.severity, message: issueText(i), 
 function explainEvaluation(model: DmnModel, inputs: Record<string, unknown>, only?: string[]) {
   const evaluation = engine.createEngine(model).evaluate(inputs ?? {});
   const wanted = only?.length ? new Set(only.map(n => needElement(model, n).id)) : null;
+  const notes = caseNotes(model, inputs, evaluation);
   return {
     ok: evaluation.ok,
+    inputWarnings: notes.inputWarnings, ...(notes.remarks.length ? { remarks: notes.remarks } : {}),
     decisions: decisionsOf(model).filter(d => !wanted || wanted.has(d.id)).map(d => {
       const r = evaluation.decisions[d.id];
       const t = d.expression?.kind === 'decisionTable' ? d.expression : undefined;
@@ -944,14 +954,14 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const n = operations.length;
       const answer = propose({ title: input.title ?? `${n} test ${n === 1 ? 'case' : 'cases'}`, description: input.description, operations, requestRef: input.requestRef });
       const p = state.proposal!;
-      return {
-        ...answer,
-        cases: input.cases.map((c: Record<string, unknown>) => {
-          const i = p.tests.cases.findIndex(x => x.name === c.name);
-          const r = p.results[i];
-          return { name: c.name, wouldPass: r?.pass, modelGives: r?.evaluation?.values, error: r?.error };
-        }),
-      };
+      const cases = input.cases.map((c: Record<string, unknown>) => {
+        const i = p.tests.cases.findIndex(x => x.name === c.name);
+        const r = p.results[i];
+        return { name: c.name, wouldPass: r?.pass, modelGives: r?.evaluation?.values, error: r?.error, ...noteFields(r) };
+      });
+      // the count comes first, so that an assistant cannot miss it
+      const withWarnings = cases.filter((c: { inputWarnings?: string[]; problems?: string[] }) => c.inputWarnings || c.problems).length;
+      return { casesWithWarnings: withWarnings, ...(withWarnings ? { warning: warningNote(withWarnings) } : {}), ...answer, cases };
     }
     case 'validate_wizard': { open(); return describeWizard(state, typeof input.sidecar === 'string' && input.sidecar.trim() ? input.sidecar : undefined); }
     case 'get_wizard_sidecar': {
@@ -1015,6 +1025,7 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
         tables: model.drgElements.filter(hasTable).map(el => describeCheck(model, el)),
         inputsThatNoDecisionReads: ends.unusedInputs, elementsWithoutLogic: ends.noLogic,
         tests: testCounts(state.results),
+        testCasesWithWarnings: state.tests.cases.map((c, i) => ({ name: c.name, warnings: warningsOf(state.results[i]) })).filter(x => x.warnings.length),
       };
     }
     case 'evaluate_case': {

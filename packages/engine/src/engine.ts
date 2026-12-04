@@ -89,6 +89,12 @@ export interface Engine {
    */
   inputsOf(decision?: string): EngineInput[];
   /**
+   * The names of the inputs that `inputs` gives no value, and that a decision needs (the given decisions, or
+   * all). An input of an imported model has its qualified name. The engine reads such an input as null and
+   * says nothing, so a host can warn with this.
+   */
+  missingInputs(inputs: InputValues, decisions?: string | string[]): string[];
+  /**
    * Finds a type by the name that a `typeRef` has, also a type of an imported model (`rates.tCustomer`).
    * `importName` says in which model the `typeRef` is written ('' or nothing: the main model).
    */
@@ -491,13 +497,29 @@ export class EngineImpl implements Engine {
     const issues: Issue[] = [];
     run.loadInputs(inputs, issues);
     const fn = run.callable(unit, e) as FeelFunction;
-    const report = (code: string, message: string, path?: string) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) });
+    const report = (code: string, message: string, path?: string) => issues.push({ severity: code === 'INPUT_FIELD' ? 'warning' : 'error', code, message, ...where, ...(path ? { path } : {}) });
     const typeOfParam = (i: number) => (e.kind === 'bkm' ? e.encapsulatedLogic?.parameters[i]?.typeRef : undefined);
     const list = Array.isArray(args) ? args : fn.parameters.map((p) => (args as Record<string, unknown>)[p]);
     const values = fn.parameters.map((p, i) => unit.coerce(list[i], typeOfParam(i), p, report, run.rt));
     const value = fn.invoke(values);
     issues.push(...(run.graphIssues.get(unit.key(e.id)) ?? []), ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+
+  missingInputs(inputs: InputValues, decisions?: string | string[]): string[] {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    run.loadInputs(inputs ?? {}, []);
+    const targets = decisions === undefined ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const t of targets) {
+      for (const i of this.inputsOf(t)) {
+        if (seen.has(i.id)) continue;
+        seen.add(i.id);
+        if (run.missing.has(i.id)) out.push(i.name);
+      }
+    }
+    return out;
   }
 
   inputsOf(decision?: string): EngineInput[] {
@@ -569,6 +591,11 @@ export class EngineImpl implements Engine {
       const ctx: FeelContext = {};
       const src = v as Record<string, unknown>;
       for (const c of item.components) ctx[c.name] = this.coerceItem(src[c.name], c, `${label}.${c.name}`, report, rt, depth + 1, false);
+      // A field that the type does not have is not used. Most times it is a field name with a typing fault.
+      for (const key of Object.keys(src)) {
+        if (!item.components.some((c) => c.name === key))
+          report('INPUT_FIELD', `The input "${label}" has the field "${key}", but its type has no field with this name, so the value is not used. The fields are ${list(item.components.map((c) => c.name))}.`, `${label}.${key}`);
+      }
       value = ctx;
     } else value = this.coerce(v, item.typeRef, label, report, rt, depth + 1);
     if (value !== null) {
@@ -1037,6 +1064,8 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
 
 class Run {
   inputs = new Map<string, FeelValue>();
+  /** The inputs that got no value: the id for an input of the main model, the key for an imported one. */
+  missing = new Set<string>();
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
@@ -1105,6 +1134,7 @@ class Run {
           used.add(e.name);
           used.add(e.id);
           raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+          found = own(values, e.name) || own(values, e.id);
         } else {
           // An input of an imported model is one input, also when the model is imported under two names.
           // Its value can be given by namespace, under each qualified name, or nested under the import names.
@@ -1124,11 +1154,12 @@ class Run {
             if (own(node, e.name)) take(node[e.name], parts[0]);
           }
         }
+        if (!found) this.missing.add(unit === root ? e.id : unit.key(e.id));
         const label = unit.qualify(e.name);
         const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)
           issues.push({ severity: 'warning', code: 'INPUT_CONFLICT', message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
-        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: 'error', code, message, ...where, ...(path ? { path } : {}) }), this.rt);
+        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: code === 'INPUT_FIELD' ? 'warning' : 'error', code, message, ...where, ...(path ? { path } : {}) }), this.rt);
         this.inputs.set(unit.key(e.id), value);
       }
     }

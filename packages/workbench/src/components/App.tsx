@@ -77,7 +77,7 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
         <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
         {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
         {hasChat() && <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>}
-        {s.model && <button class="btn primary" title="Run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
+        {s.model && <button class="btn primary" title="Run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed${c.withWarnings ? `, ${c.withWarnings} with warnings` : ''}.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
       </header>
       {narrow && nav}
     </>

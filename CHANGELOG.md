@@ -23,6 +23,19 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A test case with input in a wrong form shows a warning.** A case can pass for a wrong reason:
+  when an input value does not fit the model, the model reads "no value", and a rule for "no value"
+  can still give the expected result. Now each case is checked: a wrong kind of value (text where a
+  number is expected), a list where one value is expected and the other way, an item of a list in a
+  wrong form, a field or an input name that the model does not have, a value that is not allowed,
+  and an input with no value. The test rail says "39 passed · 20 with warnings", the case has a
+  small "!" beside its result, and the dialog of the case lists the warnings. A field of a
+  structure with no value is a remark, not a warning. A warning does not make a case fail.
+- **An assistant cannot miss these warnings.** `propose_test_cases` and `run_tests` count the cases
+  with a warning at the top of the answer (`casesWithWarnings`, `withWarnings`), and each such case
+  has `inputWarnings` or `problems` (a problem of the evaluation, for example a name that is not
+  known). `get_test_cases` and `evaluate_case` have them too, `validate_model` has the list
+  `testCasesWithWarnings`, and `evaluate_cases` has the count `rowsWithWarnings`.
 - **An assistant can set the aggregation of a COLLECT table.** The operations `set_table` and
   `set_hit_policy` of `propose_change` take `aggregation`: SUM, MIN, MAX or COUNT. The table then
   gives one number and not a list. An empty text removes it. It is only allowed with the hit

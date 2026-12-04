@@ -12196,13 +12196,28 @@ var EngineImpl = class _EngineImpl {
     const issues = [];
     run.loadInputs(inputs, issues);
     const fn = run.callable(unit, e);
-    const report = (code, message, path) => issues.push({ severity: "error", code, message, ...where, ...path ? { path } : {} });
+    const report = (code, message, path) => issues.push({ severity: code === "INPUT_FIELD" ? "warning" : "error", code, message, ...where, ...path ? { path } : {} });
     const typeOfParam = (i) => e.kind === "bkm" ? e.encapsulatedLogic?.parameters[i]?.typeRef : void 0;
     const list2 = Array.isArray(args) ? args : fn.parameters.map((p) => args[p]);
     const values = fn.parameters.map((p, i) => unit.coerce(list2[i], typeOfParam(i), p, report, run.rt));
     const value = fn.invoke(values);
     issues.push(...run.graphIssues.get(unit.key(e.id)) ?? [], ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+  missingInputs(inputs, decisions) {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0));
+    run.loadInputs(inputs ?? {}, []);
+    const targets = decisions === void 0 ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const t of targets) {
+      for (const i of this.inputsOf(t)) {
+        if (seen.has(i.id)) continue;
+        seen.add(i.id);
+        if (run.missing.has(i.id)) out.push(i.name);
+      }
+    }
+    return out;
   }
   inputsOf(decision) {
     const seen = /* @__PURE__ */ new Set();
@@ -12269,6 +12284,10 @@ var EngineImpl = class _EngineImpl {
       const ctx = {};
       const src = v;
       for (const c of item.components) ctx[c.name] = this.coerceItem(src[c.name], c, `${label}.${c.name}`, report, rt, depth + 1, false);
+      for (const key of Object.keys(src)) {
+        if (!item.components.some((c) => c.name === key))
+          report("INPUT_FIELD", `The input "${label}" has the field "${key}", but its type has no field with this name, so the value is not used. The fields are ${list(item.components.map((c) => c.name))}.`, `${label}.${key}`);
+      }
       value = ctx;
     } else value = this.coerce(v, item.typeRef, label, report, rt, depth + 1);
     if (value !== null) {
@@ -12694,6 +12713,8 @@ var Run = class _Run {
   constructor(engine2, rt, parent) {
     this.rt = rt;
     this.inputs = /* @__PURE__ */ new Map();
+    /** The inputs that got no value: the id for an input of the main model, the key for an imported one. */
+    this.missing = /* @__PURE__ */ new Set();
     this.overrides = /* @__PURE__ */ new Map();
     this.results = /* @__PURE__ */ new Map();
     this.visiting = [];
@@ -12750,6 +12771,7 @@ var Run = class _Run {
           used.add(e.name);
           used.add(e.id);
           raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+          found = own(values, e.name) || own(values, e.id);
         } else {
           const namespace = unit.model.namespace;
           for (const key of [`${namespace}#${e.id}`, `${namespace}#${e.name}`]) if (own(values, key)) take(values[key], key);
@@ -12766,11 +12788,12 @@ var Run = class _Run {
             if (own(node, e.name)) take(node[e.name], parts2[0]);
           }
         }
+        if (!found) this.missing.add(unit === root ? e.id : unit.key(e.id));
         const label = unit.qualify(e.name);
         const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)
           issues.push({ severity: "warning", code: "INPUT_CONFLICT", message: `The input "${label}" got different values under different names. It is one input, so the first value is used.`, ...where });
-        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: "error", code, message, ...where, ...path ? { path } : {} }), this.rt);
+        const value = unit.coerce(raw, e.variable.typeRef, label, (code, message, path) => issues.push({ severity: code === "INPUT_FIELD" ? "warning" : "error", code, message, ...where, ...path ? { path } : {} }), this.rt);
         this.inputs.set(unit.key(e.id), value);
       }
     }
