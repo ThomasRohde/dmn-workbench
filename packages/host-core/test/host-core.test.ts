@@ -2,7 +2,7 @@
  * The host core alone, without a host around it: the file rules, the list of actions, and a workbench that is
  * started with the options that a host gives (its UI folder and its assistant).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -146,6 +146,30 @@ describe('a workbench with the options of a host', () => {
     // open_file takes a model only
     await expect(bench.actions.open_file({ path: 'loan.tests.yaml' })).rejects.toThrow('Only .dmn files');
     await expect(bench.actions.open_file({ path: 'loan.dmn' })).rejects.toThrow('bring the DMN Workbench canvas to the front');
+  });
+  it('create_model checks the path before it asks the page, and a new file never replaces a file (issue 60)', async () => {
+    const create = bench.actions.create_model;
+    const before = readFileSync(join(workspace, 'loan.dmn'), 'utf8');
+    await expect(create({})).rejects.toThrow('Give the path of the new model');
+    await expect(create({ path: 'loan.dmn', name: 'Other' })).rejects.toThrow('The file "loan.dmn" exists already. Nothing was changed.');
+    await expect(create({ path: 'loan' })).rejects.toThrow('exists already');
+    await expect(create({ path: '../outside.dmn' })).rejects.toThrow('outside the workspace');
+    await expect(create({ path: 'node_modules/x.dmn' })).rejects.toThrow('not part of the workspace files');
+    await expect(create({ path: 'new.dmn', name: 5 })).rejects.toThrow('"name" must be a text');
+    // a good path goes to the page (no page is open in this test)
+    await expect(create({ path: 'examples/new-model' })).rejects.toThrow('bring the DMN Workbench canvas to the front');
+    expect(readFileSync(join(workspace, 'loan.dmn'), 'utf8')).toBe(before);
+    // the write of the page: "create" makes a file and its folder, and refuses a path that is taken
+    const write = (body: unknown) => fetch(bench.url + 'api/file', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    expect((await write({ path: 'examples/new-model.dmn', content: '<definitions/>', create: true })).status).toBe(200);
+    expect(readFileSync(join(workspace, 'examples', 'new-model.dmn'), 'utf8')).toBe('<definitions/>');
+    const taken = await write({ path: 'examples/new-model.dmn', content: '<other/>', create: true });
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toMatchObject({ error: 'The file exists already. Nothing was changed.' });
+    expect((await write({ path: 'loan.dmn', content: '<other/>', create: true })).status).toBe(409);
+    expect(readFileSync(join(workspace, 'examples', 'new-model.dmn'), 'utf8')).toBe('<definitions/>');
+    expect(readFileSync(join(workspace, 'loan.dmn'), 'utf8')).toBe(before);
+    rmSync(join(workspace, 'examples'), { recursive: true });
   });
   it('an action that comes before the page waits for the page', async () => {
     const late = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], pageWaitMs: 5000 });

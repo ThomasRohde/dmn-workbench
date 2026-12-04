@@ -77,6 +77,20 @@ export async function writeReplacing(full: string, content: string): Promise<voi
   }
 }
 
+/**
+ * Writes a new file. It never replaces a file: when the path is taken (also when another program made the file a
+ * moment ago), nothing is written and the error has the status 409.
+ */
+export async function writeNew(full: string, content: string): Promise<void> {
+  await mkdir(dirname(full), { recursive: true });
+  try {
+    await writeFile(full, content, { encoding: 'utf8', flag: 'wx' });
+  } catch (error) {
+    if (code(error) === 'EEXIST') throw fail(409, 'The file exists already. Nothing was changed.');
+    throw error;
+  }
+}
+
 export interface FoundFile { /** From the workspace root, with `/`. */ path: string; mtime: number }
 
 /** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. */

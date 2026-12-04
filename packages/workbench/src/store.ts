@@ -886,6 +886,7 @@ export function buildSnapshot(s: State = state) {
     file: s.filePath, unsavedChanges: isDirty(s), engine: s.engine, view: s.view,
     summary: model ? {
       name: model.name,
+      namespace: model.namespace,
       imports: describeImports(s),
       elements: [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')].map(el => describeElement(model, el as AnyNode, false)),
       dataTypes: model.itemDefinitions.map(d => ({ name: d.name, typeRef: d.typeRef, isCollection: d.isCollection || undefined, allowedValues: d.allowedValues?.text, fields: d.components.length ? d.components.map(f => ({ name: f.name, typeRef: f.typeRef, allowedValues: f.allowedValues?.text })) : undefined })),
@@ -961,6 +962,33 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
         },
         format: formatReference(about.mode),
       };
+    }
+    case 'create_model': {
+      // The host checked the path (inside the workspace, a .dmn file, not there yet).
+      const path = String(input.path);
+      const model = engine.createModel(String(input.name ?? '').trim() || path.replace(/^.*\//, '').replace(/\.dmn$/i, ''));
+      try { await api.createFile(path, engine.serializeDmn(model)); }
+      catch (e) {
+        if ((e as { status?: number }).status === 409) throw new Error(`The file "${path}" exists already. Nothing was changed. Open it with open_file, or give another path.`);
+        throw new Error(`The model could not be made. ${(e as Error).message}`);
+      }
+      await refreshFiles();
+      const made = { created: path, name: model.name, namespace: model.namespace };
+      toast(`The assistant made the model "${path}".`);
+      if (input.open === false) return { ...made, opened: false, note: 'The file is made. Open it with open_file.' };
+      // The open model is not thrown away: unsaved changes and a waiting proposal stay as they are.
+      if (state.model && isDirty()) return { ...made, opened: false, note: `The file is made, but it is not opened: the open model (${state.filePath}) has unsaved changes, and they are kept. Ask the user to save (Ctrl S) or to undo the changes. Then call open_file with "${path}".` };
+      if (state.proposal) return { ...made, opened: false, note: `The file is made, but it is not opened: the proposal "${state.proposal.title}" waits for the user in the open model (${state.filePath}). Ask the user to accept or reject it. Then call open_file with "${path}".` };
+      // The user can change the open model while the new file loads. The check runs again right before the
+      // open model is replaced: with a change or a proposal by then, the new file is not opened.
+      const before = state.filePath;
+      await openFile(path, () => state.filePath === before && !(state.model && isDirty()) && !state.proposal);
+      if (state.filePath !== path) return { ...made, opened: false, note: `The file is made, but it is not opened: the open model (${state.filePath}) changed while the new file was loading, and the change is kept. Ask the user to save (Ctrl S), or to accept or reject the proposal. Then call open_file with "${path}".` };
+      if (state.loadError) throw new Error(state.loadError);
+      clearTimeout(pushTimer);
+      const snapshot = buildSnapshot();
+      await api.pushState(snapshot);
+      return { ...made, opened: true, ...snapshot.summary };
     }
     case 'run_tests': runNow(); return describeTests(state);
     case 'get_model_xml': { const model = open(); return { file: state.filePath, unsavedChanges: isDirty(), dmn: engine.serializeDmn(model), tests: stringifyTests(state.tests, state.filePath?.replace(/^.*\//, '')), sidecar: state.sidecar }; }

@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The assistant can make a new model.** The new action `create_model` takes a path in the workspace and
+  a name. It makes an empty model in a new `.dmn` file, shows a message with the file name, and opens the
+  model. A file that exists is never replaced. When the open model has unsaved changes, or a proposal
+  waits, the file is made but not opened, and the answer says what to do. `get_model_summary` now gives
+  the namespace of the model. (Issue 60)
 - `get_element` shows what is inside a boxed conditional, filter, for, some or every. The answer has
   `boxed` (each part with its role and its FEEL text, for example the list and the condition of a
   filter) and `xml` (the XML of that expression only). The text of the element shows the parts too.
