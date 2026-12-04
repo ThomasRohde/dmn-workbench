@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
+  rows, each with an id, input values and the expected results. The answer has the number of matches
+  and mismatches, and for each row that does not match its id with the expected and the actual value.
+  It uses the open model with its unsaved changes, changes nothing, and leaves the saved test cases as
+  they are. Up to 5000 rows in one call. (Issue 61)
 - **A built wizard can send its result to the page that embeds it.** With `export.submit` in the sidecar
   (and `submit` in `explicitActions`), the result page has a Submit button. A click posts the result to
   the parent page: the decision, its result, all decisions, the inputs and the Markdown record. The

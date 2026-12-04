@@ -75,6 +75,32 @@ export const ACTIONS: ActionInfo[] = [
     inputSchema: { type: 'object', properties: { testCase: { ...text, description: 'Name of an existing test case.' }, inputs: caseShape.properties.inputs, decisions: { type: 'array', items: text, description: 'Optional: names of the decisions to return. Default: all.' } } },
   },
   {
+    name: 'evaluate_cases', group: 'Test',
+    description: 'Evaluates many rows of input values in one call and compares each row with its expected results. Use it to check the model against a data set, for example records of real decisions. It reads the open model with its unsaved changes, changes nothing, and does not touch the saved test cases. Each row has its own id; two rows with the same inputs are two results. The answer has the counts (evaluated, matches, mismatches, errors, rows with no expectation) and, for each row that does not match, the id with the expected and the actual value of each decision. For the rules behind one row, call evaluate_case with its inputs. At most 5000 rows in one call, and at most 500 rows in one answer: read the rest with "offset".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        cases: {
+          type: 'array', minItems: 1, maxItems: 5000,
+          items: {
+            type: 'object',
+            properties: {
+              id: { type: ['string', 'number'], description: 'Your id of the row, for example the row number of the data set. The answer names the row by it.' },
+              inputs: caseShape.properties.inputs,
+              expect: { type: 'object', description: 'Optional: the expected result by decision name, for example {"Pre-approval": "Approved"}. A number is compared at the precision you write. Without it the row is evaluated and counted as "no expectation".' },
+            },
+            required: ['id', 'inputs'],
+          },
+        },
+        decisions: { type: 'array', items: text, description: 'Optional: names of the decisions whose values the answer gives for each listed row. Default: the decisions with an expectation in the row, or all decisions for a row with no expectation.' },
+        include: { type: 'string', enum: ['failures', 'all'], description: '"failures" (default): list only the rows that do not match or that have an error. "all": list every row.' },
+        offset: { type: 'integer', minimum: 0, description: 'Skip this many listed rows. Use it to read the next part of a long list.' },
+        limit: { type: 'integer', minimum: 1, maximum: 500, description: 'The most rows in the answer. Default 200.' },
+      },
+      required: ['cases'],
+    },
+  },
+  {
     name: 'propose_test_cases', group: 'Test',
     description: 'Proposes new test cases, or new content for existing cases with the same name. The workbench shows them as a proposal; they are part of the tests only after the user accepts. The answer says what the model gives for each case now, so you see at once if a case would pass. Good cases test the limits: a value exactly at each limit of a rule, one just below and one just above.',
     inputSchema: { type: 'object', properties: { title: { ...text, description: 'A few words, for example "Test cases for the score limits".' }, description: { ...text, description: 'One or two plain sentences for the user.' }, cases: { type: 'array', items: caseShape, minItems: 1 }, requestRef }, required: ['cases'] },

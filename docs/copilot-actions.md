@@ -13,7 +13,7 @@ The lists in this document are made from the code.
 
 ## Agent actions
 
-The canvas has the id `dmn-workbench`. It registers 22 actions in four groups: Build, Check, Test and Explain.
+The canvas has the id `dmn-workbench`. It registers 23 actions in four groups: Build, Check, Test and Explain.
 The description that the agent sees starts with the group in brackets, for example `[Explain]`.
 
 In the tables, "element" is the name or the id of a decision, a BKM, an input data element or a decision service.
@@ -50,6 +50,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 | `get_test_cases` | `names` (optional list) | The test cases with their inputs, expected results, pass or fail, and the values that the model gives. |
 | `run_tests` | None | Runs all test cases. Returns the counts, pass or fail for each case, and the expected and actual values of each failure. |
 | `evaluate_case` | `testCase` or `inputs`; `decisions` (optional list) | Evaluates the model for one set of input values. For each decision: the value, the matched rules, the rules that give the result, the reason in plain English, and the problems. Also the BKM calls with arguments and results. It changes nothing. |
+| `evaluate_cases` | `cases` (a list of `id`, `inputs`, `expect?`); `decisions?`, `include?`, `offset?`, `limit?` | Evaluates many rows in one call, for a check of the model against a data set. It uses the open model with its unsaved changes, changes nothing, and does not touch the saved test cases. The answer has the counts (`evaluated`, `matches`, `mismatches`, `errors`, `noExpectation`) and `rows`: for each row that does not match, its `id` and the `expected` and `actual` value of each decision. Two rows with the same inputs are two results. `include: "all"` lists every row. At most 5000 rows in one call and 500 rows in one answer; `offset` reads the next part. For the rules behind one row, call `evaluate_case` with its inputs. |
 | `propose_test_cases` | `cases` (necessary), `title`, `description`, `requestRef` | Proposes new test cases. A case with the name of an existing case replaces that case. The answer is the answer of `propose_change`, and for each case: would it pass, and what the model gives. |
 
 A case in `propose_test_cases` has `name` and `inputs` (both necessary), `expect` and `description`.
