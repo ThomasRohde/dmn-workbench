@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-04
+
 ### Added
 
 - **Readable values in the test cases table.** A result that is a list or a group of values no longer
