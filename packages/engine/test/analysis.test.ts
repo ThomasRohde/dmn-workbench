@@ -177,6 +177,9 @@ describe('gap and overlap check', () => {
     expect(hidden('sum(for n in [-1] return n)')).toBe('problems');
     expect(hidden('sum(for x in [1] return {n: -1, m: n}.m)')).toBe('problems');
     expect(hidden('sum(for x in [1] return n)')).toBe('complete');
+    // a key that is there two times: the last value counts, so nothing is known (review of PR 67)
+    expect(hidden('sum([{x: 1}.x])')).toBe('complete');
+    expect(hidden('sum([{x: 1, x: -1}.x])')).toBe('problems');
     // a model that is imported without a name can give a BKM with the name "count": then it is not the built-in (review of PR 67)
     const other = createModel('Other');
     other.namespace = 'https://example.org/other';

@@ -78,7 +78,9 @@ function domainOf(engine: EngineImpl, text: string, local: Iterable<string> = []
       const result = e.entries.find((x) => !x.variable);
       if (result) return boxed(result.expression, unit, inside, field, depth + 1);
       if (field === undefined) return undefined;
-      const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
+      // a name that is there two times: the last one counts when the context is evaluated, so nothing is known here
+      const named = e.entries.filter((x) => x.variable && normalizeName(x.variable.name) === field);
+      const entry = named.length === 1 ? named[0] : undefined;
       return entry ? boxed(entry.expression, unit, inside, undefined, depth + 1) : undefined;
     }
     return undefined;
@@ -106,7 +108,9 @@ function domainOf(engine: EngineImpl, text: string, local: Iterable<string> = []
     };
     switch (n.type) {
       case 'context': {
-        const entry = n.entries.find((x) => normalizeName(x.key) === name);
+        // {x: 1, x: -1}.x is -1: with a key that is there two times nothing is known
+        const keyed = n.entries.filter((x) => normalizeName(x.key) === name);
+        const entry = keyed.length === 1 ? keyed[0] : undefined;
         return entry ? [at(from, entry.value, n.entries.map((x) => x.key))] : undefined;
       }
       case 'for':

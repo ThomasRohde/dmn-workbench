@@ -13293,7 +13293,8 @@ function domainOf(engine2, text, local = []) {
       const result = e.entries.find((x) => !x.variable);
       if (result) return boxed(result.expression, unit, inside, field, depth + 1);
       if (field === void 0) return void 0;
-      const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
+      const named = e.entries.filter((x) => x.variable && normalizeName(x.variable.name) === field);
+      const entry = named.length === 1 ? named[0] : void 0;
       return entry ? boxed(entry.expression, unit, inside, void 0, depth + 1) : void 0;
     }
     return void 0;
@@ -13319,7 +13320,8 @@ function domainOf(engine2, text, local = []) {
     };
     switch (n.type) {
       case "context": {
-        const entry = n.entries.find((x) => normalizeName(x.key) === name);
+        const keyed = n.entries.filter((x) => normalizeName(x.key) === name);
+        const entry = keyed.length === 1 ? keyed[0] : void 0;
         return entry ? [at(from, entry.value, n.entries.map((x) => x.key))] : void 0;
       }
       case "for":
