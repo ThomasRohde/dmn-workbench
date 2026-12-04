@@ -349,6 +349,28 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await writeFile(join(ws, 'models', 'zz-fleet.dmn'), await readFile(new globalThis.URL('fleet-insurance.dmn', samples), 'utf8'));
   await writeFile(join(ws, 'models', 'zz-fleet.tests.yaml'), (await readFile(new globalThis.URL('fleet-insurance.tests.yaml', samples), 'utf8')).replace('model: fleet-insurance.dmn', 'model: zz-fleet.dmn'));
   await open('zz-fleet.dmn');
+
+  // ---------------------------------------------------------------- readable values: summaries in the test cases table, and the value viewer
+  await page.click('.views button:has-text("Split")');
+  await page.waitForSelector('.cases tbody tr');
+  const firstRow = page.locator('.cases tbody tr').first();
+  const rowText = await firstRow.textContent();
+  check('a list or a group in the test cases table is a summary, and a single value is text for people', (await firstRow.locator('.vsum').count()) > 5 && /6 rows/.test(rowText) && /Decline/.test(rowText) && !/"Decline"|\[\{/.test(rowText), rowText);
+  await firstRow.locator('.vsum[data-shape="table"]', { hasText: '6 rows' }).first().click();
+  await page.waitForSelector('.value-viewer');
+  check('a click on a summary opens the value viewer with the value as a table', (await count('.value-viewer .v-table tbody tr')) === 6 && /Vehicle premiums/.test(await text('.value-viewer h2')) && /Mixed fleet/.test(await text('.value-viewer .vv-title p')), await text('.value-viewer'));
+  check('the table has the names of the model as headers and no brackets', /Premium/.test(await text('.value-viewer .v-table thead')) && !/[\[\]{}"]/.test(await text('.value-viewer .v-table')), await text('.value-viewer .v-table'));
+  await shot('27b-value-viewer');
+  await page.click('.value-viewer .seg button:has-text("FEEL")');
+  check('the FEEL switch shows the exact text of the engine', /^\[\{id: "t1"/.test(await text('.value-viewer .v-raw')), await text('.value-viewer .v-raw'));
+  await page.keyboard.press('Escape');
+  check('Escape closes the viewer and the summary has the focus again', (await count('.value-viewer')) === 0 && (await page.evaluate(() => document.activeElement?.classList.contains('vsum'))));
+  check('the app remembers FEEL: single values in the table are FEEL text again', /"Decline"/.test(await firstRow.textContent()) && (await page.evaluate(() => localStorage.getItem('dmnwb.values.mode'))) === 'feel', await firstRow.textContent());
+  await firstRow.locator('.vsum').first().click();
+  await page.click('.value-viewer .seg button:has-text("Readable")');
+  await page.click('.value-viewer .dialog-foot button:has-text("Close")');
+  check('Readable is back for the table too', !/"Decline"/.test(await firstRow.textContent()) && (await count('.value-viewer')) === 0, await firstRow.textContent());
+
   await page.click('.views button:has-text("Wizard")').catch(() => {});
   await waitStatus('warnings').catch(() => waitStatus('ok'));
   await inFrame('.wz-step').waitFor({ timeout: 8000 });

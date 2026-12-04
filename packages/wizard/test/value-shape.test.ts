@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { readable, readableText, shapeOf, summarize } from '../src/value-shape';
+
+const premiums = [
+  { id: 't1', kind: 'truck', premium: 5983.58, value: 95000 },
+  { id: 't2', kind: 'truck', premium: 8001.2, value: 127000 },
+];
+
+describe('the shape of a value for people', () => {
+  it('one value is text: no quotes, digit groups, a readable date, Yes and No', () => {
+    expect(readable('Decline')).toBe('Decline');
+    expect(readable(362000)).toBe('362 000');
+    expect(readable(2015)).toBe('2015');
+    expect(readable('2026-03-01')).toBe('1 Mar 2026');
+    expect(readable(true)).toBe('Yes');
+    expect(readable(false)).toBe('No');
+    expect(readable(null)).toBe('—');
+    expect(shapeOf(12.5)).toEqual({ kind: 'text', text: '12.50', tone: 'num' });
+    expect(shapeOf(0.5)).toEqual({ kind: 'text', text: '0.5', tone: 'num' });
+    expect(shapeOf(null)).toEqual({ kind: 'text', text: '—', tone: 'none' });
+  });
+
+  it('a list of single values is chips, and lines when a value is long', () => {
+    expect(shapeOf(['truck', 'van', 'car'])).toMatchObject({ kind: 'chips', items: [{ text: 'truck' }, { text: 'van' }, { text: 'car' }] });
+    expect(shapeOf(['The fleet has a driver below 23 years', 'x']).kind).toBe('lines');
+    expect(shapeOf([])).toMatchObject({ kind: 'text', tone: 'none' });
+  });
+
+  it('a group is rows of name and value, with the names as labels', () => {
+    const s = shapeOf({ count: 6, 'first due': '2026-03-01', inner: { a: 1 } });
+    expect(s).toMatchObject({ kind: 'group', rows: [
+      { key: 'count', label: 'Count', wide: false, value: { kind: 'text', text: '6' } },
+      { key: 'first due', label: 'First due', value: { text: '1 Mar 2026', tone: 'date' } },
+      { key: 'inner', wide: true, value: { kind: 'group' } },
+    ] });
+  });
+
+  it('a list of groups is a table: numbers of a column have the same decimals', () => {
+    const s = shapeOf(premiums);
+    expect(s.kind).toBe('table');
+    if (s.kind !== 'table') return;
+    expect(s.columns).toEqual([
+      { key: 'id', label: 'Id', numeric: false }, { key: 'kind', label: 'Kind', numeric: false },
+      { key: 'premium', label: 'Premium', numeric: true }, { key: 'value', label: 'Value', numeric: true },
+    ]);
+    expect(s.rows[1].map((c) => (c.kind === 'text' ? c.text : '?'))).toEqual(['t2', 'truck', '8001.20', '127 000']);
+    // a row without a value of a column, and a column limit
+    expect(shapeOf([{ a: 1 }, { b: 2 }])).toMatchObject({ kind: 'table', rows: [[{ text: '1' }, { text: '—' }], [{ text: '—' }, { text: '2' }]] });
+    expect(shapeOf(premiums, {}, { maxColumns: 3 }).kind).toBe('stack');
+    // a list with groups and other values is a stack
+    expect(shapeOf([{ a: 1 }, 2]).kind).toBe('stack');
+  });
+
+  it('a summary says what the value is and how many', () => {
+    expect(summarize(premiums)).toEqual({ icon: 'table', count: '2 rows', preview: 't1, t2' });
+    expect(summarize([{ a: 1 }])?.count).toBe('1 row');
+    expect(summarize(['a', 'b', 'c'])).toEqual({ icon: 'list', count: '3 values', preview: 'a; b; c' });
+    expect(summarize({ count: 6, total: 362000, list: [1] })).toEqual({ icon: 'group', count: '3 values', preview: 'Count 6, Total 362 000, List …' });
+    expect(summarize('text')).toBeNull();
+    expect(summarize(null)).toBeNull();
+  });
+
+  it('the text to copy has a tab between the cells of a table and "Name: value" for a group', () => {
+    expect(readableText(premiums)).toBe('Id\tKind\tPremium\tValue\nt1\ttruck\t5983.58\t95 000\nt2\ttruck\t8001.20\t127 000');
+    expect(readableText({ decision: 'Decline', reasons: ['a', 'b'] })).toBe('Decision: Decline\nReasons:\n  a\n  b');
+    expect(readableText(['a', 'b'])).toBe('a\nb');
+    expect(readableText(5)).toBe('5');
+  });
+});

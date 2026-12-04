@@ -46,6 +46,10 @@ export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleVie
 export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFields } from './format';
 export type { NumberFormat } from './format';
 
+// The shape of a value for people (no DOM): text, chips or lines, rows of name and value, a table
+export { shapeOf, summarize, readable, readableText } from './value-shape';
+export type { ValueShape, TextShape, ListShape, GroupShape, TableShape, StackShape, ValueSummary, ShapeWords, Tone } from './value-shape';
+
 // The proposed record
 export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';
 export type { RecordOptions } from './record';

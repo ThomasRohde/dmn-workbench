@@ -789,3 +789,53 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
    tests give way first, and the view keeps 200 pixels. */
 [data-pane-rail] .rail:not(.closed) { flex: 0 1 var(--pane-rail); min-height: 120px; max-height: none; }
 [data-pane-rail] .workspace { min-height: 200px; }
+
+/* ---------------------------------------------------------------- values for people
+   One value is text. A list or a group has a summary button in a tight place, and four shapes in full:
+   chips or lines, rows of name and value, a table. The same shapes as in the wizards. */
+.vsum { display: inline-flex; align-items: center; gap: 6px; max-width: 220px; min-height: 24px; padding: 1px 8px 1px 6px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--fg-brand); font: 13px/20px var(--font-sans); text-align: left; vertical-align: middle; }
+.vsum:hover { background: var(--bg-muted); border-color: var(--color-navy-300); }
+.vsum svg { flex: none; width: 14px; height: 14px; color: var(--color-navy-300); }
+.vsum .n { font-weight: 500; white-space: nowrap; }
+.vsum .pv { color: var(--fg-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cases td.fail .vsum { border-color: var(--color-danger); color: var(--color-danger); }
+.cases td.fail .vsum svg { color: var(--color-danger); }
+.cases td .val { font-family: var(--font-sans); } :root[data-values="feel"] .cases td .val { font-family: var(--font-mono); }
+
+.v-num, .v-table td.v-num { font-variant-numeric: tabular-nums; }
+.v-none { color: var(--fg-3); }
+.v-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.v-chips li { padding: 2px 10px; border-radius: var(--radius-sm); background: var(--bg-muted); color: var(--fg-brand); font-size: 13px; line-height: 20px; }
+.v-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.v-lines li { padding-left: 12px; border-left: 2px solid var(--border-2); color: var(--fg-brand); }
+.v-stack { display: flex; flex-direction: column; gap: 10px; }
+.v-group { margin: 0; display: grid; grid-template-columns: 1fr; }
+.v-row { display: grid; grid-template-columns: minmax(120px, 30%) minmax(0, 1fr); gap: 2px 20px; padding: 7px 0; border-top: 1px solid var(--border-1); align-items: baseline; }
+.v-row:first-child { border-top: 0; }
+.v-row-wide { grid-template-columns: minmax(0, 1fr); }
+.v-row dt { color: var(--fg-2); font-size: 13px; }
+.v-row dd { margin: 0; color: var(--fg-brand); font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+.v-row-wide dd { padding-top: 2px; font-weight: 400; }
+.v-nested { padding-left: 12px; border-left: 2px solid var(--border-1); }
+.v-block { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; min-width: 0; max-width: 100%; }
+.v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--border-1); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.v-table { border-collapse: collapse; width: 100%; font-size: 13px; line-height: 20px; font-weight: 400; }
+.v-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--fg-3); padding: 6px 12px; background: var(--bg-subtle); border-bottom: 1px solid var(--border-2); white-space: nowrap; }
+.v-table td { padding: 6px 12px; border-bottom: 1px solid var(--border-1); vertical-align: top; color: var(--fg-brand); white-space: nowrap; }
+.v-table tr:last-child td { border-bottom: 0; }
+.v-table th.v-num, .v-table td.v-num { text-align: right; }
+.v-table td .v-scroll { margin: 2px 0; }
+.v-more { font-size: 12px; min-height: 24px; }
+.v-raw { margin: 0; font: 12.5px/20px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg-1); background: var(--bg-subtle); border-radius: var(--radius-sm); padding: 10px 12px; }
+
+.seg { display: inline-flex; border: 1px solid var(--border-2); border-radius: var(--radius-sm); overflow: hidden; flex: none; }
+.seg button { border: 0; background: var(--bg-surface); font-size: 12px; line-height: 16px; padding: 5px 10px; color: var(--fg-2); }
+.seg button + button { border-left: 1px solid var(--border-2); }
+.seg button[aria-pressed="true"] { background: var(--color-navy-500); color: #fff; }
+.seg button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+
+.dialog.value-viewer { width: min(860px, 100%); }
+.value-viewer .dialog-head { flex-wrap: wrap; }
+.value-viewer .vv-title { min-width: 0; } .value-viewer .vv-title p { font-size: 12px; line-height: 16px; }
+.value-viewer .spacer { flex: 1 1 0; }
+.value-viewer .dialog-body { gap: 12px; font-size: 14px; }

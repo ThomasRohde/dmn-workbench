@@ -1,0 +1,140 @@
+/**
+ * The shape of a value for people. No DOM: a page draws the shape with its own elements.
+ *
+ * There are four shapes: one value as text, a list of single values as chips or lines, a group of
+ * values as rows of name and value, and a list of groups as a table. A value inside a value has a
+ * shape of its own. The wizard and the workbench use the same rules, so a value reads the same in both.
+ *
+ * Numbers that belong together (a column of a table, a list) get the same number of decimals.
+ */
+import { formatDate, formatNumber, isDateText, labelOf, numberFormatFor, type NumberTextOptions } from './format';
+
+type Json = unknown;
+
+export type Tone = 'num' | 'date' | 'none' | '';
+export interface TextShape { kind: 'text'; text: string; tone: Tone }
+export interface ListShape { kind: 'chips' | 'lines'; items: TextShape[] }
+export interface GroupShape { kind: 'group'; rows: { key: string; label: string; wide: boolean; value: ValueShape }[] }
+export interface TableShape { kind: 'table'; columns: { key: string; label: string; numeric: boolean }[]; rows: ValueShape[][] }
+export interface StackShape { kind: 'stack'; items: ValueShape[] }
+export type ValueShape = TextShape | ListShape | GroupShape | TableShape | StackShape;
+
+export interface ShapeWords {
+  /** The text for no value. Default "—". */
+  none?: string;
+  yes?: string;
+  no?: string;
+}
+
+const isGroup = (v: Json): v is Record<string, Json> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isPlain = (v: Json) => v === null || v === undefined || typeof v !== 'object';
+const numbersOf = (list: Json[]) => list.filter((x): x is number => typeof x === 'number');
+const toneOf = (v: Json): Tone => (typeof v === 'number' ? 'num' : isDateText(v) ? 'date' : v === null || v === undefined ? 'none' : '');
+
+/** One value as text for people: numbers with digit groups, readable dates, yes and no, no quotes around text. */
+export function readable(v: Json, words: ShapeWords = {}, format: NumberTextOptions = {}): string {
+  if (v === null || v === undefined) return words.none ?? '—';
+  if (typeof v === 'boolean') return v ? words.yes ?? 'Yes' : words.no ?? 'No';
+  if (typeof v === 'number') return formatNumber(v, format);
+  if (typeof v === 'string' && isDateText(v)) return formatDate(v);
+  return String(v);
+}
+
+/** The columns of a list of groups, in the order in which the rows name them. Null when the list is not a table. */
+function columnsOf(list: Json[]): string[] | null {
+  if (!list.length || !list.every(isGroup)) return null;
+  const columns: string[] = [];
+  for (const row of list as Record<string, Json>[]) for (const key of Object.keys(row)) if (!columns.includes(key)) columns.push(key);
+  return columns.length ? columns : null;
+}
+
+/** The shape of a value. `maxColumns`: a list of groups with more columns is a stack of groups (default: no limit). */
+export function shapeOf(value: Json, words: ShapeWords = {}, options: { maxColumns?: number } = {}, depth = 0): ValueShape {
+  const text = (v: Json, format: NumberTextOptions = {}): TextShape => ({ kind: 'text', text: readable(v, words, format), tone: toneOf(v) });
+  if (isPlain(value)) return text(value, typeof value === 'number' ? numberFormatFor(undefined, [value]) : {});
+  if (depth > 6) return { kind: 'text', text: '…', tone: 'none' };
+  const inner = (v: Json) => shapeOf(v, words, options, depth + 1);
+
+  if (Array.isArray(value)) {
+    if (!value.length) return text(null);
+    const columns = columnsOf(value);
+    if (columns && columns.length <= (options.maxColumns ?? Infinity)) {
+      const rows = value as Record<string, Json>[];
+      const formats = new Map(columns.map((c) => [c, numberFormatFor(undefined, numbersOf(rows.map((r) => r[c])))]));
+      return {
+        kind: 'table',
+        columns: columns.map((c) => ({
+          key: c,
+          label: labelOf(c),
+          numeric: rows.some((r) => typeof r[c] === 'number') && rows.every((r) => typeof r[c] === 'number' || r[c] === null || r[c] === undefined),
+        })),
+        rows: rows.map((r) => columns.map((c) => (isPlain(r[c]) ? text(r[c], formats.get(c)) : inner(r[c])))),
+      };
+    }
+    if (value.every(isPlain)) {
+      const format = numberFormatFor(undefined, numbersOf(value));
+      const long = value.some((v) => typeof v === 'string' && v.length > 28);
+      return { kind: long ? 'lines' : 'chips', items: value.map((v) => text(v, format)) };
+    }
+    return { kind: 'stack', items: value.map(inner) };
+  }
+
+  const group = value as Record<string, Json>;
+  const keys = Object.keys(group);
+  if (!keys.length) return text(null);
+  return {
+    kind: 'group',
+    rows: keys.map((key) => {
+      const v = group[key];
+      return { key, label: labelOf(key), wide: !isPlain(v) || (typeof v === 'string' && v.length > 48), value: isPlain(v) ? text(v, typeof v === 'number' ? numberFormatFor(undefined, [v]) : {}) : inner(v) };
+    }),
+  };
+}
+
+export interface ValueSummary {
+  /** What the value is: a list of groups, a list of single values, or a group. */
+  icon: 'table' | 'list' | 'group';
+  /** "6 rows" or "8 values". */
+  count: string;
+  /** The first values, for a place with room for some more words. */
+  preview: string;
+}
+
+/** A short text for a list or a group, for a place where only one line fits. Null for a single value. */
+export function summarize(v: Json, words: ShapeWords & { rows?: string; row?: string; values?: string; value?: string } = {}): ValueSummary | null {
+  const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  const short = (x: Json) => (isPlain(x) ? readable(x, words) : '…');
+  if (Array.isArray(v)) {
+    const columns = columnsOf(v);
+    if (columns) return { icon: 'table', count: count(v.length, words.row ?? 'row', words.rows ?? 'rows'), preview: (v as Record<string, Json>[]).map((r) => short(r[columns[0]])).join(', ') };
+    return { icon: 'list', count: count(v.length, words.value ?? 'value', words.values ?? 'values'), preview: v.map(short).join('; ') };
+  }
+  if (isGroup(v)) {
+    const keys = Object.keys(v);
+    return { icon: 'group', count: count(keys.length, words.value ?? 'value', words.values ?? 'values'), preview: keys.slice(0, 3).map((k) => `${labelOf(k)} ${short(v[k])}`).join(', ') };
+  }
+  return null;
+}
+
+/**
+ * A value as plain text for people, to copy into a mail or a sheet: a table has one line for each row
+ * with a tab between the cells, a group has one line "Name: value" for each value, a list has one line for each value.
+ */
+export function readableText(value: Json, words: ShapeWords = {}): string {
+  const lines = (shape: ValueShape, indent: string): string[] => {
+    switch (shape.kind) {
+      case 'text':
+        return [indent + shape.text];
+      case 'chips':
+      case 'lines':
+        return shape.items.map((i) => indent + i.text);
+      case 'stack':
+        return shape.items.flatMap((i, n) => [...(n ? [''] : []), ...lines(i, indent)]);
+      case 'table':
+        return [indent + shape.columns.map((c) => c.label).join('\t'), ...shape.rows.map((r) => indent + r.map((c) => (c.kind === 'text' ? c.text : lines(c, '').join('; '))).join('\t'))];
+      case 'group':
+        return shape.rows.flatMap((r) => (r.value.kind === 'text' ? [`${indent}${r.label}: ${r.value.text}`] : [`${indent}${r.label}:`, ...lines(r.value, indent + '  ')]));
+    }
+  };
+  return lines(shapeOf(value, words), '').join('\n');
+}
