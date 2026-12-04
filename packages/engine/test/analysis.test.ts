@@ -88,6 +88,13 @@ describe('gap and overlap check', () => {
     // a table of a policy that allows overlaps, with none: the old words
     const apart = [['>= 10', '"a"'], ['< 10', '"b"']];
     expect(analyzeTable(model('PRIORITY', ['Score'], apart), 'd')).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
+    // the allowed values use another value, so a place where rules match together may not be allowed: no count (review of PR 66)
+    const limited = model('FIRST', ['Score'], [['-', '"a"'], ['>= 20', '"b"']]);
+    tableOf(limited).inputs[0].inputValues = { text: '< Limit' };
+    const unsure = analyzeTable(limited, 'd');
+    expect(unsure).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', overlaps: [] });
+    expect(unsure.allowedOverlaps).toBeUndefined();
+    expect(unsure.note).toBe('More than one rule can match the same input values. Hit policy FIRST allows that: the first rule that matches gives the result. The allowed values of input column 1 ("Score") are "< Limit". They use other values, so the check does not know if such input values are allowed.');
     // a gap and an allowed overlap: the gap is the problem, and the note is still there
     const gap = analyzeTable(model('FIRST', ['Score'], [['>= 10', '"a"'], ['>= 20', '"a"']]), 'd');
     expect(gap).toMatchObject({ status: 'problems', summary: '1 gap', allowedOverlaps: 1 });

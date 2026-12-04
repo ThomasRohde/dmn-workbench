@@ -446,7 +446,14 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     'RULE ORDER': 'the outputs of all rules that match come in the order of the rules',
     'OUTPUT ORDER': 'the outputs of all rules that match come in the order of the output values',
   };
-  const allowedPart = allowed ? { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${how[policy] ?? 'the hit policy says what the result is'}.` } : {};
+  const decides = how[policy] ?? 'the hit policy says what the result is';
+  // When the allowed values of a column could not be used, a place where rules match together can be outside of them:
+  // then the check does not give a count, and the note says that it is not sure.
+  const allowedPart = !allowed
+    ? {}
+    : notUsed.length
+      ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, '')}, so the check does not know if such input values are allowed.` }
+      : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
 
   if (!gaps.length && !overlaps.length) return { status: 'complete', summary: allowed ? 'No gaps. Overlaps are allowed' : 'No gaps or overlaps', ...allowedPart, gaps: [], overlaps: [] };
   // Without the allowed values every problem here could be about values that are not allowed.

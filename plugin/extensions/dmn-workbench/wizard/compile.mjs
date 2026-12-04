@@ -13634,7 +13634,8 @@ function analyzeTable(model, elementId, options = {}) {
     "RULE ORDER": "the outputs of all rules that match come in the order of the rules",
     "OUTPUT ORDER": "the outputs of all rules that match come in the order of the output values"
   };
-  const allowedPart = allowed ? { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${how[policy] ?? "the hit policy says what the result is"}.` } : {};
+  const decides = how[policy] ?? "the hit policy says what the result is";
+  const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
   if (!gaps.length && !overlaps.length) return { status: "complete", summary: allowed ? "No gaps. Overlaps are allowed" : "No gaps or overlaps", ...allowedPart, gaps: [], overlaps: [] };
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;

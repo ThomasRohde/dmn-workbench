@@ -27,7 +27,7 @@ export function tableCheck(model: DmnModel, elementId: string): TableAnalysis {
 /** "No gaps or overlaps", "No gaps. Overlaps are allowed", "2 gaps, 1 overlap" or "Cannot be checked". */
 export function checkLabel(a: TableAnalysis): string {
   // rules that match together where the hit policy allows it: clean, but not "no overlaps"
-  if (a.status === 'complete') return a.allowedOverlaps ? 'No gaps. Overlaps are allowed' : 'No gaps or overlaps';
+  if (a.status === 'complete') return a.allowedOverlaps || a.note ? 'No gaps. Overlaps are allowed' : 'No gaps or overlaps';
   if (a.status === 'unknown') return 'Cannot be checked';
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   return [a.gaps.length ? count(a.gaps.length, 'gap') : '', a.overlaps.length ? count(a.overlaps.length, 'overlap') : ''].filter(Boolean).join(', ') || a.summary;
