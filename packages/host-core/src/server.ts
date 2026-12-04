@@ -15,7 +15,7 @@ import { readFile, stat, unlink } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import { ACTIONS, type Action } from './actions';
-import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml, listModels, modelIndex, writeReplacing, type HttpError } from './files';
+import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml, listModels, modelIndex, writeNew, writeReplacing, type HttpError } from './files';
 import { HOST_VERSION } from './version';
 import { watchFiles } from './watch';
 import { createWizardBuilder } from './wizard-build';
@@ -190,6 +190,16 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       send('wizard-built', result);
       return result;
     },
+    async create_model(input) {
+      const asked = typeof input?.path === 'string' ? input.path.trim().replace(/\\/g, '/') : '';
+      if (!asked) throw new Error('Give the path of the new model in "path", from the workspace root, for example "models/my-decision.dmn".');
+      if (input?.name !== undefined && (typeof input.name !== 'string' || input.name.length > 200)) throw new Error('"name" must be a text of at most 200 characters.');
+      const full = await insideRoot(root, /\.dmn$/i.test(asked) ? asked : asked + '.dmn', { allow: isModelFile, kinds: '.dmn' });
+      const path = relative(root, full).split(sep).join('/');
+      // The page writes the file, and the write itself refuses a path that is taken. This check gives the clear answer first.
+      if (await stat(full).then(() => true, () => false)) throw new Error(`The file "${path}" exists already. Nothing was changed. Open it with open_file, or give another path.`);
+      return askPage('create_model', { path, name: typeof input?.name === 'string' ? input.name.trim() : '', open: input?.open !== false });
+    },
     async open_file(input) {
       const full = await insideRoot(root, String(input?.path ?? ''), { mustExist: true, allow: isModelFile, kinds: '.dmn' });
       return askPage('open_file', { path: relative(root, full).split(sep).join('/') });
@@ -255,7 +265,9 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         const body = await readBody(req);
         if (typeof body.content !== 'string') throw fail(400, 'The content is missing.');
         const full = await insideRoot(root, body.path);
-        await writeReplacing(full, body.content);
+        // `create`: a new file only. A file that is there is never replaced.
+        if (body.create === true) await writeNew(full, body.content);
+        else await writeReplacing(full, body.content);
         const info = await stat(full);
         ownWrites.set(relative(root, full).split(sep).join('/'), info.mtimeMs);
         return json(200, { path: body.path, mtime: info.mtimeMs });

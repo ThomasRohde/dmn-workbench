@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The assistant can make a new model.** The new action `create_model` takes a path in the workspace and
+  a name. It makes an empty model in a new `.dmn` file, shows a message with the file name, and opens the
+  model. A file that exists is never replaced. When the open model has unsaved changes, or a proposal
+  waits, the file is made but not opened, and the answer says what to do. `get_model_summary` now gives
+  the namespace of the model. (Issue 60)
 - **A built wizard can send its result to the page that embeds it.** With `export.submit` in the sidecar
   (and `submit` in `explicitActions`), the result page has a Submit button. A click posts the result to
   the parent page: the decision, its result, all decisions, the inputs and the Markdown record. The

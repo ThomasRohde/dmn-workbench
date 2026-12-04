@@ -69,6 +69,7 @@ var ACTIONS = [
   { name: "get_model_xml", group: "Explain", description: "Returns the DMN 1.6 XML and the tests YAML of the open model as they are in the workbench now, including unsaved changes. Use it only when you need the raw files, for example to rewrite a boxed expression." },
   { name: "list_imports", group: "Explain", description: "Lists the models that the open model imports: the name of each import, its file and namespace, if it is loaded, its elements with their qualified names (for example rates.Base rate), its data types (rates.tCustomer), and where the model uses them. Also lists the other .dmn files of the workspace that could be imported. Imported elements are read only: to change one, open its own model with open_file. Use get_element with a qualified name to read an imported element." },
   { name: "list_models", group: "Build", description: "Lists the .dmn files in the workspace and says which have a tests file next to them." },
+  { name: "create_model", group: "Build", description: "Makes a new, empty model in a new .dmn file of the workspace, and opens it. Give the path from the workspace root and the name of the model. The user sees a message with the name of the new file. A file that exists is never replaced: the action then fails and changes nothing. When the open model has unsaved changes, or a proposal waits for the user, the file is made but not opened, the open model stays as it is, and the answer says what to do (opened: false). The answer has the path, the name and the namespace of the new model. Then build the model with propose_change.", inputSchema: { type: "object", properties: { path: { ...text, description: 'Path of the new .dmn file, relative to the workspace root, for example "examples/workload-placement.dmn". Folders that do not exist are made. ".dmn" is added when it is missing.' }, name: { ...text, description: 'The name of the model. Left out: the file name without ".dmn".' }, open: { type: "boolean", description: "false: make the file but do not open it. Left out: open it." } }, required: ["path"] } },
   { name: "open_file", group: "Build", description: "Opens a .dmn file of the workspace in the workbench. Refused when the open model has unsaved changes: ask the user to save first.", inputSchema: { type: "object", properties: { path: { ...text, description: 'Path of the .dmn file, relative to the workspace root, for example "models/loan.dmn".' } }, required: ["path"] } },
   { name: "select", group: "Explain", description: "Selects an element and/or a test case in the workbench, so that the user sees what you talk about. It changes nothing in the model.", inputSchema: { type: "object", properties: { element: elementRef, testCase: { ...text, description: "Name of a test case." } } } },
   // ---- check
@@ -240,6 +241,15 @@ async function writeReplacing(full, content) {
   } catch (error) {
     await unlink(temp).catch(() => {
     });
+    throw error;
+  }
+}
+async function writeNew(full, content) {
+  await mkdir(dirname(full), { recursive: true });
+  try {
+    await writeFile(full, content, { encoding: "utf8", flag: "wx" });
+  } catch (error) {
+    if (code(error) === "EEXIST") throw fail(409, "The file exists already. Nothing was changed.");
     throw error;
   }
 }
@@ -543,6 +553,15 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       send("wizard-built", result);
       return result;
     },
+    async create_model(input) {
+      const asked = typeof input?.path === "string" ? input.path.trim().replace(/\\/g, "/") : "";
+      if (!asked) throw new Error('Give the path of the new model in "path", from the workspace root, for example "models/my-decision.dmn".');
+      if (input?.name !== void 0 && (typeof input.name !== "string" || input.name.length > 200)) throw new Error('"name" must be a text of at most 200 characters.');
+      const full = await insideRoot(root, /\.dmn$/i.test(asked) ? asked : asked + ".dmn", { allow: isModelFile, kinds: ".dmn" });
+      const path = relative3(root, full).split(sep4).join("/");
+      if (await stat2(full).then(() => true, () => false)) throw new Error(`The file "${path}" exists already. Nothing was changed. Open it with open_file, or give another path.`);
+      return askPage("create_model", { path, name: typeof input?.name === "string" ? input.name.trim() : "", open: input?.open !== false });
+    },
     async open_file(input) {
       const full = await insideRoot(root, String(input?.path ?? ""), { mustExist: true, allow: isModelFile, kinds: ".dmn" });
       return askPage("open_file", { path: relative3(root, full).split(sep4).join("/") });
@@ -599,7 +618,8 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         const body = await readBody(req);
         if (typeof body.content !== "string") throw fail(400, "The content is missing.");
         const full = await insideRoot(root, body.path);
-        await writeReplacing(full, body.content);
+        if (body.create === true) await writeNew(full, body.content);
+        else await writeReplacing(full, body.content);
         const info = await stat2(full);
         ownWrites.set(relative3(root, full).split(sep4).join("/"), info.mtimeMs);
         return json(200, { path: body.path, mtime: info.mtimeMs });
