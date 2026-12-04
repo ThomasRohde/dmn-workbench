@@ -668,7 +668,11 @@
         },
         {
           "name": "build_wizard",
-          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems."
+          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and \"previewUrl\": the address of the preview page of the built wizard, which the user can open in a browser on this computer."
+        },
+        {
+          "name": "preview_wizard",
+          "description": "[Build] Opens the preview of the built wizard of the open model in the browser of the user. The preview shows the wizard inside a page that stands in for the real host page, the message that the wizard sends when the user presses Submit, and lets the user choose what the host answers. Use it after build_wizard, when the user wants to try the wizard or to see what it sends. It opens a window on the screen of the user, so call it only when the user asked to see or try the wizard. It is refused when the wizard was not built in this session, or when the built file changed: call build_wizard first. Returns the address and the Submit setting of the sidecar."
         }
       ]
     }

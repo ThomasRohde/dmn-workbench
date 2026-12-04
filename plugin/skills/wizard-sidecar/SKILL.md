@@ -21,6 +21,12 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
    `steps[0].title`, and `remove_sidecar`. Comments in the file stay.
 4. After the user accepted and saved, call `build_wizard`. It is refused while the workbench has
    unsaved changes.
+5. When the user wants to try the built wizard, call `preview_wizard`. It opens the wizard in the
+   browser of the user, inside a page that stands in for the real host page. For a wizard with
+   Submit, that page shows the message that the wizard sends, and the user chooses what the host
+   answers (saved, error, or no answer). Tell the user that the preview is open, and what to look
+   at. Do not call it when the user did not ask to see the wizard: it opens a window. The user can
+   also select "Preview" in the Wizard view.
 
 Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 

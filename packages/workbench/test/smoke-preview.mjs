@@ -30,6 +30,9 @@ export async function previewChecks({ browser, startServer, samples, port, check
     if (opened.error) throw new Error('open: ' + opened.error);
     await page.waitForFunction(() => window.__workbench.getState().filePath?.endsWith('loan-pre-approval.dmn'));
     await page.click('.views button:has-text("Wizard")');
+    const action = async name => (await post('dev/action/' + name)).json();
+    const early = await action('preview_wizard');
+    check('preview_wizard is refused before the wizard is built, and says what to do', /Call build_wizard first/.test(early.error ?? ''), JSON.stringify(early));
     await page.click('[data-build]');
     await page.waitForSelector('[data-build="ok"]', { timeout: 20000 });
     const buttons = (await page.locator('[data-build="ok"] .btn').allTextContents()).map(t => t.trim()).filter(Boolean);
@@ -41,6 +44,13 @@ export async function previewChecks({ browser, startServer, samples, port, check
     const href = await page.getAttribute('[data-preview-built]', 'href');
     const answer = await (await post('api/wizard/preview', { path: 'models/loan-pre-approval.wizard.html' })).json();
     check('the host gives the address of the preview page', answer.ok === true && answer.url === url + href, JSON.stringify(answer));
+
+    // ---- the actions of an assistant ----
+    const viaAction = (await action('build_wizard')).result;
+    check('build_wizard gives the address of the preview page', viaAction?.ok === true && viaAction.previewUrl === url + href, JSON.stringify(viaAction)?.slice(0, 300));
+    const shown = (await action('preview_wizard')).result;
+    const askedNow = (await (await fetch(url + 'dev/opened')).json()).opened;
+    check('preview_wizard opens the preview page for the user, and says what the wizard sends to', shown?.opened === true && shown.url === url + href && shown.path === 'models/loan-pre-approval.wizard.html' && shown.submit?.targetOrigin === HOST && /Submit/.test(shown.note) && askedNow.filter(x => x === 'preview:models/loan-pre-approval.wizard.html').length === 3, JSON.stringify({ shown, askedNow }).slice(0, 400));
 
     // ---- what the server gives to the frame ----
     const disk = await readFile(join(ws, 'models', 'loan-pre-approval.wizard.html'), 'utf8');

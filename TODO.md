@@ -15,10 +15,6 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **4. Wizard host preview: the agent part** (the rest of point 4 of the queue after 0.6.0; design,
-  revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The preview page, its buttons,
-  the help and the tests are done. Left: `build_wizard` returns the preview address, a new action
-  `preview_wizard` opens the preview for the user, and the skill texts say when to use it.
 - **5. Export for publication, for example to Confluence.** Great export options: the diagram as SVG
   or PNG, decision tables and documentation as HTML or Markdown that pastes well. Thomas chose all
   four formats on 4 December 2026, and uses Confluence Cloud: (1) copy a table or the whole model as

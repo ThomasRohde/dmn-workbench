@@ -82,7 +82,8 @@ start at 1.
 | `open_file` | Open another `.dmn` file. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
 | `create_model` | Make a new, empty model in a new `.dmn` file (`path`, `name`) and open it. A file that exists is never replaced. With unsaved changes or a waiting proposal the file is made but not opened: read `opened` and `note` in the answer. |
 | `select` | Select an element or a test case, so that the user sees it. |
-| `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. |
+| `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. The answer has `previewUrl`. |
+| `preview_wizard` | Open the preview of the built wizard in the browser of the user: the wizard in a stand-in host page, with the message that it sends on Submit. Only when the user wants to see or try the wizard. |
 
 ## propose_change
 

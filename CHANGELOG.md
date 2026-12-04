@@ -27,6 +27,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a real host must not save it twice. The preview also works when the sidecar names the address of
   the real host: the preview gets the message, and the built file is not changed. Nothing leaves
   the computer. "Open the file" opens the built file alone, as "Open" did.
+- **The assistant can open the preview.** The new action `preview_wizard` opens the preview of the
+  built wizard in your browser, and `build_wizard` returns the address of the preview page. The
+  skills tell the assistant to use it only when you want to see or try the wizard.
 
 - **A dark theme.** The workbench has a light and a dark theme. At first it follows the system. In
   the extension, the button with the sun or the moon in the top bar changes it: as the system,
