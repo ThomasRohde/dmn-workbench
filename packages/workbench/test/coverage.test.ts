@@ -118,6 +118,16 @@ describe('a decision table in a BKM', () => {
     expect(calls.length).toBeGreaterThan(0);
     expect(calls[0].table!.matchedRules.length).toBeGreaterThan(0);
   });
+  it('does not need the list of calls, which stops at 500: the engine counts the rules over every call', () => {
+    const s = load('fleet-insurance');
+    const before = cover(s).tables.filter(t => t.kind === 'Business knowledge').map(t => t.rules.map(r => r.testCases));
+    const hits = s.results.map(r => r.evaluation!.functionRules!);
+    expect(Object.values(hits[0])[0].calls).toBeGreaterThan(0);
+    // as when every call came after the first 500
+    const cut = s.results.map(r => ({ ...r, evaluation: { ...r.evaluation!, invocations: [] } }));
+    const after = coverage(s.model!, s.tests, cut).tables.filter(t => t.kind === 'Business knowledge').map(t => t.rules.map(r => r.testCases));
+    expect(after).toEqual(before);
+  });
 });
 
 describe('the action get_coverage', () => {

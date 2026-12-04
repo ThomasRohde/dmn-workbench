@@ -93,6 +93,9 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
       const ev = results[i]?.evaluation;
       if (!ev) return [];
       if (el.kind === 'decision') { const t = ev.decisions[el.id]?.table; return t ? [t] : []; }
+      // The engine counts the rules over every call. The list of calls stops at 500, so it is only the way for a result with no count.
+      const hits = ev.functionRules?.[el.id];
+      if (hits) return [hits];
       return (ev.invocations ?? []).filter(c => c.elementId === el.id && c.table).map(c => c.table!);
     };
 
@@ -104,7 +107,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
 
     const evaluatedBy = tests.cases.filter((_, i) => {
       const ev = results[i]?.evaluation;
-      return !!ev && (el.kind === 'decision' ? el.id in ev.decisions : (ev.invocations ?? []).some(c => c.elementId === el.id));
+      return !!ev && (el.kind === 'decision' ? el.id in ev.decisions : !!ev.functionRules?.[el.id] || (ev.invocations ?? []).some(c => c.elementId === el.id));
     }).length;
     elements.push({
       element: name, elementId: el.id, kind: KIND_LABEL[el.kind] ?? el.kind,

@@ -12176,7 +12176,9 @@ var EngineImpl = class _EngineImpl {
       }
     }
     for (const d of targets) run.decision(d.unit, d.e);
-    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations };
+    const functionRules = {};
+    for (const [id, h2] of run.functionRules) functionRules[id] = { calls: h2.calls, matchedRules: [...h2.matched].sort((a, b) => a - b), selectedRules: [...h2.selected].sort((a, b) => a - b) };
+    const out = { ok: true, decisions: {}, values: {}, issues, invocations: run.invocations, functionRules };
     for (const [id, r] of run.results) {
       out.decisions[id] = r;
       if (r.modelNamespace === void 0 || !this.byName.has(normalizeName(r.qualifiedName ?? r.name))) out.values[r.qualifiedName ?? r.name] = r.json;
@@ -12720,6 +12722,8 @@ var Run = class _Run {
     this.visiting = [];
     this.visitingNames = [];
     this.invocations = [];
+    /** The calls and the rules of the table of each function, over all calls of the run. A run inside a decision service shares it. */
+    this.functionRules = /* @__PURE__ */ new Map();
     /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
     this.structural = [];
     this.functions = /* @__PURE__ */ new Map();
@@ -12962,6 +12966,14 @@ var Run = class _Run {
       const value = invoke(args);
       const table = this.lastTable;
       this.lastTable = void 0;
+      const key = unit.key(e.id);
+      let hits = this.functionRules.get(key);
+      if (!hits) this.functionRules.set(key, hits = { calls: 0, matched: /* @__PURE__ */ new Set(), selected: /* @__PURE__ */ new Set() });
+      hits.calls++;
+      if (table) {
+        for (const r of table.matchedRules) hits.matched.add(r);
+        for (const r of table.selectedRules) hits.selected.add(r);
+      }
       if (this.invocations.length < 500) {
         const named = {};
         params.forEach((p, i) => named[p] = toJson(args[i] ?? null));
@@ -13004,6 +13016,7 @@ var Run = class _Run {
           const inner = new _Run(unit, this.rt, this);
           inner.inputs = this.inputs;
           inner.invocations = this.invocations;
+          inner.functionRules = this.functionRules;
           inner.caller = this.caller;
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;

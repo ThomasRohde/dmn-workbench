@@ -161,7 +161,7 @@ try {
   check('an MCP client connects with the newest protocol version', client.getNegotiatedProtocolVersion() === '2026-07-28', String(client.getNegotiatedProtocolVersion()));
   check('the rules of the server name the skills and not Copilot', /read_skill/.test(client.getInstructions() ?? '') && !/copilot|canvas/i.test(client.getInstructions() ?? ''));
   const tools = (await client.listTools()).tools.map(tool => tool.name);
-  check('the client gets the actions and the tool for the skills', tools.length === 26 && tools.includes('propose_change') && tools.includes('read_skill'), tools.length + ' tools');
+  check('the client gets the actions and the tool for the skills', tools.length === 27 && tools.includes('propose_change') && tools.includes('read_skill'), tools.length + ' tools');
   const early = await client.callTool({ name: 'get_model_summary', arguments: {} });
   check('with no folder open, an action says so', early.isError === true && /No folder is open in DMN Workbench/.test(textOf(early)), textOf(early).slice(0, 120));
   const skill = await client.callTool({ name: 'read_skill', arguments: { name: 'dmn-workbench' } });

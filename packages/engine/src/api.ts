@@ -28,6 +28,17 @@ export interface EvaluationResult {
   issues: Issue[];
   /** Every call of a BKM or decision service in this run, in call order (at most 500). */
   invocations: InvocationTrace[];
+  /**
+   * For each BKM or decision service that was called in this run (by its id): the number of calls, and the
+   * rules of its table that matched and that gave the result in any call. This counts every call, also the
+   * calls after the first 500 that `invocations` does not have.
+   */
+  functionRules?: Record<string, FunctionRules>;
+}
+export interface FunctionRules {
+  calls: number;
+  matchedRules: number[];
+  selectedRules: number[];
 }
 
 export interface DecisionResult {
