@@ -56,6 +56,8 @@ describe('the shape of a value for people', () => {
     expect(summarize([{ a: 1 }])?.count).toBe('1 row');
     expect(summarize(['a', 'b', 'c'])).toEqual({ icon: 'list', count: '3 values', preview: 'a; b; c' });
     expect(summarize({ count: 6, total: 362000, list: [1] })).toEqual({ icon: 'group', count: '3 values', preview: 'Count 6, Total 362 000, List …' });
+    expect(summarize(Array.from({ length: 5000 }, (_, i) => i))?.preview).toBe('0; 1; 2; 3; 4; 5; …');
+    expect(summarize(Array.from({ length: 7 }, (_, i) => ({ id: i })))?.preview).toBe('0, 1, 2, 3, 4, 5, …');
     expect(summarize('text')).toBeNull();
     expect(summarize(null)).toBeNull();
   });

@@ -100,14 +100,18 @@ export interface ValueSummary {
   preview: string;
 }
 
+const PREVIEW_ITEMS = 6;
+
 /** A short text for a list or a group, for a place where only one line fits. Null for a single value. */
 export function summarize(v: Json, words: ShapeWords & { rows?: string; row?: string; values?: string; value?: string } = {}): ValueSummary | null {
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
   const short = (x: Json) => (isPlain(x) ? readable(x, words) : '…');
+  // the preview is for one line: the first values only, also when the list has thousands
+  const first = <T>(list: T[], text: (x: T) => string, between: string) => list.slice(0, PREVIEW_ITEMS).map(text).join(between) + (list.length > PREVIEW_ITEMS ? `${between}…` : '');
   if (Array.isArray(v)) {
     const columns = columnsOf(v);
-    if (columns) return { icon: 'table', count: count(v.length, words.row ?? 'row', words.rows ?? 'rows'), preview: (v as Record<string, Json>[]).map((r) => short(r[columns[0]])).join(', ') };
-    return { icon: 'list', count: count(v.length, words.value ?? 'value', words.values ?? 'values'), preview: v.map(short).join('; ') };
+    if (columns) return { icon: 'table', count: count(v.length, words.row ?? 'row', words.rows ?? 'rows'), preview: first(v as Record<string, Json>[], (r) => short(r[columns[0]]), ', ') };
+    return { icon: 'list', count: count(v.length, words.value ?? 'value', words.values ?? 'values'), preview: first(v, short, '; ') };
   }
   if (isGroup(v)) {
     const keys = Object.keys(v);
