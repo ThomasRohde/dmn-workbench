@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { analyzeTable, createModel, parseDmn } from '../src';
+import { analyzeTable, createEngine, createModel, parseDmn } from '../src';
 import type { Decision, DecisionTable, DmnModel, HitPolicy } from '../src';
 
 const loan = () => parseDmn(readFileSync(new URL('./fixtures/loan-pre-approval.dmn', import.meta.url), 'utf8')).model!;
@@ -83,10 +83,10 @@ describe('gap and overlap check', () => {
   });
 
   it('uses a list of allowed numbers: each entry is a value or a range, and together they are what is allowed', () => {
-    // a count: 0, or 1 and more. No value between 0 and 1 is allowed, so the table has no gap there.
+    // a number that is 0, or 1 and more (the check does not know more about a sum). No value between 0 and 1 is allowed, so the table has no gap there.
     const counts = (allowed: string, rules: string[][]) => {
-      const m = model('FIRST', ['count(items)'], rules);
-      m.drgElements[0] = { kind: 'inputData', id: 'in_count(items)', name: 'items', variable: { name: 'items' } };
+      const m = model('FIRST', ['sum(items)'], rules);
+      m.drgElements[0] = { kind: 'inputData', id: 'in_sum(items)', name: 'items', variable: { name: 'items' } };
       tableOf(m).inputs[0].expression.typeRef = 'number';
       tableOf(m).inputs[0].inputValues = { text: allowed };
       return analyzeTable(m, 'd');
@@ -94,13 +94,75 @@ describe('gap and overlap check', () => {
     const rules = [['0', '"none"'], ['1', '"one"'], ['> 1', '"several"']];
     expect(counts('0, >= 1', rules)).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
     // a single range leaves the values between 0 and 1 in
-    expect(counts('>= 0', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (0..1).']);
+    expect(counts('>= 0', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when sum(items) in (0..1).']);
     // two ranges: the values between them, and after the first, are not allowed
     expect(counts('[0..10], > 100', [['[0..10]', '"low"'], ['> 100', '"high"']]).status).toBe('complete');
-    expect(counts('[0..10], > 100', [['[0..5]', '"low"'], ['> 100', '"high"']]).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (5..10].']);
+    expect(counts('[0..10], > 100', [['[0..5]', '"low"'], ['> 100', '"high"']]).gaps.map((g) => g.description)).toEqual(['No rule matches when sum(items) in (5..10].']);
     // not(...): all but these
     expect(counts('not(< 0, (0..1))', rules).status).toBe('complete');
-    expect(counts('not(< 0)', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (0..1).']);
+    expect(counts('not(< 0)', rules).gaps.map((g) => g.description)).toEqual(['No rule matches when sum(items) in (0..1).']);
+  });
+
+  it('a count is never below 0 and is a whole number: no example with -1 or 0.5 (issue 59)', () => {
+    const counts = (rules: string[][], expression = 'count(items)') => {
+      const m = model('UNIQUE', [expression], rules);
+      m.drgElements[0] = { kind: 'inputData', id: `in_${expression}`, name: 'items', variable: { name: 'items' } };
+      return analyzeTable(m, 'd');
+    };
+    // 0, 1, and more than 1: all the counts there are
+    expect(counts([['0', '"none"'], ['1', '"one"'], ['> 1', '"several"']])).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
+    // the same rules for a sum of unknown numbers: -1 and 0.5 are possible
+    expect(counts([['0', '"none"'], ['1', '"one"'], ['> 1', '"several"']], 'sum(items)').gaps.map((g) => g.description)).toEqual(['No rule matches when sum(items) < 0 or in (0..1).']);
+    // a real gap: the example is a count that can be
+    const gap = counts([['0', '"none"'], ['>= 5', '"many"']]);
+    expect(gap.gaps).toEqual([{ description: 'No rule matches when count(items) in (0..5).', example: { 'count(items)': 2 }, cells: ['(0..5)'] }]);
+    // the low end of a count is 0: "< 5", not "[0..5)", and the example is above 0 when it can be
+    expect(counts([['>= 5', '"many"']]).gaps).toEqual([{ description: 'No rule matches when count(items) < 5.', example: { 'count(items)': 2 }, cells: ['< 5'] }]);
+    // only 0 is left out: the example is 0
+    expect(counts([['> 0', '"some"']]).gaps).toEqual([{ description: 'No rule matches when count(items) = 0.', example: { 'count(items)': 0 }, cells: ['0'] }]);
+    // limits that are not whole numbers, and limits next to each other
+    expect(counts([['< 2.5', '"few"'], ['> 2.5', '"more"']]).status).toBe('complete');
+    expect(counts([['[0..1]', '"a"'], ['[2..3]', '"b"'], ['> 3', '"c"']]).status).toBe('complete');
+    expect(counts([['[0..1]', '"a"'], ['[3..4]', '"b"'], ['> 4', '"c"']]).gaps.map((g) => g.description)).toEqual(['No rule matches when count(items) in (1..3).']);
+    // an overlap of counts
+    expect(counts([['<= 3', '"a"'], ['>= 3', '"b"']]).overlaps.map((o) => [o.description, o.example])).toEqual([['Rules 1 and 2 both match when count(items) = 3, and they give different outputs.', { 'count(items)': 3 }]]);
+    // other functions that are never below 0
+    expect(counts([['>= 0', '"x"']], 'string length(items)').status).toBe('complete');
+    expect(counts([['>= 0', '"x"']], 'count(items) + count(items) * 2').status).toBe('complete');
+    expect(counts([['>= 0', '"x"']], 'count(items) - 1').status).toBe('problems');
+    // a column is "computed" when it is not a plain value of input data
+    expect(gap.computedColumns).toEqual(['count(items)']);
+    expect(gap.exampleNote).toMatch(/^Each example gives one value for each column of the table\. This column is computed from other values, not read from input data: "count\(items\)"\./);
+    const plain = analyzeTable(model('UNIQUE', ['Score'], [['>= 10', '"a"']]), 'd');
+    expect(plain.status).toBe('problems');
+    expect(plain.computedColumns).toBeUndefined();
+    expect(plain.exampleNote).toBeUndefined();
+  });
+
+  it('the fleet sample: the gap of "Discount rate" is real, and its example can be reached (issue 59)', () => {
+    const m = parseDmn(readFileSync(new URL('./fixtures/fleet-insurance.dmn', import.meta.url), 'utf8')).model!;
+    const a = analyzeTable(m, 'Discount rate');
+    // the finding: one gap
+    expect(a).toMatchObject({ status: 'problems', summary: '1 gap', overlaps: [] });
+    expect(a.gaps[0].description).toBe('No rule matches when count(Fleet.vehicles) < 5 and every v in Fleet.vehicles satisfies v.garaged = false and Policy.months in [1..24) and sum(Driver profiles.recent claims) > 0.');
+    expect(a.gaps[0].cells).toEqual(['< 5', 'false', '[1..24)', '> 0']);
+    // the example: no negative number of claims, and no fleet of -1 vehicles. The sum is of counts, three steps away in the model.
+    expect(a.gaps[0].example).toEqual({ 'count(Fleet.vehicles)': 2, 'every v in Fleet.vehicles satisfies v.garaged': false, 'Policy.months': 1, 'sum(Driver profiles.recent claims)': 1 });
+    // which values are inputs of the model, and which are not
+    expect(a.computedColumns).toEqual(['count(Fleet.vehicles)', 'every v in Fleet.vehicles satisfies v.garaged', 'sum(Driver profiles.recent claims)']);
+    expect(a.exampleNote).toContain('A value of a computed column is not an input of the model');
+    // and the example is a real case: these inputs give those column values, and no discount
+    const engine = createEngine(m);
+    const vehicle = (id: string, garaged: boolean) => ({ id, kind: 'car', value: 20000, year: 2022, mileage: 10000, garaged });
+    const result = engine.evaluate(
+      {
+        Fleet: { vehicles: [vehicle('a1', true), vehicle('a2', false)], drivers: [{ name: 'Ann', 'birth date': '1980-01-01', 'licence date': '2000-01-01', points: 0, claims: [{ date: '2026-01-10', amount: 500, 'at fault': false }] }] },
+        Policy: { 'start date': '2026-06-01', months: 1, cover: 'comprehensive', excess: 500, region: 'north' },
+      },
+      ['Discount rate', 'Driver profiles'],
+    );
+    expect((result.values['Driver profiles'] as { 'recent claims': number }[]).map((p) => p['recent claims'])).toEqual([1]);
+    expect(result.values['Discount rate'] ?? null).toBeNull();
   });
 
   it('says "cannot be checked", and not "gap", when it cannot use the allowed values', () => {

@@ -8,6 +8,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The example of a gap or an overlap has no impossible count any more, such as -1 claims or 2.5
+  vehicles. The table check knows that `count(...)`, `string length(...)`, and sums of them (also
+  through a decision or a business knowledge model) are whole numbers from 0 up. A table on a count
+  with the rules 0, 1 and "> 1" is now complete without a list of allowed values.
+- `analyze_table` and `validate_model` say when an example is not a set of inputs. When a column of
+  the table is computed, the example is in `exampleColumnValues`, and `computedColumns` and
+  `exampleNote` name the computed columns. (Issue 59)
+
+### Fixed
+
 - `propose_change`: a typed assistant can now send every field of every operation. The schema did not
   have `description` and `question` of `set_description`, and 20 more fields of other operations.
 - `set_description` with nothing to set is an error that names the operation and the element. Before, it

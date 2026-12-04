@@ -7,7 +7,7 @@
  * limits, all values inside one region give the same result, so the check is exact.
  * It works when the cells use fixed values. A cell that uses a variable cannot be checked.
  */
-import type { DecisionTable, DmnModel, ItemDefinition } from './model';
+import type { DecisionTable, DmnModel, Expression, ItemDefinition } from './model';
 import type { EngineOptions, TableAnalysis } from './api';
 import { EngineImpl } from './engine';
 import { Runtime, Scope, evaluate, evaluateTests } from './feel/interp';
@@ -27,6 +27,167 @@ interface Column {
   kind: 'ordered' | 'set' | 'any';
   samples: Sample[];
   points: FeelValue[];
+  /** Regions (by slot) that hold no value, for a column of whole numbers: between 1 and 2 there is nothing. */
+  hollow: Set<number>;
+  /** 'input': the column reads input data, so an example value can be used as an input. 'computed': it is the result of other logic. */
+  source: 'input' | 'computed';
+  /** True for a column that is never below 0. Its lowest region is then the low end: "< 5", not "[0..5)". */
+  min0: boolean;
+}
+
+/** What the check knows about the values of an input expression, without input values. */
+interface Domain {
+  /** Never below 0, for example a count. */
+  min0: boolean;
+  /** Always a whole number. */
+  whole: boolean;
+}
+const NO_DOMAIN: Domain = { min0: false, whole: false };
+const both = (list: Domain[]): Domain => (list.length ? { min0: list.every((d) => d.min0), whole: list.every((d) => d.whole) } : NO_DOMAIN);
+const COUNTS = new Set(['count', 'string length']);
+const KEEPS = new Set(['sum', 'max', 'min', 'product']);
+
+/**
+ * The domain of an expression such as `count(Fleet.vehicles)` or `sum(Driver profiles.recent claims)`.
+ * It reads the logic that makes the value, a few steps deep. When it cannot be sure, it says nothing:
+ * the check then tries values below 0 too.
+ */
+function domainOf(engine: EngineImpl, text: string): Domain {
+  const c = engine.compile(text, 'expression');
+  if (!c.node) return NO_DOMAIN;
+  type At = { node: Node; unit: EngineImpl };
+  const parse = (unit: EngineImpl, t: string): At | undefined => {
+    const x = unit.compile(t, 'expression');
+    return x.node ? { node: x.node, unit } : undefined;
+  };
+  /** The value of a boxed expression as FEEL nodes: one for each way the value can be made. */
+  const boxed = (e: Expression | undefined, unit: EngineImpl, field: string | undefined, depth: number): At[] | undefined => {
+    if (!e || depth > 8) return undefined;
+    if (e.kind === 'literal') {
+      const at = parse(unit, e.text);
+      return at ? (field === undefined ? [at] : fieldOf(at, field, depth + 1)) : undefined;
+    }
+    if (e.kind === 'context') {
+      const result = e.entries.find((x) => !x.variable);
+      if (result) return boxed(result.expression, unit, field, depth + 1);
+      if (field === undefined) return undefined;
+      const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
+      return entry ? boxed(entry.expression, unit, undefined, depth + 1) : undefined;
+    }
+    return undefined;
+  };
+  const logicOf = (name: string, unit: EngineImpl): Expression | undefined => {
+    const e = unit.byName.get(name);
+    if (e?.kind === 'decision') return e.expression;
+    if (e?.kind === 'bkm') return e.encapsulatedLogic?.body;
+    return undefined;
+  };
+  /** The expressions that make the field `name` of a value (or of each item, when the value is a list). */
+  const fieldOf = (at: At, name: string, depth: number): At[] | undefined => {
+    const { node: n, unit } = at;
+    if (depth > 8) return undefined;
+    const all = (nodes: Node[]): At[] | undefined => {
+      const out: At[] = [];
+      for (const x of nodes) {
+        const got = fieldOf({ node: x, unit }, name, depth + 1);
+        if (!got) return undefined;
+        out.push(...got);
+      }
+      return nodes.length ? out : undefined;
+    };
+    switch (n.type) {
+      case 'context': {
+        const entry = n.entries.find((x) => normalizeName(x.key) === name);
+        return entry ? [{ node: entry.value, unit }] : undefined;
+      }
+      case 'for':
+        return all([n.body]);
+      case 'filter':
+        return all([n.expr]);
+      case 'if':
+        return all([n.then, n.else]);
+      case 'list':
+        return all(n.items);
+      case 'name':
+        return boxed(logicOf(n.name, unit), unit, name, depth + 1);
+      case 'call':
+        // a call of a business knowledge model: the value is what its body gives
+        return n.fn.type === 'name' && unit.byName.get(n.fn.name)?.kind === 'bkm' ? boxed(logicOf(n.fn.name, unit), unit, name, depth + 1) : undefined;
+      default:
+        return undefined;
+    }
+  };
+  const many = (list: At[] | undefined, depth: number): Domain => (list ? both(list.map((x) => of(x, depth + 1))) : NO_DOMAIN);
+  /** The domain of each item of a list. */
+  const items = (at: At, depth: number): Domain => {
+    const { node: n, unit } = at;
+    if (depth > 8) return NO_DOMAIN;
+    switch (n.type) {
+      case 'list':
+        return both(n.items.map((x) => of({ node: x, unit }, depth + 1)));
+      case 'path':
+        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+      case 'filter':
+        return items({ node: n.expr, unit }, depth + 1);
+      case 'for':
+        return of({ node: n.body, unit }, depth + 1);
+      default:
+        return NO_DOMAIN;
+    }
+  };
+  const of = (at: At, depth: number): Domain => {
+    const { node: n, unit } = at;
+    if (depth > 8) return NO_DOMAIN;
+    switch (n.type) {
+      case 'num':
+        return typeof n.value === 'number' ? { min0: n.value >= 0, whole: Number.isInteger(n.value) } : NO_DOMAIN;
+      case 'if':
+        return both([of({ node: n.then, unit }, depth + 1), of({ node: n.else, unit }, depth + 1)]);
+      case 'binary':
+        return n.op === '+' || n.op === '*' ? both([of({ node: n.left, unit }, depth + 1), of({ node: n.right, unit }, depth + 1)]) : NO_DOMAIN;
+      case 'path':
+        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+      case 'name': {
+        const got = boxed(logicOf(n.name, unit), unit, undefined, depth + 1);
+        return unit.byName.get(n.name)?.kind === 'decision' ? many(got, depth) : NO_DOMAIN;
+      }
+      case 'call': {
+        if (n.fn.type !== 'name' || n.names) return NO_DOMAIN;
+        // a model can have an element with the name of a built-in function: then it is not the built-in
+        if (unit.byName.has(n.fn.name)) return NO_DOMAIN;
+        if (COUNTS.has(n.fn.name)) return { min0: true, whole: true };
+        if (n.fn.name === 'abs' && n.args.length === 1) return { min0: true, whole: of({ node: n.args[0], unit }, depth + 1).whole };
+        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items({ node: n.args[0], unit }, depth + 1) : both(n.args.map((x) => of({ node: x, unit }, depth + 1)));
+        return NO_DOMAIN;
+      }
+      default:
+        return NO_DOMAIN;
+    }
+  };
+  return of({ node: c.node, unit: engine }, 0);
+}
+
+/** How a column gets its value: straight from input data, or computed. */
+function sourceOf(engine: EngineImpl, text: string, parameters: Map<string, string | undefined>): 'input' | 'computed' {
+  const c = engine.compile(text, 'expression');
+  let n: Node | undefined = c.node;
+  while (n?.type === 'path') n = n.expr;
+  if (n?.type !== 'name') return 'computed';
+  if (parameters.has(n.name)) return 'input';
+  const e = engine.byName.get(n.name);
+  if (e) return e.kind === 'inputData' ? 'input' : 'computed';
+  // an element of an imported model
+  let inner: Node | undefined = c.node;
+  const path: string[] = [];
+  while (inner?.type === 'path') {
+    path.unshift(inner.name);
+    inner = inner.expr;
+  }
+  for (const l of engine.links) {
+    const found = l.unit && (l.name === '' ? l.unit.byName.get(n.name) : l.name === n.name && path.length ? l.unit.byName.get(path[0]) : undefined);
+    if (found) return found.kind === 'inputData' ? 'input' : 'computed';
+  }
+  return 'computed';
 }
 
 const MAX_COMBINATIONS = 60000;
@@ -228,12 +389,18 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, ' ')}". ${compiled.node ? 'They use other values' : 'They have a syntax error'}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
-    const all = [...points, ...allowedPoints];
+    // A count is never below 0 and is a whole number: the check then does not try -1 or 7.5.
+    const domain = domainOf(engine, input.expression.text);
+    const numbers = points.length > 0 && points.every((p) => typeof p === 'number');
+    const min0 = domain.min0 && numbers;
+    const whole = domain.whole && numbers;
+    const all = [...points, ...allowedPoints, ...(min0 ? [0 as FeelValue] : [])];
     const kinds = new Set(all.map((p) => typeOf(p)));
     if (kinds.size > 1) return unknown(`Input column ${c + 1} ("${title}") mixes values of different types (${[...kinds].join(', ')}).`);
     const kind = kinds.size ? [...kinds][0] : baseType === 'boolean' ? 'boolean' : undefined;
 
     let samples: Sample[] = [];
+    const hollow = new Set<number>();
     let columnKind: Column['kind'] = 'any';
     const distinct: FeelValue[] = [];
     for (const p of all) if (!distinct.some((d) => feelEquals(d, p) === true)) distinct.push(p);
@@ -274,20 +441,31 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         return unknown(`Input column ${c + 1} ("${title}") uses a very large number. The check cannot make test values around it.`);
       columnKind = 'ordered';
       distinct.sort((a, b) => feelCompare(a, b) ?? 0);
-      const below = beyond(distinct[0], -1);
+      // For whole numbers: the next whole number above or below a limit, and a region with no whole number in it is left out.
+      const up = (p: FeelValue) => (whole && typeof p === 'number' ? Math.floor(p) + 1 : beyond(p, 1));
+      const down = (p: FeelValue) => (whole && typeof p === 'number' ? Math.ceil(p) - 1 : beyond(p, -1));
+      const inside = (p: FeelValue, q: FeelValue): FeelValue | undefined => {
+        if (!(whole && typeof p === 'number' && typeof q === 'number')) return between(p, q);
+        const mid = Math.max(Math.floor((p + q) / 2), Math.floor(p) + 1);
+        return mid < q ? mid : undefined;
+      };
+      const below = down(distinct[0]);
       if (below !== undefined) samples.push({ value: below, slot: 0, label: `< ${formatValue(distinct[0])}` });
       distinct.forEach((p, k) => {
-        samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
-        const next = k + 1 < distinct.length ? between(p, distinct[k + 1]) : beyond(p, 1);
+        if (whole && typeof p === 'number' && !Number.isInteger(p)) hollow.add(2 * k + 1);
+        else samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
+        const next = k + 1 < distinct.length ? inside(p, distinct[k + 1]) : up(p);
         if (next !== undefined)
           samples.push({ value: next, slot: 2 * k + 2, label: k + 1 < distinct.length ? `(${formatValue(p)}..${formatValue(distinct[k + 1])})` : `> ${formatValue(p)}` });
+        else if (whole) hollow.add(2 * k + 2);
       });
+      if (min0) samples = samples.filter((s) => typeof s.value === 'number' && s.value >= 0);
     } else {
       return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
     }
     if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
     if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
-    columns.push({ title, kind: columnKind, samples, points: distinct });
+    columns.push({ title, kind: columnKind, samples, points: distinct, hollow, source: sourceOf(engine, input.expression.text, parameters), min0: min0 && columnKind === 'ordered' });
   }
 
   let total = 1;
@@ -325,6 +503,16 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     }
   }
 
+  /** The slot of the next region that holds a value: a region with no whole number in it does not break a range. */
+  const next = (col: Column, slot: number): number => {
+    let n = slot + 1;
+    while (col.hollow.has(n)) n++;
+    return n;
+  };
+
+  /** The lowest region of a column. For a column that is never below 0 that is the region of 0 itself. */
+  const lowSlot = (col: Column): number => (col.min0 && col.samples.length ? col.samples[0].slot : 0);
+
   /** Joins boxes that differ in one column only, so that the report is short. */
   const merge = (boxes: Box[]): Box[] => {
     let list = boxes;
@@ -349,7 +537,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     const runs: Sample[][] = [];
     for (const s of picked) {
       const last = runs[runs.length - 1];
-      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      if (last && next(col, last[last.length - 1].slot) === s.slot) last.push(s);
       else runs.push([s]);
     }
     const lastSlot = 2 * col.points.length;
@@ -358,7 +546,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
       const a = run[0].slot;
       const b = run[run.length - 1].slot;
       if (a === b && a % 2) return `= ${point((a - 1) / 2)}`;
-      const noLow = a === 0;
+      const noLow = a <= lowSlot(col);
       const noHigh = b === lastSlot;
       const low = a % 2 ? { op: '>=', open: '[', k: (a - 1) / 2 } : { op: '>', open: '(', k: a / 2 - 1 };
       const high = b % 2 ? { op: '<=', close: ']', k: (b - 1) / 2 } : { op: '<', close: ')', k: b / 2 };
@@ -383,7 +571,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     const runs: Sample[][] = [];
     for (const s of picked) {
       const last = runs[runs.length - 1];
-      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      if (last && next(col, last[last.length - 1].slot) === s.slot) last.push(s);
       else runs.push([s]);
     }
     const lastSlot = 2 * col.points.length;
@@ -395,8 +583,8 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         if (a === b && a % 2) return point((a - 1) / 2);
         const low = a % 2 ? { op: '>=', open: '[', k: (a - 1) / 2 } : { op: '>', open: '(', k: a / 2 - 1 };
         const high = b % 2 ? { op: '<=', close: ']', k: (b - 1) / 2 } : { op: '<', close: ')', k: b / 2 };
-        if (a === 0 && b === lastSlot) return '-';
-        if (a === 0) return `${high.op} ${point(high.k)}`;
+        if (a <= lowSlot(col) && b === lastSlot) return '-';
+        if (a <= lowSlot(col)) return `${high.op} ${point(high.k)}`;
         if (b === lastSlot) return `${low.op} ${point(low.k)}`;
         return `${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
       })
@@ -411,7 +599,9 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   const example = (box: Box): Record<string, unknown> => {
     const out: Record<string, unknown> = {};
     columns.forEach((col, c) => {
-      const s = col.samples[box.first[c]];
+      let s = col.samples[box.first[c]];
+      // For a count, a value above 0 is the better example when the region has one: "2 vehicles", not "0 vehicles".
+      if (col.min0) s = [...box.sets[c]].sort((x, y) => x - y).map((i) => col.samples[i]).find((x) => typeof x.value === 'number' && x.value > 0) ?? s;
       if (col.kind !== 'any' && s.label !== 'any other value') out[col.title] = toJson(s.value);
     });
     return out;
@@ -440,5 +630,14 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
-  return { status: 'problems', summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  // An example has a value for each column. A value of a computed column is not an input of the model, and the check
+  // does not know if the logic behind it can give every combination: say so, and do not call it an input.
+  const computed = columns.filter((c) => c.kind !== 'any' && c.source === 'computed').map((c) => c.title);
+  const examplePart = computed.length
+    ? {
+        computedColumns: computed,
+        exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? 'This column is' : 'These columns are'} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(', ')}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`,
+      }
+    : {};
+  return { status: 'problems', summary, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }

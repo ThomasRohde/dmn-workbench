@@ -147,7 +147,14 @@ export interface TableAnalysis {
   /** Plain-English text for the status, ready to show. */
   summary: string;
   reason?: string;
-  /** Input combinations that no rule covers. */
+  /**
+   * The input columns that are computed (for example `count(Fleet.vehicles)` or the result of another decision),
+   * when there are gaps or overlaps. The value of such a column in an `example` is not an input of the model.
+   */
+  computedColumns?: string[];
+  /** Says in words what `computedColumns` means for the examples. */
+  exampleNote?: string;
+  /** Input combinations that no rule covers. `example` has one value for each column, with the text of the column as its name. */
   gaps: { description: string; example: Record<string, unknown>; cells: string[] }[];
   /** Input combinations that more than one rule covers. `conflict` is true when those rules give different outputs. */
   /** `cells` has one unary test text for each input column (`-` for any value): ready to use as the input cells of a new rule. */

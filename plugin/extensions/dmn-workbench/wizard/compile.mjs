@@ -13270,6 +13270,138 @@ function expressionType(x) {
 }
 
 // ../engine/src/analysis.ts
+var NO_DOMAIN = { min0: false, whole: false };
+var both = (list2) => list2.length ? { min0: list2.every((d) => d.min0), whole: list2.every((d) => d.whole) } : NO_DOMAIN;
+var COUNTS = /* @__PURE__ */ new Set(["count", "string length"]);
+var KEEPS = /* @__PURE__ */ new Set(["sum", "max", "min", "product"]);
+function domainOf(engine2, text) {
+  const c = engine2.compile(text, "expression");
+  if (!c.node) return NO_DOMAIN;
+  const parse = (unit, t) => {
+    const x = unit.compile(t, "expression");
+    return x.node ? { node: x.node, unit } : void 0;
+  };
+  const boxed = (e, unit, field, depth) => {
+    if (!e || depth > 8) return void 0;
+    if (e.kind === "literal") {
+      const at = parse(unit, e.text);
+      return at ? field === void 0 ? [at] : fieldOf(at, field, depth + 1) : void 0;
+    }
+    if (e.kind === "context") {
+      const result = e.entries.find((x) => !x.variable);
+      if (result) return boxed(result.expression, unit, field, depth + 1);
+      if (field === void 0) return void 0;
+      const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
+      return entry ? boxed(entry.expression, unit, void 0, depth + 1) : void 0;
+    }
+    return void 0;
+  };
+  const logicOf = (name, unit) => {
+    const e = unit.byName.get(name);
+    if (e?.kind === "decision") return e.expression;
+    if (e?.kind === "bkm") return e.encapsulatedLogic?.body;
+    return void 0;
+  };
+  const fieldOf = (at, name, depth) => {
+    const { node: n, unit } = at;
+    if (depth > 8) return void 0;
+    const all = (nodes) => {
+      const out = [];
+      for (const x of nodes) {
+        const got = fieldOf({ node: x, unit }, name, depth + 1);
+        if (!got) return void 0;
+        out.push(...got);
+      }
+      return nodes.length ? out : void 0;
+    };
+    switch (n.type) {
+      case "context": {
+        const entry = n.entries.find((x) => normalizeName(x.key) === name);
+        return entry ? [{ node: entry.value, unit }] : void 0;
+      }
+      case "for":
+        return all([n.body]);
+      case "filter":
+        return all([n.expr]);
+      case "if":
+        return all([n.then, n.else]);
+      case "list":
+        return all(n.items);
+      case "name":
+        return boxed(logicOf(n.name, unit), unit, name, depth + 1);
+      case "call":
+        return n.fn.type === "name" && unit.byName.get(n.fn.name)?.kind === "bkm" ? boxed(logicOf(n.fn.name, unit), unit, name, depth + 1) : void 0;
+      default:
+        return void 0;
+    }
+  };
+  const many = (list2, depth) => list2 ? both(list2.map((x) => of(x, depth + 1))) : NO_DOMAIN;
+  const items = (at, depth) => {
+    const { node: n, unit } = at;
+    if (depth > 8) return NO_DOMAIN;
+    switch (n.type) {
+      case "list":
+        return both(n.items.map((x) => of({ node: x, unit }, depth + 1)));
+      case "path":
+        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+      case "filter":
+        return items({ node: n.expr, unit }, depth + 1);
+      case "for":
+        return of({ node: n.body, unit }, depth + 1);
+      default:
+        return NO_DOMAIN;
+    }
+  };
+  const of = (at, depth) => {
+    const { node: n, unit } = at;
+    if (depth > 8) return NO_DOMAIN;
+    switch (n.type) {
+      case "num":
+        return typeof n.value === "number" ? { min0: n.value >= 0, whole: Number.isInteger(n.value) } : NO_DOMAIN;
+      case "if":
+        return both([of({ node: n.then, unit }, depth + 1), of({ node: n.else, unit }, depth + 1)]);
+      case "binary":
+        return n.op === "+" || n.op === "*" ? both([of({ node: n.left, unit }, depth + 1), of({ node: n.right, unit }, depth + 1)]) : NO_DOMAIN;
+      case "path":
+        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+      case "name": {
+        const got = boxed(logicOf(n.name, unit), unit, void 0, depth + 1);
+        return unit.byName.get(n.name)?.kind === "decision" ? many(got, depth) : NO_DOMAIN;
+      }
+      case "call": {
+        if (n.fn.type !== "name" || n.names) return NO_DOMAIN;
+        if (unit.byName.has(n.fn.name)) return NO_DOMAIN;
+        if (COUNTS.has(n.fn.name)) return { min0: true, whole: true };
+        if (n.fn.name === "abs" && n.args.length === 1) return { min0: true, whole: of({ node: n.args[0], unit }, depth + 1).whole };
+        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items({ node: n.args[0], unit }, depth + 1) : both(n.args.map((x) => of({ node: x, unit }, depth + 1)));
+        return NO_DOMAIN;
+      }
+      default:
+        return NO_DOMAIN;
+    }
+  };
+  return of({ node: c.node, unit: engine2 }, 0);
+}
+function sourceOf(engine2, text, parameters) {
+  const c = engine2.compile(text, "expression");
+  let n = c.node;
+  while (n?.type === "path") n = n.expr;
+  if (n?.type !== "name") return "computed";
+  if (parameters.has(n.name)) return "input";
+  const e = engine2.byName.get(n.name);
+  if (e) return e.kind === "inputData" ? "input" : "computed";
+  let inner = c.node;
+  const path = [];
+  while (inner?.type === "path") {
+    path.unshift(inner.name);
+    inner = inner.expr;
+  }
+  for (const l of engine2.links) {
+    const found = l.unit && (l.name === "" ? l.unit.byName.get(n.name) : l.name === n.name && path.length ? l.unit.byName.get(path[0]) : void 0);
+    if (found) return found.kind === "inputData" ? "input" : "computed";
+  }
+  return "computed";
+}
 var MAX_COMBINATIONS = 6e4;
 var MAX_REPORTED = 25;
 var SAFE_CALLS = /* @__PURE__ */ new Set(["date", "time", "date and time", "duration", "number", "string"]);
@@ -13447,11 +13579,16 @@ function analyzeTable(model, elementId, options = {}) {
         notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, " ")}". ${compiled.node ? "They use other values" : "They have a syntax error"}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
-    const all = [...points, ...allowedPoints];
+    const domain = domainOf(engine2, input.expression.text);
+    const numbers2 = points.length > 0 && points.every((p) => typeof p === "number");
+    const min0 = domain.min0 && numbers2;
+    const whole = domain.whole && numbers2;
+    const all = [...points, ...allowedPoints, ...min0 ? [0] : []];
     const kinds = new Set(all.map((p) => typeOf(p)));
     if (kinds.size > 1) return unknown(`Input column ${c + 1} ("${title}") mixes values of different types (${[...kinds].join(", ")}).`);
     const kind = kinds.size ? [...kinds][0] : baseType === "boolean" ? "boolean" : void 0;
     let samples = [];
+    const hollow = /* @__PURE__ */ new Set();
     let columnKind = "any";
     const distinct2 = [];
     for (const p of all) if (!distinct2.some((d) => feelEquals(d, p) === true)) distinct2.push(p);
@@ -13481,20 +13618,30 @@ function analyzeTable(model, elementId, options = {}) {
         return unknown(`Input column ${c + 1} ("${title}") uses a very large number. The check cannot make test values around it.`);
       columnKind = "ordered";
       distinct2.sort((a, b) => feelCompare(a, b) ?? 0);
-      const below = beyond(distinct2[0], -1);
+      const up = (p) => whole && typeof p === "number" ? Math.floor(p) + 1 : beyond(p, 1);
+      const down = (p) => whole && typeof p === "number" ? Math.ceil(p) - 1 : beyond(p, -1);
+      const inside = (p, q) => {
+        if (!(whole && typeof p === "number" && typeof q === "number")) return between(p, q);
+        const mid = Math.max(Math.floor((p + q) / 2), Math.floor(p) + 1);
+        return mid < q ? mid : void 0;
+      };
+      const below = down(distinct2[0]);
       if (below !== void 0) samples.push({ value: below, slot: 0, label: `< ${formatValue(distinct2[0])}` });
       distinct2.forEach((p, k) => {
-        samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
-        const next = k + 1 < distinct2.length ? between(p, distinct2[k + 1]) : beyond(p, 1);
-        if (next !== void 0)
-          samples.push({ value: next, slot: 2 * k + 2, label: k + 1 < distinct2.length ? `(${formatValue(p)}..${formatValue(distinct2[k + 1])})` : `> ${formatValue(p)}` });
+        if (whole && typeof p === "number" && !Number.isInteger(p)) hollow.add(2 * k + 1);
+        else samples.push({ value: p, slot: 2 * k + 1, label: formatValue(p) });
+        const next2 = k + 1 < distinct2.length ? inside(p, distinct2[k + 1]) : up(p);
+        if (next2 !== void 0)
+          samples.push({ value: next2, slot: 2 * k + 2, label: k + 1 < distinct2.length ? `(${formatValue(p)}..${formatValue(distinct2[k + 1])})` : `> ${formatValue(p)}` });
+        else if (whole) hollow.add(2 * k + 2);
       });
+      if (min0) samples = samples.filter((s) => typeof s.value === "number" && s.value >= 0);
     } else {
       return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
     }
     if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
     if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
-    columns.push({ title, kind: columnKind, samples, points: distinct2 });
+    columns.push({ title, kind: columnKind, samples, points: distinct2, hollow, source: sourceOf(engine2, input.expression.text, parameters), min0: min0 && columnKind === "ordered" });
   }
   let total = 1;
   for (const col of columns) total *= col.samples.length;
@@ -13526,6 +13673,12 @@ function analyzeTable(model, elementId, options = {}) {
       index[c] = 0;
     }
   }
+  const next = (col, slot) => {
+    let n = slot + 1;
+    while (col.hollow.has(n)) n++;
+    return n;
+  };
+  const lowSlot = (col) => col.min0 && col.samples.length ? col.samples[0].slot : 0;
   const merge = (boxes) => {
     let list2 = boxes;
     for (let c = 0; c < columns.length; c++) {
@@ -13547,7 +13700,7 @@ function analyzeTable(model, elementId, options = {}) {
     const runs = [];
     for (const s of picked) {
       const last = runs[runs.length - 1];
-      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      if (last && next(col, last[last.length - 1].slot) === s.slot) last.push(s);
       else runs.push([s]);
     }
     const lastSlot = 2 * col.points.length;
@@ -13556,7 +13709,7 @@ function analyzeTable(model, elementId, options = {}) {
       const a = run[0].slot;
       const b = run[run.length - 1].slot;
       if (a === b && a % 2) return `= ${point((a - 1) / 2)}`;
-      const noLow = a === 0;
+      const noLow = a <= lowSlot(col);
       const noHigh = b === lastSlot;
       const low = a % 2 ? { op: ">=", open: "[", k: (a - 1) / 2 } : { op: ">", open: "(", k: a / 2 - 1 };
       const high = b % 2 ? { op: "<=", close: "]", k: (b - 1) / 2 } : { op: "<", close: ")", k: b / 2 };
@@ -13579,7 +13732,7 @@ function analyzeTable(model, elementId, options = {}) {
     const runs = [];
     for (const s of picked) {
       const last = runs[runs.length - 1];
-      if (last && last[last.length - 1].slot + 1 === s.slot) last.push(s);
+      if (last && next(col, last[last.length - 1].slot) === s.slot) last.push(s);
       else runs.push([s]);
     }
     const lastSlot = 2 * col.points.length;
@@ -13590,8 +13743,8 @@ function analyzeTable(model, elementId, options = {}) {
       if (a === b && a % 2) return point((a - 1) / 2);
       const low = a % 2 ? { op: ">=", open: "[", k: (a - 1) / 2 } : { op: ">", open: "(", k: a / 2 - 1 };
       const high = b % 2 ? { op: "<=", close: "]", k: (b - 1) / 2 } : { op: "<", close: ")", k: b / 2 };
-      if (a === 0 && b === lastSlot) return "-";
-      if (a === 0) return `${high.op} ${point(high.k)}`;
+      if (a <= lowSlot(col) && b === lastSlot) return "-";
+      if (a <= lowSlot(col)) return `${high.op} ${point(high.k)}`;
       if (b === lastSlot) return `${low.op} ${point(low.k)}`;
       return `${low.open}${point(low.k)}..${point(high.k)}${high.close}`;
     }).join(", ");
@@ -13604,7 +13757,8 @@ function analyzeTable(model, elementId, options = {}) {
   const example = (box) => {
     const out = {};
     columns.forEach((col, c) => {
-      const s = col.samples[box.first[c]];
+      let s = col.samples[box.first[c]];
+      if (col.min0) s = [...box.sets[c]].sort((x, y) => x - y).map((i) => col.samples[i]).find((x) => typeof x.value === "number" && x.value > 0) ?? s;
       if (col.kind !== "any" && s.label !== "any other value") out[col.title] = toJson(s.value);
     });
     return out;
@@ -13629,7 +13783,12 @@ function analyzeTable(model, elementId, options = {}) {
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
-  return { status: "problems", summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  const computed = columns.filter((c) => c.kind !== "any" && c.source === "computed").map((c) => c.title);
+  const examplePart = computed.length ? {
+    computedColumns: computed,
+    exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? "This column is" : "These columns are"} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(", ")}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`
+  } : {};
+  return { status: "problems", summary, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 
 // ../engine/src/index.ts

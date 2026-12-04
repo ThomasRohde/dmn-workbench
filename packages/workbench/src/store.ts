@@ -794,12 +794,16 @@ function checkOf(model: DmnModel, el: AnyNode) {
   const home = homeOf(model, el);
   return tableCheck(home.model, home.id);
 }
+const exampleKey = (a: { computedColumns?: string[] }) => (a.computedColumns ? 'exampleColumnValues' : 'exampleInputs');
 function describeCheck(model: DmnModel, el: AnyNode) {
   const a = checkOf(model, el);
   return {
     element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason,
-    gaps: a.gaps.map(g => ({ description: g.description, exampleInputs: g.example })),
-    overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, exampleInputs: o.example })),
+    // An example has a value for each column. When a column is computed, such a value is not an input of the model,
+    // so the answer does not call the example "inputs" and says which columns are computed.
+    ...(a.computedColumns ? { computedColumns: a.computedColumns, exampleNote: a.exampleNote } : {}),
+    gaps: a.gaps.map(g => ({ description: g.description, [exampleKey(a)]: g.example })),
+    overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, [exampleKey(a)]: o.example })),
   };
 }
 const hasTable = (el: AnyNode) => exprOf(el)?.kind === 'decisionTable';
@@ -899,7 +903,8 @@ function schedulePush() {
   pushTimer = setTimeout(() => { if (state.ready) api.pushState(buildSnapshot()); }, 200);
 }
 
-async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
+/** Answers one action of the assistant. Exported for the tests. */
+export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
   const input = req.input ?? {};
   const open = () => { if (!state.model) throw new Error('No model is open in the workbench.'); return state.model; };
   switch (req.action) {

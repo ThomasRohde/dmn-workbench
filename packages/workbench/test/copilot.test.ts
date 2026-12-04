@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
@@ -520,5 +520,29 @@ describe('set_description, and operations that change nothing (issue 57)', () =>
     expect(answer.note).toMatch(/changed nothing/);
     // an error in a mixed list has the same numbering
     expect(() => propose({ title: 'Mixed', operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'x' }, { op: 'set_type', element: 'Fleet', typeRef: type }, { op: 'remove_rule', decision: 'Quote decision', rule: 99 }] })).toThrow(/^Operation 3 \(remove_rule "Quote decision", rule 99\): Rule 99 does not exist/);
+  });
+});
+
+describe('the example of a gap (issue 59)', () => {
+  it('the fleet sample: the gap of Discount rate has a count that can be, and it is not called inputs', async () => {
+    load('fleet-insurance');
+    const model = getState().model!;
+    const check = engine.analyzeTable(model, findByName(model, 'Discount rate')!.id);
+    expect(check.gaps).toHaveLength(1);
+    for (const v of Object.values(check.gaps[0].example)) if (typeof v === 'number') expect(v).toBeGreaterThanOrEqual(0);
+    expect(check.computedColumns).toContain('sum(Driver profiles.recent claims)');
+    // the answer to the assistant
+    const answer = (await handleAgentRequest({ id: 't1', action: 'analyze_table', input: { element: 'Discount rate' } })) as { computedColumns?: string[]; exampleNote?: string; gaps: Record<string, unknown>[] };
+    expect(answer.computedColumns).toContain('count(Fleet.vehicles)');
+    expect(answer.exampleNote).toContain('is not an input of the model');
+    expect(answer.gaps[0].exampleInputs).toBeUndefined();
+    expect((answer.gaps[0].exampleColumnValues as Record<string, unknown>)['sum(Driver profiles.recent claims)']).toBe(1);
+    // a table that reads input data only keeps "exampleInputs"
+    load('loan-pre-approval');
+    const loan = getState().model!;
+    (exprOf(findByName(loan, 'Credit risk category')) as DecisionTable).rules.pop();
+    const plain = (await handleAgentRequest({ id: 't2', action: 'analyze_table', input: { element: 'Credit risk category' } })) as { computedColumns?: string[]; gaps: Record<string, unknown>[] };
+    expect(plain.computedColumns).toBeUndefined();
+    expect(plain.gaps[0].exampleInputs).toBeTruthy();
   });
 });

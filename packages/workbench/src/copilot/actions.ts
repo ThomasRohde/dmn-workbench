@@ -362,6 +362,9 @@ export const tipOf = (a: CopilotAction, t: Target) => `${a.hint} Copilot gets ${
 export const answerNote = (expects: Expects) => ANSWER[expects];
 
 const json = (v: unknown) => { try { return JSON.stringify(v); } catch { return String(v); } };
+/** The example of a gap or an overlap. With a computed column it is not a set of inputs, and the lines say so. */
+const exampleLines = (check: { exampleNote?: string }, example: unknown): string[] =>
+  check.exampleNote ? [`  example values of the table columns: ${json(example)}`, `  ${check.exampleNote}`] : [`  example input values: ${json(example)}`];
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + '…' : text);
 const policyHint = (t: DecisionTable) => { const h = HIT_POLICIES.find(x => x.value === t.hitPolicy); return h ? `${h.label}: ${h.hint}` : t.hitPolicy; };
 
@@ -522,15 +525,17 @@ export function focusText(s: State, t: Target): string {
       if (table) out.push(`The whole decision table of ${c.q}: ${table.rules.length} rules, ${table.inputs.length} input ${table.inputs.length === 1 ? 'column' : 'columns'}, hit policy ${policyHint(table)} The table with numbered rules is in the context below.`);
       break;
     case 'gap': {
-      const g = el ? tableCheck(model, el.id).gaps[t.gap ?? 0] : undefined;
+      const check = el ? tableCheck(model, el.id) : undefined;
+      const g = check?.gaps[t.gap ?? 0];
       if (!g || !table) { out.push('A gap that the check does not report any more.'); break; }
-      out.push(`A gap in the decision table of ${c.q}: ${g.description}`, `  example input values: ${json(g.example)}`, `  input cells of one rule that covers it: ${gapCells(table, g).join(' | ')}`);
+      out.push(`A gap in the decision table of ${c.q}: ${g.description}`, ...exampleLines(check!, g.example), `  input cells of one rule that covers it: ${gapCells(table, g).join(' | ')}`);
       break;
     }
     case 'overlap': {
-      const o = el ? tableCheck(model, el.id).overlaps[t.overlap ?? 0] : undefined;
+      const check = el ? tableCheck(model, el.id) : undefined;
+      const o = check?.overlaps[t.overlap ?? 0];
       if (!o || !table) { out.push('An overlap that the check does not report any more.'); break; }
-      out.push(`An overlap in the decision table of ${c.q} (hit policy ${policyHint(table)}): ${o.description}`, `  the outputs of the rules ${o.conflict ? 'differ' : 'are the same'}`, `  example input values: ${json(o.example)}`);
+      out.push(`An overlap in the decision table of ${c.q} (hit policy ${policyHint(table)}): ${o.description}`, `  the outputs of the rules ${o.conflict ? 'differ' : 'are the same'}`, ...exampleLines(check!, o.example));
       for (const r of o.rules) out.push(`Rule ${r + 1}:`, ...ruleLines(table, r));
       break;
     }
