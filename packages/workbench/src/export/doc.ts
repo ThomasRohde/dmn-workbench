@@ -87,8 +87,35 @@ export function tableBlocks(t: DecisionTable): Block[] {
   return out;
 }
 
+/**
+ * A boxed expression as indented text, with every expression inside it, at every depth. Nothing of the logic
+ * is left out: a context inside a cell of a relation shows its entries too.
+ */
+export function logicText(e: Expression | undefined, pad = ''): string {
+  const inner = pad + '  ';
+  const lines = (text: string, at: string) => text.split(/\r?\n/).map(line => at + line).join('\n');
+  /** One named part: on the same line when it is one line of FEEL, under the name when it is more. */
+  const part = (label: string, x: Expression | undefined): string => {
+    if (!x) return `${pad}${label}: (empty)`;
+    if (x.kind === 'literal' && !/\n/.test(clean(x.text))) return `${pad}${label}: ${clean(x.text) || '(empty)'}`;
+    return `${pad}${label}:\n${logicText(x, inner)}`;
+  };
+  if (!e) return pad + '(empty)';
+  switch (e.kind) {
+    case 'literal': return lines(clean(e.text) || '(empty)', pad);
+    case 'context': return e.entries.length ? e.entries.map(x => part(x.variable?.name ?? 'Result', x.expression)).join('\n') : pad + '(empty context)';
+    case 'list': return e.items.length ? e.items.map((x, i) => part(`Item ${i + 1}`, x)).join('\n') : pad + '(empty list)';
+    case 'relation': return e.rows.length
+      ? e.rows.map((r, i) => `${pad}Row ${i + 1}:\n` + e.columns.map((c, k) => logicText({ kind: 'context', entries: [{ variable: { name: c.name }, expression: r.cells[k] }] } as unknown as Expression, inner)).join('\n')).join('\n')
+      : pad + '(empty relation)';
+    case 'invocation': return [part('Call', e.callee), ...e.bindings.map(b => logicText({ kind: 'context', entries: [{ variable: { name: b.parameter.name }, expression: b.expression }] } as unknown as Expression, inner))].join('\n');
+    case 'function': return [`${pad}Function (${e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ')}):`, logicText(e.body, inner)].join('\n');
+    default: return lines(exprText(e), pad);
+  }
+}
+
 /** A part of a boxed expression in one cell: FEEL text as it is, everything else as indented text. */
-const inCell = (e: Expression | undefined): Cell => code(!e ? '' : e.kind === 'literal' ? clean(e.text) : exprText(e));
+const inCell = (e: Expression | undefined): Cell => code(!e ? '' : logicText(e));
 
 /** The logic of a decision or a BKM. */
 export function exprBlocks(e: Expression | undefined): Block[] {
@@ -107,7 +134,7 @@ export function exprBlocks(e: Expression | undefined): Block[] {
       { kind: 'facts', rows: [{ label: 'Parameters', value: e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ') || 'none' }] },
       ...exprBlocks(e.body),
     ];
-    case 'unsupported': return [{ kind: 'code', text: exprText(e) }];
+    default: return [{ kind: 'code', text: logicText(e) }];
   }
 }
 
