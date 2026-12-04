@@ -13436,12 +13436,12 @@ function analyzeTable(model, elementId, options = {}) {
         t = t.unit.lookupType(t.item.typeRef);
       }
     }
-    const allowed = [];
+    const allowed2 = [];
     const allowedPoints = [];
     for (const text of allowedTexts) {
       const compiled = engine2.compile(text, "unaryTests");
       if (compiled.node && isStatic(compiled.node)) {
-        allowed.push(compiled.node);
+        allowed2.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
       } else if (!notUsed.length) {
         notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, " ")}". ${compiled.node ? "They use other values" : "They have a syntax error"}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
@@ -13464,12 +13464,12 @@ function analyzeTable(model, elementId, options = {}) {
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === "string") {
       const ordered = (n) => n.type === "range" || n.type === "unaryCmp" && n.op !== "=" && n.op !== "!=" || n.type === "unaryTests" && n.tests.some(ordered) || n.type === "list" && n.items.some(ordered);
-      if (cells.some((row) => row[c] && ordered(row[c])) || allowed.some(ordered))
+      if (cells.some((row) => row[c] && ordered(row[c])) || allowed2.some(ordered))
         return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = "set";
       samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       const plainList = (n) => n.type === "str" || n.type === "list" && n.items.every(plainList) || n.type === "unaryTests" && !n.negate && n.tests.every(plainList);
-      if (!allowed.length || !allowed.some(plainList)) {
+      if (!allowed2.length || !allowed2.some(plainList)) {
         let other = "(other)";
         while (distinct2.includes(other)) other += "*";
         samples.push({ value: other, slot: samples.length, label: "any other value" });
@@ -13492,7 +13492,7 @@ function analyzeTable(model, elementId, options = {}) {
     } else {
       return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
     }
-    if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
+    if (allowed2.length) samples = samples.filter((s) => allowed2.every((a) => evaluateTests(a, s.value, empty, rt) === true));
     if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
     columns.push({ title, kind: columnKind, samples, points: distinct2 });
   }
@@ -13625,11 +13625,22 @@ function analyzeTable(model, elementId, options = {}) {
       }
     }
   }
-  if (!gaps.length && !overlaps.length) return { status: "complete", summary: "No gaps or overlaps", gaps: [], overlaps: [] };
+  const allowed = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const how = {
+    ANY: "the rules that match together give the same output",
+    FIRST: "the first rule that matches gives the result",
+    PRIORITY: "the output that comes first in the list of output values gives the result",
+    COLLECT: "the outputs of all rules that match are collected",
+    "RULE ORDER": "the outputs of all rules that match come in the order of the rules",
+    "OUTPUT ORDER": "the outputs of all rules that match come in the order of the output values"
+  };
+  const decides = how[policy] ?? "the hit policy says what the result is";
+  const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
+  if (!gaps.length && !overlaps.length) return { status: "complete", summary: allowed ? "No gaps. Overlaps are allowed" : "No gaps or overlaps", ...allowedPart, gaps: [], overlaps: [] };
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
-  return { status: "problems", summary, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  return { status: "problems", summary, ...allowedPart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 
 // ../engine/src/index.ts
