@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
@@ -16,6 +16,7 @@ import { noteSize } from '../src/diagram';
 import { ACTIONS, actionById, actionPrompt, actionsFor, actionsForAll, focusText, labelOf, selectionTargets, targetLabel, tipOf, type Place, type Target } from '../src/copilot/actions';
 import { findColumn, parsePath } from '../src/copilot/ops';
 import { agentExtras } from '../src/copilot/agent';
+import { checkLabel } from '../src/insight';
 import type { DecisionTable } from '../src/engine';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -462,6 +463,39 @@ describe('notes on the diagram', () => {
     expect(() => run([{ op: 'update_annotation', annotation: 'nothing', text: 'x' }])).toThrow(/no note with the id or the text "nothing".*has no notes/);
     expect(() => run([{ op: 'add_annotation', text: 'Policy A' }, { op: 'add_annotation', text: 'Policy B' }, { op: 'remove_annotation', annotation: 'Policy' }])).toThrow(/More than one note fits "Policy"/);
     expect(() => run([{ op: 'add_annotation', text: 'Policy A' }, { op: 'update_annotation', annotation: 'Policy A', text: '' }])).toThrow(/Use remove_annotation/);
+  });
+});
+
+describe('the table check of a table that may match more than one rule (issue 58)', () => {
+  it('the fleet sample: Quote decision is clean, and the summary does not say "no overlaps"', () => {
+    load('fleet-insurance');
+    const model = getState().model!;
+    const table = exprOf(findByName(model, 'Quote decision')) as DecisionTable;
+    expect(table.hitPolicy).toBe('PRIORITY');
+    const check = engine.analyzeTable(model, findByName(model, 'Quote decision')!.id);
+    expect(check).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', overlaps: [] });
+    expect(check.allowedOverlaps).toBeGreaterThan(0);
+    expect(check.note).toMatch(/more than one rule matches. Hit policy PRIORITY allows that/);
+    // the page and the assistant get the same words
+    expect(checkLabel(check)).toBe('No gaps. Overlaps are allowed');
+  });
+
+  it('the answer of analyze_table and of validate_model has the count and the note', async () => {
+    load('fleet-insurance');
+    const model = getState().model!;
+    const check = engine.analyzeTable(model, findByName(model, 'Quote decision')!.id);
+    type Answer = { element: string; status: string; summary: string; allowedOverlaps?: number; note?: string; overlaps: unknown[] };
+    const one = (await handleAgentRequest({ id: 't1', action: 'analyze_table', input: { element: 'Quote decision' } })) as Answer;
+    expect(one).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', allowedOverlaps: check.allowedOverlaps, note: check.note, overlaps: [] });
+    const all = (await handleAgentRequest({ id: 't2', action: 'validate_model', input: {} })) as { tables: Answer[] };
+    expect(all.tables.find(t => t.element === 'Quote decision')).toMatchObject({ allowedOverlaps: check.allowedOverlaps, note: check.note });
+  });
+
+  it('a UNIQUE table without overlaps keeps the old words', () => {
+    // a UNIQUE table without overlaps keeps the old words
+    load('loan-pre-approval');
+    const loan = getState().model!;
+    expect(checkLabel(engine.analyzeTable(loan, findByName(loan, 'Credit risk category')!.id))).toBe('No gaps or overlaps');
   });
 });
 

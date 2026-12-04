@@ -139,7 +139,7 @@ export interface InvocationTrace {
 /** Result of the gap and overlap check of one decision table. */
 export interface TableAnalysis {
   /**
-   * 'complete': no gaps and no overlaps that break the hit policy.
+   * 'complete': no gaps and no overlaps that break the hit policy. Rules can still match together: see `allowedOverlaps`.
    * 'problems': see `gaps` and `overlaps`.
    * 'unknown': the table cannot be checked (see `reason`), for example because a cell uses a variable.
    */
@@ -147,6 +147,14 @@ export interface TableAnalysis {
   /** Plain-English text for the status, ready to show. */
   summary: string;
   reason?: string;
+  /**
+   * How many groups of rules match together where the hit policy allows it (FIRST, PRIORITY, COLLECT and the like,
+   * or ANY with the same output). They are not problems and not in `overlaps`. Left out when there are none,
+   * and when the check is not sure that such input values are allowed (the `note` then says why).
+   */
+  allowedOverlaps?: number;
+  /** A sentence about the allowed overlaps: that they are there, and how the hit policy picks the result. */
+  note?: string;
   /** Input combinations that no rule covers. */
   gaps: { description: string; example: Record<string, unknown>; cells: string[] }[];
   /** Input combinations that more than one rule covers. `conflict` is true when those rules give different outputs. */

@@ -797,7 +797,7 @@ function checkOf(model: DmnModel, el: AnyNode) {
 function describeCheck(model: DmnModel, el: AnyNode) {
   const a = checkOf(model, el);
   return {
-    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason,
+    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason, allowedOverlaps: a.allowedOverlaps, note: a.note,
     gaps: a.gaps.map(g => ({ description: g.description, exampleInputs: g.example })),
     overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, exampleInputs: o.example })),
   };
@@ -899,7 +899,8 @@ function schedulePush() {
   pushTimer = setTimeout(() => { if (state.ready) api.pushState(buildSnapshot()); }, 200);
 }
 
-async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
+/** Answers one action of the assistant. Exported for the tests. */
+export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
   const input = req.input ?? {};
   const open = () => { if (!state.model) throw new Error('No model is open in the workbench.'); return state.model; };
   switch (req.action) {
