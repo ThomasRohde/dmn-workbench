@@ -9,6 +9,8 @@ import { toMarkdown } from '../src/export/doc-markdown';
 import { diagramSvg } from '../src/export/diagram-svg';
 import { setImportedModels } from '../src/imports/registry';
 import { parseTests } from '../src/tests-file';
+// the check of the server for a file that a browser draws
+import { markupProblem } from '../../host-core/src/export-markup';
 
 const dir = new URL('../samples/', import.meta.url);
 const sample = (name: string) => readFileSync(new URL(name, dir), 'utf8').replace(/\r\n/g, '\n');
@@ -17,8 +19,6 @@ const loan = () => parse(sample('loan-pre-approval.dmn'));
 const tests = () => parseTests(sample('loan-pre-approval.tests.yaml')).doc;
 const headings = (blocks: Block[], level: number) => blocks.flatMap(b => (b.kind === 'heading' && b.level === level ? [b.text] : []));
 const tablesOf = (blocks: Block[]) => blocks.filter((b): b is Extract<Block, { kind: 'table' }> => b.kind === 'table');
-/** What the server refuses in a file: the same rule as in host-core/src/export-files.ts. */
-const ACTIVE = /<\s*script\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|<\s*foreignObject\b|<[^>]*\son[a-z]+\s*=|(href|src)\s*=\s*["']?\s*javascript:/i;
 
 beforeEach(() => setImportedModels({}));
 
@@ -64,7 +64,7 @@ describe('the documentation of a model', () => {
       const blocks = modelDoc(model, { diagram: true });
       const html = htmlDocument(model.name, blocks, diagramSvg(model, { measure: t => t.length * 7 })?.svg);
       expect(html.startsWith('<!doctype html>'), name).toBe(true);
-      expect(ACTIVE.test(html), name).toBe(false);
+      expect(markupProblem('html', html), name).toBeNull();
       expect(toMarkdown(blocks).startsWith('# '), name).toBe(true);
     }
   });
@@ -137,7 +137,7 @@ describe('HTML', () => {
     expect(html).toContain('line one<br>line &lt;two&gt;');
     expect(html).toContain('&lt; 5</code>');
     expect(html).not.toContain('<script');
-    expect(ACTIVE.test(html)).toBe(false);
+    expect(markupProblem('html', htmlDocument('x', blocks))).toBeNull();
   });
   it('writes the styles on the elements, so that a paste keeps them', () => {
     const html = toClipboardHtml(blocks);
