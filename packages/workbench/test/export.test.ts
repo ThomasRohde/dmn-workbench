@@ -30,6 +30,20 @@ describe('the lines of a label', () => {
     expect(lines.join('')).toBe('Supercalifragilistic');
     expect(lines.every(line => measure(line, font) <= 70)).toBe(true);
   });
+  it('never cuts inside a character of two units, such as an emoji', () => {
+    const whole = (line: string) => !/[\uD800-\uDFFF]/u.test(line);
+    const cut = wrapText('A' + '\u{1F600}'.repeat(12), 70, 9, font, measure);
+    expect(cut.length).toBeGreaterThan(1);
+    expect(cut.every(whole)).toBe(true);
+    expect(cut.join('')).toBe('A' + '\u{1F600}'.repeat(12));
+    const short = wrapText('\u{1F600}'.repeat(8) + ' ' + 'A\u{1F600}\u{1F600}\u{1F600}\u{1F600} more words here', 70, 2, font, measure);
+    expect(short.every(whole)).toBe(true);
+    expect(short[1].endsWith('…')).toBe(true);
+    expect(() => encodeURIComponent(short.join(''))).not.toThrow();
+  });
+  it('drops half of a character pair from a text', () => {
+    expect(esc('a\uD83Db\uDE00c \u{1F600}')).toBe('abc \u{1F600}');
+  });
   it('keeps the line breaks of a note', () => {
     expect(wrapText('first\n\nthird line', 200, 5, font, measure, true)).toEqual(['first', '', 'third line']);
   });

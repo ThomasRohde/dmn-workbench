@@ -62,6 +62,11 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.waitForTimeout(300);
     check('"Copy SVG text" puts the SVG on the clipboard', (await page.evaluate(() => navigator.clipboard.readText())) === preview.src);
 
+    await page.keyboard.press('Escape');
+    check('Escape closes the dialog right after a copy', (await page.locator('.export-dialog').count()) === 0);
+    await page.click('[data-export-open]');
+    await page.waitForSelector('.export-dialog');
+
     // without a background
     await page.uncheck('.ex-check input');
     const clear = await page.locator('[data-export-preview] img').evaluate(img => decodeURIComponent(img.src.split(',')[1]));

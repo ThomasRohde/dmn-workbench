@@ -35,6 +35,8 @@ export const FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, "Helvetica Neu
 const LINE = 18;
 
 export const esc = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  // half of a character pair that lost its other half: no text file can hold it
+  .replace(/[\uD800-\uDFFF]/gu, '')
   // characters that XML does not allow
   // eslint-disable-next-line no-control-regex
   .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '');
@@ -62,22 +64,23 @@ export function wrapText(text: string, width: number, maxLines: number, font: Fo
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
       if (line && fits(line + ' ' + word)) { line += ' ' + word; continue; }
       if (line) { lines.push(line); line = ''; }
-      // a word that does not fit on a line of its own
-      while (!fits(word) && word.length > 1) {
-        let cut = word.length - 1;
-        while (cut > 1 && !fits(word.slice(0, cut))) cut--;
-        lines.push(word.slice(0, cut));
-        word = word.slice(cut);
+      // a word that does not fit on a line of its own is cut between characters, never inside one (an emoji is two units)
+      let rest = Array.from(word);
+      while (rest.length > 1 && !fits(rest.join(''))) {
+        let cut = rest.length - 1;
+        while (cut > 1 && !fits(rest.slice(0, cut).join(''))) cut--;
+        lines.push(rest.slice(0, cut).join(''));
+        rest = rest.slice(cut);
       }
-      line = word;
+      line = rest.join('');
     }
     if (line || keepBreaks) lines.push(line);
   }
   if (lines.length <= maxLines) return lines;
   const kept = lines.slice(0, Math.max(1, maxLines));
-  let last = kept[kept.length - 1];
-  while (last.length > 1 && !fits(last + '…')) last = last.slice(0, -1);
-  kept[kept.length - 1] = last.trimEnd() + '…';
+  const last = Array.from(kept[kept.length - 1]);
+  while (last.length > 1 && !fits(last.join('') + '…')) last.pop();
+  kept[kept.length - 1] = last.join('').trimEnd() + '…';
   return kept;
 }
 

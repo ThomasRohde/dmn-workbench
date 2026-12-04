@@ -45,8 +45,13 @@ export function ExportDialog() {
   /** Runs one button. The other buttons wait, and a failure shows as a message. */
   const run = (name: string, work: () => Promise<void>) => async () => {
     if (busy) return;
+    // the button is off while it works, and a button that is off loses the keys: so the focus goes back to it
+    const from = document.activeElement as HTMLElement | null;
     setBusy(name);
-    try { await work(); } catch (error) { toast(why(error), 'error'); } finally { setBusy(''); }
+    try { await work(); } catch (error) { toast(why(error), 'error'); } finally {
+      setBusy('');
+      requestAnimationFrame(() => { if (from?.isConnected && (document.activeElement === from || document.activeElement === document.body)) { from.blur(); from.focus(); } });
+    }
   };
   const save = (kind: 'svg' | 'png') => run('save-' + kind, async () => {
     if (!picture || !file) return;

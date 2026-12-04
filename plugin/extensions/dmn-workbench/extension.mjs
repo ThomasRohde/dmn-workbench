@@ -455,6 +455,130 @@ function createWizardBuilder(places) {
 // ../host-core/src/export-files.ts
 import { createHash as createHash2 } from "node:crypto";
 import { relative as relative3, sep as sep4 } from "node:path";
+
+// ../host-core/src/export-markup.ts
+var ELEMENTS = /* @__PURE__ */ new Set([
+  "html",
+  "head",
+  "meta",
+  "title",
+  "style",
+  "body",
+  "div",
+  "span",
+  "p",
+  "br",
+  "hr",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "table",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "th",
+  "td",
+  "caption",
+  "colgroup",
+  "col",
+  "pre",
+  "code",
+  "b",
+  "i",
+  "em",
+  "strong",
+  "sub",
+  "sup",
+  "ul",
+  "ol",
+  "li",
+  "svg",
+  "g",
+  "defs",
+  "marker",
+  "path",
+  "rect",
+  "circle",
+  "ellipse",
+  "line",
+  "polyline",
+  "polygon",
+  "text",
+  "tspan",
+  "desc"
+]);
+var REFUSED = /* @__PURE__ */ new Set(["href", "xlink:href", "src", "srcset", "srcdoc", "action", "formaction", "data", "background", "poster", "ping", "http-equiv", "manifest", "codebase", "is", "from", "to", "values", "attributename"]);
+var WORDS = /* @__PURE__ */ new Set(["title", "alt", "aria-label", "content", "lang", "name", "charset"]);
+var NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+var TAG = /<(\/?)([A-Za-z][A-Za-z0-9]*)((?:\s+[A-Za-z][A-Za-z0-9:-]*(?:="[^"<]*")?)*)\s*(\/?)>/y;
+var ATTRIBUTE = /\s+([A-Za-z][A-Za-z0-9:-]*)(?:="([^"<]*)")?/g;
+var START = { svg: /^\s*(?:<\?xml version="1\.0"(?: encoding="[A-Za-z0-9-]+")?\s*\?>\s*)?(?=<svg[\s>])/, html: /^\s*<!doctype html>\s*/i };
+function decoded(value) {
+  let unknown = false;
+  const text2 = value.replace(/&(?:#(\d+)|#[xX]([0-9a-fA-F]+)|([A-Za-z][A-Za-z0-9]*));?/g, (_, dec, hex, name) => {
+    if (name !== void 0) {
+      if (name in NAMED) return NAMED[name];
+      unknown = true;
+      return "";
+    }
+    const code2 = dec !== void 0 ? Number(dec) : parseInt(hex, 16);
+    if (!(code2 > 0 && code2 <= 1114111) || code2 >= 55296 && code2 <= 57343) {
+      unknown = true;
+      return "";
+    }
+    return String.fromCodePoint(code2);
+  });
+  return unknown ? null : text2;
+}
+function activeStyle(css) {
+  if (/\\|\/\*/.test(css)) return true;
+  const text2 = css.toLowerCase().replace(/\s+/g, "");
+  return /url\((?!#[a-z0-9_-]+\))|@import|@font-face|@namespace|expression\(|javascript:|vbscript:|behavior:|-moz-binding|image-set\(|image\(|src\(/.test(text2);
+}
+function markupProblem(kind, content) {
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/.test(content)) return "a control character";
+  const start = START[kind].exec(content);
+  if (!start) return kind === "svg" ? "not an SVG picture" : "not an HTML document";
+  let at = start[0].length;
+  let first = true;
+  while (at < content.length) {
+    const next = content.indexOf("<", at);
+    if (next < 0) break;
+    TAG.lastIndex = next;
+    const tag = TAG.exec(content);
+    if (!tag) return `markup that is not a plain tag: "${content.slice(next, next + 24)}"`;
+    const [whole, closing, rawName, attributes] = tag;
+    const name = rawName.toLowerCase();
+    if (!ELEMENTS.has(name)) return `the element <${rawName}>`;
+    if (first && name !== kind) return kind === "svg" ? "not an SVG picture" : "not an HTML document";
+    first = false;
+    if (closing && attributes.trim()) return `a closing tag with attributes: </${rawName}>`;
+    for (const [, rawAttribute, rawValue = ""] of attributes.matchAll(ATTRIBUTE)) {
+      const attribute = rawAttribute.toLowerCase();
+      if (attribute.startsWith("on") || REFUSED.has(attribute)) return `the attribute "${rawAttribute}"`;
+      const value = decoded(rawValue);
+      if (value === null) return `a character reference in the attribute "${rawAttribute}"`;
+      if (attribute === "xmlns" || attribute.startsWith("xmlns:")) {
+        if (value !== "http://www.w3.org/2000/svg") return `the namespace "${rawValue.slice(0, 40)}"`;
+      } else if (!WORDS.has(attribute) && activeStyle(value)) return `the value of the attribute "${rawAttribute}"`;
+    }
+    at = next + whole.length;
+    if (name === "style" && !closing) {
+      const end = content.toLowerCase().indexOf("</style>", at);
+      if (end < 0) return "a style sheet without an end";
+      const css = content.slice(at, end);
+      if (css.includes("<") || css.includes("&") || activeStyle(css)) return "a style sheet that loads or runs something";
+      at = end;
+    }
+  }
+  return first ? kind === "svg" ? "not an SVG picture" : "not an HTML document" : null;
+}
+
+// ../host-core/src/export-files.ts
 var EXPORT_KINDS = {
   svg: { suffix: ".diagram.svg", text: true },
   png: { suffix: ".diagram.png", text: false },
@@ -464,7 +588,6 @@ var EXPORT_KINDS = {
 var isExportKind = (value) => typeof value === "string" && Object.prototype.hasOwnProperty.call(EXPORT_KINDS, value);
 var isExportFile = (path) => Object.values(EXPORT_KINDS).some((kind) => path.toLowerCase().endsWith(kind.suffix));
 var PNG_START = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-var ACTIVE = /<\s*script\b|<\s*iframe\b|<\s*object\b|<\s*embed\b|<\s*foreignObject\b|<[^>]*\son[a-z]+\s*=|(href|src)\s*=\s*["']?\s*javascript:/i;
 function exportBytes(kind, content) {
   if (typeof content !== "string" || !content) throw fail(400, "The content is missing.");
   if (kind === "png") {
@@ -473,9 +596,10 @@ function exportBytes(kind, content) {
     if (bytes.length < 24 || !bytes.subarray(0, 8).equals(PNG_START)) throw fail(400, "The content is not a PNG picture.");
     return bytes;
   }
-  if (kind !== "md" && ACTIVE.test(content)) throw fail(400, "The content has a part that runs in a browser (a script or an event). An export file is a picture or a text only.");
-  if (kind === "svg" && !/^\s*(<\?xml[^>]*\?>\s*)?<svg[\s>]/.test(content)) throw fail(400, "The content is not an SVG picture.");
-  if (kind === "html" && !/^\s*<!doctype html>/i.test(content)) throw fail(400, "The content is not an HTML document.");
+  if (kind !== "md") {
+    const problem = markupProblem(kind, content);
+    if (problem) throw fail(400, problem.startsWith("not a") ? `The content is ${problem}.` : `The content has a part that runs in a browser, or that is not plain markup: ${problem}. An export file is a picture or a text only.`);
+  }
   return Buffer.from(content, "utf8");
 }
 async function writeExport(root, relativeModel, kind, content, written) {

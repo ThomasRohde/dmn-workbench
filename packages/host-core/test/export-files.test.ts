@@ -45,10 +45,34 @@ describe('the content of an export file', () => {
     expect(() => exportBytes('svg', 5)).toThrow('missing');
   });
   it('refuses a part that runs in a browser', () => {
-    for (const bad of ['<svg xmlns="x"><script>alert(1)</script></svg>', '<svg xmlns="x" onload="alert(1)"></svg>', '<svg xmlns="x"><a href="javascript:alert(1)">x</a></svg>', '<svg xmlns="x"><foreignObject><p>x</p></foreignObject></svg>']) {
-      expect(() => exportBytes('svg', bad), bad).toThrow('runs in a browser');
-    }
-    expect(() => exportBytes('html', '<!doctype html><iframe src="https://example.org"></iframe>')).toThrow('runs in a browser');
+    const svg = (inside: string, attributes = '') => `<svg xmlns="http://www.w3.org/2000/svg"${attributes}>${inside}</svg>`;
+    for (const bad of [
+      svg('<script>alert(1)</script>'), svg('', ' onload="alert(1)"'), svg('<a href="javascript:alert(1)">x</a>'), svg('<foreignObject><p>x</p></foreignObject>'),
+      // an address that a browser decodes after a check of the raw text
+      svg('<a href="jav&#97;script:alert(1)"><text>x</text></a>'), svg('<path href="#a"/>'), svg('<image xlink:href="https://example.org/x.png"/>'),
+      svg('<rect style="fill:url(https://example.org/x)"/>'), svg('<rect fill="url(&#104;ttps://example.org/x)"/>'), svg('<rect fill="u\\72l(x)"/>'),
+      svg('<set attributeName="href" to="javascript:alert(1)"/>'), svg('<rect/>', ' xmlns:xlink="http://www.w3.org/1999/xlink"'),
+      // markup that only a browser repairs
+      svg('<rect/onload=alert(1)>'), svg("<rect onload='alert(1)'/>"), svg('<rect ONLOAD="alert(1)"/>'), svg('<!-- note -->'), svg('<![CDATA[<script>x</script>]]>'), svg('<rect fill=red/>'), svg('< script>x'),
+    ]) expect(() => exportBytes('svg', bad), bad).toThrow('runs in a browser');
+    const html = (inside: string) => `<!doctype html><html><head><title>x</title></head><body>${inside}</body></html>`;
+    for (const bad of [
+      html('<iframe src="https://example.org"></iframe>'), html('<img src="x" onerror="alert(1)">'), html('<a href="https://example.org">x</a>'), html('<form action="/x"><input></form>'),
+      html('<p style="background:url(//example.org/x)">x</p>'), html('<style>@import "https://example.org/x.css";</style>'), html('<style>p { background: u/**/rl(x) }</style>'),
+      html('<style></style><script>alert(1)</script>'), html('<style><!-- </style><script>alert(1)</script>'), html('<meta http-equiv="refresh" content="0;url=https://example.org">'),
+      html('<link rel="stylesheet" href="x.css">'), html('<base href="https://example.org/">'), html('<svg><use href="#x"/></svg>'),
+    ]) expect(() => exportBytes('html', bad), bad).toThrow('runs in a browser');
+    // the example of the review: a tag that is not in the plain form
+    expect(() => exportBytes('html', '<!doctype html><body/onload=alert(1)>')).toThrow(/not an HTML document|runs in a browser/);
+    expect(() => exportBytes('html', '<!doctype html><html><body/onload=alert(1)></html>')).toThrow('runs in a browser');
+  });
+  it('takes the plain markup of a picture and of a document', () => {
+    const picture = '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20" viewBox="0 0 40 20" font-family="&quot;Segoe UI&quot;, sans-serif"><title>a &lt; b</title><defs><marker id="dmn-arrow" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#5C7F96"/></marker></defs>'
+      + '<g transform="translate(2 2)"><rect width="10" height="10" rx="4" fill="#FFFFFF" stroke-dasharray="4 3"/><path d="M0 0L5 5" marker-end="url(#dmn-arrow)"/><text x="5" y="5" text-anchor="middle"><tspan x="5" dy="18">if x &gt; 1 then onload=1 &#128512;</tspan></text></g></svg>';
+    expect(exportBytes('svg', picture).toString('utf8')).toBe(picture);
+    expect(exportBytes('svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + picture).length).toBeGreaterThan(picture.length);
+    const page = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Loan &amp; risk</title>\n<style>\n  body { font-family: 'Segoe UI', sans-serif; }\n  @page { margin: 16mm; }\n  @media print { tr { break-inside: avoid; } }\n</style>\n</head>\n<body>\n<h1 style="font-size:26px;margin:0 0 10px">Loan</h1>\n<table style="border-collapse:collapse"><thead><tr><th colspan="2" style="background:#e4eefb">When</th></tr></thead><tbody><tr><td><code style="font-family:Consolas, 'Courier New', monospace">&lt; 5</code><br>javascript: is only a word here, like url(x) and &lt;script&gt;</td></tr></tbody></table>\n<pre>a &amp;&amp; b</pre>\n<div class="diagram">${picture}</div>\n</body>\n</html>\n`;
+    expect(exportBytes('html', page).toString('utf8')).toBe(page);
   });
   it('knows the names of export files', () => {
     expect(['a.diagram.svg', 'a.DIAGRAM.PNG', 'x/a.docs.html', 'a.docs.md'].every(isExportFile)).toBe(true);
@@ -75,7 +99,7 @@ describe('the export routes', () => {
     expect((await post('api/export', { path: '../loan.dmn', kind: 'svg', content: SVG })).status).toBe(400);
     expect((await post('api/export', { path: 'other.dmn', kind: 'svg', content: SVG })).status).toBe(404);
     expect((await post('api/export', { path: 'loan.tests.yaml', kind: 'svg', content: SVG })).status).toBe(400);
-    expect((await post('api/export', { path: 'loan.dmn', kind: 'svg', content: '<svg onload="x()"></svg>' })).status).toBe(400);
+    expect((await post('api/export', { path: 'loan.dmn', kind: 'svg', content: '<svg xmlns="http://www.w3.org/2000/svg" onload="x()"></svg>' })).status).toBe(400);
     expect(existsSync(join(workspace, 'other.diagram.svg'))).toBe(false);
   });
   it('open only a file that this process exported, and that did not change', async () => {
