@@ -68,6 +68,13 @@ This part describes what the code does. The code is in
   change after that. The server compares a SHA-256 hash of the content.
 - A built wizard file contains the full text of the model. Share it only with people who can see
   the model.
+- The preview of a built wizard (`Preview`) shows the file in a frame with a sandbox and without an
+  origin. The wizard in the frame cannot read the preview page or call the local server. The two
+  talk through `postMessage` only. The copy for the frame differs from the built file in one
+  setting: the origin that may get the result is `*`, so that the preview page gets it. The server
+  sends the copy with a `Content-Security-Policy: sandbox` header. The preview page has a strict
+  policy of its own: scripts and styles from the local server only, and no connection to another
+  address.
 
 ### Copilot
 

@@ -55,6 +55,10 @@ export const buildWizard = (path: string) => post<WizardBuild>('api/wizard/build
 /** The address that shows a built wizard file in a browser tab. */
 export const wizardHtmlUrl = (path: string) => 'api/wizard/html?path=' + encodeURIComponent(path);
 /** Ask the host to open a built wizard file in the browser of the user. */
+/** The address of the preview page: the built wizard in a stand-in host page. */
+export const wizardPreviewUrl = (path: string) => 'preview.html?path=' + encodeURIComponent(path);
+/** Asks the host to open the preview page in the browser of the user. */
+export const openWizardPreview = (path: string) => post<{ ok: boolean; url: string }>('api/wizard/preview', { path });
 export const openWizardHtml = (path: string) => post<{ ok: boolean }>('api/wizard/open', { path });
 
 export interface AskUpdate { id: string; status: 'answered' | 'chat' | 'error'; text: string }

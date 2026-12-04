@@ -112,13 +112,13 @@ function writeConnection(): void {
 
 const isOwnPage = (url: string) => url.startsWith(pagesUrl);
 const isWorkbenchPage = (url: string) => !!open && url.startsWith(open.workbench.url);
-const isBuiltWizard = (url: string) => !!open && url.startsWith(open.workbench.url + 'api/wizard/html?');
+const isBuiltWizard = (url: string) => !!open && (url.startsWith(open.workbench.url + 'api/wizard/html?') || url.startsWith(open.workbench.url + 'preview.html?'));
 const titleOf = (pageTitle?: string) => (open ? `${pageTitle && pageTitle !== NAME ? pageTitle + ' - ' : ''}${basename(open.root)} - ${NAME}` : NAME);
 
 /** A page of the app never opens another page in the app: a link to the web goes to the browser of the user. */
 function guard(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
-    // A wizard that this app built ("Open" in the Wizard view) is a page of the local server: it also goes to the browser.
+    // A wizard that this app built ("Preview" and "Open the file" in the Wizard view) is a page of the local server: it also goes to the browser.
     if (/^https:\/\//.test(url) || isBuiltWizard(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });

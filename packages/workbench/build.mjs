@@ -5,6 +5,7 @@
 //
 // It also makes the extension folder self-contained for wizards:
 //   ui/wizard-frame.html + .js     the page inside the preview frame of the Wizard view (the wizard renderer)
+//   ui/preview.html + .js + .css   the preview of a built wizard in a stand-in host page (packages/preview)
 //   wizard/compile.mjs + assets.json   the wizard compiler that "Build HTML file" runs in the extension process.
 //                                  They are built by packages/wizard/scripts/build.mjs and copied here, so the
 //                                  extension works when only plugin/extensions/dmn-workbench is present.
@@ -59,7 +60,18 @@ const frame = {
   format: 'iife',
 };
 
+// The preview page of a built wizard: one script with no libraries.
+const previewDir = resolve(here, '../preview/src');
+const preview = {
+  ...shared,
+  entryPoints: [resolve(previewDir, 'preview.ts')],
+  outfile: resolve(out, 'preview.js'),
+  format: 'iife',
+};
+const copyPreview = async () => { for (const name of ['preview.html', 'preview.css']) await copyFile(resolve(previewDir, name), resolve(out, name)); };
+
 await mkdir(out, { recursive: true });
+await copyPreview();
 await copyFile(resolve(here, 'src/index.html'), resolve(out, 'index.html'));
 await copyFile(resolve(here, 'src/wizard-frame.html'), resolve(out, 'wizard-frame.html'));
 
@@ -75,7 +87,7 @@ async function copyCompiler() {
 }
 
 if (watch) {
-  for (const options of [app, frame]) await (await context(options)).watch();
+  for (const options of [app, frame, preview]) await (await context(options)).watch();
   await copyCompiler();
   console.log(`Watching. Engine: ${engine}.`);
 } else {
@@ -84,6 +96,7 @@ if (watch) {
   await build(app);
   for (const name of LIB_ENTRIES) for (const end of ['.js', '.css']) await rm(resolve(out, name + end), { force: true });
   await build(frame);
+  await build(preview);
   await copyCompiler();
   const kb = async name => Math.round((await stat(resolve(extension, name))).size / 1024) + ' KB';
   const libs = (await readdir(out)).filter(name => /^lib-.*\.js$/.test(name));

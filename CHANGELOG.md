@@ -17,6 +17,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Preview of a built wizard in a host page.** After "Build HTML file", the Wizard view has the
+  button "Preview". It opens a page in your browser that stands in for the page that will hold the
+  wizard, for example a SharePoint page. The wizard runs on the left, in a frame, as it does in a
+  real host. On the right you see the message that the wizard sends when the user presses Submit:
+  the result, the answers and the record, as readable values or as JSON, with "Copy JSON". Below
+  that you choose what the host answers: Saved, Error with your text, or no answer. "Ask me each
+  time" lets you answer each message by hand. A second try with the same answers is marked, because
+  a real host must not save it twice. The preview also works when the sidecar names the address of
+  the real host: the preview gets the message, and the built file is not changed. Nothing leaves
+  the computer. "Open the file" opens the built file alone, as "Open" did.
+
 - **A dark theme.** The workbench has a light and a dark theme. At first it follows the system. In
   the extension, the button with the sun or the moon in the top bar changes it: as the system,
   light, dark. In the desktop app, the menu View has "Theme", and the bar at the top, the menus,

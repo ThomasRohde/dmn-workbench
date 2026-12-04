@@ -212,10 +212,10 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the build writes <name>.wizard.html next to the model and shows size and path', size > 100000 && /Built loan-pre-approval\.wizard\.html/.test(await text('[data-build="ok"]')) && /KB|MB/.test(await text('[data-build="ok"]')) && (await text('.wv-build-path')).replace(/\\/g, '/').endsWith('models/loan-pre-approval.wizard.html') && !(await st()).dirty, `${size} ${await text('[data-build="ok"]')}`);
   await shot('24-wizard-built');
   const href = await page.getAttribute('[data-open-built]', 'href');
-  // "Open" asks the host to open the file. The dev server opens no program: it keeps what was asked.
+  // "Open the file" asks the host to open the file. The dev server opens no program: it keeps what was asked.
   await page.click('[data-open-built]'); await page.waitForTimeout(400);
   const opened = (await (await fetch(URL + 'dev/opened')).json()).opened;
-  check('"Open" asks the host to open the built file in the browser of the user', opened.length === 1 && opened[0] === 'models/loan-pre-approval.wizard.html' && /opens in your browser/.test(await text('.toast')), JSON.stringify(opened));
+  check('"Open the file" asks the host to open the built file in the browser of the user', opened.length === 1 && opened[0] === 'models/loan-pre-approval.wizard.html' && /opens in your browser/.test(await text('.toast')), JSON.stringify(opened));
   const built = await page.context().newPage();
   const builtErrors = [];
   built.on('pageerror', e => builtErrors.push(e.message));
@@ -225,7 +225,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the built file opens on its first screen', (await built.locator('.wz-start [data-action="start"]').count()) === 1 && /Loan pre-approval check/.test(await built.textContent('.wz-start .wz-title')));
   await built.locator('[data-action="start"]').click();
   await built.locator('.wz-card input').first().fill('1000');
-  check('"Open" shows the built file through the extension server, and it runs', /Loan pre-approval check/.test(await built.textContent('.wz-app-title')) && /Five questions/.test(await built.textContent('.wz')) && builtErrors.length === 0, builtErrors.join(' | '));
+  check('"Open the file" shows the built file through the extension server, and it runs', /Loan pre-approval check/.test(await built.textContent('.wz-app-title')) && /Five questions/.test(await built.textContent('.wz')) && builtErrors.length === 0, builtErrors.join(' | '));
   await built.goto(pathToFileURL(html).href);
   await built.waitForSelector('.wz-title');
   await built.locator('[data-action="start"]').click();

@@ -548,7 +548,8 @@ results:
         <p><Ui>Build HTML file</Ui> writes one file next to the model: <File>loan-pre-approval.wizard.html</File>. The file holds everything: the wizard, the engine and the model. It needs no network. You can open it from a folder, send it, or put it on a web page.</p>
         <ul>
           <li>The build uses the saved files. With changes that are not saved, the workbench asks to save first.</li>
-          <li>After the build, a line shows the file name and its size. <Ui>Open</Ui> opens the file. <Ui>Copy path</Ui> copies where it is.</li>
+          <li>After the build, a line shows the file name and its size. <Ui>Preview</Ui> opens the built wizard in your browser, inside a page that stands in for the page that will hold it. <Ui>Open the file</Ui> opens the file alone. <Ui>Copy path</Ui> copies where it is.</li>
+          <li>The preview page shows the wizard on the left. On the right it shows the message that the wizard sends when the user presses Submit: the result, the answers and the record, as text or as JSON. Below that, you choose what the host answers: Saved, Error with a text, or no answer. So you see what the user of the wizard sees in each case. Nothing leaves your computer, and the built file is not changed.</li>
           <li>When you change the model after a build, the line says that you must build again.</li>
         </ul>
 

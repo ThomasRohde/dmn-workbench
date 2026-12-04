@@ -1,0 +1,17 @@
+{
+  "name": "@dmn-workbench/preview",
+  "version": "0.6.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "The preview of a built wizard in a stand-in host page: the wizard in a frame, the message that it sends, and the answer of the host. The workbench build puts it into the extension folder.",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@dmn-workbench/wizard": "*",
+    "typescript": "^7.0.2"
+  },
+  "author": "Thomas Klok Rohde",
+  "homepage": "https://github.com/ThomasRohde/dmn-workbench"
+}

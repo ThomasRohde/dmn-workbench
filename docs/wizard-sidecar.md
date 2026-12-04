@@ -344,6 +344,25 @@ window.addEventListener('message', async (event) => {
 The parent page must answer with the target `'*'`, because a sandboxed frame has no origin.
 A frame with `sandbox="allow-scripts"` is enough. The wizard does not need `allow-forms`.
 
+#### Try Submit without the real page
+
+You do not need the real parent page to try this. Build the HTML file, and select **Preview** in the
+line that shows the built file. The workbench opens a preview page in your browser:
+
+- On the left, the built wizard runs in a frame, inside a page that stands in for the parent page.
+- "1 Message to the host" shows what the wizard sends: the result, the answers, the record and the
+  technical details. **JSON** shows the message as it is sent. **Copy JSON** copies it, for example
+  for the person who writes the parent page.
+- "2 Answer of the host" is what the stand-in page answers: **Saved**, **Error** with your text, or
+  **No answer**. With **Ask me each time**, the wizard waits until you choose.
+- When the user sends the same answers again, the id is the same. The preview marks that message as
+  a second try. A real parent page must not save the same id twice.
+
+The preview gets the message also when `targetOrigin` names the real page. For the frame, the
+workbench makes a copy of the built file in memory, in which only that setting is `*`. The built
+file is not changed, and "Technical details" shows the address that it sends to. Nothing leaves the
+computer.
+
 ### labels
 
 `labels` is a map of texts. It replaces the built-in words of the wizard, for example `confirm`, `back`, `restart`, `copy`, `download`, `print`, `yes` and `no`.

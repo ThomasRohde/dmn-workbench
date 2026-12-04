@@ -18,6 +18,7 @@ const found = {
   '.github/plugin/marketplace.json (the plugin)': marketplace.plugins?.[0]?.version,
   'packages/engine/package.json': json('packages/engine/package.json'),
   'packages/wizard/package.json': json('packages/wizard/package.json'),
+  'packages/preview/package.json': json('packages/preview/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),
   'packages/engine/src/index.ts (ENGINE_VERSION)': inSource('packages/engine/src/index.ts', 'ENGINE_VERSION'),
   'packages/wizard/src/index.ts (WIZARD_VERSION)': inSource('packages/wizard/src/index.ts', 'WIZARD_VERSION'),

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; frame-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>Wizard preview</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<header class="pv-top">
+  <div>
+    <h1 id="title">Wizard preview</h1>
+    <p id="about">This page stands in for the page that will hold the wizard. It shows what the wizard sends, and it answers as a host would. Nothing leaves this computer.</p>
+  </div>
+  <span class="pv-file" id="file"></span>
+</header>
+<p class="pv-problem" id="problem" role="alert" hidden></p>
+<main class="pv-main" id="main" hidden>
+  <section class="pv-host" aria-labelledby="host-title">
+    <div class="pv-host-bar">
+      <span class="pv-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <h2 id="host-title">Host page (stand-in)</h2>
+      <button class="pv-btn quiet" id="restart" type="button" title="Load the wizard again, with no answers">Start again</button>
+    </div>
+    <div class="pv-host-body">
+      <p class="pv-host-text">The wizard below runs in a frame, as it does in a real host page.</p>
+      <iframe id="frame" title="The built wizard"></iframe>
+    </div>
+  </section>
+  <aside class="pv-side" aria-label="What the wizard and the host say">
+    <section class="pv-card" aria-labelledby="sent-title">
+      <div class="pv-card-head">
+        <h2 id="sent-title"><span class="pv-num">1</span> Message to the host</h2>
+        <div class="pv-seg" role="group" aria-label="How the message shows">
+          <button type="button" id="as-readable" aria-pressed="true">Readable</button>
+          <button type="button" id="as-json" aria-pressed="false">JSON</button>
+        </div>
+      </div>
+      <div id="history" class="pv-history" hidden></div>
+      <div id="message" class="pv-message"></div>
+      <div class="pv-card-foot" id="message-foot" hidden>
+        <button class="pv-btn" id="copy" type="button">Copy JSON</button>
+        <span class="pv-note" id="copied" role="status"></span>
+      </div>
+    </section>
+    <section class="pv-card" aria-labelledby="answer-title">
+      <div class="pv-card-head">
+        <h2 id="answer-title"><span class="pv-num">2</span> Answer of the host</h2>
+      </div>
+      <fieldset class="pv-answers" id="answers">
+        <legend class="pv-sr">What the host answers</legend>
+        <label><input type="radio" name="answer" value="saved" checked> <span><b>Saved</b> The host took the result.</span></label>
+        <label><input type="radio" name="answer" value="error"> <span><b>Error</b> The host could not save it, and says why.</span></label>
+        <input type="text" id="error-text" class="pv-input" aria-label="The text of the error" value="The result was not saved. Try again later." maxlength="300">
+        <label><input type="radio" name="answer" value="none"> <span><b>No answer</b> The host says nothing. The wizard waits, and then tells the user.</span></label>
+      </fieldset>
+      <label class="pv-check"><input type="checkbox" id="ask-each"> Ask me each time</label>
+      <div class="pv-waiting" id="waiting" hidden>
+        <p>The wizard waits for an answer.</p>
+        <div class="pv-row">
+          <button class="pv-btn primary" type="button" data-answer="saved">Answer: Saved</button>
+          <button class="pv-btn" type="button" data-answer="error">Answer: Error</button>
+          <button class="pv-btn quiet" type="button" data-answer="none">Do not answer</button>
+        </div>
+      </div>
+      <p class="pv-note" id="answered" role="status"></p>
+    </section>
+  </aside>
+</main>
+<script src="preview.js"></script>
+</body>
+</html>

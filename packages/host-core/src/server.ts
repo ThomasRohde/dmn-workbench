@@ -8,6 +8,7 @@
  *   - sends the "Ask" requests of the page to the assistant of the host.
  * It knows nothing about the program that hosts it. The host gives the places of the files and its assistant.
  */
+import { previewCopy, previewInfo } from './wizard-preview';
 import { spawn } from 'node:child_process';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
@@ -50,6 +51,8 @@ export interface WorkbenchOptions {
   compilerPlaces: string[];
   /** Opens a file for the user (a built wizard). The default is the program that the system uses for the file. */
   openFile?: (fullPath: string) => void | Promise<void>;
+  /** Opens an address of this server in the browser of the user (the preview of a built wizard). The default is the browser of the system. */
+  openUrl?: (url: string) => void | Promise<void>;
   /** 0 takes a free port. */
   port?: number;
   /** The first part of every path, with `/` at both ends. A random one keeps other pages of the machine out. */
@@ -95,8 +98,10 @@ async function readBody(req: IncomingMessage, limit = 8 * 1024 * 1024): Promise<
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail(400, 'The request body is not JSON.'); }
 }
 
-/** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-/** Opens a file with the program that the system uses for it (for an HTML file: the browser of the user). */
+/** What the frame of the preview may do: run its script, show its form, and save the record as a file. It has no origin. */
+export const PREVIEW_SANDBOX = 'allow-scripts allow-forms allow-downloads';
+
+/** Opens a file or an address with the program that the system uses for it (for an HTML file: the browser of the user). */
 export function openWithSystem(fullPath: string): Promise<void> {
   // no shell: the path goes to the program as one argument, whatever characters it has
   const [command, args]: [string, string[]] = process.platform === 'win32' ? ['rundll32.exe', ['url.dll,FileProtocolHandler', fullPath]]
@@ -108,7 +113,8 @@ export function openWithSystem(fullPath: string): Promise<void> {
   });
 }
 
-export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', hostTheme = false, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS, openFile = openWithSystem }: WorkbenchOptions): Promise<Workbench> {
+/** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', hostTheme = false, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }: WorkbenchOptions): Promise<Workbench> {
   const clients = new Set<ServerResponse>();
   const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const ownWrites = new Map<string, number>();
@@ -153,6 +159,9 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
     return { full, key, data };
   }
+
+  /** The address of the preview page for a built wizard. */
+  const previewUrl = (key: string) => `http://127.0.0.1:${(server.address() as AddressInfo).port}${base}preview.html?path=${encodeURIComponent(key)}`;
 
   /** Ask the page to do something and wait for its answer. */
   async function askPage(action: string, input: unknown): Promise<unknown> {
@@ -292,6 +301,30 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         const { data } = await builtWizard(url.searchParams.get('path') ?? '');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
         return res.end(data);
+      }
+      // ---- the preview of a built wizard in a stand-in host page (see wizard-preview.ts and packages/preview) ----
+      if (req.method === 'GET' && resource === 'api/wizard/preview-info') {
+        const { data, key } = await builtWizard(url.searchParams.get('path') ?? '');
+        const info = previewInfo(data.toString('utf8'));
+        if (!info) throw fail(409, 'This file is not a built wizard. Build the HTML file again.');
+        return json(200, { path: key, ...info });
+      }
+      if (req.method === 'GET' && resource === 'api/wizard/preview-frame') {
+        // The copy for the frame. The frame has no origin (sandbox without allow-same-origin), also when the
+        // address is opened by itself: so the wizard cannot read or call anything of this server.
+        const { data } = await builtWizard(url.searchParams.get('path') ?? '');
+        const copy = previewCopy(data.toString('utf8'));
+        if (copy === null) throw fail(409, 'This file is not a built wizard. Build the HTML file again.');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `sandbox ${PREVIEW_SANDBOX}` });
+        return res.end(copy);
+      }
+      if (req.method === 'POST' && resource === 'api/wizard/preview') {
+        // The host opens the preview page in the browser of the user: a canvas cannot open a window by itself.
+        const { key } = await builtWizard(String((await readBody(req)).path ?? ''));
+        const address = previewUrl(key);
+        if (dev) { devOpened.push('preview:' + key); if (devOpened.length > 50) devOpened.shift(); }
+        else await openUrl(address);
+        return json(200, { ok: true, path: key, url: address });
       }
       if (req.method === 'POST' && resource === 'api/wizard/open') {
         // The page cannot always open a new window (a canvas is a frame inside another app). So the host opens the
