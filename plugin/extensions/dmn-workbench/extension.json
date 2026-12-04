@@ -39,7 +39,7 @@
               "element"
             ]
           },
-          "description": "[Explain] Returns one element in full: its type, what it reads, calls and is used by, the notes that are attached to it, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. Use it before you explain or change an element."
+          "description": "[Explain] Returns one element in full: its type, what it reads, calls and is used by, the notes that are attached to it, and its logic both as readable text (a decision table with numbered rules, FEEL, or a boxed expression) and as data. For a boxed conditional, filter, for, some or every, \"boxed\" has each part with its role and its FEEL text (for example \"in\" and \"match\" of a filter, or \"if\", \"then\" and \"else\"), and \"xml\" has the XML of that expression only. Use it before you explain or change an element."
         },
         {
           "name": "get_neighbourhood",

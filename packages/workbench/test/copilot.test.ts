@@ -556,3 +556,67 @@ describe('set_description, and operations that change nothing (issue 57)', () =>
     expect(() => propose({ title: 'Mixed', operations: [{ op: 'set_sidecar', path: 'presentation.title', value: 'x' }, { op: 'set_type', element: 'Fleet', typeRef: type }, { op: 'remove_rule', decision: 'Quote decision', rule: 99 }] })).toThrow(/^Operation 3 \(remove_rule "Quote decision", rule 99\): Rule 99 does not exist/);
   });
 });
+
+describe('get_element for a boxed expression that is kept as XML (issue 63)', () => {
+  type Part = { role: string; means: string; expression?: string; boxed?: { kind: string; parts: Part[] }; kind?: string; xml?: string };
+  type Answer = { logic: string; boxed?: { kind: string; iteratorVariable?: string; parts: Part[]; note: string }; xml?: string; asText: string; expression?: string };
+  const get = async (element: string) => (await handleAgentRequest({ id: 't', action: 'get_element', input: { element } })) as Answer;
+  const short = (a: Answer) => a.boxed!.parts.map(p => [p.role, p.expression]);
+
+  it('gives the parts of a filter, a conditional, a for and a some of the fleet sample', async () => {
+    load('fleet-insurance');
+    const filter = await get('High value vehicles');
+    expect(filter.logic).toBe('Boxed filter');
+    expect(filter.boxed).toMatchObject({ kind: 'filter' });
+    expect(filter.boxed!.iteratorVariable).toBeUndefined();
+    expect(short(filter)).toEqual([['in', 'Fleet.vehicles'], ['match', 'item.value > 50000']]);
+    expect(filter.boxed!.parts[1].means).toContain('The item has the name "item"');
+    expect(filter.xml).toBe('<filter>\n  <in>\n    <literalExpression>\n      <text>Fleet.vehicles</text>\n    </literalExpression>\n  </in>\n  <match>\n    <literalExpression>\n      <text>item.value &gt; 50000</text>\n    </literalExpression>\n  </match>\n</filter>');
+    expect(filter.asText).toContain('boxed filter (the workbench keeps it and evaluates it, but has no editor for it)\n    in: Fleet.vehicles\n    match: item.value > 50000');
+
+    const cond = await get('Cover note');
+    expect(short(cond)).toEqual([
+      ['if', 'Policy.cover = "comprehensive" and not(Has young driver)'],
+      ['then', '"Full cover, any named driver"'],
+      ['else', 'if Has young driver then "Young drivers need an extra excess" else "Third party only"'],
+    ]);
+    const some = await get('Has young driver');
+    expect(some.boxed).toMatchObject({ kind: 'some', iteratorVariable: 'd' });
+    expect(short(some)).toEqual([['in', 'Fleet.drivers'], ['satisfies', 'Age in years(d.birth date, Policy.start date) < 25']]);
+    const loop = await get('Vehicle labels');
+    expect(loop.boxed).toMatchObject({ kind: 'for', iteratorVariable: 'one vehicle' });
+    expect(short(loop)).toEqual([['in', 'Fleet.vehicles'], ['return', 'one vehicle.kind + " " + one vehicle.id']]);
+    expect(loop.asText).toContain('boxed for, each item has the name "one vehicle"');
+    // an element with FEEL or a table has no "boxed"
+    expect((await get('Worst driver score')).boxed).toBeUndefined();
+    expect((await get('Worst driver score')).xml).toBeUndefined();
+  });
+
+  it('reads a boxed expression inside another one, and the file is written as it was', async () => {
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="M" namespace="https://example.org/m">
+  <inputData id="i" name="Order"><variable name="Order"/></inputData>
+  <decision id="d" name="Big lines">
+    <variable name="Big lines"/>
+    <informationRequirement><requiredInput href="#i"/></informationRequirement>
+    <conditional>
+      <if><literalExpression><text>Order.express</text></literalExpression></if>
+      <then><filter><in><literalExpression><text>Order.lines</text></literalExpression></in><match><literalExpression><text>amount &gt; 100</text></literalExpression></match></filter></then>
+      <else><list><literalExpression><text>1</text></literalExpression></list></else>
+    </conditional>
+  </decision>
+</definitions>
+`;
+    const model = engine.parseDmn(xml).model!;
+    setState({ model, tests: parseTests('').doc, filePath: 'models/m.dmn', sidecar: null, ...evaluateAll(model, parseTests('').doc), proposal: null, proposalOptions: [] });
+    const a = await get('Big lines');
+    expect(a.boxed!.parts.map(p => p.role)).toEqual(['if', 'then', 'else']);
+    expect(a.boxed!.parts[1].boxed).toMatchObject({ kind: 'filter', parts: [{ role: 'in', expression: 'Order.lines' }, { role: 'match', expression: 'amount > 100' }] });
+    expect(a.boxed!.parts[2]).toMatchObject({ role: 'else', kind: 'list' });
+    expect(a.boxed!.parts[2].xml).toContain('<text>1</text>');
+    expect(a.asText).toContain('then:\n      boxed filter');
+    // reading does not change the model: the same XML goes out
+    expect(engine.serializeDmn(getState().model!)).toBe(engine.serializeDmn(engine.parseDmn(xml).model!));
+    expect(engine.serializeDmn(getState().model!)).toContain('<text>amount &gt; 100</text>');
+  });
+});
