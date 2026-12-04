@@ -91,6 +91,9 @@ export function tableBlocks(t: DecisionTable): Block[] {
   return out;
 }
 
+/** The name of an entry or a column with its type. The engine makes a value that does not fit the type null, so the type is a part of the logic. */
+const typedName = (v: { name?: string; typeRef?: string } | undefined, fallback = 'Result'): string => (v?.name || fallback) + (v?.typeRef ? ` (${v.typeRef})` : '');
+
 /**
  * A boxed expression as indented text, with every expression inside it, at every depth. Nothing of the logic
  * is left out: a context inside a cell of a relation shows its entries too.
@@ -107,10 +110,10 @@ export function logicText(e: Expression | undefined, pad = ''): string {
   if (!e) return pad + '(empty)';
   switch (e.kind) {
     case 'literal': return lines(clean(e.text) || '(empty)', pad);
-    case 'context': return e.entries.length ? e.entries.map(x => part(x.variable?.name ?? 'Result', x.expression)).join('\n') : pad + '(empty context)';
+    case 'context': return e.entries.length ? e.entries.map(x => part(typedName(x.variable), x.expression)).join('\n') : pad + '(empty context)';
     case 'list': return e.items.length ? e.items.map((x, i) => part(`Item ${i + 1}`, x)).join('\n') : pad + '(empty list)';
     case 'relation': return e.rows.length
-      ? e.rows.map((r, i) => `${pad}Row ${i + 1}:\n` + e.columns.map((c, k) => logicText({ kind: 'context', entries: [{ variable: { name: c.name }, expression: r.cells[k] }] } as unknown as Expression, inner)).join('\n')).join('\n')
+      ? e.rows.map((r, i) => `${pad}Row ${i + 1}:\n` + e.columns.map((c, k) => logicText({ kind: 'context', entries: [{ variable: { name: c.name, typeRef: c.typeRef }, expression: r.cells[k] }] } as unknown as Expression, inner)).join('\n')).join('\n')
       : pad + '(empty relation)';
     case 'invocation': return [part('Call', e.callee), ...e.bindings.map(b => logicText({ kind: 'context', entries: [{ variable: { name: b.parameter.name }, expression: b.expression }] } as unknown as Expression, inner))].join('\n');
     case 'function': return [`${pad}Function (${e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ')}):`, logicText(e.body, inner)].join('\n');
@@ -127,7 +130,7 @@ export function exprBlocks(e: Expression | undefined): Block[] {
   switch (e.kind) {
     case 'literal': return clean(e.text) ? [{ kind: 'code', text: clean(e.text) }] : [p('No logic yet.', true)];
     case 'decisionTable': return tableBlocks(e);
-    case 'context': return [{ kind: 'table', head: [[plain('Name'), plain('Expression')]], rows: e.entries.map(x => [plain(x.variable?.name ?? 'Result'), inCell(x.expression)]) }];
+    case 'context': return [{ kind: 'table', head: [[plain('Name'), plain('Expression')]], rows: e.entries.map(x => [plain(typedName(x.variable)), inCell(x.expression)]) }];
     case 'list': return [{ kind: 'table', head: [[plain('#'), plain('Item')]], rows: e.items.map((x, i) => [plain(String(i + 1)), inCell(x)]) }];
     case 'relation': return [{ kind: 'table', head: [[plain('#'), ...e.columns.map(c => plain(c.name + (c.typeRef ? ` (${c.typeRef})` : '')))]], rows: e.rows.map((r, i) => [plain(String(i + 1)), ...e.columns.map((_, c) => inCell(r.cells[c]))]) }];
     case 'invocation': return [
