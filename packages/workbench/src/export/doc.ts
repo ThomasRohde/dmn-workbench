@@ -66,7 +66,11 @@ export function tableBlocks(t: DecisionTable): Block[] {
       const label = clean(i.label), expression = clean(i.expression.text);
       return { text: typed(label || expression, i.expression.typeRef), ...(label ? (expression && expression !== label ? { detail: expression } : {}) : { code: true }), part: 'when' };
     }),
-    ...t.outputs.map((o, i): Cell => ({ text: typed(clean(o.label) || clean(o.name) || (t.outputs.length > 1 ? `Output ${i + 1}` : clean(t.outputLabel) || 'Result'), o.typeRef), part: 'then' })),
+    // The result of a table with more outputs has a field for each output name. So the name shows under a label.
+    ...t.outputs.map((o, i): Cell => {
+      const label = clean(o.label), name = clean(o.name);
+      return { text: typed(label || name || (t.outputs.length > 1 ? `Output ${i + 1}` : clean(t.outputLabel) || 'Result'), o.typeRef), ...(label && name && name !== label ? { detail: name } : {}), part: 'then' };
+    }),
     ...t.annotations.map((a): Cell => ({ text: clean(a.name) || 'Note', part: 'note' })),
   ];
   const rows = t.rules.map((r, i): Cell[] => [
@@ -174,7 +178,9 @@ export const elementDoc = (model: DmnModel, el: AnyNode): Block[] => [h(2, el.ki
 function typeRows(types: ItemDefinition[], prefix = ''): Cell[][] {
   return types.flatMap(t => {
     const base = t.components.length ? 'structure' : clean(t.typeRef) || (t.functionItem ? 'function' : 'Any');
-    const allowed = clean(t.allowedValues?.text) || clean(t.typeConstraint?.text);
+    // A value must pass both the allowed values and the constraint of the type, so both show.
+    const values = clean(t.allowedValues?.text), constraint = clean(t.typeConstraint?.text);
+    const allowed = values && constraint && values !== constraint ? `${values}\nand also: ${constraint}` : values || constraint;
     return [[code(prefix + t.name), plain(t.isCollection ? `list of ${base}` : base), code(allowed), plain(clean(t.description))], ...typeRows(t.components, prefix + t.name + '.')];
   });
 }
