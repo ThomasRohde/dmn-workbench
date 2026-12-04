@@ -145,7 +145,7 @@ function logicBlocks(e: Expression | undefined): Block[] {
     case 'list': return [{ kind: 'table', head: [[plain('#'), plain('Item')]], rows: e.items.map((x, i) => [plain(String(i + 1)), inCell(x)]) }];
     case 'relation': return [{ kind: 'table', head: [[plain('#'), ...e.columns.map(c => plain(c.name + (c.typeRef ? ` (${c.typeRef})` : '')))]], rows: e.rows.map((r, i) => [plain(String(i + 1)), ...e.columns.map((_, c) => inCell(r.cells[c]))]) }];
     case 'invocation': return [
-      { kind: 'facts', rows: [{ label: 'Calls', value: e.callee?.kind === 'literal' ? clean(e.callee.text) : e.callee ? exprText(e.callee) : '(nothing yet)', code: true }] },
+      { kind: 'facts', rows: [{ label: 'Calls', value: e.callee?.kind === 'literal' ? clean(e.callee.text) : e.callee ? logicText(e.callee) : '(nothing yet)', code: true }] },
       ...(e.bindings.length ? [{ kind: 'table', head: [[plain('Parameter'), plain('Value')]], rows: e.bindings.map(b => [plain(b.parameter.name), inCell(b.expression)]) } as Block] : []),
     ];
     case 'function': return [
