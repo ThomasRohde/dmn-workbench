@@ -213,7 +213,7 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
         checks[name] = { expected, actual, pass: known && matchesExpected(expected, actual) };
       }
       const list = Object.values(checks);
-      return { evaluation, checks, pass: list.length ? list.every(k => k.pass) : null, notes: caseNotes(model, c.inputs, evaluation, modelProblems) };
+      return { evaluation, checks, pass: list.length ? list.every(k => k.pass) : null, notes: caseNotes(model, c.inputs, evaluation, modelProblems, runner as never) };
     } catch (e: any) {
       return { evaluation: null, error: String(e.message ?? e), checks: {}, pass: false };
     }

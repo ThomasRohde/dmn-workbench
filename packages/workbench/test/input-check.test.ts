@@ -134,4 +134,19 @@ describe('an input of an imported model', () => {
     const ns = withRates({ Order: order }).rates.namespace;
     expect(withRates({ Order: order, [ns + '#Customer']: customer }).notes.inputWarnings).toEqual([]);
   });
+  it('a value under a wrong path is no value', () => {
+    expect(withRates({ Order: order, rates: { typo: { Customer: customer } } }).notes.inputWarnings).toEqual(['The input "rates.Customer" has no value. A decision reads it, and gets null.']);
+  });
+});
+
+describe('a row of evaluate_cases with an input that has no value', () => {
+  it('has the warning, and counts as a row with a warning', () => {
+    const out = evaluateBatch(loan(), { cases: [{ id: 1, inputs: { Applicant: applicant } }], include: 'all' });
+    expect(out.rowsWithWarnings).toBe(1);
+    expect(out.rows[0].problems).toContain('The input "Loan request" has no value. A decision reads it, and gets null.');
+  });
+  it('only for the inputs that the asked decisions read', () => {
+    const out = evaluateBatch(loan(), { cases: [{ id: 1, inputs: { Applicant: applicant } }], decisions: ['Credit risk category'], include: 'all' });
+    expect(out.rows[0].problems ?? []).not.toContain('The input "Loan request" has no value. A decision reads it, and gets null.');
+  });
 });

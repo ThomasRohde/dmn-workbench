@@ -5,8 +5,8 @@
  * for "no value" gives the expected result. So a warning never makes a case fail, but every answer and the
  * test rail show it.
  */
-import { inputsFor } from './engine';
-import type { DmnModel, EngineInput, EvaluationResult, ItemDefinition } from './engine';
+import { createEngine } from './engine';
+import type { DmnModel, EvaluationResult, ItemDefinition } from './engine';
 
 export interface CaseNotes {
   /** An input value does not fit the model: a wrong kind, a wrong form, an unknown name or field, no value. */
@@ -47,27 +47,24 @@ function missingInItem(model: DmnModel, v: unknown, item: ItemDefinition, label:
   missingFields(model, v, item.typeRef, label, out, depth + 1);
 }
 
-/**
- * Does the case give a value to this input of an imported model? The engine takes the value by namespace
- * (`namespace#id`, `namespace#name`), under the qualified name (`rates.Customer`), nested under the import
- * names (`{ rates: { Customer } }`), or under the plain name when the import has no name. A model can be
- * imported under more than one name, so a nested value under any name counts.
- */
-function givenImported(values: Record<string, unknown>, i: EngineInput): boolean {
-  const local = i.localName ?? i.name;
-  if (own(values, i.id) || own(values, `${i.modelNamespace}#${local}`) || own(values, i.name)) return true;
-  if (Object.keys(values).some(k => k.endsWith('.' + local))) return true;
-  const nested = (node: unknown, depth: number): boolean =>
-    depth <= 4 && typeof node === 'object' && node !== null && !Array.isArray(node) &&
-    (own(node, local) && depth > 0 || Object.values(node).some(v => nested(v, depth + 1)));
-  return nested(values, 0);
+type MissingInputs = { missingInputs(inputs: Record<string, unknown>, decisions?: string | string[]): string[] };
+const engineOf = (model: DmnModel): MissingInputs | null => { try { return createEngine(model) as unknown as MissingInputs; } catch { return null; } };
+
+/** A warning for each input that a decision (one of `decisions`, or any) reads and that has no value. */
+export function missingInputWarnings(runner: MissingInputs | null, inputs: Record<string, unknown>, decisions?: string[]): string[] {
+  try {
+    return (runner?.missingInputs(inputs, decisions) ?? []).map(name => `The input "${name}" has no value. A decision reads it, and gets null.`);
+  } catch {
+    return [];
+  }
 }
 
 /**
  * The notes of a case. `evaluation`: what the engine gave for these inputs. `modelProblems`: the messages of the
- * check of the model, so that a problem of the model is not said again for each case.
+ * check of the model, so that a problem of the model is not said again for each case. `runner`: the engine of
+ * the model, when the caller has one already.
  */
-export function caseNotes(model: DmnModel, inputs: Record<string, unknown> | undefined, evaluation: EvaluationResult | null | undefined, modelProblems: Set<string> = new Set()): CaseNotes {
+export function caseNotes(model: DmnModel, inputs: Record<string, unknown> | undefined, evaluation: EvaluationResult | null | undefined, modelProblems: Set<string> = new Set(), runner?: MissingInputs): CaseNotes {
   const inputWarnings: string[] = [], problems: string[] = [], remarks: string[] = [];
   const add = (list: string[], text: string) => { if (!list.includes(text)) list.push(text); };
   for (const i of evaluation?.issues ?? []) {
@@ -75,22 +72,13 @@ export function caseNotes(model: DmnModel, inputs: Record<string, unknown> | und
     else if (!OF_THE_MODEL.has(i.code) && !i.code.startsWith('IMPORT_') && !modelProblems.has(i.message)) add(problems, i.message);
   }
   const values = inputs ?? {};
-  // the input data that a decision reads
-  const read = new Set<string>();
-  for (const e of model.drgElements) if (e.kind === 'decision') for (const r of e.informationRequirements) if (r.requiredInput) read.add(r.requiredInput.replace(/^#/, ''));
+  // The inputs that a decision reads and that have no value: of this model and of imported models. The engine
+  // knows under which names it takes a value, so it says which inputs got none.
+  for (const text of missingInputWarnings(runner ?? engineOf(model), values)) add(inputWarnings, text);
   for (const e of model.drgElements) {
     if (e.kind !== 'inputData') continue;
     const key = own(values, e.name) ? e.name : own(values, e.id) ? e.id : undefined;
-    if (key === undefined) {
-      if (read.has(e.id)) add(inputWarnings, `The input "${e.name}" has no value. A decision reads it, and gets null.`);
-      continue;
-    }
-    missingFields(model, values[key], e.variable.typeRef, e.name, remarks, 0);
-  }
-  // the inputs of imported models that a decision of this model needs
-  for (const i of inputsFor(model)) {
-    if (i.modelNamespace === undefined || i.modelNamespace === model.namespace) continue;
-    if (!givenImported(values, i)) add(inputWarnings, `The input "${i.name}" has no value. A decision reads it, and gets null.`);
+    if (key !== undefined) missingFields(model, values[key], e.variable.typeRef, e.name, remarks, 0);
   }
   if (remarks.length > MAX_REMARKS) {
     const more = remarks.length - MAX_REMARKS;
