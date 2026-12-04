@@ -93,6 +93,96 @@ export function tableText(t: DecisionTable): string {
   ].join('\n');
 }
 
+// ------------------------------------------------------------------ boxed expressions that are kept as XML
+// A boxed conditional, filter, for, some or every is kept as XML: the workbench has no editor for it, and the engine
+// evaluates it. The functions here read its parts, so that a person or the assistant can see the logic.
+
+interface XmlLike { name?: string; text?: string; attributes?: Record<string, string>; children?: XmlLike[] }
+const local = (name: string | undefined) => (name ?? '').replace(/^.*:/, '');
+const elementsOf = (x: XmlLike) => (x.children ?? []).filter(c => c.name !== undefined);
+const textOf = (x: XmlLike): string => (x.children ?? []).map(c => (c.name === undefined && typeof c.text === 'string' ? c.text : '')).join('');
+
+/** The parts of each kind, in the order of the standard, with what each one means. */
+const KEPT_PARTS: Record<string, [role: string, means: string][]> = {
+  conditional: [['if', 'the condition'], ['then', 'the result when the condition is true'], ['else', 'the result when the condition is not true']],
+  filter: [['in', 'the list'], ['match', 'the condition for an item to stay in the list. The item has the name "item", and its fields can be used by their own names']],
+  for: [['in', 'the list'], ['return', 'the result for each item. The results make a list']],
+  some: [['in', 'the list'], ['satisfies', 'the condition. The result is true when at least one item meets it']],
+  every: [['in', 'the list'], ['satisfies', 'the condition. The result is true when every item meets it']],
+};
+const ITERATES = new Set(['for', 'some', 'every']);
+
+export interface KeptPart {
+  role: string;
+  /** What the part does, in words. */
+  means: string;
+  /** The FEEL text, when the part is a FEEL expression. */
+  expression?: string;
+  /** When the part is a boxed conditional, filter, for, some or every itself. */
+  boxed?: KeptView;
+  /** When the part is another kind of boxed expression: its kind and its XML. */
+  kind?: string;
+  xml?: string;
+}
+export interface KeptView {
+  kind: string;
+  /** For "for", "some" and "every": the name of each item inside the second part. */
+  iteratorVariable?: string;
+  parts: KeptPart[];
+  note: string;
+}
+
+/** Kept XML as text. Only the element and what is inside it. */
+export function keptXml(x: XmlLike | string, indent = ''): string {
+  if (typeof x === 'string') return x;
+  const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const attrs = Object.entries(x.attributes ?? {}).filter(([k]) => !k.startsWith('xmlns')).map(([k, v]) => ` ${k}="${esc(v).replace(/"/g, '&quot;')}"`).join('');
+  const kids = elementsOf(x);
+  if (!kids.length) {
+    const t = textOf(x);
+    return t ? `${indent}<${x.name}${attrs}>${esc(t)}</${x.name}>` : `${indent}<${x.name}${attrs}/>`;
+  }
+  return [`${indent}<${x.name}${attrs}>`, ...kids.map(k => keptXml(k, indent + '  ')), `${indent}</${x.name}>`].join('\n');
+}
+
+function keptViewOf(x: XmlLike): KeptView | undefined {
+  const kind = local(x.name);
+  const roles = KEPT_PARTS[kind];
+  if (!roles) return undefined;
+  const parts: KeptPart[] = [];
+  for (const [role, means] of roles) {
+    const holder = elementsOf(x).find(c => local(c.name) === role);
+    const inner = holder && elementsOf(holder)[0];
+    if (!inner) continue;
+    const innerKind = local(inner.name);
+    if (innerKind === 'literalExpression') {
+      const text = elementsOf(inner).find(c => local(c.name) === 'text');
+      parts.push({ role, means, expression: text ? textOf(text).trim() : '' });
+    } else {
+      const boxed = keptViewOf(inner);
+      parts.push(boxed ? { role, means, boxed } : { role, means, kind: innerKind, xml: keptXml(inner) });
+    }
+  }
+  const variable = ITERATES.has(kind) ? x.attributes?.iteratorVariable?.trim() || 'item' : undefined;
+  return { kind, ...(variable ? { iteratorVariable: variable } : {}), parts, note: 'The workbench keeps this boxed expression as it is in the file and evaluates it. It has no editor for it: propose_change cannot change its parts.' };
+}
+
+/** The parts of a kept boxed expression, or undefined when the engine did not give its XML as a tree. */
+export function keptView(e: Expression | undefined): KeptView | undefined {
+  return e?.kind === 'unsupported' && typeof e.xml === 'object' && e.xml ? keptViewOf(e.xml as XmlLike) : undefined;
+}
+
+function keptText(v: KeptView, indent: string): string[] {
+  const pad = indent + '  ';
+  const lines = [`${indent}boxed ${v.kind}${v.iteratorVariable ? `, each item has the name "${v.iteratorVariable}"` : ''} (the workbench keeps it and evaluates it, but has no editor for it)`];
+  for (const p of v.parts) {
+    if (p.expression !== undefined) lines.push(p.expression.includes('\n') ? `${pad}${p.role}:\n${p.expression.split('\n').map(l => pad + '  ' + l).join('\n')}` : `${pad}${p.role}: ${p.expression || '(empty)'}`);
+    else if (p.boxed) lines.push(`${pad}${p.role}:`, ...keptText(p.boxed, pad + '  '));
+    else lines.push(`${pad}${p.role}: boxed ${p.kind}`, ...(p.xml ?? '').split('\n').map(l => pad + '  ' + l));
+  }
+  return lines;
+}
+
 export function exprText(e: Expression | undefined, indent = ''): string {
   if (!e) return indent + '(no logic yet)';
   const pad = indent + '  ';
@@ -105,7 +195,10 @@ export function exprText(e: Expression | undefined, indent = ''): string {
     case 'relation': return [indent + `relation with the columns ${e.columns.map(c => c.name).join(', ')}`, ...e.rows.map((r, i) => `${pad}${i + 1}: ${r.cells.map(c => (c.kind === 'literal' ? c.text.trim() : `(${c.kind})`)).join(' | ')}`)].join('\n');
     case 'invocation': return [indent + `call of${nested(e.callee)}`, ...e.bindings.map(b => `${pad}${b.parameter.name}:${nested(b.expression)}`)].join('\n');
     case 'function': return [indent + `function (${e.parameters.map(p => p.name + (p.typeRef ? ': ' + p.typeRef : '')).join(', ')})`, `${pad}body:${nested(e.body)}`].join('\n');
-    case 'unsupported': return indent + `boxed ${e.elementName} (the workbench keeps it but cannot show or edit it)`;
+    case 'unsupported': {
+      const view = keptView(e);
+      return view ? keptText(view, indent).join('\n') : indent + `boxed ${e.elementName} (the workbench keeps it but cannot show or edit it)`;
+    }
   }
 }
 

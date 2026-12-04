@@ -26,7 +26,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 |---|---|---|
 | `get_model_summary` | None | The open file, unsaved changes or not, the name and the namespace of the model, each element with its kind, type and connections, the imports, the data types, the problems, the result of each test case, and the proposal that waits. The agent starts here. |
 | `get_selection` | None | What the user selected: the element with its full table or FEEL, and the test case with its inputs, expected results and the values that the engine gave. |
-| `get_element` | `element` | One element in full: type, what it reads, calls and is used by, and its logic as text and as data. |
+| `get_element` | `element` | One element in full: type, what it reads, calls and is used by, and its logic as text and as data. For a boxed conditional, filter, for, some or every (kept as XML, with no editor): `boxed` has the kind, the name of each item, and the parts with their role, what the role means and the FEEL text (`in` and `match` of a filter; `if`, `then` and `else`); `xml` has the XML of that expression only. |
 | `get_neighbourhood` | `element`, `depth` (1 to 3, default 1) | The element and the elements around it: what it reads and calls, and what uses it, each with its logic. Also its knowledge sources and notes. |
 | `get_rule` | `element`, `rule` | One rule of a decision table: each input cell with its column expression and type, each output cell, the note, the problems, the overlaps of the rule, and the test cases that match it. |
 | `get_data_types` | None | The data types, the type of each element, the elements with no type, the values that the test cases give to each input, and the values that the tables compare with. |
