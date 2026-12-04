@@ -225,7 +225,7 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
           {!params.length && <p class="muted">This function has no parameters.</p>}
           <div class="try-result" role="status" aria-live="polite">
             <span class="cap">Result</span>
-            <span class={`big-value${trial && !trial.ok ? ' bad' : ''}`} data-try-result>{trial ? (trial.ok || trial.value !== null ? <ValueInline value={trial.value} title={`${node.name}, your values`} max={60} maxRows={6} /> : 'no result') : '—'}</span>
+            <div class={`big-value${trial && !trial.ok ? ' bad' : ''}`} data-try-result>{trial ? (trial.ok || trial.value !== null ? <ValueInline value={trial.value} title={`${node.name}, your values`} max={60} maxRows={6} /> : 'no result') : '—'}</div>
           </div>
         </div>
         {trial && trial.issues.length > 0 && <ul class="issues">{trial.issues.slice(0, 3).map(i => <li class={i.severity}><IconWarn /><span>{i.message}</span></li>)}</ul>}
@@ -457,7 +457,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
           <>
             {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a kind of boxed expression that the workbench only keeps (conditional, for, every, some or filter).</div>}
             <BoxedEditor model={viewModel} node={node} expr={boxed} scope={scope} readOnly={readOnly} valueOf={valueOf} entryValues={entries} />
-            {result && node.kind === 'decision' && <p class="why" role="status"><b>Result for the selected test case:</b> <span class="why-value"><ValueInline value={result.value} title={node.name} caption={testCase ? `Test case “${testCase.name}”` : undefined} max={120} maxRows={8} /></span></p>}
+            {result && node.kind === 'decision' && <div class="why" role="status"><b>Result for the selected test case:</b> <div class="why-value"><ValueInline value={result.value} title={node.name} caption={testCase ? `Test case “${testCase.name}”` : undefined} max={120} maxRows={8} /></div></div>}
           </>
         )}
 
@@ -508,7 +508,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
           })()}
           <div class="stack-4 sep">
             <span class="cap">Result</span>
-            <span class={`big-value${check && !check.pass ? ' bad' : ''}`}>{result ? <ValueInline value={result.value} title={node.name} caption={caseCaption} max={80} maxRows={4} expected={check && !check.pass ? check.expected : undefined} /> : '—'}</span>
+            <div class={`big-value${check && !check.pass ? ' bad' : ''}`}>{result ? <ValueInline value={result.value} title={node.name} caption={caseCaption} max={80} maxRows={4} expected={check && !check.pass ? check.expected : undefined} /> : '—'}</div>
             {check && <span class={check.pass ? 'ok-text' : 'bad-text'}>{check.pass ? 'As the test case expects.' : `The test case expects ${lineText(check.expected, 40)}.`}</span>}
           </div>
         </aside>

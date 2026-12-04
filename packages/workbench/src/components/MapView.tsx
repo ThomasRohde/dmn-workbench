@@ -751,14 +751,14 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
       {result && (
         <div class="stack-4 sep">
           <span class="cap">Result for the selected case</span>
-          <span class="big-value"><ValueInline value={result.value} title={node.name} caption={caseCaption} max={60} maxRows={4} /></span>
+          <div class="big-value"><ValueInline value={result.value} title={node.name} caption={caseCaption} max={60} maxRows={4} /></div>
           {result.table && <span class="muted">{result.table.selectedRules.length ? `Rule ${result.table.selectedRules.map(i => i + 1).join(', ')} matched.` : 'No rule matched.'}</span>}
         </div>
       )}
       {calls?.first && (
         <div class="stack-4 sep">
           <span class="cap">{calls.count === 1 ? 'Result of its call in the selected case' : `First of ${calls.count} calls in the selected case`}</span>
-          <span class="big-value"><ValueInline value={calls.first.value} title={`${node.name}, first call`} caption={caseCaption} max={60} maxRows={4} /></span>
+          <div class="big-value"><ValueInline value={calls.first.value} title={`${node.name}, first call`} caption={caseCaption} max={60} maxRows={4} /></div>
         </div>
       )}
       <button class="btn outline" onClick={() => openFocus(node.id, narrow)}>Open in Focus</button>
