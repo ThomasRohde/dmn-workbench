@@ -48,7 +48,10 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
     // the view
     await page.click('[data-coverage-open]');
     await page.waitForSelector('.coverage-dialog');
+    // the dialog takes the focus a moment after it opens, and Escape goes to the element with the focus
+    await page.waitForFunction(() => document.querySelector('.coverage-dialog')?.contains(document.activeElement), null, { timeout: 5000 }).catch(() => {});
     await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.coverage-dialog'), null, { timeout: 3000 }).catch(() => {});
     check('Escape closes the Coverage view', (await page.locator('.coverage-dialog').count()) === 0);
     await page.click('[data-coverage-open]');
     await page.waitForSelector('.coverage-dialog');
