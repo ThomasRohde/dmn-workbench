@@ -232,3 +232,18 @@ describe('Markdown', () => {
     expect(toMarkdown([{ kind: 'diagram' }], 'risk#1 (old)?.diagram.svg')).toBe('![Diagram](risk%231%20%28old%29%3F.diagram.svg)\n');
   });
 });
+
+describe('white space and backticks in FEEL', () => {
+  const blocks: Block[] = [{ kind: 'table', head: [[{ text: 'x', code: true }]], rows: [[{ text: '"a  b"\n  c', code: true }], [{ text: '"a `` b ``` c"', code: true }]] }];
+  it('HTML keeps two spaces and an indent in code', () => {
+    const html = toHtml(blocks);
+    expect(html).toContain('white-space:pre-wrap');
+    expect(html).toContain('&quot;a  b&quot;<br>  c');
+    expect(markupProblem('html', htmlDocument('t', blocks))).toBeNull();
+  });
+  it('Markdown takes more backticks than the longest run in the text', () => {
+    const text = toMarkdown(blocks);
+    expect(text).toContain('```` "a `` b ``` c" ````');
+    expect(toMarkdown([{ kind: 'table', head: [[{ text: 'x' }]], rows: [[{ text: 'a ` b', code: true }]] }])).toContain('`` a ` b ``');
+  });
+});
