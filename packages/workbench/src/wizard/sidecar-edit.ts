@@ -148,6 +148,11 @@ export function applySidecarOperations(text: string | null, ops: SidecarOperatio
   if (doc.errors.length) throw new Error('The sidecar is not valid YAML, so operations cannot change it. Send the full new text in "sidecar". ' + doc.errors[0].message.split('\n')[0]);
   if (doc.contents === null) doc.contents = doc.createNode({}) as never;
   for (const op of ops) {
+    // a field that the operation does not know is refused, as for an operation on the model
+    const allowed = op.op === 'set_sidecar' ? ['op', 'path', 'value'] : ['op', 'path'];
+    const unknown = Object.keys(op).filter(k => !allowed.includes(k));
+    if ((op.op === 'set_sidecar' || op.op === 'remove_sidecar') && unknown.length)
+      throw new Error(`${op.op} does not know the field${unknown.length > 1 ? 's' : ''} ${unknown.map(k => `"${k}"`).join(', ')}. Its fields are: ${allowed.slice(1).join(', ')}. Nothing was changed.`);
     const path = resolvePath(doc, op.path);
     if (op.op === 'set_sidecar') {
       if (op.value === undefined) throw new Error('set_sidecar needs "value".');
