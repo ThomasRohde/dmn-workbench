@@ -159,6 +159,22 @@ try {
   check('the workbench has no request buttons', (await page.locator('.ask-btn').count()) === 0 && (await page.locator('.cp-btn').count()) === 0);
   check('the workbench page keeps the height of the bar free', (await padding(page)) === '36px', await padding(page));
   check('the bar shows the folder', !!(await until(async () => (await barPage.textContent('#folder')) === basename(ws))), await barPage.textContent('#folder'));
+  // ---- the theme: the app has the setting (View > Theme), and the page follows ----
+  const shown = () => page.evaluate(() => document.documentElement.dataset.theme);
+  check('the workbench page has no theme button of its own in the app', (await page.locator('[data-theme-choice]').count()) === 0);
+  const before = await shown();
+  await barPage.click('#menus button:has-text("View")');
+  await barPage.waitForSelector('#drop button:has-text("Dark")', { state: 'visible' });
+  check('the menu View has the theme, with the choice of now', (await barPage.getAttribute('#drop button:has-text("As the system")', 'aria-checked')) === 'true');
+  await barPage.click('#drop button:has-text("Dark")');
+  check('the theme Dark makes the workbench page dark', !!(await until(async () => (await shown()) === 'dark')), `${before} -> ${await shown()}`);
+  check('the bar is dark too', !!(await until(() => barPage.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches))));
+  check('the app keeps the theme', JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).theme === 'dark');
+  await barPage.click('#menus button:has-text("View")');
+  await barPage.waitForSelector('#drop button:has-text("Light")', { state: 'visible' });
+  check('the menu marks the dark theme', (await barPage.getAttribute('#drop button:has-text("Dark")', 'aria-checked')) === 'true');
+  await barPage.click('#drop button:has-text("Light")');
+  check('the theme Light makes the page light again', !!(await until(async () => (await shown()) === 'light')), String(await shown()));
   check('the workbench page has no bridge to the main program', (await page.evaluate(() => typeof window.desktop)) === 'undefined');
   const title = await until(async () => { const t = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()); return t.endsWith(`${basename(ws)} - DMN Workbench`) ? t : null; });
   check('the title of the window has the model and the folder', !!title && /\.dmn - /.test(title), String(title));

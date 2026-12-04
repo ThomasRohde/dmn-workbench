@@ -2,6 +2,7 @@
  * The text of the Help view, section by section. Plain English: short sentences, one idea in each,
  * the same word for the same thing. Describe only what the workbench does.
  */
+import { hasThemeSelector } from '../theme';
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
 import { shortcuts } from '../components/Dialogs';
@@ -123,6 +124,7 @@ const SECTIONS: HelpSection[] = [
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>
             <li><b>The test rail.</b> The test cases, always at the bottom. The selected case gives the values that you see on the Map and in Focus.</li>
             <li><b>The top bar.</b> The file name, Undo, Redo, Save, Go to{hasChat() ? ', Ask Copilot' : ''} and Run tests.</li>
+            <li><b>The theme.</b> {hasThemeSelector() ? <>The workbench has a light and a dark theme. At first it follows your system. The button with the sun or the moon in the top bar changes it: as the system, light, dark.</> : <>The workbench has a light and a dark theme. At first it follows your system. Choose another in the menu <Ui>View</Ui> of the app, under <Ui>Theme</Ui>.</>}</li>
           </ol>
         } />
         <dl class="hp-views">

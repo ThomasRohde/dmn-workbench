@@ -106,6 +106,18 @@ try {
   core: {
   if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
+  // the theme: as the system at first, and the button in the top bar goes round system, light, dark
+  const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
+  const light = await themeOf();
+  check('the page starts in the theme of the system, which is light in the test', light.shown === 'light' && light.choice === 'system' && light.canvas === 'rgb(255, 255, 255)', JSON.stringify(light));
+  await page.click('[data-theme-choice]');
+  await page.click('[data-theme-choice]');
+  const dark = await themeOf();
+  check('the theme button changes to the dark theme', dark.shown === 'dark' && dark.choice === 'dark' && dark.canvas === 'rgb(15, 22, 27)', JSON.stringify(dark));
+  check('the page keeps the choice of the theme', (await page.evaluate(() => localStorage.getItem('dmnwb.theme'))) === 'dark');
+  await page.click('[data-theme-choice]');
+  const back = await themeOf();
+  check('the next click follows the system again', back.shown === 'light' && back.choice === 'system' && (await page.evaluate(() => localStorage.getItem('dmnwb.theme'))) === null, JSON.stringify(back));
   check('the sample loads with the real engine', s.engine === 'real' && s.elements === 7, JSON.stringify(s));
   check('7 cases pass and 1 fails', s.passed === 7 && s.failed === 1, JSON.stringify(s));
   check('the map draws 7 nodes and 7 lines', (await count('.node')) === 7 && (await count('.edge')) === 7);

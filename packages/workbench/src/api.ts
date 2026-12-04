@@ -4,7 +4,7 @@
  * behind the random path prefix of the canvas and at the root of the dev server.
  */
 export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean }
-export interface ServerInfo { workspace: string; dev: boolean; version: string; copilot?: boolean; /** `copilot`, `mcp` or `none`. Without it: `copilot`. */ assistant?: string; watching?: string; wizardCompiler?: boolean }
+export interface ServerInfo { /** True: the host has its own setting for the theme, and the page follows the system. */ hostTheme?: boolean; workspace: string; dev: boolean; version: string; copilot?: boolean; /** `copilot`, `mcp` or `none`. Without it: `copilot`. */ assistant?: string; watching?: string; wizardCompiler?: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);

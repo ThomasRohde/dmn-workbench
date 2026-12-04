@@ -7,6 +7,20 @@
   --font: "Danske Text", "Inter", system-ui, "Segoe UI Variable Text", "Segoe UI", Arial, sans-serif;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --bar: #F6F4F2; --bar-height: 36px;
+  --surface: #FFFFFF; --on-brand: #FFFFFF; --code-bg: #003755; --code-ink: #E6EDF1;
+  color-scheme: light;
+}
+/* The dark theme. The app makes "the system" what the user chose (View > Theme), so one rule is enough. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --sky-50: #10303F; --sky-100: #17414F; --sky-500: #29AEE6; --sky-700: #55C0EC; --sky-800: #86D3F3;
+    --navy-500: #DCE8EF; --navy-300: #8DA7B8; --sand: #0F161B; --sand-2: #232F37;
+    --ink: #E7ECF0; --fg-2: #BAC4CC; --fg-3: #98A4AE; --line: #2A363F; --line-2: #3A4852; --muted: #1E2930;
+    --danger: #F27C73; --danger-bg: #421C19; --success: #5FC78D; --success-bg: #143625;
+    --bar: #1A242B;
+    --surface: #1A242B; --on-brand: #06222F; --code-bg: #0B1216; --code-ink: #DCE8EF;
+    color-scheme: dark;
+  }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
@@ -18,9 +32,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 h1, h2, p { margin: 0; }
 button { font: inherit; cursor: pointer; }
 button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--sky-500); outline-offset: 2px; }
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: 4px; background: #fff; color: var(--navy-500); font-size: 14px; white-space: nowrap; transition: background 120ms, border-color 120ms; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--surface); color: var(--navy-500); font-size: 14px; white-space: nowrap; transition: background 120ms, border-color 120ms; }
 .btn:hover { background: var(--muted); }
-.btn.primary { border-color: transparent; background: var(--sky-700); color: #fff; font-weight: 500; padding: 0 22px; }
+.btn.primary { border-color: transparent; background: var(--sky-700); color: var(--on-brand); font-weight: 500; padding: 0 22px; }
 .btn.primary:hover { background: var(--sky-800); }
 .btn.small { height: 32px; padding: 0 12px; font-size: 13px; }
 .btn.quiet { border-color: transparent; background: transparent; }
@@ -38,7 +52,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .start-actions { display: flex; align-items: center; gap: 14px; margin-bottom: 36px; }
 .start-actions .hint { font-size: 13px; color: var(--fg-3); }
 h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--navy-300); margin-bottom: 10px; }
-.recent { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 55, 85, 0.06); }
+.recent { list-style: none; margin: 0; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(0, 55, 85, 0.06); }
 .recent li { display: flex; align-items: stretch; border-top: 1px solid var(--line); }
 .recent li:first-child { border-top: 0; }
 .recent .open { flex: 1; min-width: 0; display: grid; gap: 1px; text-align: left; padding: 11px 16px; border: 0; background: transparent; color: inherit; }
@@ -48,11 +62,11 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .recent .forget { width: 44px; border: 0; background: transparent; color: var(--fg-3); font-size: 18px; line-height: 1; opacity: 0; }
 .recent li:hover .forget, .recent .forget:focus-visible { opacity: 1; }
 .recent .forget:hover { color: var(--danger); background: var(--danger-bg); }
-.empty { padding: 22px 16px; background: #fff; border: 1px dashed var(--line-2); border-radius: 8px; color: var(--fg-2); }
+.empty { padding: 22px 16px; background: var(--surface); border: 1px dashed var(--line-2); border-radius: 8px; color: var(--fg-2); }
 .start-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-top: 1px solid var(--sand-2); font-size: 13px; color: var(--fg-3); }
 
 /* the dialog "Connect an assistant" */
-.connect { background: #fff; min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+.connect { background: var(--surface); min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
 .connect-head { padding: 24px 28px 16px; border-bottom: 1px solid var(--line); }
 .connect-head h1 { font-size: 22px; font-weight: 700; color: var(--navy-500); }
 .connect-head p { color: var(--fg-2); margin-top: 6px; font-size: 14px; }
@@ -69,7 +83,7 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .tabs button { border: 0; background: transparent; padding: 8px 14px; font-size: 14px; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button[aria-selected="true"] { color: var(--navy-500); font-weight: 600; border-bottom-color: var(--sky-500); }
 .config { display: grid; gap: 8px; margin-top: 12px; }
-.config pre { margin: 0; padding: 12px 14px; background: var(--navy-500); color: #E6EDF1; border-radius: 6px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; overflow: auto; max-height: 220px; white-space: pre; }
+.config pre { margin: 0; padding: 12px 14px; background: var(--code-bg); color: var(--code-ink); border-radius: 6px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; overflow: auto; max-height: 220px; white-space: pre; }
 .config .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .config .where { font-size: 13px; color: var(--fg-2); }
 .steps { margin: 0; padding-left: 20px; color: var(--fg-2); font-size: 14px; display: grid; gap: 4px; }
@@ -92,13 +106,14 @@ html.bar-page, .bar-page body { height: auto; background: transparent; overflow:
 .bar-menus button:focus-visible { outline-offset: -2px; }
 .bar-folder { margin-left: 14px; padding-left: 14px; border-left: 1px solid var(--line-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-2); line-height: 18px; }
 .bar-folder:empty { display: none; }
-.drop { position: fixed; top: calc(var(--bar-height) - 2px); left: 0; width: max-content; min-width: 220px; max-width: 400px; padding: 5px; background: #fff; border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 16px rgba(0, 55, 85, 0.14); display: grid; overflow-y: auto; }
+.drop { position: fixed; top: calc(var(--bar-height) - 2px); left: 0; width: max-content; min-width: 220px; max-width: 400px; padding: 5px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 8px; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); display: grid; overflow-y: auto; }
 .drop[hidden] { display: none; }
-.drop button { display: flex; align-items: center; justify-content: space-between; gap: 28px; height: 30px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; min-width: 0; }
+.drop button { display: flex; align-items: center; gap: 28px; height: 30px; padding: 0 10px; border: 0; border-radius: 4px; background: transparent; color: var(--ink); font-size: 13px; text-align: left; min-width: 0; }
 .drop button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; line-height: 20px; }
 /* a long path keeps its end: the name of the folder */
 .drop button .label.path { direction: rtl; text-align: left; }
-.drop button .keys { flex: none; color: var(--fg-3); font-size: 12px; }
+.drop button .mark { flex: none; width: 14px; margin-right: -18px; color: var(--sky-700); font-weight: 700; }
+.drop button .keys { margin-left: auto; flex: none; color: var(--fg-3); font-size: 12px; }
 .drop button:hover:not(:disabled), .drop button:focus-visible { background: var(--sky-50); color: var(--navy-500); outline: 0; }
 .drop button:disabled { color: var(--fg-3); opacity: 0.6; cursor: default; }
 .drop .heading { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--navy-300); }

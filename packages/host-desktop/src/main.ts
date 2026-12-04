@@ -17,7 +17,7 @@
  *
  * Arguments: --folder <path> opens that folder. --data <path> keeps the settings in that folder (for tests).
  */
-import { app, BrowserWindow, Menu, WebContentsView, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, Menu, WebContentsView, nativeTheme, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
 import { randomBytes } from 'node:crypto';
 import { rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -25,7 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { HOST_VERSION, cleanRoot, startWorkbench, type Workbench } from '@dmn-workbench/host-core';
 import { loadSkills, startMcpServer, type LoadedSkills, type McpEndpoint } from '@dmn-workbench/host-mcp';
 import { clientConfigs, type ConnectionFile } from './connect';
-import { addRecent, newToken, readSettings, removeRecent, writeSettings, type Settings } from './settings';
+import { addRecent, newToken, readSettings, removeRecent, writeSettings, type Settings, type ThemeChoice } from './settings';
 import { switchingSource } from './source';
 
 const NAME = 'DMN Workbench';
@@ -61,9 +61,11 @@ let bar: WebContentsView | null = null;
 /** The height of the bar at the top of the window, and the part on the right that the window buttons need. */
 const BAR_HEIGHT = 36;
 const WINDOW_BUTTONS = 140;
-/** The colours of the bar. The pages have the same (pages.css, and `BAR_CSS` for the workbench). */
-const BAR_COLOR = '#F6F4F2';
-const BAR_SYMBOLS = '#003755';
+/**
+ * The colours that the main program gives to Windows: the part of the bar with the window buttons, and the
+ * window before its page shows. The pages have the same colours (pages.css, and the dark theme of the workbench).
+ */
+const chrome = () => nativeTheme.shouldUseDarkColors ? { bar: '#1A242B', symbols: '#DCE8EF', page: '#0F161B' } : { bar: '#F6F4F2', symbols: '#003755', page: '#ffffff' };
 const BAR_START = { width: 420, height: BAR_HEIGHT };
 /** What the bar page asks for: its own width, and more height while a menu is open. */
 let barSize = { ...BAR_START };
@@ -129,11 +131,12 @@ function guard(contents: WebContents): void {
 
 /**
  * The workbench page keeps the height of the bar free, and the user moves the window with that part. The page
- * itself knows nothing of the app: the app adds this to the page. In full screen the height is 0.
+ * itself knows nothing of the app: the app adds this to the page. In full screen the height is 0. The colours are
+ * those of the page, so the bar follows its theme.
  */
 const BAR_CSS = `
 body { padding-top: env(titlebar-area-height, 0px) !important; }
-body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: ${BAR_COLOR}; box-shadow: inset 0 -1px 0 #E5E7EB; -webkit-app-region: drag; app-region: drag; }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: var(--bg-subtle); box-shadow: inset 0 -1px 0 var(--border-1); -webkit-app-region: drag; app-region: drag; }
 `;
 
 /** Put the view with the menus at the top left. It never covers the window buttons, and never more than the window. */
@@ -149,8 +152,8 @@ function createWindow(): BrowserWindow {
   const place = settings.window;
   const created = new BrowserWindow({
     width: place?.width ?? 1440, height: place?.height ?? 920, ...(place?.x !== undefined && place.y !== undefined ? { x: place.x, y: place.y } : {}),
-    minWidth: 560, minHeight: 420, title: NAME, icon: iconFile, backgroundColor: '#ffffff', show: false,
-    titleBarStyle: 'hidden', titleBarOverlay: { color: BAR_COLOR, symbolColor: BAR_SYMBOLS, height: BAR_HEIGHT },
+    minWidth: 560, minHeight: 420, title: NAME, icon: iconFile, backgroundColor: chrome().page, show: false,
+    titleBarStyle: 'hidden', titleBarOverlay: { color: chrome().bar, symbolColor: chrome().symbols, height: BAR_HEIGHT },
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
   created.setMenuBarVisibility(false);
@@ -206,6 +209,20 @@ async function show(load: (window: BrowserWindow) => Promise<void>): Promise<boo
   try { return await Promise.race([load(window).then(() => true, () => false), stay]); } finally { stayed = null; }
 }
 
+/** The user chose a theme (View > Theme). The pages follow, because "the system" is now what the user chose. */
+function setTheme(choice: ThemeChoice): void {
+  settings.theme = choice;
+  save();
+  nativeTheme.themeSource = choice;
+  changed();
+}
+// the theme changed (the choice of the user, or the system): the part of Windows in the bar takes the new colours
+nativeTheme.on('updated', () => {
+  const colors = chrome();
+  win?.setTitleBarOverlay({ color: colors.bar, symbolColor: colors.symbols });
+  for (const window of [win, connectWin]) window?.setBackgroundColor(colors.page);
+});
+
 const showStart = () => show(window => window.loadFile(join(pagesDir, 'start.html')));
 const changed = () => { buildMenu(); writeConnection(); for (const contents of [...BrowserWindow.getAllWindows().map(window => window.webContents), ...(bar ? [bar.webContents] : [])]) if (isOwnPage(contents.getURL())) contents.send('desktop:changed'); };
 
@@ -223,7 +240,7 @@ async function openFolder(folder: string): Promise<void> {
     }
     if (open && open.root === root) { win?.focus(); return; }
     // A random first part of the path, as the canvas has: other pages of this computer cannot guess the address.
-    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); }, base: '/' + randomBytes(24).toString('hex') + '/' });
+    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', hostTheme: true, openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); }, base: '/' + randomBytes(24).toString('hex') + '/' });
     const before = open;
     open = { root, workbench };
     if (!(await show(window => window.loadURL(workbench.url)))) {
@@ -265,7 +282,7 @@ async function closeFolder(): Promise<void> {
 function showConnect(): void {
   if (connectWin) { connectWin.focus(); return; }
   connectWin = new BrowserWindow({
-    width: 700, height: 820, minWidth: 520, minHeight: 480, title: 'Connect an assistant', icon: iconFile, backgroundColor: '#ffffff', show: false,
+    width: 700, height: 820, minWidth: 520, minHeight: 480, title: 'Connect an assistant', icon: iconFile, backgroundColor: chrome().page, show: false,
     ...(win ? { parent: win } : {}), minimizable: false, maximizable: false,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
@@ -357,6 +374,8 @@ interface Entry {
   keys?: string;
   enabled?: boolean;
   role?: MenuItemConstructorOptions['role'];
+  /** An entry of a choice (the theme): true for the entry that is chosen now. */
+  checked?: boolean;
   run?: () => void;
   submenu?: (Entry | 'separator')[];
 }
@@ -387,6 +406,8 @@ function menuEntries(): Entry[] {
       { label: 'Zoom &out', role: 'zoomOut', keys: 'Ctrl+-', run: zoom(-0.5) },
       { label: '&Actual size', role: 'resetZoom', keys: 'Ctrl+0', run: zoom(null) },
       'separator',
+      { label: '&Theme', submenu: ([['system', 'As the &system'], ['light', '&Light'], ['dark', '&Dark']] as const).map(([choice, label]) => ({ label, checked: settings.theme === choice, run: () => setTheme(choice) })) },
+      'separator',
       { label: '&Full screen', role: 'togglefullscreen', keys: 'F11', run: () => win?.setFullScreen(!win.isFullScreen()) },
       ...(app.isPackaged ? [] : ['separator' as const, { label: '&Developer tools', role: 'toggleDevTools' as const, keys: 'Ctrl+Shift+I', run: () => win?.webContents.toggleDevTools() }]),
     ] },
@@ -402,7 +423,7 @@ function menuEntries(): Entry[] {
 const nativeEntry = (entry: Entry | 'separator'): MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' }
   : entry.submenu ? { label: entry.label, submenu: entry.submenu.map(nativeEntry) }
   : entry.role ? { label: entry.label, role: entry.role }
-  : { label: entry.label, ...(entry.accelerator ? { accelerator: entry.accelerator } : {}), ...(entry.enabled === false ? { enabled: false } : {}), click: () => entry.run?.() };
+  : { label: entry.label, ...(entry.checked !== undefined ? { type: 'radio' as const, checked: entry.checked } : {}), ...(entry.accelerator ? { accelerator: entry.accelerator } : {}), ...(entry.enabled === false ? { enabled: false } : {}), click: () => entry.run?.() };
 
 function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuEntries().map(nativeEntry)));
@@ -414,7 +435,7 @@ const barEntries = new Map<string, Entry>();
 const plainLabel = (label: string) => label.replace(/&(.)/g, '$1');
 const keyOf = (label: string) => /(?:^|[^&])&([^&])/.exec(label)?.[1]?.toLowerCase() ?? '';
 
-interface BarItem { kind: 'item' | 'separator' | 'heading'; id?: string; label?: string; keys?: string; enabled?: boolean }
+interface BarItem { kind: 'item' | 'separator' | 'heading'; id?: string; label?: string; keys?: string; enabled?: boolean; checked?: boolean }
 
 /** The menus for the bar page. A menu in a menu ("Open recent") is a part with a heading: the bar has one level. */
 function barInfo(): { folder: string | null; menus: { label: string; key: string; items: BarItem[] }[] } {
@@ -426,7 +447,7 @@ function barInfo(): { folder: string | null; menus: { label: string; key: string
       const id = `${path}.${i}`;
       if (entry.submenu) { items.push({ kind: 'heading', label: plainLabel(entry.label) }); add(entry.submenu, id); return; }
       barEntries.set(id, entry);
-      items.push({ kind: 'item', id, label: plainLabel(entry.label), keys: entry.keys ?? entry.accelerator?.replace('CmdOrCtrl', 'Ctrl'), enabled: entry.enabled !== false });
+      items.push({ kind: 'item', id, label: plainLabel(entry.label), keys: entry.keys ?? entry.accelerator?.replace('CmdOrCtrl', 'Ctrl'), enabled: entry.enabled !== false, ...(entry.checked !== undefined ? { checked: entry.checked } : {}) });
     });
     add(menu.submenu ?? [], String(m));
     return { label: plainLabel(menu.label), key: keyOf(menu.label), items };
@@ -462,6 +483,7 @@ if (!app.requestSingleInstanceLock({ folder: folderArg() ?? null })) {
     });
     settings = readSettings(settingsFile());
     save();
+    nativeTheme.themeSource = settings.theme;
     try { skills = await loadSkills(skillPlaces); } catch (error) { console.error('The skills were not read:', error); }
     await startMcp();
     buildMenu();

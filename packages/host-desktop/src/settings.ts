@@ -1,12 +1,15 @@
 /**
  * What the desktop app keeps between runs, in one JSON file in the data folder of the user:
- * the folders that were open, the secret token of the MCP server (and if it is asked for), its port, and the size of the window.
+ * the folders that were open, the secret token of the MCP server (and if it is asked for), its port, the theme, and the size of the window.
  * The token and the port stay the same, so that the settings of an assistant stay valid after a new start.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+/** The theme of the app: as the system has it, or always light, or always dark. */
+export type ThemeChoice = 'system' | 'light' | 'dark';
+export const isThemeChoice = (value: unknown): value is ThemeChoice => value === 'system' || value === 'light' || value === 'dark';
 export interface WindowPlace { width: number; height: number; x?: number; y?: number; maximized?: boolean }
 export interface Settings {
   /** The folders that were open, the last one first. */
@@ -17,6 +20,7 @@ export interface Settings {
   tokenRequired: boolean;
   /** The port of the MCP server. 0: not chosen yet. */
   port: number;
+  theme: ThemeChoice;
   window?: WindowPlace;
 }
 
@@ -31,7 +35,7 @@ export function parseSettings(text: string | null): Settings {
   try { const parsed: unknown = text ? JSON.parse(text) : {}; if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) raw = parsed as Record<string, unknown>; } catch { /* a broken file: start new */ }
   const recent = Array.isArray(raw.recent) ? raw.recent.filter((folder): folder is string => typeof folder === 'string' && folder.length > 0).slice(0, MAX_RECENT) : [];
   const token = typeof raw.token === 'string' && /^[0-9a-f]{32,}$/.test(raw.token) ? raw.token : newToken();
-  const settings: Settings = { recent, token, tokenRequired: raw.tokenRequired !== false, port: isPort(raw.port) ? raw.port : 0 };
+  const settings: Settings = { recent, token, tokenRequired: raw.tokenRequired !== false, port: isPort(raw.port) ? raw.port : 0, theme: isThemeChoice(raw.theme) ? raw.theme : 'system' };
   const place = raw.window as Record<string, unknown> | undefined;
   if (place && typeof place === 'object' && isSize(place.width) && isSize(place.height) && place.width >= 400 && place.height >= 300) {
     settings.window = { width: Math.round(place.width), height: Math.round(place.height), ...(isSize(place.x) && isSize(place.y) ? { x: Math.round(place.x), y: Math.round(place.y) } : {}), ...(place.maximized === true ? { maximized: true } : {}) };

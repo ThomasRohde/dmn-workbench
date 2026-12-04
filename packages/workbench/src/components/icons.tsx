@@ -24,6 +24,9 @@ export const IconOpen = icon(<><path d="M6.5 3.5h-4v9h9v-4" /><path d="M9 2.5h4.
 export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5M8 12v.2" /></>);
 export const IconSpark = icon(<><path d="M7 2.5 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200z" /><path d="M12.500 2v3M11 3.500h3M12.500 11.500v2.500M11.250 12.750h2.500" /></>);
 export const IconSelect = icon(<><path d="M2.500 4.500v-2h2M7 2.500h2M11.500 2.500h2v2M13.500 7v2M13.500 11.500v2h-2M9 13.500H7M4.500 13.500h-2v-2M2.500 9V7" /></>);
+export const IconSun = icon(<><circle cx="8" cy="8" r="2.800" /><path d="M8 1.800v1.400M8 12.800v1.400M1.800 8h1.400M12.800 8h1.400M3.600 3.600l1 1M11.400 11.400l1 1M3.600 12.400l1-1M11.400 4.600l1-1" /></>);
+export const IconMoon = icon(<path d="M13 9.600A5.600 5.600 0 0 1 6.400 3 5.600 5.600 0 1 0 13 9.600z" />);
+export const IconThemeAuto = icon(<><circle cx="8" cy="8" r="5.700" /><path d="M8 2.300v11.400M8 4.500l3.800 3.800M8 8l3.300 3.300" /></>);
 export const IconHelp = icon(<><circle cx="8" cy="8" r="6" /><path d="M6.300 6.300a1.800 1.800 0 1 1 2.600 1.600c-.600.300-.900.700-.900 1.300M8 11.300v.2" /></>);
 export const IconChat = icon(<><path d="M2.500 3.500h11v7.500h-6l-3 2.500v-2.500h-2z" /><path d="M5.500 6.500h5M5.500 8.500h3" /></>);
 

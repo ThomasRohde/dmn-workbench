@@ -22,7 +22,8 @@ import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
-import { IconChat, IconHelp, IconRedo, IconSave, IconSearch, IconSpark, IconUndo, KindGlyph } from './icons';
+import { IconChat, IconHelp, IconMoon, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconUndo, KindGlyph } from './icons';
+import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLabel } from '../theme';
 
 const NARROW = 900;
 
@@ -64,6 +65,11 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
             <button class="btn ghost icon" aria-label="Redo" title={s.redo.length ? `Redo: ${s.redo[s.redo.length - 1].label} (Ctrl Y)` : 'Nothing to redo'} disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
             <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model, the tests and the wizard sidecar (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
           </div>
+        )}
+        {!narrow && hasThemeSelector() && (
+          <button class="btn ghost icon" data-theme-choice={themeChoice()} aria-label={`Theme: ${themeLabel[themeChoice()]}`} title={`The theme is ${themeLabel[themeChoice()]}. Click for the theme ${themeLabel[nextThemeChoice()]}.`} onClick={() => setThemeChoice(nextThemeChoice())}>
+            {themeChoice() === 'system' ? <IconThemeAuto /> : themeChoice() === 'light' ? <IconSun /> : <IconMoon />}
+          </button>
         )}
         {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconHelp /></button>}
         <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>

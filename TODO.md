@@ -15,10 +15,6 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, 
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
-- **3. Light and dark theme.** Add a selector for a light or a dark theme, which follows the system
-  by default, in the extension and in the app. The title bar of the desktop app is already a bar of
-  the app (pages/bar.html): in the dark theme, the bar, its menus and the window buttons must be
-  dark too (`BAR_COLOR` and `BAR_SYMBOLS` in `src/main.ts`, `setTitleBarOverlay`).
 - **4. Wizard host preview** (plan approved by Thomas on 4 December 2026; point 4 of the queue after 0.6.0;
   design, revision 2, at https://claude.ai/artifact/VY4Jd2jgZUiuXeGc25hQaZ). The "Open" button of a
   built wizard becomes "Preview" (main) and "Open the file" (as today). Preview opens the system
@@ -36,8 +32,11 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   copy in memory with only that setting changed (the file on disk stays, and Technical details shows
   the real address). A strict CSP on the preview page.
 - **5. Export for publication, for example to Confluence.** Great export options: the diagram as SVG
-  or PNG, decision tables and documentation as HTML or Markdown that pastes well. First propose the
-  formats to Thomas, then build.
+  or PNG, decision tables and documentation as HTML or Markdown that pastes well. Thomas chose all
+  four formats on 4 December 2026, and uses Confluence Cloud: (1) copy a table or the whole model as
+  formatted content that pastes into Confluence, Word, Outlook and Teams, (2) the model
+  documentation as one HTML file that prints well to PDF, (3) the diagram as SVG and PNG, to a file
+  or to the clipboard, (4) Markdown for wikis. No direct upload to Confluence.
 - **6. Policy text to DMN** (Thomas follows all recommendations, 4 December 2026, and wants it
   "really useful and awesome"; report at https://claude.ai/artifact/6pj6SUsJ6x6TH4pWXw1Jxy; the full
   handover is in the project files, folder `policy-trials/handover/`: start with `HANDOVER.md`, then
@@ -51,6 +50,13 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   source of each rule stored as real data in `extensionElements`. Then the second run of the four
   texts, then a check of 15 minutes in Copilot by Thomas. Further functions later, as `HANDOVER.md`
   says.
+- **7. Tiled window layout with dockview** (asked by Thomas on 4 December 2026, after the six points
+  before). Use `dockview-core` (plain TypeScript, MIT) in the desktop app and in the Copilot canvas
+  (the canvas can be full screen in the Copilot app). Wanted: tabs, splits and drag to dock; pop out
+  a view to another screen (the popout groups of dockview: check how they work in Electron, and if
+  the canvas allows `window.open`); close a view and bring it back from a "Views" menu; the layout
+  is remembered; the look follows the light and the dark theme. Start with a short trial and show it
+  to Thomas before the full build.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the

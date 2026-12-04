@@ -17,6 +17,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A dark theme.** The workbench has a light and a dark theme. At first it follows the system. In
+  the extension, the button with the sun or the moon in the top bar changes it: as the system,
+  light, dark. In the desktop app, the menu View has "Theme", and the bar at the top, the menus,
+  the window buttons, the start page and the dialog "Connect an assistant" follow. The preview of a
+  wizard and a built wizard stay light: they show what the user of the wizard sees.
+
 - **The desktop app: connect an assistant without a token.** The dialog "Connect an assistant" has
   the switch "Ask for the token". It is on at first. Switched off, a program on this computer
   connects to the address of the MCP server without a token, and the settings text "By address" has
