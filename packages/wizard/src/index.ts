@@ -43,7 +43,7 @@ export type { QuestionView, TrailEntry, DesignView, GateView, ResultView } from 
 // Form mode: the state machine (no DOM)
 export { FormWizard, createFormWizard, buildFormPlan, parseAllowedValues, sentence } from './form';
 export type { FormField, FormPlan, FormStep, FormResultView, ReasonView, RuleView, FieldKind, Segment, ExampleValues, HeadlineView, HeadlineField, IntroView, ItemLine } from './form';
-export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFields } from './format';
+export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFields, setFormatLocale, useSystemFormats, formatLocale } from './format';
 export type { NumberFormat } from './format';
 
 // The shape of a value for people (no DOM): text, chips or lines, rows of name and value, a table

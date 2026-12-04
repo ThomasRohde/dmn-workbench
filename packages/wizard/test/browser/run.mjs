@@ -67,6 +67,17 @@ const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
 // Microsoft Edge when it is there, else the Chromium of Playwright
 const browser = await chromium.launch({ channel: 'msedge' }).catch(() => chromium.launch());
 
+// The checks read numbers and dates in the neutral format ("31 277.50", "1 Mar 2026") on every machine.
+// A page of a context made with `systemFormats: true` follows the language of that context.
+{
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ systemFormats = false, ...options } = {}) => {
+    const context = await newContext(options);
+    if (!systemFormats) await context.addInitScript(() => { window.DMN_WORKBENCH_LOCALE = 'neutral'; });
+    return context;
+  };
+}
+
 const errors = [];
 const watch = (page, name) => {
   page.on('console', (m) => m.type() === 'error' && errors.push(`${name}: console error: ${m.text()}`));

@@ -39,6 +39,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the same rules (`value-shape.ts`), so a value reads the same in both. A question without a type in
   the model has the hint "Write a number or a text." (label `anyHint`). In the record of a guided
   wizard, the answer log is the last part, under the heading "Technical details".
+- **Numbers and dates follow the language of the system.** A value for people shows as the system of
+  the user writes it: 362.000 and 1. mar. 2026 on a Danish system, 362,000 and Mar 1, 2026 on an
+  American one. This holds for the workbench and for a wizard, also a built HTML file. FEEL text,
+  the fields to type in and the numbers of a record keep the plain form. A host page can choose the
+  language with `window.DMN_WORKBENCH_LOCALE` (a tag such as `da-DK`, or `neutral` for the fixed
+  format `362 000` and `1 Mar 2026`).
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.

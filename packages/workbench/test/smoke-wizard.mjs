@@ -398,6 +398,19 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the one line of the hidden rail says where the value differs', /Fleet statistics is not as the test expects\. Count: the result is 2\. The test case expects 3\./.test(await text('.rail')), await text('.rail'));
   await page.click('.rail-head button[aria-expanded="false"]');
 
+  // numbers and dates follow the language of the system: with Danish, 1. mar. 2026 and 95.000,00
+  await page.evaluate(() => window.__workbench.setFormats('da-DK'));
+  await page.locator('.cases tbody tr').first().locator('.vsum[data-shape="table"]').first().click();
+  await page.waitForSelector('.value-viewer [data-autofocus]:focus');
+  const dkTable = await page.locator('.value-viewer .v-table').first().innerText();
+  const dkPage = await page.locator('body').innerText();
+  check('with a Danish system, dates and numbers for people are Danish', /1\. mar\.? 2026/.test(dkPage) && !/1 Mar 2026/.test(dkPage) && /0,0\d/.test(dkTable), `${dkTable.slice(0, 300)} / ${dkPage.slice(0, 300)}`);
+  await page.click('.value-viewer .seg button:has-text("FEEL")');
+  check('FEEL text stays exact, with a point', /0\.0\d/.test(await text('.value-viewer')) && !/0,0\d/.test(await text('.value-viewer')), await text('.value-viewer'));
+  await page.click('.value-viewer .seg button:has-text("Readable")');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.__workbench.setFormats('neutral'));
+
   // the test case editor: a list is a table with rows to add and remove, not JSON text
   // (a double click on the row can land on a summary button, which opens the viewer)
   await page.locator('.cases tbody tr.failed').first().locator('button[aria-label^="Edit case"]').click();

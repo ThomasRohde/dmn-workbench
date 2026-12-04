@@ -9,6 +9,7 @@ import { renderGuided } from './render-guided';
 import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './runtime';
 import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
 import { engineWithImports, type WizardImports } from './imports';
+import { useSystemFormats } from './format';
 import { modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
@@ -50,6 +51,8 @@ export interface WizardHandle {
 }
 
 export function mountWizardCore(container: HTMLElement, options: MountOptions): WizardHandle {
+  // numbers and dates as the system of the user writes them
+  useSystemFormats();
   const mode = modeOf(options.sidecar);
   const engine = engineWithImports(options.engine, options.imports);
   const meta = options.meta ?? {};
