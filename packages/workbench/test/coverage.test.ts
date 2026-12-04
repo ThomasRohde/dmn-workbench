@@ -147,4 +147,9 @@ describe('the action get_coverage', () => {
     expect(out.elements.map((e: any) => e.element)).toEqual(['Credit risk category']);
     expect(() => agentExtras(s, 'get_coverage', { element: 'Applicant' }, tools)).toThrow(/is not a decision or a BKM/);
   });
+  it('refuses an element of an imported model, and does not give an empty report', () => {
+    const s = load('loan-pre-approval');
+    const imported = { needElement: () => ({ id: 'https://example.org/rates#d_base', name: 'rates.Base rate', kind: 'decision' }) };
+    expect(() => agentExtras(s, 'get_coverage', { element: 'rates.Base rate' }, imported as never)).toThrow(/is an element of an imported model/);
+  });
 });

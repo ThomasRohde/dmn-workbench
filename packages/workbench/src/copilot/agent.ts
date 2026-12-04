@@ -97,6 +97,8 @@ export function agentExtras(s: State, action: string, input: Record<string, any>
     case 'get_coverage': {
       const el = input.element === undefined || input.element === '' ? undefined : tools.needElement(model, input.element);
       if (el && el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${nodeLabel(el)}" is not a decision or a BKM, so it has no coverage.`);
+      // An element of an imported model is not in this model. Its coverage belongs to the file of that model.
+      if (el && !model.drgElements.some(e => e.id === el.id)) throw new Error(`"${nodeLabel(el)}" is an element of an imported model. get_coverage reads the model that is open: open the file of the imported model for its coverage.`);
       const c = coverage(model, s.tests, s.results, el?.id);
       const { summary, tables, elements, sources, ...lists } = c;
       // the summary and the short lists come first: they say what needs attention
