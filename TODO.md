@@ -15,9 +15,9 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2 and 0.5.3 have their tags, each wi
 - **Readable values for business users** (decided by Thomas on 4 December 2026; design at
   https://claude.ai/artifact/N7fqYw7bwrSie85xd2wMd6, option C). Done: the shared value shapes
   (`packages/wizard/src/value-shape.ts`), the summary button and the value viewer
-  (`packages/workbench/src/components/ValueView.tsx`), used in the test cases table. To do, each as a
-  small pull request: (2) a failed test shows the result beside the expected value with marks on the
-  cells that differ, (3) Live values, Map and Focus, the pills of the decision table and of boxed
+  (`packages/workbench/src/components/ValueView.tsx`), used in the test cases table, and a failed test that shows the
+  result beside the expected value with marks on the cells that differ. To do, each as a
+  small pull request: (3) Live values, Map and Focus, the pills of the decision table and of boxed
   expressions, (4) the test case dialog: tables and chips to edit in place of JSON, with "Edit as FEEL",
   (5) the wizard: a field without a type gets a hint in plain words, the answer log of the decision
   record goes under "Technical details", and `value-view.ts` of the wizard draws from `value-shape.ts`.

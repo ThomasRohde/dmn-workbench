@@ -4,7 +4,8 @@
  * the wizards. A tight place shows a summary such as "6 rows"; a click opens the value viewer.
  */
 import { useState } from 'preact/hooks';
-import { shapeOf, summarize, readable, readableText, type ValueShape, type ValueSummary } from '@dmn-workbench/wizard';
+import { shapeOf, summarize, readable, readableText, differences, pathKey, pathLabel, type Difference, type ValuePath, type ValueShape, type ValueSummary } from '@dmn-workbench/wizard';
+import { matchesExpected } from '../tests-file';
 import { show } from '../describe';
 import { toast } from '../store';
 import { closeViewer, openViewer, setValueMode, useValues, type ViewerState } from '../value-viewer';
@@ -13,25 +14,43 @@ import { IconClose, IconCopy, IconGroup, IconList, IconTable } from './icons';
 
 const SUMMARY_ICON = { table: IconTable, list: IconList, group: IconGroup } as const;
 
-/** Draws a shape. `maxRows`: a longer table shows this many rows and a "Show all" link. */
-export function Shape({ shape, maxRows = 0, nested = false }: { shape: ValueShape; maxRows?: number; nested?: boolean }) {
+interface ShapeProps {
+  shape: ValueShape;
+  /** A longer table shows this many rows and a "Show all" link. */
+  maxRows?: number;
+  nested?: boolean;
+  /** The place of this shape inside the whole value. */
+  path?: ValuePath;
+  /** The places that differ from the other value (see `pathKey`). A place inside a marked place is marked too. */
+  marks?: Set<string>;
+}
+
+const marked = (marks: Set<string> | undefined, path: ValuePath): boolean => {
+  if (!marks?.size) return false;
+  for (let n = path.length; n >= 0; n--) if (marks.has(pathKey(path.slice(0, n)))) return true;
+  return false;
+};
+
+/** Draws a shape. */
+export function Shape({ shape, maxRows = 0, nested = false, path = [], marks }: ShapeProps) {
   const [all, setAll] = useState(false);
+  const diff = (p: ValuePath) => (marked(marks, p) ? ' v-diff' : '');
   switch (shape.kind) {
     case 'text':
-      return <span class={`v v-${shape.tone || 'text'}`}>{shape.text}</span>;
+      return <span class={`v v-${shape.tone || 'text'}${nested ? '' : diff(path)}`}>{shape.text}</span>;
     case 'chips':
-      return <ul class="v-chips">{shape.items.map(i => <li class={i.tone ? `v-${i.tone}` : undefined}>{i.text}</li>)}</ul>;
+      return <ul class="v-chips">{shape.items.map((i, n) => <li class={`${i.tone ? `v-${i.tone}` : ''}${diff([...path, n])}` || undefined}>{i.text}</li>)}</ul>;
     case 'lines':
-      return <ul class="v-lines">{shape.items.map(i => <li>{i.text}</li>)}</ul>;
+      return <ul class="v-lines">{shape.items.map((i, n) => <li class={diff([...path, n]).trim() || undefined}>{i.text}</li>)}</ul>;
     case 'stack':
-      return <div class="v-stack">{shape.items.map(i => <Shape shape={i} maxRows={maxRows} nested />)}</div>;
+      return <div class="v-stack">{shape.items.map((i, n) => <div class={`v-item${i.kind === 'text' ? diff([...path, n]) : ''}`}><Shape shape={i} maxRows={maxRows} nested path={[...path, n]} marks={marks} /></div>)}</div>;
     case 'group':
       return (
         <dl class={`v-group${nested ? ' v-nested' : ''}`}>
           {shape.rows.map(r => (
-            <div class={`v-row${r.wide ? ' v-row-wide' : ''}`} data-key={r.key}>
+            <div class={`v-row${r.wide ? ' v-row-wide' : ''}${r.value.kind === 'text' ? diff([...path, r.key]) : ''}`} data-key={r.key}>
               <dt>{r.label}</dt>
-              <dd><Shape shape={r.value} maxRows={maxRows} nested /></dd>
+              <dd><Shape shape={r.value} maxRows={maxRows} nested path={[...path, r.key]} marks={marks} /></dd>
             </div>
           ))}
         </dl>
@@ -45,7 +64,7 @@ export function Shape({ shape, maxRows = 0, nested = false }: { shape: ValueShap
             <table class="v-table">
               <thead><tr>{shape.columns.map(c => <th scope="col" class={c.numeric ? 'v-num' : undefined}>{c.label}</th>)}</tr></thead>
               <tbody>
-                {rows.map(r => <tr>{r.map((cell, i) => <td class={cell.kind === 'text' ? `v-${cell.tone || 'text'}` : undefined} data-col={shape.columns[i].key}><Shape shape={cell} nested /></td>)}</tr>)}
+                {rows.map((r, n) => <tr>{r.map((cell, i) => { const at = [...path, n, shape.columns[i].key]; return <td class={cell.kind === 'text' ? `v-${cell.tone || 'text'}${diff(at)}` : undefined} data-col={shape.columns[i].key}><Shape shape={cell} nested path={at} marks={marks} /></td>; })}</tr>)}
               </tbody>
             </table>
           </div>
@@ -56,9 +75,26 @@ export function Shape({ shape, maxRows = 0, nested = false }: { shape: ValueShap
   }
 }
 
-/** A value in full, with the four shapes. */
-export function ValueView({ json, maxRows }: { json: unknown; maxRows?: number }) {
-  return <Shape shape={shapeOf(json)} maxRows={maxRows} />;
+/** A value in full, with the four shapes. `marks`: the places to mark as different. */
+export function ValueView({ json, maxRows, marks }: { json: unknown; maxRows?: number; marks?: Set<string> }) {
+  return <Shape shape={shapeOf(json)} maxRows={maxRows} marks={marks} />;
+}
+
+/** The places where the result of a test case is not what the case expects, by the rule of the tests. */
+export const testDifferences = (expected: unknown, actual: unknown): Difference[] => differences(expected, actual, matchesExpected);
+
+/** One difference as a sentence: "Row 2, Premium: the result is 8 001.28. The test case expects 7 950." */
+export function differenceText(d: Difference): string {
+  // a row of a table that only one side has
+  const row = d.only && summarize(d.only === 'expected' ? d.expected : d.actual)?.icon === 'group';
+  const label = pathLabel(d.path, row ? { value: 'Row' } : {});
+  const at = label ? `${label}: ` : '';
+  const say = (v: unknown) => summarize(v)?.count ?? readable(v);
+  const text = row ? (d.only === 'expected' ? `${at}the test case expects this row. The result does not have it.` : `${at}the result has this row. The test case does not expect it.`)
+    : d.only === 'expected' ? `${at}the test case expects ${say(d.expected)}. The result has no value here.`
+    : d.only === 'actual' ? `${at}the result has ${say(d.actual)}. The test case expects no value here.`
+    : `${at}the result is ${d.actual === undefined ? 'missing' : say(d.actual)}. The test case expects ${say(d.expected)}.`;
+  return text[0].toUpperCase() + text.slice(1);
 }
 
 /** The exact FEEL text of a value. */
@@ -80,13 +116,15 @@ interface CellProps {
   /** Show the first values after the count when there is room. */
   preview?: boolean;
   cls?: string;
+  /** For a failed check of a test case: the expected value. The viewer then shows what differs. */
+  expected?: unknown;
 }
 
 /**
  * A value in a tight place. A single value is text. A list or a group is a button with a summary
  * ("6 rows") that opens the value viewer.
  */
-export function ValueCell({ json, value, title, caption, preview = true, cls = 'val' }: CellProps) {
+export function ValueCell({ json, value, title, caption, preview = true, cls = 'val', expected }: CellProps) {
   const { mode } = useValues();
   const summary = summarize(json);
   const raw = value === undefined ? json : value;
@@ -94,7 +132,7 @@ export function ValueCell({ json, value, title, caption, preview = true, cls = '
     const feel = show(raw);
     return <span class={cls} title={mode === 'feel' ? undefined : feel}>{valueText(json, feel, mode)}</span>;
   }
-  return <SummaryButton summary={summary} preview={preview} viewer={() => ({ title, caption, json, feel: feelOf(raw) })} />;
+  return <SummaryButton summary={summary} preview={preview} viewer={() => ({ title, caption, json, feel: feelOf(raw), ...(expected === undefined ? {} : { expected: { json: expected, feel: feelOf(expected) } }) })} />;
 }
 
 export function SummaryButton({ summary, viewer, preview = true }: { summary: ValueSummary; viewer: () => ViewerState; preview?: boolean }) {
@@ -136,6 +174,9 @@ export function ValueViewer() {
   const { viewer, mode } = useValues();
   if (!viewer) return null;
   const summary = summarize(viewer.json);
+  const exp = viewer.expected;
+  const diffs = exp ? testDifferences(exp.json, viewer.json) : [];
+  const marks = new Set(diffs.map(d => pathKey(d.path)));
   return (
     <Dialog label={`Value of ${viewer.title}`} cls="value-viewer" onClose={closeViewer}>
       <div class="dialog-head">
@@ -143,12 +184,25 @@ export function ValueViewer() {
           <h2>{viewer.title}</h2>
           {(summary || viewer.caption) && <p class="muted">{[summary?.count, viewer.caption].filter(Boolean).join(' · ')}</p>}
         </div>
+        {exp && <span class={`pill ${diffs.length ? 'bad' : 'ok'}`}>{diffs.length === 0 ? 'As expected' : diffs.length === 1 ? '1 value differs' : `${diffs.length} values differ`}</span>}
         <span class="spacer" />
         <ModeSwitch />
         <button class="btn ghost icon" aria-label="Close" title="Close (Esc)" onClick={closeViewer}><IconClose /></button>
       </div>
       <div class="dialog-body" data-mode={mode}>
-        {mode === 'readable' ? <ValueView json={viewer.json} /> : <pre class="v-raw" tabIndex={0}>{viewer.feel}</pre>}
+        {!exp ? (mode === 'readable' ? <ValueView json={viewer.json} /> : <pre class="v-raw" tabIndex={0}>{viewer.feel}</pre>) : <>
+          <div class="vv-pair">
+            <section aria-label="Result">
+              <h3 class="vv-part">Result</h3>
+              {mode === 'readable' ? <ValueView json={viewer.json} marks={marks} /> : <pre class="v-raw" tabIndex={0}>{viewer.feel}</pre>}
+            </section>
+            <section aria-label="The test case expects">
+              <h3 class="vv-part">The test case expects</h3>
+              {mode === 'readable' ? <ValueView json={exp.json} marks={marks} /> : <pre class="v-raw" tabIndex={0}>{exp.feel}</pre>}
+            </section>
+          </div>
+          {diffs.length > 0 && <ul class="vv-diffs">{diffs.slice(0, 6).map(d => <li>{differenceText(d)}</li>)}{diffs.length > 6 && <li class="muted">And {diffs.length - 6} more.</li>}</ul>}
+        </>}
       </div>
       <div class="dialog-foot">
         <button class="btn sm" data-autofocus onClick={() => copy(mode === 'readable' ? readableText(viewer.json) : viewer.feel, mode === 'readable' ? 'The value is on the clipboard, as text.' : 'The value is on the clipboard, as FEEL.')}><IconCopy /> {mode === 'readable' ? 'Copy as text' : 'Copy as FEEL'}</button>

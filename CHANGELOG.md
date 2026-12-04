@@ -16,6 +16,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   remembers the choice, and with FEEL the single values in the table are FEEL text as before. The
   viewer copies the value as text (a table pastes into a sheet), as FEEL or as JSON. This is the first
   part of "Readable values"; the other views follow.
+- **A failed test shows what differs.** When a test case expects a list or a group and the result is
+  not the same, the cell says "expected 6 rows · what differs?". A click opens the value viewer with the
+  result beside the expected value. The cells that differ are marked, and a line says where:
+  "Row 2, Premium: the result is 8 001.28. The test case expects 7 950." The one line of the hidden
+  test rail says the same, in place of two cut FEEL texts.
 - **The assistant can evaluate many rows in one call.** The new action `evaluate_cases` takes a list of
   rows, each with an id, input values and the expected results. The answer has the number of matches
   and mismatches, and for each row that does not match its id with the expected and the actual value.

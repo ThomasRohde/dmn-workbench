@@ -839,3 +839,15 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .value-viewer .vv-title { min-width: 0; } .value-viewer .vv-title p { font-size: 12px; line-height: 16px; }
 .value-viewer .spacer { flex: 1 1 0; }
 .value-viewer .dialog-body { gap: 12px; font-size: 14px; }
+
+/* a value that is not what the test case expects */
+.v-table td.v-diff, .v-chips li.v-diff, .v-row.v-diff dd, .v-lines li.v-diff, .v-item.v-diff, span.v.v-diff { background: var(--color-danger-bg); color: var(--color-danger); font-weight: 700; }
+.v-lines li.v-diff { border-left-color: var(--color-danger); }
+.v-row.v-diff dd { padding: 0 6px; border-radius: var(--radius-xs); justify-self: start; }
+.value-viewer .vv-pair { display: flex; flex-wrap: wrap; gap: 20px 32px; align-items: flex-start; }
+.value-viewer .vv-pair section { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; flex: 0 1 auto; }
+.value-viewer .vv-pair section:has(.v-group) { flex: 1 1 280px; }
+.value-viewer .vv-part { font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--fg-3); }
+.value-viewer .vv-diffs { list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--fg-2); border-top: 1px solid var(--border-1); padding-top: 12px; }
+.cases td button.want { color: var(--color-danger); text-decoration: underline; text-underline-offset: 2px; }
+.cases td button.want:hover { color: var(--color-danger); }

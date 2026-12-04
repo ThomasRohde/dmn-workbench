@@ -47,8 +47,8 @@ export { formatNumber, formatDate, singular, rangeHint, fillTemplate, templateFi
 export type { NumberFormat } from './format';
 
 // The shape of a value for people (no DOM): text, chips or lines, rows of name and value, a table
-export { shapeOf, summarize, readable, readableText } from './value-shape';
-export type { ValueShape, TextShape, ListShape, GroupShape, TableShape, StackShape, ValueSummary, ShapeWords, Tone } from './value-shape';
+export { shapeOf, summarize, readable, readableText, differences, pathKey, pathLabel } from './value-shape';
+export type { ValueShape, TextShape, ListShape, GroupShape, TableShape, StackShape, ValueSummary, ShapeWords, Tone, Difference, ValuePath } from './value-shape';
 
 // The proposed record
 export { guidedRecord, formRecord, recordFileName, checkGroups } from './record';

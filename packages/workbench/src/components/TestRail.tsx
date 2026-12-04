@@ -20,8 +20,8 @@ import { isMenuKey, openMenu } from '../copilot/ui';
 import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
 import { HelpLink } from '../help/nav';
 import { summarize } from '@dmn-workbench/wizard';
-import { ValueCell, valueText } from './ValueView';
-import { useValues, type ValueMode } from '../value-viewer';
+import { ValueCell, differenceText, feelOf, testDifferences, valueText } from './ValueView';
+import { openViewer, useValues, valueMode, type ValueMode } from '../value-viewer';
 
 /** The expected value of a failed check, in one line: a single value as text, a list or a group as its count. */
 const expectedText = (json: unknown, mode: ValueMode) => summarize(json)?.count ?? valueText(json, show(json, 30), mode);
@@ -73,7 +73,12 @@ function failureSentence(s: State): { index: number; text: string; name: string 
   if (i < 0) return null;
   const r = s.results[i];
   const [decision, check] = Object.entries(r.checks).find(([, k]) => !k.pass) ?? [];
-  const text = r.error ? r.error : check ? `${decision} is ${check.actual === undefined ? 'missing' : show(check.actual, 40)}. The test expects ${show(check.expected, 40)}.` : 'The case failed.';
+  // a list or a group: say where it differs, not the whole value as text
+  const structured = check && (summarize(check.actual) || summarize(check.expected));
+  const diffs = structured ? testDifferences(check.expected, check.actual) : [];
+  const text = r.error ? r.error
+    : check && structured ? `${decision} is not as the test expects. ${diffs.length ? `${differenceText(diffs[0])}${diffs.length > 1 ? ` And ${diffs.length - 1} more.` : ''}` : ''}`.trim()
+    : check ? `${decision} is ${check.actual === undefined ? 'missing' : valueText(check.actual, show(check.actual, 40), valueMode())}. The test expects ${valueText(check.expected, show(check.expected, 40), valueMode())}.` : 'The case failed.';
   return { index: i, name: s.tests.cases[i]?.name ?? '', text };
 }
 
@@ -198,9 +203,12 @@ export function TestRail({ narrow }: { narrow: boolean }) {
                       const check = r?.checks[d.name];
                       return (
                         <td class={`${check ? (check.pass ? 'pass' : 'fail') : ''}${s.selectedId === d.id ? ' cur' : ''}`}>
-                          {dr ? <ValueCell json={dr.json} value={dr.value} title={d.name} caption={`Test case “${c.name}”`} /> : <span class="val">{r?.error ? 'error' : '…'}</span>}
+                          {dr ? <ValueCell json={dr.json} value={dr.value} title={d.name} caption={`Test case “${c.name}”`} expected={check && !check.pass ? check.expected : undefined} /> : <span class="val">{r?.error ? 'error' : '…'}</span>}
                           {check && check.pass && <span class="tick" title={`As expected: ${show(check.expected)}`}><IconCheck /></span>}
-                          {check && !check.pass && <span class="want" title={`The test expects ${show(check.expected)}`}>expected {expectedText(check.expected, mode)}</span>}
+                          {check && !check.pass && (dr && (summarize(dr.json) || summarize(check.expected))
+                            ? <button type="button" class="want link" title="Show the result beside the expected value" onDblClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+                                onClick={e => { e.stopPropagation(); openViewer({ title: d.name, caption: `Test case “${c.name}”`, json: dr.json, feel: feelOf(dr.value), expected: { json: check.expected, feel: feelOf(check.expected) }, returnTo: e.currentTarget as HTMLElement }); }}>expected {expectedText(check.expected, mode)} · what differs?</button>
+                            : <span class="want" title={`The test expects ${show(check.expected)}`}>expected {expectedText(check.expected, mode)}</span>)}
                         </td>
                       );
                     })}

@@ -15,6 +15,8 @@ export interface ViewerState {
   json: unknown;
   /** The exact FEEL text of the value. */
   feel: string;
+  /** For a failed check of a test case: what the case expects. The viewer shows both and marks what differs. */
+  expected?: { json: unknown; feel: string };
   /** The element that gets the focus back when the viewer closes. */
   returnTo?: { focus?: (o?: FocusOptions) => void } | null;
 }
