@@ -381,6 +381,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   const liveText = await text('.live');
   check('the live values show summaries, and the result of the decision in view as rows of name and value', (await count('.live .values .vsum')) >= 3 && (await count('.live .big-value .v-group .v-row')) >= 6 && /1 Mar 2026/.test(liveText) && !/[\[{]|date\(/.test(liveText), liveText);
   await page.locator('.live .values .vsum[data-shape="table"]').first().click();
+  await page.waitForSelector('.value-viewer [data-autofocus]:focus');
   check('a summary in the live values opens the viewer', (await count('.value-viewer .v-table tbody tr')) > 0, await text('.value-viewer').catch(() => 'no viewer'));
   await page.keyboard.press('Escape');
   await shot('27d-live-values');
