@@ -125,6 +125,13 @@ try {
   check('the arrow keys go to the next menu', (await barPage.getAttribute('#menus button:has-text("Edit")', 'aria-expanded')) === 'true');
   await barPage.keyboard.press('Escape');
   check('Escape closes the menu, and the view is small again', !!(await until(async () => (await barBounds(app))?.height === 36)) && (await barPage.locator('#drop').isHidden()), JSON.stringify(await barBounds(app)));
+  // zoom with the keys of the menu: the page of the window gets larger, the bar does not
+  const zoomOf = () => app.evaluate(({ BrowserWindow }) => { const window = BrowserWindow.getAllWindows()[0]; return { page: window.webContents.getZoomLevel(), bar: window.contentView.children[0].webContents.getZoomLevel() }; });
+  await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(item => item.label.replace(/&/g, '') === 'View').submenu.items.find(item => item.label.replace(/&/g, '') === 'Zoom in').click(); });
+  const zoomed = await zoomOf();
+  check('Zoom in makes the page larger and leaves the bar as it is', zoomed.page === 0.5 && zoomed.bar === 0, JSON.stringify(zoomed));
+  await app.evaluate(({ Menu }) => { Menu.getApplicationMenu().items.find(item => item.label.replace(/&/g, '') === 'View').submenu.items.find(item => item.label.replace(/&/g, '') === 'Actual size').click(); });
+  check('Actual size takes the zoom back', (await zoomOf()).page === 0);
   await clean(barPage, 'in the bar');
 
   // ---- the menu ----
