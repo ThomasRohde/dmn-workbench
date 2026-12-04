@@ -82,8 +82,9 @@ mean the words.
 
 ## Good test cases
 
-1. **One case for each rule** of each decision table. `get_rule` shows the test cases that match a
-   rule, so you can see a rule with no case.
+1. **One case for each rule** of each decision table. `get_coverage` lists the rules that no test
+   case reaches (`rulesWithNoTest`), also for a table in a BKM. `get_rule` shows the cases of one
+   rule.
 2. **Cases at the limits.** For a rule `>= 720`, test 719, 720 and 721. Most faults are at a limit.
 3. **Cases for the gaps and overlaps** that `analyze_table` reports, after the table is corrected.
 4. **Take the expected value from the business rule, not from the model.** A case that only repeats
@@ -97,9 +98,9 @@ mean the words.
    (`casesWithWarnings`, `withWarnings`), and each such case has `inputWarnings` or `problems`.
    `validate_model` lists them in `testCasesWithWarnings`. A warning does not make a case fail. Do
    not end with a warning that you did not read: fix the input, or say why it is right.
-7. **A rule with too many or too few cases is a sign.** `get_rule` lists the test cases that reach a
-   rule. A rule that all cases reach, or that no case reaches, is often a fault in the input of the
-   cases.
+7. **A rule with too many or too few cases is a sign.** `get_coverage` gives the count of the test
+   cases that reach each rule. A rule that all cases reach, or that no case reaches, is often a
+   fault in the input of the cases.
 
 To check the model against many records at once (a data set of real decisions), use `evaluate_cases`:
 it gives the rows that do not match and does not change the saved cases.

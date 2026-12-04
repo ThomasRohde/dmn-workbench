@@ -1,0 +1,172 @@
+/**
+ * The coverage of a model: which test cases reach each rule, which decisions have an expected result, and where
+ * each rule and element comes from. One answer for the question "what did nobody test, and what has no source?".
+ *
+ * A source is read from the text of the model: the first part of the note of a rule, up to the first colon
+ * ("Art. 16(b): ..."), and "Source: ..." in a description or in a note on the diagram. A note that starts with
+ * "Assumption:" marks a rule that the text does not have.
+ */
+import type { DecisionTable, DmnModel, EvaluationResult } from './engine';
+import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL } from './model-ops';
+import { warningsOf, type CaseNotes } from './input-check';
+
+type Results = ({ evaluation: EvaluationResult | null; notes?: CaseNotes } | undefined)[];
+interface Tests { cases: { name: string; expect?: Record<string, unknown> }[] }
+
+export interface RuleCoverage {
+  rule: number;
+  note?: string;
+  source?: string;
+  assumption: boolean;
+  /** The count of the test cases that reach the rule: every input cell of the rule matches. */
+  testCases: number;
+  /** The names of these cases. At most `MAX_NAMES`; `moreTestCases` says how many are left out. */
+  reachedBy: string[];
+  moreTestCases?: number;
+  /** The count of the cases where the rule gives the result (with FIRST or PRIORITY, a rule can match and not give it). */
+  givesTheResultIn: number;
+}
+export interface TableCoverage { element: string; elementId: string; kind: string; hitPolicy: string; rules: RuleCoverage[] }
+export interface ElementCoverage {
+  element: string; elementId: string; kind: string; logic: string;
+  description?: string; source?: string;
+  /** For a decision: the test cases that expect a value for it. */
+  expectedBy?: number;
+  /** The test cases that evaluate it. For a function: the cases with a call of it. */
+  evaluatedBy: number;
+}
+export interface SourceUse { source: string; rules: { element: string; rule: number }[]; elements: string[]; testCases: string[] }
+export interface Coverage {
+  summary: {
+    testCases: number; testCasesWithWarnings: number;
+    rules: number; rulesWithNoTest: number; rulesWithNoSource: number; assumptions: number;
+    decisions: number; decisionsWithNoExpectation: number; elementsWithNoSource: number;
+  };
+  tables: TableCoverage[];
+  elements: ElementCoverage[];
+  rulesWithNoTest: { element: string; rule: number; note?: string }[];
+  decisionsWithNoExpectation: string[];
+  rulesWithNoSource: { element: string; rule: number }[];
+  assumptions: { element: string; rule: number; note: string }[];
+  elementsWithNoSource: string[];
+  sources: SourceUse[];
+}
+
+const MAX_NAMES = 8;
+const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+export const isAssumption = (note: string) => /^assumption\b\s*:/i.test(note.trim());
+/** The reference at the start of a note: the text up to the first colon, when it is short enough to be a reference. */
+export function sourceOfNote(note: string): string | undefined {
+  const text = clean(note);
+  if (!text || isAssumption(text)) return undefined;
+  const m = /^([^:]{1,60}):(?!\/\/)/.exec(text);
+  return m ? m[1].trim() || undefined : undefined;
+}
+/** "Source: ..." in a description or a note: the text up to the end of the line. */
+export function sourcesInText(text: string | undefined): string[] {
+  const out: string[] = [];
+  for (const m of (text ?? '').matchAll(/\bsources?\s*:\s*([^\n]+)/gi)) { const s = clean(m[1]).replace(/[.;]$/, ''); if (s) out.push(s); }
+  return out;
+}
+
+/** The coverage of the model, or of one element of it. `results`: the result of each test case, in the order of the cases. */
+export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId?: string): Coverage {
+  const links = linksOf(model);
+  const tables: TableCoverage[] = [];
+  const elements: ElementCoverage[] = [];
+  const sources = new Map<string, SourceUse>();
+  const use = (source: string) => {
+    const key = source.toLowerCase();
+    let s = sources.get(key);
+    if (!s) sources.set(key, (s = { source, rules: [], elements: [], testCases: [] }));
+    return s;
+  };
+
+  for (const el of model.drgElements) {
+    if (el.kind !== 'decision' && el.kind !== 'bkm') continue;
+    if (onlyId && el.id !== onlyId) continue;
+    const expr = exprOf(el);
+    const name = el.name;
+
+    // the traces of the table of this element in each case: of the decision itself, or of each call of the function
+    const tracesOf = (i: number) => {
+      const ev = results[i]?.evaluation;
+      if (!ev) return [];
+      if (el.kind === 'decision') { const t = ev.decisions[el.id]?.table; return t ? [t] : []; }
+      return (ev.invocations ?? []).filter(c => c.elementId === el.id && c.table).map(c => c.table!);
+    };
+
+    // where the element comes from
+    const texts = [el.description, ...links.filter(l => l.kind === 'association' && (l.source === el.id || l.target === el.id))
+      .map(l => model.artifacts.find(a => a.kind === 'textAnnotation' && (a.id === l.source || a.id === l.target))).map(a => (a as { text?: string } | undefined)?.text)];
+    const found = [...texts.flatMap(sourcesInText), ...neighbours(model, el.id).authorities.map(nodeLabel)].filter(Boolean);
+    for (const s of new Set(found)) use(s).elements.push(name);
+
+    const evaluatedBy = tests.cases.filter((_, i) => {
+      const ev = results[i]?.evaluation;
+      return !!ev && (el.kind === 'decision' ? el.id in ev.decisions : (ev.invocations ?? []).some(c => c.elementId === el.id));
+    }).length;
+    elements.push({
+      element: name, elementId: el.id, kind: KIND_LABEL[el.kind] ?? el.kind,
+      logic: !expr ? 'none' : expr.kind === 'decisionTable' ? 'decision table' : expr.kind === 'literal' ? 'FEEL expression' : expr.kind,
+      description: clean(el.description) || undefined, source: found.length ? [...new Set(found)].join('; ') : undefined,
+      ...(el.kind === 'decision' ? { expectedBy: tests.cases.filter(c => c.expect && name in c.expect).length } : {}),
+      evaluatedBy,
+    });
+
+    if (expr?.kind !== 'decisionTable') continue;
+    const t: DecisionTable = expr;
+    const reached = t.rules.map(() => [] as string[]);
+    const gives = t.rules.map(() => 0);
+    tests.cases.forEach((c, i) => {
+      const traces = tracesOf(i);
+      t.rules.forEach((_, r) => {
+        if (traces.some(x => x.matchedRules.includes(r))) reached[r].push(c.name);
+        if (traces.some(x => x.selectedRules.includes(r))) gives[r]++;
+      });
+    });
+    tables.push({
+      element: name, elementId: el.id, kind: KIND_LABEL[el.kind] ?? el.kind, hitPolicy: t.hitPolicy + (t.aggregation ? ' ' + t.aggregation : ''),
+      rules: t.rules.map((rule, r): RuleCoverage => {
+        const note = clean(rule.annotationEntries.filter(Boolean).join('; '));
+        const source = sourceOfNote(note);
+        if (source) use(source).rules.push({ element: name, rule: r + 1 });
+        return {
+          rule: r + 1, ...(note ? { note } : {}), ...(source ? { source } : {}), assumption: isAssumption(note),
+          testCases: reached[r].length, reachedBy: reached[r].slice(0, MAX_NAMES),
+          ...(reached[r].length > MAX_NAMES ? { moreTestCases: reached[r].length - MAX_NAMES } : {}),
+          givesTheResultIn: gives[r],
+        };
+      }),
+    });
+  }
+
+  // a test case carries a source by the reference at the start of its name: "Art. 16(b) at the limit"
+  for (const s of sources.values()) s.testCases = tests.cases.map(c => c.name).filter(n => n.toLowerCase().startsWith(s.source.toLowerCase()));
+
+  const rules = tables.flatMap(t => t.rules.map(r => ({ element: t.element, ...r })));
+  const decisions = elements.filter(e => e.expectedBy !== undefined);
+  const out: Coverage = {
+    summary: { testCases: tests.cases.length, testCasesWithWarnings: results.filter(r => warningsOf(r).length > 0).length, rules: rules.length, rulesWithNoTest: 0, rulesWithNoSource: 0, assumptions: 0, decisions: decisions.length, decisionsWithNoExpectation: 0, elementsWithNoSource: 0 },
+    tables, elements,
+    rulesWithNoTest: rules.filter(r => r.testCases === 0).map(r => ({ element: r.element, rule: r.rule, ...(r.note ? { note: r.note } : {}) })),
+    decisionsWithNoExpectation: decisions.filter(e => e.logic !== 'none' && e.expectedBy === 0).map(e => e.element),
+    rulesWithNoSource: rules.filter(r => !r.note).map(r => ({ element: r.element, rule: r.rule })),
+    assumptions: rules.filter(r => r.assumption).map(r => ({ element: r.element, rule: r.rule, note: r.note! })),
+    elementsWithNoSource: elements.filter(e => e.logic !== 'none' && !e.source).map(e => e.element),
+    sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true })),
+  };
+  out.summary.rulesWithNoTest = out.rulesWithNoTest.length;
+  out.summary.rulesWithNoSource = out.rulesWithNoSource.length;
+  out.summary.assumptions = out.assumptions.length;
+  out.summary.decisionsWithNoExpectation = out.decisionsWithNoExpectation.length;
+  out.summary.elementsWithNoSource = out.elementsWithNoSource.length;
+  return out;
+}
+
+/** The rules of one table that no test case reaches, by index from 0. Empty when there is no test case at all. */
+export function rulesWithNoTest(model: DmnModel, tests: Tests, results: Results, elementId: string): Set<number> {
+  if (!tests.cases.length) return new Set();
+  const t = coverage(model, tests, results, elementId).tables[0];
+  return new Set(t ? t.rules.filter(r => r.testCases === 0).map(r => r.rule - 1) : []);
+}

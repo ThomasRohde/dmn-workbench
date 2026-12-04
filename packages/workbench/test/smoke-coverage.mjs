@@ -1,0 +1,87 @@
+// The Coverage view in a real browser. Called by smoke.mjs (ONLY=coverage runs this part alone).
+// It checks the action get_coverage, the view with its filter, the way from a row to the rule in the table, and
+// the mark in the table on a rule that no test case reaches.
+import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+export async function coverageChecks({ browser, startServer, samples, port, check }) {
+  const ws = await mkdtemp(join(tmpdir(), 'dmnwb-coverage-'));
+  await cp(samples, join(ws, 'models'), { recursive: true });
+  const url = `http://127.0.0.1:${port}/`;
+  const server = await startServer(port, [], ws);
+  const context = await browser.newContext({ viewport: { width: 1500, height: 1000 } });
+  const errors = [];
+  const SHOTS = process.env.SHOTS;
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    const shot = async name => { if (SHOTS) { await mkdir(SHOTS, { recursive: true }); await page.screenshot({ path: join(SHOTS, name + '.png') }); } };
+    const post = async (path, body = {}) => (await fetch(url + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+    const action = async (name, body = {}) => { const out = await post('dev/action/' + name, body); return out.result ?? out; };
+    await page.goto(url);
+    await page.waitForFunction(() => !!window.__workbench?.getState().model);
+    const opened = await action('open_file', { path: 'models/loan-pre-approval.dmn' });
+    if (opened.error) throw new Error('open: ' + opened.error);
+    await page.waitForFunction(() => window.__workbench.getState().filePath?.endsWith('loan-pre-approval.dmn') && window.__workbench.getState().results.length > 0);
+
+    // a source on rule 1, an assumption on rule 2, and a rule that no test case reaches
+    const proposed = await action('propose_change', { title: 'Sources', operations: [
+      { op: 'update_rule', decision: 'Credit risk category', rule: 1, note: 'Art. 4(1): a high score' },
+      { op: 'update_rule', decision: 'Credit risk category', rule: 2, note: 'Assumption: the text does not say what a middle score is' },
+      { op: 'add_rule', decision: 'Credit risk category', when: ['> 2000', '-'], then: ['"Low"'], note: 'Art. 9: a score that no test case has' },
+    ] });
+    if (proposed.error) throw new Error('propose: ' + JSON.stringify(proposed).slice(0, 300));
+    await page.click('.proposal button:has-text("Accept")');
+    await page.waitForFunction(() => !window.__workbench.getState().proposal);
+
+    const cov = await action('get_coverage');
+    const table = cov.tables?.find(t => t.element === 'Credit risk category');
+    check('get_coverage has the summary first, and the test cases of each rule', Object.keys(cov)[0] === 'summary' && cov.summary.rules === 5 && table?.rules[0].source === 'Art. 4(1)' && table.rules[0].testCases > 0 && table.rules[1].assumption === true, JSON.stringify(cov.summary));
+    check('get_coverage lists the rule with no test, the assumption and the sources', cov.rulesWithNoTest.some(r => r.element === 'Credit risk category' && /Art\. 9/.test(r.note ?? '')) && cov.assumptions.length === 1 && cov.assumptions[0].rule === 2 && cov.sources.some(s => s.source === 'Art. 4(1)' && s.rules[0].rule === 1) && cov.sources.some(s => s.source === 'Art. 9'), JSON.stringify({ none: cov.rulesWithNoTest, a: cov.assumptions, s: cov.sources.map(s => s.source) }).slice(0, 500));
+    const one = await action('get_coverage', { element: 'Credit risk category' });
+    check('get_coverage of one element has only that element', one.element === 'Credit risk category' && one.tables.length === 1 && one.elements.length === 1);
+    const valid = await action('validate_model');
+    check('validate_model has the short lists too', valid.rulesWithNoTest?.length === cov.rulesWithNoTest.length && Array.isArray(valid.decisionsWithNoExpectation) && valid.rulesWithNoSource?.length === cov.rulesWithNoSource.length);
+
+    // the view
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    await page.keyboard.press('Escape');
+    check('Escape closes the Coverage view', (await page.locator('.coverage-dialog').count()) === 0);
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    await shot('coverage-1-all');
+    const summary = await page.locator('[data-coverage-summary]').textContent();
+    const all = await page.locator('[data-coverage-rows] tbody tr').count();
+    check('the Coverage view shows the counts and one row for each rule and decision', summary.includes(`${cov.summary.rules} rules`) && /1 assumption/.test(summary) && all === cov.summary.rules + cov.elements.filter(e => e.expectedBy !== undefined && e.logic !== 'none' || cov.tables.some(t => t.element === e.element)).length, JSON.stringify({ summary, all }));
+    const row9 = page.locator('[data-coverage-rows] tbody tr', { hasText: 'Art. 9' });
+    check('a rule with no test has its mark, and an assumption too', (await row9.locator('.cov-mark.no-test').count()) === 1 && (await page.locator('.cov-mark.assumption').count()) === 1 && (await page.locator('[data-coverage-sources]').textContent()).includes('Credit risk category, rule 1'));
+    await page.check('[data-coverage-filter]');
+    const open = await page.locator('[data-coverage-rows] tbody tr').count();
+    check('the filter shows only what needs attention', open > 0 && open < all && (await page.locator('[data-coverage-rows] tbody tr:has(.cov-mark)').count()) === open, JSON.stringify({ open, all }));
+    await shot('coverage-2-filter');
+    await row9.locator('button.link').click();
+    await page.waitForFunction(() => !document.querySelector('.coverage-dialog'));
+    const state = await page.evaluate(() => { const s = window.__workbench.getState(); return { selected: s.model.drgElements.find(e => e.id === s.selectedId)?.name, flagged: s.flagged?.rules, view: s.view }; });
+    const last = cov.tables.find(t => t.element === 'Credit risk category').rules.length - 1;
+    await page.waitForSelector('.dt-row.flag');
+    check('a click on a row opens the element and marks the rule', state.selected === 'Credit risk category' && state.flagged?.[0] === last && (await page.locator('.dt-row.flag').count()) === 1, JSON.stringify(state));
+    check('the table has a mark on the rule that no test case reaches', (await page.locator('[data-no-test]').count()) === cov.rulesWithNoTest.filter(r => r.element === 'Credit risk category').length && (await page.locator('.dt-row.flag [data-no-test]').count()) === 1);
+    await shot('coverage-3-table');
+
+    // from "Go to"
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('coverage');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.coverage-dialog');
+    check('"Go to" opens the Coverage view', (await page.locator('[data-coverage-rows] tbody tr').count()) === all);
+    await page.click('.coverage-dialog button[aria-label="Close"]');
+    check('the Coverage view reports no errors', errors.length === 0, errors.join(' | '));
+  } finally {
+    await context.close();
+    server.kill();
+    await rm(ws, { recursive: true, force: true }).catch(() => {});
+  }
+}

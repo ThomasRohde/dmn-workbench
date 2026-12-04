@@ -12941,11 +12941,14 @@ var Run = class _Run {
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
   recorded(unit, e, params, invoke) {
     return new FeelFunction(e.name, params, (args) => {
+      this.lastTable = void 0;
       const value = invoke(args);
+      const table = this.lastTable;
+      this.lastTable = void 0;
       if (this.invocations.length < 500) {
         const named = {};
         params.forEach((p, i) => named[p] = toJson(args[i] ?? null));
-        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...this.caller ? { callerId: this.caller } : {}, arguments: named, value, json: toJson(value), ...table ? { table } : {} });
       }
       return value;
     });
@@ -13053,7 +13056,9 @@ var Run = class _Run {
       }
       this.depth++;
       try {
-        const result = this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, {}));
+        const trace = {};
+        const result = this.at(where, void 0, () => this.expression(def.body, new Scope(vars, scope), where, trace));
+        this.lastTable = trace.table;
         return this.fitType(this.fitType(result, def.body.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);
       } finally {
         this.depth--;

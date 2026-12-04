@@ -19,6 +19,7 @@ import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ExportDialog } from '../export/ExportDialog';
+import { CoverageDialog } from './CoverageDialog';
 import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
@@ -214,6 +215,7 @@ export function App() {
       {s.answerOpen && <AnswerPanel />}
       {s.goTo && <GoTo narrow={narrow} />}
       {s.exportOpen && s.model && <ExportDialog />}
+      {s.coverageOpen && s.model && <CoverageDialog />}
       {s.importsPanel && s.model && <ImportsPanel />}
       {s.ask && <AskDialog />}
       <CopilotHost />

@@ -134,6 +134,8 @@ export interface InvocationTrace {
   arguments: Record<string, unknown>;
   value: FeelValue;
   json: unknown;
+  /** Present when the logic of the BKM is a decision table: the rules that matched in this call. */
+  table?: TableTrace;
 }
 
 /** Result of the gap and overlap check of one decision table. */

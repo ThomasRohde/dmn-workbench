@@ -1049,6 +1049,8 @@ class Run {
   private visiting: string[] = [];
   private visitingNames: string[] = [];
   invocations: InvocationTrace[] = [];
+  /** The trace of the table of the function body that ran last. `recorded` puts it on the call. */
+  private lastTable: TableTrace | undefined;
   /** Problems of the graph itself (a broken link, a loop, a decision without logic), with the element they belong to. */
   structural: Issue[] = [];
   private caller: string | undefined;
@@ -1321,11 +1323,14 @@ class Run {
   /** Wraps a BKM or decision service function so that each call is written to the trace. */
   private recorded(unit: EngineImpl, e: BusinessKnowledgeModel | DecisionService, params: string[], invoke: (args: FeelValue[]) => FeelValue): FeelFunction {
     return new FeelFunction(e.name, params, (args) => {
+      this.lastTable = undefined;
       const value = invoke(args);
+      const table = this.lastTable;
+      this.lastTable = undefined;
       if (this.invocations.length < 500) {
         const named: Record<string, unknown> = {};
         params.forEach((p, i) => (named[p] = toJson(args[i] ?? null)));
-        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value) });
+        this.invocations.push({ elementId: unit.key(e.id), elementName: e.name, ...unit.tag, ...(this.caller ? { callerId: this.caller } : {}), arguments: named, value, json: toJson(value), ...(table ? { table } : {}) });
       }
       return value;
     });
@@ -1437,7 +1442,10 @@ class Run {
       }
       this.depth++;
       try {
-        const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, {}));
+        const trace: { table?: TableTrace } = {};
+        const result = this.at(where, undefined, () => this.expression(def.body!, new Scope(vars, scope), where, trace));
+        // Set after the body: a call inside the body has set and read its own trace by now.
+        this.lastTable = trace.table;
         // A function body with a declared type: the result must fit it, as for a decision.
         // The type can be written on the body or on the function itself.
         return this.fitType(this.fitType(result, def.body!.typeRef, `The result of "${name}"`, where), def.typeRef, `The result of "${name}"`, where);

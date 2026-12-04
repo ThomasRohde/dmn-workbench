@@ -36,7 +36,7 @@ export interface Preset {
 
 export const HOW = [
   'How to work on this:',
-  '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, evaluate_case, analyze_table, validate_model, run_tests.',
+  '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, get_coverage, evaluate_case, analyze_table, validate_model, run_tests.',
   '- To change the model or the tests, call propose_change or propose_test_cases. For a small change use the small operations: set_cell for one cell, set_expression for one expression, update_rule for one rule. Do not edit the .dmn or .tests.yaml file yourself: the canvas has changes that are not in the file. The user accepts or rejects your proposal in the canvas.',
   '- Check a proposal before you answer: its result says what the engine finds and how the tests go with the change.',
   '- Answer in a few short sentences of plain English. Do not repeat this context.',

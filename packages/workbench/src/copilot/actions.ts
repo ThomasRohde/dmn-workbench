@@ -173,6 +173,10 @@ export const ACTIONS: CopilotAction[] = [
     request: c => `Build a DMN model from the policy text below${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
   },
   {
+    id: 'check-coverage', label: 'Check the coverage of the policy', hint: 'Rules with no test, rules with no source, assumptions, and where each clause is in the model.', places: ['canvas', 'rail'], expects: 'explanation', when: c => !!c.model && decisionsOf(c.model).length > 0,
+    request: () => 'Check the coverage of the policy in this model. Call get_coverage. Report in this order: how many rules have a source and a test case; each rule that no test case reaches; each rule with no source; each assumption; each decision with no expected result; the test cases with a warning; and a short table of the sources (clause, where it is in the model, its test cases). Say what you would do first. Do not propose a change yet.',
+  },
+  {
     id: 'check-model', label: 'Check the whole model', hint: 'Problems, gaps, overlaps, inputs that nothing reads, and missing tests.', places: ['canvas'], expects: 'either', when: c => !!c.model?.drgElements.length,
     request: () => 'Check the whole model with validate_model and run_tests. List what is wrong or missing, the most important first, and propose fixes.',
   },

@@ -2,6 +2,7 @@
  * Focus: the full-size editor for the selected decision, BKM or input.
  * Top line: what it reads and where it is used. Then the logic. Then why the result came out.
  */
+import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
@@ -376,6 +377,8 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const reqDecisions = node.kind === 'decision' ? neighbours(viewModel, localId).reads.filter(x => x.kind === 'decision') : [];
   const analysis = expr?.kind === 'decisionTable' ? tableCheck(viewModel, localId) : null;
   const flagged = s.flagged?.elementId === id && !readOnly ? new Set(s.flagged.rules) : undefined;
+  // the rules that no test case reaches get a small mark
+  const untested = !readOnly && node.kind !== 'textAnnotation' && s.tests.cases.length ? rulesWithNoTest(model, s.tests, s.results, node.id) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
   const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
@@ -441,7 +444,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         )}
 
         {expr?.kind === 'decisionTable' && (
-          <DecisionTableGrid model={viewModel} elementId={localId} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} valueOf={valueOf}
+          <DecisionTableGrid model={viewModel} elementId={localId} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} untested={untested} valueOf={valueOf}
             mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>{isStructured(result.value) ? 'Why this result?' : `Why ${lineText(result.value, 60)}?`}</b> {whyText(expr, result.table, result.value)}</p>}

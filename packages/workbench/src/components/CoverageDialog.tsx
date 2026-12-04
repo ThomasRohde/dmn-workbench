@@ -1,0 +1,117 @@
+/**
+ * The Coverage view: one row for each rule and each decision, with its source and its test cases.
+ * It answers "what did nobody test, and what has no source?" for a model that was built from a policy text.
+ * A click on a row opens the element, and marks the rule in its table.
+ */
+import { useMemo, useState } from 'preact/hooks';
+import { useStore, setState, openFocus } from '../store';
+import { coverage } from '../coverage';
+import { Dialog } from './Dialogs';
+import { IconClose } from './icons';
+
+interface Row {
+  key: string; elementId: string; element: string; rule?: number;
+  what: string; source?: string; note?: string;
+  tests: number; names: string[]; more: number;
+  /** What needs attention. Empty when the row is fine. */
+  marks: { id: 'no-test' | 'no-source' | 'assumption' | 'no-expectation'; label: string; title: string }[];
+}
+
+const MARK = {
+  'no-test': { id: 'no-test', label: 'No test', title: 'No test case reaches this rule.' },
+  'no-source': { id: 'no-source', label: 'No source', title: 'The rule has no note, so nobody can see where it comes from.' },
+  assumption: { id: 'assumption', label: 'Assumption', title: 'The note starts with "Assumption:". The text of the policy does not have this rule.' },
+  'no-expectation': { id: 'no-expectation', label: 'No expected result', title: 'No test case expects a value for this decision.' },
+} as const;
+
+export function CoverageDialog() {
+  const s = useStore();
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const close = () => setState({ coverageOpen: false });
+  const c = useMemo(() => (s.model ? coverage(s.model, s.tests, s.results) : null), [s.model, s.tests, s.results]);
+  if (!s.model || !c) return null;
+
+  const rows: Row[] = [];
+  for (const e of c.elements) {
+    const table = c.tables.find(t => t.elementId === e.elementId);
+    if (e.expectedBy !== undefined && e.logic !== 'none') {
+      rows.push({
+        key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source,
+        tests: e.expectedBy, names: s.tests.cases.filter(t => t.expect && e.element in t.expect).slice(0, 8).map(t => t.name), more: Math.max(0, e.expectedBy - 8),
+        marks: e.expectedBy === 0 ? [MARK['no-expectation']] : [],
+      });
+    } else if (!table) continue;
+    else rows.push({ key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source, tests: e.evaluatedBy, names: [], more: 0, marks: [] });
+    for (const r of table?.rules ?? []) {
+      rows.push({
+        key: `${e.elementId}:${r.rule}`, elementId: e.elementId, element: e.element, rule: r.rule, what: `Rule ${r.rule}`, source: r.source, note: r.note,
+        tests: r.testCases, names: r.reachedBy, more: r.moreTestCases ?? 0,
+        marks: [...(r.testCases === 0 ? [MARK['no-test']] : []), ...(!r.note ? [MARK['no-source']] : []), ...(r.assumption ? [MARK.assumption] : [])],
+      });
+    }
+  }
+  const shown = onlyOpen ? rows.filter(r => r.marks.length) : rows;
+  const open = rows.filter(r => r.marks.length).length;
+  const go = (r: Row) => {
+    openFocus(r.elementId);
+    setState({ coverageOpen: false, flagged: r.rule === undefined ? null : { elementId: r.elementId, rules: [r.rule - 1], label: 'coverage' } });
+  };
+  const sum = c.summary;
+  const fact = (n: number, one: string, many: string, bad = n > 0) => <span class={`cov-fact${bad ? ' warn' : ''}`}><b>{n}</b> {n === 1 ? one : many}</span>;
+
+  return (
+    <Dialog label="Coverage" cls="coverage-dialog" onClose={close}>
+      <div class="dialog-head">
+        <h2>Coverage</h2>
+        <span class="grow" />
+        <button class="btn ghost icon" aria-label="Close" onClick={close}><IconClose /></button>
+      </div>
+      <div class="dialog-body">
+        <p class="muted small">Which test cases reach each rule, and where each rule comes from. The source of a rule is the first part of its note, up to the first colon, for example “Art. 16(b): …”. A note that starts with “Assumption:” marks a rule that the text does not have.</p>
+        <div class="cov-facts" data-coverage-summary>
+          {fact(sum.rules, 'rule', 'rules', false)}
+          {fact(sum.rulesWithNoTest, 'rule with no test', 'rules with no test')}
+          {fact(sum.rulesWithNoSource, 'rule with no source', 'rules with no source')}
+          {fact(sum.assumptions, 'assumption', 'assumptions')}
+          {fact(sum.decisionsWithNoExpectation, 'decision with no expected result', 'decisions with no expected result')}
+          {sum.testCasesWithWarnings > 0 && fact(sum.testCasesWithWarnings, 'test case with a warning', 'test cases with warnings')}
+        </div>
+        <label class="check"><input type="checkbox" data-coverage-filter checked={onlyOpen} onChange={e => setOnlyOpen((e.target as HTMLInputElement).checked)} /> Show only what needs attention ({open})</label>
+        {shown.length ? (
+          <table class="cov-table" data-coverage-rows>
+            <thead><tr><th>Element</th><th>Rule</th><th>Source</th><th>Test cases</th><th>Needs attention</th></tr></thead>
+            <tbody>
+              {shown.map(r => (
+                <tr key={r.key} class={r.rule === undefined ? 'cov-element' : ''} data-coverage-row={r.key}>
+                  <td>{r.rule === undefined ? <button class="link" title="Open this element" onClick={() => go(r)}>{r.element}</button> : <span class="muted">{r.element}</span>}</td>
+                  <td>{r.rule === undefined ? <span class="muted small">{r.what}</span> : <button class="link" title="Open the table and mark this rule" onClick={() => go(r)}>{r.what}</button>}</td>
+                  <td title={r.note}>{r.source ?? (r.note && !r.marks.some(m => m.id === 'assumption') ? <span class="muted" title={r.note}>{r.note.length > 40 ? r.note.slice(0, 40) + '…' : r.note}</span> : <span class="muted">–</span>)}</td>
+                  <td title={r.names.length ? r.names.join('\n') + (r.more ? `\nand ${r.more} more` : '') : undefined}>{r.tests}{r.rule === undefined && r.marks.length === 0 && r.names.length > 0 ? <span class="muted small"> expect a result</span> : null}</td>
+                  <td>{r.marks.map(m => <span class={`pill cov-mark ${m.id}`} title={m.title}>{m.label}</span>)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p class="muted" data-coverage-empty>{rows.length ? 'Nothing needs attention: each rule has a test case and a source, and each decision has an expected result.' : 'The model has no decision with logic yet.'}</p>}
+        {c.sources.length > 0 && (
+          <section class="cov-sources" data-coverage-sources>
+            <h3>Sources</h3>
+            <table class="cov-table">
+              <thead><tr><th>Source</th><th>In the model as</th><th>Test cases</th></tr></thead>
+              <tbody>
+                {c.sources.map(x => (
+                  <tr key={x.source}>
+                    <td>{x.source}</td>
+                    <td>{[...x.rules.map(r => `${r.element}, rule ${r.rule}`), ...x.elements].join('; ')}</td>
+                    <td title={x.testCases.join('\n') || undefined}>{x.testCases.length || <span class="muted">–</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p class="muted small">A test case belongs to a source when its name starts with it.</p>
+          </section>
+        )}
+      </div>
+    </Dialog>
+  );
+}

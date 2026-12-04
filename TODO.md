@@ -26,10 +26,13 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   a warning when the type of a decision cannot be the result of its table. Part (3) is done: a
   check of the input of each test case, in the test rail ("39 passed, 20 with warnings") and in the
   answers of `propose_test_cases`, `run_tests`, `get_test_cases`, `evaluate_case`, `evaluate_cases`
-  and `validate_model`. Left: (4) a read action `get_coverage` and a Coverage view, with the
-  source of each rule stored as real data in `extensionElements`. Then the second run of the four
-  texts, then a check of 15 minutes in Copilot by Thomas. Further functions later, as `HANDOVER.md`
-  says.
+  and `validate_model`. Part (4) is done: the read action `get_coverage`, the Coverage view (the
+  button "Coverage" in the test rail), and a mark in a decision table on a rule that no test case
+  reaches. The source of a rule is read from its note for now. Left: the second run of the four
+  texts, then a check of 15 minutes in Copilot by Thomas. Later, as `HANDOVER.md` says: (D) the
+  source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
+  knows COLLECT. Small thing seen on the way: after "Go to" opens the Export or the Coverage
+  dialog, Escape does not close it until the dialog has the focus.
 - **7. Tiled window layout with dockview** (asked by Thomas on 4 December 2026, after the six points
   before). Use `dockview-core` (plain TypeScript, MIT) in the desktop app and in the Copilot canvas
   (the canvas can be full screen in the Copilot app). Wanted: tabs, splits and drag to dock; pop out
