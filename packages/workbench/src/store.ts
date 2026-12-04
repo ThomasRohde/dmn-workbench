@@ -797,7 +797,7 @@ function checkOf(model: DmnModel, el: AnyNode) {
 function describeCheck(model: DmnModel, el: AnyNode) {
   const a = checkOf(model, el);
   return {
-    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason,
+    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason, allowedOverlaps: a.allowedOverlaps, note: a.note,
     gaps: a.gaps.map(g => ({ description: g.description, exampleInputs: g.example })),
     overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, exampleInputs: o.example })),
   };
@@ -900,7 +900,8 @@ function schedulePush() {
   pushTimer = setTimeout(() => { if (state.ready) api.pushState(buildSnapshot()); }, 200);
 }
 
-async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
+/** Answers one action of the assistant. Exported for the tests. */
+export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
   const input = req.input ?? {};
   const open = () => { if (!state.model) throw new Error('No model is open in the workbench.'); return state.model; };
   switch (req.action) {
@@ -968,7 +969,11 @@ async function handleAgentRequest(req: api.AgentRequest): Promise<unknown> {
       // The open model is not thrown away: unsaved changes and a waiting proposal stay as they are.
       if (state.model && isDirty()) return { ...made, opened: false, note: `The file is made, but it is not opened: the open model (${state.filePath}) has unsaved changes, and they are kept. Ask the user to save (Ctrl S) or to undo the changes. Then call open_file with "${path}".` };
       if (state.proposal) return { ...made, opened: false, note: `The file is made, but it is not opened: the proposal "${state.proposal.title}" waits for the user in the open model (${state.filePath}). Ask the user to accept or reject it. Then call open_file with "${path}".` };
-      await openFile(path);
+      // The user can change the open model while the new file loads. The check runs again right before the
+      // open model is replaced: with a change or a proposal by then, the new file is not opened.
+      const before = state.filePath;
+      await openFile(path, () => state.filePath === before && !(state.model && isDirty()) && !state.proposal);
+      if (state.filePath !== path) return { ...made, opened: false, note: `The file is made, but it is not opened: the open model (${state.filePath}) changed while the new file was loading, and the change is kept. Ask the user to save (Ctrl S), or to accept or reject the proposal. Then call open_file with "${path}".` };
       if (state.loadError) throw new Error(state.loadError);
       clearTimeout(pushTimer);
       const snapshot = buildSnapshot();

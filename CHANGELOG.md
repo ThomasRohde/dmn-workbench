@@ -29,6 +29,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `set_description` with nothing to set is an error that names the operation and the element. Before, it
   passed without a word. In a list of operations, an error says which operation failed, and the answer
   of a proposal names the operations that changed nothing (`operationsWithoutEffect`).
+- The table check does not say "No gaps or overlaps" for a table where rules match together and the
+  hit policy allows it (First, Priority, Collect, Rule order, Output order, and Any with the same
+  output). It says "No gaps. Overlaps are allowed". The pill shows why when the pointer is on it, and
+  `analyze_table` gives `allowedOverlaps` and a `note` that says how the hit policy decides. The status
+  stays "complete", and a Unique table is checked as before. (Issue 58)
 
 ## [0.5.3] - 2026-12-03
 

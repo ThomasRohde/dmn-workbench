@@ -192,7 +192,7 @@
               "element"
             ]
           },
-          "description": "[Check] Gap and overlap check of one decision table. Returns status (complete, problems or unknown), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example of input values. To fix a gap or overlap, call propose_change with add_rule or update_rule."
+          "description": "[Check] Gap and overlap check of one decision table. Returns status (complete, problems or unknown), a note when rules match together and the hit policy allows it (FIRST, PRIORITY, COLLECT, RULE ORDER, OUTPUT ORDER, and ANY when the rules give the same output: allowedOverlaps is the number of such groups of rules, and the summary is then \"No gaps. Overlaps are allowed\" and not \"No gaps or overlaps\"), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example of input values. To fix a gap or overlap, call propose_change with add_rule or update_rule."
         },
         {
           "name": "run_tests",
