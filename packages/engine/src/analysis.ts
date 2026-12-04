@@ -52,44 +52,53 @@ const KEEPS = new Set(['sum', 'max', 'min', 'product']);
  * It reads the logic that makes the value, a few steps deep. When it cannot be sure, it says nothing:
  * the check then tries values below 0 too.
  */
-function domainOf(engine: EngineImpl, text: string): Domain {
+function domainOf(engine: EngineImpl, text: string, local: Iterable<string> = []): Domain {
   const c = engine.compile(text, 'expression');
   if (!c.node) return NO_DOMAIN;
-  type At = { node: Node; unit: EngineImpl };
-  const parse = (unit: EngineImpl, t: string): At | undefined => {
-    const x = unit.compile(t, 'expression');
-    return x.node ? { node: x.node, unit } : undefined;
-  };
+  /**
+   * `bound` has the names that mean something else here than an element of the model: a parameter, the item of a
+   * loop, an entry of a context. Such a name hides a decision with the same name, so nothing is known about it.
+   */
+  type At = { node: Node; unit: EngineImpl; bound: Set<string> };
+  const NONE = new Set<string>();
+  const plus = (bound: Set<string>, names: string[]): Set<string> => (names.length ? new Set([...bound, ...names.map(normalizeName)]) : bound);
+  const at = (from: At, node: Node, names: string[] = []): At => ({ node, unit: from.unit, bound: plus(from.bound, names) });
   /** The value of a boxed expression as FEEL nodes: one for each way the value can be made. */
-  const boxed = (e: Expression | undefined, unit: EngineImpl, field: string | undefined, depth: number): At[] | undefined => {
+  const boxed = (e: Expression | undefined, unit: EngineImpl, bound: Set<string>, field: string | undefined, depth: number): At[] | undefined => {
     if (!e || depth > 8) return undefined;
     if (e.kind === 'literal') {
-      const at = parse(unit, e.text);
-      return at ? (field === undefined ? [at] : fieldOf(at, field, depth + 1)) : undefined;
+      const x = unit.compile(e.text, 'expression');
+      if (!x.node) return undefined;
+      const here: At = { node: x.node, unit, bound };
+      return field === undefined ? [here] : fieldOf(here, field, depth + 1);
     }
     if (e.kind === 'context') {
+      // an entry can use the entries before it by name
+      const inside = plus(bound, e.entries.map((x) => x.variable?.name ?? '').filter(Boolean));
       const result = e.entries.find((x) => !x.variable);
-      if (result) return boxed(result.expression, unit, field, depth + 1);
+      if (result) return boxed(result.expression, unit, inside, field, depth + 1);
       if (field === undefined) return undefined;
       const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
-      return entry ? boxed(entry.expression, unit, undefined, depth + 1) : undefined;
+      return entry ? boxed(entry.expression, unit, inside, undefined, depth + 1) : undefined;
     }
     return undefined;
   };
-  const logicOf = (name: string, unit: EngineImpl): Expression | undefined => {
-    const e = unit.byName.get(name);
-    if (e?.kind === 'decision') return e.expression;
-    if (e?.kind === 'bkm') return e.encapsulatedLogic?.body;
+  /** The logic behind a name of the model, with the names that its own logic binds (the parameters of a BKM). */
+  const logicOf = (name: string, from: At): { logic: Expression | undefined; bound: Set<string> } | undefined => {
+    if (from.bound.has(name)) return undefined;
+    const e = from.unit.byName.get(name);
+    if (e?.kind === 'decision') return { logic: e.expression, bound: NONE };
+    if (e?.kind === 'bkm') return { logic: e.encapsulatedLogic?.body, bound: plus(NONE, e.encapsulatedLogic?.parameters.map((p) => p.name) ?? []) };
     return undefined;
   };
   /** The expressions that make the field `name` of a value (or of each item, when the value is a list). */
-  const fieldOf = (at: At, name: string, depth: number): At[] | undefined => {
-    const { node: n, unit } = at;
+  const fieldOf = (from: At, name: string, depth: number): At[] | undefined => {
+    const n = from.node;
     if (depth > 8) return undefined;
-    const all = (nodes: Node[]): At[] | undefined => {
+    const all = (nodes: At[]): At[] | undefined => {
       const out: At[] = [];
       for (const x of nodes) {
-        const got = fieldOf({ node: x, unit }, name, depth + 1);
+        const got = fieldOf(x, name, depth + 1);
         if (!got) return undefined;
         out.push(...got);
       }
@@ -98,73 +107,77 @@ function domainOf(engine: EngineImpl, text: string): Domain {
     switch (n.type) {
       case 'context': {
         const entry = n.entries.find((x) => normalizeName(x.key) === name);
-        return entry ? [{ node: entry.value, unit }] : undefined;
+        return entry ? [at(from, entry.value, n.entries.map((x) => x.key))] : undefined;
       }
       case 'for':
-        return all([n.body]);
+        return all([at(from, n.body, n.iterators.map((i) => i.name))]);
       case 'filter':
-        return all([n.expr]);
+        return all([at(from, n.expr)]);
       case 'if':
-        return all([n.then, n.else]);
+        return all([at(from, n.then), at(from, n.else)]);
       case 'list':
-        return all(n.items);
-      case 'name':
-        return boxed(logicOf(n.name, unit), unit, name, depth + 1);
-      case 'call':
+        return all(n.items.map((x) => at(from, x)));
+      case 'name': {
+        const logic = logicOf(n.name, from);
+        return logic && from.unit.byName.get(n.name)?.kind === 'decision' ? boxed(logic.logic, from.unit, logic.bound, name, depth + 1) : undefined;
+      }
+      case 'call': {
         // a call of a business knowledge model: the value is what its body gives
-        return n.fn.type === 'name' && unit.byName.get(n.fn.name)?.kind === 'bkm' ? boxed(logicOf(n.fn.name, unit), unit, name, depth + 1) : undefined;
+        const logic = n.fn.type === 'name' ? logicOf(n.fn.name, from) : undefined;
+        return logic && n.fn.type === 'name' && from.unit.byName.get(n.fn.name)?.kind === 'bkm' ? boxed(logic.logic, from.unit, logic.bound, name, depth + 1) : undefined;
+      }
       default:
         return undefined;
     }
   };
   const many = (list: At[] | undefined, depth: number): Domain => (list ? both(list.map((x) => of(x, depth + 1))) : NO_DOMAIN);
   /** The domain of each item of a list. */
-  const items = (at: At, depth: number): Domain => {
-    const { node: n, unit } = at;
+  const items = (from: At, depth: number): Domain => {
+    const n = from.node;
     if (depth > 8) return NO_DOMAIN;
     switch (n.type) {
       case 'list':
-        return both(n.items.map((x) => of({ node: x, unit }, depth + 1)));
+        return both(n.items.map((x) => of(at(from, x), depth + 1)));
       case 'path':
-        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+        return many(fieldOf(at(from, n.expr), n.name, depth + 1), depth);
       case 'filter':
-        return items({ node: n.expr, unit }, depth + 1);
+        return items(at(from, n.expr), depth + 1);
       case 'for':
-        return of({ node: n.body, unit }, depth + 1);
+        return of(at(from, n.body, n.iterators.map((i) => i.name)), depth + 1);
       default:
         return NO_DOMAIN;
     }
   };
-  const of = (at: At, depth: number): Domain => {
-    const { node: n, unit } = at;
+  const of = (from: At, depth: number): Domain => {
+    const n = from.node;
     if (depth > 8) return NO_DOMAIN;
     switch (n.type) {
       case 'num':
         return typeof n.value === 'number' ? { min0: n.value >= 0, whole: Number.isInteger(n.value) } : NO_DOMAIN;
       case 'if':
-        return both([of({ node: n.then, unit }, depth + 1), of({ node: n.else, unit }, depth + 1)]);
+        return both([of(at(from, n.then), depth + 1), of(at(from, n.else), depth + 1)]);
       case 'binary':
-        return n.op === '+' || n.op === '*' ? both([of({ node: n.left, unit }, depth + 1), of({ node: n.right, unit }, depth + 1)]) : NO_DOMAIN;
+        return n.op === '+' || n.op === '*' ? both([of(at(from, n.left), depth + 1), of(at(from, n.right), depth + 1)]) : NO_DOMAIN;
       case 'path':
-        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+        return many(fieldOf(at(from, n.expr), n.name, depth + 1), depth);
       case 'name': {
-        const got = boxed(logicOf(n.name, unit), unit, undefined, depth + 1);
-        return unit.byName.get(n.name)?.kind === 'decision' ? many(got, depth) : NO_DOMAIN;
+        const logic = logicOf(n.name, from);
+        return logic && from.unit.byName.get(n.name)?.kind === 'decision' ? many(boxed(logic.logic, from.unit, logic.bound, undefined, depth + 1), depth) : NO_DOMAIN;
       }
       case 'call': {
         if (n.fn.type !== 'name' || n.names) return NO_DOMAIN;
-        // a model can have an element with the name of a built-in function: then it is not the built-in
-        if (unit.byName.has(n.fn.name)) return NO_DOMAIN;
+        // a local name or an element of the model with the name of a built-in function: then it is not the built-in
+        if (from.bound.has(n.fn.name) || from.unit.byName.has(n.fn.name)) return NO_DOMAIN;
         if (COUNTS.has(n.fn.name)) return { min0: true, whole: true };
-        if (n.fn.name === 'abs' && n.args.length === 1) return { min0: true, whole: of({ node: n.args[0], unit }, depth + 1).whole };
-        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items({ node: n.args[0], unit }, depth + 1) : both(n.args.map((x) => of({ node: x, unit }, depth + 1)));
+        if (n.fn.name === 'abs' && n.args.length === 1) return { min0: true, whole: of(at(from, n.args[0]), depth + 1).whole };
+        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items(at(from, n.args[0]), depth + 1) : both(n.args.map((x) => of(at(from, x), depth + 1)));
         return NO_DOMAIN;
       }
       default:
         return NO_DOMAIN;
     }
   };
-  return of({ node: c.node, unit: engine }, 0);
+  return of({ node: c.node, unit: engine, bound: plus(NONE, [...local]) }, 0);
 }
 
 /** How a column gets its value: straight from input data, or computed. */
@@ -390,7 +403,7 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
       }
     }
     // A count is never below 0 and is a whole number: the check then does not try -1 or 7.5.
-    const domain = domainOf(engine, input.expression.text);
+    const domain = domainOf(engine, input.expression.text, parameters.keys());
     const numbers = points.length > 0 && points.every((p) => typeof p === 'number');
     const min0 = domain.min0 && numbers;
     const whole = domain.whole && numbers;

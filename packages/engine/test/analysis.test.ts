@@ -130,6 +130,18 @@ describe('gap and overlap check', () => {
     expect(counts([['>= 0', '"x"']], 'string length(items)').status).toBe('complete');
     expect(counts([['>= 0', '"x"']], 'count(items) + count(items) * 2').status).toBe('complete');
     expect(counts([['>= 0', '"x"']], 'count(items) - 1').status).toBe('problems');
+    // a local name hides a decision with the same name: nothing is known then, and -1 is tried (review of PR 67)
+    const hidden = (expression: string) => {
+      const m = model('UNIQUE', [expression], [['>= 0', '"x"']]);
+      m.drgElements[0] = { kind: 'inputData', id: `in_${expression}`, name: 'items', variable: { name: 'items' } };
+      m.drgElements.unshift({ kind: 'decision', id: 'n', name: 'n', variable: { name: 'n' }, informationRequirements: [], knowledgeRequirements: [], authorityRequirements: [], expression: { kind: 'literal', text: 'count([])' } });
+      return analyzeTable(m, 'd').status;
+    };
+    expect(hidden('n')).toBe('complete');
+    expect(hidden('sum([n, n])')).toBe('complete');
+    expect(hidden('sum(for n in [-1] return n)')).toBe('problems');
+    expect(hidden('sum(for x in [1] return {n: -1, m: n}.m)')).toBe('problems');
+    expect(hidden('sum(for x in [1] return n)')).toBe('complete');
     // a column is "computed" when it is not a plain value of input data
     expect(gap.computedColumns).toEqual(['count(items)']);
     expect(gap.exampleNote).toMatch(/^Each example gives one value for each column of the table\. This column is computed from other values, not read from input data: "count\(items\)"\./);
