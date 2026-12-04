@@ -63,6 +63,17 @@ const action = (name, body = {}) => post('dev/action/' + name, body);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true }).catch(() => chromium.launch({ headless: true }));
+
+// The checks read numbers and dates in the neutral format ("31 277.50", "1 Mar 2026") on every machine.
+// A page of a context made with `systemFormats: true` follows the language of that context.
+{
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async ({ systemFormats = false, ...options } = {}) => {
+    const context = await newContext(options);
+    if (!systemFormats) await context.addInitScript(() => { window.DMN_WORKBENCH_LOCALE = 'neutral'; });
+    return context;
+  };
+}
 try {
   const context = await browser.newContext({ viewport: { width: 1360, height: 1348 } });
   await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: URL.replace(/\/$/, '') }).catch(() => {});

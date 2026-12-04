@@ -11,23 +11,90 @@ export interface NumberFormat {
 }
 
 const NBSP = ' ';
+
+/**
+ * The marks of a number and the form of a date follow the language settings of the system, when the
+ * page asks for it (`useSystemFormats`). Without that, and in a tool that runs outside a browser, the
+ * format is the neutral one: `31 277.50` and `1 Mar 2026`. So a test and a record made by a tool
+ * read the same on every machine.
+ */
+let groupMark = NBSP;
+let decimalMark = '.';
+let dateFormat: Intl.DateTimeFormat | null = null;
+let currentLocale = 'neutral';
+
+/** The locale in use: a language tag such as `da-DK`, or `neutral`. */
+export const formatLocale = (): string => currentLocale;
+
+/**
+ * Sets the language for numbers and dates: a tag such as `da-DK` or `en-US`, a list of tags in order of
+ * preference, or `neutral` for the fixed format. A tag that the system does not know gives the neutral format.
+ */
+export function setFormatLocale(locale: string | readonly string[] | null | undefined): void {
+  groupMark = NBSP;
+  decimalMark = '.';
+  dateFormat = null;
+  currentLocale = 'neutral';
+  if (!locale || locale === 'neutral' || typeof Intl === 'undefined') return;
+  try {
+    const tags = typeof locale === 'string' ? [locale] : [...locale];
+    const number = new Intl.NumberFormat(tags, { useGrouping: true });
+    const parts = number.formatToParts(1234567.5);
+    const group = parts.find((x) => x.type === 'group')?.value;
+    const decimal = parts.find((x) => x.type === 'decimal')?.value;
+    // a plain space would let a number break over two lines
+    groupMark = group === undefined ? NBSP : group === ' ' ? NBSP : group;
+    decimalMark = decimal ?? '.';
+    dateFormat = new Intl.DateTimeFormat(tags, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    currentLocale = number.resolvedOptions().locale;
+  } catch {
+    groupMark = NBSP;
+    decimalMark = '.';
+    dateFormat = null;
+    currentLocale = 'neutral';
+  }
+}
+
+/**
+ * Follow the language settings of the system: the languages of the browser, which come from the
+ * system. A page can choose itself: it sets `DMN_WORKBENCH_LOCALE` on the window before the wizard or
+ * the workbench starts, to a tag such as `da-DK` or to `neutral`.
+ */
+export function useSystemFormats(): void {
+  const scope = globalThis as { DMN_WORKBENCH_LOCALE?: unknown; navigator?: { languages?: readonly string[]; language?: string } };
+  const own = scope.DMN_WORKBENCH_LOCALE;
+  if (typeof own === 'string' && own) return setFormatLocale(own);
+  const nav = scope.navigator;
+  setFormatLocale(nav?.languages?.length ? nav.languages : nav?.language ?? 'neutral');
+}
+
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2}|@.+)?$/;
 
 export const isDateText = (v: unknown): v is string => typeof v === 'string' && (DATE.test(v) || DATE_TIME.test(v));
 
-/** `2026-03-01` becomes "1 Mar 2026". A date with a time keeps the time. Other text is returned as it is. */
+/** The day, the month and the year as people write them: "1 Mar 2026", or the form of the language in use. */
+function dayText(year: string, month: string, day: string): string {
+  if (dateFormat && Number(year) >= 100) {
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    // a day that does not exist (31 February) would show as another day
+    if (date.getUTCDate() === Number(day)) return dateFormat.format(date);
+  }
+  return `${Number(day)} ${MONTHS[Number(month) - 1]} ${year}`;
+}
+
+/** `2026-03-01` becomes "1 Mar 2026" (or the form of the language in use). A date with a time keeps the time. Other text is returned as it is. */
 export function formatDate(text: string): string {
   const d = DATE.exec(text);
-  if (d) return monthOk(d[2]) ? `${Number(d[3])} ${MONTHS[Number(d[2]) - 1]} ${d[1]}` : text;
+  if (d) return monthOk(d[2]) ? dayText(d[1], d[2], d[3]) : text;
   const t = DATE_TIME.exec(text);
-  if (t && monthOk(t[2])) return `${Number(t[3])} ${MONTHS[Number(t[2]) - 1]} ${t[1]}, ${t[4]}:${t[5]}${t[6] === 'Z' ? ' UTC' : t[6] ? ` ${t[6].replace(/^@/, '')}` : ''}`;
+  if (t && monthOk(t[2])) return `${dayText(t[1], t[2], t[3])}, ${t[4]}:${t[5]}${t[6] === 'Z' ? ' UTC' : t[6] ? ` ${t[6].replace(/^@/, '')}` : ''}`;
   return text;
 }
 const monthOk = (m: string) => Number(m) >= 1 && Number(m) <= 12;
-/** Groups of three digits, from five digits on: 2015 stays a year, 31277 reads 31 277. */
-const groupDigits = (whole: string) => (whole.length < 5 ? whole : whole.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP));
+/** Groups of three digits, from five digits on: 2015 stays a year, 31277 reads 31 277 (or 31,277 or 31.277, as the language in use writes it). */
+const groupDigits = (whole: string) => (whole.length < 5 ? whole : whole.replace(/\B(?=(\d{3})+(?!\d))/g, groupMark));
 
 /** The decimals a number has when written in full: 12.5 has 1, 3 has 0. */
 export function decimalsOf(n: number): number {
@@ -84,7 +151,7 @@ export function formatNumber(n: number, options: NumberTextOptions = {}): string
   if (/e/i.test(text)) return String(n) + (options.unit ? `${NBSP}${options.unit}` : '');
   const [whole, fraction] = text.split('.');
   const grouped = options.group === false ? whole : groupDigits(whole);
-  return (n < 0 ? (options.group === false ? '-' : '−') : '') + grouped + (fraction ? `.${fraction}` : '') + (options.unit ? `${NBSP}${options.unit}` : '');
+  return (n < 0 ? (options.group === false ? '-' : '−') : '') + grouped + (fraction ? `${options.group === false ? '.' : decimalMark}${fraction}` : '') + (options.unit ? `${NBSP}${options.unit}` : '');
 }
 
 /** Text typed into a number field, shown with digit groups when it is a plain number. */
@@ -92,7 +159,7 @@ export function formatTypedNumber(text: string): string {
   const t = text.trim();
   if (!/^[+-]?\d+(\.\d+)?$/.test(t)) return text;
   const [whole, fraction] = t.replace(/^[+-]/, '').split('.');
-  return (t.startsWith('-') ? '−' : '') + groupDigits(whole) + (fraction ? `.${fraction}` : '');
+  return (t.startsWith('-') ? '−' : '') + groupDigits(whole) + (fraction ? `${decimalMark}${fraction}` : '');
 }
 
 /** "oldest year" becomes "Oldest year": the names of the model are shown as labels. */
