@@ -15,7 +15,8 @@ const PART: Record<NonNullable<Cell['part']>, string> = { when: '#e4eefb', then:
 const HEAD = '#eef1f5';
 
 const text = (s: string) => esc(s).replace(/\r?\n/g, '<br>');
-const mono = (s: string) => (s ? `<code style="font-family:${MONO};font-size:0.92em">${text(s)}</code>` : '');
+// pre-wrap: two spaces inside a FEEL string stay two spaces, and the indent of a nested expression stays
+const mono = (s: string) => (s ? `<code style="font-family:${MONO};font-size:0.92em;white-space:pre-wrap">${text(s)}</code>` : '');
 const HEADING: Record<number, string> = {
   1: `font-size:26px;margin:0 0 10px`,
   2: `font-size:20px;margin:30px 0 10px;padding-bottom:4px;border-bottom:1px solid ${LINE}`,

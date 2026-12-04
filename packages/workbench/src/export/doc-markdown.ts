@@ -22,7 +22,8 @@ function codeCell(s: string): string {
   if (!s) return '';
   return s.split(/\r?\n/).map(line => {
     if (!line.trim()) return '';
-    const fence = line.includes('`') ? '``' : '`';
+    // one backtick more than the longest run in the line, so no run in the text can end the code
+    const fence = '`'.repeat(Math.max(0, ...(line.match(/`+/g) ?? []).map(run => run.length)) + 1);
     const pad = line.includes('`') ? ' ' : '';
     // A bar inside backticks still ends the cell, so it is escaped. Leading spaces show the nesting.
     const indent = line.match(/^ */)![0].length;
