@@ -3,8 +3,19 @@
  */
 import type { Block, Cell } from './doc';
 
+/**
+ * Words of the model as plain Markdown text. A sign that Markdown or HTML reads as markup gets a backslash, so
+ * `<manual>` and `*required*` show as they are written in the model.
+ */
+export const plainText = (s: string) => s
+  .replace(/[\\`*_[\]<>#~|]/g, '\\$&')
+  .replace(/&(?=#?\w+;)/g, '&amp;')
+  // the start of a line that would make a list
+  .replace(/^(\s*)([-+])(?=\s)/gm, '$1\\$2')
+  .replace(/^(\s*\d+)([.)])(?=\s)/gm, '$1\\$2');
+
 /** Text in a table cell: no bar ends the cell, and a new line stays a new line. */
-const inCell = (s: string) => s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, '<br>');
+const inCell = (s: string) => plainText(s).replace(/\r?\n/g, '<br>');
 
 /** FEEL in a table cell. Backticks would not survive a bar or a new line in every reader, so each line gets its own. */
 function codeCell(s: string): string {
@@ -43,9 +54,9 @@ export function toMarkdown(blocks: Block[], diagram?: string | null): string {
   const out: string[] = [];
   for (const b of blocks) {
     switch (b.kind) {
-      case 'heading': out.push(`${'#'.repeat(b.level)} ${b.text.replace(/\r?\n/g, ' ')}`); break;
-      case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${l.trim()}_`).join('  \n') : b.text.replace(/\r?\n/g, '  \n')); break;
-      case 'facts': out.push(b.rows.map(r => `- **${r.label}:** ${r.code ? codeCell(r.value).replace(/<br>/g, '; ') : r.value.replace(/\r?\n/g, ' ')}`).join('\n')); break;
+      case 'heading': out.push(`${'#'.repeat(b.level)} ${plainText(b.text.replace(/\r?\n/g, ' '))}`); break;
+      case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${plainText(l.trim())}_`).join('  \n') : plainText(b.text).replace(/\r?\n/g, '  \n')); break;
+      case 'facts': out.push(b.rows.map(r => `- **${plainText(r.label)}:** ${r.code ? codeCell(r.value).replace(/<br>/g, '; ') : plainText(r.value.replace(/\r?\n/g, ' '))}`).join('\n')); break;
       case 'table': out.push(table(b)); break;
       case 'code': out.push(fenced(b.text)); break;
       case 'diagram':

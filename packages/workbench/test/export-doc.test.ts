@@ -3,9 +3,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import type { DecisionTable, DmnModel } from '../src/engine';
-import { elementDoc, exprBlocks, modelDoc, tableBlocks, type Block } from '../src/export/doc';
+import { elementDoc, exprBlocks, logicText, modelDoc, tableBlocks, type Block } from '../src/export/doc';
 import { htmlDocument, toClipboardHtml, toHtml } from '../src/export/doc-html';
-import { toMarkdown } from '../src/export/doc-markdown';
+import { plainText, toMarkdown } from '../src/export/doc-markdown';
 import { diagramSvg } from '../src/export/diagram-svg';
 import { setImportedModels } from '../src/imports/registry';
 import { parseTests } from '../src/tests-file';
@@ -131,6 +131,25 @@ describe('the logic', () => {
     expect(exprBlocks(undefined)).toEqual([{ kind: 'para', text: 'No logic yet.', soft: true }]);
     expect(exprBlocks({ kind: 'literal', text: '  ' } as never)).toEqual([{ kind: 'para', text: 'No logic yet.', soft: true }]);
   });
+  it('keeps every expression inside a boxed expression, at every depth', () => {
+    const lit = (text: string) => ({ kind: 'literal', text });
+    const deep = { kind: 'context', entries: [
+      { variable: { name: 'rates' }, expression: { kind: 'relation', columns: [{ name: 'band' }, { name: 'rate' }], rows: [
+        { cells: [lit('"A"'), { kind: 'context', entries: [{ variable: { name: 'base' }, expression: lit('40') }, { expression: lit('base + 2') }] }] },
+        { cells: [lit('"B"'), { kind: 'list', items: [lit('7'), { kind: 'invocation', callee: lit('Monthly instalment'), bindings: [{ parameter: { name: 'amount' }, expression: lit('1000') }] }] }] },
+      ] } },
+      { expression: { kind: 'function', parameters: [{ name: 'x', typeRef: 'number' }], body: lit('x * 2') } },
+    ] } as never;
+    const text = logicText(deep);
+    for (const part of ['band: "A"', 'base: 40', 'Result: base + 2', 'Item 1: 7', 'Call: Monthly instalment', 'amount: 1000', 'Function (x: number):', 'x * 2']) expect(text, part).toContain(part);
+    expect(text).not.toMatch(/\((context|list|invocation|relation|function)\)/);
+    // in the document: the inner parts are in the cell of the entry
+    const cell = tablesOf(exprBlocks(deep))[0].rows[0][1];
+    expect(cell.code).toBe(true);
+    expect(cell.text).toContain('Result: base + 2');
+    expect(toHtml(exprBlocks(deep))).toContain('Result: base + 2');
+    expect(toMarkdown(exprBlocks(deep))).toContain('`Result: base + 2`');
+  });
   it('shows a context as a table of names and expressions', () => {
     const blocks = exprBlocks({ kind: 'context', entries: [{ variable: { name: 'base' }, expression: { kind: 'literal', text: '10' } }, { expression: { kind: 'literal', text: 'base * 2' } }] } as never);
     expect(tablesOf(blocks)[0].rows.map(r => r.map(c => c.text))).toEqual([['base', '10'], ['Result', 'base * 2']]);
@@ -183,6 +202,19 @@ describe('Markdown', () => {
       { kind: 'code', text: 'a ``` b' },
     ]);
     expect(text).toBe('### Price\n\n_Soft words_\n\n- **Type:** `number`\n- **Reads:** Order\n\n````\na ``` b\n````\n');
+  });
+  it('shows the words of the model as they are, not as markup', () => {
+    expect(plainText('Use <manual> for *required* cases, see [1] & `x`')).toBe('Use \\<manual\\> for \\*required\\* cases, see \\[1\\] & \\`x\\`');
+    expect(plainText('a_b &amp; c')).toBe('a\\_b &amp;amp; c');
+    expect(plainText('- first\n2. second\n# third')).toBe('\\- first\n2\\. second\n\\# third');
+    expect(plainText('Loan pre-approval, 3 decisions (old): 40% + 2')).toBe('Loan pre-approval, 3 decisions (old): 40% + 2');
+    const text = toMarkdown([
+      { kind: 'heading', level: 2, text: 'Price <new>' },
+      { kind: 'para', text: 'Use <manual> for *approval*' },
+      { kind: 'facts', rows: [{ label: 'Question', value: 'Is it <b>bold</b>?' }] },
+      { kind: 'table', head: [[{ text: 'Note' }]], rows: [[{ text: '*required* <x>' }]] },
+    ]);
+    expect(text).toBe('## Price \\<new\\>\n\nUse \\<manual\\> for \\*approval\\*\n\n- **Question:** Is it \\<b\\>bold\\</b\\>?\n\n| Note |\n| --- |\n| \\*required\\* \\<x\\> |\n');
   });
   it('puts the part of a decision table in front of the column', () => {
     const model = loan();
