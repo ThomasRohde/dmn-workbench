@@ -638,7 +638,27 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
     }
   }
 
-  if (!gaps.length && !overlaps.length) return { status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] };
+  // Overlaps that the hit policy allows: more than one rule matches, and the policy says what the result is.
+  // They are not problems, but "no overlaps" would be wrong: the check says that they are there.
+  const allowed = policy === 'UNIQUE' ? 0 : [...overlapBoxes.values()].filter((g) => policy !== 'ANY' || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const how: Record<string, string> = {
+    ANY: 'the rules that match together give the same output',
+    FIRST: 'the first rule that matches gives the result',
+    PRIORITY: 'the output that comes first in the list of output values gives the result',
+    COLLECT: 'the outputs of all rules that match are collected',
+    'RULE ORDER': 'the outputs of all rules that match come in the order of the rules',
+    'OUTPUT ORDER': 'the outputs of all rules that match come in the order of the output values',
+  };
+  const decides = how[policy] ?? 'the hit policy says what the result is';
+  // When the allowed values of a column could not be used, a place where rules match together can be outside of them:
+  // then the check does not give a count, and the note says that it is not sure.
+  const allowedPart = !allowed
+    ? {}
+    : notUsed.length
+      ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, '')}, so the check does not know if such input values are allowed.` }
+      : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
+
+  if (!gaps.length && !overlaps.length) return { status: 'complete', summary: allowed ? 'No gaps. Overlaps are allowed' : 'No gaps or overlaps', ...allowedPart, gaps: [], overlaps: [] };
   // Without the allowed values every problem here could be about values that are not allowed.
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -652,5 +672,5 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? 'This column is' : 'These columns are'} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(', ')}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`,
       }
     : {};
-  return { status: 'problems', summary, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  return { status: 'problems', summary, ...allowedPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }

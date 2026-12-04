@@ -309,7 +309,7 @@ export interface FormSidecar {
     format?: Record<string, FormNumberFormat>;
   };
   record?: { title?: string; sections?: ('result' | 'reasons' | 'inputs' | 'problems')[]; note?: string };
-  export?: { explicitActions?: string[] };
+  export?: { explicitActions?: string[]; submit?: { targetOrigin?: string; label?: string } };
   labels?: Record<string, string>;
 }
 
@@ -388,6 +388,13 @@ export const DEFAULT_LABELS = {
   downloadBlocked: 'If the download does not start, copy the text below.',
   print: 'Print',
   printBlocked: 'Print is not available in this embedded view. Open the file in its own tab to print.',
+  submit: 'Submit',
+  submitting: 'Sending…',
+  submitted: 'Submitted',
+  submittedNote: 'Submitted. The page has saved the result.',
+  submitFailed: 'The result was not saved.',
+  submitNoAnswer: 'The page did not answer, so the result may not be saved. Try again.',
+  submitNoParent: 'Submit works only when this guide runs inside another page.',
   recordText: 'Record text',
   close: 'Close',
   trace: 'Trace',

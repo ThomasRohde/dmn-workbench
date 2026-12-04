@@ -304,7 +304,7 @@ const SECTIONS: HelpSection[] = [
           <li>A <b>gap</b> is a set of input values that no rule covers.</li>
           <li>An <b>overlap</b> is a set of input values that more than one rule covers. With the hit policy Unique, an overlap is a mistake.</li>
         </ul>
-        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list.</p>
+        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result.</p>
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
@@ -515,7 +515,7 @@ results:
           <div><dt><Code>fields</Code></dt><dd>By field name, with dots for a field inside a field (<Code>address.city</Code>). Each field can have a <Code>label</Code>, a <Code>unit</Code>, a <Code>help</Code> text, a <Code>placeholder</Code>, a <Code>widget</Code> and <Code>choices</Code> (a label for each permitted value). <Code>required: true</Code> makes the step wait while the field is empty. For a list: <Code>itemName</Code> is the word for one item (vehicle), and <Code>item</Code> is the label of one item, with field names in braces.</dd></div>
           <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it. <Code>why</Code> lists the decisions to show under “Why”, in order. <Code>headline</Code> names the fields to show large when the result is a group of values. <Code>format</Code> sets the decimals and the unit of a number.</dd></div>
           <div><dt><Code>record</Code></dt><dd>The decision record: its <Code>title</Code>, its <Code>sections</Code> (result, reasons, inputs, problems) and a <Code>note</Code>.</dd></div>
-          <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print.</dd></div>
+          <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code> and the key <Code>submit</Code>, a wizard inside another page sends its result to that page.</dd></div>
           <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record.</dd></div>
         </dl>
         <p>The editor helps you write the file.</p>

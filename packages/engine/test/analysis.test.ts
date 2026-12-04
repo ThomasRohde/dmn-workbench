@@ -65,6 +65,41 @@ describe('gap and overlap check', () => {
     expect(analyzeTable(model('ANY', ['Score'], rules), 'd').overlaps[0].conflict).toBe(true);
   });
 
+  it('says so when rules match together and the hit policy allows it (issue 58)', () => {
+    // rules 1 and 2 both match from 20 up
+    const rules = [['>= 10', '"a"'], ['>= 20', '"a"'], ['< 10', '"b"']];
+    // UNIQUE: the overlap is a problem, and nothing is "allowed"
+    const unique = analyzeTable(model('UNIQUE', ['Score'], rules), 'd');
+    expect(unique).toMatchObject({ status: 'problems', summary: '1 overlap' });
+    expect(unique.allowedOverlaps).toBeUndefined();
+    expect(unique.note).toBeUndefined();
+    // the policies that allow it: a clean status, no entry in "overlaps", and words that do not say "no overlaps"
+    for (const policy of ['FIRST', 'PRIORITY', 'COLLECT', 'RULE ORDER', 'OUTPUT ORDER', 'ANY'] as HitPolicy[]) {
+      const a = analyzeTable(model(policy, ['Score'], rules), 'd');
+      expect(a, policy).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', allowedOverlaps: 1, gaps: [], overlaps: [] });
+      expect(a.note, policy).toContain(`Hit policy ${policy} allows that`);
+    }
+    expect(analyzeTable(model('PRIORITY', ['Score'], rules), 'd').note).toBe('For some input values more than one rule matches. Hit policy PRIORITY allows that: the output that comes first in the list of output values gives the result.');
+    // ANY with different outputs: still a problem, and it is not counted as allowed
+    rules[1][1] = '"c"';
+    const any = analyzeTable(model('ANY', ['Score'], rules), 'd');
+    expect(any).toMatchObject({ status: 'problems', summary: '1 overlap' });
+    expect(any.allowedOverlaps).toBeUndefined();
+    // a table of a policy that allows overlaps, with none: the old words
+    const apart = [['>= 10', '"a"'], ['< 10', '"b"']];
+    expect(analyzeTable(model('PRIORITY', ['Score'], apart), 'd')).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
+    // the allowed values use another value, so a place where rules match together may not be allowed: no count (review of PR 66)
+    const limited = model('FIRST', ['Score'], [['-', '"a"'], ['>= 20', '"b"']]);
+    tableOf(limited).inputs[0].inputValues = { text: '< Limit' };
+    const unsure = analyzeTable(limited, 'd');
+    expect(unsure).toMatchObject({ status: 'complete', summary: 'No gaps. Overlaps are allowed', overlaps: [] });
+    expect(unsure.allowedOverlaps).toBeUndefined();
+    expect(unsure.note).toBe('More than one rule can match the same input values. Hit policy FIRST allows that: the first rule that matches gives the result. The allowed values of input column 1 ("Score") are "< Limit". They use other values, so the check does not know if such input values are allowed.');
+    // a gap and an allowed overlap: the gap is the problem, and the note is still there
+    const gap = analyzeTable(model('FIRST', ['Score'], [['>= 10', '"a"'], ['>= 20', '"a"']]), 'd');
+    expect(gap).toMatchObject({ status: 'problems', summary: '1 gap', allowedOverlaps: 1 });
+  });
+
   it('accepts a default output as cover for gaps', () => {
     const m = model('UNIQUE', ['Score'], [['< 10', '"a"']]);
     expect(analyzeTable(m, 'd').summary).toBe('1 gap');

@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A built wizard can send its result to the page that embeds it.** With `export.submit` in the sidecar
+  (and `submit` in `explicitActions`), the result page has a Submit button. A click posts the result to
+  the parent page: the decision, its result, all decisions, the inputs and the Markdown record. The
+  parent page answers, and the wizard shows "Submitted" or the error. The same answers are not sent
+  twice. Nothing is sent before the click, and without the setting the wizard is as before. See
+  "Submit" in `docs/wizard-sidecar.md`.
+
 ### Fixed
 
 - The example of a gap or an overlap has no impossible count any more, such as -1 claims or 2.5
@@ -15,14 +24,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `analyze_table` and `validate_model` say when an example is not a set of inputs. When a column of
   the table is computed, the example is in `exampleColumnValues`, and `computedColumns` and
   `exampleNote` name the computed columns. (Issue 59)
-
-### Fixed
-
+- A form wizard in a sandboxed frame without `allow-forms` (Microsoft Teams, some SharePoint web parts)
+  could not go to the next step: "Next" did nothing. It works now, with a click and with Enter.
 - `propose_change`: a typed assistant can now send every field of every operation. The schema did not
   have `description` and `question` of `set_description`, and 20 more fields of other operations.
 - `set_description` with nothing to set is an error that names the operation and the element. Before, it
   passed without a word. In a list of operations, an error says which operation failed, and the answer
   of a proposal names the operations that changed nothing (`operationsWithoutEffect`).
+- The table check does not say "No gaps or overlaps" for a table where rules match together and the
+  hit policy allows it (First, Priority, Collect, Rule order, Output order, and Any with the same
+  output). It says "No gaps. Overlaps are allowed". The pill shows why when the pointer is on it, and
+  `analyze_table` gives `allowedOverlaps` and a `note` that says how the hit policy decides. The status
+  stays "complete", and a Unique table is checked as before. (Issue 58)
 
 ## [0.5.3] - 2026-12-03
 

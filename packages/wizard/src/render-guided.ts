@@ -6,6 +6,7 @@ import { append, disclosure, h, icon } from './dom';
 import { exportActions } from './export-ui';
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
+import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { labelsOf, type GateState, type Labels, type WizardMeta } from './types';
 import { answerTrail, designViews, questionView, resultView, stagesOf, type DesignView, type QuestionView, type TrailEntry } from './view';
 
@@ -21,6 +22,8 @@ export interface GuidedPageOptions {
 export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: GuidedPageOptions): () => void {
   const s = wizard.sidecar;
   const L = labelsOf(s);
+  const submitSetting = submitSettingOf(s);
+  const submitMemory = newSubmitMemory();
   // What the user opened or closed stays that way between pages.
   const open = { help: false, trace: window.matchMedia?.('(min-width: 960px)').matches ?? true, map: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   let notice: string | null = null;
@@ -280,6 +283,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           record: () => guidedRecord(wizard, { meta: options.meta, date: options.now() }),
           fileName: () => recordFileName(s.presentation.title, options.now()),
           print: (s.export?.explicitActions ?? []).includes('print'),
+          ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now() }), memory: submitMemory, now: options.now } } : {}),
         }),
         footer(),
       ),

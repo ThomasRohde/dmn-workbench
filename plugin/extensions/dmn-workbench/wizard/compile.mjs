@@ -13274,41 +13274,44 @@ var NO_DOMAIN = { min0: false, whole: false };
 var both = (list2) => list2.length ? { min0: list2.every((d) => d.min0), whole: list2.every((d) => d.whole) } : NO_DOMAIN;
 var COUNTS = /* @__PURE__ */ new Set(["count", "string length"]);
 var KEEPS = /* @__PURE__ */ new Set(["sum", "max", "min", "product"]);
-function domainOf(engine2, text) {
+function domainOf(engine2, text, local = []) {
   const c = engine2.compile(text, "expression");
   if (!c.node) return NO_DOMAIN;
-  const parse = (unit, t) => {
-    const x = unit.compile(t, "expression");
-    return x.node ? { node: x.node, unit } : void 0;
-  };
-  const boxed = (e, unit, field, depth) => {
+  const NONE = /* @__PURE__ */ new Set();
+  const plus = (bound, names) => names.length ? /* @__PURE__ */ new Set([...bound, ...names.map(normalizeName)]) : bound;
+  const at = (from, node, names = []) => ({ node, unit: from.unit, bound: plus(from.bound, names) });
+  const boxed = (e, unit, bound, field, depth) => {
     if (!e || depth > 8) return void 0;
     if (e.kind === "literal") {
-      const at = parse(unit, e.text);
-      return at ? field === void 0 ? [at] : fieldOf(at, field, depth + 1) : void 0;
+      const x = unit.compile(e.text, "expression");
+      if (!x.node) return void 0;
+      const here2 = { node: x.node, unit, bound };
+      return field === void 0 ? [here2] : fieldOf(here2, field, depth + 1);
     }
     if (e.kind === "context") {
+      const inside = plus(bound, e.entries.map((x) => x.variable?.name ?? "").filter(Boolean));
       const result = e.entries.find((x) => !x.variable);
-      if (result) return boxed(result.expression, unit, field, depth + 1);
+      if (result) return boxed(result.expression, unit, inside, field, depth + 1);
       if (field === void 0) return void 0;
       const entry = e.entries.find((x) => x.variable && normalizeName(x.variable.name) === field);
-      return entry ? boxed(entry.expression, unit, void 0, depth + 1) : void 0;
+      return entry ? boxed(entry.expression, unit, inside, void 0, depth + 1) : void 0;
     }
     return void 0;
   };
-  const logicOf = (name, unit) => {
-    const e = unit.byName.get(name);
-    if (e?.kind === "decision") return e.expression;
-    if (e?.kind === "bkm") return e.encapsulatedLogic?.body;
+  const logicOf = (name, from) => {
+    if (from.bound.has(name)) return void 0;
+    const e = from.unit.byName.get(name);
+    if (e?.kind === "decision") return { logic: e.expression, bound: NONE };
+    if (e?.kind === "bkm") return { logic: e.encapsulatedLogic?.body, bound: plus(NONE, e.encapsulatedLogic?.parameters.map((p) => p.name) ?? []) };
     return void 0;
   };
-  const fieldOf = (at, name, depth) => {
-    const { node: n, unit } = at;
+  const fieldOf = (from, name, depth) => {
+    const n = from.node;
     if (depth > 8) return void 0;
     const all = (nodes) => {
       const out = [];
       for (const x of nodes) {
-        const got = fieldOf({ node: x, unit }, name, depth + 1);
+        const got = fieldOf(x, name, depth + 1);
         if (!got) return void 0;
         out.push(...got);
       }
@@ -13317,70 +13320,74 @@ function domainOf(engine2, text) {
     switch (n.type) {
       case "context": {
         const entry = n.entries.find((x) => normalizeName(x.key) === name);
-        return entry ? [{ node: entry.value, unit }] : void 0;
+        return entry ? [at(from, entry.value, n.entries.map((x) => x.key))] : void 0;
       }
       case "for":
-        return all([n.body]);
+        return all([at(from, n.body, n.iterators.map((i) => i.name))]);
       case "filter":
-        return all([n.expr]);
+        return all([at(from, n.expr)]);
       case "if":
-        return all([n.then, n.else]);
+        return all([at(from, n.then), at(from, n.else)]);
       case "list":
-        return all(n.items);
-      case "name":
-        return boxed(logicOf(n.name, unit), unit, name, depth + 1);
-      case "call":
-        return n.fn.type === "name" && unit.byName.get(n.fn.name)?.kind === "bkm" ? boxed(logicOf(n.fn.name, unit), unit, name, depth + 1) : void 0;
+        return all(n.items.map((x) => at(from, x)));
+      case "name": {
+        const logic = logicOf(n.name, from);
+        return logic && from.unit.byName.get(n.name)?.kind === "decision" ? boxed(logic.logic, from.unit, logic.bound, name, depth + 1) : void 0;
+      }
+      case "call": {
+        const logic = n.fn.type === "name" ? logicOf(n.fn.name, from) : void 0;
+        return logic && n.fn.type === "name" && from.unit.byName.get(n.fn.name)?.kind === "bkm" ? boxed(logic.logic, from.unit, logic.bound, name, depth + 1) : void 0;
+      }
       default:
         return void 0;
     }
   };
   const many = (list2, depth) => list2 ? both(list2.map((x) => of(x, depth + 1))) : NO_DOMAIN;
-  const items = (at, depth) => {
-    const { node: n, unit } = at;
+  const items = (from, depth) => {
+    const n = from.node;
     if (depth > 8) return NO_DOMAIN;
     switch (n.type) {
       case "list":
-        return both(n.items.map((x) => of({ node: x, unit }, depth + 1)));
+        return both(n.items.map((x) => of(at(from, x), depth + 1)));
       case "path":
-        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+        return many(fieldOf(at(from, n.expr), n.name, depth + 1), depth);
       case "filter":
-        return items({ node: n.expr, unit }, depth + 1);
+        return items(at(from, n.expr), depth + 1);
       case "for":
-        return of({ node: n.body, unit }, depth + 1);
+        return of(at(from, n.body, n.iterators.map((i) => i.name)), depth + 1);
       default:
         return NO_DOMAIN;
     }
   };
-  const of = (at, depth) => {
-    const { node: n, unit } = at;
+  const of = (from, depth) => {
+    const n = from.node;
     if (depth > 8) return NO_DOMAIN;
     switch (n.type) {
       case "num":
         return typeof n.value === "number" ? { min0: n.value >= 0, whole: Number.isInteger(n.value) } : NO_DOMAIN;
       case "if":
-        return both([of({ node: n.then, unit }, depth + 1), of({ node: n.else, unit }, depth + 1)]);
+        return both([of(at(from, n.then), depth + 1), of(at(from, n.else), depth + 1)]);
       case "binary":
-        return n.op === "+" || n.op === "*" ? both([of({ node: n.left, unit }, depth + 1), of({ node: n.right, unit }, depth + 1)]) : NO_DOMAIN;
+        return n.op === "+" || n.op === "*" ? both([of(at(from, n.left), depth + 1), of(at(from, n.right), depth + 1)]) : NO_DOMAIN;
       case "path":
-        return many(fieldOf({ node: n.expr, unit }, n.name, depth + 1), depth);
+        return many(fieldOf(at(from, n.expr), n.name, depth + 1), depth);
       case "name": {
-        const got = boxed(logicOf(n.name, unit), unit, void 0, depth + 1);
-        return unit.byName.get(n.name)?.kind === "decision" ? many(got, depth) : NO_DOMAIN;
+        const logic = logicOf(n.name, from);
+        return logic && from.unit.byName.get(n.name)?.kind === "decision" ? many(boxed(logic.logic, from.unit, logic.bound, void 0, depth + 1), depth) : NO_DOMAIN;
       }
       case "call": {
         if (n.fn.type !== "name" || n.names) return NO_DOMAIN;
-        if (unit.byName.has(n.fn.name)) return NO_DOMAIN;
+        if (from.bound.has(n.fn.name) || from.unit.byName.has(n.fn.name)) return NO_DOMAIN;
         if (COUNTS.has(n.fn.name)) return { min0: true, whole: true };
-        if (n.fn.name === "abs" && n.args.length === 1) return { min0: true, whole: of({ node: n.args[0], unit }, depth + 1).whole };
-        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items({ node: n.args[0], unit }, depth + 1) : both(n.args.map((x) => of({ node: x, unit }, depth + 1)));
+        if (n.fn.name === "abs" && n.args.length === 1) return { min0: true, whole: of(at(from, n.args[0]), depth + 1).whole };
+        if (KEEPS.has(n.fn.name) && n.args.length) return n.args.length === 1 ? items(at(from, n.args[0]), depth + 1) : both(n.args.map((x) => of(at(from, x), depth + 1)));
         return NO_DOMAIN;
       }
       default:
         return NO_DOMAIN;
     }
   };
-  return of({ node: c.node, unit: engine2 }, 0);
+  return of({ node: c.node, unit: engine2, bound: plus(NONE, [...local]) }, 0);
 }
 function sourceOf(engine2, text, parameters) {
   const c = engine2.compile(text, "expression");
@@ -13568,18 +13575,18 @@ function analyzeTable(model, elementId, options = {}) {
         t = t.unit.lookupType(t.item.typeRef);
       }
     }
-    const allowed = [];
+    const allowed2 = [];
     const allowedPoints = [];
     for (const text of allowedTexts) {
       const compiled = engine2.compile(text, "unaryTests");
       if (compiled.node && isStatic(compiled.node)) {
-        allowed.push(compiled.node);
+        allowed2.push(compiled.node);
         limits(compiled.node, rt, allowedPoints);
       } else if (!notUsed.length) {
         notUsed.push(`The allowed values of input column ${c + 1} ("${title}") are "${text.trim().replace(/\s+/g, " ")}". ${compiled.node ? "They use other values" : "They have a syntax error"}, so the check cannot tell if a gap or an overlap is inside the allowed values.`);
       }
     }
-    const domain = domainOf(engine2, input.expression.text);
+    const domain = domainOf(engine2, input.expression.text, parameters.keys());
     const numbers2 = points.length > 0 && points.every((p) => typeof p === "number");
     const min0 = domain.min0 && numbers2;
     const whole = domain.whole && numbers2;
@@ -13601,12 +13608,12 @@ function analyzeTable(model, elementId, options = {}) {
       samples = [true, false].map((value, slot) => ({ value, slot, label: String(value) }));
     } else if (kind === "string") {
       const ordered = (n) => n.type === "range" || n.type === "unaryCmp" && n.op !== "=" && n.op !== "!=" || n.type === "unaryTests" && n.tests.some(ordered) || n.type === "list" && n.items.some(ordered);
-      if (cells.some((row) => row[c] && ordered(row[c])) || allowed.some(ordered))
+      if (cells.some((row) => row[c] && ordered(row[c])) || allowed2.some(ordered))
         return unknown(`Input column ${c + 1} ("${title}") compares text with <, > or a range. The check works with text only as separate values.`);
       columnKind = "set";
       samples = distinct2.map((value, slot) => ({ value, slot, label: formatValue(value) }));
       const plainList = (n) => n.type === "str" || n.type === "list" && n.items.every(plainList) || n.type === "unaryTests" && !n.negate && n.tests.every(plainList);
-      if (!allowed.length || !allowed.some(plainList)) {
+      if (!allowed2.length || !allowed2.some(plainList)) {
         let other = "(other)";
         while (distinct2.includes(other)) other += "*";
         samples.push({ value: other, slot: samples.length, label: "any other value" });
@@ -13639,7 +13646,7 @@ function analyzeTable(model, elementId, options = {}) {
     } else {
       return unknown(`Input column ${c + 1} ("${title}") uses values of type ${kind}. The check works with numbers, dates, text and true or false.`);
     }
-    if (allowed.length) samples = samples.filter((s) => allowed.every((a) => evaluateTests(a, s.value, empty, rt) === true));
+    if (allowed2.length) samples = samples.filter((s) => allowed2.every((a) => evaluateTests(a, s.value, empty, rt) === true));
     if (!samples.length) return unknown(`Input column ${c + 1} ("${title}") has no value that its type allows.`);
     columns.push({ title, kind: columnKind, samples, points: distinct2, hollow, source: sourceOf(engine2, input.expression.text, parameters), min0: min0 && columnKind === "ordered" });
   }
@@ -13779,7 +13786,18 @@ function analyzeTable(model, elementId, options = {}) {
       }
     }
   }
-  if (!gaps.length && !overlaps.length) return { status: "complete", summary: "No gaps or overlaps", gaps: [], overlaps: [] };
+  const allowed = policy === "UNIQUE" ? 0 : [...overlapBoxes.values()].filter((g) => policy !== "ANY" || new Set(g.rules.map(outputsOf)).size === 1).length;
+  const how = {
+    ANY: "the rules that match together give the same output",
+    FIRST: "the first rule that matches gives the result",
+    PRIORITY: "the output that comes first in the list of output values gives the result",
+    COLLECT: "the outputs of all rules that match are collected",
+    "RULE ORDER": "the outputs of all rules that match come in the order of the rules",
+    "OUTPUT ORDER": "the outputs of all rules that match come in the order of the output values"
+  };
+  const decides = how[policy] ?? "the hit policy says what the result is";
+  const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
+  if (!gaps.length && !overlaps.length) return { status: "complete", summary: allowed ? "No gaps. Overlaps are allowed" : "No gaps or overlaps", ...allowedPart, gaps: [], overlaps: [] };
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
@@ -13788,7 +13806,7 @@ function analyzeTable(model, elementId, options = {}) {
     computedColumns: computed,
     exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? "This column is" : "These columns are"} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(", ")}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`
   } : {};
-  return { status: "problems", summary, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  return { status: "problems", summary, ...allowedPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 
 // ../engine/src/index.ts
@@ -14218,6 +14236,20 @@ function sentence(name) {
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
 }
 
+// ../wizard/src/submit.ts
+function isTargetOrigin(text) {
+  return text === "*" || originOf(text) !== null;
+}
+function originOf(text) {
+  if (!/^https?:\/\/[^\s/?#@]+$/i.test(text)) return null;
+  try {
+    const origin = new URL(text).origin;
+    return /^https?:\/\//.test(origin) ? origin : null;
+  } catch {
+    return null;
+  }
+}
+
 // ../wizard/src/validate.ts
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 var CONTROLS = ["single", "multiple-or-exclusive"];
@@ -14228,7 +14260,7 @@ var ROUTE_NODES = ["scope", "handover", "requirements", "roster", "designs", "co
 var ROUTE_TEXTS = ["title", "here", "notApproved", "empty", "compared", "preferred", "mitigation", "boundary"];
 var PRESENTATION_TEXTS = ["title", "intro", "disclaimer", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle", "back", "restart"];
 var ADR_LISTS = ["decisionContext", "tradeOffReview", "deliveryReview", "governanceReview", "sources"];
-var EXPORT_ACTIONS = ["print", "download-markdown", "copy"];
+var EXPORT_ACTIONS = ["print", "download-markdown", "copy", "submit"];
 var GUIDED_KEYS = [
   "schemaVersion",
   "mode",
@@ -14487,6 +14519,21 @@ function exportShape(exp, c, required) {
     if (typeof a !== "string") c.error(`${p}[${i}]`, `Entry ${i + 1} of "explicitActions" must be text, but it is ${describe2(a)}.`);
     else if (!EXPORT_ACTIONS.includes(a)) c.warn(`${p}[${i}]`, `"${a}" is not a known export action, so it does nothing. Known actions: ${EXPORT_ACTIONS.join(", ")}.`);
   });
+  submitShape(exp, list2.includes("submit"), c);
+}
+function submitShape(exp, asked, c) {
+  const p = "export.submit";
+  if (!has4(exp, "submit") || exp.submit === void 0) {
+    if (asked) c.error(p, `"explicitActions" has submit, but "export.submit" is missing. Add it with "targetOrigin": the origin of the page that embeds the wizard (for example https://example.sharepoint.com), or '*' for any page.`);
+    return;
+  }
+  const submit = c.map(exp, "submit", "export");
+  if (!submit) return;
+  if (!asked) c.warn(p, '"export.submit" is set, but "explicitActions" does not have submit, so there is no Submit button. Add submit to the list.');
+  const origin = c.text(submit, "targetOrigin", p);
+  if (origin !== void 0 && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
+  c.text(submit, "label", p, false);
+  c.unknownKeys(submit, ["targetOrigin", "label"], p);
 }
 function whyBlock(o, path, c) {
   const why = c.map(o, "why", path);
@@ -15158,6 +15205,9 @@ var BASE_CSS = (
 .wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }
 .wz-export-status:empty { display: none; }
+.wz-export-buttons .wz-submit-status { flex: 0 0 100%; margin: 0; }
+.wz-export-status.is-error { color: var(--wz-danger, #b42318); }
+.wz-btn[data-action="submit"][data-state="done"]:disabled { opacity: 1; background: var(--wz-success); color: #fff; }
 .wz-note { font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
 .wz-record-panel { display: flex; flex-direction: column; gap: 6px; }
 .wz-record-text { width: 100%; padding: 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: var(--wz-sand); font: 12px/18px var(--wz-mono); color: var(--wz-ink); resize: vertical; }

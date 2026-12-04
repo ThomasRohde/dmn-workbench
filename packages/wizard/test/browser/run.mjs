@@ -32,6 +32,35 @@ const text = (name) => readFileSync(resolve(root, 'examples', name), 'utf8').rep
 const fleetCases = createRequire(resolve(root, 'x.js'))('yaml').parse(text('fleet-insurance.tests.yaml')).cases;
 writeFileSync(resolve(out, 'host.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" src="guided.html" title="Wizard"></iframe>');
 const hostUrl = pathToFileURL(resolve(out, 'host.html')).href;
+// A form wizard in a frame without "allow-forms", as Microsoft Teams has it.
+writeFileSync(resolve(out, 'host-form.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" src="form.html" title="Wizard"></iframe>');
+const hostFormUrl = pathToFileURL(resolve(out, 'host-form.html')).href;
+// A wizard with Submit, inside a page that saves the result: the frame is sandboxed and comes from srcdoc, as in a SharePoint web part.
+mkdirSync(resolve(out, 'submit'), { recursive: true });
+writeFileSync(resolve(out, 'submit/loan-pre-approval.dmn'), text('loan-pre-approval.dmn'));
+const submitYaml = text('loan-pre-approval.wizard.yaml').replace('explicitActions: [print]', "explicitActions: [print, submit]\n  submit:\n    targetOrigin: '*'\n    label: Submit assessment");
+assert.ok(submitYaml.includes('Submit assessment'));
+writeFileSync(resolve(out, 'submit/loan-pre-approval.wizard.yaml'), submitYaml);
+const submitUrl = await build({ sidecarPath: resolve(out, 'submit/loan-pre-approval.wizard.yaml') }, 'form-submit.html');
+writeFileSync(
+  resolve(out, 'host-submit.html'),
+  `<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts allow-forms" title="Wizard"></iframe>
+<script>
+  const frame = document.getElementById('frame');
+  window.got = []; window.mode = 'fail';
+  window.addEventListener('message', (e) => {
+    // the origin of a sandboxed frame is "null": the page knows the frame by its window
+    if (e.source !== frame.contentWindow) return;
+    window.got.push({ origin: e.origin, data: e.data });
+    if (window.mode === 'silent') return;
+    // an answer for another submission, then the real answer
+    e.source.postMessage({ type: 'dmn-wizard:submitted', id: 'not-this-one', ok: true }, '*');
+    e.source.postMessage({ type: 'dmn-wizard:submitted', id: e.data.id, ok: window.mode === 'ok', ...(window.mode === 'ok' ? {} : { message: 'The list is not there.' }) }, '*');
+  });
+  frame.srcdoc = ${JSON.stringify(readFileSync(resolve(out, 'form-submit.html'), 'utf8')).replace(/<\/script/gi, '<\\/script')};
+</script>`,
+);
+const hostSubmitUrl = pathToFileURL(resolve(out, 'host-submit.html')).href;
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -367,6 +396,157 @@ try {
     await shot(form, 'form-result-referred-1280');
   });
   await formContext.close();
+
+  // ------------------------------------------------------------------ form, sandboxed iframe without allow-forms
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    watch(page, 'form-sandbox');
+    await page.goto(hostFormUrl);
+    const f = page.frameLocator('#frame');
+    await step('form in a sandboxed iframe without allow-forms: Next works with a click and with Enter', async () => {
+      await f.locator('[data-action="start"]').click();
+      assert.equal(await f.locator('.wz-step').getAttribute('data-step'), 'Loan request');
+      await f.locator('.wz-input').nth(0).fill('180000');
+      await f.locator('.wz-input').nth(0).press('Enter');
+      await f.locator('.wz-step[data-step="Applicant"]').waitFor();
+      await f.locator('[data-action="back"]').click();
+      await f.locator('.wz-step[data-step="Loan request"]').waitFor();
+      assert.equal(await f.locator('.wz-input').nth(0).inputValue(), '180000');
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-step[data-step="Applicant"]').waitFor();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+      assert.equal(await f.locator('[data-action="submit"]').count(), 0, 'no Submit button without the setting');
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ Submit: the result goes to the page that embeds the wizard
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    watch(page, 'submit');
+    await page.goto(hostSubmitUrl);
+    const f = page.frameLocator('#frame');
+    const submit = f.locator('[data-action="submit"]');
+    const fill = async (score) => {
+      const boxes = f.locator('.wz-input');
+      await boxes.nth(0).fill('34');
+      await boxes.nth(1).fill('5200');
+      await boxes.nth(2).fill(score);
+      await f.locator('.wz-radio-row', { hasText: 'Employed' }).first().click();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+    };
+    const got = () => page.evaluate(() => window.got);
+    await step('submit: nothing is sent before the user clicks; the button has the label of the sidecar', async () => {
+      await f.locator('[data-action="start"]').click();
+      for (const [i, v] of ['180000', '0.041', '240'].entries()) await f.locator('.wz-input').nth(i).fill(v);
+      await f.locator('[data-action="next"]').click();
+      await fill('668');
+      assert.equal(await f.locator('.wz-result').getAttribute('data-result'), 'Approved');
+      assert.equal((await submit.innerText()).trim(), 'Submit assessment');
+      assert.ok(await submit.isEnabled());
+      assert.match(await submit.getAttribute('class'), /wz-btn-primary/);
+      assert.doesNotMatch(await f.locator('[data-action="copy"]').getAttribute('class'), /wz-btn-primary/);
+      assert.deepEqual(await got(), []);
+      await shot(page, 'submit-ready', false);
+    });
+    let firstId = '';
+    await step('submit: the parent page says no: the wizard shows the message, and the user can try again', async () => {
+      await submit.click();
+      await f.locator('.wz-export-status.is-error', { hasText: 'The result was not saved. The list is not there.' }).waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'failed');
+      assert.ok(await submit.isEnabled());
+      const sent = await got();
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].origin, 'null', 'a sandboxed frame has no origin');
+      const m = sent[0].data;
+      firstId = m.id;
+      assert.deepEqual(Object.keys(m).sort(), ['completedAt', 'contentVersion', 'decision', 'decisions', 'id', 'inputs', 'model', 'record', 'result', 'type', 'version']);
+      assert.deepEqual({ type: m.type, version: m.version, model: m.model, contentVersion: m.contentVersion, decision: m.decision, result: m.result }, { type: 'dmn-wizard:submit', version: 1, model: 'loan-pre-approval.dmn', contentVersion: '1.0', decision: 'Pre-approval', result: 'Approved' });
+      assert.deepEqual(m.decisions, { 'Pre-approval': 'Approved', 'Credit risk category': 'Medium', Affordability: true });
+      assert.equal(m.inputs.Applicant.employment, 'Employed');
+      assert.equal(Number(m.inputs['Loan request'].amount), 180000);
+      assert.match(m.record, /# Loan pre-approval record[\s\S]*The loan can be pre-approved/);
+      assert.ok(m.id.length >= 16 && Math.abs(Date.now() - Date.parse(m.completedAt)) < 60_000);
+      await shot(page, 'submit-failed', false);
+    });
+    await step('submit: the parent page says yes: "Submitted", and the same answers are not sent twice', async () => {
+      await page.evaluate(() => (window.mode = 'ok'));
+      await submit.click();
+      await f.locator('.wz-export-status', { hasText: 'Submitted. The page has saved the result.' }).waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'done');
+      assert.ok(await submit.isDisabled());
+      assert.equal((await submit.innerText()).trim(), 'Submitted');
+      let sent = await got();
+      assert.equal(sent.length, 2);
+      assert.equal(sent[1].data.id, firstId, 'a second try of the same answers has the same id');
+      await shot(page, 'submit-done', false);
+      // go to a step and come back with the same answers: still submitted
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+      assert.ok(await submit.isDisabled());
+      assert.equal(await submit.getAttribute('data-state'), 'done');
+      assert.equal((await got()).length, 2);
+    });
+    await step('submit: other answers can be sent, with a new id', async () => {
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await fill('600');
+      assert.equal(await f.locator('.wz-result').getAttribute('data-result'), 'Referred');
+      assert.ok(await submit.isEnabled());
+      await submit.click();
+      await f.locator('.wz-export-status', { hasText: 'Submitted.' }).waitFor();
+      const sent = await got();
+      assert.equal(sent.length, 3);
+      assert.notEqual(sent[2].data.id, firstId);
+      assert.equal(sent[2].data.result, 'Referred');
+    });
+    await step('submit: the page is drawn again before the answer comes: it still says "Sending", and it gets the answer', async () => {
+      await page.evaluate(() => (window.mode = 'silent'));
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await fill('610');
+      await submit.click();
+      assert.equal(await submit.getAttribute('data-state'), 'sending');
+      // to a step and back, with the same answers, while the parent page has not answered
+      await f.locator('.wz-inputs-disclosure > .wz-disclosure-button').click();
+      await f.locator('.wz-summary [data-edit="1"]').click();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'sending');
+      assert.ok(await submit.isDisabled(), 'the new page does not send the same answers a second time');
+      assert.equal((await submit.innerText()).trim(), 'Sending…');
+      const sent = await got();
+      assert.equal(sent.length, 4);
+      // now the parent page answers: the page on screen shows it
+      await page.evaluate((id) => document.getElementById('frame').contentWindow.postMessage({ type: 'dmn-wizard:submitted', id, ok: true }, '*'), sent[3].data.id);
+      await f.locator('.wz-export-status', { hasText: 'Submitted. The page has saved the result.' }).waitFor();
+      assert.equal(await submit.getAttribute('data-state'), 'done');
+      assert.ok(await submit.isDisabled());
+      assert.equal((await got()).length, 4);
+    });
+    await ctx.close();
+
+    // the same file in its own tab: there is no page to send to
+    const alone = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const tab = await alone.newPage();
+    watch(tab, 'submit-alone');
+    await tab.goto(submitUrl);
+    await step('submit: in its own tab the button is off and a note says why', async () => {
+      await tab.locator('[data-action="start"]').click();
+      await tab.locator('[data-action="next"]').click();
+      await tab.locator('[data-action="next"]').click();
+      await tab.locator('.wz-result').waitFor();
+      assert.ok(await tab.locator('[data-action="submit"]').isDisabled());
+      assert.match(await tab.locator('.wz-export .wz-note').innerText(), /Submit works only when this guide runs inside another page/);
+    });
+    await alone.close();
+  }
 
   const bareContext = await browser.newContext({ viewport: { width: 360, height: 740 }, deviceScaleFactor: 2 });
   const bare = await bareContext.newPage();

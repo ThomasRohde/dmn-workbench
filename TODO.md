@@ -127,7 +127,9 @@ Known limits and gaps, by part. None of them stops the use of the product.
   Shift F10 only); the agent cannot move nodes, so "tidy the layout" is renames only.
 - A sidecar that was created, saved and then undone is removed on save; there is no general
   "delete file" in the workbench.
-- The fleet insurance sample has no diagram positions, so the Map uses auto layout and is crowded.
+- The line of an element that needs itself (a recursive BKM, such as "Compound" in the fleet sample) is saved
+  with two equal points. The sample file has a small loop written by hand; a save from the workbench writes
+  the two equal points again.
 
 ### Wizard
 
@@ -137,7 +139,8 @@ Known limits and gaps, by part. None of them stops the use of the product.
   in the built HTML file.
 - In a sandboxed frame, Download shows the text instead, and Print is off.
 - Built-in words are English only (the sidecar can replace them).
-- More export targets from the first plan: Microsoft Power Platform, with results in SharePoint Lists.
+- More export targets from the first plan: Microsoft Power Platform. A wizard in a frame can now send its
+  result to the parent page (`export.submit`), and that page can save it to a SharePoint list.
 
 ## Postponed
 
@@ -145,6 +148,8 @@ Known limits and gaps, by part. None of them stops the use of the product.
   to a later project, if needed. The study and design are in
   `docs/background/copilot-model-functions-study.md`; a test extension that shows which Copilot SDK routes work
   is in `docs/background/model-probe-extension.mjs.txt` (not installed, not run).
+- **Import of decision logs from Excel or CSV** (GitHub issue 62). Postponed by Thomas on 4 December 2026:
+  "Skip excel for now".
 - **Real PMML scoring** (scorecards, trees, regression from `.pmml` files). Not asked for yet; noted
   in the study as a separate, smaller feature.
 

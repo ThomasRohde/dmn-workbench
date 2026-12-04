@@ -798,7 +798,7 @@ const exampleKey = (a: { computedColumns?: string[] }) => (a.computedColumns ? '
 function describeCheck(model: DmnModel, el: AnyNode) {
   const a = checkOf(model, el);
   return {
-    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason,
+    element: el.kind === 'textAnnotation' ? el.id : el.name, status: a.status, summary: checkLabel(a), reason: a.reason, allowedOverlaps: a.allowedOverlaps, note: a.note,
     // An example has a value for each column. When a column is computed, such a value is not an input of the model,
     // so the answer does not call the example "inputs" and says which columns are computed.
     ...(a.computedColumns ? { computedColumns: a.computedColumns, exampleNote: a.exampleNote } : {}),
