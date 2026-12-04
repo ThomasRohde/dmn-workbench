@@ -44,6 +44,15 @@ describe('the lines of a label', () => {
   it('drops half of a character pair from a text', () => {
     expect(esc('a\uD83Db\uDE00c \u{1F600}')).toBe('abc \u{1F600}');
   });
+  it('stops measuring when it has the lines that show', () => {
+    let calls = 0;
+    const counted = (text: string, f: Font) => { calls++; return measure(text, f); };
+    const lines = wrapText('x'.repeat(4000) + ' ' + 'word '.repeat(2000), 156, 2, font, counted);
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toBe('x'.repeat(22));
+    expect(lines[1]).toBe('x'.repeat(21) + '…');
+    expect(calls).toBeLessThan(200);
+  });
   it('keeps the line breaks of a note', () => {
     expect(wrapText('first\n\nthird line', 200, 5, font, measure, true)).toEqual(['first', '', 'third line']);
   });
