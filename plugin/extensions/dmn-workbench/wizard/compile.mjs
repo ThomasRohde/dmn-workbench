@@ -12204,6 +12204,21 @@ var EngineImpl = class _EngineImpl {
     issues.push(...run.graphIssues.get(unit.key(e.id)) ?? [], ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
   }
+  missingInputs(inputs, decisions) {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now : void 0));
+    run.loadInputs(inputs ?? {}, []);
+    const targets = decisions === void 0 ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
+    const out = [];
+    const seen = /* @__PURE__ */ new Set();
+    for (const t of targets) {
+      for (const i of this.inputsOf(t)) {
+        if (seen.has(i.id)) continue;
+        seen.add(i.id);
+        if (run.missing.has(i.id)) out.push(i.name);
+      }
+    }
+    return out;
+  }
   inputsOf(decision) {
     const seen = /* @__PURE__ */ new Set();
     const found = /* @__PURE__ */ new Set();
@@ -12698,6 +12713,8 @@ var Run = class _Run {
   constructor(engine2, rt, parent) {
     this.rt = rt;
     this.inputs = /* @__PURE__ */ new Map();
+    /** The inputs that got no value: the id for an input of the main model, the key for an imported one. */
+    this.missing = /* @__PURE__ */ new Set();
     this.overrides = /* @__PURE__ */ new Map();
     this.results = /* @__PURE__ */ new Map();
     this.visiting = [];
@@ -12754,6 +12771,7 @@ var Run = class _Run {
           used.add(e.name);
           used.add(e.id);
           raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+          found = own(values, e.name) || own(values, e.id);
         } else {
           const namespace = unit.model.namespace;
           for (const key of [`${namespace}#${e.id}`, `${namespace}#${e.name}`]) if (own(values, key)) take(values[key], key);
@@ -12770,6 +12788,7 @@ var Run = class _Run {
             if (own(node, e.name)) take(node[e.name], parts2[0]);
           }
         }
+        if (!found) this.missing.add(unit === root ? e.id : unit.key(e.id));
         const label = unit.qualify(e.name);
         const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)

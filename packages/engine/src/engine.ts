@@ -89,6 +89,12 @@ export interface Engine {
    */
   inputsOf(decision?: string): EngineInput[];
   /**
+   * The names of the inputs that `inputs` gives no value, and that a decision needs (the given decisions, or
+   * all). An input of an imported model has its qualified name. The engine reads such an input as null and
+   * says nothing, so a host can warn with this.
+   */
+  missingInputs(inputs: InputValues, decisions?: string | string[]): string[];
+  /**
    * Finds a type by the name that a `typeRef` has, also a type of an imported model (`rates.tCustomer`).
    * `importName` says in which model the `typeRef` is written ('' or nothing: the main model).
    */
@@ -498,6 +504,22 @@ export class EngineImpl implements Engine {
     const value = fn.invoke(values);
     issues.push(...(run.graphIssues.get(unit.key(e.id)) ?? []), ...run.issuesSince(0, where, unit));
     return { value, json: toJson(value), issues, invocations: run.invocations };
+  }
+
+  missingInputs(inputs: InputValues, decisions?: string | string[]): string[] {
+    const run = new Run(this, new Runtime(this.options.now ? () => this.options.now! : undefined));
+    run.loadInputs(inputs ?? {}, []);
+    const targets = decisions === undefined ? this.decisions().map((d) => d.id) : Array.isArray(decisions) ? decisions : [decisions];
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const t of targets) {
+      for (const i of this.inputsOf(t)) {
+        if (seen.has(i.id)) continue;
+        seen.add(i.id);
+        if (run.missing.has(i.id)) out.push(i.name);
+      }
+    }
+    return out;
   }
 
   inputsOf(decision?: string): EngineInput[] {
@@ -1042,6 +1064,8 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
 
 class Run {
   inputs = new Map<string, FeelValue>();
+  /** The inputs that got no value: the id for an input of the main model, the key for an imported one. */
+  missing = new Set<string>();
   overrides = new Map<string, FeelValue>();
   results = new Map<string, DecisionResult>();
   private visiting: string[] = [];
@@ -1110,6 +1134,7 @@ class Run {
           used.add(e.name);
           used.add(e.id);
           raw = Object.prototype.hasOwnProperty.call(values, e.name) ? values[e.name] : values[e.id];
+          found = own(values, e.name) || own(values, e.id);
         } else {
           // An input of an imported model is one input, also when the model is imported under two names.
           // Its value can be given by namespace, under each qualified name, or nested under the import names.
@@ -1129,6 +1154,7 @@ class Run {
             if (own(node, e.name)) take(node[e.name], parts[0]);
           }
         }
+        if (!found) this.missing.add(unit === root ? e.id : unit.key(e.id));
         const label = unit.qualify(e.name);
         const where: Where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
         if (conflict)

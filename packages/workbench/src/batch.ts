@@ -5,6 +5,7 @@
 import * as engine from './engine';
 import type { DmnModel } from './engine';
 import { matchesExpected } from './tests-file';
+import { missingInputWarnings } from './input-check';
 
 /** The most rows in one call. A larger data set goes in several calls. */
 export const BATCH_MAX_ROWS = 5000;
@@ -79,7 +80,9 @@ export function evaluateBatch(model: DmnModel, input: Record<string, unknown>) {
         // A name in "expect" that is not a decision is a mismatch of that row (see below), not an error of the evaluation.
         const issues = evaluation.issues.filter(i => i.code !== 'UNKNOWN_DECISION');
         const errors = issues.filter(i => i.severity === 'error').map(i => i.message);
-        r = { values: evaluation.values, problems: issues.length ? issues.map(i => i.message) : undefined, errors: errors.length ? errors : undefined };
+        // An input with no value reads as null, and the engine says nothing. A row can then match for a wrong reason.
+        const problems = [...issues.map(i => i.message), ...missingInputWarnings(runner as never, inputs, targets)];
+        r = { values: evaluation.values, problems: problems.length ? problems : undefined, errors: errors.length ? errors : undefined };
       } catch (e) {
         r = { error: String((e as Error).message ?? e) };
       }
