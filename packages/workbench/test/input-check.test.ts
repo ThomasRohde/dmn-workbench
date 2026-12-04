@@ -9,6 +9,8 @@ import type { DmnModel } from '../src/engine';
 import { caseNotes, noteFields, warningsOf, warningNote } from '../src/input-check';
 import { evaluateBatch } from '../src/batch';
 import { parseTests } from '../src/tests-file';
+import { createEngine } from '../src/engine';
+import { setImportedModels } from '../src/imports/registry';
 
 const sample = (name: string) => readFileSync(new URL('../samples/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 /** The loan model, with one more input: a list of applicants. No decision reads it. */
@@ -107,5 +109,29 @@ describe('evaluate_cases', () => {
     const all = evaluateBatch(loan(), { include: 'all', cases: [{ id: 2, inputs: { Applicant: { ...rest, credit_score: 700 }, 'Loan request': request } }] });
     expect(all.rows[0].problems?.join(' ')).toContain('has the field "credit_score"');
     expect(all.warning).toBeUndefined();
+  });
+});
+
+describe('an input of an imported model', () => {
+  const order = { amount: 1000, express: false };
+  const customer = { name: 'Ann', region: 'North', 'loyalty years': 1 };
+  const withRates = (inputs: Record<string, unknown>) => {
+    const rates = engine.parseDmn(sample('rates.dmn')).model!;
+    setImportedModels({ [rates.namespace]: rates } as never);
+    try {
+      const model = engine.parseDmn(sample('quote-with-rates.dmn')).model as unknown as DmnModel;
+      return { rates, notes: caseNotes(model, inputs, createEngine(model).evaluate(inputs) as never) };
+    } finally {
+      setImportedModels({});
+    }
+  };
+  it('with no value gives a warning', () => {
+    expect(withRates({ Order: order }).notes.inputWarnings).toEqual(['The input "rates.Customer" has no value. A decision reads it, and gets null.']);
+  });
+  it('has no warning when the value comes in one of the forms that the engine takes', () => {
+    expect(withRates({ Order: order, 'rates.Customer': customer }).notes.inputWarnings).toEqual([]);
+    expect(withRates({ Order: order, rates: { Customer: customer } }).notes.inputWarnings).toEqual([]);
+    const ns = withRates({ Order: order }).rates.namespace;
+    expect(withRates({ Order: order, [ns + '#Customer']: customer }).notes.inputWarnings).toEqual([]);
   });
 });
