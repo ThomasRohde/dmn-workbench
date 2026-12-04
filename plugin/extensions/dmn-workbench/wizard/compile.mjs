@@ -12483,8 +12483,6 @@ var EngineImpl = class _EngineImpl {
         const manyRules = expr.hitPolicy === "RULE ORDER" || expr.hitPolicy === "OUTPUT ORDER" || expr.hitPolicy === "COLLECT" && !expr.aggregation;
         if (manyRules && shape === "single")
           add("warning", "RESULT_TYPE", `The table of "${e.name}" gives a list (hit policy ${expr.hitPolicy}${expr.hitPolicy === "COLLECT" ? " with no aggregation" : ""}), but the type "${type}" of "${e.name}" is one value. The result does not fit the type, so a decision that reads "${e.name}" gets no value.${expr.hitPolicy === "COLLECT" ? " Set an aggregation (SUM, MIN, MAX or COUNT), or" : " Change the hit policy, or"} give "${e.name}" a type that is a list.`, e);
-        else if (expr.hitPolicy === "COLLECT" && expr.aggregation && shape === "list")
-          add("warning", "RESULT_TYPE", `The table of "${e.name}" gives one number (hit policy COLLECT with ${expr.aggregation}), but the type "${type}" of "${e.name}" is a list. Remove the aggregation, or give "${e.name}" the type number.`, e);
       }
     }
     const state = /* @__PURE__ */ new Map();
