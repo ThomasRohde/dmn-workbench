@@ -6,6 +6,20 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A built wizard can send its result to the page that embeds it.** With `export.submit` in the sidecar
+  (and `submit` in `explicitActions`), the result page has a Submit button. A click posts the result to
+  the parent page: the decision, its result, all decisions, the inputs and the Markdown record. The
+  parent page answers, and the wizard shows "Submitted" or the error. The same answers are not sent
+  twice. Nothing is sent before the click, and without the setting the wizard is as before. See
+  "Submit" in `docs/wizard-sidecar.md`.
+
+### Fixed
+
+- A form wizard in a sandboxed frame without `allow-forms` (Microsoft Teams, some SharePoint web parts)
+  could not go to the next step: "Next" did nothing. It works now, with a click and with Enter.
+
 ## [0.5.3] - 2026-12-03
 
 ### Fixed

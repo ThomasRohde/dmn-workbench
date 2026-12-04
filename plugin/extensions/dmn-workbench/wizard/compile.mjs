@@ -14059,6 +14059,11 @@ function sentence(name) {
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
 }
 
+// ../wizard/src/submit.ts
+function isTargetOrigin(text) {
+  return text === "*" || /^https?:\/\/[^\s/?#@]+$/i.test(text);
+}
+
 // ../wizard/src/validate.ts
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 var CONTROLS = ["single", "multiple-or-exclusive"];
@@ -14069,7 +14074,7 @@ var ROUTE_NODES = ["scope", "handover", "requirements", "roster", "designs", "co
 var ROUTE_TEXTS = ["title", "here", "notApproved", "empty", "compared", "preferred", "mitigation", "boundary"];
 var PRESENTATION_TEXTS = ["title", "intro", "disclaimer", "helpDisclosure", "whyTitle", "sourceLabel", "conditionsTitle", "back", "restart"];
 var ADR_LISTS = ["decisionContext", "tradeOffReview", "deliveryReview", "governanceReview", "sources"];
-var EXPORT_ACTIONS = ["print", "download-markdown", "copy"];
+var EXPORT_ACTIONS = ["print", "download-markdown", "copy", "submit"];
 var GUIDED_KEYS = [
   "schemaVersion",
   "mode",
@@ -14328,6 +14333,21 @@ function exportShape(exp, c, required) {
     if (typeof a !== "string") c.error(`${p}[${i}]`, `Entry ${i + 1} of "explicitActions" must be text, but it is ${describe2(a)}.`);
     else if (!EXPORT_ACTIONS.includes(a)) c.warn(`${p}[${i}]`, `"${a}" is not a known export action, so it does nothing. Known actions: ${EXPORT_ACTIONS.join(", ")}.`);
   });
+  submitShape(exp, list2.includes("submit"), c);
+}
+function submitShape(exp, asked, c) {
+  const p = "export.submit";
+  if (!has4(exp, "submit") || exp.submit === void 0) {
+    if (asked) c.error(p, `"explicitActions" has submit, but "export.submit" is missing. Add it with "targetOrigin": the origin of the page that embeds the wizard (for example https://example.sharepoint.com), or '*' for any page.`);
+    return;
+  }
+  const submit = c.map(exp, "submit", "export");
+  if (!submit) return;
+  if (!asked) c.warn(p, '"export.submit" is set, but "explicitActions" does not have submit, so there is no Submit button. Add submit to the list.');
+  const origin = c.text(submit, "targetOrigin", p);
+  if (origin !== void 0 && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
+  c.text(submit, "label", p, false);
+  c.unknownKeys(submit, ["targetOrigin", "label"], p);
 }
 function whyBlock(o, path, c) {
   const why = c.map(o, "why", path);
@@ -14999,6 +15019,9 @@ var BASE_CSS = (
 .wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }
 .wz-export-status:empty { display: none; }
+.wz-export-buttons .wz-submit-status { flex: 0 0 100%; margin: 0; }
+.wz-export-status.is-error { color: var(--wz-danger, #b42318); }
+.wz-btn[data-action="submit"][data-state="done"]:disabled { opacity: 1; background: var(--wz-success); color: #fff; }
 .wz-note { font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
 .wz-record-panel { display: flex; flex-direction: column; gap: 6px; }
 .wz-record-text { width: 100%; padding: 12px; border: 1px solid var(--wz-n-300); border-radius: 4px; background: var(--wz-sand); font: 12px/18px var(--wz-mono); color: var(--wz-ink); resize: vertical; }

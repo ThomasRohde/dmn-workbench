@@ -34,7 +34,8 @@ The CLI prints each problem as `file:line:column  error  path: message` and ends
 
 One file. Inline style, inline engine script, inline wizard script, and the DMN XML and the checked
 sidecar as JSON. The YAML parser is not in the file. No network, fonts, images or storage.
-It runs from `file://` and inside `<iframe sandbox="allow-scripts">`.
+It runs from `file://` and inside `<iframe sandbox="allow-scripts">`. It does not need `allow-forms`.
+With `export.submit` in the sidecar, a wizard in a frame can send its result to the parent page (see `docs/wizard-sidecar.md`, "Submit").
 
 - Content-Security-Policy: `default-src 'none'`, and only the three inline blocks are allowed by their SHA-256 hash. No `unsafe-inline`.
 - In a sandboxed frame the clipboard, downloads and print can be blocked. Copy then selects the record in a text area; Download shows the same text; Print is switched off with a note.
