@@ -208,6 +208,8 @@ describe('sidecar operations from the agent', () => {
     expect(applySidecarOperations(null, [{ op: 'set_sidecar', path: 'presentation.title', value: 'New' }])).toBe('presentation:\n  title: New\n');
     expect(() => applySidecarOperations(sidecar, [{ op: 'remove_sidecar', path: 'nothing.here' }])).toThrow(/has no/);
     expect(() => applySidecarOperations(sidecar, [{ op: 'set_sidecar', path: 'a' }])).toThrow(/needs "value"/);
+    expect(() => applySidecarOperations(sidecar, [{ op: 'set_sidecar', path: 'presentation.title', value: 'New', aggregation: 'SUM' } as never])).toThrow(/set_sidecar does not know the field "aggregation"\. Its fields are: path, value/);
+    expect(() => applySidecarOperations(sidecar, [{ op: 'remove_sidecar', path: 'presentation.title', value: 1 } as never])).toThrow(/remove_sidecar does not know the field "value"/);
   });
 });
 
