@@ -559,8 +559,18 @@ function makeProposal(input: ProposalInput, id: string) {
     if (t.error) throw new Error(t.error);
     tests = t.doc;
   }
+  let withoutEffect: string[] = [];
   if (Array.isArray(input.operations)) {
-    applyOperations(model, tests, input.operations.filter(op => !isSidecarOperation(op)));
+    // the place of an operation in a message is its place in the list that the assistant sent
+    const place = new Map(input.operations.map((op, i) => [op, i]));
+    const modelOps = input.operations.filter(op => !isSidecarOperation(op));
+    try {
+      withoutEffect = applyOperations(model, tests, modelOps).withoutEffect;
+    } catch (e) {
+      if (e instanceof Error) e.message = e.message.replace(/^Operation (\d+) /, (_m, n) => `Operation ${place.get(modelOps[Number(n) - 1])! + 1} `);
+      throw e;
+    }
+    withoutEffect = withoutEffect.map(t => t.replace(/^Operation (\d+) /, (_m, n) => `Operation ${place.get(modelOps[Number(n) - 1])! + 1} `));
     const sidecarOps = input.operations.filter(isSidecarOperation);
     if (sidecarOps.length) sidecar = applySidecarOperations(sidecar, sidecarOps);
   }
@@ -582,6 +592,7 @@ function makeProposal(input: ProposalInput, id: string) {
   const answer = {
     proposalId: proposal.id, status: 'waiting for the user to accept or reject',
     changes: changes.map(c => c.text),
+    ...(withoutEffect.length ? { operationsWithoutEffect: withoutEffect, note: 'Some operations changed nothing (the model had that value already, or the operation had nothing to set). They are in "operationsWithoutEffect". Check them before you tell the user that the change is complete.' } : {}),
     issues: proposal.issues.map(i => `${i.severity}: ${i.message}`),
     tableChecks: [...new Set(changes.map(c => c.elementId))].map(id => findNode(model, id)).filter((el): el is AnyNode => !!el && hasTable(el)).map(el => describeCheck(model, el)),
     testsWithThisChange: { passed: counts.passed, failed: counts.failed, failedCases: tests.cases.filter((_c, i) => proposal.results[i]?.pass === false).map(c => c.name) },

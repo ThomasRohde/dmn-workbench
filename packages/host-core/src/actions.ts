@@ -40,7 +40,7 @@ const OPERATIONS =
   'set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With "entry" (the name of an entry of a boxed context, "result" for the last one) or "path" (as in the request, for example "entry0/body") it changes only that one expression inside a boxed expression; ' +
   'add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; ' +
   'add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); ' +
-  'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?}; ' +
+  'add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?} sets the description of an element and the question of a decision: give at least one of the two ("" removes it); ' +
   'add_annotation {text, attachTo?: [names of the elements that the note is about], position?: right|left|above|below (side of the first element, default right) or {x, y}} adds a note (a DMN text annotation) to the diagram, with a line to each element; it explains something to the reader and changes no result; update_annotation {annotation (the id of the note, or its text), text}; remove_annotation {annotation}; ' +
   'add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example "\\"Low\\", \\"Medium\\", \\"High\\"" or ">= 18"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? ("" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names]}; remove_type {name}; ' +
   'add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; ' +
@@ -83,7 +83,7 @@ export const ACTIONS: ActionInfo[] = [
   // ---- build
   {
     name: 'propose_change', group: 'Build',
-    description: 'The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can, and the smallest one that does the job: set_cell for one cell, set_expression for one expression, update_rule for one rule. Use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text. When there is more than one good way to do what the user asks, give two to four in "alternatives": the user sees them as choices, looks at each one and accepts one. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
+    description: 'The only way to change the model, the tests or the wizard sidecar. Never edit the .dmn, .tests.yaml or .wizard.yaml files yourself while the workbench is open. The workbench shows your change as a proposal in a different colour. The model does not change until the user accepts it. The answer lists the changes, the operations that changed nothing ("operationsWithoutEffect"), the problems of the proposed model, the gap and overlap status of each changed table, and the test results with the change. Use small operations when you can, and the smallest one that does the job: set_cell for one cell, set_expression for one expression, update_rule for one rule. Use "dmn" (the full new DMN XML) only for large changes such as a new model from a policy text. When there is more than one good way to do what the user asks, give two to four in "alternatives": the user sees them as choices, looks at each one and accepts one. A new proposal replaces a proposal that is still waiting. Call get_proposal_status later to see if the user accepted.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -109,7 +109,27 @@ export const ACTIONS: ActionInfo[] = [
               to: { type: 'integer', minimum: 1, description: 'move_rule: the new position of the rule, from 1.' },
               entry: { ...text, description: 'set_expression: the name of one entry of a boxed context. Only that entry changes.' },
               allowedValues: { ...text, description: 'Unary tests text, for example "\\"Low\\", \\"High\\"" or "[0..100]".' },
-              note: text, name: text, kind: text, typeRef: text, text: text, hitPolicy: text, label: text,
+              note: text, name: text, kind: text, typeRef: text, hitPolicy: text, label: text,
+              text: { ...text, description: 'set_expression, set_cell, add_annotation and update_annotation: the new text. Not for set_description: that one takes "description" and "question".' },
+              description: { ...text, description: 'set_description, add_element, add_input: the description of the element ("" removes it). add_test_case, update_test_case: why the case exists.' },
+              question: { ...text, description: 'set_description, add_element: the question that a decision answers ("" removes it).' },
+              requires: { description: 'add_requirement: the name of the element that "element" reads or calls. add_element: a list of such names.' },
+              usedBy: { type: 'array', items: text, description: 'add_element, add_input: the names of the elements that read or call the new element.' },
+              expression: { ...text, description: 'add_element: the FEEL expression of the new decision or BKM. set_column: the new expression of an input column.' },
+              parameters: { type: 'array', description: 'add_element with kind bkm: the parameters, each {name, typeRef?}.', items: { type: 'object', properties: { name: text, typeRef: text }, required: ['name'] } },
+              index: { type: 'integer', minimum: 1, description: 'add_rule: the position of the new rule, from 1. Default: at the end.' },
+              inputs: { description: 'set_table: the input columns, each {expression, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name.' },
+              outputs: { type: 'array', description: 'set_table: the output columns, each {name?, typeRef?}.' },
+              rules: { type: 'array', description: 'set_table: the rules, each {when: [...], then: [...], note?}.' },
+              expect: { type: 'object', description: 'add_test_case, update_test_case: the expected result of each decision that the case checks, by decision name.' },
+              newName: { ...text, description: 'update_test_case: a new name for the case.' },
+              defaultOutput: { ...text, description: 'set_column: the default value of an output column, as FEEL text.' },
+              isCollection: { type: 'boolean', description: 'add_type, update_type: the type is a list of its base type.' },
+              fields: { type: 'array', description: 'add_type, update_type: the fields of a structure, each {name, typeRef?, allowedValues?}.' },
+              removeFields: { type: 'array', items: text, description: 'update_type: the names of the fields to remove.' },
+              file: { ...text, description: 'add_import: the path of the .dmn file to import, from the workspace root.' },
+              import: { ...text, description: 'rename_import, remove_import: the name of the import.' },
+              removeUses: { type: 'boolean', description: 'remove_import: also remove the uses of its elements. Without it, an import that is used is refused.' },
               path: { description: 'Sidecar operations: where in the sidecar, as a list of keys and list positions (["steps", 0, "title"]) or as text ("steps[0].title").' },
               value: { description: 'Sidecar operations: the new value.' },
             },
