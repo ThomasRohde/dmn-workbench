@@ -412,7 +412,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.evaluate(() => window.__workbench.setFormats('neutral'));
 
   // the test case editor: a list is a table with rows to add and remove, not JSON text
-  await page.locator('.cases tbody tr.failed').first().dblclick();
+  // (a double click on the row can land on a summary button, which opens the viewer)
+  await page.locator('.cases tbody tr.failed').first().locator('button[aria-label^="Edit case"]').click();
   await page.waitForSelector('.case-dialog');
   const vehicles = page.locator('.case-dialog .list-field[data-list="table"]').first();
   const fieldTexts = await page.locator('.case-dialog input[type="text"]').evaluateAll(els => els.map(e => e.value));
