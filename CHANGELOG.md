@@ -13,6 +13,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and mismatches, and for each row that does not match its id with the expected and the actual value.
   It uses the open model with its unsaved changes, changes nothing, and leaves the saved test cases as
   they are. Up to 5000 rows in one call. (Issue 61)
+- **The assistant can make a new model.** The new action `create_model` takes a path in the workspace and
+  a name. It makes an empty model in a new `.dmn` file, shows a message with the file name, and opens the
+  model. A file that exists is never replaced. When the open model has unsaved changes, or a proposal
+  waits, the file is made but not opened, and the answer says what to do. `get_model_summary` now gives
+  the namespace of the model. (Issue 60)
 - `get_element` shows what is inside a boxed conditional, filter, for, some or every. The answer has
   `boxed` (each part with its role and its FEEL text, for example the list and the condition of a
   filter) and `xml` (the XML of that expression only). The text of the element shows the parts too.
@@ -26,6 +31,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The example of a gap or an overlap has no impossible count any more, such as -1 claims or 2.5
+  vehicles. The table check knows that `count(...)`, `string length(...)`, and sums of them (also
+  through a decision or a business knowledge model) are whole numbers from 0 up. A table on a count
+  with the rules 0, 1 and "> 1" is now complete without a list of allowed values.
+- `analyze_table` and `validate_model` say when an example is not a set of inputs. When a column of
+  the table is computed, the example is in `exampleColumnValues`, and `computedColumns` and
+  `exampleNote` name the computed columns. (Issue 59)
 - A form wizard in a sandboxed frame without `allow-forms` (Microsoft Teams, some SharePoint web parts)
   could not go to the next step: "Next" did nothing. It works now, with a click and with Enter.
 - `propose_change`: a typed assistant can now send every field of every operation. The schema did not

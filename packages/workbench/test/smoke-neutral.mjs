@@ -2,7 +2,7 @@
 // A host such as the desktop app tells the page `assistant: "mcp"` (or "none"). The page then has no request
 // buttons, and the word "Copilot" shows nowhere: not in a text, not in a tooltip, not in a label for screen
 // readers, and not in Help. A proposal of an assistant still shows, with Accept and Reject and neutral words.
-import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -123,6 +123,38 @@ export async function neutralChecks({ browser, startServer, samples, port, check
       await page.click('.views button:has-text("Wizard")');
       await page.waitForTimeout(600);
       await clean('in the Wizard view of a model with no sidecar');
+      // create_model (issue 60): a new file, opened; a file that is there is never replaced; the open model is kept
+      const made = await action('create_model', { path: 'examples/workload-placement', name: 'Workload placement' });
+      await page.waitForTimeout(600);
+      const madeSummary = await action('get_model_summary');
+      const madeText = await readFile(join(ws, 'examples', 'workload-placement.dmn'), 'utf8').catch(() => '');
+      check(`${kind}: create_model makes a new file and opens it; the summary has its name and namespace`,
+        made.result?.created === 'examples/workload-placement.dmn' && made.result?.opened === true && made.result?.namespace === 'https://example.org/dmn/workload-placement'
+        && madeSummary.result?.file === 'examples/workload-placement.dmn' && madeSummary.result?.name === 'Workload placement' && madeSummary.result?.namespace === 'https://example.org/dmn/workload-placement'
+        && madeSummary.result?.unsavedChanges === false && /name="Workload placement"/.test(madeText),
+        JSON.stringify([made, madeSummary.result?.file, madeSummary.result?.name, madeSummary.result?.namespace]).slice(0, 300));
+      const twice = await action('create_model', { path: 'examples/workload-placement.dmn', name: 'Other' });
+      const outside = await action('create_model', { path: '../outside.dmn' });
+      check(`${kind}: create_model never replaces a file, and stays inside the workspace`, /exists already\. Nothing was changed/.test(twice.error ?? '') && (await readFile(join(ws, 'examples', 'workload-placement.dmn'), 'utf8')) === madeText && /outside the workspace/.test(outside.error ?? ''), JSON.stringify([twice, outside]).slice(0, 300));
+      await action('propose_change', { title: 'First input', operations: [{ op: 'add_input', name: 'Workload', typeRef: 'string' }] });
+      await page.waitForSelector('.proposal');
+      const waiting = await action('create_model', { path: 'examples/second.dmn' });
+      await page.waitForTimeout(300);
+      check(`${kind}: create_model with a waiting proposal makes the file, and the open model and the proposal stay`,
+        waiting.result?.created === 'examples/second.dmn' && waiting.result?.opened === false && /proposal "First input" waits/.test(waiting.result?.note ?? '') && (await count('.proposal')) === 1
+        && (await page.evaluate(() => window.__workbench.getState().filePath)) === 'examples/workload-placement.dmn', JSON.stringify(waiting).slice(0, 300));
+      await page.click('.proposal button:has-text("Accept")');
+      await page.waitForSelector('.proposal', { state: 'detached' });
+      const unsaved = await action('create_model', { path: 'examples/third.dmn', open: true });
+      await page.waitForTimeout(300);
+      const kept = await page.evaluate(() => { const s = window.__workbench.getState(); return [s.filePath, s.model.drgElements.map(e => e.name).join()]; });
+      check(`${kind}: create_model with unsaved changes makes the file, keeps the changes, and says what to do`,
+        unsaved.result?.created === 'examples/third.dmn' && unsaved.result?.opened === false && /has unsaved changes, and they are kept/.test(unsaved.result?.note ?? '') && /open_file with "examples\/third.dmn"/.test(unsaved.result?.note ?? '')
+        && kept[0] === 'examples/workload-placement.dmn' && kept[1] === 'Workload' && (await action('get_model_summary')).result?.unsavedChanges === true, JSON.stringify([unsaved, kept]).slice(0, 300));
+      const notOpened = await action('create_model', { path: 'examples/fourth.dmn', open: false });
+      check(`${kind}: create_model with open: false only makes the file`, notOpened.result?.opened === false && (await page.evaluate(() => window.__workbench.getState().filePath)) === 'examples/workload-placement.dmn', JSON.stringify(notOpened).slice(0, 200));
+      await page.keyboard.press('Control+s');
+      await page.waitForTimeout(600);
       const opened = await action('open_file', { path: 'models/zz-empty.dmn' });
       await page.waitForTimeout(600);
       await page.click('.views button:has-text("Map")');

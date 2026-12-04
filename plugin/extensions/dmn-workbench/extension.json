@@ -118,6 +118,30 @@
           "description": "[Build] Lists the .dmn files in the workspace and says which have a tests file next to them."
         },
         {
+          "name": "create_model",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Path of the new .dmn file, relative to the workspace root, for example \"examples/workload-placement.dmn\". Folders that do not exist are made. \".dmn\" is added when it is missing."
+              },
+              "name": {
+                "type": "string",
+                "description": "The name of the model. Left out: the file name without \".dmn\"."
+              },
+              "open": {
+                "type": "boolean",
+                "description": "false: make the file but do not open it. Left out: open it."
+              }
+            },
+            "required": [
+              "path"
+            ]
+          },
+          "description": "[Build] Makes a new, empty model in a new .dmn file of the workspace, and opens it. Give the path from the workspace root and the name of the model. The user sees a message with the name of the new file. A file that exists is never replaced: the action then fails and changes nothing. When the open model has unsaved changes, or a proposal waits for the user, the file is made but not opened, the open model stays as it is, and the answer says what to do (opened: false). The answer has the path, the name and the namespace of the new model. Then build the model with propose_change."
+        },
+        {
           "name": "open_file",
           "inputSchema": {
             "type": "object",
@@ -168,7 +192,7 @@
               "element"
             ]
           },
-          "description": "[Check] Gap and overlap check of one decision table. Returns status (complete, problems or unknown), a note when rules match together and the hit policy allows it (FIRST, PRIORITY, COLLECT, RULE ORDER, OUTPUT ORDER, and ANY when the rules give the same output: allowedOverlaps is the number of such groups of rules, and the summary is then \"No gaps. Overlaps are allowed\" and not \"No gaps or overlaps\"), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example of input values. To fix a gap or overlap, call propose_change with add_rule or update_rule."
+          "description": "[Check] Gap and overlap check of one decision table. Returns status (complete, problems or unknown), a note when rules match together and the hit policy allows it (FIRST, PRIORITY, COLLECT, RULE ORDER, OUTPUT ORDER, and ANY when the rules give the same output: allowedOverlaps is the number of such groups of rules, and the summary is then \"No gaps. Overlaps are allowed\" and not \"No gaps or overlaps\"), each gap (input values that no rule covers) and each overlap (input values that more than one rule covers, with the rule numbers and whether the outputs differ), all with an example. An example gives one value for each column of the table. A count is never below 0 in an example. When a column is computed (for example count(Fleet.vehicles), or the result of another decision), the example is in exampleColumnValues, not exampleInputs: computedColumns names those columns, and their values are not inputs for evaluate_case. Find inputs that give these values, and check with evaluate_case that no rule matches. To fix a gap or overlap, call propose_change with add_rule or update_rule."
         },
         {
           "name": "run_tests",

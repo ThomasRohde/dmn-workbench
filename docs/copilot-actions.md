@@ -13,7 +13,7 @@ The lists in this document are made from the code.
 
 ## Agent actions
 
-The canvas has the id `dmn-workbench`. It registers 23 actions in four groups: Build, Check, Test and Explain.
+The canvas has the id `dmn-workbench`. It registers 24 actions in four groups: Build, Check, Test and Explain.
 The description that the agent sees starts with the group in brackets, for example `[Explain]`.
 
 In the tables, "element" is the name or the id of a decision, a BKM, an input data element or a decision service.
@@ -24,7 +24,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 
 | Action | Input | What it returns |
 |---|---|---|
-| `get_model_summary` | None | The open file, unsaved changes or not, each element with its kind, type and connections, the imports, the data types, the problems, the result of each test case, and the proposal that waits. The agent starts here. |
+| `get_model_summary` | None | The open file, unsaved changes or not, the name and the namespace of the model, each element with its kind, type and connections, the imports, the data types, the problems, the result of each test case, and the proposal that waits. The agent starts here. |
 | `get_selection` | None | What the user selected: the element with its full table or FEEL, and the test case with its inputs, expected results and the values that the engine gave. |
 | `get_element` | `element` | One element in full: type, what it reads, calls and is used by, and its logic as text and as data. For a boxed conditional, filter, for, some or every (kept as XML, with no editor): `boxed` has the kind, the name of each item, and the parts with their role, what the role means and the FEEL text (`in` and `match` of a filter; `if`, `then` and `else`); `xml` has the XML of that expression only. |
 | `get_neighbourhood` | `element`, `depth` (1 to 3, default 1) | The element and the elements around it: what it reads and calls, and what uses it, each with its logic. Also its knowledge sources and notes. |
@@ -40,7 +40,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 | Action | Input | What it returns |
 |---|---|---|
 | `validate_model` | None | The problems of the whole model, the gap and overlap check of each decision table, the input data that no decision reads, the elements with no logic, and the test counts. |
-| `analyze_table` | `element` | The gap and overlap check of one decision table: the status (complete, problems or unknown), each gap and each overlap with example input values. For an overlap: the rule numbers, and whether the outputs differ. When rules match together and the hit policy allows it (First, Priority, Collect and the others that are not Unique), that is not a problem: the answer has `allowedOverlaps` (how many groups of rules) and a `note` that says how the hit policy decides, and the summary is "No gaps. Overlaps are allowed". |
+| `analyze_table` | `element` | The gap and overlap check of one decision table: the status (complete, problems or unknown), each gap and each overlap with an example. An example gives one value for each column of the table (`exampleInputs`). When a column is computed, such as `count(Fleet.vehicles)` or the result of another decision, its value is not an input of the model: the example is then in `exampleColumnValues`, and `computedColumns` and `exampleNote` say which columns are computed. The check knows that a count is never below 0 and is a whole number, so an example has no -1 claims. For an overlap: the rule numbers, and whether the outputs differ. When rules match together and the hit policy allows it (First, Priority, Collect and the others that are not Unique), that is not a problem: the answer has `allowedOverlaps` (how many groups of rules) and a `note` that says how the hit policy decides, and the summary is "No gaps. Overlaps are allowed". |
 | `validate_wizard` | `sidecar` (optional: a full YAML text) | The check of the wizard: mode, ok or not, and the problems with path, line and column. With `sidecar`, the given text is checked. Without it, the sidecar in the workbench is checked. |
 
 ### Test
@@ -61,6 +61,7 @@ A case in `propose_test_cases` has `name` and `inputs` (both necessary), `expect
 |---|---|---|
 | `list_models` | None | The workspace path and the `.dmn` files of the workspace. For each: has it a tests file, has it a sidecar. |
 | `open_file` | `path` (from the workspace root) | Opens a `.dmn` file in the workbench and returns its summary. It is refused when the open model has unsaved changes. |
+| `create_model` | `path` (from the workspace root), `name?`, `open?` | Makes a new, empty model in a new `.dmn` file and opens it. The user sees a message with the name of the file. The answer has `created` (the path), `name`, `namespace` and `opened`. A file that exists is never replaced: the action fails and changes nothing. When the open model has unsaved changes, or a proposal waits, the file is made but not opened (`opened: false`), the open model stays as it is, and `note` says what to do. With `open: false` the file is only made. |
 | `propose_change` | See [propose_change](#propose_change) | The only way to change the model, the tests or the wizard sidecar. |
 | `get_proposal_status` | None | The proposal that waits for the user (with the titles of its alternatives), and the proposals that the user accepted or rejected. |
 | `build_wizard` | None | Builds the wizard of the open model into `<name>.wizard.html`, next to the model. Returns the path, the size and the problems. It is refused when the workbench has unsaved changes. |
@@ -68,7 +69,7 @@ A case in `propose_test_cases` has `name` and `inputs` (both necessary), `expect
 ### Where an action runs
 
 The extension process answers these actions itself: `get_model_summary`, `get_selection` and `get_proposal_status` (from the last state that the page sent), `list_models` and `build_wizard`.
-For `open_file` it checks the path, and then the page opens the file.
+For `open_file` and `create_model` it checks the path, and then the page opens or makes the file. The write of a new file refuses a path that is taken, so a file is never replaced.
 The actions run one at a time, in the order they come. So an action that is sent together with `open_file` waits until the file is loaded.
 The page answers all other actions, because the model and the engine are there.
 

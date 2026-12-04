@@ -658,6 +658,30 @@ describe('evaluate_cases: many rows in one call (issue 61)', () => {
   });
 });
 
+describe('the example of a gap (issue 59)', () => {
+  it('the fleet sample: the gap of Discount rate has a count that can be, and it is not called inputs', async () => {
+    load('fleet-insurance');
+    const model = getState().model!;
+    const check = engine.analyzeTable(model, findByName(model, 'Discount rate')!.id);
+    expect(check.gaps).toHaveLength(1);
+    for (const v of Object.values(check.gaps[0].example)) if (typeof v === 'number') expect(v).toBeGreaterThanOrEqual(0);
+    expect(check.computedColumns).toContain('sum(Driver profiles.recent claims)');
+    // the answer to the assistant
+    const answer = (await handleAgentRequest({ id: 't1', action: 'analyze_table', input: { element: 'Discount rate' } })) as { computedColumns?: string[]; exampleNote?: string; gaps: Record<string, unknown>[] };
+    expect(answer.computedColumns).toContain('count(Fleet.vehicles)');
+    expect(answer.exampleNote).toContain('is not an input of the model');
+    expect(answer.gaps[0].exampleInputs).toBeUndefined();
+    expect((answer.gaps[0].exampleColumnValues as Record<string, unknown>)['sum(Driver profiles.recent claims)']).toBe(1);
+    // a table that reads input data only keeps "exampleInputs"
+    load('loan-pre-approval');
+    const loan = getState().model!;
+    (exprOf(findByName(loan, 'Credit risk category')) as DecisionTable).rules.pop();
+    const plain = (await handleAgentRequest({ id: 't2', action: 'analyze_table', input: { element: 'Credit risk category' } })) as { computedColumns?: string[]; gaps: Record<string, unknown>[] };
+    expect(plain.computedColumns).toBeUndefined();
+    expect(plain.gaps[0].exampleInputs).toBeTruthy();
+  });
+});
+
 describe('get_element for a boxed expression that is kept as XML (issue 63)', () => {
   type Part = { role: string; means: string; expression?: string; boxed?: { kind: string; parts: Part[] }; kind?: string; xml?: string };
   type Answer = { logic: string; boxed?: { kind: string; iteratorVariable?: string; parts: Part[]; note: string }; xml?: string; asText: string; expression?: string };

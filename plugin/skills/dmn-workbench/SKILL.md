@@ -80,6 +80,7 @@ start at 1.
 | `propose_test_cases` | Propose new test cases. The answer says if each case would pass. |
 | `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. |
 | `open_file` | Open another `.dmn` file. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
+| `create_model` | Make a new, empty model in a new `.dmn` file (`path`, `name`) and open it. A file that exists is never replaced. With unsaved changes or a waiting proposal the file is made but not opened: read `opened` and `note` in the answer. |
 | `select` | Select an element or a test case, so that the user sees it. |
 | `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. |
 
@@ -166,6 +167,7 @@ in `propose_change` or `propose_test_cases`, so that the canvas shows which requ
 | The canvas is not open | Open the canvas `dmn-workbench`, then try again. |
 | The page has not loaded | The canvas tab must be in view. Ask the user to show the DMN Workbench tab, and to close an older one. |
 | No model is open | Use `list_models`, then `open_file`. |
+| The user wants a new model | Use `create_model` with a path and a name. Then build it with `propose_change`. |
 | The open model has unsaved changes | Ask the user to save or to undo. Do not work around it. |
 
 ## Other skills
