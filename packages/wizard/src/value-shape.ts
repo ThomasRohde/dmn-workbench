@@ -144,3 +144,44 @@ export function readableText(value: Json, words: ShapeWords = {}): string {
   };
   return lines(shapeOf(value, words), '').join('\n');
 }
+
+/** A place inside a value: the index in a list, the name in a group. */
+export type ValuePath = (string | number)[];
+export interface Difference {
+  path: ValuePath;
+  expected: Json;
+  /** `undefined` when the result has nothing at this place. */
+  actual: Json;
+  /** A row or a value that only one side has. */
+  only?: 'expected' | 'actual';
+}
+
+/**
+ * The places where a result is not what was expected. The rule is the rule of a test case: a list must
+ * have the same length, and of a group only the names that are expected are compared. `same` compares
+ * two single values (for example numbers at the precision that the test was written with).
+ */
+export function differences(expected: Json, actual: Json, same: (expected: Json, actual: Json) => boolean = (a, b) => a === b || (a === null && b === undefined), path: ValuePath = []): Difference[] {
+  if (Array.isArray(expected) && Array.isArray(actual)) {
+    const out: Difference[] = [];
+    for (let i = 0; i < Math.max(expected.length, actual.length); i++) {
+      if (i >= actual.length) out.push({ path: [...path, i], expected: expected[i], actual: undefined, only: 'expected' });
+      else if (i >= expected.length) out.push({ path: [...path, i], expected: undefined, actual: actual[i], only: 'actual' });
+      else out.push(...differences(expected[i], actual[i], same, [...path, i]));
+    }
+    return out;
+  }
+  if (isGroup(expected) && isGroup(actual)) return Object.keys(expected).flatMap((k) => differences(expected[k], actual[k], same, [...path, k]));
+  if (isPlain(expected) || isPlain(actual) ? same(expected, actual) : false) return [];
+  return [{ path, expected, actual }];
+}
+
+/** The key of a place, for a set of marked places. */
+export const pathKey = (path: ValuePath): string => JSON.stringify(path);
+
+/** A place in words: "Row 2, Premium" or "Value 3". */
+export function pathLabel(path: ValuePath, words: { row?: string; value?: string } = {}): string {
+  return path
+    .map((step, i) => (typeof step === 'number' ? `${typeof path[i + 1] === 'string' ? words.row ?? 'Row' : words.value ?? 'Value'} ${step + 1}` : labelOf(step)))
+    .join(', ');
+}

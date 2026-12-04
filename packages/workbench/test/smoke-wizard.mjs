@@ -347,7 +347,9 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   // ---------------------------------------------------------------- a large model: lists, example values, the result
   const samples = new globalThis.URL('../samples/', import.meta.url);
   await writeFile(join(ws, 'models', 'zz-fleet.dmn'), await readFile(new globalThis.URL('fleet-insurance.dmn', samples), 'utf8'));
-  await writeFile(join(ws, 'models', 'zz-fleet.tests.yaml'), (await readFile(new globalThis.URL('fleet-insurance.tests.yaml', samples), 'utf8')).replace('model: fleet-insurance.dmn', 'model: zz-fleet.dmn'));
+  await writeFile(join(ws, 'models', 'zz-fleet.tests.yaml'), (await readFile(new globalThis.URL('fleet-insurance.tests.yaml', samples), 'utf8')).replace('model: fleet-insurance.dmn', 'model: zz-fleet.dmn')
+    // the second case fails on a group: the count is 2
+    .replace('      Quote decision: "Accept"\n', '      Quote decision: "Accept"\n      Fleet statistics: {"count": 3, "total": 70000}\n'));
   await open('zz-fleet.dmn');
 
   // ---------------------------------------------------------------- readable values: summaries in the test cases table, and the value viewer
@@ -370,6 +372,18 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('.value-viewer .seg button:has-text("Readable")');
   await page.click('.value-viewer .dialog-foot button:has-text("Close")');
   check('Readable is back for the table too', !/"Decline"/.test(await firstRow.textContent()) && (await count('.value-viewer')) === 0, await firstRow.textContent());
+
+  // a failed check on a group of values: the result beside the expected value, with a mark on what differs
+  const failedRow = page.locator('.cases tbody tr.failed').first();
+  check('a failed check on a group says "expected … what differs?"', /expected 2 values · what differs\?/.test(await failedRow.locator('button.want').textContent()), await failedRow.textContent());
+  await failedRow.locator('button.want').click();
+  await page.waitForSelector('.value-viewer');
+  check('the viewer shows the result and the expected value, and marks the value that differs', (await count('.value-viewer .vv-pair section')) === 2 && (await count('.value-viewer .v-row.v-diff')) === 2 && /1 value differs/.test(await text('.value-viewer .pill')) && /^Count: the result is 2\. The test case expects 3\.$/.test(await text('.value-viewer .vv-diffs')), await text('.value-viewer'));
+  await shot('27c-value-differs');
+  await page.keyboard.press('Escape');
+  await page.click('.rail-head button:has-text("Hide")');
+  check('the one line of the hidden rail says where the value differs', /Fleet statistics is not as the test expects\. Count: the result is 2\. The test case expects 3\./.test(await text('.rail')), await text('.rail'));
+  await page.click('.rail-head button[aria-expanded="false"]');
 
   await page.click('.views button:has-text("Wizard")').catch(() => {});
   await waitStatus('warnings').catch(() => waitStatus('ok'));

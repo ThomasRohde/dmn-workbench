@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readable, readableText, shapeOf, summarize } from '../src/value-shape';
+import { differences, pathLabel, readable, readableText, shapeOf, summarize } from '../src/value-shape';
 
 const premiums = [
   { id: 't1', kind: 'truck', premium: 5983.58, value: 95000 },
@@ -69,5 +69,35 @@ describe('the shape of a value for people', () => {
     expect(readableText(5)).toBe('5');
     // a cell with a tab, a new line or a quote stays one cell in a sheet
     expect(readableText([{ name: 'Alice\tBob', note: 'first\nsecond', said: 'a "word"' }])).toBe('Name\tNote\tSaid\n"Alice\tBob"\t"first\nsecond"\t"a ""word"""');
+  });
+});
+
+
+describe('the places where a result is not what was expected', () => {
+  it('finds the cells of a table that differ', () => {
+    const expected = [{ id: 't1', premium: 5983.58 }, { id: 't2', premium: 7950 }];
+    const actual = [{ id: 't1', premium: 5983.58, extra: 1 }, { id: 't2', premium: 8001.28 }];
+    const d = differences(expected, actual);
+    expect(d).toEqual([{ path: [1, 'premium'], expected: 7950, actual: 8001.28 }]);
+    expect(pathLabel(d[0].path)).toBe('Row 2, Premium');
+  });
+
+  it('a list of another length has rows that only one side has', () => {
+    expect(differences([1, 2, 3], [1, 2])).toEqual([{ path: [2], expected: 3, actual: undefined, only: 'expected' }]);
+    expect(differences(['a'], ['a', 'b'])).toEqual([{ path: [1], expected: undefined, actual: 'b', only: 'actual' }]);
+    expect(pathLabel([2])).toBe('Value 3');
+  });
+
+  it('of a group only the expected names count, and another kind of value is one difference', () => {
+    expect(differences({ a: 1 }, { a: 1, b: 2 })).toEqual([]);
+    expect(differences({ a: 1, b: { c: 'x' } }, { a: 2, b: { c: 'y' } }).map((d) => pathLabel(d.path))).toEqual(['A', 'B, C']);
+    expect(differences({ a: 1 }, [1])).toEqual([{ path: [], expected: { a: 1 }, actual: [1] }]);
+    expect(differences({ a: null }, {})).toEqual([]);
+    expect(differences(5, 5)).toEqual([]);
+  });
+
+  it('uses the given rule for single values', () => {
+    const near = (e: unknown, a: unknown) => typeof e === 'number' && typeof a === 'number' ? Math.abs(e - a) < 0.01 : e === a;
+    expect(differences([{ p: 1100.26 }], [{ p: 1100.2567 }], near)).toEqual([]);
   });
 });
