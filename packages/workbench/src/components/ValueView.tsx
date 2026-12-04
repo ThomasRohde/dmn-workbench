@@ -115,6 +115,8 @@ interface CellProps {
   caption?: string;
   /** Show the first values after the count when there is room. */
   preview?: boolean;
+  /** Cut the text of a single value after this many characters. The full text is in the tooltip. */
+  max?: number;
   cls?: string;
   /** For a failed check of a test case: the expected value. The viewer then shows what differs. */
   expected?: unknown;
@@ -124,13 +126,16 @@ interface CellProps {
  * A value in a tight place. A single value is text. A list or a group is a button with a summary
  * ("6 rows") that opens the value viewer.
  */
-export function ValueCell({ json, value, title, caption, preview = true, cls = 'val', expected }: CellProps) {
+export function ValueCell({ json, value, title, caption, preview = true, cls = 'val', max = 0, expected }: CellProps) {
   const { mode } = useValues();
   const summary = summarize(json);
   const raw = value === undefined ? json : value;
   if (!summary) {
     const feel = show(raw);
-    return <span class={cls} title={mode === 'feel' ? undefined : feel}>{valueText(json, feel, mode)}</span>;
+    const text = valueText(json, feel, mode);
+    const cut = max > 0 && text.length > max;
+    // the tooltip has the other form of the value, and the full text when the cell cuts it
+    return <span class={cls} title={cut ? (mode === 'feel' ? feel : `${text}\n${feel}`) : mode === 'feel' ? undefined : feel}>{cut ? text.slice(0, max - 1) + '…' : text}</span>;
   }
   return <SummaryButton summary={summary} preview={preview} viewer={() => ({ title, caption, json, feel: feelOf(raw), ...(expected === undefined ? {} : { expected: { json: expected, feel: feelOf(expected) } }) })} />;
 }

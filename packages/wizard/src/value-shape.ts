@@ -118,9 +118,11 @@ export function summarize(v: Json, words: ShapeWords & { rows?: string; row?: st
 
 /**
  * A value as plain text for people, to copy into a mail or a sheet: a table has one line for each row
- * with a tab between the cells, a group has one line "Name: value" for each value, a list has one line for each value.
+ * with a tab between the cells (a cell with a tab, a new line or a quote is in quotes), a group has one line "Name: value" for each value, a list has one line for each value.
  */
 export function readableText(value: Json, words: ShapeWords = {}): string {
+  // A cell with a tab, a new line or a quote is written in quotes, as a sheet expects it: the cell stays one cell.
+  const cellText = (text: string) => (/[\t\n\r"]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
   const lines = (shape: ValueShape, indent: string): string[] => {
     switch (shape.kind) {
       case 'text':
@@ -131,7 +133,7 @@ export function readableText(value: Json, words: ShapeWords = {}): string {
       case 'stack':
         return shape.items.flatMap((i, n) => [...(n ? [''] : []), ...lines(i, indent)]);
       case 'table':
-        return [indent + shape.columns.map((c) => c.label).join('\t'), ...shape.rows.map((r) => indent + r.map((c) => (c.kind === 'text' ? c.text : lines(c, '').join('; '))).join('\t'))];
+        return [indent + shape.columns.map((c) => cellText(c.label)).join('\t'), ...shape.rows.map((r) => indent + r.map((c) => cellText(c.kind === 'text' ? c.text : lines(c, '').join('; '))).join('\t'))];
       case 'group':
         return shape.rows.flatMap((r) => (r.value.kind === 'text' ? [`${indent}${r.label}: ${r.value.text}`] : [`${indent}${r.label}:`, ...lines(r.value, indent + '  ')]));
     }
