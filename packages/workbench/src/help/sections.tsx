@@ -304,7 +304,7 @@ const SECTIONS: HelpSection[] = [
           <li>A <b>gap</b> is a set of input values that no rule covers.</li>
           <li>An <b>overlap</b> is a set of input values that more than one rule covers. With the hit policy Unique, an overlap is a mistake.</li>
         </ul>
-        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list.</p>
+        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result.</p>
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>

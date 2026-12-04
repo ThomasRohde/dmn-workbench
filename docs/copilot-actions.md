@@ -40,7 +40,7 @@ Rule numbers and column numbers in the input and the output of the actions start
 | Action | Input | What it returns |
 |---|---|---|
 | `validate_model` | None | The problems of the whole model, the gap and overlap check of each decision table, the input data that no decision reads, the elements with no logic, and the test counts. |
-| `analyze_table` | `element` | The gap and overlap check of one decision table: the status (complete, problems or unknown), each gap and each overlap with example input values. For an overlap: the rule numbers, and whether the outputs differ. |
+| `analyze_table` | `element` | The gap and overlap check of one decision table: the status (complete, problems or unknown), each gap and each overlap with example input values. For an overlap: the rule numbers, and whether the outputs differ. When rules match together and the hit policy allows it (First, Priority, Collect and the others that are not Unique), that is not a problem: the answer has `allowedOverlaps` (how many groups of rules) and a `note` that says how the hit policy decides, and the summary is "No gaps. Overlaps are allowed". |
 | `validate_wizard` | `sidecar` (optional: a full YAML text) | The check of the wizard: mode, ok or not, and the problems with path, line and column. With `sidecar`, the given text is checked. Without it, the sidecar in the workbench is checked. |
 
 ### Test

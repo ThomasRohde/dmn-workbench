@@ -114,7 +114,7 @@ function IssueList({ issues, elementId }: { issues: Issue[]; elementId: string }
 
 function CheckPill({ check, open, onToggle }: { check: TableAnalysis; open: boolean; onToggle: () => void }) {
   const label = checkLabel(check);
-  if (check.status === 'complete') return <span class="pill ok" data-check="complete" title="Every combination of input values matches exactly the rules that the hit policy allows."><IconCheck />{label}</span>;
+  if (check.status === 'complete') return <span class="pill ok" data-check="complete" title={check.note ?? 'Every combination of input values matches exactly one rule.'}><IconCheck />{label}</span>;
   return (
     <button class={`pill ${check.status === 'problems' ? 'warn' : 'plain'} pill-btn`} data-check={check.status} aria-expanded={open} aria-controls="check-panel" onClick={onToggle}
       title={check.status === 'unknown' ? check.reason : open ? 'Hide the list' : 'Show the list'}>
