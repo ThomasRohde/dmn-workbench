@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-05
+
 ### Fixed
 
 - **Wizard: a list of items does not cut its text.** A long column name takes a second line. When a choice
