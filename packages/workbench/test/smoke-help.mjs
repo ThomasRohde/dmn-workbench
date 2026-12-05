@@ -187,3 +187,42 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.click('[data-help-back]');
   await page.waitForSelector('.workspace');
 }
+
+/** The help in a workspace with no model: it opens, it shows each section, and its examples still run. */
+export async function helpWithoutModelChecks({ browser, startServer, port, check }) {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const ws = await mkdtemp(join(tmpdir(), 'dmnwb-help-'));
+  const server = await startServer(port, [], ws);
+  const context = await browser.newContext({ viewport: { width: 1360, height: 900 } });
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.waitForFunction(() => !!window.__workbench?.getState().ready);
+    check('a workspace with no model opens with no model', await page.evaluate(() => window.__workbench.getState().model === null));
+    await page.keyboard.press('Alt+5');
+    await page.waitForSelector('.hp .hp-section', { timeout: 5000 }).catch(() => {});
+    const sections = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].filter(el => el.textContent.length > 400).length);
+    check('Help without an open model: Alt 5 opens it, with its thirteen sections', sections === 13, String(sections));
+    const examples = await page.evaluate(() => ({ all: document.querySelectorAll('[data-feel-example]').length, bad: document.querySelectorAll('[data-feel-example] .hp-ex-result.bad').length, first: document.querySelector('[data-feel-example="0.1 + 0.2"] [data-feel-result]')?.textContent }));
+    check('Help without an open model: the FEEL examples give their results', examples.all > 100 && examples.bad === 0 && examples.first === '0.3', JSON.stringify(examples));
+    await page.keyboard.press('/');
+    await page.keyboard.type('hit policy');
+    await page.waitForTimeout(300);
+    const found = await page.evaluate(() => [...document.querySelectorAll('[data-help-section]')].filter(el => !el.hidden).length);
+    check('Help without an open model: the search works', found >= 1 && found < 13, String(found));
+    await page.keyboard.press('Escape');
+    await page.click('[data-help-back]').catch(() => {});
+    await page.waitForTimeout(200);
+    check('Help without an open model: "Back" leaves the help', (await page.locator('.hp').count()) === 0);
+    check('Help without an open model reports no errors', errors.length === 0, errors.join(' | '));
+  } finally {
+    await context.close();
+    server.kill();
+    await rm(ws, { recursive: true, force: true }).catch(() => {});
+  }
+}

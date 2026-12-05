@@ -131,3 +131,6 @@ html.bar-page, .bar-page body { height: auto; background: transparent; overflow:
 .drop button:disabled { color: var(--fg-3); opacity: 0.6; cursor: default; }
 .drop .heading { padding: 8px 26px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--navy-300); }
 .drop hr { height: 1px; margin: 4px 0; border: 0; background: var(--line); }
+/* the links at the foot of the start page */
+.start-links { display: flex; align-items: center; gap: 8px; }
+a.btn { text-decoration: none; }

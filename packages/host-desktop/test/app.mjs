@@ -99,7 +99,8 @@ try {
   check('the window has the name of the app', (await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle())) === 'DMN Workbench');
   check('the start page has Open folder, and no folders yet', (await page.locator('#open').count()) === 1 && /No folders yet/.test(await page.textContent('#recent')));
   check('the start page shows the version', /^Version \d+\.\d+\.\d+$/.test(await page.textContent('#version')), await page.textContent('#version'));
-  await clean(page, 'on the start page');
+  check('the start page has a link to the examples on the web page', (await page.getAttribute('#examples', 'href')) === 'https://thomasrohde.github.io/dmn-workbench/#examples' && (await page.locator('#examples').isVisible()));
+await clean(page, 'on the start page');
   await shot(page, 'start-empty');
 
   // ---- the bar at the top of the window ----

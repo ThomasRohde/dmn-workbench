@@ -30,11 +30,24 @@ release, so the download has the same content as the zip file of that release. I
 
 Git ignores these files.
 
+## The examples
+
+The part "Examples" of the page shows the two worked examples of the folder `examples`.
+`scripts/pack-examples.mjs` runs before each build. It builds the wizard of each example and writes:
+
+- `public/examples/<folder>.zip`: the folder of the example, with the built wizard in it
+- `public/examples/<folder>/wizard.html` and `docs.html`: the wizard and the document, to open in the browser
+- `public/examples/dmn-workbench-examples.zip`: both examples
+- `src/data/examples.json`: the numbers that the page shows
+
+Git ignores these files too. The script needs `npm ci` in the root of the repository, because the root
+packages build the wizards. The examples come from the source of `main`, not from the tag of a release.
+
 ## Publish
 
 `.github/workflows/pages.yml` builds the page and publishes it on GitHub Pages. It runs:
 
-- after a change in `site/` on `main`
+- after a change in `site/`, in `examples/` or in the wizard on `main`
 - after each run of the Release workflow that passed, so that the page gets the new version
 - by hand (Actions, Pages, Run workflow)
 

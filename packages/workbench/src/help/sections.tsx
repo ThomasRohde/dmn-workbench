@@ -94,6 +94,7 @@ const SECTIONS: HelpSection[] = [
     body: () => (
       <>
         <p class="hp-lead">DMN Workbench is a place to write business decisions, to test them, and to see why each result came out.</p>
+        <p data-help-examples><b>Examples.</b> Two full models, one from banking and one from IT, show what the workbench is for. Each has its test cases, its sources and a wizard. They are on the web page: <a href="https://thomasrohde.github.io/dmn-workbench/#examples" target="_blank" rel="noreferrer">thomasrohde.github.io/dmn-workbench</a>.</p>
         <Sub id="intro-dmn">DMN in five sentences</Sub>
         <ol class="hp-five">
           <li><b>DMN</b> (Decision Model and Notation) is a standard way to write down how a business decision is made. A <b>decision</b> is a question with an answer, such as “Is this loan pre-approved?”.</li>
@@ -854,6 +855,8 @@ results:
           <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
           <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
+          <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. Boxed loops and boxed filters are named, not changed.</dd></div>
+          <div><dt>A gap in a table that collects</dt><dd>For a table with the hit policy Collect, a gap can be right: no rule matches, and the result is an empty list.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>

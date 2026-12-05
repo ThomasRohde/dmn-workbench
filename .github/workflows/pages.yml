@@ -3,12 +3,13 @@ name: Pages
 # Builds the web page (the folder site/) and publishes it on GitHub Pages.
 # The page has the extension of the newest release as a zip file. The zip file is made here, from
 # the Git tag of that release. So the page runs again after each release.
+# The page also has the worked examples of the folder examples/, with their built wizards.
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'examples/**', 'packages/wizard/**', 'packages/engine/src/**', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'examples/**', '.github/workflows/pages.yml']
   # A run that starts from another workflow uses the workflow file and the source of main.
   workflow_run:
     workflows: [Release]
@@ -47,15 +48,26 @@ jobs:
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
           case "$tag" in v[0-9]*.[0-9]*.[0-9]*) echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV" ;; esac
           echo "Newest release: ${tag:-none}"
+      # the root packages build the wizards of the examples
+      - run: npm ci
       - run: npm ci
         working-directory: site
-      - name: Pack the extension and build the page
+      - name: Pack the extension and the examples, and build the page
         run: npm run build
         working-directory: site
       - name: The page has the zip file
         run: |
           test -s site/dist/index.html
           unzip -l site/dist/download/dmn-workbench.zip | grep -q 'dmn-workbench/extension.mjs'
+      - name: The page has the examples
+        run: |
+          grep -q 'id="examples"' site/dist/index.html
+          for name in psd2-sca-exemptions aws-disaster-recovery; do
+            test -s "site/dist/examples/$name/wizard.html"
+            test -s "site/dist/examples/$name/docs.html"
+            unzip -l "site/dist/examples/$name.zip" | grep -q "$name/.*\.wizard\.html"
+          done
+          unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 2
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:
