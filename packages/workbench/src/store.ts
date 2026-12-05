@@ -756,6 +756,7 @@ export function saveWizardRun(inputs: Record<string, unknown>, expect: Record<st
   });
   if (!ok) return;
   setState({ caseIndex: index, railOpen: true });
+  askTile('tests');
   toast(`“${name}” is now a test case. Its results are the expected values.`);
 }
 
