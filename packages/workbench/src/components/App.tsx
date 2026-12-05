@@ -20,6 +20,8 @@ import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ExportDialog } from '../export/ExportDialog';
 import { CoverageDialog } from './CoverageDialog';
+import { TilesView } from './TilesView';
+import { setTiles, tilesOn, useTiles } from '../tiles';
 import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
@@ -29,7 +31,7 @@ import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLa
 
 const NARROW = 900;
 
-function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) {
+function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: View; tiles: boolean }) {
   const counts = testCounts(s.results);
   const dirty = isDirty(s);
   const file = s.filePath?.replace(/^.*\//, '') ?? 'No model';
@@ -37,7 +39,8 @@ function TopBar({ s, narrow, view }: { s: State; narrow: boolean; view: View }) 
   const altKey: Record<View, number> = { map: 1, focus: 2, split: 3, wizard: 4, help: 5 };
   const nav = (
     <nav class="views" aria-label="View">
-      {tabs.map(([v, label]) => <button key={v} aria-current={view === v ? 'page' : undefined} disabled={!s.model && v !== 'help'} title={`${label} (Alt ${altKey[v]})`} onClick={() => (v === 'help' ? openHelp() : setView(v))}>{label}</button>)}
+      {tabs.map(([v, label]) => <button key={v} aria-current={view === v && !tiles ? 'page' : undefined} disabled={!s.model && v !== 'help'} title={`${label} (Alt ${altKey[v]})`} onClick={() => { if (tiles) setTiles(false); if (v === 'help') openHelp(); else setView(v); }}>{label}</button>)}
+      {!narrow && s.model && <button data-tiles aria-current={tiles ? 'page' : undefined} title="Tiles: the views as tabs that you can drag, split, maximize and open in a window of their own (Alt 6)" onClick={() => setTiles(true)}>Tiles</button>}
     </nav>
   );
   const waiting = s.asks.some(a => a.status === 'waiting');
@@ -142,6 +145,7 @@ export function App() {
   }, []);
   const narrow = width < NARROW;
   const view: View = narrow && s.view === 'split' ? 'focus' : s.view;
+  const tiles = useTiles() && !narrow && !!s.model;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -162,9 +166,11 @@ export function App() {
       if (e.altKey && !mod && ['1', '2', '3', '4', '5'].includes(e.key) && (s.model || e.key === '5')) {
         e.preventDefault();
         const v = (['map', 'focus', 'split', 'wizard', 'help'] as View[])[Number(e.key) - 1];
+        if (tilesOn()) setTiles(false);
         if (v === 'help') openHelp(); else setView(v === 'split' && narrow ? 'focus' : v);
         return;
       }
+      if (e.altKey && !mod && e.key === '6' && s.model && !narrow) { e.preventDefault(); setTiles(true); return; }
       const t = e.target as HTMLElement;
       const typing = t.closest?.('input, textarea, select, .cm-editor, [contenteditable="true"]');
       if (typing) return;
@@ -183,8 +189,8 @@ export function App() {
   useEffect(() => { document.title = `${isDirty(s) ? '• ' : ''}${s.filePath?.replace(/^.*\//, '') ?? 'DMN Workbench'}`; }, [s.filePath, s.rev, s.savedRev]);
 
   return (
-    <div class={`app${narrow ? ' narrow' : ''} view-${view}${width >= 1800 ? ' wide' : ''}`} ref={rootRef}>
-      <TopBar s={s} narrow={narrow} view={view} />
+    <div class={`app${narrow ? ' narrow' : ''} view-${tiles ? 'tiles' : view}${width >= 1800 ? ' wide' : ''}`} ref={rootRef}>
+      <TopBar s={s} narrow={narrow} view={view} tiles={tiles} />
       {!s.ready ? <main class="welcome loading" aria-busy="true"><span class="spinner" aria-hidden="true" /><p class="muted">Loading the workbench…</p></main> : !s.model ? (view === 'help' ? <HelpView narrow={narrow} /> : <Welcome s={s} />) : (
         <>
           {s.engine === 'stub' && <div class="banner warn">The stub engine is in use. Results are rough. Build with the real engine before you trust them.</div>}
@@ -197,7 +203,7 @@ export function App() {
             </div>
           )}
           {s.proposal && <ProposalBar s={s} />}
-          {view === 'help' ? <HelpView narrow={narrow} /> : <>
+          {tiles ? <TilesView /> : view === 'help' ? <HelpView narrow={narrow} /> : <>
           <main class="workspace">
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (
               <>

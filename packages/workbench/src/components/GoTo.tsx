@@ -1,6 +1,7 @@
 /**
  * Go to (Ctrl K): one search box for nodes, data types, test cases, files and commands.
  */
+import { setTiles, tilesOn } from '../tiles';
 import { useMemo, useState } from 'preact/hooks';
 import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
@@ -54,6 +55,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:focus', kind: 'command', label: 'Show Focus', hint: 'View', run: () => setView('focus') });
       if (!narrow) out.push({ key: 'cmd:split', kind: 'command', label: 'Show Split', hint: 'View', run: () => setView('split') });
       out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
+      if (!narrow) out.push({ key: 'cmd:tiles', kind: 'command', label: tilesOn() ? 'Layout: the normal views' : 'Layout: tiles', hint: 'The views as tabs that you can drag, split, maximize and open in a window of their own', run: () => { setTiles(!tilesOn()); setState({ goTo: false }); } });
       out.push({ key: 'cmd:coverage', kind: 'command', label: 'Coverage: rules with no test or no source', hint: 'Which test cases reach each rule, and where each rule comes from', run: () => setState({ coverageOpen: true, goTo: false }) });
       out.push({ key: 'cmd:export', kind: 'command', label: 'Export the diagram or the documentation', hint: 'Picture, formatted copy, HTML, Markdown', run: () => setState({ exportOpen: true, goTo: false }) });
       out.push({ key: 'cmd:build-wizard', kind: 'command', label: 'Build HTML file of the wizard', hint: 'Wizard', run: () => { setView('wizard'); buildWizardFile(); } });

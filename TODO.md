@@ -33,14 +33,15 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
   knows COLLECT. Version 0.7.0 has the parts (1) to (4), so the check in Copilot can start. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
-- **7. Tiled window layout with dockview** (asked by Thomas on 4 December 2026, after the six points
-  before). Use `dockview-core` (plain TypeScript, MIT) in the desktop app and in the Copilot canvas
-  (the canvas can be full screen in the Copilot app). Wanted: tabs, splits and drag to dock; pop out
-  a view to another screen (the popout groups of dockview: check how they work in Electron, and if
-  the canvas allows `window.open`); close a view and bring it back from a "Views" menu; the layout
-  is remembered; the look follows the light and the dark theme. The short trial is done
-  (branch `trial/dockview`, not in version 0.7.0), and Thomas said yes to the full build on
-  5 December 2026, with a maximize button on each view.
+- **7. Tiled window layout with dockview: checks that are left.** The layout is built ("Tiles" in
+  the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with
+  maximize and a window of its own for each view. It is tested in a browser only. Left: (a) a check
+  by hand of a view in a window of its own in the desktop app (`guard` in
+  `packages/host-desktop/src/main.ts` now allows the page `popout.html`, and no test runs it);
+  (b) the same in the Copilot canvas: if the canvas stops `window.open`, the button shows a
+  message, and then it is better to hide the button there; (c) the keys of the workbench (Ctrl S,
+  Ctrl K, Ctrl Z) do not work while the focus is in a window of its own; (d) the web page (`site/`)
+  does not name the tiles.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the

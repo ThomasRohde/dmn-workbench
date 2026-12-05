@@ -168,7 +168,7 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
       const wide = [...box.querySelectorAll('.hp-doc *')].filter(el => !el.closest('.hp-table-scroll, .hp-code, svg') && el.getBoundingClientRect().right > box.getBoundingClientRect().right + 1).length;
       return { page: document.documentElement.scrollWidth - window.innerWidth, doc: box.scrollWidth - box.clientWidth, wide, toc: document.querySelectorAll('.hp-toc').length, menu: document.querySelectorAll('.hp-menu-btn').length, views: document.querySelectorAll('.views button').length };
     });
-    check(`Help at width ${width}: no sideways scroll, ${width < 900 ? 'a contents menu' : 'the contents list at the side'}`, m.page <= 0 && m.doc <= 0 && m.wide === 0 && (width < 900 ? m.toc === 0 && m.menu === 1 && m.views === 4 : m.toc === 1 && m.menu === 0 && m.views === 5), JSON.stringify(m));
+    check(`Help at width ${width}: no sideways scroll, ${width < 900 ? 'a contents menu' : 'the contents list at the side'}`, m.page <= 0 && m.doc <= 0 && m.wide === 0 && (width < 900 ? m.toc === 0 && m.menu === 1 && m.views === 4 : m.toc === 1 && m.menu === 0 && m.views === 6), JSON.stringify(m));
     if (width < 900) {
       await page.click('.hp-menu-btn');
       check('the contents menu of a narrow panel opens', (await page.getAttribute('.hp-menu-btn', 'aria-expanded')) === 'true' && (await count('.hp-menu-list [data-toc]')) >= 12);

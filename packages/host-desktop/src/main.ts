@@ -115,13 +115,26 @@ const isWorkbenchPage = (url: string) => !!open && url.startsWith(open.workbench
 const isBuiltWizard = (url: string) => !!open && (url.startsWith(open.workbench.url + 'api/wizard/html?') || url.startsWith(open.workbench.url + 'preview.html?'));
 const titleOf = (pageTitle?: string) => (open ? `${pageTitle && pageTitle !== NAME ? pageTitle + ' - ' : ''}${basename(open.root)} - ${NAME}` : NAME);
 
-/** A page of the app never opens another page in the app: a link to the web goes to the browser of the user. */
+/** The empty page that the tiled layout of the workbench opens for a view in a window of its own. */
+const isTileWindow = (url: string) => !!open && url.split(/[?#]/)[0] === open.workbench.url + 'popout.html';
+
+/**
+ * A page of the app never opens another page in the app: a link to the web goes to the browser of the user.
+ * The one exception is a view of the tiled layout in a window of its own.
+ */
 function guard(contents: WebContents): void {
   contents.setWindowOpenHandler(({ url }) => {
+    if (isTileWindow(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: { width: 1000, height: 760, minWidth: 420, minHeight: 320, title: NAME, icon: iconFile, backgroundColor: chrome().page, autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false } },
+      };
+    }
     // A wizard that this app built ("Preview" and "Open the file" in the Wizard view) is a page of the local server: it also goes to the browser.
     if (/^https:\/\//.test(url) || isBuiltWizard(url)) void shell.openExternal(url);
     return { action: 'deny' };
   });
+  contents.on('did-create-window', child => { child.setMenuBarVisibility(false); guard(child.webContents); });
   contents.on('will-navigate', (event, url) => {
     if (isOwnPage(url) || isWorkbenchPage(url)) return;
     event.preventDefault();
