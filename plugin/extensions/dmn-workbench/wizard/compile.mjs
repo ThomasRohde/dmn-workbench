@@ -14576,13 +14576,18 @@ var Run = class _Run {
         const names = x.bindings.map((b) => normalizeName(b.parameter.name));
         const parameters = signatures.find((s) => names.every((n) => s.includes(n))) ?? fn.parameters;
         const args = parameters.map(() => null);
+        let last = -1;
         for (const b of x.bindings) {
           const at = parameters.indexOf(normalizeName(b.parameter.name));
           const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
           if (at < 0)
             this.at(where, void 0, () => this.rt.warn("BAD_ARGUMENT", `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${signatures.map((s) => s.join(", ") || "(none)").join(" or ")}.`, void 0));
-          else args[at] = v;
+          else {
+            args[at] = v;
+            last = Math.max(last, at);
+          }
         }
+        if (fn.signatures) args.length = last + 1;
         return fn.invoke(args);
       }
       case "list":

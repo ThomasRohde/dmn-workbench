@@ -246,7 +246,11 @@ export function valueTypeNames(model: DmnModel): (element: string) => string | u
     try {
       let t = types.feel(element, { names: [{ name: element, element: true }] }).type as { kind: string; of?: unknown; result?: unknown; name?: string } | undefined;
       for (let i = 0; t && i < 6 && (t.kind === 'list' || t.kind === 'function'); i++) t = (t.kind === 'list' ? t.of : t.result) as typeof t;
-      return t?.kind === 'context' ? t.name : undefined;
+      const name = t?.kind === 'context' ? t.name : undefined;
+      // The name of a type says nothing about its model. When an imported model has a type with the same name,
+      // the value can be of that type: then the type is not known here.
+      if (name && Object.values(importedModels()).some(m => m.itemDefinitions.some(d => d.name === name))) return undefined;
+      return name;
     } catch { return undefined; }
   };
 }

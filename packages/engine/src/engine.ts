@@ -1627,13 +1627,17 @@ class Run {
         const names = x.bindings.map((b) => normalizeName(b.parameter.name));
         const parameters = signatures.find((s) => names.every((n) => s.includes(n))) ?? fn.parameters;
         const args = parameters.map(() => null as FeelValue);
+        let last = -1;
         for (const b of x.bindings) {
           const at = parameters.indexOf(normalizeName(b.parameter.name));
           const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
           if (at < 0)
             this.at(where, undefined, () => this.rt.warn('BAD_ARGUMENT', `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${signatures.map((s) => s.join(', ') || '(none)').join(' or ')}.`, undefined));
-          else args[at] = v;
+          else { args[at] = v; last = Math.max(last, at); }
         }
+        // A built-in function knows a parameter at the end that is left out from one that is null (the scale of
+        // `floor`), as in a FEEL call with names: a parameter at the end with no binding is left out.
+        if ((fn as FeelFunction & { signatures?: string[][] }).signatures) args.length = last + 1;
         return fn.invoke(args);
       }
       case 'list':

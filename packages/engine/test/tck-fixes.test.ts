@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateFeel, formatValue } from '../src';
+import { createEngine, evaluateFeel, formatValue, parseDmn } from '../src';
 
 /** The value of a FEEL expression, as text. */
 const feel = (text: string) => formatValue(evaluateFeel(text, {}).value);
@@ -52,6 +52,16 @@ describe('FEEL as the DMN test suite asks (version 1.1)', () => {
     expect(feel('floor(1.56, null)')).toBe('null');
     expect(feel('round up(5.5, 6176)')).toBe('5.5');
     expect(feel('round up(5.5, 6177)')).toBe('null');
+  });
+
+  it('a boxed invocation of floor with no scale rounds, as the FEEL call does', () => {
+    const boxed = (bindings: string) => parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="M" namespace="n">
+  <decision id="d" name="D"><variable name="D"/><invocation><literalExpression><text>floor</text></literalExpression>${bindings}</invocation></decision>
+</definitions>`).model!;
+    const binding = (name: string, text: string) => `<binding><parameter name="${name}"/><literalExpression><text>${text}</text></literalExpression></binding>`;
+    expect(formatValue(createEngine(boxed(binding('n', '1.56'))).evaluate({}).values.D)).toBe('1');
+    expect(formatValue(createEngine(boxed(binding('n', '1.56') + binding('scale', '1'))).evaluate({}).values.D)).toBe('1.5');
+    expect(formatValue(createEngine(boxed(binding('n', '1.56') + binding('scale', 'null'))).evaluate({}).values.D)).toBe('null');
   });
 
   it('checks the separators of number', () => {
