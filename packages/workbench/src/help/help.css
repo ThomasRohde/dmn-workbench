@@ -142,6 +142,7 @@
 .hp-s-file { font: 8px var(--font-mono); fill: var(--fg-3); }
 .hp-s-tab { font: 9px var(--font-sans); fill: var(--fg-2); } .hp-s-tab.on { fill: var(--fg-brand); font-weight: 500; }
 .hp-s-tabline { stroke: var(--color-sky-500); stroke-width: 2; }
+.hp-s-ico { fill: none; stroke: var(--fg-2); stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; } .hp-s-play { fill: var(--fg-on-brand); }
 .hp-s-btn { fill: var(--bg-surface); stroke: var(--color-navy-500); } .hp-s-btn.primary { fill: var(--color-sky-700); stroke: none; }
 .hp-s-small { font: 7.5px var(--font-sans); fill: var(--fg-2); } .hp-s-small.on-primary { fill: var(--fg-on-brand); font-weight: 500; }
 .hp-s-small.ok { fill: var(--color-success); font-weight: 500; } .hp-s-small.bad { fill: var(--color-danger); font-weight: 500; }

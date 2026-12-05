@@ -122,19 +122,23 @@ export function ScreenPicture({ legend }: { legend: ComponentChildren }) {
   const dot = (n: number, x: number, y: number) => <g class="hp-callout" transform={`translate(${x} ${y})`}><circle r="10" /><text y="4" text-anchor="middle">{n}</text></g>;
   return (
     <figure class="hp-fig hp-screen-fig">
-      <svg class="hp-screen" viewBox="0 0 640 372" role="img" aria-label="A drawing of the workbench screen. The top bar is at the top. The Map is on the left and Focus is on the right. The test rail is at the bottom.">
+      <svg class="hp-screen" viewBox="0 0 640 372" role="img" aria-label="A drawing of the workbench screen with tiles. The top bar is at the top, with icon buttons at the right. The view Map is on the left and the view Focus is on the right. The view Tests is at the bottom.">
         <rect class="hp-s-frame" x="1" y="1" width="638" height="370" rx="8" />
         {/* top bar */}
         <path class="hp-s-rule" d="M1 44H639" />
         <text class="hp-s-brand" x="16" y="28">DMN Workbench</text>
         <text class="hp-s-file" x="126" y="28">loan-pre-approval.dmn</text>
-        {['Map', 'Focus', 'Split', 'Wizard', 'Help'].map((t, i) => <text class={`hp-s-tab${t === 'Split' ? ' on' : ''}`} x={282 + i * 42} y="28" text-anchor="middle">{t}</text>)}
-        <path class="hp-s-tabline" d="M346 43H386" />
-        {hasChat() && <><rect class="hp-s-btn" x="494" y="13" width="54" height="20" rx="3" /><text class="hp-s-small" x="521" y="27" text-anchor="middle">Ask Copilot</text></>}
-        <rect class="hp-s-btn primary" x="556" y="13" width="68" height="20" rx="3" /><text class="hp-s-small on-primary" x="590" y="27" text-anchor="middle">Run tests</text>
+        <path class="hp-s-ico" d="M520 14h14v12h-14zM527 14v7M520 21h14" />
+        <circle class="hp-s-ico" cx="551" cy="19" r="4.5" /><path class="hp-s-ico" d="M554.5 22.5l3.5 3.5" />
+        {hasChat() && <><rect class="hp-s-btn" x="568" y="10" width="24" height="20" rx="3" /><rect class="hp-s-ico" x="574" y="17" width="12" height="7.5" rx="3.2" /><path class="hp-s-ico" d="M576 17v-1.500a2 2 0 0 1 4 0v1.500a2 2 0 0 1 4-1.500v1.500" /></>}
+        <rect class="hp-s-btn primary" x="600" y="10" width="24" height="20" rx="3" /><path class="hp-s-play" d="M609 15l8 5l-8 5z" />
+        {/* the tabs of the tiles */}
+        <path class="hp-s-rule soft" d="M1 59H639" />
+        <text class="hp-s-tab on" x="16" y="55">Map</text><path class="hp-s-tabline" d="M14 58H36" />
+        <text class="hp-s-tab on" x="318" y="55">Focus</text><path class="hp-s-tabline" d="M316 58H344" />
         {/* map */}
-        <path class="hp-s-rule" d="M300 44V268" />
-        <text class="hp-s-cap" x="16" y="62">ADD  Decision  Input data  …</text>
+        <path class="hp-s-rule" d="M300 44V262" />
+        <text class="hp-s-cap" x="16" y="72">ADD  Decision  Input data  …</text>
         <g transform="translate(108 78)"><rect class="hp-shape" width="84" height="26" rx="3" /><text class="hp-s-node" x="42" y="17" text-anchor="middle">Pre-approval</text></g>
         <g transform="translate(34 138)"><rect class="hp-shape" width="84" height="26" rx="3" /><text class="hp-s-node" x="42" y="17" text-anchor="middle">Affordability</text></g>
         <g transform="translate(176 138)"><rect class="hp-shape sel" width="100" height="26" rx="3" /><text class="hp-s-node" x="50" y="17" text-anchor="middle">Credit risk category</text></g>
@@ -142,7 +146,7 @@ export function ScreenPicture({ legend }: { legend: ComponentChildren }) {
         <g transform="translate(184 204)"><rect class="hp-shape" width="84" height="26" rx="13" /><text class="hp-s-node" x="42" y="17" text-anchor="middle">Applicant</text></g>
         <path class="hp-s-edge" d="M76 204V166M226 204V166M214 204L96 166M80 138L140 106M222 138L162 106" />
         {/* focus */}
-        <text class="hp-s-title" x="318" y="72">Credit risk category</text>
+        <text class="hp-s-title" x="318" y="76">Credit risk category</text>
         <rect class="hp-s-pill" x="318" y="82" width="74" height="16" rx="8" /><text class="hp-s-small" x="355" y="94" text-anchor="middle">Decision table</text>
         <rect class="hp-s-pill ok" x="398" y="82" width="110" height="16" rx="8" /><text class="hp-s-small ok" x="453" y="94" text-anchor="middle">No gaps or overlaps</text>
         <g class="hp-s-grid">
@@ -160,7 +164,8 @@ export function ScreenPicture({ legend }: { legend: ComponentChildren }) {
         ))}
         <text class="hp-s-small" x="318" y="254">Why "Medium"? Rule 2 matched. Credit score 668 is in [620..720) …</text>
         {/* rail */}
-        <path class="hp-s-rule" d="M1 268H639" />
+        <path class="hp-s-rule" d="M1 262H639" />
+        <text class="hp-s-tab on" x="16" y="273">Tests</text><path class="hp-s-tabline" d="M14 276H40" />
         <text class="hp-s-title small" x="16" y="288">Test cases</text>
         {[0, 1, 2, 3, 4, 5, 6, 7].map(i => <rect class={`hp-s-seg${i === 3 ? ' bad' : ''}`} x={92 + i * 16} y="280" width="13" height="8" rx="2" />)}
         <text class="hp-s-small ok" x="232" y="288">7 passed</text><text class="hp-s-small bad" x="278" y="288">1 failed</text>
@@ -173,7 +178,7 @@ export function ScreenPicture({ legend }: { legend: ComponentChildren }) {
             <text class={`hp-s-small ${r[4] === 'Pass' ? 'ok' : 'bad'}`} x="580" y={316 + i * 22}>{r[4]}</text>
           </>
         ))}
-        {dot(1, 252, 8)}{dot(2, 20, 92)}{dot(3, 612, 64)}{dot(4, 16, 268)}{dot(5, 590, 44)}
+        {dot(1, 506, 12)}{dot(2, 20, 100)}{dot(3, 612, 74)}{dot(4, 120, 262)}{dot(5, 250, 44)}
       </svg>
       <figcaption>{legend}</figcaption>
     </figure>
