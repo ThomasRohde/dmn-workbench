@@ -360,10 +360,21 @@ const SECTIONS: HelpSection[] = [
           <div><dt>Relation</dt><dd>A small table of values: rows and named columns. The result is a list of contexts, one for each row.</dd></div>
           <div><dt>Invocation</dt><dd>A call of a function with named parameters. You give the function and one expression for each parameter.</dd></div>
           <div><dt>Function</dt><dd>Parameters and a body. The result is a function that other logic can call.</dd></div>
+          <div><dt>If</dt><dd>Three boxes: <Ui>If</Ui> is a test, <Ui>Then</Ui> is the result when the test is true, and <Ui>Else</Ui> is the result when it is not. Good when a branch is long, or is a table.</dd></div>
+          <div><dt>Filter</dt><dd>Two boxes: <Ui>In</Ui> is a list, and <Ui>Match</Ui> is a test for one item. The result is the list of the items that pass. In <Ui>Match</Ui>, <Code>item</Code> is one item. When the items have fields, the name of a field works too: <Code>price &gt; 100</Code>.</dd></div>
+          <div><dt>For</dt><dd>You give one item a name. <Ui>In</Ui> is a list, and <Ui>Return</Ui> is the value for one item. The result is the list of these values.</dd></div>
+          <div><dt>Some, Every</dt><dd>You give one item a name. <Ui>In</Ui> is a list, and <Ui>Satisfies</Ui> is a test for one item. <Ui>Some</Ui> is true when at least one item passes. <Ui>Every</Ui> is true when each item passes.</dd></div>
         </dl>
         <TinyContext />
         <p>When you change the kind, the old logic moves into the new one where that makes sense. For example, a FEEL expression becomes the result of a new context.</p>
-        <Note tone="warn">Some kinds of boxed expressions are only kept: conditional, for, every, some and filter. The workbench shows a notice and writes them back to the file as they were. You can write the same logic as a FEEL expression.</Note>
+        <ul>
+          <li><b>Each box holds any expression</b>, as an entry of a context does: FEEL text, a table, or another boxed expression. Choose the kind at the right of the box.</li>
+          <li><b>The name of one item.</b> When you change the name of the item of a For, a Some or an Every, the name changes in the box below too.</li>
+          <li><b>Values.</b> For the selected test case, a box shows its value: the test of an If and the branch that ran, and the list of a Filter, a For, a Some or an Every.</li>
+          <li><b>From one kind to another.</b> A For, a Some and an Every keep the name of the item, the list and the other box when you change one to another. A Filter keeps its list.</li>
+        </ul>
+        <p>The sample <File>basket-check.dmn</File> has one decision of each of these kinds.</p>
+        <Note>In a file from another tool, a boxed if, filter or loop can have a shape that the workbench does not know (two expressions in one box, for example). The workbench then keeps that part as it is in the file, evaluates it, and shows a notice in its place.</Note>
 
         <Sub id="focus-bkm">BKMs and “Try it”</Sub>
         <p>A BKM (business knowledge) is a function. It has <b>parameters</b> and logic. In the loan sample, “Monthly instalment” has the parameters amount, rate and months.</p>
@@ -849,14 +860,13 @@ results:
         <dl class="hp-defs">
           <div><dt>Imported models</dt><dd>Imported elements are read only: open the imported model to change them. The files must be in the workspace: a web address is not loaded. A type of an imported model is written <Code>rates.tCustomer</Code>; the older way with an XML prefix is kept in the file but not understood. A model that is imported under two names has one set of input values. Lines between two imported elements are not drawn. The list of problems covers the open model: open an imported model to see its own problems.</dd></div>
           <div><dt>Java and PMML functions</dt><dd>They are kept in the file. A call gives null and a message.</dd></div>
-          <div><dt>Some boxed expressions</dt><dd>Boxed conditional, for, every, some and filter are kept in the file and shown as read only. Write them as FEEL expressions to change them.</dd></div>
           <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code>, <Code>stddev</Code> and <Code>median</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>
           <div><dt>Names with spaces</dt><dd>A name with spaces is read correctly when it is known: a node, a field of a type, a parameter, or a name that the expression defines itself.</dd></div>
           <div><dt>The standard test suite</dt><dd>The engine passes all tests of DMN compliance level 2, and about 96 % of level 3. What still fails: flags of regular expressions in <Code>matches</Code>, some type conversions and time zone equality.</dd></div>
           <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
           <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
-          <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. Boxed loops and boxed filters are named, not changed.</dd></div>
+          <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. In the test of a boxed filter, a field is changed when the model says the type of the list. When it does not, the element is named.</dd></div>
           <div><dt>A sum with no rule</dt><dd>A table with the hit policy Collect and a sum, a minimum or a maximum gives no value when no rule matches. The check shows that as a gap. Add a first rule with the value 0 when 0 is right.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>

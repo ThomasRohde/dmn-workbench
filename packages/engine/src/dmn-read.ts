@@ -4,6 +4,7 @@
 import type {
   Artifact,
   AuthorityRequirement,
+  BoxedPart,
   Decision,
   DecisionTable,
   Diagram,
@@ -26,7 +27,7 @@ import type {
   UnaryTestsText,
 } from './model';
 import type { ParseDmnResult } from './api';
-import { XmlElement, XmlError, childElements, isElement, localName, parseXml, prefixOf, textOf } from './xml';
+import { XmlElement, XmlError, childElements, isElement, isText, localName, parseXml, prefixOf, textOf } from './xml';
 
 export const DMN_VERSIONS: Record<string, DmnVersion> = {
   '20151101': '1.1',
@@ -301,9 +302,59 @@ class Reader {
               .map((c) => this.expression(c)),
           })),
         };
+      case 'conditional':
+      case 'filter':
+      case 'for':
+      case 'some':
+      case 'every':
+        return this.boxed(e, local) ?? { ...this.expressionBase(e), kind: 'unsupported', elementName: local, xml: this.raw(e) };
       default:
         return { ...this.expressionBase(e), kind: 'unsupported', elementName: local, xml: this.raw(e) };
     }
+  }
+
+  /**
+   * Reads a boxed conditional, filter or loop. The shape must be the shape of the standard and no more: each box
+   * at most one time, in a box at most one expression, no attribute that is not known. Else the result is
+   * undefined, and the expression is kept as raw XML, so that nothing of the file is lost.
+   */
+  boxed(e: XmlElement, local: 'conditional' | 'filter' | 'for' | 'some' | 'every'): Expression | undefined {
+    const body = local === 'for' ? 'return' : 'satisfies';
+    const names = local === 'conditional' ? ['if', 'then', 'else'] : local === 'filter' ? ['in', 'match'] : ['in', body];
+    const loop = local !== 'conditional' && local !== 'filter';
+    for (const key of Object.keys(e.attributes)) {
+      if (key.includes(':') || key === 'xmlns') continue;
+      if (!['id', 'typeRef', 'label'].includes(key) && !(loop && key === 'iteratorVariable')) return undefined;
+    }
+    const parts = new Map<string, BoxedPart>();
+    for (const c of childElements(e)) {
+      const name = localName(c.name);
+      if (this.kind.get(c) !== 'model') return undefined;
+      if (name === 'description' || name === 'extensionElements') continue;
+      if (!names.includes(name) || parts.has(name)) return undefined;
+      const part: BoxedPart = {};
+      for (const key of Object.keys(c.attributes)) {
+        if (key === 'id') part.id = c.attributes.id;
+        else if (key === 'typeRef' && name === 'in') {
+          const t = this.typeRef(c, c.attributes.typeRef);
+          if (t !== undefined) part.typeRef = t;
+        } else return undefined;
+      }
+      const inner = childElements(c);
+      if (inner.length > 1) return undefined;
+      if (inner.length) {
+        if (this.kind.get(inner[0]) !== 'model' || !EXPRESSION_NAMES.has(localName(inner[0].name))) return undefined;
+        part.expression = this.expression(inner[0]);
+      }
+      // text in a box, next to or in place of an expression, is not of the standard
+      if (c.children.some((n) => isText(n) && n.text.trim() !== '')) return undefined;
+      parts.set(name, part);
+    }
+    const part = (name: string) => parts.get(name) ?? {};
+    const base = this.expressionBase(e);
+    if (local === 'conditional') return { ...base, kind: 'conditional', if: part('if'), then: part('then'), else: part('else') };
+    if (local === 'filter') return { ...base, kind: 'filter', in: part('in'), match: part('match') };
+    return { ...base, kind: local, variable: e.attributes.iteratorVariable ?? '', in: part('in'), body: part(body) };
   }
 
   functionDefinition(e: XmlElement): FunctionDefinition {

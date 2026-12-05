@@ -289,7 +289,10 @@ export function eachFeelText(expr: Expression | undefined, fn: (text: string) =>
   else if (expr.kind === 'list') for (const e of expr.items) eachFeelText(e, fn);
   else if (expr.kind === 'relation') for (const r of expr.rows) for (const c of r.cells) eachFeelText(c, fn);
   else if (expr.kind === 'invocation') { eachFeelText(expr.callee, fn); for (const b of expr.bindings) eachFeelText(b.expression, fn); }
-  // A boxed conditional, filter or loop is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
+  else if (expr.kind === 'conditional') for (const p of [expr.if, expr.then, expr.else]) eachFeelText(p.expression, fn);
+  else if (expr.kind === 'filter') for (const p of [expr.in, expr.match]) eachFeelText(p.expression, fn);
+  else if (expr.kind === 'for' || expr.kind === 'some' || expr.kind === 'every') for (const p of [expr.in, expr.body]) eachFeelText(p.expression, fn);
+  // A boxed conditional, filter or loop with a shape that is not known is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
   else if (expr.kind === 'unsupported') eachXmlFeelText(expr.xml as XmlLike, fn);
 }
 

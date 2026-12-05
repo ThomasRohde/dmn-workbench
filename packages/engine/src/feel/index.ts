@@ -219,7 +219,7 @@ export function renameFieldInFeel<T>(
   from: string,
   to: string,
   types: FieldTypes<T>,
-  opts: { mode?: FeelMode; names?: string[]; input?: T } = {},
+  opts: { mode?: FeelMode; names?: string[]; input?: T; /** The text is the test of a boxed filter: a name can be a field of an item of this type. */ item?: { type: T | undefined } } = {},
 ): { text: string; unsure: number; type?: T } | null {
   if (!text.trim()) return { text, unsure: 0 };
   const c = compile(text, opts.mode ?? 'expression', new NameSet([...(opts.names ?? []), from]));
@@ -372,7 +372,7 @@ export function renameFieldInFeel<T>(
     }
   };
 
-  const type = walk(c.node, []);
+  const type = walk(c.node, opts.item ? [{ item: opts.item.type }] : []);
   let out = text;
   for (const s of spans.sort((a, b) => b.start - a.start)) out = out.slice(0, s.start) + to + out.slice(s.end);
   return { text: out, unsure, type };

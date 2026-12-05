@@ -11,7 +11,7 @@ What is not in this document is not a promise. It can change in any version, wit
 
 | File | The promise |
 |---|---|
-| `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. |
+| `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. Since version 1.1 it edits the boxed conditional, filter, for, some and every of the standard shape: a save of a model that has them, with no change, writes them as they were. |
 | `<name>.tests.yaml` | The format of [tests-file.md](tests-file.md): the keys `model`, `cases`, `name`, `description`, `inputs` and `expect`, and the rules for how a result is compared. A save keeps the comments and the layout of the file. |
 | `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. |
 
@@ -93,8 +93,6 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
   functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
   field fits its type (the field counts as null), where the standard asks for null.
-- **Boxed expressions.** Conditional, filter, for, some and every are evaluated, but the workbench shows them
-  and cannot edit them.
 - **No static types for FEEL.** A type error shows when a test case runs, not while you type.
 - **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
   compared with `<`, very large numbers).

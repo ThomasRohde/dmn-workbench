@@ -1,0 +1,41 @@
+# Test cases for the basket check model.
+# Comments and the layout of this file stay when the workbench saves it.
+model: basket-check.dmn
+
+cases:
+  # 2 x 60 = 120 and 1 x 90 = 90: more than 200 together, so the shipping is free
+  - name: Large basket
+    inputs:
+      Basket:
+        - { product: Lamp, price: 60, quantity: 2 }
+        - { product: Chair, price: 90, quantity: 1 }
+    expect:
+      Line totals: [120, 90]
+      Large lines:
+        - { product: Lamp, price: 60, quantity: 2 }
+      Has a free line: false
+      Each line is small: true
+      Shipping: 0
+
+  - name: Small basket with a gift
+    inputs:
+      Basket:
+        - { product: Pen, price: 2, quantity: 5 }
+        - { product: Sticker, price: 0, quantity: 1 }
+    expect:
+      Line totals: [10, 0]
+      Large lines: []
+      Has a free line: true
+      Each line is small: true
+      Shipping: 10
+
+  # 12 pieces on one line: the line is not small
+  - name: Many pieces of one product
+    inputs:
+      Basket:
+        - { product: Cup, price: 4, quantity: 12 }
+    expect:
+      Line totals: [48]
+      Has a free line: false
+      Each line is small: false
+      Shipping: 25

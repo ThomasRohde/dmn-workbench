@@ -25,6 +25,7 @@ import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp'
 import { findUnknownNames } from './feel/names';
 import { Num, isNum, numAdd, parseNum } from './feel/decimal';
 import { parseDmn } from './dmn-read';
+import { boxedParts } from './model';
 import { DMN16 } from './dmn-write';
 import { XmlElement, el, isElement, writeXml } from './xml';
 import { normalizeName } from './feel/parser';
@@ -887,6 +888,7 @@ export class EngineImpl implements Engine {
         if (this.byName.has(base) || !this.links.some((l) => l.name === base && l.name !== '')) return true;
         return imports.open.has(base) || !!imports.members.get(base)?.has(member);
       };
+      if (open) return;
       for (const u of findUnknownNames(c.node!, (n) => names.has(n) || isBuiltinName(n), memberKnown)) {
         const target = this.byName.get(u.name);
         let hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : '';
@@ -905,6 +907,8 @@ export class EngineImpl implements Engine {
         });
       }
     };
+    /** More than 0 in the test of a boxed filter, where a name that is not known can be a field of the item. */
+    let open = 0;
     const visit = (x: Expression, names: Set<string>) => {
       switch (x.kind) {
         case 'literal':
@@ -966,6 +970,29 @@ export class EngineImpl implements Engine {
         case 'relation':
           x.rows.forEach((r) => r.cells.forEach((c) => visit(c, names)));
           break;
+        case 'conditional':
+          for (const p of [x.if, x.then, x.else]) if (p.expression) visit(p.expression, names);
+          break;
+        case 'filter': {
+          if (x.in.expression) visit(x.in.expression, names);
+          // In the test, the fields of an item are names too. Which fields an item has is not known here, so
+          // the test is read for its grammar only.
+          const inner = new Set(names);
+          inner.add('item');
+          open++;
+          if (x.match.expression) visit(x.match.expression, inner);
+          open--;
+          break;
+        }
+        case 'for':
+        case 'some':
+        case 'every': {
+          if (x.in.expression) visit(x.in.expression, names);
+          const inner = new Set(names);
+          inner.add(normalizeName(x.variable || 'item'));
+          if (x.body.expression) visit(x.body.expression, inner);
+          break;
+        }
         case 'unsupported':
           if (!BOXED_KINDS.includes(x.elementName))
             issues.push({ severity: 'warning', code: 'UNSUPPORTED', message: `"${e.name}" uses a boxed "${x.elementName}" expression. It is kept in the file, but it cannot be evaluated yet.`, ...where });
@@ -1062,6 +1089,14 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
       });
       x.inputs.forEach((i) => collectContextKeys(i.expression.text, into));
       x.rules.forEach((r) => [...r.inputEntries, ...r.outputEntries].forEach((c) => collectContextKeys(c.text, into)));
+      break;
+    case 'conditional':
+    case 'filter':
+    case 'for':
+    case 'some':
+    case 'every':
+      if (x.kind !== 'conditional' && x.kind !== 'filter' && x.variable) into.add(x.variable);
+      for (const p of boxedParts(x)) if (p.part.expression) collectExpressionNames(p.part.expression, into);
       break;
     case 'unsupported': {
       const walk = (n: XmlElement) => {
@@ -1591,52 +1626,81 @@ class Run {
           });
           return row;
         });
-      case 'unsupported': {
-        const part = (name: string) => boxedPart(x.xml, name);
-        const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
-        const variable = normalizeName(x.xml.attributes.iteratorVariable ?? 'item');
-        const notBoolean = (what: string, v: FeelValue) =>
-          this.at(where, undefined, () => this.rt.warn('BAD_CONDITION', `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, undefined));
-        const items = (): FeelValue[] | null => {
-          const v = run(part('in'), scope);
-          return v === null ? null : Array.isArray(v) ? v : [v];
-        };
-        switch (x.elementName) {
-          case 'conditional': {
-            const c = run(part('if'), scope);
-            if (c !== null && typeof c !== 'boolean') return notBoolean('The condition of the boxed "if"', c);
-            return run(c === true ? part('then') : part('else'), scope);
-          }
-          case 'filter': {
-            const list = items();
-            if (!list) return null;
-            const kept: FeelValue[] = [];
-            for (const item of list) {
-              const m = run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
-              if (m !== null && typeof m !== 'boolean') return notBoolean('The test of the boxed filter', m);
-              if (m === true) kept.push(item);
-            }
-            return kept;
-          }
-          case 'for': {
-            const list = items();
-            return list && list.map((item) => run(part('return'), new Scope({ [variable]: item }, scope)));
-          }
-          case 'some':
-          case 'every': {
-            const list = items();
-            if (!list) return null;
-            const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
-            const odd = results.find((r) => r !== null && typeof r !== 'boolean');
-            if (odd !== undefined) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
-            const want = x.elementName === 'every';
-            if (results.some((r) => r === !want)) return !want;
-            return results.every((r) => r === want) ? want : null;
-          }
+      case 'conditional':
+      case 'filter':
+      case 'for':
+      case 'some':
+      case 'every': {
+        const parts = boxedParts(x);
+        const variable = x.kind === 'conditional' || x.kind === 'filter' ? '' : x.variable;
+        return this.boxed(x.kind, variable, (name) => parts.find((p) => p.name === (name === 'return' || name === 'satisfies' ? 'body' : name))?.part.expression, scope, where, trace);
+      }
+      case 'unsupported':
+        return this.boxed(x.elementName, x.xml.attributes.iteratorVariable ?? '', (name) => boxedPart(x.xml, name), scope, where, {});
+    }
+  }
+
+  /**
+   * A boxed conditional, filter or loop. `part` gives the expression of a box by its name in the file
+   * (if, then, else, in, match, return, satisfies). The trace gets the values of the boxes that give one value:
+   * the test of an `if` and the branch that ran, and the list of a filter or a loop.
+   */
+  private boxed(
+    kind: string,
+    iterator: string,
+    part: (name: string) => Expression | undefined,
+    scope: Scope,
+    where: Where,
+    trace: { entries?: { name: string; value: FeelValue; json: unknown }[] },
+  ): FeelValue {
+    const entries: { name: string; value: FeelValue; json: unknown }[] = (trace.entries = []);
+    const seen = (name: string, v: FeelValue) => {
+      entries.push({ name, value: v, json: toJson(v) });
+      return v;
+    };
+    const x = { elementName: kind };
+    const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
+    const variable = normalizeName(iterator || 'item');
+    const notBoolean = (what: string, v: FeelValue) =>
+      this.at(where, undefined, () => this.rt.warn('BAD_CONDITION', `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, undefined));
+    const items = (): FeelValue[] | null => {
+      const v = seen('in', run(part('in'), scope));
+      return v === null ? null : Array.isArray(v) ? v : [v];
+    };
+    switch (x.elementName) {
+      case 'conditional': {
+        const c = seen('if', run(part('if'), scope));
+        if (c !== null && typeof c !== 'boolean') return notBoolean('The condition of the boxed "if"', c);
+        return seen(c === true ? 'then' : 'else', run(c === true ? part('then') : part('else'), scope));
+      }
+      case 'filter': {
+        const list = items();
+        if (!list) return null;
+        const kept: FeelValue[] = [];
+        for (const item of list) {
+          const m = run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
+          if (m !== null && typeof m !== 'boolean') return notBoolean('The test of the boxed filter', m);
+          if (m === true) kept.push(item);
         }
-        return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, undefined));
+        return kept;
+      }
+      case 'for': {
+        const list = items();
+        return list && list.map((item) => run(part('return'), new Scope({ [variable]: item }, scope)));
+      }
+      case 'some':
+      case 'every': {
+        const list = items();
+        if (!list) return null;
+        const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
+        const odd = results.find((r) => r !== null && typeof r !== 'boolean');
+        if (odd !== undefined) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
+        const want = x.elementName === 'every';
+        if (results.some((r) => r === !want)) return !want;
+        return results.every((r) => r === want) ? want : null;
       }
     }
+    return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, undefined));
   }
 
   // ------------------------------------------------------------ decision tables

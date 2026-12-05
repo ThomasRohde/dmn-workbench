@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/"
+             id="basket_check" name="Basket check" namespace="https://example.org/dmn/basket-check">
+  <description>Sample model with the boxed expressions that have boxes for their parts: a filter, a for, a some, an every and an if.</description>
+  <itemDefinition id="t_line" name="tLine">
+    <itemComponent id="t_line_product" name="product"><typeRef>string</typeRef></itemComponent>
+    <itemComponent id="t_line_price" name="price"><typeRef>number</typeRef></itemComponent>
+    <itemComponent id="t_line_quantity" name="quantity"><typeRef>number</typeRef></itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_lines" name="tLines" isCollection="true">
+    <typeRef>tLine</typeRef>
+  </itemDefinition>
+  <itemDefinition id="t_numbers" name="tNumbers" isCollection="true">
+    <typeRef>number</typeRef>
+  </itemDefinition>
+
+  <inputData id="in_basket" name="Basket">
+    <description>The lines of the basket: a product, the price of one piece, and how many pieces.</description>
+    <variable name="Basket" typeRef="tLines"/>
+  </inputData>
+
+  <decision id="d_totals" name="Line totals">
+    <question>What does each line cost?</question>
+    <variable name="Line totals" typeRef="tNumbers"/>
+    <informationRequirement id="ir_totals"><requiredInput href="#in_basket"/></informationRequirement>
+    <for id="for_totals" iteratorVariable="line">
+      <in id="for_totals_in">
+        <literalExpression id="for_totals_in_x"><text>Basket</text></literalExpression>
+      </in>
+      <return id="for_totals_return">
+        <literalExpression id="for_totals_return_x"><text>line.price * line.quantity</text></literalExpression>
+      </return>
+    </for>
+  </decision>
+
+  <decision id="d_large" name="Large lines">
+    <question>Which lines cost 100 or more?</question>
+    <variable name="Large lines" typeRef="tLines"/>
+    <informationRequirement id="ir_large"><requiredInput href="#in_basket"/></informationRequirement>
+    <filter id="filter_large">
+      <in id="filter_large_in">
+        <literalExpression id="filter_large_in_x"><text>Basket</text></literalExpression>
+      </in>
+      <match id="filter_large_match">
+        <literalExpression id="filter_large_match_x"><text>price * quantity &gt;= 100</text></literalExpression>
+      </match>
+    </filter>
+  </decision>
+
+  <decision id="d_free" name="Has a free line">
+    <question>Is at least one line free?</question>
+    <variable name="Has a free line" typeRef="boolean"/>
+    <informationRequirement id="ir_free"><requiredInput href="#in_basket"/></informationRequirement>
+    <some id="some_free" iteratorVariable="line">
+      <in id="some_free_in">
+        <literalExpression id="some_free_in_x"><text>Basket</text></literalExpression>
+      </in>
+      <satisfies id="some_free_satisfies">
+        <literalExpression id="some_free_satisfies_x"><text>line.price = 0</text></literalExpression>
+      </satisfies>
+    </some>
+  </decision>
+
+  <decision id="d_small" name="Each line is small">
+    <question>Does each line have 10 pieces or fewer?</question>
+    <variable name="Each line is small" typeRef="boolean"/>
+    <informationRequirement id="ir_small"><requiredInput href="#in_basket"/></informationRequirement>
+    <every id="every_small" iteratorVariable="line">
+      <in id="every_small_in">
+        <literalExpression id="every_small_in_x"><text>Basket</text></literalExpression>
+      </in>
+      <satisfies id="every_small_satisfies">
+        <literalExpression id="every_small_satisfies_x"><text>line.quantity &lt;= 10</text></literalExpression>
+      </satisfies>
+    </every>
+  </decision>
+
+  <decision id="d_shipping" name="Shipping">
+    <question>What does the shipping cost?</question>
+    <variable name="Shipping" typeRef="number"/>
+    <informationRequirement id="ir_ship_1"><requiredDecision href="#d_totals"/></informationRequirement>
+    <informationRequirement id="ir_ship_2"><requiredDecision href="#d_small"/></informationRequirement>
+    <conditional id="if_shipping">
+      <if id="if_shipping_if">
+        <literalExpression id="if_shipping_if_x"><text>sum(Line totals) &gt;= 200</text></literalExpression>
+      </if>
+      <then id="if_shipping_then">
+        <literalExpression id="if_shipping_then_x"><text>0</text></literalExpression>
+      </then>
+      <else id="if_shipping_else">
+        <conditional id="if_small">
+          <if id="if_small_if">
+            <literalExpression id="if_small_if_x"><text>Each line is small</text></literalExpression>
+          </if>
+          <then id="if_small_then">
+            <literalExpression id="if_small_then_x"><text>10</text></literalExpression>
+          </then>
+          <else id="if_small_else">
+            <literalExpression id="if_small_else_x"><text>25</text></literalExpression>
+          </else>
+        </conditional>
+      </else>
+    </conditional>
+  </decision>
+</definitions>

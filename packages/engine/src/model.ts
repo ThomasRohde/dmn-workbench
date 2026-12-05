@@ -159,6 +159,9 @@ export type Expression =
   | InvocationExpression
   | ListExpression
   | RelationExpression
+  | ConditionalExpression
+  | FilterExpression
+  | IteratorExpression
   | UnsupportedExpression;
 
 export interface ExpressionBase {
@@ -268,7 +271,70 @@ export interface RelationExpression extends ExpressionBase {
   rows: { id?: string; cells: Expression[] }[];
 }
 
-/** A boxed expression that the engine keeps but cannot evaluate yet (conditional, for, every, some, filter). */
+/** One box of a boxed conditional, filter or loop. It holds any expression, as a context entry does. */
+export interface BoxedPart {
+  id?: string;
+  /** Only the box `in` of a filter or a loop can have a type in the file. */
+  typeRef?: string;
+  expression?: Expression;
+}
+
+/** Boxed `if`: the box `if` gives true or false, and then the box `then` or the box `else` gives the result. */
+export interface ConditionalExpression extends ExpressionBase {
+  kind: 'conditional';
+  if: BoxedPart;
+  then: BoxedPart;
+  else: BoxedPart;
+}
+
+/** Boxed filter: the items of the list `in` for which `match` is true. In `match`, `item` is the item, and the fields of a context item are names too. */
+export interface FilterExpression extends ExpressionBase {
+  kind: 'filter';
+  in: BoxedPart;
+  match: BoxedPart;
+}
+
+/**
+ * Boxed loop. `for` gives a list with the value of the body for each item of `in`. `some` and `every` give
+ * true or false. In the file the body is the element `return` (for) or `satisfies` (some, every).
+ */
+export interface IteratorExpression extends ExpressionBase {
+  kind: 'for' | 'some' | 'every';
+  /** The name of one item in the body. Empty means `item`. */
+  variable: string;
+  in: BoxedPart;
+  body: BoxedPart;
+}
+
+export type BoxedPartName = 'if' | 'then' | 'else' | 'in' | 'match' | 'body';
+
+/** The boxes of a boxed conditional, filter or loop, in the order of the file. Empty for each other expression. */
+export function boxedParts(x: Expression): { name: BoxedPartName; part: BoxedPart }[] {
+  switch (x.kind) {
+    case 'conditional':
+      return [
+        { name: 'if', part: x.if },
+        { name: 'then', part: x.then },
+        { name: 'else', part: x.else },
+      ];
+    case 'filter':
+      return [
+        { name: 'in', part: x.in },
+        { name: 'match', part: x.match },
+      ];
+    case 'for':
+    case 'some':
+    case 'every':
+      return [
+        { name: 'in', part: x.in },
+        { name: 'body', part: x.body },
+      ];
+    default:
+      return [];
+  }
+}
+
+/** A boxed expression that the engine keeps as it is in the file: a kind that is not known, or a conditional, filter or loop with a shape that the editors do not know. */
 export interface UnsupportedExpression extends ExpressionBase {
   kind: 'unsupported';
   /** The XML element name, for example 'conditional'. */

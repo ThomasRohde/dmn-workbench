@@ -615,6 +615,8 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .bx-result { font-size: 12px; line-height: 16px; color: var(--fg-3); text-transform: uppercase; letter-spacing: 0.04em; }
 .bx-index { font: 13px var(--font-mono); color: var(--fg-3); min-height: 32px; display: flex; align-items: center; }
 .bx-list > .bx-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
+/* the boxes of an if, a filter or a loop have short fixed words as names */
+.bx-parts > .bx-row { grid-template-columns: 84px minmax(0, 1fr) auto; }
 .bx-value { min-width: 0; }
 .bx-side { display: flex; align-items: center; gap: 4px; min-height: 32px; }
 .bx-live { font: 12px var(--font-mono); color: var(--color-sky-800); background: var(--color-sky-50); border-radius: var(--radius-pill); padding: 2px 10px; white-space: nowrap; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
@@ -634,6 +636,9 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .bx-nest > .bx > .bx-row:last-of-type { border-bottom: 0; }
 .bx-add { display: flex; flex-wrap: wrap; gap: 2px; margin: 4px 0 0 -8px; }
 .bx-empty { font-size: 13px; color: var(--fg-2); padding: 8px 0; }
+.bx-hint { font-size: 12px; line-height: 16px; color: var(--fg-3); margin: 4px 0 0; }
+.bx-item { margin: 0 0 6px; }
+.bx-item .bx-name-input { width: 12ch; }
 .bx-function { gap: 8px; } .bx-function > .bx-row { border-top: 1px solid var(--border-1); }
 .feel-editor.compact { font: 13px/20px var(--font-mono); border-color: transparent; background: transparent; }
 .feel-editor.compact:hover { border-color: var(--border-2); }

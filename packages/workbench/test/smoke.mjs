@@ -54,6 +54,8 @@ const ws = await mkdtemp(join(tmpdir(), 'dmnwb-'));
 await cp(resolve(here, '../samples'), join(ws, 'models'), { recursive: true });
 // the large stress model would be opened first (it comes first by name); this test starts on the loan model
 for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
+// the sample with the boxed if, filter and loops comes in for its own part only, so that the lists of the other parts stay as they were
+for (const name of ['basket-check.dmn', 'basket-check.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
 // a model with an intake decision and no sidecar, for "Create guided sidecar"
 await copyFile(resolve(here, '../samples/example-report-delivery.dmn'), join(ws, 'models', 'intake-only.dmn'));
 // a model without tests and without a sidecar, that the other parts of this test do not change
@@ -444,6 +446,54 @@ try {
   await page.waitForTimeout(300);
   s = await state();
   check('undo takes all of it back', !s.dirty && s.failed === 0, JSON.stringify(s));
+
+  // ---------------------------------------------------------------- boxed if, filter, for, some and every
+  {
+    await copyFile(resolve(here, '../samples/basket-check.dmn'), join(ws, 'models', 'zz-basket.dmn'));
+    await writeFile(join(ws, 'models', 'zz-basket.tests.yaml'), (await readFile(resolve(here, '../samples/basket-check.tests.yaml'), 'utf8')).replace('model: basket-check.dmn', 'model: zz-basket.dmn'));
+    await action('open_file', { path: 'models/zz-basket.dmn' });
+    await page.waitForFunction(() => window.__workbench.getState().filePath?.includes('zz-basket') && window.__workbench.getState().results.length === 3);
+    s = await state();
+    check('the sample with the boxed if, filter and loops opens, and its test cases pass', s.elements === 6 && s.passed === 3 && s.failed === 0, JSON.stringify(s));
+    const logicOf = id => page.evaluate(i => { const e = window.__workbench.getState().model.drgElements.find(x => x.id === i).expression; return { kind: e.kind, variable: e.variable, body: e.body?.expression?.text, in: e.in?.expression?.text }; }, id);
+    await page.click('[data-node="d_shipping"] .shape');
+    await page.waitForSelector('.boxed .bx-conditional');
+    const names = await page.locator('.boxed > .bx-conditional > .bx-row > .bx-name').allTextContents();
+    check('a boxed if has the boxes If, Then and Else, and the box Else holds another if', names.join() === 'If,Then,Else' && (await count('.bx-row[data-path="else"] .bx-nest .bx-conditional > .bx-row')) === 3, names.join());
+    const seen = await page.locator('.boxed > .bx-conditional > .bx-row > .bx-side .bx-live').allTextContents();
+    check('the test of the if and the branch that ran show their values for the selected case', seen.join() === 'Yes,0', seen.join());
+    check('no notice says that the logic cannot be changed', (await count('.focus .notice')) === 0);
+    await shot('10b-boxed-if');
+    await page.click('[data-node="d_totals"] .shape');
+    await page.waitForSelector('.boxed .bx-for');
+    const item = page.locator('.boxed .bx-item input');
+    check('a boxed for shows the name of one item, and the boxes In and Return', (await item.inputValue()) === 'line' && (await page.locator('.boxed > .bx-for > .bx-row > .bx-name').allTextContents()).join() === 'In,Return');
+    await item.fill('row'); await item.press('Enter'); await page.waitForTimeout(300);
+    let loop = await logicOf('d_totals');
+    s = await state();
+    check('a new name for the item changes the name in the box Return too, and the results stay', loop.variable === 'row' && loop.body === 'row.price * row.quantity' && s.passed === 3, JSON.stringify(loop));
+    await page.selectOption('select[aria-label="Kind of logic"]', 'some'); await page.waitForTimeout(300);
+    loop = await logicOf('d_totals');
+    check('from a for to a some: the name of the item, the list and the other box stay', loop.kind === 'some' && loop.variable === 'row' && loop.in === 'Basket' && loop.body === 'row.price * row.quantity' && (await page.locator('.boxed > .bx-some > .bx-row > .bx-name').allTextContents()).join() === 'In,Satisfies', JSON.stringify(loop));
+    // the cursor is in the field of the name: a click on a word takes it out, so that undo is the undo of the model
+    await page.locator('.boxed .bx-result').first().click();
+    await page.keyboard.press('Control+z'); await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
+    s = await state();
+    check('undo takes the two changes back', !s.dirty && (await logicOf('d_totals')).variable === 'line', JSON.stringify(s));
+    await page.click('[data-node="d_large"] .shape');
+    await page.waitForSelector('.boxed .bx-filter');
+    check('a boxed filter has the boxes In and Match, and says what "item" is', (await page.locator('.boxed > .bx-filter > .bx-row > .bx-name').allTextContents()).join() === 'In,Match' && /one item of the list/.test(await text('.boxed .bx-hint')));
+    await shot('10c-boxed-filter');
+    // an assistant makes one, as a proposal
+    const made = await action('propose_change', { summary: 'An every', operations: [{ op: 'set_boxed', element: 'Has a free line', kind: 'every', variable: 'one', in: 'Basket', satisfies: 'one.price = 0' }] });
+    check('set_boxed makes a proposal with no problem', !made.error && (made.problems ?? []).filter(p => p.severity === 'error').length === 0, JSON.stringify(made).slice(0, 300));
+    await page.click('.proposal button:has-text("Reject")').catch(() => {}); await page.waitForTimeout(300);
+    await action('open_file', { path: 'models/order-price.dmn' });
+    await page.waitForFunction(() => window.__workbench.getState().filePath?.includes('order-price') && window.__workbench.getState().results.length === 3);
+    for (const name of ['zz-basket.dmn', 'zz-basket.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
+    await page.click('[data-node="d_price"] .shape'); await page.waitForTimeout(300);
+    s = await state();
+  }
 
   // ---------------------------------------------------------------- tests YAML keeps comments on save
   await action('propose_test_cases', { cases: [{ name: 'New customer', inputs: { Order: { amount: 300, customer: 'New' } }, expect: { 'Discount rate': 0 } }, { name: 'Gold, small order', inputs: { Order: { amount: 200, customer: 'Gold' } }, expect: { 'Discount rate': 0.15 } }] });

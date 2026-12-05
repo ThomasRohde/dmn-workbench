@@ -3,6 +3,7 @@
  */
 import type {
   AuthorityRequirement,
+  BoxedPart,
   DmnElementBase,
   DmnModel,
   DrgElement,
@@ -61,6 +62,11 @@ function functionDefinition(name: string, f: FunctionDefinition): XmlElement {
     ...f.parameters.map((p) => infoItem('formalParameter', p)),
     f.body ? expression(f.body) : undefined,
   ]);
+}
+
+/** One expression as an XML element, as `serializeDmn` writes it inside its element. */
+export function expressionElement(x: Expression): XmlElement {
+  return expression(x);
 }
 
 function expression(x: Expression): XmlElement {
@@ -125,9 +131,25 @@ function expression(x: Expression): XmlElement {
         ...x.columns.map((c) => infoItem('column', c)),
         ...x.rows.map((r) => el('row', { id: r.id }, r.cells.map(expression))),
       ]);
+    case 'conditional':
+      return el('conditional', exprAttrs(x), [...baseKids(x), boxedPart('if', x.if), boxedPart('then', x.then), boxedPart('else', x.else)]);
+    case 'filter':
+      return el('filter', exprAttrs(x), [...baseKids(x), boxedPart('in', x.in), boxedPart('match', x.match)]);
+    case 'for':
+    case 'some':
+    case 'every':
+      return el(x.kind, exprAttrs(x, { iteratorVariable: x.variable || undefined }), [
+        ...baseKids(x),
+        boxedPart('in', x.in),
+        boxedPart(x.kind === 'for' ? 'return' : 'satisfies', x.body),
+      ]);
     case 'unsupported':
       return x.xml;
   }
+}
+
+function boxedPart(name: string, p: BoxedPart): XmlElement {
+  return el(name, { id: p.id, typeRef: p.typeRef }, [p.expression ? expression(p.expression) : undefined]);
 }
 
 function knowledge(list: KnowledgeRequirement[]): XmlElement[] {

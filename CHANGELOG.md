@@ -35,9 +35,32 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A page "Code signing policy" (`docs/code-signing-policy.md`): where the release files come from, who
   can change them, what is signed, and what the app sends. The installer for Windows is not signed
   yet. The page is what the SignPath Foundation asks for before it signs for an open source project.
+- **Editors for the boxed if, filter, for, some and every.** Before, the workbench kept these five kinds as
+  they were in the file, and showed a notice. Now Focus has an editor for each: three boxes for an if (If,
+  Then, Else), two for a filter (In, Match), and a name for one item with two boxes for a for (In, Return),
+  a some and an every (In, Satisfies). Each box holds any expression, as an entry of a context does. The
+  menu of the kinds has them, and a change from one kind to another keeps what makes sense. For the
+  selected test case, a box shows its value. The documentation export, the description for an assistant
+  and the rename of a name know the boxes. The new sample `basket-check.dmn` has one decision of each kind.
+- The operation `set_boxed` for `propose_change`: an assistant makes a boxed if, filter or loop, with the
+  FEEL text of each box. `set_expression` with `path` changes one box (`if`, `then`, `else`, `in`, `match`,
+  `return`, `satisfies`). `get_element` gives each part with its `path`.
+- The engine model has the boxed conditional, filter and loops as typed parts (`ConditionalExpression`,
+  `FilterExpression`, `IteratorExpression`, `boxedParts`). `validate_model` and the list of problems now
+  read the FEEL text in their boxes: a name that is not known, or a syntax error, shows before a test
+  case runs. A decision result has `entries` for these kinds too: the values of the boxes.
 
 ### Changed
 
+- A boxed conditional, filter, for, some or every of the standard shape is not `kind: 'unsupported'` in the
+  engine model any more. It has its own kind (`conditional`, `filter`, `for`, `some`, `every`). A program
+  that reads the model and looks for `unsupported` with one of these element names must look for the new
+  kinds. A shape that is not of the standard stays `unsupported`, with its XML, and is evaluated as before.
+  The file that is written is the same as before. The answer of `get_element` has `boxed` and `xml`
+  as before, and each part now has a `path`. The text of an element says "boxed filter" and the parts, as
+  before, without the words "has no editor for it".
+- The rename of a field of a type now changes the boxes of a boxed filter and of a boxed loop, when the
+  model says the type of the list. Before, it only named the element.
 - The mark in text stays the truth for a source, as "What is stable" promises: the clause at the start of
   the note of a rule, and a line "Source:" in a description. The new data is an addition in the model file
   (in the extension elements of the decision or the BKM). A model with no such data is not changed by a

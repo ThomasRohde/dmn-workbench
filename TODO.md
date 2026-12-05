@@ -154,8 +154,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
   number that is too large or too small for a binary number (beyond about 1e308, or nearer to 0
   than about 1e-308) they give null with a clear problem. A decimal-aware version would give a result.
 - Java and PMML functions are kept in the file but not evaluated.
-- The boxed expressions conditional, filter, for, some and every are evaluated, but the model keeps
-  them as XML and the workbench cannot edit them. `get_element` shows their parts and their XML.
+- A boxed conditional, filter, for, some or every with a shape that is not of the standard (two
+  expressions in one box, an attribute that is not known) is kept as XML and evaluated, but the workbench
+  cannot edit it. The test of a boxed filter is checked for its grammar only: a name that is not known
+  there can be a field of an item.
 - Static types for FEEL expressions (to show type errors while typing) do not exist.
 
 ### Workbench
@@ -170,8 +172,8 @@ Known limits and gaps, by part. None of them stops the use of the product.
   README, the README of the extension and the web page say what to do (looked at on 5 December 2026).
 - The rename of a type field changes the uses that it can read for sure, and names the other elements. It does
   not see a value of the type that FEEL text builds inside another value (a context in a context, an argument
-  of a boxed invocation). Boxed loops and boxed filters are named, not changed. A full answer needs static
-  FEEL types.
+  of a boxed invocation). In the test of a boxed filter a field is changed when the model says the type of the
+  list; else the element is named. A full answer needs static FEEL types.
 - Imported models, what is missing or weak:
   - Imported elements are read only, and lines between two imported elements are not drawn on the Map.
   - Only files of the workspace are loaded. A web address in `locationURI` is not.

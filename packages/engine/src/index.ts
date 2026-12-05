@@ -13,7 +13,7 @@ export * from './model';
 export * from './api';
 export type { XmlElement, XmlNode, XmlText, XmlComment } from './xml';
 export { parseDmn } from './dmn-read';
-export { serializeDmn, createModel, DMN16 } from './dmn-write';
+export { serializeDmn, createModel, DMN16, expressionElement } from './dmn-write';
 export { serializeDmnInPlace } from './dmn-patch';
 export type { InPlaceOptions } from './dmn-patch';
 export { createEngine, validateModel, modelNames } from './engine';

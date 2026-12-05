@@ -77,6 +77,7 @@ export const OPERATION_FIELDS: Record<string, string[]> = {
   set_hit_policy: [...TABLE, 'hitPolicy', 'aggregation'],
   set_table: [...TABLE, 'hitPolicy', 'aggregation', 'inputs', 'outputs', 'rules'],
   set_expression: [...TABLE, 'text', 'entry', 'path'],
+  set_boxed: [...TABLE, 'kind', 'path', 'variable', 'if', 'then', 'else', 'in', 'match', 'return', 'satisfies'],
   set_type: ['element', 'typeRef'],
   set_description: ['element', 'description', 'question'],
   set_source: [...TABLE, 'rule', 'source', 'sources'],

@@ -62,7 +62,11 @@ export interface DecisionResult {
   /** The value as plain JSON (dates and durations as ISO strings). */
   json: unknown;
   issues: Issue[];
-  /** Present when the decision logic is a boxed context: the value of each entry, in order. */
+  /**
+   * Present when the decision logic is a boxed context: the value of each entry, in order. Since version 1.1 also
+   * for a boxed conditional (the names `if`, and `then` or `else`: the branch that ran), and for a boxed filter or
+   * loop (the name `in`: the list).
+   */
   entries?: { name: string; value: FeelValue; json: unknown }[];
   /** Present when the decision logic is a decision table: why this result came out. */
   table?: TableTrace;

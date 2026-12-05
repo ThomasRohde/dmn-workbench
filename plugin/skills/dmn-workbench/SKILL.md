@@ -117,6 +117,7 @@ The most used operations:
 | `set_source` | `element`, `rule?`, `source` or `sources`: a clause as text, or `{clause, document?, href?, quote?}`; an empty list removes the sources |
 | `set_document` | `element` (a knowledge source), `address?`, `version?` |
 | `set_expression` | `element`, `text` |
+| `set_boxed` | `element`, `kind` (`conditional`, `filter`, `for`, `some`, `every`), then the FEEL text of each box: `if`, `then`, `else`; or `in`, `match`; or `variable`, `in`, `return`; or `variable`, `in`, `satisfies` |
 | `set_table` | `element`, `hitPolicy?`, `aggregation?`, `inputs` (`{expression, label?, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?, source?}`) |
 | `add_rule` | `decision`, `when`, `then`, `note?`, `source?`, `index?` |
 | `update_rule` | `decision`, `rule`, `when?`, `then?`, `note?` |

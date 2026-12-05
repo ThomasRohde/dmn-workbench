@@ -13,7 +13,7 @@ import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
   KIND_LABEL, type AnyNode, type ScopeName,
 } from '../model-ops';
-import { KINDS, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
+import { KINDS, boxesOf, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
 import { whyText, toFeel } from '../describe';
 import { ValueCell, ValueInline, differenceText, feelOf, isStructured, jsonOf, lineText, testDifferences } from './ValueView';
 import { openViewer } from '../value-viewer';
@@ -404,7 +404,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   // the rules that no test case reaches get a small mark
   const untested = !readOnly && s.tests.cases.length ? rulesWithNoTest(model, s.tests, s.results, node.id) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
-  const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
+  const entries = boxed && (boxed.kind === 'context' || boxesOf(boxed).length > 0) && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
   const showCheck = !!analysis && (analysis.status !== 'complete' || !!analysis.emptyResults?.length) && checkOpen;
 
@@ -463,7 +463,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
                 <b>Context</b><span>Named steps, one after the other, and a result. Good for a long calculation.</span>
               </button>
             </div>
-            <p class="muted small">Other kinds: {(['list', 'relation', 'invocation', 'function'] as BoxedKind[]).map((k, i) => <>{i > 0 && ', '}<button class="link" disabled={readOnly} onClick={() => mutateNode('Add logic', el => { setExprOf(el, convert(undefined, k)); })}>{KINDS.find(x => x.value === k)!.label.toLowerCase()}</button></>)}.</p>
+            <p class="muted small">Other kinds: {(['list', 'relation', 'invocation', 'function', 'conditional', 'filter', 'for', 'some', 'every'] as BoxedKind[]).map((k, i) => <>{i > 0 && ', '}<button class="link" disabled={readOnly} onClick={() => mutateNode('Add logic', el => { setExprOf(el, convert(undefined, k)); })}>{KINDS.find(x => x.value === k)!.label.toLowerCase()}</button></>)}.</p>
           </div>
         )}
 
@@ -486,11 +486,11 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             onChange={text => update('Edit expression', m => { const e = exprOf(findNode(m, id)); if (e?.kind !== 'literal' || e.text === text) return; e.text = text; }, { key: 'expr:' + id })} />
         )}
         {boxed && boxed.kind === 'unsupported' && (
-          <div class="notice"><b>This logic is a boxed {boxed.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>
+          <div class="notice"><b>This logic is a boxed {boxed.elementName} with a shape that the workbench does not know.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>
         )}
         {boxed && boxed.kind !== 'unsupported' && (
           <>
-            {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a kind of boxed expression that the workbench only keeps (conditional, for, every, some or filter).</div>}
+            {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a boxed expression with a shape that the workbench does not know. The workbench keeps it as it is in the file.</div>}
             <BoxedEditor model={viewModel} node={node} expr={boxed} scope={scope} readOnly={readOnly} valueOf={valueOf} entryValues={entries} />
             {result && node.kind === 'decision' && <div class="why" role="status"><b>Result for the selected test case:</b> <div class="why-value"><ValueInline value={result.value} title={node.name} caption={testCase ? `Test case “${testCase.name}”` : undefined} max={120} maxRows={8} /></div></div>}
           </>

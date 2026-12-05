@@ -713,8 +713,8 @@ describe('the example of a gap (issue 59)', () => {
   });
 });
 
-describe('get_element for a boxed expression that is kept as XML (issue 63)', () => {
-  type Part = { role: string; means: string; expression?: string; boxed?: { kind: string; parts: Part[] }; kind?: string; xml?: string };
+describe('get_element for a boxed conditional, filter or loop (issue 63)', () => {
+  type Part = { role: string; means: string; path?: string; expression?: string; boxed?: { kind: string; parts: Part[] }; kind?: string; xml?: string; text?: string };
   type Answer = { logic: string; boxed?: { kind: string; iteratorVariable?: string; parts: Part[]; note: string }; xml?: string; asText: string; expression?: string };
   const get = async (element: string) => (await handleAgentRequest({ id: 't', action: 'get_element', input: { element } })) as Answer;
   const short = (a: Answer) => a.boxed!.parts.map(p => [p.role, p.expression]);
@@ -727,8 +727,11 @@ describe('get_element for a boxed expression that is kept as XML (issue 63)', ()
     expect(filter.boxed!.iteratorVariable).toBeUndefined();
     expect(short(filter)).toEqual([['in', 'Fleet.vehicles'], ['match', 'item.value > 50000']]);
     expect(filter.boxed!.parts[1].means).toContain('The item has the name "item"');
+    // since version 1.1 the workbench has an editor for it: each part has its path
+    expect(filter.boxed!.parts.map(p => p.path)).toEqual(['in', 'match']);
+    expect(filter.boxed!.note).toContain('set_expression');
     expect(filter.xml).toBe('<filter>\n  <in>\n    <literalExpression>\n      <text>Fleet.vehicles</text>\n    </literalExpression>\n  </in>\n  <match>\n    <literalExpression>\n      <text>item.value &gt; 50000</text>\n    </literalExpression>\n  </match>\n</filter>');
-    expect(filter.asText).toContain('boxed filter (the workbench keeps it and evaluates it, but has no editor for it)\n    in: Fleet.vehicles\n    match: item.value > 50000');
+    expect(filter.asText).toContain('boxed filter (in "match", "item" is one item of the list)\n    in: Fleet.vehicles\n    match: item.value > 50000');
 
     const cond = await get('Cover note');
     expect(short(cond)).toEqual([
@@ -749,6 +752,7 @@ describe('get_element for a boxed expression that is kept as XML (issue 63)', ()
   });
 
   it('reads a boxed expression inside another one, and the file is written as it was', async () => {
+    const odd = (text: string) => text.replace('<conditional>', '<conditional>\n      <if><literalExpression><text>true</text></literalExpression></if>');
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="M" namespace="https://example.org/m">
   <inputData id="i" name="Order"><variable name="Order"/></inputData>
@@ -767,12 +771,27 @@ describe('get_element for a boxed expression that is kept as XML (issue 63)', ()
     setState({ model, tests: parseTests('').doc, filePath: 'models/m.dmn', sidecar: null, ...evaluateAll(model, parseTests('').doc), proposal: null, proposalOptions: [] });
     const a = await get('Big lines');
     expect(a.boxed!.parts.map(p => p.role)).toEqual(['if', 'then', 'else']);
-    expect(a.boxed!.parts[1].boxed).toMatchObject({ kind: 'filter', parts: [{ role: 'in', expression: 'Order.lines' }, { role: 'match', expression: 'amount > 100' }] });
-    expect(a.boxed!.parts[2]).toMatchObject({ role: 'else', kind: 'list' });
-    expect(a.boxed!.parts[2].xml).toContain('<text>1</text>');
+    expect(a.boxed!.parts[1].boxed).toMatchObject({ kind: 'filter', parts: [{ role: 'in', path: 'then/in', expression: 'Order.lines' }, { role: 'match', path: 'then/match', expression: 'amount > 100' }] });
+    expect(a.boxed!.parts[2]).toMatchObject({ role: 'else', path: 'else', kind: 'list' });
+    expect(a.boxed!.parts[2].text).toContain('1: 1');
     expect(a.asText).toContain('then:\n      boxed filter');
+    // the path of a part works in set_expression
+    await handleAgentRequest({ id: 't3', action: 'propose_change', input: { summary: 'One part', operations: [{ op: 'set_expression', element: 'Big lines', path: 'then/match', text: 'amount > 200' }] } });
+    expect(JSON.stringify(getState().proposal?.model ?? {})).toContain('amount > 200');
+    setState({ proposal: null, proposalOptions: [] });
     // reading does not change the model: the same XML goes out
     expect(engine.serializeDmn(getState().model!)).toBe(engine.serializeDmn(engine.parseDmn(xml).model!));
     expect(engine.serializeDmn(getState().model!)).toContain('<text>amount &gt; 100</text>');
+
+    // a shape that is not of the standard (two times "if") is kept as XML: the parts, the XML, and no path
+    const kept = engine.parseDmn(odd(xml)).model!;
+    setState({ model: kept, tests: parseTests('').doc, filePath: 'models/m.dmn', sidecar: null, ...evaluateAll(kept, parseTests('').doc), proposal: null, proposalOptions: [] });
+    const k = await get('Big lines');
+    expect(k.logic).toBe('Boxed conditional');
+    expect(k.boxed!.note).toContain('has no editor for it');
+    expect(k.boxed!.parts[0].path).toBeUndefined();
+    expect(k.xml).toContain('<conditional>');
+    expect(k.asText).toContain('boxed conditional (the workbench keeps it and evaluates it, but has no editor for it)');
+    expect(engine.serializeDmn(getState().model!)).toBe(engine.serializeDmn(engine.parseDmn(odd(xml)).model!));
   });
 });

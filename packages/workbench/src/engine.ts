@@ -166,11 +166,16 @@ export interface FieldTypes<T> { ofName(name: string): T | undefined; field(type
  * Renames a field of a type in FEEL text, where the value has the type of the field's owner.
  * `unsure` counts the uses that stay because the type of the value is not known. Null when the text cannot be read.
  */
-export function renameFieldInFeel<T>(text: string, from: string, to: string, types: FieldTypes<T>, input?: T): { text: string; unsure: number; type?: T } | null {
-  const fn = pick<(t: string, f: string, to: string, types: FieldTypes<T>, o: { mode?: 'expression' | 'unaryTests'; names?: string[]; input?: T }) => { text: string; unsure: number; type?: T } | null>('renameFieldInFeel');
+export function renameFieldInFeel<T>(text: string, from: string, to: string, types: FieldTypes<T>, input?: T, item?: { type: T | undefined }): { text: string; unsure: number; type?: T } | null {
+  const fn = pick<(t: string, f: string, to: string, types: FieldTypes<T>, o: { mode?: 'expression' | 'unaryTests'; names?: string[]; input?: T; item?: { type: T | undefined } }) => { text: string; unsure: number; type?: T } | null>('renameFieldInFeel');
   if (!fn) return null;
   const names = [...namesOfModel, from];
-  return fn(text, from, to, types, { mode: 'expression', names, input }) ?? fn(text, from, to, types, { mode: 'unaryTests', names, input });
+  return fn(text, from, to, types, { mode: 'expression', names, input, item }) ?? fn(text, from, to, types, { mode: 'unaryTests', names, input, item });
+}
+
+/** One expression as an XML tree, as it is written to the file. Undefined with the stub engine. */
+export function expressionElement(e: real.Expression): real.XmlElement | undefined {
+  return pick<(e: real.Expression) => real.XmlElement>('expressionElement')?.(e);
 }
 
 /** Checks the syntax of FEEL text, with the names of the current model and the names given. */

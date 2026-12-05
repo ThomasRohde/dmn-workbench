@@ -13,7 +13,7 @@ import type { DmnModel, Issue, EvaluationResult } from './engine';
 import { parseTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
 import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
 import { evaluateBatch } from './batch';
-import { elementText, keptView, keptXml, show, whyText } from './describe';
+import { boxedView, elementText, keptXml, show, whyText } from './describe';
 import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
 import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
@@ -845,9 +845,14 @@ function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
   if (notes.length) out.notes = notes.map(x => ({ id: x.id, text: x.text }));
   if (el.kind === 'bkm') out.parameters = (el.encapsulatedLogic?.parameters ?? []).map(p => ({ name: p.name, typeRef: p.typeRef }));
   if (full && e?.kind === 'literal') out.expression = e.text;
-  // A boxed conditional, filter, for, some or every: its parts with their FEEL, and its XML.
+  // A boxed conditional, filter or loop: the kind, the name of one item, and each box with its path and its FEEL.
+  if (full && e && e.kind !== 'unsupported') {
+    const view = boxedView(e);
+    if (view) { out.boxed = view; const xml = engine.expressionElement(e); if (xml) out.xml = keptXml(xml as Parameters<typeof keptXml>[0]); }
+  }
+  // The same with a shape that the workbench does not know: its parts with their FEEL, and its XML.
   if (full && e?.kind === 'unsupported') {
-    const view = keptView(e);
+    const view = boxedView(e);
     if (view) out.boxed = view;
     out.xml = keptXml(e.xml as Parameters<typeof keptXml>[0]);
   }

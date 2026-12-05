@@ -7,6 +7,7 @@
 import { isMarkdown, markdownLines, parseMarkdown } from '../markdown';
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from '@dmn-workbench/engine';
 import { exprText, policyLabel, toFeel } from '../describe';
+import { KINDS, boxesOf, isLoop, itemName } from '../boxed';
 import { HIT_POLICIES, KIND_LABEL, exprOf, neighbours, type AnyNode } from '../model-ops';
 import { dmnImports } from '../imports/registry';
 import type { TestsDoc } from '../tests-file';
@@ -123,6 +124,7 @@ export function logicText(e: Expression | undefined, pad = ''): string {
       : pad + '(empty relation)';
     case 'invocation': return [part('Call', e.callee), ...e.bindings.map(b => logicText({ kind: 'context', entries: [{ variable: { name: b.parameter.name }, expression: b.expression }] } as unknown as Expression, inner))].join('\n');
     case 'function': return [`${pad}Function (${e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ')}):`, logicText(e.body, inner)].join('\n');
+    case 'conditional': case 'filter': case 'for': case 'some': case 'every': return boxesOf(e).map(b => part(b.label, b.box.expression)).join('\n');
     default: return lines(exprText(e), pad);
   }
 }
@@ -155,6 +157,10 @@ function logicBlocks(e: Expression | undefined): Block[] {
     case 'function': return [
       { kind: 'facts', rows: [{ label: 'Parameters', value: e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ') || 'none' }] },
       ...exprBlocks(e.body),
+    ];
+    case 'conditional': case 'filter': case 'for': case 'some': case 'every': return [
+      ...(isLoop(e) ? [{ kind: 'facts', rows: [{ label: 'Name of one item', value: itemName(e), code: true }] } as Block] : []),
+      { kind: 'table', head: [[plain(KINDS.find(k => k.value === e.kind)?.label ?? e.kind), plain('Expression')]], rows: boxesOf(e).map(b => [plain(b.label), inCell(b.box.expression)]) },
     ];
     default: return [{ kind: 'code', text: logicText(e) }];
   }

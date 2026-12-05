@@ -1,6 +1,7 @@
 /**
  * The rename of a field of a data type. The new name goes to each place that uses the field:
  *   - FEEL text where the value has the type of the field's owner (`Applicant.age`, `Applicants[age > 18]`),
+ *   - the boxes of a boxed filter or loop, where an item of the list has that type,
  *   - the output column of a decision table that gives a value of that type,
  *   - the values of the test cases,
  *   - the wizard sidecar (the store does this from the difference between the two models).
@@ -68,11 +69,13 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       isOwner,
     };
     let doubt = false;
+    /** Set in the test of a boxed filter: the type of one item of the list, when the model says it. */
+    let item: { type: ItemDefinition | undefined } | undefined;
     const maybe = new RegExp(`\\.\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\w])`);
     const keyOfContext = new RegExp(`[{,]\\s*"?${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}"?\\s*:`);
     const change = (text: string, input?: ItemDefinition, always = false): { text: string; type?: ItemDefinition } => {
       if (!text || (!always && !text.includes(from.split(' ')[0]))) return { text };
-      const r = renameFieldInFeel(text, from, to, types, input);
+      const r = renameFieldInFeel(text, from, to, types, input, item);
       if (!r) { if (maybe.test(text)) doubt = true; return { text }; }
       if (r.unsure) doubt = true;
       return r;
@@ -127,9 +130,28 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         if (expected === owner) for (const c of e.columns) if (c.name === from) c.name = to;
       }
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
+      else if (e.kind === 'conditional') { walk(e.if.expression); walk(e.then.expression, expected); walk(e.else.expression, expected); }
+      else if (e.kind === 'filter' || e.kind === 'for' || e.kind === 'some' || e.kind === 'every') {
+        // the type of one item: the type of the box "in", or the type that its text has
+        let of = struct(e.in.typeRef);
+        const list = e.in.expression;
+        if (list?.kind === 'literal') { const r = change(list.text, undefined, true); list.text = r.text; of = r.type ?? of ?? struct(list.typeRef); }
+        else { walk(list); of ??= struct(list?.typeRef); }
+        if (e.kind === 'filter') {
+          // in the test, a field of the item is a name with nothing in front
+          const outer = item;
+          item = { type: of };
+          try { walk(e.match.expression); } finally { item = outer; }
+        } else {
+          const names: Names = new Map(locals);
+          names.set(e.variable.trim() || 'item', of);
+          within(names, () => walk(e.body.expression));
+        }
+      }
       else if (e.kind === 'unsupported') {
-        // A boxed loop gives a name to each item, and a boxed filter reads the fields of each item with no name
-        // in front. Their text is not changed: the element is named when the text has the field name in it.
+        // A boxed loop or filter with a shape that is not known is kept as XML. A loop gives a name to each item, and a
+        // filter reads the fields of each item with no name in front. Their text is not changed: the element is named
+        // when the text has the field name in it.
         const xml = JSON.stringify(e.xml);
         if (!/iteratorVariable|"(?:\w+:)?(?:filter|for|some|every)"/.test(xml)) walkXml(e.xml as XmlLike);
         else if (xml.includes(from)) doubt = true;
