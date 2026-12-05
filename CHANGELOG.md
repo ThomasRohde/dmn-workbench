@@ -10,13 +10,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Tiles: place the views yourself.** "Tiles" in the top bar (Alt 6, or "Layout: tiles" in Go to)
   shows the Map, Focus, the tests, the Wizard and the Help as tabs. Drag a tab to a side of a view
-  to split it, or onto other tabs to stack it. The two buttons at the right of the tabs maximize a
-  view (a double click on a tab does the same) and open a view in a window of its own, for example
-  on a second screen. Close the window and the view comes back. "Views" closes a view and brings
-  it back, and "Reset layout" gives the first layout again. The workbench remembers the layout,
-  and the tiles follow the light and the dark theme. The normal views work as before. The tiles
-  need a wide panel. In a host that stops new windows, the button for a window of its own shows
-  a message. The layout is made with `dockview-core`.
+  to split it, or onto other tabs to stack it. The button at the right of the tabs maximizes a
+  view, and a double click on a tab does the same. "Views" closes a view and brings it back, and
+  "Reset layout" gives the first layout again. The workbench remembers the layout, and the tiles
+  follow the light and the dark theme. The normal views work as before. The tiles need a wide
+  panel. The layout is made with `dockview-core`. A view in a window of its own (for a second
+  screen) is not in this version.
 
 ## [0.7.0] - 2026-12-05
 

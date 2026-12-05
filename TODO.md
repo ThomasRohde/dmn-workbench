@@ -33,14 +33,19 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
   knows COLLECT. Version 0.7.0 has the parts (1) to (4), so the check in Copilot can start. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
-- **7. Tiled window layout with dockview: checks that are left.** The layout is built ("Tiles" in
-  the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with
-  maximize and a window of its own for each view. It is tested in a browser only. Left: (a) a check
-  by hand of a view in a window of its own in the desktop app (`guard` in
-  `packages/host-desktop/src/main.ts` now allows the page `popout.html`, and no test runs it);
-  (b) the same in the Copilot canvas: if the canvas stops `window.open`, the button shows a
-  message, and then it is better to hide the button there; (c) the keys of the workbench (Ctrl S,
-  Ctrl K, Ctrl Z) do not work while the focus is in a window of its own; (d) the web page (`site/`)
+- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built ("Tiles" in
+  the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a
+  maximize button on each group. Left out on purpose: a view in a window of its own, for a second
+  screen (asked by Thomas). The trial showed that dockview can do it (`addPopoutGroup` with an
+  empty page of the same origin), but the review found that the workbench is not ready: it works on
+  the one page in about 40 places (`window` and `document`). Needed before the button comes back:
+  (a) the menus, the dialogs, the value viewer and the toasts must show in the window where the
+  user is (now they are all in `App.tsx`, on the main page); (b) the editors: draw the view again
+  in the new window, so that CodeMirror has the right document, and give `tooltips` the body of
+  that document (`feel-editor.ts`, `sidecar-editor.ts`); (c) the keys (Ctrl S, Ctrl K, Ctrl Z) and
+  the drags that listen on `window` (the Map, the dividers, the decision table); (d) the desktop
+  app: `guard` in `packages/host-desktop/src/main.ts` must allow that one page, and the canvas of
+  Copilot may stop `window.open`: then hide the button there. Also left: the web page (`site/`)
   does not name the tiles.
 
 - **The desktop app: checks by Thomas.** The desktop app is built

@@ -1,6 +1,6 @@
 // The tiled layout (dockview) in a real browser. Called by smoke.mjs (ONLY=tiles runs this part alone).
 // It checks: "Tiles" in the top bar, the views as tabs, the "Views" menu, a drag that splits a group, maximize
-// and restore, the theme, the layout after a reload, a view in a window of its own, and the way back.
+// and restore, the theme, the layout after a reload, and the way back.
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -136,32 +136,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(600);
     check('tiles: after a reload the same views and groups are there', JSON.stringify((await tabs()).sort()) === tabsBefore && (await groups()) === groupsAfter, JSON.stringify(await tabs()));
 
-    // ---- a view in a window of its own
-    const popup = page.waitForEvent('popup', { timeout: 8000 }).catch(() => null);
-    await page.locator('.tiles .dv-groupview:has(.tile-focus) [data-tile-popout]').click();
-    const win = await popup;
-    check('tiles: the button opens the view in a window of its own', !!win);
-    if (win) {
-      await win.waitForLoadState();
-      await win.waitForTimeout(800);
-      const there = await win.evaluate(() => ({ tile: document.querySelectorAll('.tile-focus').length, theme: document.documentElement.dataset.theme, bg: getComputedStyle(document.querySelector('.dv-tabs-and-actions-container')).backgroundColor, max: document.querySelectorAll('[data-tile-max]').length }));
-      check('tiles: the window shows the view, in the theme of the page, with no maximize button', there.tile === 1 && there.theme === 'dark' && there.bg === colors.bar && there.max === 0, JSON.stringify(there));
-      check('tiles: the view is gone from the main window', (await page.locator('.tile-focus').count()) === 0);
-      await shot('tiles-5-window', win);
-      // a reload while a view is out: the view comes back as a tab, and no window opens
-      await page.reload();
-      await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
-      await page.waitForTimeout(600);
-      check('tiles: after a reload a view that was in a window is a tab again', (await tabs()).includes('Focus') && (await page.locator('.tile-focus').count()) === 1, JSON.stringify(await tabs()));
-      await win.close().catch(() => {});
-      // out again, then close the window: the view comes back
-      const again = page.waitForEvent('popup', { timeout: 8000 }).catch(() => null);
-      await page.locator('.tiles .dv-tab', { hasText: 'Focus' }).click();
-      await page.locator('.tiles .dv-groupview:has(.tile-focus) [data-tile-popout]').click();
-      const win2 = await again;
-      if (win2) { await win2.waitForLoadState(); await win2.waitForTimeout(500); await win2.close(); await page.waitForTimeout(600); }
-      check('tiles: when the window closes, the view comes back to the main window', !!win2 && (await tabs()).includes('Focus') && (await page.locator('.tile-focus').count()) === 1, JSON.stringify(await tabs()));
-    }
+    check('tiles: a group has one button, to maximize', (await page.locator('.tiles .tile-actions button').count()) === (await groups()));
 
     // ---- back to the normal views, and the choice is remembered
     await page.locator('nav.views button', { hasText: 'Split' }).click();

@@ -40,7 +40,7 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
   const nav = (
     <nav class="views" aria-label="View">
       {tabs.map(([v, label]) => <button key={v} aria-current={view === v && !tiles ? 'page' : undefined} disabled={!s.model && v !== 'help'} title={`${label} (Alt ${altKey[v]})`} onClick={() => { if (tiles) setTiles(false); if (v === 'help') openHelp(); else setView(v); }}>{label}</button>)}
-      {!narrow && s.model && <button data-tiles aria-current={tiles ? 'page' : undefined} title="Tiles: the views as tabs that you can drag, split, maximize and open in a window of their own (Alt 6)" onClick={() => setTiles(true)}>Tiles</button>}
+      {!narrow && s.model && <button data-tiles aria-current={tiles ? 'page' : undefined} title="Tiles: the views as tabs that you can drag, split and maximize (Alt 6)" onClick={() => setTiles(true)}>Tiles</button>}
     </nav>
   );
   const waiting = s.asks.some(a => a.status === 'waiting');

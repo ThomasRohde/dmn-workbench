@@ -1,7 +1,10 @@
 /**
  * The views of the workbench as tiles (dockview-core). Each view is a panel: it can be a tab, it can be
- * dragged to a side of another panel, it can be closed and opened again from "Views", it can take all the
- * room (maximize), and its group can go to a window of its own. The layout is remembered.
+ * dragged to a side of another panel, it can be closed and opened again from "Views", and it can take all
+ * the room (maximize). The layout is remembered.
+ *
+ * A view in a window of its own is not here yet (see TODO.md): the menus, the dialogs, the editors and the keys
+ * of the workbench all work on the one page, and they must first learn to work in a second window.
  */
 import { render, type ComponentChild } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -11,10 +14,9 @@ import { FocusView } from './FocusView';
 import { TestRail } from './TestRail';
 import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
-import { IconFit, IconOpen, IconRestore } from './icons';
+import { IconFit, IconRestore } from './icons';
 import { onThemeChange, theme } from '../theme';
 import { LAYOUT_KEY, onTileAsk } from '../tiles';
-import { toast } from '../store';
 
 type PanelId = 'map' | 'focus' | 'tests' | 'wizard' | 'help';
 const PANELS: Record<PanelId, { title: string; view: (narrow: boolean) => ComponentChild }> = {
@@ -28,7 +30,6 @@ const IDS = Object.keys(PANELS) as PanelId[];
 const isPanel = (id: unknown): id is PanelId => IDS.includes(id as PanelId);
 /** A tile that is less wide than this draws its view in the narrow form. */
 const NARROW_TILE = 720;
-const NO_WINDOW = 'The window could not open. The browser or the host stops new windows.';
 
 /** One panel: a view of the workbench, drawn into the element that dockview gives a place. */
 class ViewPanel implements IContentRenderer {
@@ -50,21 +51,18 @@ class ViewPanel implements IContentRenderer {
   dispose() { this.sizes?.disconnect(); render(null, this.element); }
 }
 
-/** The buttons at the right of the tabs of a group: maximize (or restore), and a window of its own. */
+/** The button at the right of the tabs of a group: maximize, or restore. */
 class GroupActions implements IHeaderActionsRenderer {
   readonly element = document.createElement('div');
   private subs: { dispose(): void }[] = [];
-  constructor(private group: DockviewGroupPanel, private dock: () => DockviewApi | null, private popOut: (group: DockviewGroupPanel) => void) { this.element.className = 'tile-actions'; }
+  constructor(private group: DockviewGroupPanel, private dock: () => DockviewApi | null) { this.element.className = 'tile-actions'; }
   private draw = () => {
     const { group } = this;
     const inGrid = group.api.location.type === 'grid';
     const max = inGrid && group.api.isMaximized();
     render(inGrid ? (
-      <>
-        <button class="tile-act" data-tile-max aria-pressed={max} aria-label={max ? 'Restore the size of this view' : 'Maximize this view'} title={max ? 'Restore: show the other views again' : 'Maximize: this view takes all the room'}
-          onClick={() => (group.api.isMaximized() ? group.api.exitMaximized() : group.api.maximize())}>{max ? <IconRestore /> : <IconFit />}</button>
-        <button class="tile-act" data-tile-popout aria-label="Open this view in a window of its own" title="Open in a window of its own. Close the window to bring the view back." onClick={() => this.popOut(group)}><IconOpen /></button>
-      </>
+      <button class="tile-act" data-tile-max aria-pressed={max} aria-label={max ? 'Restore the size of this view' : 'Maximize this view'} title={max ? 'Restore: show the other views again' : 'Maximize: this view takes all the room'}
+        onClick={() => (group.api.isMaximized() ? group.api.exitMaximized() : group.api.maximize())}>{max ? <IconRestore /> : <IconFit />}</button>
     ) : null, this.element);
   };
   init() {
@@ -83,19 +81,15 @@ function defaultLayout(api: DockviewApi) {
   api.addPanel({ id: 'tests', component: 'tests', title: PANELS.tests.title, position: { direction: 'below' }, initialHeight: 280 });
 }
 
-/**
- * The layout of the last visit. A view that was in a window of its own comes back as a tab: a page may not
- * open a window when it loads.
- */
+/** The layout of the last visit. Only the tiles in the page are taken: a layout never opens a window. */
 function restore(api: DockviewApi): boolean {
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
     const layout = JSON.parse(saved);
-    const away: string[] = (layout.popoutGroups ?? []).flatMap((g: any) => g?.data?.views ?? []);
     delete layout.popoutGroups;
+    delete layout.floatingGroups;
     api.fromJSON(layout);
-    for (const id of away) if (isPanel(id) && !api.getPanel(id)) api.addPanel({ id, component: id, title: PANELS[id].title });
     for (const panel of [...api.panels]) if (!isPanel(panel.id)) api.removePanel(panel);
     return api.panels.length > 0;
   } catch { return false; }
@@ -109,21 +103,10 @@ export function TilesView() {
 
   useEffect(() => {
     let api: DockviewApi | null = null;
-    /** The windows of the groups that are out of the main window take the theme of the page. */
-    const paintWindows = () => {
-      for (const group of api?.groups ?? []) {
-        if (group.api.location.type !== 'popout') continue;
-        try { const doc = group.api.getWindow().document; doc.documentElement.dataset.theme = theme(); doc.title = `${group.panels.map(p => p.title).join(', ')} - DMN Workbench`; } catch { /* the window is closing */ }
-      }
-    };
-    const popOut = (group: DockviewGroupPanel) => {
-      void api!.addPopoutGroup(group, { popoutUrl: new URL('popout.html', document.baseURI).pathname })
-        .then(ok => { if (ok) paintWindows(); else toast(NO_WINDOW, 'error'); });
-    };
     api = createDockview(host.current!, {
       theme: theme() === 'dark' ? themeDark : themeLight,
       createComponent: options => new ViewPanel(options.name as PanelId),
-      createRightHeaderActionComponent: group => new GroupActions(group, () => api, popOut),
+      createRightHeaderActionComponent: group => new GroupActions(group, () => api),
     });
     apiRef.current = api;
     if (!restore(api)) defaultLayout(api);
@@ -133,12 +116,10 @@ export function TilesView() {
     const subs = [
       dock.onDidLayoutChange(() => {
         sync();
-        paintWindows();
         try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(dock.toJSON())); } catch { /* the layout lasts for this page only */ }
       }),
-      dock.onDidOpenPopoutWindowFail(() => toast(NO_WINDOW, 'error')),
     ];
-    const offTheme = onThemeChange(() => { dock.updateOptions({ theme: theme() === 'dark' ? themeDark : themeLight }); paintWindows(); });
+    const offTheme = onThemeChange(() => dock.updateOptions({ theme: theme() === 'dark' ? themeDark : themeLight }));
     // a double click on a tab: maximize its group, or restore it
     const onDouble = (e: MouseEvent) => {
       if (!(e.target as Element).closest?.('.dv-tab')) return;
