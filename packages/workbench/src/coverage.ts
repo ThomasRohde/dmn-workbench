@@ -4,7 +4,8 @@
  *
  * A source is read from the text of the model: the first part of the note of a rule, up to the first colon
  * ("Art. 16(b): ..."), and "Source: ..." in a description or in a note on the diagram. A note that starts with
- * "Assumption:" marks a rule that the text does not have.
+ * "Assumption:" marks a rule that the text does not have. A line "Assumption: ..." in the description of a
+ * decision, a function or an input, or in a note on the diagram, marks an assumption of that element.
  */
 import type { DecisionTable, DmnModel, EvaluationResult } from './engine';
 import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL } from './model-ops';
@@ -47,7 +48,8 @@ export interface Coverage {
   rulesWithNoTest: { element: string; rule: number; note?: string }[];
   decisionsWithNoExpectation: string[];
   rulesWithNoSource: { element: string; rule: number }[];
-  assumptions: { element: string; rule: number; note: string }[];
+  /** With `rule`: the note of a rule. With no `rule`: a line in the description of the element, or in a note on it. */
+  assumptions: { element: string; rule?: number; note: string }[];
   elementsWithNoSource: string[];
   sources: SourceUse[];
 }
@@ -66,6 +68,13 @@ export function sourceOfNote(note: string): string | undefined {
 export function sourcesInText(text: string | undefined): string[] {
   const out: string[] = [];
   for (const m of (text ?? '').matchAll(/\bsources?\s*:\s*([^\n]+)/gi)) { const s = clean(m[1]).replace(/[.;]$/, ''); if (s) out.push(s); }
+  return out;
+}
+
+/** "Assumption: ..." in a description or a note: each one up to the end of its line. */
+export function assumptionsInText(text: string | undefined): string[] {
+  const out: string[] = [];
+  for (const m of (text ?? '').matchAll(/\bassumption\s*:\s*([^\n]+)/gi)) { const s = clean(m[1]); if (s) out.push('Assumption: ' + s); }
   return out;
 }
 
@@ -152,6 +161,14 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
   for (const s of sources.values()) s.testCases = tests.cases.map(c => c.name).filter(n => n.toLowerCase().startsWith(s.source.toLowerCase()));
 
   const rules = tables.flatMap(t => t.rules.map(r => ({ element: t.element, ...r })));
+  // the assumptions that are not on a rule: in the description of an element (also of an input), or in a note on it
+  const inTexts: Coverage['assumptions'] = [];
+  for (const el of model.drgElements) {
+    if (onlyId && el.id !== onlyId) continue;
+    const notes = links.filter(l => l.kind === 'association' && (l.source === el.id || l.target === el.id))
+      .map(l => model.artifacts.find(a => a.kind === 'textAnnotation' && (a.id === l.source || a.id === l.target))).map(a => (a as { text?: string } | undefined)?.text);
+    for (const note of new Set([el.description, ...notes].flatMap(assumptionsInText))) inTexts.push({ element: el.name, note });
+  }
   const decisions = elements.filter(e => e.expectedBy !== undefined);
   const out: Coverage = {
     summary: { testCases: tests.cases.length, testCasesWithWarnings: results.filter(r => warningsOf(r).length > 0).length, rules: rules.length, rulesWithNoTest: 0, rulesWithNoSource: 0, assumptions: 0, decisions: decisions.length, decisionsWithNoExpectation: 0, elementsWithNoSource: 0 },
@@ -159,7 +176,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     rulesWithNoTest: rules.filter(r => r.testCases === 0).map(r => ({ element: r.element, rule: r.rule, ...(r.note ? { note: r.note } : {}) })),
     decisionsWithNoExpectation: decisions.filter(e => e.logic !== 'none' && e.expectedBy === 0).map(e => e.element),
     rulesWithNoSource: rules.filter(r => !r.note).map(r => ({ element: r.element, rule: r.rule })),
-    assumptions: rules.filter(r => r.assumption).map(r => ({ element: r.element, rule: r.rule, note: r.note! })),
+    assumptions: [...rules.filter(r => r.assumption).map(r => ({ element: r.element, rule: r.rule, note: r.note! })), ...inTexts],
     elementsWithNoSource: elements.filter(e => e.logic !== 'none' && !e.source).map(e => e.element),
     sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true })),
   };

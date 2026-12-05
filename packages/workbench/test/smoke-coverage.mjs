@@ -81,6 +81,26 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
     await page.waitForSelector('.coverage-dialog');
     check('"Go to" opens the Coverage view', (await page.locator('[data-coverage-rows] tbody tr').count()) === all);
     await page.click('.coverage-dialog button[aria-label="Close"]');
+
+    // an assumption in the description of a decision and of an input: a row of its own, with the mark
+    const described = await action('propose_change', { title: 'Assumptions in descriptions', operations: [
+      { op: 'set_description', element: 'Affordability', description: 'Can the applicant pay?\nSource: Art. 5\nAssumption: the income is the income after tax.' },
+      { op: 'set_description', element: 'Applicant', description: 'Assumption: one applicant for each loan.' },
+    ] });
+    if (described.error) throw new Error('propose: ' + JSON.stringify(described).slice(0, 300));
+    await page.click('.proposal button:has-text("Accept")');
+    await page.waitForFunction(() => !window.__workbench.getState().proposal);
+    const cov2 = await action('get_coverage');
+    check('get_coverage lists the assumptions in descriptions, with no rule number', cov2.summary.assumptions === 3 && cov2.assumptions.some(a => a.element === 'Affordability' && a.rule === undefined && /after tax/.test(a.note)) && cov2.assumptions.some(a => a.element === 'Applicant' && a.rule === undefined), JSON.stringify(cov2.assumptions));
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    await page.check('[data-coverage-filter]');
+    const texts = await page.locator('[data-coverage-rows] [data-coverage-in-text]').allTextContents();
+    check('the Coverage view has a row with the mark for each of them, also under the filter', /3 assumptions/.test(await page.locator('[data-coverage-summary]').textContent()) && texts.length === 2 && texts.some(t => /after tax/.test(t)) && texts.some(t => /one applicant/.test(t)) && (await page.locator('.cov-mark.assumption').count()) === 3, JSON.stringify(texts));
+    await shot('coverage-4-in-descriptions');
+    await page.locator('[data-coverage-rows] tr:has([data-coverage-in-text]) button.link', { hasText: 'Applicant' }).click();
+    await page.waitForFunction(() => !document.querySelector('.coverage-dialog'));
+    check('a click on such a row opens the element', await page.evaluate(() => { const s = window.__workbench.getState(); return s.model.drgElements.find(e => e.id === s.selectedId)?.name === 'Applicant'; }));
     check('the Coverage view reports no errors', errors.length === 0, errors.join(' | '));
   } finally {
     await context.close();

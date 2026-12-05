@@ -1,5 +1,6 @@
 /**
- * The Coverage view: one row for each rule and each decision, with its source and its test cases.
+ * The Coverage view: one row for each rule and each decision, with its source and its test cases, and one row
+ * for each assumption that is in a description or in a note on the diagram.
  * It answers "what did nobody test, and what has no source?" for a model that was built from a policy text.
  * A click on a row opens the element, and marks the rule in its table.
  */
@@ -12,6 +13,8 @@ import { IconClose } from './icons';
 interface Row {
   key: string; elementId: string; element: string; rule?: number;
   what: string; source?: string; note?: string;
+  /** The row is an assumption in the description of the element, or in a note on it: its text. */
+  inText?: string;
   tests: number; names: string[]; more: number;
   /** What needs attention. Empty when the row is fine. */
   marks: { id: 'no-test' | 'no-source' | 'assumption' | 'no-expectation'; label: string; title: string }[];
@@ -23,6 +26,7 @@ const MARK = {
   assumption: { id: 'assumption', label: 'Assumption', title: 'The note starts with "Assumption:". The text of the policy does not have this rule.' },
   'no-expectation': { id: 'no-expectation', label: 'No expected result', title: 'No test case expects a value for this decision.' },
 } as const;
+const IN_TEXT = { id: 'assumption', label: 'Assumption', title: 'The description of this element, or a note on it, has a line that starts with "Assumption:". The text of the policy does not say this.' } as const;
 
 export function CoverageDialog() {
   const s = useStore();
@@ -32,6 +36,14 @@ export function CoverageDialog() {
   if (!s.model || !c) return null;
 
   const rows: Row[] = [];
+  // the assumptions that are not on a rule: after the rows of their element, or at the end for an element with no row (an input)
+  const inText = c.assumptions.filter(a => a.rule === undefined);
+  const placed = new Set<string>();
+  const textRows = (element: string) => {
+    const id = s.model!.drgElements.find(el => el.name === element)?.id ?? '';
+    placed.add(element);
+    inText.filter(a => a.element === element).forEach((a, i) => rows.push({ key: `${id}:a${i + 1}`, elementId: id, element, what: 'In the description or a note', inText: a.note, tests: 0, names: [], more: 0, marks: [IN_TEXT] }));
+  };
   for (const e of c.elements) {
     const table = c.tables.find(t => t.elementId === e.elementId);
     if (e.expectedBy !== undefined && e.logic !== 'none') {
@@ -40,7 +52,7 @@ export function CoverageDialog() {
         tests: e.expectedBy, names: s.tests.cases.filter(t => t.expect && e.element in t.expect).slice(0, 8).map(t => t.name), more: Math.max(0, e.expectedBy - 8),
         marks: e.expectedBy === 0 ? [MARK['no-expectation']] : [],
       });
-    } else if (!table) continue;
+    } else if (!table) { textRows(e.element); continue; }
     else rows.push({ key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source, tests: e.evaluatedBy, names: [], more: 0, marks: [] });
     for (const r of table?.rules ?? []) {
       rows.push({
@@ -49,7 +61,9 @@ export function CoverageDialog() {
         marks: [...(r.testCases === 0 ? [MARK['no-test']] : []), ...(!r.note ? [MARK['no-source']] : []), ...(r.assumption ? [MARK.assumption] : [])],
       });
     }
+    textRows(e.element);
   }
+  for (const element of new Set(inText.map(a => a.element))) if (!placed.has(element)) textRows(element);
   const shown = onlyOpen ? rows.filter(r => r.marks.length) : rows;
   const open = rows.filter(r => r.marks.length).length;
   const go = (r: Row) => {
@@ -67,7 +81,7 @@ export function CoverageDialog() {
         <button class="btn ghost icon" aria-label="Close" onClick={close}><IconClose /></button>
       </div>
       <div class="dialog-body">
-        <p class="muted small">Which test cases reach each rule, and where each rule comes from. The source of a rule is the first part of its note, up to the first colon, for example “Art. 16(b): …”. A note that starts with “Assumption:” marks a rule that the text does not have.</p>
+        <p class="muted small">Which test cases reach each rule, and where each rule comes from. The source of a rule is the first part of its note, up to the first colon, for example “Art. 16(b): …”. A note that starts with “Assumption:” marks a rule that the text does not have. A line “Assumption: …” in a description, or in a note on the diagram, has a row of its own.</p>
         <div class="cov-facts" data-coverage-summary>
           {fact(sum.rules, 'rule', 'rules', false)}
           {fact(sum.rulesWithNoTest, 'rule with no test', 'rules with no test')}
@@ -85,8 +99,8 @@ export function CoverageDialog() {
                 <tr key={r.key} class={r.rule === undefined ? 'cov-element' : ''} data-coverage-row={r.key}>
                   <td>{r.rule === undefined ? <button class="link" title="Open this element" onClick={() => go(r)}>{r.element}</button> : <span class="muted">{r.element}</span>}</td>
                   <td>{r.rule === undefined ? <span class="muted small">{r.what}</span> : <button class="link" title="Open the table and mark this rule" onClick={() => go(r)}>{r.what}</button>}</td>
-                  <td title={r.note}>{r.source ?? (r.note && !r.marks.some(m => m.id === 'assumption') ? <span class="muted" title={r.note}>{r.note.length > 40 ? r.note.slice(0, 40) + '…' : r.note}</span> : <span class="muted">–</span>)}</td>
-                  <td title={r.names.length ? r.names.join('\n') + (r.more ? `\nand ${r.more} more` : '') : undefined}>{r.tests}{r.rule === undefined && r.marks.length === 0 && r.names.length > 0 ? <span class="muted small"> expect a result</span> : null}</td>
+                  <td title={r.inText ?? r.note}>{r.inText ? <span data-coverage-in-text>{r.inText.length > 70 ? r.inText.slice(0, 70) + '…' : r.inText}</span> : r.source ?? (r.note && !r.marks.some(m => m.id === 'assumption') ? <span class="muted" title={r.note}>{r.note.length > 40 ? r.note.slice(0, 40) + '…' : r.note}</span> : <span class="muted">–</span>)}</td>
+                  <td title={r.names.length ? r.names.join('\n') + (r.more ? `\nand ${r.more} more` : '') : undefined}>{r.inText ? <span class="muted">–</span> : r.tests}{r.rule === undefined && r.marks.length === 0 && r.names.length > 0 ? <span class="muted small"> expect a result</span> : null}</td>
                   <td>{r.marks.map(m => <span class={`pill cov-mark ${m.id}`} title={m.title}>{m.label}</span>)}</td>
                 </tr>
               ))}
