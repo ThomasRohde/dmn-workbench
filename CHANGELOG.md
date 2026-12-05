@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
 
 - **Tiles: place the views yourself.** "Tiles" in the top bar (Alt 6, or "Layout: tiles" in Go to)

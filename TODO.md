@@ -3,13 +3,13 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 5 December 2026 (version 0.7.0: policy text to DMN with the skill `policy-to-dmn`,
-warnings on the input of test cases, the Coverage view and `get_coverage`, aggregation in
-`set_table`, the documentation export, and the title bar of the desktop app).
+Last update: 5 December 2026 (version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
+assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
+"decision table or FEEL expression" in the skill `dmn-modeling`).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.7.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0 and 0.7.0 have their tags, each with the installer of the desktop app in the release.
+have version 0.8.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0 and 0.8.0 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
@@ -31,7 +31,12 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   reaches. The source of a rule is read from its note for now. Left: the second run of the four
   texts, then a check of 15 minutes in Copilot by Thomas. Later, as `HANDOVER.md` says: (D) the
   source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
-  knows COLLECT. Version 0.7.0 has the parts (1) to (4), so the check in Copilot can start. Small thing seen on the way: after "Go to" opens the Export or the Coverage
+  knows COLLECT. Version 0.7.0 has the parts (1) to (4). The check was done on 5 December 2026 with version 0.7.0:
+the Copilot command line with the MCP server of the desktop app, on the PSD2 text (Articles 10 to
+18). The skills loaded, each decision had its source, the assumptions were marked as notes on the
+diagram, and the report came at the end. Two faults: the assistant did not show the clause list
+and did not wait, and it wrote all 11 decisions as FEEL expressions. Version 0.8.0 has firmer
+skill text for both. Left: the same check with version 0.8.0. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
 - **7. Tiled window layout: a view in a window of its own.** The tiled layout is built ("Tiles" in
   the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a
