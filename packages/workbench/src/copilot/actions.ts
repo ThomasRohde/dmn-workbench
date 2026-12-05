@@ -170,8 +170,8 @@ export const ACTIONS: CopilotAction[] = [
   // ---------------------------------------------------------------- the canvas
   {
     id: 'build-model', label: 'Build a model from a policy text', hint: 'Paste the text of a policy. Copilot proposes the decisions, tables and tests.', places: ['canvas'], expects: 'proposal',
-    input: { label: 'Policy text', placeholder: 'Paste the policy text here. For example: “A loan is approved when the credit score is 620 or more and the monthly instalment is at most 35% of the income …”', long: true },
-    request: c => `Build a DMN model from the policy text below${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
+    input: { label: 'Policy text', placeholder: 'Paste the policy text here, or choose a file. For example: “A loan is approved when the credit score is 620 or more and the monthly instalment is at most 35% of the income …”', long: true },
+    request: c => `Build a DMN model from the policy text that I give you${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
   },
   {
     id: 'check-coverage', label: 'Check the coverage of the policy', hint: 'Rules with no test, rules with no source, assumptions, and where each clause is in the model.', places: ['canvas', 'rail'], expects: 'explanation', when: c => !!c.model && decisionsOf(c.model).length > 0,
@@ -316,7 +316,7 @@ export const ACTIONS: CopilotAction[] = [
   {
     id: 'first-sidecar', label: c => (c.s.sidecar === null ? 'Write a first sidecar' : 'Write the sidecar again'), hint: 'Titles, labels, help texts and result texts from the model and a policy text.', places: ['wizard'], expects: 'proposal',
     input: { label: 'Policy text (optional)', placeholder: 'Paste the policy text here, so that the wording of the wizard follows it.', optional: true, long: true },
-    request: c => `Write ${c.s.sidecar === null ? 'a first sidecar' : 'a new, full sidecar'} for the wizard of this model. Use the names and types of the model and the policy text below for the wording: a title and an intro, a title for each step, a label and a help text for each field (with units where the text gives them), and a title and a message for each result. Keep every rule in the model. Propose it with propose_change {sidecar}.`,
+    request: c => `Write ${c.s.sidecar === null ? 'a first sidecar' : 'a new, full sidecar'} for the wizard of this model. Use the names and types of the model and the policy text that I give you for the wording: a title and an intro, a title for each step, a label and a help text for each field (with units where the text gives them), and a title and a message for each result. Keep every rule in the model. Propose it with propose_change {sidecar}.`,
   },
 ];
 

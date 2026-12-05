@@ -6,6 +6,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Choose a file for the policy text.** Under the box for a policy text there is "Choose a file…".
+  It puts the text of a text file or a Markdown file (`.txt`, `.md`) in the box. A PDF or a Word file
+  is not read: the workbench says so.
+
+### Fixed
+
+- The desktop app: Help, "DMN Workbench on the web" opens the web page, not the source on GitHub.
+- The request "Build a model from a policy text" no longer says "the policy text below" when the
+  box is above it.
+
 ### Changed
 
 - **The web page shows the app as it is now.** New pictures with the tiles and the icon buttons, a

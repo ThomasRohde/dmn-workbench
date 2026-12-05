@@ -9,6 +9,7 @@ import './copilot.css';
 import { useStore, getState, openAsk, pickProposal, testCounts, type AskEntry, type State } from '../store';
 import { Dialog } from '../components/Dialogs';
 import { IconClose, IconSpark } from '../components/icons';
+import { TextFileButton } from '../components/TextFile';
 import { actionById, actionPrompt, actionsFor, actionsForAll, answerNote, labelOf, requestOf, targetLabel, tipOf, type CopilotAction, type Expects, type Target } from './actions';
 import { closeDraft, closeMenu, getUi, openMenu, runAction, sendAction, setCopilotHidden, useUi } from './ui';
 import { Who } from '../assistant';
@@ -199,6 +200,7 @@ function Draft() {
             {action.input.long
               ? <textarea id="cp-typed" class="input" rows={7} data-autofocus value={typed} placeholder={action.input.placeholder} onInput={e => setTyped((e.target as HTMLTextAreaElement).value)} />
               : <input id="cp-typed" class="input" data-autofocus value={typed} placeholder={action.input.placeholder} autocomplete="off" onInput={e => setTyped((e.target as HTMLInputElement).value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} />}
+            {action.input.long && <TextFileButton onText={setTyped} />}
           </div>
         )}
         <div class="field">
