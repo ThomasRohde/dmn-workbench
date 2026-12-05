@@ -3,24 +3,24 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 5 December 2026 (version 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
+Last update: 5 December 2026 (version 1.1.0: sources with a link, the gap check for tables that collect, more of the DMN test suite, a desktop app that updates itself and runs on Linux, editors for the boxed if, filter and loops, type warnings for FEEL, more for imported models, the wizard in four more languages, and a view in a window of its own; 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
 bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 1.0.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0 and 1.0.0 have their tags, each with the installer of the desktop app in the release.
+have version 1.1.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0 and 1.1.0 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
-**Version 1.1.0** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan is at
+**Version 1.1.0 is done** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan was at
 https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of
-it is in ONE pull request, from the branch `feat/release-1.1`: the gap check for tables that collect,
+it came in ONE pull request (115): the gap check for tables that collect,
 sources as data, the TCK groups, the automatic update and Linux for the desktop app, the page "Code
 signing policy", the editors for the boxed if, filter, for, some and every, type warnings for FEEL, the
 five points for imported models, the wizard (drag, search, `language` with four more languages,
-`results.fields`), and a view in a window of its own. Left: the merge and the release 1.1.0.
+`results.fields`), and a view in a window of its own. What is left are the checks below.
 
 Checks by Thomas after 1.1.0, each one time: (1) the application to the SignPath Foundation, with
 `docs/code-signing-policy.md` and sign-in with two factors on GitHub; (2) the desktop app 1.1.0 finds the
