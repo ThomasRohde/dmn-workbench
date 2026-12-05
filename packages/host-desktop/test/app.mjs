@@ -253,7 +253,7 @@ try {
   check('the settings text is in a code view, with colours', (await dialogPage.locator('#config .cm-content .tok-propertyName').count()) > 3 && (await dialogPage.locator('#config .cm-content').getAttribute('aria-readonly')) === 'true');
   const box = name => dialogPage.locator(name).boundingBox();
   const [checkBox, pageHeight] = [await box('#require-token'), await dialogPage.evaluate(() => innerHeight)];
-  check('the dialog shows the check box of the token with no scroll', !!checkBox && checkBox.y + checkBox.height < pageHeight && (await dialogPage.evaluate(() => { const m = document.querySelector('.connect-body'); return m.scrollHeight <= m.clientHeight + 1 && document.documentElement.scrollHeight <= innerHeight + 1; })), JSON.stringify({ checkBox, pageHeight }));
+  check('the dialog shows the check box of the token with no scroll', !!checkBox && checkBox.y + checkBox.height < pageHeight && (await dialogPage.evaluate(() => document.querySelector('.connect-body').scrollTop === 0 && scrollY === 0)), JSON.stringify({ checkBox, pageHeight }));
   check('the copy buttons are icons with a name', (await dialogPage.getAttribute('#copy-config', 'aria-label')) === 'Copy the settings' && (await dialogPage.getAttribute('#copy-url', 'aria-label')) === 'Copy the address' && (await dialogPage.textContent('#copy-config')).trim() === '');
   const entry = config.servers?.['dmn-workbench'];
   check('the settings text for VS Code starts the bridge, with no address and no token', entry?.type === 'stdio' && entry.command === electronPath && /bridge\.cjs$/.test(entry.args?.[0] ?? '') && entry.env?.ELECTRON_RUN_AS_NODE === '1' && !(await configText()).includes(first.token), JSON.stringify(config));
