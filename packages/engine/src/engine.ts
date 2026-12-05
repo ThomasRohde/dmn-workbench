@@ -46,7 +46,6 @@ import {
   parseDateTime,
   parseDuration,
   parseTime,
-  roundNumber,
   toJson,
   typeOf,
 } from './feel/values';

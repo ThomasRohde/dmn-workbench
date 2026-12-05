@@ -6,7 +6,7 @@ import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
-import { useStore, update, select, openFocus, openTypes, show, currentCase, currentResult, setState, openAsk, type State } from '../store';
+import { useStore, update, select, openFocus, openTypes, currentCase, currentResult, setState, openAsk, type State } from '../store';
 import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
   KIND_LABEL, type AnyNode, type ScopeName,

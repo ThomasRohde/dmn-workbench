@@ -43,7 +43,6 @@ type Fn = Builtin['fn'];
 const isNum = (v: FeelValue): v is number => typeof v === 'number';
 const isStr = (v: FeelValue): v is string => typeof v === 'string';
 const isInt = (v: FeelValue): v is number => typeof v === 'number' && Number.isInteger(v);
-const isDateLike = (v: FeelValue): v is FeelDate | FeelDateTime => v instanceof FeelDate || v instanceof FeelDateTime;
 const show = (v: FeelValue) => `${formatValue(v).slice(0, 40)} (${typeOf(v)})`;
 
 /** Reports a bad argument and gives null. */
@@ -111,8 +110,6 @@ function numbers(name: string, a: FeelValue[], rt: Runtime): Num[] | null {
   }
   return list as Num[];
 }
-
-const plainNumbers = (list: Num[]) => list.map(numToNumber);
 
 /** Adds or multiplies a list exactly. Null when a step has no valid result. */
 function fold(list: Num[], start: Num, step: (a: Num, b: Num) => Num | null): Num | null {

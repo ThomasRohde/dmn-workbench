@@ -15,6 +15,7 @@
     "check": "npm run check -w @dmn-workbench/workbench",
     "dev": "npm run dev -w @dmn-workbench/workbench",
     "check:versions": "node scripts/check-versions.mjs",
+    "check:format": "node scripts/check-format.mjs",
     "desktop": "npm run build && npm run start -w @dmn-workbench/host-desktop",
     "check:desktop": "npm run test:app -w @dmn-workbench/host-desktop"
   },

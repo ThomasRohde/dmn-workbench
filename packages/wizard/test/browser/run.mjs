@@ -925,7 +925,9 @@ try {
       await noOverflow(p, width);
       assert.ok(await p.locator('.wz-result-bar [data-action="copy"]').isVisible());
       const bar = await p.locator('.wz-result-bar').boundingBox();
-      assert.ok(bar.y + bar.height <= p.viewportSize().height + 1 && bar.height <= 80, `the bar is ${bar.height}px high`);
+      // One row of buttons with the fonts of Windows. With the wider system font of Linux (CI has no Inter),
+      // the buttons need two rows at 768px. More than two rows is a fault.
+      assert.ok(bar.y + bar.height <= p.viewportSize().height + 1 && bar.height <= 132, `the bar is ${bar.height}px high`);
       await shot(p, `fleet-sidecar-result-first-view-${width}`, false);
       await shot(p, `fleet-sidecar-result-${width}`);
       for (const b of await p.locator('.wz-reason > .wz-disclosure-button').all()) await b.click();
