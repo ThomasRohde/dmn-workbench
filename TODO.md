@@ -16,13 +16,18 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 **Version 1.1.0** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan is at
 https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of
-it goes in ONE pull request, from the branch `feat/release-1.1`, and then the release 1.1.0. Done so far
-on the branch: the gap check knows the tables that collect; sources as data (the format in the model
-file, `set_source` and `set_document`, the editor, Coverage by document, the export, the two examples).
-Left: the TCK groups, the automatic update and Linux for the desktop app, the page "Code signing
-policy", the editors for boxed conditional, filter, for, some and every, static FEEL types, the five
-points for imported models, the wizard (drag rows, the key `language`, four more languages), and a view
-in a window of its own. Each new thing that ships gets its line in `docs/stability.md`.
+it is in ONE pull request, from the branch `feat/release-1.1`: the gap check for tables that collect,
+sources as data, the TCK groups, the automatic update and Linux for the desktop app, the page "Code
+signing policy", the editors for the boxed if, filter, for, some and every, type warnings for FEEL, the
+five points for imported models, the wizard (drag, search, `language` with four more languages,
+`results.fields`), and a view in a window of its own. Left: the merge and the release 1.1.0.
+
+Checks by Thomas after 1.1.0, each one time: (1) the application to the SignPath Foundation, with
+`docs/code-signing-policy.md` and sign-in with two factors on GitHub; (2) the desktop app 1.1.0 finds the
+next version by itself; (3) a boxed "for" and a type warning in the Copilot app; (4) a Danish wizard in
+Teams; (5) a person who knows the language reads each word list of the wizard one time
+(`packages/wizard/src/words`); (6) a view in a window of its own on a second screen, in the desktop app
+and in the Copilot app; (7) a look at the Linux app.
 
 **Version 1.0.0** (Thomas, 5 December 2026: "Proceed to implement. When all done and lights are green
 cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: about 20 small pull
@@ -56,22 +61,18 @@ the Copilot command line with the MCP server of the desktop app, on the PSD2 tex
 diagram, and the report came at the end. Two faults: the assistant did not show the clause list
 and did not wait, and it wrote all 11 decisions as FEEL expressions. Version 0.8.0 has firmer
 skill text for both. Left: the same check with version 0.8.0.
-- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built and is the
-  default (the layout button of the top bar, `packages/workbench/src/components/TilesView.tsx`,
-  test part `ONLY=tiles`), with a maximize button on each group. The view is kept in a file of the
-  user (`packages/host-core/src/view-store.ts`). Not seen by a person yet: the new bar of the
-  desktop app, and that the canvas in the Copilot app gets its layout back after a new start. Left out on purpose: a view in a window of its own, for a second
-  screen (asked by Thomas). The trial showed that dockview can do it (`addPopoutGroup` with an
-  empty page of the same origin), but the review found that the workbench is not ready: it works on
-  the one page in about 40 places (`window` and `document`). Needed before the button comes back:
-  (a) the menus, the dialogs, the value viewer and the toasts must show in the window where the
-  user is (now they are all in `App.tsx`, on the main page); (b) the editors: draw the view again
-  in the new window, so that CodeMirror has the right document, and give `tooltips` the body of
-  that document (`feel-editor.ts`, `sidecar-editor.ts`); (c) the keys (Ctrl S, Ctrl K, Ctrl Z) and
-  the drags that listen on `window` (the Map, the dividers, the decision table); (d) the desktop
-  app: `guard` in `packages/host-desktop/src/main.ts` must allow that one page, and the canvas of
-  Copilot may stop `window.open`: then hide the button there. Also left: the web page (`site/`)
-  does not name the tiles.
+- **7. Tiled window layout.** The tiled layout is built and is the default (the layout button of the top
+  bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a maximize button
+  on each group. The view is kept in a file of the user (`packages/host-core/src/view-store.ts`). Not seen
+  by a person yet: the new bar of the desktop app, and that the canvas in the Copilot app gets its layout
+  back after a new start.
+  A view in a window of its own is built too (version 1.1): `components/Popout.tsx` draws the view again
+  in the page `popout.html`, `windows.ts` knows the windows (the window where the user is, a listener on
+  each window), `components/Overlays.tsx` shows the menus, the dialogs and the messages in the window
+  where the user is, and `guard` in `packages/host-desktop/src/main.ts` allows that one page. Its limits:
+  a window holds one view; a window is not opened again at the next start; a tab cannot be dragged from
+  one window to the other; when the app gives no window (the Copilot app may do so: not seen yet), the
+  button hides after the first try, and the mark `dmnwb.popout` in the kept view holds that.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
@@ -88,8 +89,8 @@ skill text for both. Left: the same check with version 0.8.0.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now): Thomas applies to
   the SignPath Foundation with `docs/code-signing-policy.md`, and when it says yes, the release
   workflow gets a signing step. macOS waits for the Apple Developer Program. A person must look at
-  the Linux app one time (CI starts it, no person has seen it). Thomas runs
-  `node scripts/update-key.mjs` one time: until then the update list of a release is not signed.
+  the Linux app one time (CI starts it, no person has seen it). The key for the update list is made
+  (`scripts/update-key.mjs`; the secret `UPDATE_SIGNING_KEY`, the public part in `update-keys.json`).
 
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the

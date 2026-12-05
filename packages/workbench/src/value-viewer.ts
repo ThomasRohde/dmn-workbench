@@ -3,6 +3,7 @@
  * where only a summary fits. Also the setting "Readable or FEEL", which the browser keeps.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { activeDoc, eachRoot } from './windows';
 
 export type ValueMode = 'readable' | 'feel';
 
@@ -27,7 +28,7 @@ function readMode(): ValueMode { try { return localStorage.getItem(KEY) === 'fee
 let ui: { viewer: ViewerState | null; mode: ValueMode } = { viewer: null, mode: typeof localStorage === 'undefined' ? 'readable' : readMode() };
 const listeners = new Set<() => void>();
 /** The root element knows the mode, so the styles can use mono type for FEEL text. */
-const markRoot = () => { if (typeof document !== 'undefined') document.documentElement.setAttribute('data-values', ui.mode); };
+const markRoot = () => { if (typeof document !== 'undefined') eachRoot(root => root.setAttribute('data-values', ui.mode)); };
 markRoot();
 function set(patch: Partial<typeof ui>) { ui = { ...ui, ...patch }; markRoot(); listeners.forEach(l => l()); }
 
@@ -42,7 +43,7 @@ export function setValueMode(mode: ValueMode) {
   set({ mode });
 }
 export function openViewer(viewer: ViewerState) {
-  const active = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  const active = typeof document !== 'undefined' ? (activeDoc().activeElement as HTMLElement | null) : null;
   set({ viewer: { ...viewer, returnTo: viewer.returnTo === undefined ? active : viewer.returnTo } });
 }
 export function closeViewer() {

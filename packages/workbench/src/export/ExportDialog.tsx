@@ -14,6 +14,7 @@ import { diagramSvg, svgToPng, type DiagramSvg } from './diagram-svg';
 import { elementDoc, modelDoc, type Block } from './doc';
 import { htmlDocument, toClipboardHtml } from './doc-html';
 import { toMarkdown } from './doc-markdown';
+import { activeDoc, clipboard } from '../windows';
 import { KIND_LABEL } from '../model-ops';
 
 const SCALES: [number, string][] = [[1, 'Normal'], [2, 'Sharp (2x)'], [4, 'Large (4x)']];
@@ -30,8 +31,9 @@ async function toBase64(blob: Blob): Promise<string> {
 
 /** The diagram as a picture on the clipboard. The browser gets a promise, so that the click still counts when the picture is ready. */
 export async function copyPicture(picture: DiagramSvg, scale: number): Promise<void> {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('The clipboard cannot take a picture here.');
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': svgToPng(picture, scale) })]);
+  const board = clipboard();
+  if (!board?.write || typeof ClipboardItem === 'undefined') throw new Error('The clipboard cannot take a picture here.');
+  await board.write([new ClipboardItem({ 'image/png': svgToPng(picture, scale) })]);
 }
 
 /**
@@ -39,8 +41,9 @@ export async function copyPicture(picture: DiagramSvg, scale: number): Promise<v
  * Outlook, Teams) reads the HTML and shows real headings and tables. A plain text field reads the Markdown.
  */
 export async function copyFormatted(blocks: Block[]): Promise<void> {
-  if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('The clipboard cannot take formatted content here.');
-  await navigator.clipboard.write([new ClipboardItem({
+  const board = clipboard();
+  if (!board?.write || typeof ClipboardItem === 'undefined') throw new Error('The clipboard cannot take formatted content here.');
+  await board.write([new ClipboardItem({
     'text/html': new Blob([toClipboardHtml(blocks)], { type: 'text/html' }),
     'text/plain': new Blob([toMarkdown(blocks)], { type: 'text/plain' }),
   })]);
@@ -78,11 +81,12 @@ export function ExportDialog() {
   const run = (name: string, work: () => Promise<void>) => async () => {
     if (busy) return;
     // the button is off while it works, and a button that is off loses the keys: so the focus goes back to it
-    const from = document.activeElement as HTMLElement | null;
+    const doc = activeDoc();
+    const from = doc.activeElement as HTMLElement | null;
     setBusy(name);
     try { await work(); } catch (error) { toast(why(error), 'error'); } finally {
       setBusy('');
-      requestAnimationFrame(() => { if (from?.isConnected && (document.activeElement === from || document.activeElement === document.body)) { from.blur(); from.focus(); } });
+      requestAnimationFrame(() => { if (from?.isConnected && (doc.activeElement === from || doc.activeElement === doc.body)) { from.blur(); from.focus(); } });
     }
   };
   const save = (kind: 'svg' | 'png') => run('save-' + kind, async () => {
@@ -99,7 +103,7 @@ export function ExportDialog() {
   });
   const copySvg = run('copy-svg', async () => {
     if (!picture) return;
-    try { await navigator.clipboard.writeText(picture.svg); } catch { throw new Error('The clipboard cannot be used here. Use "Save as SVG" and take the file.'); }
+    try { await clipboard()!.writeText(picture.svg); } catch { throw new Error('The clipboard cannot be used here. Use "Save as SVG" and take the file.'); }
     toast('The SVG text of the diagram is on the clipboard.');
   });
   const copyDoc = run('copy-doc', async () => {
@@ -107,7 +111,7 @@ export function ExportDialog() {
     toast(`${what} is on the clipboard, with headings and tables. Paste it into the page, the document or the mail.`);
   });
   const copyMd = run('copy-md', async () => {
-    try { await navigator.clipboard.writeText(toMarkdown(blocks(false))); } catch { throw new Error('The clipboard cannot be used here. Use "Save as Markdown file" and take the file.'); }
+    try { await clipboard()!.writeText(toMarkdown(blocks(false))); } catch { throw new Error('The clipboard cannot be used here. Use "Save as Markdown file" and take the file.'); }
     toast(`${what} is on the clipboard, as Markdown.`);
   });
   const saveHtml = run('save-html', async () => {
@@ -131,7 +135,7 @@ export function ExportDialog() {
   });
   const copyPath = run('copy-path', async () => {
     if (!saved) return;
-    try { await navigator.clipboard.writeText(saved.fullPath); toast('The path is on the clipboard.'); } catch { throw new Error('The clipboard cannot be used here. Select the path and copy it.'); }
+    try { await clipboard()!.writeText(saved.fullPath); toast('The path is on the clipboard.'); } catch { throw new Error('The clipboard cannot be used here. Select the path and copy it.'); }
   });
 
   return (

@@ -27,6 +27,7 @@ import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat, who, Who } from '../assistant';
 import { HelpLink } from '../help/nav';
+import { clipboard } from '../windows';
 
 type Pane = 'preview' | 'sidecar';
 type InfoTab = 'problems' | 'help' | 'sources';
@@ -46,7 +47,7 @@ function useSettled<T>(value: T, ms: number): T {
 const kb = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 async function copyText(text: string, done: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); toast(done); return true; } catch { return false; }
+  try { await clipboard()!.writeText(text); toast(done); return true; } catch { return false; }
 }
 
 // ------------------------------------------------------------------ the preview

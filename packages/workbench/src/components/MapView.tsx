@@ -34,6 +34,7 @@ function gives(model: DmnModel, n: AnyNode): string {
 import { ValueInline, lineText } from './ValueView';
 import { Markdown, NoteBody } from './Markdown';
 import { isMarkdown } from '../markdown';
+import { eachWindow } from '../windows';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -195,7 +196,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   }, []);
   // fit again when another file is opened or a proposal adds nodes
   useLayoutEffect(() => { autoFit.current = true; fit(); }, [s.filePath, model.id, !!ghost?.nodes.length]);
-  useEffect(() => { const up = () => setTimeout(() => { byPointer.current = false; }, 0); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up); }, []);
+  useEffect(() => { const up = () => setTimeout(() => { byPointer.current = false; }, 0); return eachWindow(win => { win.addEventListener('pointerup', up); return () => win.removeEventListener('pointerup', up); }); }, []);
 
   const zoomBy = (f: number) => { const svg = svgRef.current; if (svg && zoomRef.current) { d3select(svg).call(zoomRef.current.scaleBy, f); autoFit.current = false; } };
 
@@ -540,7 +541,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
         {shapePath(n.kind, b.width, b.height, shape ? dividerY(shape) - shape.bounds.y : undefined)}
         <foreignObject x="0" y="0" width={b.width} height={isService ? 34 : n.kind === 'knowledgeSource' ? b.height - 8 : b.height}>
           {renaming === n.id
-            ? <input class="node-rename" value={label} aria-label="Name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
+            ? <input class="node-rename" value={label} aria-label="Name" ref={el => { if (el && el.ownerDocument.activeElement !== el) { el.focus(); el.select(); } }}
                 onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitRename(n.id, (e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(null); }}
                 onBlur={e => { if (renaming === n.id) commitRename(n.id, (e.target as HTMLInputElement).value); }} />
@@ -744,7 +745,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             const kinds = nextKindsFor(from.kind);
             return (
               <div class="menu" style={{ left: `${pos.left}px`, top: `${pos.top}px` }} role="menu" aria-label="Make the next node"
-                onKeyDown={e => { if (e.key === 'Escape') setMenu(null); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...(e.currentTarget as Element).querySelectorAll('button')]; const i = items.indexOf(document.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } }}>
+                onKeyDown={e => { if (e.key === 'Escape') setMenu(null); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...(e.currentTarget as Element).querySelectorAll('button')]; const i = items.indexOf((e.currentTarget as Element).ownerDocument.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } }}>
                 <div class="menu-title">Uses “{nodeLabel(from)}”</div>
                 {kinds.map((k, i) => (
                   <button key={k} role="menuitem" ref={el => { const b = el as (HTMLButtonElement & { _f?: number }) | null; if (b && i === 0 && !b._f) { b._f = 1; b.focus(); } }} onClick={() => addConnected(menu.from, k, { x: snap(menu.at.x), y: snap(menu.at.y) })}>

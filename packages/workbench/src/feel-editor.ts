@@ -300,7 +300,8 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
       };
     }, { hoverTime: 400 }),
     keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, ...defaultKeymap]),
-    tooltips({ parent: document.body }),
+    // the tooltips go to the page of the editor: that is another page for a view in a window of its own
+    tooltips({ parent: opts.parent.ownerDocument.body }),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': opts.ariaLabel ?? 'FEEL expression', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorView.updateListener.of(u => { if (u.docChanged) opts.onChange?.(u.state.doc.toString()); }),

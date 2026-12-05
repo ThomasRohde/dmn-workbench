@@ -1028,6 +1028,16 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .tile-act:hover { background: var(--bg-muted); color: var(--fg-1); }
 .tile-act:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .tile-act[aria-pressed="true"] { color: var(--fg-brand); }
+/* a view in a window of its own (popout.html) */
+.popout-alone { margin: 0; padding: 32px 24px; max-width: 520px; color: var(--fg-3); font-size: 14px; line-height: 22px; }
+.popout-page #app:not(:empty) + .popout-alone { display: none; }
+.popout-page #app:empty { display: none; }
+.popout-bar { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 4px 8px 4px 16px; border-bottom: 1px solid var(--border-1); background: var(--bg-surface); }
+.popout-title { font-weight: 700; color: var(--fg-brand); }
+.popout-file { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-3); font-size: 13px; }
+.popout-bar .btn { flex: none; gap: 6px; }
+.popout-view { flex: 1 1 0; height: auto; }
+.popout-none { padding: 24px; }
 
 /* ---------------------------------------------------------------- notes with Markdown */
 /* the formatted text of a note: on the Map, in Focus and in the panel of the Map */

@@ -9,23 +9,19 @@ import {
 } from '../store';
 import { MapView } from './MapView';
 import { FocusView } from './FocusView';
-import { TestRail, CaseDialog } from './TestRail';
-import { ImportsPanel, ImportProblems, IconImport } from '../imports/ImportsUI';
+import { TestRail } from './TestRail';
+import { ImportProblems, IconImport } from '../imports/ImportsUI';
 import { openImports } from '../imports/state';
-import { GoTo } from './GoTo';
 import { Sash } from './Sash';
 import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { openHelp } from '../help/nav';
-import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
-import { ExportDialog } from '../export/ExportDialog';
-import { CoverageDialog } from './CoverageDialog';
-import { SourcesDialog } from './SourcesDialog';
+import { Overlays } from './Overlays';
+import { activeDoc, eachWindow } from '../windows';
 import { TilesView } from './TilesView';
 import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
-import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
-import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
+import { ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
 import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconPlay, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
 import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLabel } from '../theme';
@@ -206,7 +202,7 @@ export function App() {
       if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
       if (mod && key === 'k' && !e.defaultPrevented) { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
-      if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
+      if (mod && key === 's') { e.preventDefault(); (activeDoc().activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
       if (mod && key === 'i' && !e.shiftKey && !e.defaultPrevented) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }
       if (mod && key === '/') { e.preventDefault(); setState({ help: !s.help }); return; }
       if (e.altKey && !mod && ['1', '2', '3', '4', '5'].includes(e.key) && (s.model || e.key === '5')) {
@@ -224,8 +220,8 @@ export function App() {
       else if (mod && key === 'y') { e.preventDefault(); redo(); }
       else if (e.key === '?' && !mod && !e.altKey && !t.closest?.('.dt')) { e.preventDefault(); setState({ help: true }); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    // the keys work in every window of the workbench, also in a view that has a window of its own
+    return eachWindow(win => { win.addEventListener('keydown', onKey); return () => win.removeEventListener('keydown', onKey); });
   });
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
@@ -261,21 +257,9 @@ export function App() {
           </main>
           <TestRail narrow={narrow} />
           </>}
-          {s.editCase !== null && <CaseDialog />}
         </>
       )}
-      {s.answerOpen && <AnswerPanel />}
-      {s.goTo && <GoTo narrow={narrow} />}
-      {s.exportOpen && s.model && <ExportDialog />}
-      {s.coverageOpen && s.model && <CoverageDialog />}
-      {s.sourcesEdit && s.model && <SourcesDialog />}
-      {s.importsPanel && s.model && <ImportsPanel />}
-      {s.ask && <AskDialog />}
-      <CopilotHost />
-      {s.help && <HelpSheet />}
-      <ValueViewer />
-      {s.confirm && <ConfirmDialog />}
-      {s.toast && <div class={`toast ${s.toast.kind}`} role="status">{s.toast.text}</div>}
+      <Overlays narrow={narrow} />
     </div>
   );
 }

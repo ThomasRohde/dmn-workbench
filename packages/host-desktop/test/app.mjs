@@ -225,6 +225,34 @@ await clean(page, 'on the start page');
   await page.click('[data-tile-view="help"]');
   await layoutMenu(false);
   await shot(page, 'workbench');
+
+  // ---- a view in a window of its own ----
+  {
+    const windowButton = '.dv-groupview:has(.tile-focus) [data-tile-window]';
+    await page.waitForSelector(windowButton);
+    const [view] = await Promise.all([app.waitForEvent('window'), page.click(windowButton)]);
+    await view.waitForSelector('.app.popout[data-popout="focus"] .tile-focus');
+    check('a view of the tiles opens in a window of its own', /\/popout\.html$/.test(new URL(view.url()).pathname) && pagesOf(app).length === 2 && !(await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).includes('Focus'), view.url());
+    check('the window of the view has no bridge to the main program', (await view.evaluate(() => typeof window.desktop)) === 'undefined');
+    const viewTitle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(window => window.getTitle()).find(title => title.startsWith('Focus')) ?? null);
+    check('the window of the view has the name of the view', /^Focus · .*\.dmn · DMN Workbench$/.test(String(viewTitle)), String(viewTitle));
+    await view.keyboard.press('Control+k');
+    await view.waitForSelector('.dialog.goto');
+    check('the keys of the workbench work in the window of the view', (await page.locator('.dialog.goto').count()) === 0);
+    await view.keyboard.press('Escape');
+    await shot(view, 'view-window');
+    // the window of a view opens no window, and goes to no other page
+    await view.evaluate(() => { window.open('popout.html'); window.open('api/info'); });
+    await sleep(300);
+    check('the window of a view opens no window itself', pagesOf(app).length === 2);
+    await clean(view, 'in the window of a view');
+    await Promise.all([view.waitForEvent('close'), view.click('[data-popout-dock]')]);
+    check('"Back to the workbench" closes the window, and the view is a tile again', !!(await until(async () => (await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).includes('Focus'))) && pagesOf(app).length === 1);
+    // any other address gets no window
+    await page.evaluate(() => { window.open('popout.html?x=1'); window.open('index.html'); });
+    await sleep(300);
+    check('only the page for a view gets a window', pagesOf(app).length === 1);
+  }
   // one view at a time, with the names in the top bar
   await layoutMenu(true);
   await page.click('[data-layout="single"]');

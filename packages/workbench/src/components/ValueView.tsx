@@ -11,6 +11,7 @@ import * as engine from '../engine';
 import { toast } from '../store';
 import { closeViewer, openViewer, setValueMode, useValues, valueMode, type ValueMode, type ViewerState } from '../value-viewer';
 import { Dialog } from './Dialogs';
+import { clipboard } from '../windows';
 import { IconClose, IconCopy, IconGroup, IconList, IconTable } from './icons';
 
 const SUMMARY_ICON = { table: IconTable, list: IconList, group: IconGroup } as const;
@@ -220,8 +221,9 @@ export function ModeSwitch() {
 
 async function copy(text: string, done: string) {
   try {
-    if (!navigator.clipboard) throw new Error('no clipboard');
-    await navigator.clipboard.writeText(text);
+    const board = clipboard();
+    if (!board) throw new Error('no clipboard');
+    await board.writeText(text);
     toast(done);
   } catch {
     toast('The clipboard cannot be used here. Select the text and copy it.', 'error');

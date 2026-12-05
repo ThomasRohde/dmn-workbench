@@ -109,6 +109,9 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
   An imported decision service is one box on the Map: its decisions are listed in Focus.
 - **The wizard** saves nothing between visits. Its built-in words are in English, Danish, Swedish,
   Norwegian and German; the messages of the engine about a wrong value are in English.
-- **One window.** A view cannot be moved to a window of its own yet.
+- **A view in a window of its own** (since version 1.1) works in the desktop app and in a browser. The
+  Copilot app can refuse a second window: then the view stays in the workbench and the button is not shown.
+  A window holds one view. It is not opened again at the next start, and a tab cannot be dragged from one
+  window to the other.
 - **Two copies of the extension** (for the computer and in the project folder): the Copilot app then does
   not open the canvas. Remove one copy.

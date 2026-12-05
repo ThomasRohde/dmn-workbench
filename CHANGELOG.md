@@ -85,6 +85,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Labels for the fields of a result.** `results.fields` in the sidecar gives a field of a group result, or
   a column of a list of groups, another label: by field name (`amount`) or by decision name and field
   (`Payment schedule.amount`). The page and the record use it.
+- **A view in a window of its own.** With the tiles, each group of views has a new button at the right of
+  its tabs. It opens the view in front in a second window, for a second screen. The view leaves the tiles
+  while it has its window. Both windows work on the same model, with the same undo history: a change in
+  one shows in the other. The keys (Ctrl S, Ctrl K, Ctrl Z) work in each window, and a menu, a dialog, the
+  value viewer or a message shows in the window where you work. "Back to the workbench", or closing the
+  window, makes the view a tile again. The desktop app allows this one window and still no other. An app
+  that gives no second window says so one time, and the button is then not shown.
 - **A heading or a note of a guided wizard can be left out.** An empty text in `labels` (for example
   `noChecks: ''`) leaves that line out. It works for the headings and the notes, not for the buttons.
 - **A table in a Markdown note.** A note on the Map reads the table of Markdown (`| A | B |` with a line of

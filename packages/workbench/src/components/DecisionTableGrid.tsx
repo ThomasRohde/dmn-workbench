@@ -26,6 +26,7 @@ import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
+import { clipboard } from '../windows';
 import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconQuote, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
@@ -74,12 +75,13 @@ function HitMenu({ table, top, onPick, onClose }: { table: DecisionTable; top: n
     items()[current]?.focus({ preventScroll: true });
     host.current?.scrollIntoView({ block: 'nearest' });
     const away = (e: MouseEvent) => { const t = e.target as Element; if (!host.current?.contains(t) && !t.closest?.('.dt-corner')) onClose(); };
-    document.addEventListener('mousedown', away);
-    return () => document.removeEventListener('mousedown', away);
+    const doc = host.current?.ownerDocument ?? document;
+    doc.addEventListener('mousedown', away);
+    return () => doc.removeEventListener('mousedown', away);
   }, []);
   const onKey = (e: KeyboardEvent) => {
     const all = items();
-    const at = all.indexOf(document.activeElement as HTMLButtonElement);
+    const at = all.indexOf((host.current?.ownerDocument ?? document).activeElement as HTMLButtonElement);
     const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at + all.length - 1) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
     if (to >= 0) { e.preventDefault(); all[to]?.focus(); }
     else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); onClose(); }
@@ -445,9 +447,9 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       return;
     }
     const toCorner = () => { lastCol.current = a.c; go({ r: HEAD, c: CORNER }); };
-    if (mod && e.key.toLowerCase() === 'c') { const v = text(a.r, cols[a.c]); if (v !== null) navigator.clipboard?.writeText(v).catch(() => {}); return; }
-    if (mod && e.key.toLowerCase() === 'x' && !readOnly) { const v = text(a.r, cols[a.c]); if (v !== null) { navigator.clipboard?.writeText(v).catch(() => {}); write(a.r, cols[a.c], ''); } return; }
-    if (mod && e.key.toLowerCase() === 'v' && !readOnly) { e.preventDefault(); navigator.clipboard?.readText().then(v => write(a.r, cols[a.c], v.replace(/\r?\n/g, ' ').trim())).catch(() => toast('The clipboard cannot be read here. Press Enter and paste in the cell.', 'error')); return; }
+    if (mod && e.key.toLowerCase() === 'c') { const v = text(a.r, cols[a.c]); if (v !== null) clipboard()?.writeText(v).catch(() => {}); return; }
+    if (mod && e.key.toLowerCase() === 'x' && !readOnly) { const v = text(a.r, cols[a.c]); if (v !== null) { clipboard()?.writeText(v).catch(() => {}); write(a.r, cols[a.c], ''); } return; }
+    if (mod && e.key.toLowerCase() === 'v' && !readOnly) { e.preventDefault(); clipboard()?.readText().then(v => write(a.r, cols[a.c], v.replace(/\r?\n/g, ' ').trim())).catch(() => toast('The clipboard cannot be read here. Press Enter and paste in the cell.', 'error')); return; }
     if (mod || e.altKey) return;
     switch (e.key) {
       case 'ArrowUp': return a.r === HEAD ? toCorner() : go(move(-1, 0));

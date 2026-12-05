@@ -135,12 +135,33 @@ const isWorkbenchPage = (url: string) => !!open && url.startsWith(open.workbench
 const isBuiltWizard = (url: string) => !!open && (url.startsWith(open.workbench.url + 'api/wizard/html?') || url.startsWith(open.workbench.url + 'preview.html?'));
 const titleOf = (pageTitle?: string) => (open ? `${pageTitle && pageTitle !== NAME ? pageTitle + ' - ' : ''}${basename(open.root)} - ${NAME}` : NAME);
 
-/** A page of the app never opens another page in the app: a link to the web goes to the browser of the user. */
-function guard(contents: WebContents): void {
+/** The page for a view in a window of its own. Only this one address, and only from the workbench page of the main window. */
+const isViewWindow = (url: string) => !!open && url === open.workbench.url + 'popout.html';
+/** The windows of views (a view of the tiles in a window of its own). They close with the main window. */
+const viewWins = new Set<BrowserWindow>();
+
+/**
+ * A page of the app never opens another page in the app: a link to the web goes to the browser of the user.
+ * The one exception is the workbench page of the main window (`views`): it may open a window for one of its views.
+ */
+function guard(contents: WebContents, views = false): void {
   contents.setWindowOpenHandler(({ url }) => {
+    if (views && isViewWindow(url) && isWorkbenchPage(contents.getURL())) {
+      // as the main window, but with the title bar of the system, and with no bridge to the main program
+      return { action: 'allow', overrideBrowserWindowOptions: {
+        width: 960, height: 800, minWidth: 420, minHeight: 320, title: NAME, icon: iconFile, backgroundColor: chrome().page, autoHideMenuBar: true,
+        webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
+      } };
+    }
     // A wizard that this app built ("Preview" and "Open the file" in the Wizard view) is a page of the local server: it also goes to the browser.
     if (/^https:\/\//.test(url) || isBuiltWizard(url)) void shell.openExternal(url);
     return { action: 'deny' };
+  });
+  if (views) contents.on('did-create-window', created => {
+    created.setMenuBarVisibility(false);
+    guard(created.webContents);
+    viewWins.add(created);
+    created.on('closed', () => { viewWins.delete(created); });
   });
   contents.on('will-navigate', (event, url) => {
     if (isOwnPage(url) || isWorkbenchPage(url)) return;
@@ -178,7 +199,7 @@ function createWindow(): BrowserWindow {
   });
   created.setMenuBarVisibility(false);
   if (place?.maximized) created.maximize();
-  guard(created.webContents);
+  guard(created.webContents, true);
   created.webContents.on('dom-ready', () => { if (isWorkbenchPage(created.webContents.getURL())) void created.webContents.insertCSS(BAR_CSS).catch(() => {}); });
   // The menus. The view has its own store, so the zoom of the pages does not change the size of the bar.
   const view = new WebContentsView({ webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false, partition: 'bar' } });
@@ -218,7 +239,7 @@ function createWindow(): BrowserWindow {
     settings.window = { width: bounds.width, height: bounds.height, x: bounds.x, y: bounds.y, ...(created.isMaximized() ? { maximized: true } : {}) };
     save();
   });
-  created.on('closed', () => { win = null; bar = null; });
+  created.on('closed', () => { win = null; bar = null; for (const view of [...viewWins]) if (!view.isDestroyed()) view.destroy(); });
   return created;
 }
 
@@ -241,7 +262,7 @@ function setTheme(choice: ThemeChoice): void {
 nativeTheme.on('updated', () => {
   const colors = chrome();
   win?.setTitleBarOverlay({ color: colors.bar, symbolColor: colors.symbols });
-  for (const window of [win, connectWin]) window?.setBackgroundColor(colors.page);
+  for (const window of [win, connectWin, ...viewWins]) window?.setBackgroundColor(colors.page);
 });
 
 const showStart = () => show(window => window.loadFile(join(pagesDir, 'start.html')));

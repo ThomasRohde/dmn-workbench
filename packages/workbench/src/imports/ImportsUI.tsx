@@ -299,8 +299,9 @@ export function RailImportedMenu({ s, narrow }: { s: State; narrow?: boolean }) 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', away);
-    return () => window.removeEventListener('mousedown', away);
+    const win = ref.current?.ownerDocument.defaultView ?? window;
+    win.addEventListener('mousedown', away);
+    return () => win.removeEventListener('mousedown', away);
   }, [open]);
   if (!list.length) return null;
   const on = list.filter(d => s.railImported.includes(d.id)).length;

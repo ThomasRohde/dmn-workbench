@@ -109,7 +109,10 @@ program (about 130 MB).
 - **Changes that are not saved.** When the user closes the folder, opens another one or closes the
   window, the app asks: "Stay" or "Go on without saving".
 
-The app has one window. A second start brings that window to the front.
+The app has one main window. A second start brings that window to the front. With the tiles, a view can
+have a window of its own, for a second screen (the button at the right of the tabs of a group). That
+window has the title bar of the system and no menus. It closes with the main window, and when the folder
+closes.
 
 ## Connect an assistant
 
@@ -226,7 +229,9 @@ user must copy the settings again.
   two pages of the app itself (files of the app) get the bridge, and the main program checks the
   sender of each call.
 - A page cannot open another window or go to another site. A link to the web opens in the browser
-  of the user.
+  of the user. One exception: the workbench page of the main window can open the page `popout.html` of
+  its own local server, for a view in a window of its own. That window runs in the same sandbox, gets no
+  bridge, and can open no window itself.
 - A page gets no permission but to write to the clipboard.
 - The app installs a new version only after it has asked, and only a file whose hash is in the
   update list of the release (see "New versions").
@@ -241,7 +246,8 @@ user must copy the settings again.
   folder, connects a real MCP client, makes and accepts a proposal, uses the dialog, answers the
   question about changes that are not saved, and starts the app a second time. It also takes the
   settings text from the dialog and starts the bridge with it, as an assistant does. It fails when the
-  word "Copilot" shows in a page or in the menu. CI runs it on Windows and on Linux.
+  word "Copilot" shows in a page or in the menu. It opens a view in a window of its own, and checks that
+  no other address gets a window. CI runs it on Windows and on Linux.
 - The update: the test of the parts without a window checks when the app looks, which copies can
   update, and the signature of the update list. The app test checks the setting in the menu. No test
   installs a new version: that needs two releases.
