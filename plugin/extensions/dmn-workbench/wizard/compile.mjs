@@ -11875,7 +11875,7 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
         return types.field(f.item, from);
       }
       const t = types.field(f.item, node.name);
-      if (t !== void 0) return t;
+      if (t !== void 0 || types.has?.(f.item, node.name)) return t;
     }
     return types.ofName(node.name);
   };

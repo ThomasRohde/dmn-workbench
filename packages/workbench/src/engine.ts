@@ -161,7 +161,7 @@ export function renameInFeel(text: string, from: string, to: string): string | n
 }
 
 /** What the rename of a field must know about the types of the model. */
-export interface FieldTypes<T> { ofName(name: string): T | undefined; field(type: T, name: string): T | undefined; resultOf?(name: string): T | undefined; isOwner(type: T): boolean }
+export interface FieldTypes<T> { ofName(name: string): T | undefined; field(type: T, name: string): T | undefined; has?(type: T, name: string): boolean; resultOf?(name: string): T | undefined; isOwner(type: T): boolean }
 /**
  * Renames a field of a type in FEEL text, where the value has the type of the field's owner.
  * `unsure` counts the uses that stay because the type of the value is not known. Null when the text cannot be read.

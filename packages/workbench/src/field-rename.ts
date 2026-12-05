@@ -47,23 +47,21 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
   for (const el of model.drgElements) {
     const expr = exprOf(el);
     if (!expr) continue;
-    // parameters and context entries with a type are names of this element only
-    const locals = new Map<string, ItemDefinition | undefined>();
-    const collect = (value: unknown, depth: number) => {
-      if (!value || typeof value !== 'object' || depth > 60) return;
-      if (Array.isArray(value)) { for (const v of value) collect(v, depth + 1); return; }
-      const obj = value as Record<string, unknown>;
-      for (const p of Array.isArray(obj.parameters) ? obj.parameters as { name?: string; typeRef?: string }[] : []) if (p?.name) locals.set(p.name, struct(p.typeRef));
-      const v = obj.variable as { name?: string; typeRef?: string } | undefined;
-      if (v?.name && v.typeRef) locals.set(v.name, struct(v.typeRef));
-      for (const key of Object.keys(obj)) if (key !== 'xml' && key !== 'extensionElements') collect(obj[key], depth + 1);
+    // The names of the place that is read now: the parameters of the functions around it, and the entries of
+    // the contexts around it that come before it. A parameter has its type only inside its function.
+    type Names = Map<string, ItemDefinition | undefined>;
+    let locals: Names = new Map();
+    const within = (names: Names, fn: () => void) => { const outer = locals; locals = names; try { fn(); } finally { locals = outer; } };
+    const withParameters = (parameters: { name?: string; typeRef?: string }[] | undefined) => {
+      const names: Names = new Map(locals);
+      for (const p of parameters ?? []) if (p?.name) names.set(p.name, struct(p.typeRef));
+      return names;
     };
-    // for a BKM, `exprOf` gives the body: its parameters are on the function around it
-    collect(el.kind === 'bkm' ? el.encapsulatedLogic : expr, 0);
     const types = {
       ofName: (name: string) => (locals.has(name) ? locals.get(name) : globals.get(name)),
       field: fieldOf,
-      resultOf: (name: string) => results.get(name),
+      has: (t: ItemDefinition, name: string) => t.components.some(x => x.name === name),
+      resultOf: (name: string) => (locals.has(name) ? undefined : results.get(name)),
       isOwner,
     };
     let doubt = false;
@@ -92,14 +90,19 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
           r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
           for (const c of r.outputEntries) c.text = change(c.text).text;
         }
-      } else if (e.kind === 'function') walk(e.body);
-      else if (e.kind === 'context') for (const entry of e.entries) walk(entry.expression);
+      } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body));
+      else if (e.kind === 'context') {
+        // an entry can use the entries before it
+        const names: Names = new Map(locals);
+        within(names, () => { for (const entry of e.entries) { walk(entry.expression); if (entry.variable?.name) names.set(entry.variable.name, struct(entry.variable.typeRef)); } });
+      }
       else if (e.kind === 'list') for (const item of e.items) walk(item);
       else if (e.kind === 'relation') for (const r of e.rows) for (const c of r.cells) walk(c);
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
       else if (e.kind === 'unsupported') walkXml(e.xml as XmlLike);
     };
-    walk(expr);
+    // for a BKM, `exprOf` gives the body: its parameters are on the function around it
+    within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr));
     // a table with more than one output gives a value with one field for each output column
     const table = expr.kind === 'function' ? expr.body : expr;
     if (table?.kind === 'decisionTable' && table.outputs.length > 1 && 'variable' in el && struct(el.variable?.typeRef) === owner)

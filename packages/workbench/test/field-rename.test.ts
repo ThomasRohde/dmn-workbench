@@ -19,11 +19,11 @@ const texts = (model: DmnModel) => JSON.stringify(model.drgElements.map(e => exp
 describe('renameFieldInFeel', () => {
   type T = { fields: Record<string, T | undefined> };
   const tAddress: T = { fields: { city: undefined } };
-  const tPerson: T = { fields: { age: undefined, address: tAddress, 'credit score': undefined } };
   const tOther: T = { fields: { age: undefined } };
+  const tPerson: T = { fields: { age: undefined, address: tAddress, 'credit score': undefined, cars: tOther } };
   const names: Record<string, T> = { Applicant: tPerson, Applicants: tPerson, Car: tOther };
   const rename = (text: string, from = 'age', to = 'years', owner = tPerson, mode: 'expression' | 'unaryTests' = 'expression', input?: T) =>
-    engine.renameFieldInFeel(text, from, to, { ofName: n => names[n], field: (t, n) => t.fields[n], resultOf: n => (n === 'Best applicant' ? tPerson : undefined), isOwner: t => t === owner }, { mode, names: ['Best applicant', 'credit score'], input });
+    engine.renameFieldInFeel(text, from, to, { ofName: n => names[n], field: (t, n) => t.fields[n], has: (t, n) => n in t.fields, resultOf: n => (n === 'Best applicant' ? tPerson : undefined), isOwner: t => t === owner }, { mode, names: ['Best applicant', 'credit score'], input });
   const cases: [string, string][] = [
     ['Applicant.age >= 18', 'Applicant.years >= 18'],
     ['Applicant . age + Car.age', 'Applicant . years + Car.age'],
@@ -54,6 +54,10 @@ describe('renameFieldInFeel', () => {
     expect(rename('(if true then Applicant else Applicants[1]).age')?.text).toBe('(if true then Applicant else Applicants[1]).years');
     expect(rename('[Applicant, Car][1].age')).toMatchObject({ text: '[Applicant, Car][1].age', unsure: 1 });
     expect(rename('[Applicant, Applicant][1].age')?.text).toBe('[Applicant, Applicant][1].years');
+  });
+  it('a field of the items of an inner filter hides the same name of the outer filter', () => {
+    expect(rename('Applicants[count(cars[age > 18]) > 0].age')).toMatchObject({ text: 'Applicants[count(cars[age > 18]) > 0].years', unsure: 0 });
+    expect(rename('Applicants[count(cars[item.age > 18]) > age].age')?.text).toBe('Applicants[count(cars[item.age > 18]) > years].years');
   });
   it('keeps a comment between the dot and the name', () => {
     expect(rename('Applicant. /* a.b */ age')?.text).toBe('Applicant. /* a.b */ years');
@@ -127,6 +131,25 @@ describe('the rename of a field in a model', () => {
     ]);
     expect(JSON.stringify(exprOf(findByName(model, 'Better offer')!))).toContain('if first.interest < second.interest then first else second');
     expect((exprOf(findByName(model, 'Old enough')!) as DecisionTable).rules[0].inputEntries[0].text).toBe('?.years >= 18');
+  });
+
+  it('a parameter has its type only inside its function', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const decision = findByName(model, 'Pre-approval')!;
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'x' + text.length, text });
+    // "Applicant" is the input of the model in the first entry, and a parameter of another type in the second
+    (decision as { expression?: unknown }).expression = { kind: 'context', id: 'ctx', entries: [
+      { variable: { name: 'first' }, expression: literal('Applicant.age') },
+      { variable: { name: 'second' }, expression: { kind: 'function', id: 'fn', parameters: [{ name: 'Applicant', typeRef: 'number' }], body: literal('Applicant.age') } },
+      { expression: literal('first') },
+    ] };
+    const owner = model.itemDefinitions.find(d => d.name === (applicant as { variable: { typeRef?: string } }).variable.typeRef)!;
+    const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+    const text = JSON.stringify(exprOf(decision));
+    expect(text).toContain('"text":"Applicant.years"');
+    expect(text).toContain('"text":"Applicant.age"');
+    expect(result.unsure).toEqual(['Pre-approval']);
   });
 
   it('refuses a rename of a field that the type does not have', () => {
