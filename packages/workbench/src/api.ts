@@ -3,7 +3,10 @@
  * page -> fetch -> extension server -> node:fs. All URLs are relative, so the same page works
  * behind the random path prefix of the canvas and at the root of the dev server.
  */
-export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean }
+import { setCompanions } from './companions';
+
+/** `testsFile` and `sidecarFile` are there only when the file has another name than <name>.tests.yaml and <name>.wizard.yaml (it ends in .yml). */
+export interface FileEntry { path: string; hasTests: boolean; hasSidecar?: boolean; testsFile?: string; sidecarFile?: string }
 export interface ServerInfo { /** True: the host has its own setting for the theme, and the page follows the system. */ hostTheme?: boolean; workspace: string; dev: boolean; version: string; copilot?: boolean; /** `copilot`, `mcp` or `none`. Without it: `copilot`. */ assistant?: string; watching?: string; wizardCompiler?: boolean }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -15,7 +18,7 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 const post = <T>(url: string, body: unknown) => call<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 export const getInfo = () => call<ServerInfo>('api/info');
-export const listFiles = async () => (await call<{ files: FileEntry[] }>('api/files')).files;
+export const listFiles = async () => { const { files } = await call<{ files: FileEntry[] }>('api/files'); setCompanions(files); return files; };
 /** Every .dmn file of the workspace with the namespace and the name of its model: for finding and choosing imported models. */
 export const listModelIndex = async () => (await call<{ models: { path: string; namespace: string; name: string }[] }>('api/models')).models;
 /** By path: the change time of the version that this page read last. */

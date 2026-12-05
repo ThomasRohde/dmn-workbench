@@ -14401,6 +14401,7 @@ function buildFormPlan(engine2, model, sidecar) {
   const types = /* @__PURE__ */ new Map();
   for (const t of engine2.importedTypes?.(model) ?? []) types.set(t.name, t);
   for (const t of model.itemDefinitions) types.set(t.name, t);
+  let stepRequired = false;
   const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
     let list2 = !!def.isCollection;
     let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
@@ -14452,6 +14453,7 @@ function buildFormPlan(engine2, model, sidecar) {
     const wanted = copy.widget;
     const fits = wanted && (kind === "choice" && (wanted === "radio" || wanted === "select") || kind === "boolean" && (wanted === "toggle" || wanted === "radio") || kind !== "choice" && kind !== "boolean" && kind !== "group" && ["textarea", "text", "number", "date"].includes(wanted));
     out.widget = fits ? wanted : fallback;
+    if (stepRequired && out.required === void 0 && kind !== "group" && !list2 && out.widget !== "toggle") out.required = true;
     return out;
   };
   const instance = engine2.createEngine(model);
@@ -14464,6 +14466,7 @@ function buildFormPlan(engine2, model, sidecar) {
   const steps2 = ordered.map((input) => {
     const copy = copies.find((c) => c.input === input.name);
     const title = copy?.title ?? input.label ?? sentence(input.localName ?? input.name);
+    stepRequired = copy?.required === true;
     const root = field("", "value", { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
     const paths = [];
     const walk = (f) => {
@@ -14937,6 +14940,7 @@ function formShape(d, c) {
         if (input) seen.add(input);
         c.text(s, "title", p, false);
         c.text(s, "intro", p, false);
+        if (has4(s, "required") && typeof s.required !== "boolean") c.error(`${p}.required`, `"required" must be true or false, but it is ${describe2(s.required)}.`);
         const fields = c.map(s, "fields", p, false);
         for (const f of Object.keys(fields ?? {})) {
           const fp = `${p}.fields.${f}`;
@@ -14950,7 +14954,7 @@ function formShape(d, c) {
           c.textMap(copy, "choices", fp, false);
           c.unknownKeys(copy, ["label", "help", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
         }
-        c.unknownKeys(s, ["input", "title", "intro", "fields"], p);
+        c.unknownKeys(s, ["input", "title", "intro", "required", "fields"], p);
       });
     }
   }
@@ -15282,7 +15286,7 @@ var BASE_CSS = (
   --wz-progress-light: #C3E0EB; --wz-sand: #F6F4F2; --wz-sand-2: #EEEAE5;
   --wz-n-100: #F3F4F6; --wz-n-200: #E5E7EB; --wz-n-300: #D1D5DB; --wz-n-500: #6B7280; --wz-n-600: #4B5563; --wz-ink: #222222;
   --wz-success: #2E7D4F; --wz-success-bg: #E8F3EC; --wz-warning: #8A5714; --wz-warning-bg: #FBF1E1; --wz-danger: #B3261E; --wz-danger-bg: #FBE9E8;
-  --wz-font: "Danske Text", "Inter", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --wz-font: "Inter", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --wz-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --wz-shadow: 0 1px 2px rgba(0, 55, 85, 0.06), 0 4px 16px rgba(0, 55, 85, 0.05);
   box-sizing: border-box; min-height: 100%; background: var(--wz-sand); color: var(--wz-ink);

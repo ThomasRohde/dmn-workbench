@@ -31,7 +31,12 @@ export function useDialogFocus() {
       else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     box.addEventListener('keydown', onKey);
-    return () => { box.removeEventListener('keydown', onKey); if (before && document.contains(before)) before.focus?.(); };
+    return () => {
+      box.removeEventListener('keydown', onKey);
+      // This can run a moment after the dialog went away. When the next window has the focus by then, it keeps it.
+      const now = document.activeElement;
+      if (before && document.contains(before) && (!now || now === document.body || box.contains(now))) before.focus?.();
+    };
   }, []);
   return ref;
 }

@@ -315,7 +315,9 @@ async function listModels(root) {
   const paths = new Set(all.map((f) => f.path));
   return all.filter((f) => isModelFile(f.path)).map((f) => {
     const base = f.path.replace(/\.dmn$/i, "");
-    return { path: f.path, hasTests: paths.has(base + ".tests.yaml"), hasSidecar: paths.has(base + ".wizard.yaml") };
+    const yml = (kind) => !paths.has(`${base}.${kind}.yaml`) && paths.has(`${base}.${kind}.yml`) ? `${base}.${kind}.yml` : void 0;
+    const testsFile = yml("tests"), sidecarFile = yml("wizard");
+    return { path: f.path, hasTests: paths.has(base + ".tests.yaml") || !!testsFile, hasSidecar: paths.has(base + ".wizard.yaml") || !!sidecarFile, ...testsFile ? { testsFile } : {}, ...sidecarFile ? { sidecarFile } : {} };
   }).sort((a, b) => a.path.localeCompare(b.path));
 }
 var unescapeXml = (t) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(x?)([0-9a-fA-F]+);/g, (_m, hex, n) => String.fromCodePoint(parseInt(n, hex ? 16 : 10))).replace(/&amp;/g, "&");

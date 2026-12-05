@@ -853,7 +853,7 @@ results:
           <div><dt>The standard test suite</dt><dd>The engine passes all tests of DMN compliance level 2, and about 96 % of level 3. What still fails: flags of regular expressions in <Code>matches</Code>, some type conversions and time zone equality.</dd></div>
           <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
-          <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So a form wizard marks no field as required, unless the sidecar says <Code>required: true</Code>.</dd></div>
+          <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>

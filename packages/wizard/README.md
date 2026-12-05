@@ -39,7 +39,7 @@ With `export.submit` in the sidecar, a wizard in a frame can send its result to 
 
 - Content-Security-Policy: `default-src 'none'`, and only the three inline blocks are allowed by their SHA-256 hash. No `unsafe-inline`.
 - In a sandboxed frame the clipboard, downloads and print can be blocked. Copy then selects the record in a text area; Download shows the same text; Print is switched off with a note.
-- The font "Danske Text" is used when it is installed, else the system font. No font file is in this package.
+- The font is Inter when it is installed, else the system font. No font file is in this package. The built file names no font of a company.
 
 ## Public API
 
@@ -214,6 +214,7 @@ export: {explicitActions: [print]}
 | `presentation.start` | The text of the Start button. |
 | `steps[].fields.<list>.item` | The label of one item of a list of groups, with field names in braces: `'{id} · {kind}'`. A part with no value is left out. Default: the first text field and the first field with allowed values. The names must be fields of the item. |
 | `steps[].fields.<list>.itemName` | The word for one item (`vehicle`), for "Add a vehicle" and "Vehicle 3". |
+| `steps[].required` | `true`: each field of the step is needed, unless the field says `required: false`. Lists and yes/no switches are not included. |
 | `steps[].fields.<field>.required` | `true`: the field has a mark and the step waits with "Fill in this field." while it is empty. `false`: the field is marked "optional". Without the key there is no mark: a DMN model does not say which values are needed. |
 | `results.headline` | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. |
 | `results.values` | Tone, title and message by result value. For a group of values the key is the value of the answer field (the first headline field). |
@@ -278,6 +279,6 @@ of values. The browser test builds it with and without the sidecar.
 - A live preview can keep the answers when it mounts the wizard again: `mountWizard(el, { ..., restore: oldHandle.state() })`. Form values of inputs that are still there are kept. Of a guided answer log, the longest start that still fits is replayed.
 - English words only for the built-in texts, unless `labels` replaces them.
 - Form mode: an engine message shows the label of its own field, but other names in the message stay as the model has them.
-- Form mode: a DMN model does not say which values are needed, so without `required` in the sidecar no field is marked and an empty field does not stop a step.
+- Form mode: a DMN model does not say which values are needed. Say it in the sidecar: `required: true` on a step for all its fields, or on one field.
 - Form mode: the row editor of a list has Duplicate and Remove buttons; rows are moved with Alt+ArrowUp and Alt+ArrowDown only. On a phone the Print button is left out of the bar on the result page.
 - The first screen is part of the state: `state()` has `started`. A state without it (from an older version) goes on at its step.

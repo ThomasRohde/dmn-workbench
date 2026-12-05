@@ -111,15 +111,20 @@ export async function walkFiles(root: string, dir = root, found: FoundFile[] = [
 }
 
 /**
- * The models of the workspace. `hasTests` and `hasSidecar` are about the names that the page reads and writes:
- * <name>.tests.yaml and <name>.wizard.yaml. (A file that ends in .yml can be read and written by its path, but the
- * page does not take it as the tests file or the sidecar of a model.)
+ * The models of the workspace. The tests file of a model is <name>.tests.yaml, and its sidecar is
+ * <name>.wizard.yaml. A file that ends in .yml is taken too, when the .yaml file is not there: `testsFile` and
+ * `sidecarFile` then give its path, and the page reads and writes that file.
  */
 export async function listModels(root: string) {
   const all = await walkFiles(root);
   const paths = new Set(all.map(f => f.path));
   return all.filter(f => isModelFile(f.path))
-    .map(f => { const base = f.path.replace(/\.dmn$/i, ''); return { path: f.path, hasTests: paths.has(base + '.tests.yaml'), hasSidecar: paths.has(base + '.wizard.yaml') }; })
+    .map(f => {
+      const base = f.path.replace(/\.dmn$/i, '');
+      const yml = (kind: string) => (!paths.has(`${base}.${kind}.yaml`) && paths.has(`${base}.${kind}.yml`) ? `${base}.${kind}.yml` : undefined);
+      const testsFile = yml('tests'), sidecarFile = yml('wizard');
+      return { path: f.path, hasTests: paths.has(base + '.tests.yaml') || !!testsFile, hasSidecar: paths.has(base + '.wizard.yaml') || !!sidecarFile, ...(testsFile ? { testsFile } : {}), ...(sidecarFile ? { sidecarFile } : {}) };
+    })
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 

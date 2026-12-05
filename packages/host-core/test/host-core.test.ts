@@ -39,6 +39,16 @@ describe('the file rules', () => {
   it('lists the models with their test and wizard files', async () => {
     expect(await listModels(workspace)).toEqual([{ path: 'loan.dmn', hasTests: true, hasSidecar: false }]);
   });
+  it('takes a tests file and a sidecar that end in .yml, when the .yaml file is not there', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmnwb-yml-'));
+    try {
+      for (const name of ['a.dmn', 'a.tests.yml', 'a.wizard.yml', 'b.dmn', 'b.tests.yml', 'b.tests.yaml']) writeFileSync(join(dir, name), '');
+      expect(await listModels(dir)).toEqual([
+        { path: 'a.dmn', hasTests: true, hasSidecar: true, testsFile: 'a.tests.yml', sidecarFile: 'a.wizard.yml' },
+        { path: 'b.dmn', hasTests: true, hasSidecar: false },
+      ]);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
   it('reads the name and the namespace of a model from its root element', () => {
     expect(modelHead('<?xml version="1.0"?><!-- <definitions name="no"/> --><dmn:definitions name="A &amp; B" namespace=\'urn:x\'>')).toEqual({ namespace: 'urn:x', name: 'A & B' });
     expect(modelHead('<other/>')).toEqual({ namespace: '', name: '' });

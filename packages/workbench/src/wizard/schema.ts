@@ -96,6 +96,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
       input: text('The name of the input data element in the model. Needed in every step.', { ref: 'input', required: true }),
       title: text('The heading of the step. Default: the name of the input.'),
       intro: text('A sentence under the heading.'),
+      required: { doc: 'true: each field of this step is needed. A field with "required: false" stays optional. Lists and yes/no switches are not included.', kind: 'boolean', values: ['true', 'false'] },
       fields: {
         doc: 'Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and "value" for an input without fields.',
         kind: 'map', eachRef: 'field',

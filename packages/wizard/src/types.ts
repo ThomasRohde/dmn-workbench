@@ -265,6 +265,11 @@ export interface FormStepCopy {
   input: string;
   title?: string;
   intro?: string;
+  /**
+   * `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays
+   * optional. Lists and yes/no switches are not included: say `required: true` on them when they are needed.
+   */
+  required?: boolean;
   /** By field path inside the input, with dots for nested fields: `address.city`. Use `value` for an input without fields. */
   fields?: Record<string, FormFieldCopy>;
 }

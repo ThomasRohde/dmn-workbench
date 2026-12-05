@@ -183,6 +183,7 @@ Inputs that are not in the list follow after the listed ones, in model order.
 | `input` | Necessary. The name of the input data element. The decision must use this input. Each input can have only one step. An input of an imported model has a qualified name, for example `rates.Customer`. |
 | `title` | The title of the step. |
 | `intro` | A text on the step. The first screen also shows it. |
+| `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed. |
 | `fields` | A map from a field path to the wording of that field. |
 
 A field path is the name of the field. Use dots for nested fields: `address.city`, `drivers.claims.amount`.
@@ -199,7 +200,7 @@ Each field can have these keys:
 | `placeholder` | Text | An example in the empty field. |
 | `widget` | Text | How the field is shown. See the table below. |
 | `choices` | Map of texts | A label for each allowed value, by value. A value with no entry shows as it is. |
-| `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field has no mark and an empty field does not stop the step. |
+| `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
 | `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
 | `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
 
