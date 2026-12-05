@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-05
+
 ### Changed
 
 - **The window "Connect an assistant" is wider.** The settings are on the left. The steps, the address,
