@@ -76,6 +76,15 @@ describe('source data in the file', () => {
     expect(engine.serializeDmn(back)).not.toContain('dmnwb:sources');
     expect(findByName(back, RISK)!.description ?? '').not.toContain('Source:');
   });
+
+  it('an empty list also removes a source that is a line of text only', () => {
+    const m = loan();
+    findByName(m, RISK)!.description = 'The risk of the applicant.';
+    apply(m, { op: 'set_source', element: RISK, source: 'Policy 4' });
+    expect(findByName(m, RISK)!.description).toBe('The risk of the applicant.\n\nSource: Policy 4');
+    apply(m, { op: 'set_source', element: RISK, sources: [] });
+    expect(findByName(m, RISK)!.description).toBe('The risk of the applicant.');
+  });
 });
 
 describe('the text mark and the data are written together', () => {

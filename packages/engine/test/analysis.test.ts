@@ -36,6 +36,17 @@ describe('gap check of a table that collects', () => {
     expect(a.emptyResults![0].cells).toEqual(['[10..20]']);
     expect(a.emptyNote).toContain('gives an empty list');
   });
+  it('a remark names a computed column, so its example is not taken for input data', () => {
+    const m = model('COLLECT', ['x'], rules);
+    tableOf(m).inputs[0].expression = { kind: 'literal', text: 'count(x)' };
+    const a = analyzeTable(m, 'd');
+    expect(a.status).toBe('complete');
+    expect(a.emptyResults).toHaveLength(1);
+    expect(a.computedColumns).toEqual(['count(x)']);
+    expect(a.exampleNote).toContain('computed');
+    // with no remark, the answer stays short
+    expect(analyzeTable(model('UNIQUE', ['x'], [['< 10', '1'], ['>= 10', '2']]), 'd').computedColumns).toBeUndefined();
+  });
   it('RULE ORDER and OUTPUT ORDER: the same', () => {
     for (const policy of ['RULE ORDER', 'OUTPUT ORDER'] as HitPolicy[]) expect(analyzeTable(model(policy, ['x'], rules), 'd').summary).toBe('No gaps that matter');
   });

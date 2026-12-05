@@ -687,14 +687,6 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
   const emptyPart = emptyResults.length && !notUsed.length
     ? { emptyResults: emptyResults.slice(0, MAX_REPORTED), emptyNote: `For some input values no rule matches. Hit policy ${policy}${counts ? ' with COUNT' : ''} then gives ${emptyGives}, which is a result. Add a rule only when such input values need an output.` }
     : {};
-  if (!gaps.length && !overlaps.length) {
-    const first = 'emptyResults' in emptyPart ? 'No gaps that matter' : 'No gaps';
-    return { status: 'complete', summary: allowed ? `${first}. Overlaps are allowed` : first === 'No gaps' ? 'No gaps or overlaps' : first, ...allowedPart, ...emptyPart, gaps: [], overlaps: [] };
-  }
-  // Without the allowed values every problem here could be about values that are not allowed.
-  if (notUsed.length) return unknown(notUsed[0]);
-  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
   // An example has a value for each column. A value of a computed column is not an input of the model, and the check
   // does not know if the logic behind it can give every combination: say so, and do not call it an input.
   const computed = columns.filter((c) => c.kind !== 'any' && c.source === 'computed').map((c) => c.title);
@@ -704,5 +696,15 @@ export function analyzeTable(model: DmnModel, elementId: string, options: Engine
         exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? 'This column is' : 'These columns are'} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(', ')}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`,
       }
     : {};
+  if (!gaps.length && !overlaps.length) {
+    const remarks = 'emptyResults' in emptyPart;
+    const first = remarks ? 'No gaps that matter' : 'No gaps';
+    // the remarks have examples too: they say which columns are computed
+    return { status: 'complete', summary: allowed ? `${first}. Overlaps are allowed` : first === 'No gaps' ? 'No gaps or overlaps' : first, ...allowedPart, ...emptyPart, ...(remarks ? examplePart : {}), gaps: [], overlaps: [] };
+  }
+  // Without the allowed values every problem here could be about values that are not allowed.
+  if (notUsed.length) return unknown(notUsed[0]);
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const summary = [gaps.length ? count(gaps.length, 'gap') : '', overlaps.length ? count(overlaps.length, 'overlap') : ''].filter(Boolean).join(', ');
   return { status: 'problems', summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }

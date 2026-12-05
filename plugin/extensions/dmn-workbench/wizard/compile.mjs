@@ -15354,18 +15354,19 @@ function analyzeTable(model, elementId, options = {}) {
   const decides = how[policy] ?? "the hit policy says what the result is";
   const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
   const emptyPart = emptyResults.length && !notUsed.length ? { emptyResults: emptyResults.slice(0, MAX_REPORTED), emptyNote: `For some input values no rule matches. Hit policy ${policy}${counts ? " with COUNT" : ""} then gives ${emptyGives}, which is a result. Add a rule only when such input values need an output.` } : {};
-  if (!gaps.length && !overlaps.length) {
-    const first = "emptyResults" in emptyPart ? "No gaps that matter" : "No gaps";
-    return { status: "complete", summary: allowed ? `${first}. Overlaps are allowed` : first === "No gaps" ? "No gaps or overlaps" : first, ...allowedPart, ...emptyPart, gaps: [], overlaps: [] };
-  }
-  if (notUsed.length) return unknown(notUsed[0]);
-  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
   const computed = columns.filter((c) => c.kind !== "any" && c.source === "computed").map((c) => c.title);
   const examplePart = computed.length ? {
     computedColumns: computed,
     exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? "This column is" : "These columns are"} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(", ")}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`
   } : {};
+  if (!gaps.length && !overlaps.length) {
+    const remarks = "emptyResults" in emptyPart;
+    const first = remarks ? "No gaps that matter" : "No gaps";
+    return { status: "complete", summary: allowed ? `${first}. Overlaps are allowed` : first === "No gaps" ? "No gaps or overlaps" : first, ...allowedPart, ...emptyPart, ...remarks ? examplePart : {}, gaps: [], overlaps: [] };
+  }
+  if (notUsed.length) return unknown(notUsed[0]);
+  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
   return { status: "problems", summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 

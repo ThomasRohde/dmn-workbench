@@ -232,7 +232,8 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         const refs = refsFrom(model, given);
         if (op.rule !== undefined) { setRuleSources(model, el, ruleIndex(tableOf(model, el.name), op.rule), refs); break; }
         if (el.kind === 'knowledgeSource') throw new Error(`"${el.name}" is a knowledge source: it is a document, and it has no source of its own. Use set_document for its address and its version.`);
-        setElementSources(model, el, refs);
+        // an empty list removes every source, also one that is a line of text only
+        setElementSources(model, el, refs, refs.length === 0);
         break;
       }
       case 'set_document': {
