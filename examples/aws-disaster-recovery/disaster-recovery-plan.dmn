@@ -1,0 +1,2169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="definitions_dr_plan" name="Disaster recovery plan" namespace="https://example.org/dmn/disaster-recovery-plan">
+  <description>A disaster recovery and backup plan for one workload, from the best practices REL09, REL10 and REL13 of the AWS Well-Architected Framework (Reliability pillar), in other words. An example: not advice, not from AWS and not approved by AWS.</description>
+  <itemDefinition id="type_timpact" name="tImpact">
+    <description>The impact on the business when the workload stops or loses data. REL13-BP01 gives these four words as example categories.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Critical", "High", "Medium", "Low"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tstrategy" name="tStrategy">
+    <description>The four recovery strategies of REL13-BP02, from the lowest to the highest cost and complexity.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Backup and restore", "Pilot light", "Warm standby", "Multi-site active/active"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tcurrentstrategy" name="tCurrentStrategy">
+    <description>The strategy that the workload has today: one of the four strategies of REL13-BP02, or none.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"No strategy", "Backup and restore", "Pilot light", "Warm standby", "Multi-site active/active"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tlocations" name="tLocations">
+    <description>Where the workload runs. A zone is one isolated location (one or more data centres) of a Region. A Region is a separate geographic area with its own zones.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"One zone", "More than one zone", "More than one Region"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tcontent" name="tContent">
+    <description>What a data store holds. Primary data cannot be made again. Derived data can be made again from other data: "fast" means within the recovery time objective. Temporary data can be lost.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"Primary data", "Derived data, slow to rebuild", "Derived data, fast to rebuild", "Temporary data"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tbackupmethod" name="tBackupMethod">
+    <description>How a data store is protected. Continuous backup is a backup that can restore to a point of time that you choose (point-in-time recovery). Replication is a live copy at the recovery location.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"No backup", "Rebuild from the source", "Scheduled backup", "Continuous backup", "Replication and continuous backup", "Replication and scheduled backup"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tobjectivescheck" name="tObjectivesCheck">
+    <description>The result of the check of the two recovery objectives against the business impact.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"An objective of zero", "Too lenient", "Stricter than necessary", "Fit"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_trisk" name="tRisk">
+    <description>The level of risk that the framework gives for a best practice that is not in place.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"High", "Medium"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tstatus" name="tStatus">
+    <description>The grade of the plan that is in use today.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>"In line with the practices", "Gaps of medium risk", "Gaps of high risk"</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="type_tworkload" name="tWorkload">
+    <description>The workload and its recovery objectives.</description>
+    <itemComponent id="type_tworkload_name" name="name">
+      <description>The name of the workload. It is only shown in the record.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_business_impact" name="business impact">
+      <description>The impact on the business when the workload stops or loses data.</description>
+      <typeRef>tImpact</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_rto_minutes" name="RTO minutes">
+      <description>The recovery time objective: the longest acceptable time from the stop of the service to its return, in minutes. 240 is 4 hours, 1440 is 24 hours.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_rpo_minutes" name="RPO minutes">
+      <description>The recovery point objective: the longest acceptable time between the last recovery point of the data and the failure, in minutes. It is the amount of data that can be lost.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_must_survive_region_loss" name="must survive Region loss">
+      <description>True when the workload must stay available, or come back within its objectives, when a full Region is lost.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tworkload_one_region_only" name="one Region only">
+      <description>True when a law or a contract says that the data must stay within one Region.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tdatastore" name="tDataStore">
+    <description>One data store of the workload: a database, a volume, a file system, a bucket or a cache.</description>
+    <itemComponent id="type_tdatastore_name" name="name">
+      <description>The name of the data store.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdatastore_content" name="content">
+      <description>What the data store holds.</description>
+      <typeRef>tContent</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdatastore_continuous_backup_available" name="continuous backup available">
+      <description>True when the technology of the data store can do continuous backup (point-in-time recovery).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdatastore_backed_up_today" name="backed up today">
+      <description>True when the data store has a backup today.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tdatastore_one_zone_only" name="one zone only">
+      <description>True when the data store can be only in one zone, for example a volume that is attached to one server.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tcurrentplan" name="tCurrentPlan">
+    <description>What is in place today. The findings compare this with the practices.</description>
+    <itemComponent id="type_tcurrentplan_objectives_agreed" name="objectives agreed">
+      <description>True when the business owner and the technical team agreed the two recovery objectives.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_strategy" name="strategy">
+      <description>The recovery strategy that is in place today.</description>
+      <typeRef>tCurrentStrategy</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_locations" name="locations">
+      <description>Where the workload runs today.</description>
+      <typeRef>tLocations</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_backups_are_automatic" name="backups are automatic">
+      <description>True when all backups run on a schedule or continuously, with no manual step.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_backups_are_encrypted" name="backups are encrypted">
+      <description>True when the backups are encrypted and the access to them is controlled.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_backup_copy_at_a_second_location" name="backup copy at a second location">
+      <description>True when a copy of the backups is kept at a location other than that of the data: a different Region, or a second location of the same Region when the data must stay there.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_months_since_restore_test" name="months since restore test">
+      <description>The number of months since data was last restored from a backup and checked. Empty when no restore test was done.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_months_since_recovery_test" name="months since recovery test">
+      <description>The number of months since the full recovery (the change to the recovery location) was last tested. Empty when no recovery test was done.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_recovery_is_automated" name="recovery is automated">
+      <description>True when the recovery runs from scripts or tools, with no manual steps in a console.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tcurrentplan_drift_is_checked" name="drift is checked">
+      <description>True when the configuration of the recovery location is compared with the primary location regularly.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tbackupmethodresult" name="tBackupMethodResult">
+    <description>The answer of the function Backup method.</description>
+    <itemComponent id="type_tbackupmethodresult_method" name="method">
+      <description>How to protect the data store.</description>
+      <typeRef>tBackupMethod</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbackupmethodresult_backup_needed" name="backup needed">
+      <description>True when the data store needs a backup.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tbackuprule" name="tBackupRule">
+    <description>The backup rule of one data store.</description>
+    <itemComponent id="type_tbackuprule_store" name="store">
+      <description>The name of the data store.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbackuprule_backed_up_today" name="backed up today">
+      <description>True when the data store has a backup today.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbackuprule_method" name="method">
+      <description>How to protect the data store.</description>
+      <typeRef>tBackupMethod</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tbackuprule_backup_needed" name="backup needed">
+      <description>True when the data store needs a backup.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_ttestintervals" name="tTestIntervals">
+    <description>How often to test.</description>
+    <itemComponent id="type_ttestintervals_recovery_test_months" name="recovery test months">
+      <description>The longest time between two tests of the full recovery, in months.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_ttestintervals_restore_test_months" name="restore test months">
+      <description>The longest time between two restore tests of the backups, in months.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tfinding" name="tFinding">
+    <description>One point where the plan of today is below a best practice.</description>
+    <itemComponent id="type_tfinding_practice" name="practice">
+      <description>The ID of the best practice in the AWS Well-Architected Framework.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_risk" name="risk">
+      <description>The level of risk that the framework gives for this practice when it is not in place.</description>
+      <typeRef>tRisk</typeRef>
+    </itemComponent>
+    <itemComponent id="type_tfinding_finding" name="finding">
+      <description>What is missing, in one sentence.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_trecoveryplan" name="tRecoveryPlan">
+    <description>The full answer of the model.</description>
+    <itemComponent id="type_trecoveryplan_status" name="status">
+      <description>The grade of the plan that is in use today.</description>
+      <typeRef>tStatus</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_strategy" name="strategy">
+      <description>The recovery strategy that the objectives need.</description>
+      <typeRef>tStrategy</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_locations" name="locations">
+      <description>Where the workload must run.</description>
+      <typeRef>tLocations</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_recovery_test_interval" name="recovery test interval">
+      <description>The longest time between two tests of the full recovery, in months.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_restore_test_interval" name="restore test interval">
+      <description>The longest time between two restore tests of the backups, in months.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_backup_rules" name="backup rules">
+      <description>One backup rule for each data store.</description>
+      <typeRef>tBackupRules</typeRef>
+    </itemComponent>
+    <itemComponent id="type_trecoveryplan_findings" name="findings">
+      <description>The points where the plan of today is below the practices.</description>
+      <typeRef>tFindings</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="type_tdatastores" name="tDataStores" isCollection="true">
+    <description>The data stores of the workload.</description>
+    <typeRef>tDataStore</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tbackuprules" name="tBackupRules" isCollection="true">
+    <description>One backup rule for each data store.</description>
+    <typeRef>tBackupRule</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tfindings" name="tFindings" isCollection="true">
+    <description>A list of findings. An empty list means: no finding.</description>
+    <typeRef>tFinding</typeRef>
+  </itemDefinition>
+  <itemDefinition id="type_tnames" name="tNames" isCollection="true">
+    <description>A list of names.</description>
+    <typeRef>string</typeRef>
+  </itemDefinition>
+  <inputData id="in_workload" name="Workload">
+    <description>The workload and its two recovery objectives. A workload is a set of resources and code that gives business value, for example a web shop or a payroll system. Set the objectives with the business owner first (REL13-BP01).</description>
+    <variable name="Workload" typeRef="tWorkload"/>
+  </inputData>
+  <inputData id="in_stores" name="Data stores">
+    <description>Each place where the workload keeps data: databases, volumes, file systems, buckets and caches. REL09-BP01 asks for a full list.</description>
+    <variable name="Data stores" typeRef="tDataStores"/>
+  </inputData>
+  <inputData id="in_plan" name="Current plan">
+    <description>What is in place today for backup and recovery. The model compares it with the practices and gives the findings.
+Assumption: a test that was never done is given as an empty value, not as 0.</description>
+    <variable name="Current plan" typeRef="tCurrentPlan"/>
+  </inputData>
+  <knowledgeSource id="ks_rel13" name="AWS Well-Architected: REL 13, disaster recovery">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 13 "How do you plan for disaster recovery (DR)?", best practices REL13-BP01 to REL13-BP05. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-13.html. The model gives the content in its own words.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_rel10" name="AWS Well-Architected: REL 10, fault isolation">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 10 "How do you use fault isolation to protect your workload?", best practices REL10-BP01 and REL10-BP02. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-10.html. REL10-BP03 (bulkheads) is not in the model.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_rel09" name="AWS Well-Architected: REL 9, back up data">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 9 "How do you back up data?", best practices REL09-BP01 to REL09-BP04. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-09.html. The model gives the content in its own words.</description>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_level" name="Strategy level">
+    <description>Source: REL13-BP02
+A number for each recovery strategy, so that two strategies can be compared. A higher number is a strategy with shorter recovery, and with higher cost and complexity.</description>
+    <variable name="Strategy level"/>
+    <encapsulatedLogic>
+      <formalParameter name="strategy" typeRef="tCurrentStrategy"/>
+      <decisionTable id="table_bkm_level" hitPolicy="UNIQUE">
+        <input id="in_bkm_level_1" label="Strategy">
+          <inputExpression typeRef="tCurrentStrategy">
+            <text>strategy</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_level_1" name="level" typeRef="number"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_level_1">
+          <inputEntry id="c_bkm_level_1_i1">
+            <text>"No strategy"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_level_1_o1">
+            <text>0</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>Assumption: no strategy is below each of the four strategies.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_level_2">
+          <inputEntry id="c_bkm_level_2_i1">
+            <text>"Backup and restore"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_level_2_o1">
+            <text>1</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL13-BP02: the strategy with the lowest cost and the longest recovery.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_level_3">
+          <inputEntry id="c_bkm_level_3_i1">
+            <text>"Pilot light"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_level_3_o1">
+            <text>2</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL13-BP02: the data is live at the recovery location, the servers are off.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_level_4">
+          <inputEntry id="c_bkm_level_4_i1">
+            <text>"Warm standby"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_level_4_o1">
+            <text>3</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL13-BP02: a small but complete copy of the workload runs at the recovery location.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_level_5">
+          <inputEntry id="c_bkm_level_5_i1">
+            <text>"Multi-site active/active"</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_level_5_o1">
+            <text>4</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL13-BP02: the strategy with the highest cost and complexity. The workload serves users from more than one site.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_backup" name="Backup method">
+    <description>Source: REL09-BP01
+Source: REL13-BP02
+How to protect one data store, from what it holds and from the recovery point objective. Data that can be lost or made again needs no backup. For the other data, the backup must be frequent enough for the objective. Replication alone is not a backup: it also copies a delete or a damaged record.</description>
+    <variable name="Backup method"/>
+    <encapsulatedLogic>
+      <formalParameter name="content" typeRef="tContent"/>
+      <formalParameter name="RPO minutes" typeRef="number"/>
+      <formalParameter name="continuous backup available" typeRef="boolean"/>
+      <decisionTable id="table_bkm_backup" hitPolicy="UNIQUE">
+        <input id="in_bkm_backup_1" label="Content">
+          <inputExpression typeRef="tContent">
+            <text>content</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_backup_2" label="RPO (minutes)">
+          <inputExpression typeRef="number">
+            <text>RPO minutes</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_backup_3" label="Continuous backup available">
+          <inputExpression typeRef="boolean">
+            <text>continuous backup available</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_backup_1" name="method" typeRef="tBackupMethod"/>
+        <output id="out_bkm_backup_2" name="backup needed" typeRef="boolean"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_backup_1">
+          <inputEntry id="c_bkm_backup_1_i1">
+            <text>"Temporary data"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_1_o1">
+            <text>"No backup"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_1_o2">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL09-BP01: find the data that needs a backup. Data that can be lost needs none.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_backup_2">
+          <inputEntry id="c_bkm_backup_2_i1">
+            <text>"Derived data, fast to rebuild"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_2_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_2_o1">
+            <text>"Rebuild from the source"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_2_o2">
+            <text>false</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL09-BP01: data that can be made again from its sources within the objectives needs no backup.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_backup_3">
+          <inputEntry id="c_bkm_backup_3_i1">
+            <text>"Primary data", "Derived data, slow to rebuild"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_3_i2">
+            <text>&lt; 5</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_3_i3">
+            <text>true</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_3_o1">
+            <text>"Replication and continuous backup"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_3_o2">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL09-BP01: continuous backup can restore to about 5 minutes before the failure. A smaller objective needs replication also. REL13-BP02 says that replication does not replace the backup.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_backup_4">
+          <inputEntry id="c_bkm_backup_4_i1">
+            <text>"Primary data", "Derived data, slow to rebuild"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_4_i2">
+            <text>[5..60)</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_4_i3">
+            <text>true</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_4_o1">
+            <text>"Continuous backup"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_4_o2">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>REL09-BP01: continuous backup can restore to about 5 minutes before the failure.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_backup_5">
+          <inputEntry id="c_bkm_backup_5_i1">
+            <text>"Primary data", "Derived data, slow to rebuild"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_5_i2">
+            <text>&lt; 60</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_5_i3">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_5_o1">
+            <text>"Replication and scheduled backup"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_5_o2">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>Assumption: with no continuous backup, replication meets an objective below 1 hour, and scheduled backups protect against deleted or damaged data (REL13-BP02).</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_backup_6">
+          <inputEntry id="c_bkm_backup_6_i1">
+            <text>"Primary data", "Derived data, slow to rebuild"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_6_i2">
+            <text>&gt;= 60</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_backup_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_backup_6_o1">
+            <text>"Scheduled backup"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_backup_6_o2">
+            <text>true</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>Assumption: REL09-BP01 says that the backup interval comes from the recovery point objective, and gives no limit. The model uses scheduled backups from 1 hour, with an interval of at most the objective.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_backup_ks_rel09">
+      <requiredAuthority href="#ks_rel09"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <decision id="d_rto" name="RTO strategy">
+    <description>Source: REL13-BP02
+The least costly strategy that can bring the workload back within the recovery time objective. The framework gives a usual recovery time for each strategy in words ("24 hours or less", "tens of minutes", "minutes", "potentially zero"). It gives no fixed limits.
+Assumption: the limits in minutes are the limits of this example. Change them to the limits of your organisation.</description>
+    <question>Which strategy does the recovery time objective need?</question>
+    <variable name="RTO strategy" typeRef="tStrategy"/>
+    <informationRequirement id="req_d_rto_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_rto_ks_rel13">
+      <requiredAuthority href="#ks_rel13"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_rto" hitPolicy="UNIQUE">
+      <input id="in_d_rto_1" label="RTO (minutes)">
+        <inputExpression typeRef="number">
+          <text>Workload.RTO minutes</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_rto_1" name="RTO strategy" typeRef="tStrategy"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_rto_1">
+        <inputEntry id="c_d_rto_1_i1">
+          <text>&lt;= 1</text>
+        </inputEntry>
+        <outputEntry id="c_d_rto_1_o1">
+          <text>"Multi-site active/active"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "potentially zero" for this strategy. The model uses 1 minute or less.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rto_2">
+        <inputEntry id="c_d_rto_2_i1">
+          <text>(1..15]</text>
+        </inputEntry>
+        <outputEntry id="c_d_rto_2_o1">
+          <text>"Warm standby"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "minutes" for this strategy. The model uses more than 1 minute and at most 15 minutes.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rto_3">
+        <inputEntry id="c_d_rto_3_i1">
+          <text>(15..240)</text>
+        </inputEntry>
+        <outputEntry id="c_d_rto_3_o1">
+          <text>"Pilot light"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "tens of minutes" for this strategy. The model uses it up to 4 hours, because a full restore of data and infrastructure usually takes hours.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rto_4">
+        <inputEntry id="c_d_rto_4_i1">
+          <text>[240..1440]</text>
+        </inputEntry>
+        <outputEntry id="c_d_rto_4_o1">
+          <text>"Backup and restore"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "24 hours or less" for this strategy. The lower limit of 4 hours is the limit of the model.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rto_5">
+        <inputEntry id="c_d_rto_5_i1">
+          <text>&gt; 1440</text>
+        </inputEntry>
+        <outputEntry id="c_d_rto_5_o1">
+          <text>"Backup and restore"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: the framework names no strategy for an objective of more than 24 hours. The model uses the least costly strategy.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_rpo" name="RPO strategy">
+    <description>Source: REL13-BP02
+The least costly strategy that keeps the loss of data within the recovery point objective. The framework gives a usual value for each strategy in words ("hours", "minutes", "seconds", "near zero"). It gives no fixed limits.
+Assumption: the limits in minutes are the limits of this example. Change them to the limits of your organisation.</description>
+    <question>Which strategy does the recovery point objective need?</question>
+    <variable name="RPO strategy" typeRef="tStrategy"/>
+    <informationRequirement id="req_d_rpo_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_rpo_ks_rel13">
+      <requiredAuthority href="#ks_rel13"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_rpo" hitPolicy="UNIQUE">
+      <input id="in_d_rpo_1" label="RPO (minutes)">
+        <inputExpression typeRef="number">
+          <text>Workload.RPO minutes</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_rpo_1" name="RPO strategy" typeRef="tStrategy"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_rpo_1">
+        <inputEntry id="c_d_rpo_1_i1">
+          <text>&lt; 1</text>
+        </inputEntry>
+        <outputEntry id="c_d_rpo_1_o1">
+          <text>"Warm standby"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "seconds" for warm standby and "near zero" for active/active. The two need the same continuous replication, so the model uses warm standby below 1 minute. Only the recovery time objective can ask for active/active.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rpo_2">
+        <inputEntry id="c_d_rpo_2_i1">
+          <text>[1..60)</text>
+        </inputEntry>
+        <outputEntry id="c_d_rpo_2_o1">
+          <text>"Pilot light"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "minutes" for this strategy. The model uses 1 minute to less than 1 hour.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_rpo_3">
+        <inputEntry id="c_d_rpo_3_i1">
+          <text>&gt;= 60</text>
+        </inputEntry>
+        <outputEntry id="c_d_rpo_3_o1">
+          <text>"Backup and restore"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP02 gives "hours" for this strategy. The model uses 1 hour or more.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_strategy" name="Recovery strategy">
+    <description>Source: REL13-BP02
+The strategy that meets the two objectives: the higher one of RTO strategy and RPO strategy. The framework says: do not select a strategy that is stricter than necessary, because each step up adds cost and complexity.</description>
+    <question>Which recovery strategy does the workload need?</question>
+    <variable name="Recovery strategy" typeRef="tStrategy"/>
+    <informationRequirement id="req_d_strategy_d_rto">
+      <requiredDecision href="#d_rto"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_strategy_d_rpo">
+      <requiredDecision href="#d_rpo"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_strategy_bkm_level">
+      <requiredKnowledge href="#bkm_level"/>
+    </knowledgeRequirement>
+    <literalExpression id="expr_d_strategy">
+      <text>if Strategy level(RTO strategy) &gt;= Strategy level(RPO strategy) then RTO strategy else RPO strategy</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_locations" name="Locations">
+    <description>Source: REL10-BP01
+Source: REL13-BP02
+Source: REL10-BP02
+The locations that the workload needs. More than one zone of one Region is the usual choice. More than one Region is only necessary when the workload must survive the loss of a full Region.</description>
+    <question>Where must the workload run?</question>
+    <variable name="Locations" typeRef="tLocations"/>
+    <informationRequirement id="req_d_locations_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_locations_d_strategy">
+      <requiredDecision href="#d_strategy"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_locations_ks_rel10">
+      <requiredAuthority href="#ks_rel10"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_locations" hitPolicy="UNIQUE">
+      <input id="in_d_locations_1" label="Must survive Region loss">
+        <inputExpression typeRef="boolean">
+          <text>Workload.must survive Region loss</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_locations_2" label="One Region only">
+        <inputExpression typeRef="boolean">
+          <text>Workload.one Region only</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_locations_3" label="Business impact">
+        <inputExpression typeRef="tImpact">
+          <text>Workload.business impact</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_locations_4" label="Recovery strategy">
+        <inputExpression typeRef="tStrategy">
+          <text>Recovery strategy</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_locations_1" name="Locations" typeRef="tLocations"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_locations_1">
+        <inputEntry id="c_d_locations_1_i1">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_1_i2">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_locations_1_o1">
+          <text>"More than one Region"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP01: use more than one Region only when the workload must survive the loss of a Region.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_locations_2">
+        <inputEntry id="c_d_locations_2_i1">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_2_i2">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_locations_2_o1">
+          <text>"More than one zone"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP02: when the data must stay within one Region, more than one zone still protects against most disasters. The loss of the Region stays a risk: see Location findings.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_locations_3">
+        <inputEntry id="c_d_locations_3_i1">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_3_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_3_i3">
+          <text>"Critical", "High", "Medium"</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_3_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_locations_3_o1">
+          <text>"More than one zone"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP01: more than one zone is the usual choice. A fault of one zone does not stop the workload.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_locations_4">
+        <inputEntry id="c_d_locations_4_i1">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_4_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_4_i3">
+          <text>"Low"</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_4_i4">
+          <text>not("Backup and restore")</text>
+        </inputEntry>
+        <outputEntry id="c_d_locations_4_o1">
+          <text>"More than one zone"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP01: a strategy with a live recovery copy keeps that copy in a second zone.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_locations_5">
+        <inputEntry id="c_d_locations_5_i1">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_5_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_5_i3">
+          <text>"Low"</text>
+        </inputEntry>
+        <inputEntry id="c_d_locations_5_i4">
+          <text>"Backup and restore"</text>
+        </inputEntry>
+        <outputEntry id="c_d_locations_5_o1">
+          <text>"One zone"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: a workload with low impact that recovers by restore can run in one zone, when its recovery to a second zone is automated (REL10-BP02).</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_backup_rules" name="Backup rules">
+    <description>Source: REL09-BP01
+One backup rule for each data store of the list. The function Backup method gives the method. The rule also keeps the answer "backed up today" of the data store, for the findings.</description>
+    <question>How must each data store be protected?</question>
+    <variable name="Backup rules" typeRef="tBackupRules"/>
+    <informationRequirement id="req_d_backup_rules_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_backup_rules_in_stores">
+      <requiredInput href="#in_stores"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_backup_rules_bkm_backup">
+      <requiredKnowledge href="#bkm_backup"/>
+    </knowledgeRequirement>
+    <literalExpression id="expr_d_backup_rules">
+      <text>for s in Data stores return context merge([
+  {store: s.name, backed up today: s.backed up today},
+  Backup method(s.content, Workload.RPO minutes, s.continuous backup available)
+])</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_unprotected" name="Unprotected data stores">
+    <description>Source: REL09-BP01
+The names of the data stores that need a backup and have none today. An empty list is the good answer.</description>
+    <question>Which data stores need a backup and have none?</question>
+    <variable name="Unprotected data stores" typeRef="tNames"/>
+    <informationRequirement id="req_d_unprotected_d_backup_rules">
+      <requiredDecision href="#d_backup_rules"/>
+    </informationRequirement>
+    <literalExpression id="expr_d_unprotected">
+      <text>Backup rules[backup needed and not(backed up today)].store</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_tests" name="Test intervals">
+    <description>Source: REL13-BP03
+Source: REL09-BP04
+The longest time between two tests of the full recovery, and between two restore tests of the backups. A test shows that the recovery works and that the objectives can be met. The framework says "regularly" and "periodically". It gives no interval.
+Assumption: the months in the table are the intervals of this example. Change them to the intervals of your organisation.</description>
+    <question>How often must the recovery and the backups be tested?</question>
+    <variable name="Test intervals" typeRef="tTestIntervals"/>
+    <informationRequirement id="req_d_tests_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <decisionTable id="table_d_tests" hitPolicy="UNIQUE">
+      <input id="in_d_tests_1" label="Business impact">
+        <inputExpression typeRef="tImpact">
+          <text>Workload.business impact</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_tests_1" name="recovery test months" typeRef="number"/>
+      <output id="out_d_tests_2" name="restore test months" typeRef="number"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_tests_1">
+        <inputEntry id="c_d_tests_1_i1">
+          <text>"Critical"</text>
+        </inputEntry>
+        <outputEntry id="c_d_tests_1_o1">
+          <text>3</text>
+        </outputEntry>
+        <outputEntry id="c_d_tests_1_o2">
+          <text>1</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP03 and REL09-BP04 give no interval. Critical impact: a recovery test each quarter and a restore test each month.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_tests_2">
+        <inputEntry id="c_d_tests_2_i1">
+          <text>"High"</text>
+        </inputEntry>
+        <outputEntry id="c_d_tests_2_o1">
+          <text>6</text>
+        </outputEntry>
+        <outputEntry id="c_d_tests_2_o2">
+          <text>3</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP03 and REL09-BP04 give no interval. High impact: a recovery test each half year and a restore test each quarter.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_tests_3">
+        <inputEntry id="c_d_tests_3_i1">
+          <text>"Medium"</text>
+        </inputEntry>
+        <outputEntry id="c_d_tests_3_o1">
+          <text>12</text>
+        </outputEntry>
+        <outputEntry id="c_d_tests_3_o2">
+          <text>6</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP03 and REL09-BP04 give no interval. Medium impact: a recovery test each year and a restore test each half year.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_tests_4">
+        <inputEntry id="c_d_tests_4_i1">
+          <text>"Low"</text>
+        </inputEntry>
+        <outputEntry id="c_d_tests_4_o1">
+          <text>12</text>
+        </outputEntry>
+        <outputEntry id="c_d_tests_4_o2">
+          <text>12</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP03 and REL09-BP04 give no interval. Low impact: the two tests each year.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_objectives" name="Objectives check">
+    <description>Source: REL13-BP01
+A check of the two objectives against the signs of a bad objective that the framework names: an objective of zero, an objective that is too lenient for the business, and an objective that is stricter than the business needs. The first rule that applies gives the answer, so the hit policy is FIRST.</description>
+    <question>Do the recovery objectives fit the business impact?</question>
+    <variable name="Objectives check" typeRef="tObjectivesCheck"/>
+    <informationRequirement id="req_d_objectives_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_objectives_d_strategy">
+      <requiredDecision href="#d_strategy"/>
+    </informationRequirement>
+    <decisionTable id="table_d_objectives" hitPolicy="FIRST">
+      <input id="in_d_objectives_1" label="RTO (minutes)">
+        <inputExpression typeRef="number">
+          <text>Workload.RTO minutes</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_objectives_2" label="RPO (minutes)">
+        <inputExpression typeRef="number">
+          <text>Workload.RPO minutes</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_objectives_3" label="Business impact">
+        <inputExpression typeRef="tImpact">
+          <text>Workload.business impact</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_objectives_4" label="Recovery strategy">
+        <inputExpression typeRef="tStrategy">
+          <text>Recovery strategy</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_objectives_1" name="Objectives check" typeRef="tObjectivesCheck"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_objectives_1">
+        <inputEntry id="c_d_objectives_1_i1">
+          <text>&lt;= 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_1_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_objectives_1_o1">
+          <text>"An objective of zero"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: an objective of zero time to recover can be impossible to reach. This rule is before the others, because they have no meaning for such an objective.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_objectives_2">
+        <inputEntry id="c_d_objectives_2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_2_i2">
+          <text>&lt;= 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_objectives_2_o1">
+          <text>"An objective of zero"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: an objective of zero data loss can be impossible to reach.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_objectives_3">
+        <inputEntry id="c_d_objectives_3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_3_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_3_i3">
+          <text>"Critical"</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_3_i4">
+          <text>"Backup and restore"</text>
+        </inputEntry>
+        <outputEntry id="c_d_objectives_3_o1">
+          <text>"Too lenient"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP01 warns against objectives that are too lenient for the business. The model reads this as: critical impact with objectives that only need backup and restore.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_objectives_4">
+        <inputEntry id="c_d_objectives_4_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_4_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_4_i3">
+          <text>"Low"</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_4_i4">
+          <text>"Warm standby", "Multi-site active/active"</text>
+        </inputEntry>
+        <outputEntry id="c_d_objectives_4_o1">
+          <text>"Stricter than necessary"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: REL13-BP01 warns against objectives that are stricter than the business needs, because the recovery then costs more. The model reads this as: low impact with warm standby or active/active.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_objectives_5">
+        <inputEntry id="c_d_objectives_5_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_5_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_5_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_objectives_5_i4">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_objectives_5_o1">
+          <text>"Fit"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: with none of the signs above, the model takes the objectives as fit. It cannot know the real impact on your business.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_gap" name="Strategy gap">
+    <description>Source: REL13-BP02
+True when the strategy that is in place today cannot meet the objectives: its level is below the level of Recovery strategy.</description>
+    <question>Is the strategy of today below the necessary strategy?</question>
+    <variable name="Strategy gap" typeRef="boolean"/>
+    <informationRequirement id="req_d_gap_in_plan">
+      <requiredInput href="#in_plan"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_gap_d_strategy">
+      <requiredDecision href="#d_strategy"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_gap_bkm_level">
+      <requiredKnowledge href="#bkm_level"/>
+    </knowledgeRequirement>
+    <literalExpression id="expr_d_gap">
+      <text>Strategy level(Current plan.strategy) &lt; Strategy level(Recovery strategy)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_f_recovery" name="Recovery findings">
+    <description>Source: REL13-BP01
+Source: REL13-BP02
+Source: REL13-BP03
+Source: REL13-BP04
+Source: REL13-BP05
+One finding for each practice of disaster recovery planning that is not in place. Each rule tests one fact, and all rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
+    <question>Where is the recovery plan below the practices of REL 13?</question>
+    <variable name="Recovery findings" typeRef="tFindings"/>
+    <informationRequirement id="req_d_f_recovery_in_plan">
+      <requiredInput href="#in_plan"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_recovery_d_objectives">
+      <requiredDecision href="#d_objectives"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_recovery_d_gap">
+      <requiredDecision href="#d_gap"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_recovery_d_tests">
+      <requiredDecision href="#d_tests"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_recovery_d_strategy">
+      <requiredDecision href="#d_strategy"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_f_recovery_ks_rel13">
+      <requiredAuthority href="#ks_rel13"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_f_recovery" hitPolicy="COLLECT">
+      <input id="in_d_f_recovery_1" label="Objectives agreed">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.objectives agreed</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_2" label="Objectives check">
+        <inputExpression typeRef="tObjectivesCheck">
+          <text>Objectives check</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_3" label="Strategy gap">
+        <inputExpression typeRef="boolean">
+          <text>Strategy gap</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_4" label="Recovery test is late">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.months since recovery test &gt; Test intervals.recovery test months</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_5" label="Recovery is automated">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.recovery is automated</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_6" label="Drift is checked">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.drift is checked</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_recovery_7" label="Recovery strategy">
+        <inputExpression typeRef="tStrategy">
+          <text>Recovery strategy</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_f_recovery_1" name="practice" typeRef="string"/>
+      <output id="out_d_f_recovery_2" name="risk" typeRef="tRisk"/>
+      <output id="out_d_f_recovery_3" name="finding" typeRef="string"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_f_recovery_1">
+        <inputEntry id="c_d_f_recovery_1_i1">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_1_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_1_o1">
+          <text>"REL13-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_1_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_1_o3">
+          <text>"The recovery objectives are not agreed with the business."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: each workload has a recovery time objective and a recovery point objective that come from the impact on the business.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_2">
+        <inputEntry id="c_d_f_recovery_2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i2">
+          <text>"An objective of zero"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_2_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_2_o1">
+          <text>"REL13-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_2_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_2_o3">
+          <text>"An objective is zero. Agree an objective that the workload can reach."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: do not select an objective that cannot be reached.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_3">
+        <inputEntry id="c_d_f_recovery_3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i2">
+          <text>"Too lenient"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_3_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_3_o1">
+          <text>"REL13-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_3_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_3_o3">
+          <text>"The objectives look too lenient for a workload with critical impact."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: do not select objectives that do not meet the needs of the business.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_4">
+        <inputEntry id="c_d_f_recovery_4_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i2">
+          <text>"Stricter than necessary"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_4_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_4_o1">
+          <text>"REL13-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_4_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_4_o3">
+          <text>"The objectives look stricter than a workload with low impact needs. The recovery will cost more than necessary."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP01: do not select objectives that are stricter than the business needs.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_5">
+        <inputEntry id="c_d_f_recovery_5_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i3">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_5_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_5_o1">
+          <text>"REL13-BP02"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_5_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_5_o3">
+          <text>"The strategy of today cannot meet the objectives. Go up to the necessary strategy."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP02: use a strategy that meets the objectives.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_6">
+        <inputEntry id="c_d_f_recovery_6_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i4">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_6_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_6_o1">
+          <text>"REL13-BP03"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_6_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_6_o3">
+          <text>"The last recovery test is older than the test interval."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP03: test the recovery regularly. The interval comes from Test intervals.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_7">
+        <inputEntry id="c_d_f_recovery_7_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i4">
+          <text>null</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_7_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_7_o1">
+          <text>"REL13-BP03"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_7_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_7_o3">
+          <text>"The recovery was never tested."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP03: a recovery that is not tested will probably not work when it is necessary. The column has no value when Current plan has no month for the last test.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_8">
+        <inputEntry id="c_d_f_recovery_8_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i5">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i6">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_8_i7">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_8_o1">
+          <text>"REL13-BP05"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_8_o2">
+          <text>"Medium"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_8_o3">
+          <text>"The recovery has manual steps. Automate it."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP05: automate the recovery.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_recovery_9">
+        <inputEntry id="c_d_f_recovery_9_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i6">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_recovery_9_i7">
+          <text>not("Backup and restore")</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_recovery_9_o1">
+          <text>"REL13-BP04"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_9_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_recovery_9_o3">
+          <text>"The recovery location is not checked for configuration drift."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL13-BP04: keep the recovery location equal to the primary location. The model applies this when a recovery location is kept ready (pilot light and higher).</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_f_location" name="Location findings">
+    <description>Source: REL10-BP01
+Source: REL10-BP02
+Source: REL13-BP02
+One finding for each point where the locations of today are below the necessary locations. All rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
+    <question>Where are the locations below the practices of REL 10?</question>
+    <variable name="Location findings" typeRef="tFindings"/>
+    <informationRequirement id="req_d_f_location_in_workload">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_location_in_stores">
+      <requiredInput href="#in_stores"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_location_in_plan">
+      <requiredInput href="#in_plan"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_location_d_locations">
+      <requiredDecision href="#d_locations"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_f_location_ks_rel10">
+      <requiredAuthority href="#ks_rel10"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_f_location" hitPolicy="COLLECT">
+      <input id="in_d_f_location_1" label="Necessary locations">
+        <inputExpression typeRef="tLocations">
+          <text>Locations</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_location_2" label="Locations today">
+        <inputExpression typeRef="tLocations">
+          <text>Current plan.locations</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_location_3" label="Must survive Region loss">
+        <inputExpression typeRef="boolean">
+          <text>Workload.must survive Region loss</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_location_4" label="One Region only">
+        <inputExpression typeRef="boolean">
+          <text>Workload.one Region only</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_location_5" label="Data stores of one zone">
+        <inputExpression typeRef="number">
+          <text>count(Data stores[one zone only])</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_f_location_1" name="practice" typeRef="string"/>
+      <output id="out_d_f_location_2" name="risk" typeRef="tRisk"/>
+      <output id="out_d_f_location_3" name="finding" typeRef="string"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_f_location_1">
+        <inputEntry id="c_d_f_location_1_i1">
+          <text>"More than one zone"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_1_i2">
+          <text>"One zone"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_1_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_location_1_o1">
+          <text>"REL10-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_1_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_1_o3">
+          <text>"The workload runs in one zone. It needs more than one zone."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP01: put the workload in more than one location.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_location_2">
+        <inputEntry id="c_d_f_location_2_i1">
+          <text>"More than one Region"</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_2_i2">
+          <text>not("More than one Region")</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_2_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_location_2_o1">
+          <text>"REL10-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_2_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_2_o3">
+          <text>"The workload runs in one Region. It must survive the loss of a Region."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP01: more than one Region when the loss of a Region is in scope.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_location_3">
+        <inputEntry id="c_d_f_location_3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_3_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_3_i3">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_3_i4">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_3_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_location_3_o1">
+          <text>"REL13-BP02"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_3_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_3_o3">
+          <text>"The workload must survive the loss of a Region, but its data must stay within one Region. The business owner must accept this risk or change one of the two."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: the two answers cannot be true together. REL13-BP02 says that more than one zone still protects against most disasters. The model makes the conflict visible.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_location_4">
+        <inputEntry id="c_d_f_location_4_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_4_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_4_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_4_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_location_4_i5">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_location_4_o1">
+          <text>"REL10-BP02"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_4_o2">
+          <text>"Medium"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_location_4_o3">
+          <text>"One or more data stores can be only in one zone. Automate their recovery to a second zone."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL10-BP02: automate the recovery of the parts that can be only in one location.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_f_backup" name="Backup findings">
+    <description>Source: REL09-BP01
+Source: REL09-BP02
+Source: REL09-BP03
+Source: REL09-BP04
+One finding for each backup practice that is not in place. All rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
+    <question>Where are the backups below the practices of REL 9?</question>
+    <variable name="Backup findings" typeRef="tFindings"/>
+    <informationRequirement id="req_d_f_backup_in_plan">
+      <requiredInput href="#in_plan"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_backup_d_unprotected">
+      <requiredDecision href="#d_unprotected"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_f_backup_d_tests">
+      <requiredDecision href="#d_tests"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_f_backup_ks_rel09">
+      <requiredAuthority href="#ks_rel09"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_f_backup" hitPolicy="COLLECT">
+      <input id="in_d_f_backup_1" label="Unprotected data stores">
+        <inputExpression typeRef="number">
+          <text>count(Unprotected data stores)</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_backup_2" label="Backups are automatic">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.backups are automatic</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_backup_3" label="Backups are encrypted">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.backups are encrypted</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_backup_4" label="Backup copy at a second location">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.backup copy at a second location</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_f_backup_5" label="Restore test is late">
+        <inputExpression typeRef="boolean">
+          <text>Current plan.months since restore test &gt; Test intervals.restore test months</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_f_backup_1" name="practice" typeRef="string"/>
+      <output id="out_d_f_backup_2" name="risk" typeRef="tRisk"/>
+      <output id="out_d_f_backup_3" name="finding" typeRef="string"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_f_backup_1">
+        <inputEntry id="c_d_f_backup_1_i1">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_1_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_1_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_1_o1">
+          <text>"REL09-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_1_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_1_o3">
+          <text>"One or more data stores need a backup and have none."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP01: back up all data that needs a backup. Unprotected data stores has the names.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_backup_2">
+        <inputEntry id="c_d_f_backup_2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_2_i2">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_2_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_2_o1">
+          <text>"REL09-BP03"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_2_o2">
+          <text>"Medium"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_2_o3">
+          <text>"The backups are not automatic."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP03: make backups automatically.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_backup_3">
+        <inputEntry id="c_d_f_backup_3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_3_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_3_i3">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_3_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_3_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_3_o1">
+          <text>"REL09-BP02"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_3_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_3_o3">
+          <text>"The backups are not encrypted or their access is not controlled."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP02: protect and encrypt the backups.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_backup_4">
+        <inputEntry id="c_d_f_backup_4_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_4_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_4_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_4_i4">
+          <text>false</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_4_i5">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_4_o1">
+          <text>"REL09-BP01"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_4_o2">
+          <text>"High"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_4_o3">
+          <text>"No copy of the backups is kept at a second location."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP01: keep a copy of the backups at a second location, by preference in a different Region.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_backup_5">
+        <inputEntry id="c_d_f_backup_5_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_5_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_5_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_5_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_5_i5">
+          <text>true</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_5_o1">
+          <text>"REL09-BP04"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_5_o2">
+          <text>"Medium"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_5_o3">
+          <text>"The last restore test is older than the test interval."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP04: restore data from the backups at regular times, and check it. The interval comes from Test intervals.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_f_backup_6">
+        <inputEntry id="c_d_f_backup_6_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_6_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_6_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_6_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_f_backup_6_i5">
+          <text>null</text>
+        </inputEntry>
+        <outputEntry id="c_d_f_backup_6_o1">
+          <text>"REL09-BP04"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_6_o2">
+          <text>"Medium"</text>
+        </outputEntry>
+        <outputEntry id="c_d_f_backup_6_o3">
+          <text>"A restore from the backups was never tested."</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>REL09-BP04: a backup that was never restored is not a proven backup. The column has no value when Current plan has no month for the last test.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_findings" name="Findings">
+    <description>Source: REL 9, REL 10 and REL 13 of the Reliability pillar
+All findings as one list: recovery, then locations, then backups. The risk of a finding is the level of risk that the framework gives for its best practice.</description>
+    <question>Where is the plan of today below the practices?</question>
+    <variable name="Findings" typeRef="tFindings"/>
+    <informationRequirement id="req_d_findings_d_f_recovery">
+      <requiredDecision href="#d_f_recovery"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_findings_d_f_location">
+      <requiredDecision href="#d_f_location"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_findings_d_f_backup">
+      <requiredDecision href="#d_f_backup"/>
+    </informationRequirement>
+    <literalExpression id="expr_d_findings">
+      <text>concatenate(Recovery findings, Location findings, Backup findings)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_status" name="Plan status">
+    <description>Source: the levels of risk in REL 9, REL 10 and REL 13
+The grade of the plan of today, from the findings and their risk.
+Assumption: the three grades are the grades of this example. The framework gives a level of risk for each practice, and no grade for a full plan.</description>
+    <question>How good is the plan of today?</question>
+    <variable name="Plan status" typeRef="tStatus"/>
+    <informationRequirement id="req_d_status_d_findings">
+      <requiredDecision href="#d_findings"/>
+    </informationRequirement>
+    <decisionTable id="table_d_status" hitPolicy="UNIQUE">
+      <input id="in_d_status_1" label="Findings of high risk">
+        <inputExpression typeRef="number">
+          <text>count(Findings[risk = "High"])</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_2" label="All findings">
+        <inputExpression typeRef="number">
+          <text>count(Findings)</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_status_1" name="Plan status" typeRef="tStatus"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_status_1">
+        <inputEntry id="c_d_status_1_i1">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_1_o1">
+          <text>"Gaps of high risk"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: one finding of high risk or more gives the lowest grade.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_2">
+        <inputEntry id="c_d_status_2_i1">
+          <text>0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i2">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_2_o1">
+          <text>"Gaps of medium risk"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: findings of medium risk only give the middle grade.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_3">
+        <inputEntry id="c_d_status_3_i1">
+          <text>0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i2">
+          <text>0</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_3_o1">
+          <text>"In line with the practices"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>Assumption: a plan with no finding is in line with the practices that the model checks.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_plan" name="Recovery plan">
+    <description>Source: REL13-BP02
+Source: REL10-BP01
+Source: REL09-BP01
+Source: REL13-BP03
+Source: REL09-BP04
+The answer of the model in one value: the grade of the plan of today, the necessary strategy and locations, the test intervals, the backup rule of each data store, and the findings.</description>
+    <question>What is the disaster recovery and backup plan of the workload?</question>
+    <variable name="Recovery plan" typeRef="tRecoveryPlan"/>
+    <informationRequirement id="req_d_plan_d_status">
+      <requiredDecision href="#d_status"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_plan_d_strategy">
+      <requiredDecision href="#d_strategy"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_plan_d_locations">
+      <requiredDecision href="#d_locations"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_plan_d_tests">
+      <requiredDecision href="#d_tests"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_plan_d_backup_rules">
+      <requiredDecision href="#d_backup_rules"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_plan_d_findings">
+      <requiredDecision href="#d_findings"/>
+    </informationRequirement>
+    <literalExpression id="expr_d_plan">
+      <text>{
+  status: Plan status,
+  strategy: Recovery strategy,
+  locations: Locations,
+  recovery test interval: Test intervals.recovery test months,
+  restore test interval: Test intervals.restore test months,
+  backup rules: Backup rules,
+  findings: Findings
+}</text>
+    </literalExpression>
+  </decision>
+  <textAnnotation id="note_about" name="" textFormat="text/markdown">
+    <text># Disaster recovery and backup plan
+
+This model makes a **disaster recovery and backup plan** for one workload in the cloud. It is for architects and for the owners of a workload.
+
+You give the recovery objectives, the data stores and what is in place today. The model gives:
+
+- the **recovery strategy** and the **locations**;
+- a **backup rule** for each data store;
+- how often to **test**;
+- the **findings**: where the plan of today is below the practices.
+
+&gt; This is an example. It is not advice, and it does not replace the framework or your own assessment.
+
+*This model is not from AWS and is not approved by AWS.*</text>
+  </textAnnotation>
+  <textAnnotation id="note_read" name="" textFormat="text/markdown">
+    <text>## How to read the Map
+
+Read from the bottom to the top.
+
+1. **Inputs** (bottom): `Workload`, `Data stores`, `Current plan`.
+2. **What the workload needs**: `RTO strategy` and `RPO strategy` give `Recovery strategy`. Then `Locations`, `Backup rules` and `Test intervals`.
+3. **What is missing today**: three tables of findings, one for each question of the framework. `Findings` puts them in one list.
+4. **The answer** (top): `Plan status` and `Recovery plan`.
+
+The three nodes at the sides are the **sources**. Each rule has a note that starts with the ID of its best practice, or with `Assumption:`.
+
+Hit policies: **UNIQUE** for bands and categories, **FIRST** for `Objectives check`, **COLLECT** for the findings.</text>
+  </textAnnotation>
+  <textAnnotation id="note_assumptions" name="" textFormat="text/markdown">
+    <text>## Assumptions
+
+The framework gives words, not numbers. Each number below is an assumption of this example. **Change them to the limits of your organisation.**
+
+- `RTO strategy`: limits at 1 minute, 15 minutes, 4 hours and 24 hours.
+- `RPO strategy`: limits at 1 minute and 1 hour. Only the RTO can ask for active/active.
+- `Backup method`: scheduled backups from an RPO of 1 hour. Replication when there is no continuous backup.
+- `Test intervals`: 3, 6, 12 and 12 months for recovery tests. 1, 3, 6 and 12 months for restore tests.
+- `Objectives check`: what "too lenient" and "stricter than necessary" mean.
+- `Locations`: one zone is acceptable for low impact with backup and restore.
+- `Location findings`: Region loss together with one Region only is a conflict.
+- `Plan status`: the three grades.
+- `Current plan`: a test that was never done is an empty value.
+
+Each one has a line `Assumption:` in the model. The Coverage view shows the full list.</text>
+  </textAnnotation>
+  <textAnnotation id="note_left_out" name="" textFormat="text/markdown">
+    <text>## Not in the model
+
+- **Cost.** The framework says to weigh the cost of a strategy against the impact. The model has no prices.
+- **Products.** The model names no AWS service. You select the services.
+- **Dependencies.** The objectives of the workloads that this workload depends on (REL13-BP01).
+- **Different objectives** for the loss of a zone and the loss of a Region. The model has one pair of objectives.
+- **Bulkheads** (REL10-BP03) and the other questions of the Reliability pillar.
+- **How to protect the backups** in detail: the model asks one question for REL09-BP02.
+- **AWS Elastic Disaster Recovery**, which the framework names as a possible replacement for pilot light or warm standby.
+
+A workload with only temporary data still gets the backup findings. Ignore them in that case.</text>
+  </textAnnotation>
+  <textAnnotation id="note_source" name="" textFormat="text/markdown">
+    <text>## Source and date
+
+**AWS Well-Architected Framework, Reliability pillar**, read on 5 December 2026.
+
+- Back up data: [REL09-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_backing_up_data_identified_backups_data.html), [REL09-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_backing_up_data_secured_backups_data.html), [REL09-BP03](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_backing_up_data_automated_backups_data.html), [REL09-BP04](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_backing_up_data_periodic_recovery_testing_data.html)
+- Fault isolation: [REL10-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_fault_isolation_multiaz_region_system.html), [REL10-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_fault_isolation_single_az_system.html)
+- Disaster recovery: [REL13-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_objective_defined_recovery.html), [REL13-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_disaster_recovery.html), [REL13-BP03](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_dr_tested.html), [REL13-BP04](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_config_drift.html), [REL13-BP05](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_auto_recovery.html)
+
+The framework is copyright Amazon Web Services, Inc. or its affiliates. This model gives its content in other words and refers to each best practice by its ID. The IDs and the titles can change: check them against the framework before you use the model.</text>
+  </textAnnotation>
+  <textAnnotation id="note_conflict" name="" textFormat="text/markdown">
+    <text>**Region loss and one Region only**
+
+When the two answers are *yes*, `Locations` gives *More than one zone* and this table gives a finding. The business owner must accept the risk or change one of the two answers.</text>
+  </textAnnotation>
+  <association id="assoc_note_conflict" name="">
+    <sourceRef href="#note_conflict"/>
+    <targetRef href="#d_f_location"/>
+  </association>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_dr_plan" name="DRD">
+      <dmndi:DMNShape id="shape_d_plan" dmnElementRef="d_plan">
+        <dc:Bounds x="905" y="30" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_status" dmnElementRef="d_status">
+        <dc:Bounds x="1305" y="165" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_findings" dmnElementRef="d_findings">
+        <dc:Bounds x="905" y="300" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_recovery" dmnElementRef="d_f_recovery">
+        <dc:Bounds x="305" y="435" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_location" dmnElementRef="d_f_location">
+        <dc:Bounds x="905" y="435" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_f_backup" dmnElementRef="d_f_backup">
+        <dc:Bounds x="1605" y="435" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_gap" dmnElementRef="d_gap">
+        <dc:Bounds x="485" y="570" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_objectives" dmnElementRef="d_objectives">
+        <dc:Bounds x="680" y="570" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_locations" dmnElementRef="d_locations">
+        <dc:Bounds x="905" y="705" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_tests" dmnElementRef="d_tests">
+        <dc:Bounds x="1405" y="570" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_unprotected" dmnElementRef="d_unprotected">
+        <dc:Bounds x="1625" y="570" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_strategy" dmnElementRef="d_strategy">
+        <dc:Bounds x="305" y="705" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_level" dmnElementRef="bkm_level">
+        <dc:Bounds x="60" y="705" width="180" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_backup_rules" dmnElementRef="d_backup_rules">
+        <dc:Bounds x="1665" y="705" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_rto" dmnElementRef="d_rto">
+        <dc:Bounds x="195" y="840" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_rpo" dmnElementRef="d_rpo">
+        <dc:Bounds x="415" y="840" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_backup" dmnElementRef="bkm_backup">
+        <dc:Bounds x="1810" y="850" width="180" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_workload" dmnElementRef="in_workload">
+        <dc:Bounds x="615" y="981" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_plan" dmnElementRef="in_plan">
+        <dc:Bounds x="55" y="540" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_stores" dmnElementRef="in_stores">
+        <dc:Bounds x="1475" y="981" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_rel13" dmnElementRef="ks_rel13">
+        <dc:Bounds x="285" y="985" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_rel10" dmnElementRef="ks_rel10">
+        <dc:Bounds x="1185" y="900" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_rel09" dmnElementRef="ks_rel09">
+        <dc:Bounds x="1925" y="640" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_about" dmnElementRef="note_about">
+        <dc:Bounds x="-460" y="30" width="400" height="370"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_read" dmnElementRef="note_read">
+        <dc:Bounds x="-460" y="430" width="400" height="400"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_assumptions" dmnElementRef="note_assumptions">
+        <dc:Bounds x="2220" y="30" width="420" height="470"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_left_out" dmnElementRef="note_left_out">
+        <dc:Bounds x="2220" y="530" width="420" height="430"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_source" dmnElementRef="note_source">
+        <dc:Bounds x="-460" y="860" width="400" height="330"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_conflict" dmnElementRef="note_conflict">
+        <dc:Bounds x="480" y="180" width="290" height="130"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="edge_req_d_f_recovery_ks_rel13" dmnElementRef="req_d_f_recovery_ks_rel13">
+        <di:waypoint x="400" y="1023"/>
+        <di:waypoint x="30" y="1023"/>
+        <di:waypoint x="30" y="463"/>
+        <di:waypoint x="400" y="463"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_req_d_f_location_ks_rel10" dmnElementRef="req_d_f_location_ks_rel10">
+        <di:waypoint x="1300" y="938"/>
+        <di:waypoint x="1300" y="463"/>
+        <di:waypoint x="1000" y="463"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_req_d_plan_d_strategy" dmnElementRef="req_d_plan_d_strategy">
+        <di:waypoint x="400" y="733"/>
+        <di:waypoint x="250" y="650"/>
+        <di:waypoint x="250" y="58"/>
+        <di:waypoint x="1000" y="58"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_req_d_plan_d_locations" dmnElementRef="req_d_plan_d_locations">
+        <di:waypoint x="1000" y="733"/>
+        <di:waypoint x="890" y="650"/>
+        <di:waypoint x="890" y="130"/>
+        <di:waypoint x="1000" y="58"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="edge_req_d_plan_d_backup_rules" dmnElementRef="req_d_plan_d_backup_rules">
+        <di:waypoint x="1760" y="733"/>
+        <di:waypoint x="1885" y="650"/>
+        <di:waypoint x="1885" y="58"/>
+        <di:waypoint x="1000" y="58"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

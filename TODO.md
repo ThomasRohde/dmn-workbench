@@ -19,7 +19,7 @@ cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: a
 requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of
 the web page), a release candidate, the checks by Thomas, then the tag. Done so far: the rename of a
 type field, `required` on a step of a wizard, test files and sidecars that end in `.yml`, Escape in Export and Coverage,
-the quality gates in CI.
+the quality gates in CI, the two examples in `examples/` (they are tests too).
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 

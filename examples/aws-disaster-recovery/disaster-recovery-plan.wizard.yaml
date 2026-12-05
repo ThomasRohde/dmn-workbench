@@ -1,0 +1,225 @@
+# Wizard sidecar for disaster-recovery-plan.dmn: a form wizard with three steps.
+# This file has only the wording and the look. All rules, limits and findings are in the model.
+# The model is an example. It is not from AWS and is not approved by AWS.
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+
+model:
+  file: disaster-recovery-plan.dmn
+  decision: Recovery plan
+  version: '1.0'
+
+presentation:
+  title: Disaster recovery and backup plan
+  intro: >-
+    Answer three steps about one workload: its recovery objectives, its data stores, and what is in place today.
+    You get the recovery strategy, the locations, a backup rule for each data store, the test intervals,
+    and a list of the points where the plan of today is below the practices.
+  disclaimer: >-
+    This is an example. The result is a proposal from the answers that you gave. It is not advice, and it does not
+    replace the AWS Well-Architected Framework or your own assessment. The limits in minutes and months are
+    assumptions of the example. The wizard is not from AWS and is not approved by AWS.
+  start: Start the plan
+  next: Next step
+  showResult: Show the plan
+  restart: Plan a different workload
+
+steps:
+  - input: Workload
+    title: The workload and its objectives
+    intro: >-
+      Agree the two objectives with the business owner before you start (best practice REL13-BP01).
+      Give the two objectives in minutes.
+    fields:
+      name:
+        label: Name of the workload
+        placeholder: Order service
+        help: The name is only shown in the record.
+        required: true
+      business impact:
+        label: Impact on the business
+        help: How large is the damage when the workload stops or loses data? Think of money, trust, daily work and law.
+        widget: radio
+        required: true
+        choices:
+          Critical: Critical. The business stops, or the law is broken
+          High: High. Large loss of money or trust
+          Medium: Medium. Work is slower, with small loss
+          Low: Low. The work can wait
+      RTO minutes:
+        label: Recovery time objective (RTO)
+        unit: minutes
+        placeholder: '240'
+        help: The longest acceptable time from the stop of the service to its return. 60 is 1 hour, 240 is 4 hours, 1440 is 24 hours.
+        required: true
+      RPO minutes:
+        label: Recovery point objective (RPO)
+        unit: minutes
+        placeholder: '60'
+        help: How much of the newest data can be lost, as time. 15 means that the data of the last 15 minutes can be lost. For 30 seconds, write 0.5.
+        required: true
+      must survive Region loss:
+        label: Must the workload survive the loss of a full Region?
+        help: A Region is one geographic area of the cloud provider. Most workloads only need to survive the loss of one zone (one data centre site) of a Region.
+        required: true
+      one Region only:
+        label: Must the data stay within one Region?
+        help: Answer yes when a law or a contract says where the data must be.
+        required: true
+
+  - input: Data stores
+    title: The data stores
+    intro: >-
+      Give all data stores, also the stores that need no backup (best practice REL09-BP01).
+      Content: primary data cannot be made again. Derived data can be made again from other data: "fast" means within the RTO. Temporary data can be lost.
+      Continuous backup: can this technology restore to a point of time that you choose (point-in-time recovery)?
+      Backed up: does the data store have a backup today?
+      One zone only: answer yes when the data store cannot be in more than one zone, for example a volume of one server.
+    fields:
+      value:
+        itemName: data store
+        item: '{name} · {content}'
+      name:
+        label: Name
+        placeholder: Orders database
+        required: true
+      content:
+        label: Content
+        widget: select
+        required: true
+      continuous backup available:
+        label: Continuous backup
+        required: true
+      backed up today:
+        label: Backed up
+        required: true
+      one zone only:
+        label: One zone only
+        required: true
+
+  - input: Current plan
+    title: What is in place today
+    intro: Answer for the workload as it is today, not as it is planned. The findings come from these answers.
+    fields:
+      objectives agreed:
+        label: Are the two objectives agreed with the business owner?
+        required: true
+      strategy:
+        label: Recovery strategy today
+        widget: radio
+        required: true
+        choices:
+          No strategy: No strategy
+          Backup and restore: Backup and restore. After a disaster, the infrastructure is made again and the data is restored
+          Pilot light: Pilot light. The data is live at the recovery location, the servers are off
+          Warm standby: Warm standby. A small but complete copy runs at the recovery location
+          Multi-site active/active: Multi-site active/active. More than one site serves the users
+      locations:
+        label: Where does the workload run today?
+        widget: radio
+        required: true
+        choices:
+          One zone: One zone
+          More than one zone: More than one zone of one Region
+          More than one Region: More than one Region
+      backups are automatic:
+        label: Are all backups automatic?
+        help: Answer no when a person must start a backup.
+        required: true
+      backups are encrypted:
+        label: Are the backups encrypted, with controlled access?
+        required: true
+      backup copy at a second location:
+        label: Is a copy of the backups kept at a second location?
+        help: A different Region. When the data must stay within one Region, a second location of that Region.
+        required: true
+      months since restore test:
+        label: Last restore test of the backups
+        unit: months ago
+        placeholder: '2'
+        help: A restore test restores data from a backup and checks it. Leave the field empty when no restore test was done.
+        required: false
+      months since recovery test:
+        label: Last test of the full recovery
+        unit: months ago
+        placeholder: '5'
+        help: A recovery test changes to the recovery location, or makes the workload again there. Leave the field empty when no recovery test was done.
+        required: false
+      recovery is automated:
+        label: Is the recovery automated?
+        help: Answer no when the recovery has manual steps in a console.
+        required: true
+      drift is checked:
+        label: Is the recovery location compared with the primary location regularly?
+        help: The check finds differences of configuration (drift). Answer no when there is no recovery location.
+        required: true
+
+results:
+  title: The recovery plan
+  reasonsTitle: How the model came to this plan
+  headline: [status, strategy, locations]
+  values:
+    In line with the practices:
+      tone: positive
+      title: The plan of today is in line with the practices
+      message: >-
+        The model found no finding. Keep the tests on schedule, and run this check again when the workload
+        or its objectives change.
+    Gaps of medium risk:
+      tone: caution
+      title: The plan of today has gaps of medium risk
+      message: >-
+        Plan the work for each finding in the list. The column Practice gives the best practice to read
+        in the AWS Well-Architected Framework.
+    Gaps of high risk:
+      tone: negative
+      title: The plan of today has gaps of high risk
+      message: >-
+        Start with the findings of high risk. Agree an owner and a date for each one with the business owner.
+        The column Practice gives the best practice to read in the AWS Well-Architected Framework.
+  default: {tone: neutral, title: The plan, message: Read the findings and the reasons below.}
+  why:
+    - RTO strategy
+    - RPO strategy
+    - Recovery strategy
+    - Objectives check
+    - Locations
+    - Test intervals
+    - Strategy gap
+    - Unprotected data stores
+    - Recovery findings
+    - Location findings
+    - Backup findings
+  decisions:
+    RTO strategy: {label: Strategy that the recovery time needs (REL13-BP02)}
+    RPO strategy: {label: Strategy that the recovery point needs (REL13-BP02)}
+    Recovery strategy: {label: 'Necessary strategy: the higher one of the two (REL13-BP02)'}
+    Objectives check: {label: Do the objectives fit the impact? (REL13-BP01)}
+    Locations: {label: 'Necessary locations (REL10-BP01)'}
+    Test intervals: {label: 'Longest time between tests (REL13-BP03, REL09-BP04)'}
+    Strategy gap: {label: Is the strategy of today below the necessary one? (REL13-BP02)}
+    Unprotected data stores: {label: Data stores that need a backup and have none (REL09-BP01)}
+    Recovery findings: {label: Findings on disaster recovery (REL 13)}
+    Location findings: {label: Findings on locations (REL 10)}
+    Backup findings: {label: Findings on backups (REL 9)}
+  format:
+    Recovery plan.recovery test interval: {decimals: 0, unit: months}
+    Recovery plan.restore test interval: {decimals: 0, unit: months}
+    Test intervals.recovery test months: {decimals: 0, unit: months}
+    Test intervals.restore test months: {decimals: 0, unit: months}
+
+record:
+  title: Disaster recovery and backup plan
+  sections: [result, reasons, inputs, problems]
+  note: >-
+    Made with the example model "Disaster recovery plan" of DMN Workbench. The best practice IDs refer to the
+    AWS Well-Architected Framework, Reliability pillar. Not advice. Not from AWS and not approved by AWS.
+
+export:
+  explicitActions: [print, submit]
+  submit:
+    # The page that embeds the wizard gets the plan when the user selects the button.
+    # '*' sends it to any parent page. For real use, write the origin of your page, for example https://example.sharepoint.com
+    targetOrigin: '*'
+    label: Send the plan

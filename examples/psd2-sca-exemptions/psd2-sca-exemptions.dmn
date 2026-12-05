@@ -1,0 +1,2708 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="psd2_sca_exemptions" name="PSD2: exemptions from strong customer authentication" namespace="https://example.org/dmn/psd2-sca-exemptions">
+  <description>A worked example for DMN Workbench. The model decides if a payment service provider must apply strong customer authentication (SCA), or if an exemption of Chapter III of Commission Delegated Regulation (EU) 2018/389 applies. It follows the text as amended by Delegated Regulation (EU) 2022/2360, which applies from 25 July 2023. The decision &quot;Strong customer authentication&quot; is the result. The decision &quot;SCA guide&quot; drives the wizard: it asks one question at a time. This is an example. It is not legal advice.</description>
+  <itemDefinition id="t_tAction" name="tAction">
+    <description>What the payment service user does.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Payment&quot;, &quot;View account information&quot;, &quot;Create or amend a list of trusted beneficiaries&quot;, &quot;Create or amend a series of recurring transactions&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tAccess" name="tAccess">
+    <description>How the user gets access to the payment account information.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Direct&quot;, &quot;Through an account information service provider&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tChannel" name="tChannel">
+    <description>How the payer starts the payment.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Contactless at point of sale&quot;, &quot;Remote&quot;, &quot;Unattended terminal&quot;, &quot;Other&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tInstrument" name="tInstrument">
+    <description>The kind of payment. The Annex has reference fraud rates for card-based payments and for credit transfers only.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Card&quot;, &quot;Credit transfer&quot;, &quot;Other&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tSeries" name="tSeries">
+    <description>The place of the payment in a series of recurring transactions with the same amount and the same payee (Art. 14).</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Not in a series&quot;, &quot;First payment of a series&quot;, &quot;Subsequent payment of a series&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tIndicator" name="tIndicator">
+    <description>One risk indicator of Art. 18(2)(c), points (i) to (vi).</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Abnormal spending or behavioural pattern of the payer&quot;, &quot;Unusual information about the device or software access of the payer&quot;, &quot;Malware infection in a session of the authentication procedure&quot;, &quot;Known fraud scenario&quot;, &quot;Abnormal location of the payer&quot;, &quot;High-risk location of the payee&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tIndicators" name="tIndicators" isCollection="true">
+    <description>A list of risk indicators.</description>
+    <typeRef>tIndicator</typeRef>
+  </itemDefinition>
+  <itemDefinition id="t_tExemption" name="tExemption">
+    <description>One exemption of Chapter III, by its article.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Art. 10&quot;, &quot;Art. 10a&quot;, &quot;Art. 11&quot;, &quot;Art. 12&quot;, &quot;Art. 13(2)&quot;, &quot;Art. 14(2)&quot;, &quot;Art. 15&quot;, &quot;Art. 16&quot;, &quot;Art. 17&quot;, &quot;Art. 18&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tExemptions" name="tExemptions" isCollection="true">
+    <description>A list of exemptions.</description>
+    <typeRef>tExemption</typeRef>
+  </itemDefinition>
+  <itemDefinition id="t_tAispRule" name="tAispRule">
+    <description>What Art. 10a says for an access through an account information service provider.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Does not apply&quot;, &quot;SCA must not be applied&quot;, &quot;SCA is applied&quot;, &quot;SCA is allowed&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tResult" name="tResult">
+    <description>Required: the provider must apply SCA. Not required: the provider is allowed not to apply SCA, and can still apply it. Must not be applied: Art. 10a(1) says that the provider does not apply SCA.</description>
+    <typeRef>string</typeRef>
+    <allowedValues>
+      <text>&quot;Required&quot;, &quot;Not required&quot;, &quot;Must not be applied&quot;</text>
+    </allowedValues>
+  </itemDefinition>
+  <itemDefinition id="t_tText list" name="tText list" isCollection="true">
+    <description>A list of texts.</description>
+    <typeRef>string</typeRef>
+  </itemDefinition>
+  <itemDefinition id="t_tRequest" name="tRequest">
+    <description>The action of the user and, for a payment, the facts about the payment.</description>
+    <itemComponent id="t_tRequest_action" name="action">
+      <description>What the user does.</description>
+      <typeRef>tAction</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_channel" name="channel">
+      <description>For a payment: how the payer starts it. &quot;Remote&quot; is a remote electronic payment transaction, for example on the internet.</description>
+      <typeRef>tChannel</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_instrument" name="instrument">
+      <description>For a payment: card-based payment, credit transfer or another kind.</description>
+      <typeRef>tInstrument</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_amount" name="amount">
+      <description>For a payment: the amount of this transaction, in EUR.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_series" name="series">
+      <description>For a payment: its place in a series of recurring transactions (Art. 14).</description>
+      <typeRef>tSeries</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_fare_payment" name="fare payment">
+      <description>True when the payment pays a transport fare or a parking fee (Art. 12).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_payee_is_a_trusted_beneficiary" name="payee is a trusted beneficiary">
+      <description>True when the payee is on a list of trusted beneficiaries that the payer made before (Art. 13(2)).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_payer_is_the_payee" name="payer is the payee">
+      <description>True when the payer and the payee are the same natural or legal person (Art. 15).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_accounts_at_one_provider" name="accounts at one provider">
+      <description>True when the same account servicing payment service provider holds both payment accounts (Art. 15).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_dedicated_corporate_process" name="dedicated corporate process">
+      <description>True when a legal person starts the payment through a dedicated payment process or protocol that only payers who are not consumers can use (Art. 17).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tRequest_authorities_are_satisfied" name="authorities are satisfied">
+      <description>True when the competent authorities are satisfied that the process or protocol is at least as secure as Directive (EU) 2015/2366 requires (Art. 17).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tSinceLastSCA" name="tSinceLastSCA">
+    <description>The earlier payments of the same kind since SCA was last applied. For Art. 11: contactless payments with the same payment instrument. For Art. 16: remote payments of the payer. This payment is not in these numbers.</description>
+    <itemComponent id="t_tSinceLastSCA_previous_total" name="previous total">
+      <description>The total amount of the earlier payments, in EUR (Art. 11(b), Art. 16(b)).</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tSinceLastSCA_previous_count" name="previous count">
+      <description>The number of the earlier payments (Art. 11(c), Art. 16(c)).</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tAccountView" name="tAccountView">
+    <description>The facts about an access to payment account information (Art. 10 and Art. 10a).</description>
+    <itemComponent id="t_tAccountView_access" name="access">
+      <description>Direct with the account servicing provider (Art. 10), or through an account information service provider (Art. 10a).</description>
+      <typeRef>tAccess</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAccountView_limited_scope" name="limited scope">
+      <description>True when the access is limited to the balance, or to the payment transactions of the last 90 days, of one or more designated payment accounts (Art. 10(1)(a), (b) and Art. 10a(1)(a), (b)).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAccountView_sensitive_payment_data" name="sensitive payment data">
+      <description>True when sensitive payment data is disclosed.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAccountView_first_access" name="first access">
+      <description>True when the user gets this access for the first time. For Art. 10a: for the first time through this account information service provider.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAccountView_days_since_last_SCA" name="days since last SCA">
+      <description>The number of days since the user last got this access with SCA. For Art. 10a: through this account information service provider.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAccountView_fraud_reasons" name="fraud reasons">
+      <description>True when the provider has objectively justified and duly evidenced reasons that relate to unauthorised or fraudulent access to the payment account (Art. 10a(3)).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tProvider" name="tProvider">
+    <description>The facts about the payment service provider that decides.</description>
+    <itemComponent id="t_tProvider_complies_with_Article_2" name="complies with Article 2">
+      <description>True when the provider has the transaction monitoring mechanisms of Article 2 (general authentication requirements) in place.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tProvider_monitors_fraud_data" name="monitors fraud data">
+      <description>True when the provider records and monitors, at least each quarter, the data of Art. 21(1) for each type of payment transaction.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tProvider_fraud_rate" name="fraud rate">
+      <description>The fraud rate of the provider for this type of transaction, in percent (0.01 is 0.01 %). Art. 19(1): the value of unauthorised or fraudulent remote transactions divided by the value of all remote transactions of that type, on a rolling quarter (90 days).</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tProvider_risk_analysis_exemption_ceased" name="risk analysis exemption ceased">
+      <description>True when the provider had to stop the use of the exemption of Art. 18 for this type of transaction and this threshold range (Art. 20(2)) and is not yet allowed to use it again (Art. 20(3)).</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tAnswers" name="tAnswers">
+    <description>The answers of the wizard so far, one field for each answer. A field has no value until its question is answered.</description>
+    <itemComponent id="t_tAnswers_action" name="action">
+      <description>Answer to &quot;What does the user do?&quot;.</description>
+      <typeRef>tAction</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_access" name="access">
+      <description>Answer to &quot;How does the user get access?&quot;.</description>
+      <typeRef>tAccess</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_limitedScope" name="limitedScope">
+      <description>Answer to &quot;Is the access limited to the balance and the last 90 days?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_sensitiveData" name="sensitiveData">
+      <description>Answer to &quot;Is sensitive payment data disclosed?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_firstAccess" name="firstAccess">
+      <description>Answer to &quot;Is this the first access?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_daysSinceSca" name="daysSinceSca">
+      <description>Answer to &quot;When was SCA last applied for this access?&quot;. The wizard gives 180 for &quot;180 days or less&quot; and 181 for &quot;more than 180 days&quot;.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_fraudReasons" name="fraudReasons">
+      <description>Answer to &quot;Are there evidenced reasons that relate to fraud?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_series" name="series">
+      <description>Answer to &quot;Is the payment a part of a series?&quot;.</description>
+      <typeRef>tSeries</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_monitoring" name="monitoring">
+      <description>Answer to &quot;Does the provider record and monitor the fraud data?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_article2" name="article2">
+      <description>Answer to &quot;Does the provider comply with Article 2?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_channel" name="channel">
+      <description>Answer to &quot;How does the payer start the payment?&quot;.</description>
+      <typeRef>tChannel</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_instrument" name="instrument">
+      <description>Answer to &quot;Which kind of payment is it?&quot;.</description>
+      <typeRef>tInstrument</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_trusted" name="trusted">
+      <description>Answer to &quot;Is the payee a trusted beneficiary?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_amount" name="amount">
+      <description>Answer to the amount question. The wizard gives the upper limit of the selected band, for example 30 for &quot;EUR 30 or less&quot;.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_previousTotal" name="previousTotal">
+      <description>Answer to the question about the total of the earlier payments. The wizard gives the upper limit of the selected band.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_previousCount" name="previousCount">
+      <description>Answer to the question about the number of the earlier payments. The wizard gives the upper limit of the selected band.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_farePayment" name="farePayment">
+      <description>Answer to &quot;Does the payment pay a transport fare or a parking fee?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_samePerson" name="samePerson">
+      <description>Answer to &quot;Are the payer and the payee the same person?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_sameProvider" name="sameProvider">
+      <description>Answer to &quot;Are both accounts held by the same provider?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_corporateProcess" name="corporateProcess">
+      <description>Answer to &quot;Does a legal person use a dedicated corporate payment process?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_authoritiesSatisfied" name="authoritiesSatisfied">
+      <description>Answer to &quot;Are the competent authorities satisfied with the process?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_fraudRate" name="fraudRate">
+      <description>Answer to the fraud rate question, in percent. The wizard gives the upper limit of the selected band.</description>
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_exemptionCeased" name="exemptionCeased">
+      <description>Answer to &quot;Did the provider have to stop the use of the exemption of Art. 18?&quot;.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tAnswers_indicators" name="indicators" isCollection="true">
+      <description>Answer to &quot;Which risk indicators did the real time risk analysis find?&quot;. An empty list for &quot;None&quot;.</description>
+      <typeRef>tIndicator</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tCheckInputs" name="tCheckInputs">
+    <description>The five inputs of the decision service &quot;SCA check&quot;, made from the answers of the wizard.</description>
+    <itemComponent id="t_tCheckInputs_Request" name="Request">
+      <description>The value for the input &quot;Request&quot;.</description>
+      <typeRef>tRequest</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tCheckInputs_Since_last_SCA" name="Since last SCA">
+      <description>The value for the input &quot;Since last SCA&quot;.</description>
+      <typeRef>tSinceLastSCA</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tCheckInputs_Account_view" name="Account view">
+      <description>The value for the input &quot;Account view&quot;.</description>
+      <typeRef>tAccountView</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tCheckInputs_Provider" name="Provider">
+      <description>The value for the input &quot;Provider&quot;.</description>
+      <typeRef>tProvider</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tCheckInputs_Risk_indicators_found" name="Risk indicators found" isCollection="true">
+      <description>The value for the input &quot;Risk indicators found&quot;.</description>
+      <typeRef>tIndicator</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tOutlook" name="tOutlook">
+    <description>What the answers so far tell.</description>
+    <itemComponent id="t_tOutlook_decided" name="decided">
+      <description>True when no later answer can change the result.</description>
+      <typeRef>boolean</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tOutlook_result" name="result">
+      <description>The result when each open answer is the least favourable one.</description>
+      <typeRef>tResult</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tOutlook_exemptions" name="exemptions" isCollection="true">
+      <description>The exemptions that apply when each open answer is the least favourable one.</description>
+      <typeRef>tExemption</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tOutlook_access_rule" name="access rule">
+      <description>What Art. 10a says when each open answer is the least favourable one.</description>
+      <typeRef>tAispRule</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tOutlook_open_exemptions" name="open exemptions" isCollection="true">
+      <description>The exemptions that can still apply: they apply with the most favourable open answers, and not with the least favourable ones.</description>
+      <typeRef>tExemption</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tGuideQuestion" name="tGuideQuestion">
+    <description>One question of the wizard.</description>
+    <itemComponent id="t_tGuideQuestion_key" name="key">
+      <description>The key of the question in the wizard sidecar.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tGuideQuestion_field" name="field">
+      <description>The field of &quot;intake&quot; that gets the answer.</description>
+      <typeRef>string</typeRef>
+    </itemComponent>
+    <itemComponent id="t_tGuideQuestion_serves" name="serves" isCollection="true">
+      <description>The exemptions that need this answer. An empty list: the question is asked on each route that has it.</description>
+      <typeRef>tExemption</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <itemDefinition id="t_tGuideQuestions" name="tGuideQuestions" isCollection="true">
+    <description>A list of wizard questions.</description>
+    <typeRef>tGuideQuestion</typeRef>
+  </itemDefinition>
+  <inputData id="in_request" name="Request">
+    <description>What the user does and, for a payment, the facts about the payment. The amount is in EUR.</description>
+    <variable name="Request" typeRef="tRequest"/>
+  </inputData>
+  <inputData id="in_since" name="Since last SCA">
+    <description>The earlier payments of the same kind since strong customer authentication was last applied. This payment is not in these numbers.</description>
+    <variable name="Since last SCA" typeRef="tSinceLastSCA"/>
+  </inputData>
+  <inputData id="in_view" name="Account view">
+    <description>The facts about an access to payment account information. The model reads it only when the action is &quot;View account information&quot;.</description>
+    <variable name="Account view" typeRef="tAccountView"/>
+  </inputData>
+  <inputData id="in_provider" name="Provider">
+    <description>The facts about the payment service provider that decides: its monitoring and its fraud rate.
+Assumption: &quot;complies with Article 2&quot; and &quot;monitors fraud data&quot; are one yes/no value each. The model does not check the parts of Article 2 and Art. 21(1).</description>
+    <variable name="Provider" typeRef="tProvider"/>
+  </inputData>
+  <inputData id="in_indicators" name="Risk indicators found">
+    <description>The indicators of Art. 18(2)(c), points (i) to (vi), that the real time risk analysis of the provider found for this payment. An empty list when it found none.</description>
+    <variable name="Risk indicators found" typeRef="tIndicators"/>
+  </inputData>
+  <inputData id="in_intake" name="intake">
+    <description>The answers of the wizard so far. Only the decisions of the guide read it. The wizard starts with {candidates: []} and adds one field for each answer. It has no type, because a field is not there until its question is answered. The decision &quot;Guide answers&quot; reads it into the type tAnswers.</description>
+    <variable name="intake"/>
+  </inputData>
+  <knowledgeSource id="ks_rts" name="Delegated Regulation (EU) 2018/389, Chapter III and Annex" locationURI="https://eur-lex.europa.eu/eli/reg_del/2018/389/oj">
+    <description>Commission Delegated Regulation (EU) 2018/389 of 27 November 2017, regulatory technical standards for strong customer authentication and common and secure open standards of communication. Official Journal L 69, 13.3.2018, p. 23. The model follows Articles 10 to 18 and the Annex, with Articles 2 and 19 to 21. © European Union. Reuse is allowed under CC BY 4.0.</description>
+    <type>Regulation of the European Union</type>
+  </knowledgeSource>
+  <knowledgeSource id="ks_amend" name="Delegated Regulation (EU) 2022/2360 (new Art. 10 and Art. 10a)" locationURI="https://eur-lex.europa.eu/eli/reg_del/2022/2360/oj">
+    <description>Commission Delegated Regulation (EU) 2022/2360 of 3 August 2022. It replaced Article 10 and added Article 10a of Regulation (EU) 2018/389 (the 90-day exemption for account access). Official Journal L 312, 5.12.2022, p. 1. It applies from 25 July 2023. © European Union. Reuse is allowed under CC BY 4.0.</description>
+    <type>Regulation of the European Union</type>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_limits" name="Cumulative limits">
+    <description>Source: Art. 11(a) to (c)
+Source: Art. 16(a) to (c)
+Articles 11 and 16 have the same form: a limit for the amount of the payment, and then a limit for the total of the earlier payments or a limit for their number. This function has the form. Each article gives its own numbers.
+Assumption: the text says &quot;(a) and (b) or (c)&quot;. The model reads it as &quot;(a), and one of (b) and (c)&quot;: the amount limit always applies, and it is enough that the total or the number is in its limit.</description>
+    <variable name="Cumulative limits" typeRef="boolean"/>
+    <encapsulatedLogic>
+      <formalParameter name="amount" typeRef="number"/>
+      <formalParameter name="amount limit" typeRef="number"/>
+      <formalParameter name="previous total" typeRef="number"/>
+      <formalParameter name="total limit" typeRef="number"/>
+      <formalParameter name="count" typeRef="number"/>
+      <formalParameter name="count limit" typeRef="number"/>
+      <decisionTable id="dt_limits" hitPolicy="UNIQUE">
+        <input id="dt_limits_i1" label="Amount in its limit">
+          <inputExpression typeRef="boolean"><text>amount &lt;= amount limit</text></inputExpression>
+        </input>
+        <input id="dt_limits_i2" label="Previous total in its limit">
+          <inputExpression typeRef="boolean"><text>previous total &lt;= total limit</text></inputExpression>
+        </input>
+        <input id="dt_limits_i3" label="Number in its limit">
+          <inputExpression typeRef="boolean"><text>count &lt;= count limit</text></inputExpression>
+        </input>
+        <output id="dt_limits_o1" name="Cumulative limits" typeRef="boolean"/>
+        <annotation name="Source"/>
+        <rule id="dt_limits_r1">
+          <inputEntry id="dt_limits_r1_i1"><text>false</text></inputEntry>
+          <inputEntry id="dt_limits_r1_i2"><text>-</text></inputEntry>
+          <inputEntry id="dt_limits_r1_i3"><text>-</text></inputEntry>
+          <outputEntry id="dt_limits_r1_o1"><text>false</text></outputEntry>
+          <annotationEntry><text>Point (a): the amount of the payment exceeds its limit</text></annotationEntry>
+        </rule>
+        <rule id="dt_limits_r2">
+          <inputEntry id="dt_limits_r2_i1"><text>true</text></inputEntry>
+          <inputEntry id="dt_limits_r2_i2"><text>true</text></inputEntry>
+          <inputEntry id="dt_limits_r2_i3"><text>-</text></inputEntry>
+          <outputEntry id="dt_limits_r2_o1"><text>true</text></outputEntry>
+          <annotationEntry><text>Points (a), (b): the amount and the total of the earlier payments are in their limits</text></annotationEntry>
+        </rule>
+        <rule id="dt_limits_r3">
+          <inputEntry id="dt_limits_r3_i1"><text>true</text></inputEntry>
+          <inputEntry id="dt_limits_r3_i2"><text>false</text></inputEntry>
+          <inputEntry id="dt_limits_r3_i3"><text>true</text></inputEntry>
+          <outputEntry id="dt_limits_r3_o1"><text>true</text></outputEntry>
+          <annotationEntry><text>Points (a), (c): the total exceeds its limit, but the number of payments is in its limit</text></annotationEntry>
+        </rule>
+        <rule id="dt_limits_r4">
+          <inputEntry id="dt_limits_r4_i1"><text>true</text></inputEntry>
+          <inputEntry id="dt_limits_r4_i2"><text>false</text></inputEntry>
+          <inputEntry id="dt_limits_r4_i3"><text>false</text></inputEntry>
+          <outputEntry id="dt_limits_r4_o1"><text>false</text></outputEntry>
+          <annotationEntry><text>Points (b), (c): the total and the number of payments exceed their limits</text></annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="d_limited" name="Limited account information">
+    <description>Source: Art. 10(1)
+Source: Art. 10a(1)
+Articles 10 and 10a use the same words for the information: the balance, or the payment transactions of the last 90 days, of one or more designated payment accounts, without disclosure of sensitive payment data.</description>
+    <question>Is the access limited to the information that Art. 10(1) and Art. 10a(1) name?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Limited account information" typeRef="boolean"/>
+    <informationRequirement id="ir_d_limited_1"><requiredInput href="#in_view"/></informationRequirement>
+    <decisionTable id="dt_limited" hitPolicy="UNIQUE">
+      <input id="dt_limited_i1" label="Limited scope">
+        <inputExpression typeRef="boolean"><text>Account view.limited scope</text></inputExpression>
+      </input>
+      <input id="dt_limited_i2" label="Sensitive payment data">
+        <inputExpression typeRef="boolean"><text>Account view.sensitive payment data</text></inputExpression>
+      </input>
+      <output id="dt_limited_o1" name="Limited account information" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_limited_r1">
+        <inputEntry id="dt_limited_r1_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_limited_r1_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_limited_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1)(a), (b); Art. 10a(1)(a), (b): the access is not limited to the balance or to the transactions of the last 90 days</text></annotationEntry>
+      </rule>
+      <rule id="dt_limited_r2">
+        <inputEntry id="dt_limited_r2_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_limited_r2_i2"><text>true</text></inputEntry>
+        <outputEntry id="dt_limited_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1); Art. 10a(1): sensitive payment data is disclosed</text></annotationEntry>
+      </rule>
+      <rule id="dt_limited_r3">
+        <inputEntry id="dt_limited_r3_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_limited_r3_i2"><text>false</text></inputEntry>
+        <outputEntry id="dt_limited_r3_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 10(1); Art. 10a(1): the balance or the transactions of the last 90 days, without sensitive payment data</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_renewal" name="Renewal of SCA is due">
+    <description>Source: Art. 10(2)
+Source: Art. 10a(2)
+Both articles stop the exemption in two cases: the first access, and when more than 180 days have elapsed since the last access with SCA. Before 25 July 2023 the limit was 90 days.</description>
+    <question>Must SCA be applied again for the access to payment account information?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Renewal of SCA is due" typeRef="boolean"/>
+    <informationRequirement id="ir_d_renewal_1"><requiredInput href="#in_view"/></informationRequirement>
+    <decisionTable id="dt_renewal" hitPolicy="UNIQUE">
+      <input id="dt_renewal_i1" label="First access">
+        <inputExpression typeRef="boolean"><text>Account view.first access</text></inputExpression>
+      </input>
+      <input id="dt_renewal_i2" label="Days since last SCA">
+        <inputExpression typeRef="number"><text>Account view.days since last SCA</text></inputExpression>
+      </input>
+      <output id="dt_renewal_o1" name="Renewal of SCA is due" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_renewal_r1">
+        <inputEntry id="dt_renewal_r1_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_renewal_r1_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_renewal_r1_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 10(2)(a); Art. 10a(2)(a): the user gets this access for the first time</text></annotationEntry>
+      </rule>
+      <rule id="dt_renewal_r2">
+        <inputEntry id="dt_renewal_r2_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_renewal_r2_i2"><text>&gt; 180</text></inputEntry>
+        <outputEntry id="dt_renewal_r2_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 10(2)(b); Art. 10a(2)(b): more than 180 days have elapsed since the last access with SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_renewal_r3">
+        <inputEntry id="dt_renewal_r3_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_renewal_r3_i2"><text>&lt;= 180</text></inputEntry>
+        <outputEntry id="dt_renewal_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(2); Art. 10a(2): not the first access, and SCA was applied in the last 180 days</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_aisp" name="Access through an account information service provider">
+    <description>Source: Art. 10a(1)
+Source: Art. 10a(2)
+Source: Art. 10a(3)
+Art. 10a is not a permission as the other exemptions are. Paragraph 1 says that the provider &quot;shall not apply&quot; SCA. Paragraph 2 says when SCA is applied again. Paragraph 3 allows SCA when there are reasons that relate to fraud.
+Assumption: Art. 10a does not depend on Article 2 or on Art. 21(1). Art. 10a does not name Article 2, and Art. 21(1) is about a provider that wants to &quot;make use of&quot; an exemption. Art. 10a(1) is a duty.
+Assumption: when paragraph 2 and paragraph 3 apply at the same time, paragraph 2 wins: SCA is applied.</description>
+    <question>What does Art. 10a say for this access?</question>
+    <allowedAnswers>Does not apply, SCA must not be applied, SCA is applied, SCA is allowed</allowedAnswers>
+    <variable name="Access through an account information service provider" typeRef="tAispRule"/>
+    <informationRequirement id="ir_d_aisp_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_aisp_2"><requiredInput href="#in_view"/></informationRequirement>
+    <informationRequirement id="ir_d_aisp_3"><requiredDecision href="#d_limited"/></informationRequirement>
+    <informationRequirement id="ir_d_aisp_4"><requiredDecision href="#d_renewal"/></informationRequirement>
+    <authorityRequirement id="ar_d_aisp_5"><requiredAuthority href="#ks_amend"/></authorityRequirement>
+    <decisionTable id="dt_aisp" hitPolicy="UNIQUE">
+      <input id="dt_aisp_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_aisp_i2" label="Access">
+        <inputExpression typeRef="tAccess"><text>Account view.access</text></inputExpression>
+      </input>
+      <input id="dt_aisp_i3">
+        <inputExpression typeRef="boolean"><text>Limited account information</text></inputExpression>
+      </input>
+      <input id="dt_aisp_i4">
+        <inputExpression typeRef="boolean"><text>Renewal of SCA is due</text></inputExpression>
+      </input>
+      <input id="dt_aisp_i5" label="Fraud reasons">
+        <inputExpression typeRef="boolean"><text>Account view.fraud reasons</text></inputExpression>
+      </input>
+      <output id="dt_aisp_o1" name="Access through an account information service provider" typeRef="tAispRule"/>
+      <annotation name="Source"/>
+      <rule id="dt_aisp_r1">
+        <inputEntry id="dt_aisp_r1_i1"><text>not(&quot;View account information&quot;)</text></inputEntry>
+        <inputEntry id="dt_aisp_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r1_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_aisp_r1_o1"><text>&quot;Does not apply&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the user does not access payment account information</text></annotationEntry>
+      </rule>
+      <rule id="dt_aisp_r2">
+        <inputEntry id="dt_aisp_r2_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r2_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r2_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_aisp_r2_o1"><text>&quot;Does not apply&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the access is direct, so Art. 10 applies</text></annotationEntry>
+      </rule>
+      <rule id="dt_aisp_r3">
+        <inputEntry id="dt_aisp_r3_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r3_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_aisp_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_aisp_r3_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_aisp_r3_o1"><text>&quot;Does not apply&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the access is not limited to the information of points (a) and (b), or sensitive payment data is disclosed</text></annotationEntry>
+      </rule>
+      <rule id="dt_aisp_r4">
+        <inputEntry id="dt_aisp_r4_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r4_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_aisp_r4_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_aisp_r4_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_aisp_r4_o1"><text>&quot;SCA is applied&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(2): first access through the provider, or more than 180 days since the last SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_aisp_r5">
+        <inputEntry id="dt_aisp_r5_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r5_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_aisp_r5_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_aisp_r5_i5"><text>true</text></inputEntry>
+        <outputEntry id="dt_aisp_r5_o1"><text>&quot;SCA is allowed&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(3): the provider has justified and evidenced reasons that relate to fraud, so it is allowed to apply SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_aisp_r6">
+        <inputEntry id="dt_aisp_r6_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r6_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_aisp_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_aisp_r6_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_aisp_r6_i5"><text>false</text></inputEntry>
+        <outputEntry id="dt_aisp_r6_o1"><text>&quot;SCA must not be applied&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the provider does not apply SCA</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_direct" name="Direct account access exemption">
+    <description>Source: Art. 10(1)
+Source: Art. 10(2)
+Source: Art. 21(1)
+The exemption for a user who accesses its payment account online, directly with the account servicing payment service provider.</description>
+    <question>Does the exemption of Art. 10 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Direct account access exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_direct_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_direct_2"><requiredInput href="#in_view"/></informationRequirement>
+    <informationRequirement id="ir_d_direct_3"><requiredInput href="#in_provider"/></informationRequirement>
+    <informationRequirement id="ir_d_direct_4"><requiredDecision href="#d_limited"/></informationRequirement>
+    <informationRequirement id="ir_d_direct_5"><requiredDecision href="#d_renewal"/></informationRequirement>
+    <authorityRequirement id="ar_d_direct_6"><requiredAuthority href="#ks_amend"/></authorityRequirement>
+    <decisionTable id="dt_direct" hitPolicy="UNIQUE">
+      <input id="dt_direct_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_direct_i2" label="Access">
+        <inputExpression typeRef="tAccess"><text>Account view.access</text></inputExpression>
+      </input>
+      <input id="dt_direct_i3" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_direct_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <input id="dt_direct_i5">
+        <inputExpression typeRef="boolean"><text>Limited account information</text></inputExpression>
+      </input>
+      <input id="dt_direct_i6">
+        <inputExpression typeRef="boolean"><text>Renewal of SCA is due</text></inputExpression>
+      </input>
+      <output id="dt_direct_o1" name="Direct account access exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_direct_r1">
+        <inputEntry id="dt_direct_r1_i1"><text>not(&quot;View account information&quot;)</text></inputEntry>
+        <inputEntry id="dt_direct_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r1_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r1_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_direct_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1): the user does not access payment account information</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r2">
+        <inputEntry id="dt_direct_r2_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r2_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r2_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r2_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_direct_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1): the access is not direct, so Art. 10a applies</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r3">
+        <inputEntry id="dt_direct_r3_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r3_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_direct_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r3_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r3_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_direct_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1): the provider does not comply with Article 2</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r4">
+        <inputEntry id="dt_direct_r4_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r4_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r4_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_direct_r4_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_direct_r4_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_direct_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r5">
+        <inputEntry id="dt_direct_r5_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r5_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r5_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r5_i5"><text>false</text></inputEntry>
+        <inputEntry id="dt_direct_r5_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_direct_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(1): the access is not limited to the information of points (a) and (b), or sensitive payment data is disclosed</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r6">
+        <inputEntry id="dt_direct_r6_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r6_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r6_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r6_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r6_i6"><text>true</text></inputEntry>
+        <outputEntry id="dt_direct_r6_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 10(2): first access, or more than 180 days since the last SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_direct_r7">
+        <inputEntry id="dt_direct_r7_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r7_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_direct_r7_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r7_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r7_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_direct_r7_i6"><text>false</text></inputEntry>
+        <outputEntry id="dt_direct_r7_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 10(1), (2): direct access to limited account information, and no renewal of SCA is due</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_contactless" name="Contactless exemption">
+    <description>Source: Art. 11
+Source: Art. 21(1)
+Contactless payments at a point of sale: at most EUR 50, and a total of at most EUR 150 for the earlier contactless payments since the last SCA, or at most five payments in a row since the last SCA.
+Assumption: the number of Art. 11(c) counts this payment too, so at most four earlier payments. Art. 11(b) and Art. 16(c) say &quot;previous&quot;, and Art. 11(c) does not. This is the stricter reading.</description>
+    <question>Does the exemption of Art. 11 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Contactless exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_contactless_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_contactless_2"><requiredInput href="#in_since"/></informationRequirement>
+    <informationRequirement id="ir_d_contactless_3"><requiredInput href="#in_provider"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_contactless_4"><requiredKnowledge href="#bkm_limits"/></knowledgeRequirement>
+    <decisionTable id="dt_contactless" hitPolicy="UNIQUE">
+      <input id="dt_contactless_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_contactless_i2" label="Channel">
+        <inputExpression typeRef="tChannel"><text>Request.channel</text></inputExpression>
+      </input>
+      <input id="dt_contactless_i3" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_contactless_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <input id="dt_contactless_i5" label="Limits of EUR 50, EUR 150 and 5 payments">
+        <inputExpression typeRef="boolean"><text>Cumulative limits(Request.amount, 50, Since last SCA.previous total, 150, Since last SCA.previous count + 1, 5)</text></inputExpression>
+      </input>
+      <output id="dt_contactless_o1" name="Contactless exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_contactless_r1">
+        <inputEntry id="dt_contactless_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_contactless_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r1_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_contactless_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 11: the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_contactless_r2">
+        <inputEntry id="dt_contactless_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r2_i2"><text>not(&quot;Contactless at point of sale&quot;)</text></inputEntry>
+        <inputEntry id="dt_contactless_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r2_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_contactless_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 11: not a contactless payment at a point of sale</text></annotationEntry>
+      </rule>
+      <rule id="dt_contactless_r3">
+        <inputEntry id="dt_contactless_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r3_i2"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_contactless_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_contactless_r3_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_contactless_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 11: the provider does not comply with Article 2</text></annotationEntry>
+      </rule>
+      <rule id="dt_contactless_r4">
+        <inputEntry id="dt_contactless_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r4_i2"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_contactless_r4_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_contactless_r4_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_contactless_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_contactless_r5">
+        <inputEntry id="dt_contactless_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r5_i2"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_contactless_r5_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_contactless_r5_i5"><text>false</text></inputEntry>
+        <outputEntry id="dt_contactless_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 11(a) to (c): the amount exceeds EUR 50, or the total exceeds EUR 150 and the number of payments exceeds five</text></annotationEntry>
+      </rule>
+      <rule id="dt_contactless_r6">
+        <inputEntry id="dt_contactless_r6_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r6_i2"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_contactless_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_contactless_r6_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_contactless_r6_i5"><text>true</text></inputEntry>
+        <outputEntry id="dt_contactless_r6_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 11(a) to (c): a contactless payment in the limits</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_unattended" name="Unattended terminal exemption">
+    <description>Source: Art. 12
+Source: Art. 21(1)
+Payments at an unattended payment terminal for a transport fare or a parking fee. The article has no limit for the amount.</description>
+    <question>Does the exemption of Art. 12 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Unattended terminal exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_unattended_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_unattended_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <decisionTable id="dt_unattended" hitPolicy="UNIQUE">
+      <input id="dt_unattended_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_unattended_i2" label="Channel">
+        <inputExpression typeRef="tChannel"><text>Request.channel</text></inputExpression>
+      </input>
+      <input id="dt_unattended_i3" label="Fare payment">
+        <inputExpression typeRef="boolean"><text>Request.fare payment</text></inputExpression>
+      </input>
+      <input id="dt_unattended_i4" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_unattended_i5" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <output id="dt_unattended_o1" name="Unattended terminal exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_unattended_r1">
+        <inputEntry id="dt_unattended_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_unattended_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r1_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_unattended_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 12: the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_unattended_r2">
+        <inputEntry id="dt_unattended_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r2_i2"><text>not(&quot;Unattended terminal&quot;)</text></inputEntry>
+        <inputEntry id="dt_unattended_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r2_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_unattended_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 12: not a payment at an unattended payment terminal</text></annotationEntry>
+      </rule>
+      <rule id="dt_unattended_r3">
+        <inputEntry id="dt_unattended_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r3_i2"><text>&quot;Unattended terminal&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_unattended_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_unattended_r3_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_unattended_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 12: the payment does not pay a transport fare or a parking fee</text></annotationEntry>
+      </rule>
+      <rule id="dt_unattended_r4">
+        <inputEntry id="dt_unattended_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r4_i2"><text>&quot;Unattended terminal&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_unattended_r4_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_unattended_r4_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_unattended_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 12: the provider does not comply with Article 2</text></annotationEntry>
+      </rule>
+      <rule id="dt_unattended_r5">
+        <inputEntry id="dt_unattended_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r5_i2"><text>&quot;Unattended terminal&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_unattended_r5_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_unattended_r5_i5"><text>false</text></inputEntry>
+        <outputEntry id="dt_unattended_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_unattended_r6">
+        <inputEntry id="dt_unattended_r6_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r6_i2"><text>&quot;Unattended terminal&quot;</text></inputEntry>
+        <inputEntry id="dt_unattended_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_unattended_r6_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_unattended_r6_i5"><text>true</text></inputEntry>
+        <outputEntry id="dt_unattended_r6_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 12: a transport fare or a parking fee at an unattended payment terminal</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_trusted" name="Trusted beneficiary exemption">
+    <description>Source: Art. 13(2)
+Source: Art. 21(1)
+Payments to a payee on a list of trusted beneficiaries that the payer made before. &quot;General authentication requirements&quot; is the title of Article 2, so the model reads these words as Article 2.</description>
+    <question>Does the exemption of Art. 13(2) apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Trusted beneficiary exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_trusted_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_trusted_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <decisionTable id="dt_trusted" hitPolicy="UNIQUE">
+      <input id="dt_trusted_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_trusted_i2" label="Payee is a trusted beneficiary">
+        <inputExpression typeRef="boolean"><text>Request.payee is a trusted beneficiary</text></inputExpression>
+      </input>
+      <input id="dt_trusted_i3" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_trusted_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <output id="dt_trusted_o1" name="Trusted beneficiary exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_trusted_r1">
+        <inputEntry id="dt_trusted_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_trusted_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_trusted_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_trusted_r1_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_trusted_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_trusted_r2">
+        <inputEntry id="dt_trusted_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_trusted_r2_i2"><text>false</text></inputEntry>
+        <inputEntry id="dt_trusted_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_trusted_r2_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_trusted_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): the payee is not on a list of trusted beneficiaries of the payer</text></annotationEntry>
+      </rule>
+      <rule id="dt_trusted_r3">
+        <inputEntry id="dt_trusted_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_trusted_r3_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_trusted_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_trusted_r3_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_trusted_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): the provider does not comply with the general authentication requirements (Article 2)</text></annotationEntry>
+      </rule>
+      <rule id="dt_trusted_r4">
+        <inputEntry id="dt_trusted_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_trusted_r4_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_trusted_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_trusted_r4_i4"><text>false</text></inputEntry>
+        <outputEntry id="dt_trusted_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_trusted_r5">
+        <inputEntry id="dt_trusted_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_trusted_r5_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_trusted_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_trusted_r5_i4"><text>true</text></inputEntry>
+        <outputEntry id="dt_trusted_r5_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): a payment to a trusted beneficiary</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_recurring" name="Recurring transaction exemption">
+    <description>Source: Art. 14(2)
+Source: Art. 21(1)
+The payments of a series of recurring transactions with the same amount and the same payee, after the first one. &quot;General authentication requirements&quot; is the title of Article 2.</description>
+    <question>Does the exemption of Art. 14(2) apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Recurring transaction exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_recurring_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_recurring_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <decisionTable id="dt_recurring" hitPolicy="UNIQUE">
+      <input id="dt_recurring_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_recurring_i2" label="Series">
+        <inputExpression typeRef="tSeries"><text>Request.series</text></inputExpression>
+      </input>
+      <input id="dt_recurring_i3" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_recurring_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <output id="dt_recurring_o1" name="Recurring transaction exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_recurring_r1">
+        <inputEntry id="dt_recurring_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_recurring_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_recurring_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_recurring_r1_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_recurring_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 14(2): the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_recurring_r2">
+        <inputEntry id="dt_recurring_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r2_i2"><text>not(&quot;Subsequent payment of a series&quot;)</text></inputEntry>
+        <inputEntry id="dt_recurring_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_recurring_r2_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_recurring_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 14(2): not a subsequent payment of a series of recurring transactions</text></annotationEntry>
+      </rule>
+      <rule id="dt_recurring_r3">
+        <inputEntry id="dt_recurring_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r3_i2"><text>&quot;Subsequent payment of a series&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_recurring_r3_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_recurring_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 14(2): the provider does not comply with the general authentication requirements (Article 2)</text></annotationEntry>
+      </rule>
+      <rule id="dt_recurring_r4">
+        <inputEntry id="dt_recurring_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r4_i2"><text>&quot;Subsequent payment of a series&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_recurring_r4_i4"><text>false</text></inputEntry>
+        <outputEntry id="dt_recurring_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_recurring_r5">
+        <inputEntry id="dt_recurring_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r5_i2"><text>&quot;Subsequent payment of a series&quot;</text></inputEntry>
+        <inputEntry id="dt_recurring_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_recurring_r5_i4"><text>true</text></inputEntry>
+        <outputEntry id="dt_recurring_r5_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 14(2): a subsequent payment of a series with the same amount and the same payee</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_same" name="Same person exemption">
+    <description>Source: Art. 15
+Source: Art. 21(1)
+Credit transfers between accounts that the same natural or legal person holds at the same account servicing payment service provider.</description>
+    <question>Does the exemption of Art. 15 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Same person exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_same_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_same_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <decisionTable id="dt_same" hitPolicy="UNIQUE">
+      <input id="dt_same_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_same_i2" label="Instrument">
+        <inputExpression typeRef="tInstrument"><text>Request.instrument</text></inputExpression>
+      </input>
+      <input id="dt_same_i3" label="Payer is the payee">
+        <inputExpression typeRef="boolean"><text>Request.payer is the payee</text></inputExpression>
+      </input>
+      <input id="dt_same_i4" label="Accounts at one provider">
+        <inputExpression typeRef="boolean"><text>Request.accounts at one provider</text></inputExpression>
+      </input>
+      <input id="dt_same_i5" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_same_i6" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <output id="dt_same_o1" name="Same person exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_same_r1">
+        <inputEntry id="dt_same_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_same_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r1_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r1_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_same_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 15: the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r2">
+        <inputEntry id="dt_same_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r2_i2"><text>not(&quot;Credit transfer&quot;)</text></inputEntry>
+        <inputEntry id="dt_same_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r2_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r2_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_same_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 15: the payment is not a credit transfer</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r3">
+        <inputEntry id="dt_same_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r3_i2"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_same_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r3_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r3_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_same_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 15: the payer and the payee are not the same natural or legal person</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r4">
+        <inputEntry id="dt_same_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r4_i2"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r4_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_same_r4_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_same_r4_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_same_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 15: the two payment accounts are not held by the same account servicing provider</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r5">
+        <inputEntry id="dt_same_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r5_i2"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r5_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r5_i5"><text>false</text></inputEntry>
+        <inputEntry id="dt_same_r5_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_same_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 15: the provider does not comply with Article 2</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r6">
+        <inputEntry id="dt_same_r6_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r6_i2"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r6_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r6_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r6_i6"><text>false</text></inputEntry>
+        <outputEntry id="dt_same_r6_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_same_r7">
+        <inputEntry id="dt_same_r7_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r7_i2"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_same_r7_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r7_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r7_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_same_r7_i6"><text>true</text></inputEntry>
+        <outputEntry id="dt_same_r7_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 15: a credit transfer between two accounts of the same person at the same provider</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_low" name="Low-value exemption">
+    <description>Source: Art. 16
+Source: Art. 21(1)
+Remote payments of low value: at most EUR 30, and a total of at most EUR 100 for the earlier remote payments since the last SCA, or at most five earlier remote payments since the last SCA. Art. 16 does not name Article 2, so the model does not ask for it here.</description>
+    <question>Does the exemption of Art. 16 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Low-value exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_low_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_low_2"><requiredInput href="#in_since"/></informationRequirement>
+    <informationRequirement id="ir_d_low_3"><requiredInput href="#in_provider"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_low_4"><requiredKnowledge href="#bkm_limits"/></knowledgeRequirement>
+    <decisionTable id="dt_low" hitPolicy="UNIQUE">
+      <input id="dt_low_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_low_i2" label="Channel">
+        <inputExpression typeRef="tChannel"><text>Request.channel</text></inputExpression>
+      </input>
+      <input id="dt_low_i3" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <input id="dt_low_i4" label="Limits of EUR 30, EUR 100 and 5 payments">
+        <inputExpression typeRef="boolean"><text>Cumulative limits(Request.amount, 30, Since last SCA.previous total, 100, Since last SCA.previous count, 5)</text></inputExpression>
+      </input>
+      <output id="dt_low_o1" name="Low-value exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_low_r1">
+        <inputEntry id="dt_low_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_low_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_low_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_low_r1_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_low_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 16: the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_low_r2">
+        <inputEntry id="dt_low_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r2_i2"><text>not(&quot;Remote&quot;)</text></inputEntry>
+        <inputEntry id="dt_low_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_low_r2_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_low_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 16: not a remote electronic payment transaction</text></annotationEntry>
+      </rule>
+      <rule id="dt_low_r3">
+        <inputEntry id="dt_low_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r3_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_low_r3_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_low_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_low_r4">
+        <inputEntry id="dt_low_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r4_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_low_r4_i4"><text>false</text></inputEntry>
+        <outputEntry id="dt_low_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 16(a) to (c): the amount exceeds EUR 30, or the total exceeds EUR 100 and the number of earlier payments exceeds five</text></annotationEntry>
+      </rule>
+      <rule id="dt_low_r5">
+        <inputEntry id="dt_low_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r5_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_low_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_low_r5_i4"><text>true</text></inputEntry>
+        <outputEntry id="dt_low_r5_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 16(a) to (c): a remote payment in the limits</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_corporate" name="Corporate process exemption">
+    <description>Source: Art. 17
+Source: Art. 21(1)
+Payments of legal persons through dedicated payment processes or protocols that only payers who are not consumers can use, when the competent authorities are satisfied with their security. Art. 17 does not name Article 2, so the model does not ask for it here.</description>
+    <question>Does the exemption of Art. 17 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Corporate process exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_corporate_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_corporate_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <decisionTable id="dt_corporate" hitPolicy="UNIQUE">
+      <input id="dt_corporate_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_corporate_i2" label="Dedicated corporate process">
+        <inputExpression typeRef="boolean"><text>Request.dedicated corporate process</text></inputExpression>
+      </input>
+      <input id="dt_corporate_i3" label="Authorities are satisfied">
+        <inputExpression typeRef="boolean"><text>Request.authorities are satisfied</text></inputExpression>
+      </input>
+      <input id="dt_corporate_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <output id="dt_corporate_o1" name="Corporate process exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_corporate_r1">
+        <inputEntry id="dt_corporate_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_corporate_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_corporate_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_corporate_r1_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_corporate_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 17: the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_corporate_r2">
+        <inputEntry id="dt_corporate_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_corporate_r2_i2"><text>false</text></inputEntry>
+        <inputEntry id="dt_corporate_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_corporate_r2_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_corporate_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 17: not a legal person that uses a dedicated payment process or protocol for payers who are not consumers</text></annotationEntry>
+      </rule>
+      <rule id="dt_corporate_r3">
+        <inputEntry id="dt_corporate_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_corporate_r3_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_corporate_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_corporate_r3_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_corporate_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 17: the competent authorities are not satisfied that the process is at least as secure</text></annotationEntry>
+      </rule>
+      <rule id="dt_corporate_r4">
+        <inputEntry id="dt_corporate_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_corporate_r4_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_corporate_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_corporate_r4_i4"><text>false</text></inputEntry>
+        <outputEntry id="dt_corporate_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_corporate_r5">
+        <inputEntry id="dt_corporate_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_corporate_r5_i2"><text>true</text></inputEntry>
+        <inputEntry id="dt_corporate_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_corporate_r5_i4"><text>true</text></inputEntry>
+        <outputEntry id="dt_corporate_r5_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 17: a legal person that uses a secure corporate payment process or protocol</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_etv" name="Exemption threshold value">
+    <description>Source: Annex
+Source: Art. 18(2)(a)
+The highest exemption threshold value (ETV) of the Annex that the fraud rate of the provider allows, in EUR. 0 when the fraud rate allows no exemption. The Annex writes the rates with a comma: 0,01 % is 0.01 here.</description>
+    <question>Up to which amount, in EUR, does the fraud rate of the provider allow the exemption of Art. 18?</question>
+    <allowedAnswers>0, 100, 250, 500</allowedAnswers>
+    <variable name="Exemption threshold value" typeRef="number"/>
+    <informationRequirement id="ir_d_etv_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_etv_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <authorityRequirement id="ar_d_etv_3"><requiredAuthority href="#ks_rts"/></authorityRequirement>
+    <decisionTable id="dt_etv" hitPolicy="UNIQUE">
+      <input id="dt_etv_i1" label="Instrument">
+        <inputExpression typeRef="tInstrument"><text>Request.instrument</text></inputExpression>
+      </input>
+      <input id="dt_etv_i2" label="Fraud rate (%)">
+        <inputExpression typeRef="number"><text>Provider.fraud rate</text></inputExpression>
+      </input>
+      <output id="dt_etv_o1" name="Exemption threshold value" typeRef="number"/>
+      <annotation name="Source"/>
+      <rule id="dt_etv_r1">
+        <inputEntry id="dt_etv_r1_i1"><text>&quot;Card&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r1_i2"><text>&lt;= 0.01</text></inputEntry>
+        <outputEntry id="dt_etv_r1_o1"><text>500</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 500: reference fraud rate of 0.01 % for remote electronic card-based payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r2">
+        <inputEntry id="dt_etv_r2_i1"><text>&quot;Card&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r2_i2"><text>(0.01..0.06]</text></inputEntry>
+        <outputEntry id="dt_etv_r2_o1"><text>250</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 250: reference fraud rate of 0.06 % for remote electronic card-based payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r3">
+        <inputEntry id="dt_etv_r3_i1"><text>&quot;Card&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r3_i2"><text>(0.06..0.13]</text></inputEntry>
+        <outputEntry id="dt_etv_r3_o1"><text>100</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 100: reference fraud rate of 0.13 % for remote electronic card-based payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r4">
+        <inputEntry id="dt_etv_r4_i1"><text>&quot;Card&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r4_i2"><text>&gt; 0.13</text></inputEntry>
+        <outputEntry id="dt_etv_r4_o1"><text>0</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a): the fraud rate is above each reference fraud rate of the Annex for remote electronic card-based payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r5">
+        <inputEntry id="dt_etv_r5_i1"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r5_i2"><text>&lt;= 0.005</text></inputEntry>
+        <outputEntry id="dt_etv_r5_o1"><text>500</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 500: reference fraud rate of 0.005 % for remote electronic credit transfers</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r6">
+        <inputEntry id="dt_etv_r6_i1"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r6_i2"><text>(0.005..0.01]</text></inputEntry>
+        <outputEntry id="dt_etv_r6_o1"><text>250</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 250: reference fraud rate of 0.01 % for remote electronic credit transfers</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r7">
+        <inputEntry id="dt_etv_r7_i1"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r7_i2"><text>(0.01..0.015]</text></inputEntry>
+        <outputEntry id="dt_etv_r7_o1"><text>100</text></outputEntry>
+        <annotationEntry><text>Annex, row EUR 100: reference fraud rate of 0.015 % for remote electronic credit transfers</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r8">
+        <inputEntry id="dt_etv_r8_i1"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r8_i2"><text>&gt; 0.015</text></inputEntry>
+        <outputEntry id="dt_etv_r8_o1"><text>0</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a): the fraud rate is above each reference fraud rate of the Annex for remote electronic credit transfers</text></annotationEntry>
+      </rule>
+      <rule id="dt_etv_r9">
+        <inputEntry id="dt_etv_r9_i1"><text>&quot;Other&quot;</text></inputEntry>
+        <inputEntry id="dt_etv_r9_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_etv_r9_o1"><text>0</text></outputEntry>
+        <annotationEntry><text>Assumption: the Annex has reference fraud rates only for card-based payments and for credit transfers, so another kind of payment has no exemption threshold value</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_lowrisk" name="Low level of risk">
+    <description>Source: Art. 18(2)
+A payment poses a low level of risk when all three conditions are met: the fraud rate is at or below a reference fraud rate (a), the amount does not exceed the related exemption threshold value (b), and the real time risk analysis found none of six indicators (c). The factors that the risk scoring must use (Art. 18(3)) are a duty of the provider. They are not in the model.</description>
+    <question>Does the payment pose a low level of risk as Art. 18(2) says?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Low level of risk" typeRef="boolean"/>
+    <informationRequirement id="ir_d_lowrisk_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_lowrisk_2"><requiredInput href="#in_indicators"/></informationRequirement>
+    <informationRequirement id="ir_d_lowrisk_3"><requiredDecision href="#d_etv"/></informationRequirement>
+    <decisionTable id="dt_lowrisk" hitPolicy="UNIQUE">
+      <input id="dt_lowrisk_i1" label="Amount is at most the exemption threshold value">
+        <inputExpression typeRef="boolean"><text>Request.amount &lt;= Exemption threshold value</text></inputExpression>
+      </input>
+      <input id="dt_lowrisk_i2" label="Number of risk indicators found">
+        <inputExpression typeRef="number"><text>count(Risk indicators found)</text></inputExpression>
+      </input>
+      <output id="dt_lowrisk_o1" name="Low level of risk" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_lowrisk_r1">
+        <inputEntry id="dt_lowrisk_r1_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_lowrisk_r1_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_lowrisk_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a), (b): the amount exceeds the exemption threshold value that the fraud rate allows</text></annotationEntry>
+      </rule>
+      <rule id="dt_lowrisk_r2">
+        <inputEntry id="dt_lowrisk_r2_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_lowrisk_r2_i2"><text>&gt; 0</text></inputEntry>
+        <outputEntry id="dt_lowrisk_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(c): the real time risk analysis found one or more of the indicators (i) to (vi)</text></annotationEntry>
+      </rule>
+      <rule id="dt_lowrisk_r3">
+        <inputEntry id="dt_lowrisk_r3_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_lowrisk_r3_i2"><text>0</text></inputEntry>
+        <outputEntry id="dt_lowrisk_r3_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a) to (c): all conditions for a low level of risk are met</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_tra" name="Risk analysis exemption">
+    <description>Source: Art. 18(1)
+Source: Art. 20(2), (3)
+Source: Art. 21(1)
+Remote payments that the transaction risk analysis of the provider identifies as low risk.
+Assumption: Art. 20(2) and (3) are one yes/no value, &quot;risk analysis exemption ceased&quot;. The text has a rule for each threshold range: stop after two quarters in a row above the reference fraud rate, and start again after one quarter at or below it.</description>
+    <question>Does the exemption of Art. 18 apply?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="Risk analysis exemption" typeRef="boolean"/>
+    <informationRequirement id="ir_d_tra_1"><requiredInput href="#in_request"/></informationRequirement>
+    <informationRequirement id="ir_d_tra_2"><requiredInput href="#in_provider"/></informationRequirement>
+    <informationRequirement id="ir_d_tra_3"><requiredDecision href="#d_lowrisk"/></informationRequirement>
+    <decisionTable id="dt_tra" hitPolicy="UNIQUE">
+      <input id="dt_tra_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_tra_i2" label="Channel">
+        <inputExpression typeRef="tChannel"><text>Request.channel</text></inputExpression>
+      </input>
+      <input id="dt_tra_i3" label="Complies with Article 2">
+        <inputExpression typeRef="boolean"><text>Provider.complies with Article 2</text></inputExpression>
+      </input>
+      <input id="dt_tra_i4" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Provider.monitors fraud data</text></inputExpression>
+      </input>
+      <input id="dt_tra_i5" label="Exemption ceased">
+        <inputExpression typeRef="boolean"><text>Provider.risk analysis exemption ceased</text></inputExpression>
+      </input>
+      <input id="dt_tra_i6">
+        <inputExpression typeRef="boolean"><text>Low level of risk</text></inputExpression>
+      </input>
+      <output id="dt_tra_o1" name="Risk analysis exemption" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_tra_r1">
+        <inputEntry id="dt_tra_r1_i1"><text>not(&quot;Payment&quot;)</text></inputEntry>
+        <inputEntry id="dt_tra_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r1_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r1_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_tra_r1_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(1): the user does not initiate a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r2">
+        <inputEntry id="dt_tra_r2_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r2_i2"><text>not(&quot;Remote&quot;)</text></inputEntry>
+        <inputEntry id="dt_tra_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r2_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r2_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_tra_r2_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(1): not a remote electronic payment transaction</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r3">
+        <inputEntry id="dt_tra_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r3_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r3_i3"><text>false</text></inputEntry>
+        <inputEntry id="dt_tra_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r3_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r3_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_tra_r3_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(1): the provider does not have the transaction monitoring mechanisms of Article 2</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r4">
+        <inputEntry id="dt_tra_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r4_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r4_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r4_i4"><text>false</text></inputEntry>
+        <inputEntry id="dt_tra_r4_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_tra_r4_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_tra_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r5">
+        <inputEntry id="dt_tra_r5_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r5_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r5_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r5_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r5_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r5_i6"><text>-</text></inputEntry>
+        <outputEntry id="dt_tra_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 20(2), (3): the provider had to stop the use of this exemption and is not yet allowed to use it again</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r6">
+        <inputEntry id="dt_tra_r6_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r6_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r6_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r6_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r6_i5"><text>false</text></inputEntry>
+        <inputEntry id="dt_tra_r6_i6"><text>false</text></inputEntry>
+        <outputEntry id="dt_tra_r6_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 18(1), (2): the payment does not pose a low level of risk</text></annotationEntry>
+      </rule>
+      <rule id="dt_tra_r7">
+        <inputEntry id="dt_tra_r7_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r7_i2"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_tra_r7_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r7_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_tra_r7_i5"><text>false</text></inputEntry>
+        <inputEntry id="dt_tra_r7_i6"><text>true</text></inputEntry>
+        <outputEntry id="dt_tra_r7_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 18(1), (2): a remote payment with a low level of risk</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_exemptions" name="Exemptions that apply">
+    <description>Source: Chapter III
+The list of each exemption that applies. More than one exemption can apply to one payment. The list is empty when none applies. The hit policy is COLLECT: each rule that matches adds its article.</description>
+    <question>Which exemptions of Chapter III apply?</question>
+    <variable name="Exemptions that apply" typeRef="tExemptions"/>
+    <informationRequirement id="ir_d_exemptions_1"><requiredDecision href="#d_direct"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_2"><requiredDecision href="#d_aisp"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_3"><requiredDecision href="#d_contactless"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_4"><requiredDecision href="#d_unattended"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_5"><requiredDecision href="#d_trusted"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_6"><requiredDecision href="#d_recurring"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_7"><requiredDecision href="#d_same"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_8"><requiredDecision href="#d_low"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_9"><requiredDecision href="#d_corporate"/></informationRequirement>
+    <informationRequirement id="ir_d_exemptions_10"><requiredDecision href="#d_tra"/></informationRequirement>
+    <authorityRequirement id="ar_d_exemptions_11"><requiredAuthority href="#ks_rts"/></authorityRequirement>
+    <decisionTable id="dt_exemptions" hitPolicy="COLLECT">
+      <input id="dt_exemptions_i1">
+        <inputExpression typeRef="boolean"><text>Direct account access exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i2">
+        <inputExpression typeRef="tAispRule"><text>Access through an account information service provider</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i3">
+        <inputExpression typeRef="boolean"><text>Contactless exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i4">
+        <inputExpression typeRef="boolean"><text>Unattended terminal exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i5">
+        <inputExpression typeRef="boolean"><text>Trusted beneficiary exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i6">
+        <inputExpression typeRef="boolean"><text>Recurring transaction exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i7">
+        <inputExpression typeRef="boolean"><text>Same person exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i8">
+        <inputExpression typeRef="boolean"><text>Low-value exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i9">
+        <inputExpression typeRef="boolean"><text>Corporate process exemption</text></inputExpression>
+      </input>
+      <input id="dt_exemptions_i10">
+        <inputExpression typeRef="boolean"><text>Risk analysis exemption</text></inputExpression>
+      </input>
+      <output id="dt_exemptions_o1" name="Exemptions that apply" typeRef="tExemption"/>
+      <annotation name="Source"/>
+      <rule id="dt_exemptions_r1">
+        <inputEntry id="dt_exemptions_r1_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r1_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r1_o1"><text>&quot;Art. 10&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10(1), (2): direct access to payment account information</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r2">
+        <inputEntry id="dt_exemptions_r2_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i2"><text>&quot;SCA must not be applied&quot;, &quot;SCA is allowed&quot;</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r2_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r2_o1"><text>&quot;Art. 10a&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1), (3): access through an account information service provider</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r3">
+        <inputEntry id="dt_exemptions_r3_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i3"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r3_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r3_o1"><text>&quot;Art. 11&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 11: contactless payments at point of sale</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r4">
+        <inputEntry id="dt_exemptions_r4_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i4"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r4_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r4_o1"><text>&quot;Art. 12&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 12: unattended terminals for transport fares and parking fees</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r5">
+        <inputEntry id="dt_exemptions_r5_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i5"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r5_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r5_o1"><text>&quot;Art. 13(2)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): trusted beneficiaries</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r6">
+        <inputEntry id="dt_exemptions_r6_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i6"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r6_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r6_o1"><text>&quot;Art. 14(2)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 14(2): recurring transactions</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r7">
+        <inputEntry id="dt_exemptions_r7_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i7"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r7_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r7_o1"><text>&quot;Art. 15&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 15: credit transfers between accounts held by the same natural or legal person</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r8">
+        <inputEntry id="dt_exemptions_r8_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i8"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r8_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r8_o1"><text>&quot;Art. 16&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 16: low-value transactions</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r9">
+        <inputEntry id="dt_exemptions_r9_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i9"><text>true</text></inputEntry>
+        <inputEntry id="dt_exemptions_r9_i10"><text>-</text></inputEntry>
+        <outputEntry id="dt_exemptions_r9_o1"><text>&quot;Art. 17&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 17: secure corporate payment processes and protocols</text></annotationEntry>
+      </rule>
+      <rule id="dt_exemptions_r10">
+        <inputEntry id="dt_exemptions_r10_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i5"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i6"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i7"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i8"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i9"><text>-</text></inputEntry>
+        <inputEntry id="dt_exemptions_r10_i10"><text>true</text></inputEntry>
+        <outputEntry id="dt_exemptions_r10_o1"><text>&quot;Art. 18&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 18: transaction risk analysis</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_always" name="SCA always applies">
+    <description>Source: Art. 13(1)
+Source: Art. 14(1)
+Two paragraphs of Chapter III are not exemptions. They say that the provider &quot;shall apply&quot; SCA: when the payer creates or amends a list of trusted beneficiaries, and when the payer creates, amends or initiates for the first time a series of recurring transactions.</description>
+    <question>Is this an action for which Art. 13(1) or Art. 14(1) says that SCA is applied?</question>
+    <allowedAnswers>true, false</allowedAnswers>
+    <variable name="SCA always applies" typeRef="boolean"/>
+    <informationRequirement id="ir_d_always_1"><requiredInput href="#in_request"/></informationRequirement>
+    <decisionTable id="dt_always" hitPolicy="UNIQUE">
+      <input id="dt_always_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Request.action</text></inputExpression>
+      </input>
+      <input id="dt_always_i2" label="Series">
+        <inputExpression typeRef="tSeries"><text>Request.series</text></inputExpression>
+      </input>
+      <output id="dt_always_o1" name="SCA always applies" typeRef="boolean"/>
+      <annotation name="Source"/>
+      <rule id="dt_always_r1">
+        <inputEntry id="dt_always_r1_i1"><text>&quot;Create or amend a list of trusted beneficiaries&quot;</text></inputEntry>
+        <inputEntry id="dt_always_r1_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_always_r1_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 13(1): the payer creates or amends a list of trusted beneficiaries</text></annotationEntry>
+      </rule>
+      <rule id="dt_always_r2">
+        <inputEntry id="dt_always_r2_i1"><text>&quot;Create or amend a series of recurring transactions&quot;</text></inputEntry>
+        <inputEntry id="dt_always_r2_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_always_r2_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 14(1): the payer creates or amends a series of recurring transactions</text></annotationEntry>
+      </rule>
+      <rule id="dt_always_r3">
+        <inputEntry id="dt_always_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_always_r3_i2"><text>&quot;First payment of a series&quot;</text></inputEntry>
+        <outputEntry id="dt_always_r3_o1"><text>true</text></outputEntry>
+        <annotationEntry><text>Art. 14(1): the payer initiates a series of recurring transactions for the first time</text></annotationEntry>
+      </rule>
+      <rule id="dt_always_r4">
+        <inputEntry id="dt_always_r4_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_always_r4_i2"><text>not(&quot;First payment of a series&quot;)</text></inputEntry>
+        <outputEntry id="dt_always_r4_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 13(1), 14(1): a payment that is not the first one of a series has no such duty</text></annotationEntry>
+      </rule>
+      <rule id="dt_always_r5">
+        <inputEntry id="dt_always_r5_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_always_r5_i2"><text>-</text></inputEntry>
+        <outputEntry id="dt_always_r5_o1"><text>false</text></outputEntry>
+        <annotationEntry><text>Art. 13(1), 14(1): an access to account information has no such duty</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_sca" name="Strong customer authentication">
+    <description>Source: Chapter III
+The result of the model. &quot;Not required&quot; is a permission: the provider is allowed not to apply SCA, and it can still apply it. &quot;Must not be applied&quot; comes only from Art. 10a(1).
+Assumption: the duties of Art. 13(1) and Art. 14(1) win when an exemption applies at the same time, for example for the first payment of a series to a trusted beneficiary. The text does not say which one wins. This is the stricter reading.
+Assumption: each action in this model is in the scope of Art. 97(1) of Directive (EU) 2015/2366, so SCA is required when no exemption applies. The Directive is not a part of this model.</description>
+    <question>Must the payment service provider apply strong customer authentication?</question>
+    <allowedAnswers>Required, Not required, Must not be applied</allowedAnswers>
+    <variable name="Strong customer authentication" typeRef="tResult"/>
+    <informationRequirement id="ir_d_sca_1"><requiredDecision href="#d_always"/></informationRequirement>
+    <informationRequirement id="ir_d_sca_2"><requiredDecision href="#d_aisp"/></informationRequirement>
+    <informationRequirement id="ir_d_sca_3"><requiredDecision href="#d_exemptions"/></informationRequirement>
+    <authorityRequirement id="ar_d_sca_4"><requiredAuthority href="#ks_rts"/></authorityRequirement>
+    <decisionTable id="dt_sca" hitPolicy="UNIQUE">
+      <input id="dt_sca_i1">
+        <inputExpression typeRef="boolean"><text>SCA always applies</text></inputExpression>
+      </input>
+      <input id="dt_sca_i2">
+        <inputExpression typeRef="tAispRule"><text>Access through an account information service provider</text></inputExpression>
+      </input>
+      <input id="dt_sca_i3" label="Number of exemptions that apply">
+        <inputExpression typeRef="number"><text>count(Exemptions that apply)</text></inputExpression>
+      </input>
+      <output id="dt_sca_o1" name="Strong customer authentication" typeRef="tResult"/>
+      <annotation name="Source"/>
+      <rule id="dt_sca_r1">
+        <inputEntry id="dt_sca_r1_i1"><text>true</text></inputEntry>
+        <inputEntry id="dt_sca_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_sca_r1_i3"><text>-</text></inputEntry>
+        <outputEntry id="dt_sca_r1_o1"><text>&quot;Required&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 13(1), 14(1): the provider applies SCA, also when an exemption applies</text></annotationEntry>
+      </rule>
+      <rule id="dt_sca_r2">
+        <inputEntry id="dt_sca_r2_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_sca_r2_i2"><text>&quot;SCA must not be applied&quot;</text></inputEntry>
+        <inputEntry id="dt_sca_r2_i3"><text>-</text></inputEntry>
+        <outputEntry id="dt_sca_r2_o1"><text>&quot;Must not be applied&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the provider does not apply SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_sca_r3">
+        <inputEntry id="dt_sca_r3_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_sca_r3_i2"><text>&quot;SCA is applied&quot;</text></inputEntry>
+        <inputEntry id="dt_sca_r3_i3"><text>-</text></inputEntry>
+        <outputEntry id="dt_sca_r3_o1"><text>&quot;Required&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(2): the provider applies SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_sca_r4">
+        <inputEntry id="dt_sca_r4_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_sca_r4_i2"><text>&quot;SCA is allowed&quot;</text></inputEntry>
+        <inputEntry id="dt_sca_r4_i3"><text>-</text></inputEntry>
+        <outputEntry id="dt_sca_r4_o1"><text>&quot;Not required&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(3): the provider is allowed to apply SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_sca_r5">
+        <inputEntry id="dt_sca_r5_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_sca_r5_i2"><text>&quot;Does not apply&quot;</text></inputEntry>
+        <inputEntry id="dt_sca_r5_i3"><text>&gt; 0</text></inputEntry>
+        <outputEntry id="dt_sca_r5_o1"><text>&quot;Not required&quot;</text></outputEntry>
+        <annotationEntry><text>Chapter III: one exemption or more applies, so the provider is allowed not to apply SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_sca_r6">
+        <inputEntry id="dt_sca_r6_i1"><text>false</text></inputEntry>
+        <inputEntry id="dt_sca_r6_i2"><text>&quot;Does not apply&quot;</text></inputEntry>
+        <inputEntry id="dt_sca_r6_i3"><text>0</text></inputEntry>
+        <outputEntry id="dt_sca_r6_o1"><text>&quot;Required&quot;</text></outputEntry>
+        <annotationEntry><text>Directive (EU) 2015/2366, Art. 97(1): no exemption applies, so the general rule stays</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decisionService id="ds_check" name="SCA check">
+    <description>The decisions of the regulation as one function. The guide calls it two times for each step: one time with the least favourable value for each open answer, and one time with the most favourable value. It gives the result, the list of the exemptions that apply, and the answer of Art. 10a.</description>
+    <variable name="SCA check"/>
+    <outputDecision href="#d_sca"/>
+    <outputDecision href="#d_exemptions"/>
+    <outputDecision href="#d_aisp"/>
+    <encapsulatedDecision href="#d_limited"/>
+    <encapsulatedDecision href="#d_renewal"/>
+    <encapsulatedDecision href="#d_direct"/>
+    <encapsulatedDecision href="#d_contactless"/>
+    <encapsulatedDecision href="#d_unattended"/>
+    <encapsulatedDecision href="#d_trusted"/>
+    <encapsulatedDecision href="#d_recurring"/>
+    <encapsulatedDecision href="#d_same"/>
+    <encapsulatedDecision href="#d_low"/>
+    <encapsulatedDecision href="#d_corporate"/>
+    <encapsulatedDecision href="#d_etv"/>
+    <encapsulatedDecision href="#d_lowrisk"/>
+    <encapsulatedDecision href="#d_tra"/>
+    <encapsulatedDecision href="#d_always"/>
+    <inputData href="#in_request"/>
+    <inputData href="#in_since"/>
+    <inputData href="#in_view"/>
+    <inputData href="#in_provider"/>
+    <inputData href="#in_indicators"/>
+  </decisionService>
+  <businessKnowledgeModel id="bkm_default" name="Answer with default">
+    <description>Source: design of this example
+Gives the answer when the question is answered. Gives the default when it is not.</description>
+    <variable name="Answer with default"/>
+    <encapsulatedLogic>
+      <formalParameter name="answer"/>
+      <formalParameter name="default"/>
+      <literalExpression id="expr_default">
+        <text>if answer = null then default else answer</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_inputs" name="Check inputs">
+    <description>Source: design of this example
+Makes the five inputs of the decision service &quot;SCA check&quot; from the answers of the wizard. An answer that is given is used as it is. An open answer gets the most favourable value when &quot;best case&quot; is true, and the least favourable value when it is false. Most favourable: the value that helps an exemption, for example an amount of 0 or &quot;complies with Article 2&quot;. The kind of payment and the channel have no favourable value: the guide asks for them first.</description>
+    <variable name="Check inputs" typeRef="tCheckInputs"/>
+    <encapsulatedLogic>
+      <formalParameter name="answers" typeRef="tAnswers"/>
+      <formalParameter name="best case" typeRef="boolean"/>
+      <literalExpression id="expr_inputs">
+        <text>{
+  // An open answer gets the most favourable value (best case = true) or the least favourable value.
+  yes if best: best case,
+  no if best: not(best case),
+  low if best: if best case then 0 else 1000000,
+  result: {
+    &quot;Request&quot;: {
+      &quot;action&quot;: answers.action,
+      &quot;channel&quot;: Answer with default(answers.channel, &quot;Other&quot;),
+      &quot;instrument&quot;: Answer with default(answers.instrument, &quot;Other&quot;),
+      &quot;amount&quot;: Answer with default(answers.amount, low if best),
+      &quot;series&quot;: Answer with default(answers.series, if best case then &quot;Subsequent payment of a series&quot; else &quot;First payment of a series&quot;),
+      &quot;fare payment&quot;: Answer with default(answers.farePayment, yes if best),
+      &quot;payee is a trusted beneficiary&quot;: Answer with default(answers.trusted, yes if best),
+      &quot;payer is the payee&quot;: Answer with default(answers.samePerson, yes if best),
+      &quot;accounts at one provider&quot;: Answer with default(answers.sameProvider, yes if best),
+      &quot;dedicated corporate process&quot;: Answer with default(answers.corporateProcess, yes if best),
+      &quot;authorities are satisfied&quot;: Answer with default(answers.authoritiesSatisfied, yes if best)
+    },
+    &quot;Since last SCA&quot;: {
+      &quot;previous total&quot;: Answer with default(answers.previousTotal, low if best),
+      &quot;previous count&quot;: Answer with default(answers.previousCount, low if best)
+    },
+    &quot;Account view&quot;: {
+      &quot;access&quot;: Answer with default(answers.access, &quot;Direct&quot;),
+      &quot;limited scope&quot;: Answer with default(answers.limitedScope, yes if best),
+      &quot;sensitive payment data&quot;: Answer with default(answers.sensitiveData, no if best),
+      &quot;first access&quot;: Answer with default(answers.firstAccess, no if best),
+      &quot;days since last SCA&quot;: Answer with default(answers.daysSinceSca, low if best),
+      &quot;fraud reasons&quot;: Answer with default(answers.fraudReasons, no if best)
+    },
+    &quot;Provider&quot;: {
+      &quot;complies with Article 2&quot;: Answer with default(answers.article2, yes if best),
+      &quot;monitors fraud data&quot;: Answer with default(answers.monitoring, yes if best),
+      &quot;fraud rate&quot;: Answer with default(answers.fraudRate, low if best),
+      &quot;risk analysis exemption ceased&quot;: Answer with default(answers.exemptionCeased, no if best)
+    },
+    &quot;Risk indicators found&quot;: Answer with default(answers.indicators, if best case then [] else [&quot;Known fraud scenario&quot;])
+  }
+}.result</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="kr_inputs_1"><requiredKnowledge href="#bkm_default"/></knowledgeRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_title" name="Exemption title">
+    <description>Source: Chapter III
+The name of an exemption for the wizard: its article and the title of the article. Three long titles are shorter here.</description>
+    <variable name="Exemption title" typeRef="string"/>
+    <encapsulatedLogic>
+      <formalParameter name="exemption" typeRef="tExemption"/>
+      <decisionTable id="dt_title" hitPolicy="UNIQUE">
+        <input id="dt_title_i1" label="Exemption">
+          <inputExpression typeRef="tExemption"><text>exemption</text></inputExpression>
+        </input>
+        <output id="dt_title_o1" name="Exemption title" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="dt_title_r1">
+          <inputEntry id="dt_title_r1_i1"><text>&quot;Art. 10&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r1_o1"><text>&quot;Art. 10: Direct access to account information&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 10, title: Access to the payment account information directly with the account servicing payment service provider</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r2">
+          <inputEntry id="dt_title_r2_i1"><text>&quot;Art. 10a&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r2_o1"><text>&quot;Art. 10a: Access through an account information service provider&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 10a, title: Access to the payment account information through an account information service provider</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r3">
+          <inputEntry id="dt_title_r3_i1"><text>&quot;Art. 11&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r3_o1"><text>&quot;Art. 11: Contactless payments at point of sale&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 11, title: Contactless payments at point of sale</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r4">
+          <inputEntry id="dt_title_r4_i1"><text>&quot;Art. 12&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r4_o1"><text>&quot;Art. 12: Unattended terminals for transport fares and parking fees&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 12, title: Unattended terminals for transport fares and parking fees</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r5">
+          <inputEntry id="dt_title_r5_i1"><text>&quot;Art. 13(2)&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r5_o1"><text>&quot;Art. 13(2): Trusted beneficiaries&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 13, title: Trusted beneficiaries</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r6">
+          <inputEntry id="dt_title_r6_i1"><text>&quot;Art. 14(2)&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r6_o1"><text>&quot;Art. 14(2): Recurring transactions&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 14, title: Recurring transactions</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r7">
+          <inputEntry id="dt_title_r7_i1"><text>&quot;Art. 15&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r7_o1"><text>&quot;Art. 15: Credit transfers between accounts of the same person&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 15, title: Credit transfers between accounts held by the same natural or legal person</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r8">
+          <inputEntry id="dt_title_r8_i1"><text>&quot;Art. 16&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r8_o1"><text>&quot;Art. 16: Low-value transactions&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 16, title: Low-value transactions</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r9">
+          <inputEntry id="dt_title_r9_i1"><text>&quot;Art. 17&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r9_o1"><text>&quot;Art. 17: Secure corporate payment processes and protocols&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 17, title: Secure corporate payment processes and protocols</text></annotationEntry>
+        </rule>
+        <rule id="dt_title_r10">
+          <inputEntry id="dt_title_r10_i1"><text>&quot;Art. 18&quot;</text></inputEntry>
+          <outputEntry id="dt_title_r10_o1"><text>&quot;Art. 18: Transaction risk analysis&quot;</text></outputEntry>
+          <annotationEntry><text>Art. 18, title: Transaction risk analysis</text></annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <decision id="d_answers" name="Guide answers">
+    <description>Source: design of this example
+The answers of the wizard so far, with one field for each question. A field that has no answer yet is null. The other decisions of the guide read this decision, so that an open answer is &quot;no value&quot; and not an error.</description>
+    <question>Which answers did the user give so far?</question>
+    <variable name="Guide answers" typeRef="tAnswers"/>
+    <informationRequirement id="ir_d_answers_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <literalExpression id="expr_answers">
+      <text>{
+  &quot;action&quot;: get value(intake, &quot;action&quot;),
+  &quot;access&quot;: get value(intake, &quot;access&quot;),
+  &quot;limitedScope&quot;: get value(intake, &quot;limitedScope&quot;),
+  &quot;sensitiveData&quot;: get value(intake, &quot;sensitiveData&quot;),
+  &quot;firstAccess&quot;: get value(intake, &quot;firstAccess&quot;),
+  &quot;daysSinceSca&quot;: get value(intake, &quot;daysSinceSca&quot;),
+  &quot;fraudReasons&quot;: get value(intake, &quot;fraudReasons&quot;),
+  &quot;series&quot;: get value(intake, &quot;series&quot;),
+  &quot;monitoring&quot;: get value(intake, &quot;monitoring&quot;),
+  &quot;article2&quot;: get value(intake, &quot;article2&quot;),
+  &quot;channel&quot;: get value(intake, &quot;channel&quot;),
+  &quot;instrument&quot;: get value(intake, &quot;instrument&quot;),
+  &quot;trusted&quot;: get value(intake, &quot;trusted&quot;),
+  &quot;amount&quot;: get value(intake, &quot;amount&quot;),
+  &quot;previousTotal&quot;: get value(intake, &quot;previousTotal&quot;),
+  &quot;previousCount&quot;: get value(intake, &quot;previousCount&quot;),
+  &quot;farePayment&quot;: get value(intake, &quot;farePayment&quot;),
+  &quot;samePerson&quot;: get value(intake, &quot;samePerson&quot;),
+  &quot;sameProvider&quot;: get value(intake, &quot;sameProvider&quot;),
+  &quot;corporateProcess&quot;: get value(intake, &quot;corporateProcess&quot;),
+  &quot;authoritiesSatisfied&quot;: get value(intake, &quot;authoritiesSatisfied&quot;),
+  &quot;fraudRate&quot;: get value(intake, &quot;fraudRate&quot;),
+  &quot;exemptionCeased&quot;: get value(intake, &quot;exemptionCeased&quot;),
+  &quot;indicators&quot;: get value(intake, &quot;indicators&quot;)
+}</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_outlook" name="Guide outlook">
+    <description>Source: design of this example
+Runs the decision service &quot;SCA check&quot; two times with the answers so far: one time with the least favourable value for each open answer, and one time with the most favourable value. When the two results are the same, no later answer can change the result, and the guide stops. An exemption is open when it applies in the best case and not in the worst case. The guide asks only the questions of open exemptions.
+The guide has no limits or rules of its own. Each result comes from the decisions of the regulation.</description>
+    <question>What do the answers so far tell?</question>
+    <variable name="Guide outlook" typeRef="tOutlook"/>
+    <informationRequirement id="ir_d_outlook_1"><requiredDecision href="#d_answers"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_outlook_2"><requiredKnowledge href="#bkm_inputs"/></knowledgeRequirement>
+    <knowledgeRequirement id="kr_d_outlook_3"><requiredKnowledge href="#ds_check"/></knowledgeRequirement>
+    <literalExpression id="expr_outlook">
+      <text>if Guide answers.action = null then {
+  &quot;decided&quot;: false,
+  &quot;result&quot;: null,
+  &quot;exemptions&quot;: [],
+  &quot;access rule&quot;: null,
+  &quot;open exemptions&quot;: []
+}
+else {
+  w: Check inputs(Guide answers, false),
+  b: Check inputs(Guide answers, true),
+  worst: SCA check(w.Request, w.Since last SCA, w.Account view, w.Provider, w.Risk indicators found),
+  best: SCA check(b.Request, b.Since last SCA, b.Account view, b.Provider, b.Risk indicators found),
+  worst list: worst.Exemptions that apply,
+  best list: best.Exemptions that apply,
+  result: {
+    &quot;decided&quot;: worst.Strong customer authentication = best.Strong customer authentication,
+    &quot;result&quot;: worst.Strong customer authentication,
+    &quot;exemptions&quot;: worst list,
+    &quot;access rule&quot;: worst.Access through an account information service provider,
+    &quot;open exemptions&quot;: best list[not(list contains(worst list, item))]
+  }
+}.result</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_questions" name="Guide questions">
+    <description>Source: design of this example
+The questions of the route, in the order in which the guide asks them. Each rule is one question: its key in the wizard sidecar, the field of &quot;intake&quot; that gets the answer, and the exemptions that need the answer. The hit policy is RULE ORDER: the result is the list of the rules that match, in the order of the table. A rule matches when the answers so far put the question on the route.</description>
+    <question>Which questions are on the route for the answers so far?</question>
+    <variable name="Guide questions" typeRef="tGuideQuestions"/>
+    <informationRequirement id="ir_d_questions_1"><requiredDecision href="#d_answers"/></informationRequirement>
+    <decisionTable id="dt_questions" hitPolicy="RULE ORDER">
+      <input id="dt_questions_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Guide answers.action</text></inputExpression>
+      </input>
+      <input id="dt_questions_i2" label="Access">
+        <inputExpression typeRef="tAccess"><text>Guide answers.access</text></inputExpression>
+      </input>
+      <input id="dt_questions_i3" label="Channel">
+        <inputExpression typeRef="tChannel"><text>Guide answers.channel</text></inputExpression>
+      </input>
+      <input id="dt_questions_i4" label="Instrument">
+        <inputExpression typeRef="tInstrument"><text>Guide answers.instrument</text></inputExpression>
+      </input>
+      <output id="dt_questions_o1" name="key" typeRef="string"/>
+      <output id="dt_questions_o2" name="field" typeRef="string"/>
+      <output id="dt_questions_o3" name="serves" typeRef="tExemptions"/>
+      <annotation name="Source"/>
+      <rule id="dt_questions_r1">
+        <inputEntry id="dt_questions_r1_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r1_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r1_o1"><text>&quot;action&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r1_o2"><text>&quot;action&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r1_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Chapter III: the kind of action selects the articles that can apply</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r2">
+        <inputEntry id="dt_questions_r2_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r2_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r2_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r2_o1"><text>&quot;access&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r2_o2"><text>&quot;access&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r2_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10(1), Art. 10a(1): direct access, or access through an account information service provider</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r3">
+        <inputEntry id="dt_questions_r3_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r3_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r3_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r3_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r3_o1"><text>&quot;limited-scope&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r3_o2"><text>&quot;limitedScope&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r3_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10(1)(a), (b); Art. 10a(1)(a), (b): the balance and the transactions of the last 90 days</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r4">
+        <inputEntry id="dt_questions_r4_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r4_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r4_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r4_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r4_o1"><text>&quot;sensitive-data&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r4_o2"><text>&quot;sensitiveData&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r4_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10(1); Art. 10a(1): without disclosure of sensitive payment data</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r5">
+        <inputEntry id="dt_questions_r5_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r5_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r5_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r5_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r5_o1"><text>&quot;first-access&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r5_o2"><text>&quot;firstAccess&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r5_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10(2)(a); Art. 10a(2)(a): the first access</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r6">
+        <inputEntry id="dt_questions_r6_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r6_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r6_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r6_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r6_o1"><text>&quot;days-since-sca&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r6_o2"><text>&quot;daysSinceSca&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r6_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10(2)(b); Art. 10a(2)(b): more than 180 days since the last SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r7">
+        <inputEntry id="dt_questions_r7_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r7_i2"><text>&quot;Through an account information service provider&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r7_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r7_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r7_o1"><text>&quot;fraud-reasons&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r7_o2"><text>&quot;fraudReasons&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r7_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 10a(3): reasons that relate to unauthorised or fraudulent access</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r8">
+        <inputEntry id="dt_questions_r8_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r8_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r8_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r8_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r8_o1"><text>&quot;series&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r8_o2"><text>&quot;series&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r8_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 14(1), (2): the first payment of a series needs SCA, the subsequent ones can be exempt</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r9">
+        <inputEntry id="dt_questions_r9_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r9_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r9_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r9_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r9_o1"><text>&quot;monitoring&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r9_o2"><text>&quot;monitoring&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r9_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): a condition of each exemption for a payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r10">
+        <inputEntry id="dt_questions_r10_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r10_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r10_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r10_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r10_o1"><text>&quot;monitoring&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r10_o2"><text>&quot;monitoring&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r10_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): a condition of the exemption of Art. 10</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r11">
+        <inputEntry id="dt_questions_r11_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r11_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r11_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r11_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r11_o1"><text>&quot;article-2&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r11_o2"><text>&quot;article2&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r11_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 2: a condition of Art. 11 to 15 and Art. 18</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r12">
+        <inputEntry id="dt_questions_r12_i1"><text>&quot;View account information&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r12_i2"><text>&quot;Direct&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r12_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r12_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r12_o1"><text>&quot;article-2&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r12_o2"><text>&quot;article2&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r12_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 2: a condition of the exemption of Art. 10</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r13">
+        <inputEntry id="dt_questions_r13_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r13_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r13_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r13_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r13_o1"><text>&quot;channel&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r13_o2"><text>&quot;channel&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r13_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 11, 12, 16, 18: each of these exemptions is for one channel</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r14">
+        <inputEntry id="dt_questions_r14_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r14_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r14_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r14_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r14_o1"><text>&quot;instrument&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r14_o2"><text>&quot;instrument&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r14_o3"><text>[]</text></outputEntry>
+        <annotationEntry><text>Art. 15, Art. 18(2)(a) and Annex: credit transfers, and the fraud rates for each kind of payment</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r15">
+        <inputEntry id="dt_questions_r15_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r15_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r15_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r15_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r15_o1"><text>&quot;trusted&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r15_o2"><text>&quot;trusted&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r15_o3"><text>[&quot;Art. 13(2)&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 13(2): the payee is on a list of trusted beneficiaries</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r16">
+        <inputEntry id="dt_questions_r16_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r16_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r16_i3"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r16_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r16_o1"><text>&quot;amount-contactless&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r16_o2"><text>&quot;amount&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r16_o3"><text>[&quot;Art. 11&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 11(a): the limit of EUR 50</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r17">
+        <inputEntry id="dt_questions_r17_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r17_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r17_i3"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r17_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r17_o1"><text>&quot;previous-total-contactless&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r17_o2"><text>&quot;previousTotal&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r17_o3"><text>[&quot;Art. 11&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 11(b): the limit of EUR 150 for the total</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r18">
+        <inputEntry id="dt_questions_r18_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r18_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r18_i3"><text>&quot;Contactless at point of sale&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r18_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r18_o1"><text>&quot;previous-count-contactless&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r18_o2"><text>&quot;previousCount&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r18_o3"><text>[&quot;Art. 11&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 11(c): the limit of five payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r19">
+        <inputEntry id="dt_questions_r19_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r19_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r19_i3"><text>&quot;Unattended terminal&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r19_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r19_o1"><text>&quot;fare-payment&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r19_o2"><text>&quot;farePayment&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r19_o3"><text>[&quot;Art. 12&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 12: a transport fare or a parking fee</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r20">
+        <inputEntry id="dt_questions_r20_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r20_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r20_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r20_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r20_o1"><text>&quot;amount-remote&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r20_o2"><text>&quot;amount&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r20_o3"><text>[&quot;Art. 16&quot;, &quot;Art. 18&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 16(a), Art. 18(2)(b): the limit of EUR 30 and the exemption threshold values</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r21">
+        <inputEntry id="dt_questions_r21_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r21_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r21_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r21_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r21_o1"><text>&quot;previous-total-remote&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r21_o2"><text>&quot;previousTotal&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r21_o3"><text>[&quot;Art. 16&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 16(b): the limit of EUR 100 for the total</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r22">
+        <inputEntry id="dt_questions_r22_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r22_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r22_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r22_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r22_o1"><text>&quot;previous-count-remote&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r22_o2"><text>&quot;previousCount&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r22_o3"><text>[&quot;Art. 16&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 16(c): the limit of five payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r23">
+        <inputEntry id="dt_questions_r23_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r23_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r23_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r23_i4"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <outputEntry id="dt_questions_r23_o1"><text>&quot;same-person&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r23_o2"><text>&quot;samePerson&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r23_o3"><text>[&quot;Art. 15&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 15: the payer and the payee are the same person</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r24">
+        <inputEntry id="dt_questions_r24_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r24_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r24_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r24_i4"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <outputEntry id="dt_questions_r24_o1"><text>&quot;same-provider&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r24_o2"><text>&quot;sameProvider&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r24_o3"><text>[&quot;Art. 15&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 15: both accounts are held by the same provider</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r25">
+        <inputEntry id="dt_questions_r25_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r25_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r25_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r25_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r25_o1"><text>&quot;corporate-process&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r25_o2"><text>&quot;corporateProcess&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r25_o3"><text>[&quot;Art. 17&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 17: a dedicated payment process or protocol of a legal person</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r26">
+        <inputEntry id="dt_questions_r26_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r26_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r26_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r26_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r26_o1"><text>&quot;authorities-satisfied&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r26_o2"><text>&quot;authoritiesSatisfied&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r26_o3"><text>[&quot;Art. 17&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 17: the competent authorities are satisfied</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r27">
+        <inputEntry id="dt_questions_r27_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r27_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r27_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r27_i4"><text>&quot;Card&quot;</text></inputEntry>
+        <outputEntry id="dt_questions_r27_o1"><text>&quot;fraud-rate-card&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r27_o2"><text>&quot;fraudRate&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r27_o3"><text>[&quot;Art. 18&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a) and Annex: the reference fraud rates for card-based payments</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r28">
+        <inputEntry id="dt_questions_r28_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r28_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r28_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r28_i4"><text>&quot;Credit transfer&quot;</text></inputEntry>
+        <outputEntry id="dt_questions_r28_o1"><text>&quot;fraud-rate-credit-transfer&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r28_o2"><text>&quot;fraudRate&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r28_o3"><text>[&quot;Art. 18&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(a) and Annex: the reference fraud rates for credit transfers</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r29">
+        <inputEntry id="dt_questions_r29_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r29_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r29_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r29_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r29_o1"><text>&quot;exemption-ceased&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r29_o2"><text>&quot;exemptionCeased&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r29_o3"><text>[&quot;Art. 18&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 20(2), (3): the provider had to stop the use of the exemption</text></annotationEntry>
+      </rule>
+      <rule id="dt_questions_r30">
+        <inputEntry id="dt_questions_r30_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r30_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_questions_r30_i3"><text>&quot;Remote&quot;</text></inputEntry>
+        <inputEntry id="dt_questions_r30_i4"><text>-</text></inputEntry>
+        <outputEntry id="dt_questions_r30_o1"><text>&quot;risk-indicators&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r30_o2"><text>&quot;indicators&quot;</text></outputEntry>
+        <outputEntry id="dt_questions_r30_o3"><text>[&quot;Art. 18&quot;]</text></outputEntry>
+        <annotationEntry><text>Art. 18(2)(c): the indicators (i) to (vi)</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_reason" name="Guide reason">
+    <description>Source: design of this example
+The main reason for the result of the guide, as a short code. The wizard sidecar has a sentence for each code. The hit policy is FIRST: the rules are in the order of their priority, and the first rule that matches gives the reason.</description>
+    <question>What is the main reason for the result?</question>
+    <variable name="Guide reason" typeRef="string"/>
+    <informationRequirement id="ir_d_reason_1"><requiredDecision href="#d_answers"/></informationRequirement>
+    <informationRequirement id="ir_d_reason_2"><requiredDecision href="#d_outlook"/></informationRequirement>
+    <decisionTable id="dt_reason" hitPolicy="FIRST">
+      <input id="dt_reason_i1" label="Action">
+        <inputExpression typeRef="tAction"><text>Guide answers.action</text></inputExpression>
+      </input>
+      <input id="dt_reason_i2" label="Series">
+        <inputExpression typeRef="tSeries"><text>Guide answers.series</text></inputExpression>
+      </input>
+      <input id="dt_reason_i3" label="Answer of Art. 10a">
+        <inputExpression typeRef="tAispRule"><text>Guide outlook.access rule</text></inputExpression>
+      </input>
+      <input id="dt_reason_i4" label="Result">
+        <inputExpression typeRef="tResult"><text>Guide outlook.result</text></inputExpression>
+      </input>
+      <input id="dt_reason_i5" label="Monitors fraud data">
+        <inputExpression typeRef="boolean"><text>Guide answers.monitoring</text></inputExpression>
+      </input>
+      <output id="dt_reason_o1" name="Guide reason" typeRef="string"/>
+      <annotation name="Source"/>
+      <rule id="dt_reason_r1">
+        <inputEntry id="dt_reason_r1_i1"><text>&quot;Create or amend a list of trusted beneficiaries&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r1_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r1_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r1_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r1_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r1_o1"><text>&quot;Art. 13(1)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 13(1): the payer creates or amends a list of trusted beneficiaries</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r2">
+        <inputEntry id="dt_reason_r2_i1"><text>&quot;Create or amend a series of recurring transactions&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r2_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r2_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r2_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r2_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r2_o1"><text>&quot;Art. 14(1)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 14(1): the payer creates or amends a series</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r3">
+        <inputEntry id="dt_reason_r3_i1"><text>&quot;Payment&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r3_i2"><text>&quot;First payment of a series&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r3_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r3_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r3_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r3_o1"><text>&quot;Art. 14(1)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 14(1): the first payment of a series</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r4">
+        <inputEntry id="dt_reason_r4_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r4_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r4_i3"><text>&quot;SCA must not be applied&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r4_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r4_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r4_o1"><text>&quot;Art. 10a(1)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(1): the provider does not apply SCA</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r5">
+        <inputEntry id="dt_reason_r5_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r5_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r5_i3"><text>&quot;SCA is applied&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r5_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r5_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r5_o1"><text>&quot;Art. 10a(2)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(2): first access, or more than 180 days</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r6">
+        <inputEntry id="dt_reason_r6_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r6_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r6_i3"><text>&quot;SCA is allowed&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r6_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r6_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r6_o1"><text>&quot;Art. 10a(3)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 10a(3): reasons that relate to fraud</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r7">
+        <inputEntry id="dt_reason_r7_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r7_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r7_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r7_i4"><text>&quot;Not required&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r7_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r7_o1"><text>Guide outlook.exemptions[1]</text></outputEntry>
+        <annotationEntry><text>Chapter III: the first exemption in the list of the exemptions that apply</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r8">
+        <inputEntry id="dt_reason_r8_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r8_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r8_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r8_i4"><text>&quot;Required&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r8_i5"><text>false</text></inputEntry>
+        <outputEntry id="dt_reason_r8_o1"><text>&quot;Art. 21(1)&quot;</text></outputEntry>
+        <annotationEntry><text>Art. 21(1): no exemption without the monitoring of the fraud data</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r9">
+        <inputEntry id="dt_reason_r9_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r9_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r9_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r9_i4"><text>&quot;Required&quot;</text></inputEntry>
+        <inputEntry id="dt_reason_r9_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r9_o1"><text>&quot;No exemption&quot;</text></outputEntry>
+        <annotationEntry><text>Directive (EU) 2015/2366, Art. 97(1): no exemption applies</text></annotationEntry>
+      </rule>
+      <rule id="dt_reason_r10">
+        <inputEntry id="dt_reason_r10_i1"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r10_i2"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r10_i3"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r10_i4"><text>-</text></inputEntry>
+        <inputEntry id="dt_reason_r10_i5"><text>-</text></inputEntry>
+        <outputEntry id="dt_reason_r10_o1"><text>null</text></outputEntry>
+        <annotationEntry><text>Chapter III: no result yet, so no reason</text></annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_guide" name="SCA guide">
+    <description>Source: design of this example
+The intake decision of the wizard. It reads the answers so far and gives the next step: the action &quot;ASK&quot; with the key of the next question, or a result. The results are SCA_REQUIRED, SCA_NOT_REQUIRED and SCA_MUST_NOT_BE_APPLIED, with the reason in &quot;basis&quot;. The guide asks the first question of &quot;Guide questions&quot; that has no answer and that can still change the result. &quot;candidateFindings&quot; has one entry for each exemption of the route, with its state: PROVISIONAL (it applies), INCOMPLETE (it can still apply) or BLOCKED (it does not apply). &quot;preferredCandidateId&quot; is the first exemption that applies. The wizard format gives these names. The last fields are fixed values that the wizard format needs.</description>
+    <question>What does the guide ask next, or which result does it give?</question>
+    <allowedAnswers>action &quot;ASK&quot; with a question, or one of &quot;SCA_REQUIRED&quot;, &quot;SCA_NOT_REQUIRED&quot;, &quot;SCA_MUST_NOT_BE_APPLIED&quot;</allowedAnswers>
+    <variable name="SCA guide"/>
+    <informationRequirement id="ir_d_guide_1"><requiredInput href="#in_intake"/></informationRequirement>
+    <informationRequirement id="ir_d_guide_2"><requiredDecision href="#d_answers"/></informationRequirement>
+    <informationRequirement id="ir_d_guide_3"><requiredDecision href="#d_questions"/></informationRequirement>
+    <informationRequirement id="ir_d_guide_4"><requiredDecision href="#d_outlook"/></informationRequirement>
+    <informationRequirement id="ir_d_guide_5"><requiredDecision href="#d_reason"/></informationRequirement>
+    <knowledgeRequirement id="kr_d_guide_6"><requiredKnowledge href="#bkm_title"/></knowledgeRequirement>
+    <literalExpression id="expr_guide">
+      <text>{
+  // A question is open when it has no answer and its exemptions can still apply.
+  open: Guide questions[get value(intake, field) = null and (count(serves) = 0 or (some s in serves satisfies list contains(Guide outlook.open exemptions, s)))],
+  ask: count(open) &gt; 0 and (Guide answers.action = null or not(Guide outlook.decided)),
+  // The exemptions of this route, each with its state.
+  listed:
+    if Guide answers.action = &quot;Payment&quot; then [&quot;Art. 11&quot;, &quot;Art. 12&quot;, &quot;Art. 13(2)&quot;, &quot;Art. 14(2)&quot;, &quot;Art. 15&quot;, &quot;Art. 16&quot;, &quot;Art. 17&quot;, &quot;Art. 18&quot;]
+    else if Guide answers.action = &quot;View account information&quot; and Guide answers.access = &quot;Direct&quot; then [&quot;Art. 10&quot;]
+    else if Guide answers.action = &quot;View account information&quot; and Guide answers.access != null then [&quot;Art. 10a&quot;]
+    else [],
+  findings: for x in listed return {
+    &quot;candidateId&quot;: Exemption title(x),
+    &quot;kind&quot;: &quot;exemption&quot;,
+    &quot;status&quot;:
+      if list contains(Guide outlook.exemptions, x) then &quot;PROVISIONAL&quot;
+      else if list contains(Guide outlook.open exemptions, x) then &quot;INCOMPLETE&quot;
+      else &quot;BLOCKED&quot;,
+    &quot;blockingReason&quot;: null,
+    &quot;scenarioOptions&quot;: [], &quot;failedGates&quot;: [], &quot;unknownGates&quot;: [], &quot;openItems&quot;: [],
+    &quot;mitigationGates&quot;: [], &quot;evidenceRequiredFor&quot;: [], &quot;skippedGates&quot;: []
+  },
+  result: {
+    &quot;action&quot;:
+      if ask then &quot;ASK&quot;
+      else if Guide outlook.result = &quot;Not required&quot; then &quot;SCA_NOT_REQUIRED&quot;
+      else if Guide outlook.result = &quot;Must not be applied&quot; then &quot;SCA_MUST_NOT_BE_APPLIED&quot;
+      else &quot;SCA_REQUIRED&quot;,
+    &quot;question&quot;:
+      if not(ask) then null
+      else {
+        &quot;key&quot;: open[1].key,
+        &quot;candidateId&quot;: null,
+        &quot;gateId&quot;: null,
+        &quot;optionIds&quot;: if open[1].key = &quot;risk-indicators&quot; then [&quot;Abnormal spending or behavioural pattern of the payer&quot;, &quot;Unusual information about the device or software access of the payer&quot;, &quot;Malware infection in a session of the authentication procedure&quot;, &quot;Known fraud scenario&quot;, &quot;Abnormal location of the payer&quot;, &quot;High-risk location of the payee&quot;] else null
+      },
+    &quot;basis&quot;: if ask then null else Guide reason,
+    &quot;candidateFindings&quot;: findings,
+    &quot;preferredCandidateId&quot;: if ask or count(Guide outlook.exemptions) = 0 then null else Exemption title(Guide outlook.exemptions[1]),
+    &quot;provisionalCandidateIds&quot;: [],
+    &quot;comparisonLenses&quot;: [],
+    &quot;modelVersion&quot;: &quot;1.0&quot;,
+    &quot;validation&quot;: &quot;SELF_REPORTED&quot;,
+    &quot;placementApproval&quot;: &quot;OUTSIDE_MODEL&quot;
+  }
+}.result</text>
+    </literalExpression>
+  </decision>
+  <textAnnotation id="note_about" textFormat="text/markdown">
+    <text>## What this model decides
+
+**Question:** must a payment service provider apply *strong customer authentication* (SCA) for an action of a user, or does an exemption apply?
+
+**For whom:** people who design or review payment flows and need the rule and its source side by side.
+
+**Result:** the decision **Strong customer authentication**
+- **Required**: the provider applies SCA.
+- **Not required**: an exemption applies. The provider is allowed not to apply SCA.
+- **Must not be applied**: Art. 10a(1), access through an account information service provider.
+
+&gt; This is an example of DMN Workbench. It is not legal advice, and it is not the policy of a bank.</text>
+  </textAnnotation>
+  <textAnnotation id="note_read" textFormat="text/markdown">
+    <text>## How to read the Map
+
+1. Start at the top: **Strong customer authentication**.
+2. One row below: the duties of Art. 13(1) and 14(1) (**SCA always applies**) and the list **Exemptions that apply**.
+3. The long row has one decision for each article, from Art. 10a on the left to Art. 18 on the right.
+4. Below it are the steps that two articles share, and the function **Cumulative limits** for Art. 11 and Art. 16.
+5. The inputs are at the bottom.
+
+Each rule of a table has its clause in the column *Source*. Open **Coverage** to see the test cases of each rule.
+
+The frame **SCA check** has all decisions of the regulation. The part on the right is the guide for the wizard.</text>
+  </textAnnotation>
+  <textAnnotation id="note_out" textFormat="text/markdown">
+    <text>## Not in the model
+
+These clauses are duties of the provider. They give no result for one transaction:
+
+- **Art. 18(3)**: the factors of the risk scoring.
+- **Art. 19(2), (3)**: audit and documents of the fraud rates.
+- **Art. 20(1), (4)**: reports to the competent authorities.
+- **Art. 21(2)**: results of the monitoring for the authorities.
+- **Art. 10a(4)**: the contingency mechanism of Art. 33(4).
+
+One input each, and no more detail:
+
+- **Article 2** and **Art. 21(1)**: yes or no.
+- **Art. 19(1)**: the fraud rate is an input. The model does not calculate it.
+- **Art. 20(2), (3)**: &quot;risk analysis exemption ceased&quot;, yes or no.
+
+Not read: Directive (EU) 2015/2366 (PSD2). It has the general rule for SCA in Art. 97.</text>
+  </textAnnotation>
+  <textAnnotation id="note_assume" textFormat="text/markdown">
+    <text>## Assumptions
+
+The text is silent or not clear in these places. Each one has a line `Assumption:` in the model, and a test case.
+
+1. **Art. 11 and 16**: &quot;(a) and (b) or (c)&quot; is read as &quot;(a), and one of (b) and (c)&quot;.
+2. **Art. 11(c)**: the number of payments counts this payment too.
+3. **Art. 13(1), 14(1)**: the duty to apply SCA wins over an exemption.
+4. **Art. 10a**: does not depend on Article 2 or on Art. 21(1).
+5. **Art. 10a(2), (3)**: paragraph 2 wins.
+6. **Annex**: a payment that is not a card-based payment or a credit transfer has no exemption threshold value.
+7. **No exemption**: SCA is required (Art. 97(1) of the Directive).
+
+Ask the owner of the policy before you use a rule that is an assumption.</text>
+  </textAnnotation>
+  <textAnnotation id="note_source" textFormat="text/markdown">
+    <text>## Source and date
+
+**Commission Delegated Regulation (EU) 2018/389** of 27 November 2017, Articles 10 to 18 and the Annex, with Articles 2 and 19 to 21. OJ L 69, 13.3.2018, p. 23.
+
+Articles 10 and 10a are as changed by **Delegated Regulation (EU) 2022/2360** (OJ L 312, 5.12.2022, p. 1), which applies from **25 July 2023**: 180 days in place of 90 days, and a new rule for account information service providers.
+
+Text read: December 2026. The EU is working on new payment services rules. Check [EUR-Lex](https://eur-lex.europa.eu/eli/reg_del/2018/389/oj) for the text in force.
+
+© European Union, 1998-2026. Reuse is allowed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The model says the rules in its own words. Only the EU law in the Official Journal is authentic.</text>
+  </textAnnotation>
+  <textAnnotation id="note_guide" textFormat="text/markdown">
+    <text>## The guide (for the wizard)
+
+The wizard asks one question at a time. The model decides which one:
+
+1. **Guide questions** lists the questions of the route, in order. The kind of action, the channel and the kind of payment select them.
+2. **Guide outlook** calls the decisions of the regulation two times: with the *least* favourable value for each open answer, and with the *most* favourable value.
+3. When the two results are the same, no later answer can change the result. **SCA guide** stops and gives the result.
+4. If not, it asks the first open question of an exemption that can still apply.
+
+So the guide has **no rules of its own**. A change of a limit in a table of the regulation changes the wizard too.
+
+The wizard asks for bands, not for numbers: &quot;EUR 30 or less&quot; is the value 30. The limits of the bands are the limits of the text, so each band has one result.</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_1" name="DRD">
+      <dmndi:DMNShape id="shape_in_request" dmnElementRef="in_request">
+        <dc:Bounds x="560" y="790" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_since" dmnElementRef="in_since">
+        <dc:Bounds x="1090" y="790" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_view" dmnElementRef="in_view">
+        <dc:Bounds x="170" y="790" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_provider" dmnElementRef="in_provider">
+        <dc:Bounds x="1510" y="790" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_indicators" dmnElementRef="in_indicators">
+        <dc:Bounds x="2010" y="700" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_intake" dmnElementRef="in_intake">
+        <dc:Bounds x="2570" y="790" width="170" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_rts" dmnElementRef="ks_rts">
+        <dc:Bounds x="640" y="62" width="200" height="60"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_amend" dmnElementRef="ks_amend">
+        <dc:Bounds x="60" y="62" width="200" height="60"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_limits" dmnElementRef="bkm_limits">
+        <dc:Bounds x="1090" y="480" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_limited" dmnElementRef="d_limited">
+        <dc:Bounds x="60" y="480" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_renewal" dmnElementRef="d_renewal">
+        <dc:Bounds x="270" y="480" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_aisp" dmnElementRef="d_aisp">
+        <dc:Bounds x="60" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_direct" dmnElementRef="d_direct">
+        <dc:Bounds x="270" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_contactless" dmnElementRef="d_contactless">
+        <dc:Bounds x="480" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_unattended" dmnElementRef="d_unattended">
+        <dc:Bounds x="690" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_trusted" dmnElementRef="d_trusted">
+        <dc:Bounds x="900" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_recurring" dmnElementRef="d_recurring">
+        <dc:Bounds x="1110" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_same" dmnElementRef="d_same">
+        <dc:Bounds x="1320" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_low" dmnElementRef="d_low">
+        <dc:Bounds x="1530" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_corporate" dmnElementRef="d_corporate">
+        <dc:Bounds x="1740" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_etv" dmnElementRef="d_etv">
+        <dc:Bounds x="1950" y="610" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_lowrisk" dmnElementRef="d_lowrisk">
+        <dc:Bounds x="1950" y="480" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_tra" dmnElementRef="d_tra">
+        <dc:Bounds x="1950" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_exemptions" dmnElementRef="d_exemptions">
+        <dc:Bounds x="960" y="205" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_always" dmnElementRef="d_always">
+        <dc:Bounds x="1500" y="205" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_sca" dmnElementRef="d_sca">
+        <dc:Bounds x="1170" y="65" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ds_check" dmnElementRef="ds_check">
+        <dc:Bounds x="30" y="30" width="2160" height="660"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_default" dmnElementRef="bkm_default">
+        <dc:Bounds x="2780" y="610" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_inputs" dmnElementRef="bkm_inputs">
+        <dc:Bounds x="2780" y="480" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_title" dmnElementRef="bkm_title">
+        <dc:Bounds x="2360" y="205" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_answers" dmnElementRef="d_answers">
+        <dc:Bounds x="2570" y="610" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_outlook" dmnElementRef="d_outlook">
+        <dc:Bounds x="2780" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_questions" dmnElementRef="d_questions">
+        <dc:Bounds x="2570" y="340" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_reason" dmnElementRef="d_reason">
+        <dc:Bounds x="2570" y="205" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_guide" dmnElementRef="d_guide">
+        <dc:Bounds x="2570" y="65" width="190" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_about" dmnElementRef="note_about">
+        <dc:Bounds x="60" y="890" width="400" height="380"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_read" dmnElementRef="note_read">
+        <dc:Bounds x="490" y="890" width="400" height="380"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_out" dmnElementRef="note_out">
+        <dc:Bounds x="920" y="890" width="400" height="380"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_assume" dmnElementRef="note_assume">
+        <dc:Bounds x="1350" y="890" width="400" height="380"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_source" dmnElementRef="note_source">
+        <dc:Bounds x="1780" y="890" width="400" height="380"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_guide" dmnElementRef="note_guide">
+        <dc:Bounds x="2360" y="890" width="610" height="380"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
