@@ -14,13 +14,13 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 ## Now
 
-**Version 1.1.0** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan is at
+**Version 1.1.0 is done** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan was at
 https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of
-it is in ONE pull request, from the branch `feat/release-1.1`: the gap check for tables that collect,
+it came in ONE pull request (115): the gap check for tables that collect,
 sources as data, the TCK groups, the automatic update and Linux for the desktop app, the page "Code
 signing policy", the editors for the boxed if, filter, for, some and every, type warnings for FEEL, the
 five points for imported models, the wizard (drag, search, `language` with four more languages,
-`results.fields`), and a view in a window of its own. Left: the merge and the release 1.1.0.
+`results.fields`), and a view in a window of its own. What is left are the checks below.
 
 Checks by Thomas after 1.1.0, each one time: (1) the application to the SignPath Foundation, with
 `docs/code-signing-policy.md` and sign-in with two factors on GitHub; (2) the desktop app 1.1.0 finds the
