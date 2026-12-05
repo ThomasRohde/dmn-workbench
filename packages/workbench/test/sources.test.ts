@@ -77,6 +77,15 @@ describe('source data in the file', () => {
     expect(findByName(back, RISK)!.description ?? '').not.toContain('Source:');
   });
 
+  it('a clause that ends in a full stop keeps its data', () => {
+    const m = loan();
+    apply(m, { op: 'set_source', element: RISK, source: { clause: 'Art. 10.', href: 'https://example.org/a#10', quote: 'the words' } });
+    const el = findByName(m, RISK)!;
+    expect(elementSources(m, el)).toEqual({ sources: [{ clause: 'Art. 10.', href: 'https://example.org/a#10', quote: 'the words' }], ignored: false });
+    const back = again(m);
+    expect(elementSources(back, findByName(back, RISK)!).sources[0].href).toBe('https://example.org/a#10');
+  });
+
   it('an empty list also removes a source that is a line of text only', () => {
     const m = loan();
     findByName(m, RISK)!.description = 'The risk of the applicant.';

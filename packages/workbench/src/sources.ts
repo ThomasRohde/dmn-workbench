@@ -50,7 +50,8 @@ function ours(model: DmnModel, e: XmlElement, inherited?: string): boolean {
 function block(model: DmnModel, owner: Owner, name: string): XmlElement | undefined {
   return owner.extensionElements?.children.filter(isEl).find(c => local(c.name) === name && ours(model, c));
 }
-const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+// A "Source:" line is read without its last full stop or semicolon, so a clause is compared without it too ("Art. 10.").
+const norm = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/[.;]$/, '').toLowerCase();
 /** A clause must fit the text mark: one line, no colon, at most 60 characters. */
 export function clauseProblem(clause: string): string | null {
   const c = clause.replace(/\s+/g, ' ').trim();
