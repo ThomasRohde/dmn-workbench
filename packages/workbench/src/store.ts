@@ -3,6 +3,7 @@
  * undo and redo, and the test results. Components read it with `useStore()` and change it with the
  * functions below.
  */
+import { isMarkdown } from './markdown';
 import { askTile } from './tiles';
 import { onThemeChange, setThemeByHost } from './theme';
 import { useEffect, useState } from 'preact/hooks';
@@ -829,7 +830,7 @@ function describeCheck(model: DmnModel, el: AnyNode) {
 const hasTable = (el: AnyNode) => exprOf(el)?.kind === 'decisionTable';
 
 function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
-  if (el.kind === 'textAnnotation') return { id: el.id, kind: 'textAnnotation', text: el.text, attachedTo: attachedTo(model, el.id).map(x => x.name) };
+  if (el.kind === 'textAnnotation') return { id: el.id, kind: 'textAnnotation', text: el.text, ...(isMarkdown(el) ? { format: 'markdown' } : {}), attachedTo: attachedTo(model, el.id).map(x => x.name) };
   const n = neighbours(model, el.id);
   const e = exprOf(el);
   const out: Record<string, unknown> = {

@@ -421,7 +421,7 @@ describe('notes on the diagram', () => {
     expect(again.diagrams[0].shapes.some(s => s.dmnElementRef === note.id)).toBe(true);
 
     // the summary and get_element list the note and what it is attached to
-    expect(summary().find(e => e.kind === 'textAnnotation')).toEqual({ id: note.id, kind: 'textAnnotation', text, attachedTo: ['Credit risk category', 'Pre-approval'] });
+    expect(summary().find(e => e.kind === 'textAnnotation')).toEqual({ id: note.id, kind: 'textAnnotation', text, format: 'markdown', attachedTo: ['Credit risk category', 'Pre-approval'] });
     expect(summary().find(e => e.name === 'Pre-approval')!.notes).toEqual([{ id: note.id, text }]);
     expect(summary().find(e => e.name === 'Applicant')!.notes).toBeUndefined();
   });

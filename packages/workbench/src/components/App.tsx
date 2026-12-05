@@ -200,9 +200,10 @@ export function App() {
         setState(s.confirm ? { confirm: null } : s.help ? { help: false } : s.ask ? { ask: null } : { goTo: false });
         return;
       }
-      if (mod && key === 'k') { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
+      // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
+      if (mod && key === 'k' && !e.defaultPrevented) { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
-      if (mod && key === 'i' && !e.shiftKey) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }
+      if (mod && key === 'i' && !e.shiftKey && !e.defaultPrevented) { e.preventDefault(); if (s.ask) setState({ ask: null }); else openAsk(); return; }
       if (mod && key === '/') { e.preventDefault(); setState({ help: !s.help }); return; }
       if (e.altKey && !mod && ['1', '2', '3', '4', '5'].includes(e.key) && (s.model || e.key === '5')) {
         e.preventDefault();

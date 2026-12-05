@@ -4,6 +4,7 @@
  * The blocks are made once, from the model. Two renderers write them out: HTML (doc-html.ts), for a wiki page,
  * a document or a mail, and Markdown (doc-markdown.ts). So the two formats always say the same.
  */
+import { isMarkdown, markdownLines, parseMarkdown } from '../markdown';
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from '@dmn-workbench/engine';
 import { exprText, policyLabel, toFeel } from '../describe';
 import { HIT_POLICIES, KIND_LABEL, exprOf, neighbours, type AnyNode } from '../model-ops';
@@ -160,7 +161,13 @@ function logicBlocks(e: Expression | undefined): Block[] {
 
 /** Everything about one element: what it is, what it reads and its logic. Without a heading. */
 export function elementBlocks(model: DmnModel, el: AnyNode): Block[] {
-  if (el.kind === 'textAnnotation') return [p(el.text)];
+  if (el.kind === 'textAnnotation') {
+    if (!isMarkdown(el)) return [p(el.text)];
+    // a note with Markdown: a heading stays a heading, code stays code, and each other line is a paragraph
+    return parseMarkdown(el.text).flatMap((b): Block[] => (b.t === 'code' ? [{ kind: 'code', text: b.text }]
+      : b.t === 'h' ? [h(4, markdownLines([b])[0]?.text ?? '')]
+      : markdownLines([b]).map(l => p('\u00a0\u00a0'.repeat(l.indent) + l.text))));
+  }
   const n = neighbours(model, el.id);
   const facts: { label: string; value: string; code?: boolean }[] = [];
   const add = (label: string, value: string | undefined, isCode = false) => { if (clean(value)) facts.push({ label, value: clean(value), ...(isCode ? { code: true } : {}) }); };

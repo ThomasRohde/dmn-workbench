@@ -26,6 +26,8 @@ import { homeOf, openImportedModel, openImports, placeImported } from '../import
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 import { placeToolbar, withDecorations } from '../toolbar-place';
 import { ValueInline, lineText } from './ValueView';
+import { Markdown, NoteBody } from './Markdown';
+import { isMarkdown } from '../markdown';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -104,6 +106,9 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const [conn, setConn] = useState<{ from: string; x: number; y: number; over: string | null } | null>(null);
   const [menu, setMenu] = useState<{ from: string; at: Point } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** The size of a note while its corner is dragged. */
+  const [resize, setResize] = useState<{ id: string; width: number; height: number } | null>(null);
+  const resizeRef = useRef<{ id: string; sx: number; sy: number; width: number; height: number } | null>(null);
   const [boxMode, setBoxMode] = useState(false);
   const boxModeRef = useRef(false); boxModeRef.current = boxMode;
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
@@ -117,11 +122,12 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   }, [model, s.importsRev]);
   const [palette, setPalette] = useState(false);
   const override = useMemo(() => {
-    if (!drag) return undefined;
+    if (!drag && !resize) return undefined;
     const map = new Map<string, Bounds>();
-    for (const id of drag.ids) { const b = shapeOf(model, id)?.bounds; if (b) map.set(id, { ...b, x: b.x + drag.dx, y: b.y + drag.dy }); }
+    if (drag) for (const id of drag.ids) { const b = shapeOf(model, id)?.bounds; if (b) map.set(id, { ...b, x: b.x + drag.dx, y: b.y + drag.dy }); }
+    if (resize) { const b = shapeOf(model, resize.id)?.bounds; if (b) map.set(resize.id, { ...b, width: resize.width, height: resize.height }); }
     return map;
-  }, [drag, model]);
+  }, [drag, resize, model]);
   const boundsOf = (id: string) => override?.get(id) ?? shapeOf(model, id)?.bounds;
   const edges = useMemo(() => {
     const list = edgeGeometry(model, override);
@@ -203,14 +209,14 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
       const n = createNode(m, kind); id = n.id;
       if (n.kind === 'decisionService' && chosen.length) n.outputDecisions = chosen; else place[id] = at;
     }, { place });
-    if (ok) { select(id); setRenaming(id); }
+    if (ok) nameNew(id, kind);
   };
   const addConnected = (from: string, kind: NodeKind, at: Point) => {
     const place: Record<string, Point> = {};
     let id = '';
     const ok = update(`Add ${KIND_LABEL[kind].toLowerCase()}`, m => { const n = createNode(m, kind); id = n.id; place[id] = at; return connect(m, from, id); }, { place });
     setMenu(null);
-    if (ok) { select(id); setRenaming(id); }
+    if (ok) nameNew(id, kind);
   };
   const removeMany = (ids: string[]) => {
     const list = ids.map(id => findNode(model, id)).filter((n): n is AnyNode => !!n);
@@ -222,6 +228,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     const all = withMembers(model, ids);
     update(all.length === 1 ? 'Move node' : `Move ${all.length} nodes`, m => { for (const id of all) moveShape(m, id, dx, dy); }, { moved: new Map(all.map(id => [id, { x: dx, y: dy }])), key });
   };
+  /** After a node is made: a note opens in its editor, another node gets its name on the Map. */
+  const nameNew = (id: string, kind: NodeKind) => { if (kind === 'textAnnotation') openFocus(id, narrow); else { select(id); setRenaming(id); } };
   const commitRename = (id: string, value: string) => {
     setRenaming(null);
     const n = findNode(model, id);
@@ -245,8 +253,9 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
         { key: 'delete', label: 'Remove from the Map', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany([n.id]) },
       ]
       : [
-        ...(n.kind !== 'textAnnotation' ? [{ key: 'open', label: 'Open in Focus', icon: <IconOpen />, kbd: 'Enter', run: () => openFocus(n.id, narrow) }] : []),
-        { key: 'rename', label: n.kind === 'textAnnotation' ? 'Edit the text' : 'Rename', icon: <IconEdit />, kbd: 'F2', run: () => setRenaming(n.id) },
+        ...(n.kind === 'textAnnotation'
+          ? [{ key: 'open', label: 'Edit the text', icon: <IconEdit />, kbd: 'Enter', run: () => openFocus(n.id, narrow) }]
+          : [{ key: 'open', label: 'Open in Focus', icon: <IconOpen />, kbd: 'Enter', run: () => openFocus(n.id, narrow) }, { key: 'rename', label: 'Rename', icon: <IconEdit />, kbd: 'F2', run: () => setRenaming(n.id) }]),
         ...(n.kind === 'decisionService' ? [{ key: 'fit', label: 'Fit around its decisions', icon: <IconFit />, run: () => { update('Fit the decision service', m => fitService(m, n.id)); } }] : []),
         { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => removeMany([n.id]) },
       ];
@@ -309,6 +318,30 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     setDrag(null);
   };
 
+  // the corner of a selected note changes its size
+  const onResizeDown = (e: PointerEvent, id: string) => {
+    const b = shapeOf(model, id)?.bounds;
+    if (e.button !== 0 || !b) return;
+    e.stopPropagation();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    resizeRef.current = { id, sx: e.clientX, sy: e.clientY, width: b.width, height: b.height };
+  };
+  const onResizeMove = (e: PointerEvent) => {
+    const r = resizeRef.current;
+    if (!r) return;
+    const k = tRef.current.k;
+    setResize({ id: r.id, width: Math.max(100, snap(r.width + (e.clientX - r.sx) / k)), height: Math.max(40, snap(r.height + (e.clientY - r.sy) / k)) });
+  };
+  const onResizeUp = (e: PointerEvent) => {
+    const r = resizeRef.current;
+    resizeRef.current = null;
+    try { (e.currentTarget as Element).releasePointerCapture(e.pointerId); } catch { /* not captured */ }
+    if (r && resize && (resize.width !== r.width || resize.height !== r.height)) {
+      const { width, height } = resize;
+      update('Change the size of the note', m => { const shape = shapeOf(m, r.id); if (shape) { shape.bounds.width = width; shape.bounds.height = height; } });
+    }
+    setResize(null);
+  };
   const onHandleDown = (e: PointerEvent, id: string) => {
     if (e.button !== 0) return;
     e.stopPropagation();
@@ -432,9 +465,9 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
     if (renaming) return;
     const group = s.selectedIds.includes(n.id) ? s.selectedIds : [n.id];
     if (isMenuKey(e)) { e.preventDefault(); e.stopPropagation(); nodeMenu(e.currentTarget as Element, n, e.currentTarget as Element); return; }
-    if (e.key === 'Enter') { e.preventDefault(); if (n.kind === 'textAnnotation') setRenaming(n.id); else openFocus(n.id, narrow); }
+    if (e.key === 'Enter') { e.preventDefault(); openFocus(n.id, narrow); }
     else if (e.key === ' ' && (e.shiftKey || e.ctrlKey || e.metaKey)) { e.preventDefault(); select(n.id, true); }
-    else if (e.key === 'F2') { e.preventDefault(); if (importedInfo(n)) toast('This element is imported. Rename it in its own model.'); else setRenaming(n.id); }
+    else if (e.key === 'F2') { e.preventDefault(); if (importedInfo(n)) toast('This element is imported. Rename it in its own model.'); else if (n.kind === 'textAnnotation') openFocus(n.id, narrow); else setRenaming(n.id); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeMany(group); }
     else if (e.key.startsWith('Arrow') && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
@@ -494,7 +527,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
       <g key={n.id} class={cls} transform={`translate(${b.x} ${b.y})`} data-nozoom data-node={n.id}
         tabindex={isGhost ? -1 : 0} role="button" aria-label={`${imported ? 'Imported ' + KIND_LABEL[n.kind].toLowerCase() : KIND_LABEL[n.kind]}: ${label}${imported?.missing ? ', not found' : ''}${chip ? ', value ' + chip.text : ''}${ghost?.gone.has(n.id) ? ', the proposal removes it' : ''}`} aria-pressed={isSel}
         onPointerDown={isGhost ? undefined : (e: PointerEvent) => onNodeDown(e, n.id)} onPointerMove={onNodeMove} onPointerUp={onNodeUp} onPointerCancel={onNodeUp}
-        onDblClick={isGhost ? undefined : () => (n.kind === 'textAnnotation' ? setRenaming(n.id) : openFocus(n.id, narrow))}
+        onDblClick={isGhost ? undefined : () => openFocus(n.id, narrow)}
         onContextMenu={isGhost || renaming === n.id ? undefined : (e: MouseEvent) => { e.preventDefault(); e.stopPropagation(); nodeMenu(e, n, e.currentTarget as Element); }}
         onFocus={isGhost ? undefined : () => { if (!byPointer.current && !s.selectedIds.includes(n.id) && !dragRef.current) select(n.id); }}
         onKeyDown={isGhost ? undefined : (e: KeyboardEvent) => onNodeKey(e, n)}>
@@ -505,6 +538,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitRename(n.id, (e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(null); }}
                 onBlur={e => { if (renaming === n.id) commitRename(n.id, (e.target as HTMLInputElement).value); }} />
+            : n.kind === 'textAnnotation'
+              ? <NoteBody text={n.text} markdown={isMarkdown(n)} size={`${b.width}x${b.height}`}>{isGhost && <small>{proposalFrom()}</small>}</NoteBody>
             : imported
               ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>{proposalFrom()}</small>}</div>
               : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>{proposalFrom()}</small>}</div>}
@@ -514,6 +549,13 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           <g class={`chip ${chip.tone === 'bad' ? 'bad' : isMain || n.kind === 'inputData' ? 'on' : ''}`} transform={n.kind === 'inputData' ? `translate(${(b.width - cw) / 2} ${b.height - 7})` : `translate(${b.width - cw + 12} ${-11})`}>
             <rect width={cw} height="22" rx="11" />
             <text x={cw / 2} y="15" text-anchor="middle">{chip.text}</text>
+          </g>
+        )}
+        {!isGhost && isMain && n.kind === 'textAnnotation' && s.selectedIds.length === 1 && (
+          <g class="note-resize" transform={`translate(${b.width} ${b.height})`} data-nozoom data-note-resize onPointerDown={(e: PointerEvent) => onResizeDown(e, n.id)} onPointerMove={onResizeMove} onPointerUp={onResizeUp} onPointerCancel={onResizeUp}>
+            <title>Drag to change the size of the note</title>
+            <rect x="-16" y="-16" width="22" height="22" class="note-resize-hit" />
+            <path d="M-10 -2 -2 -10M-6 -2l4 -4" />
           </g>
         )}
         {!isGhost && !renaming && (
@@ -655,7 +697,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           {!many && selected && selB && !drag && !conn && !renaming && !menu && (place => (
             <div class="node-actions" ref={measureBar} data-side={place.side} style={place.style} role="toolbar" aria-label={`Actions for ${nodeLabel(selected)}`}>
               {s.view === 'map' && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => openFocus(selected.id, narrow)} title="Open in Focus (Enter)"><IconOpen />Open</button>}
-              {!importedInfo(selected) && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
+              {selected.kind === 'textAnnotation' && <button class="btn sm" data-note-edit onClick={() => openFocus(selected.id, narrow)} title="Edit the text in Focus (Enter)"><IconEdit />Edit</button>}
+              {!importedInfo(selected) && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
               {importedInfo(selected) && s.importPaths[importedInfo(selected)!.namespace] && <button class="btn sm" data-open-own onClick={() => openImportedModel(importedInfo(selected)!.namespace)} title="Open the model that this element belongs to"><IconImport />Its own model</button>}
               {selected.kind === 'decisionService' && <button class="btn sm" onClick={() => update('Fit the decision service', m => fitService(m, selected.id))} title="Make the frame fit around its decisions"><IconFit />Fit</button>}
               {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
@@ -724,7 +767,7 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
       </aside>
     );
   }
-  if (node.kind === 'textAnnotation') return <aside class="inspector" aria-label="Selected node"><span class="cap">Note</span><p>{node.text}</p></aside>;
+  if (node.kind === 'textAnnotation') return <aside class="inspector" aria-label="Selected node"><span class="cap">Note</span>{isMarkdown(node) ? <Markdown text={node.text} links cls="note-inspect" /> : <p class="note-plain">{node.text}</p>}</aside>;
   const n = neighbours(model, node.id);
   const e = exprOf(node);
   const result = node.kind === 'decision' ? currentResult(s)?.evaluation?.decisions[node.id] : undefined;

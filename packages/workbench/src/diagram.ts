@@ -2,6 +2,7 @@
  * Diagram geometry: where nodes are, where lines touch them, line bends, decision service frames
  * and auto layout. Positions live in `model.diagrams[0]` (DMNDI), so they are saved with the .dmn file.
  */
+import { isMarkdown, markdownLines, parseMarkdown } from './markdown';
 import dagre from '@dagrejs/dagre';
 import type { DmnModel, Diagram, Bounds, Point, DiagramShape, DecisionService, XmlElement } from './engine';
 import { ensureRequirementIds, linksOf, uid, type NodeKind, type Link } from './model-ops';
@@ -141,12 +142,23 @@ export function freeSpot(d: Diagram, size: { width: number; height: number }, ne
 const WIDE = /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
 /** About how wide a text is in the 13px font of a note. */
 const textWidth = (text: string) => [...text].reduce((w, ch) => w + (WIDE.test(ch) ? 13 : 6.6), 0);
-export function noteSize(text: string, width = 220): { width: number; height: number } {
+/** A note with Markdown does not grow past this height by itself. The Map lets the rest of the text fade out. */
+export const NOTE_MAX_HEIGHT = 320;
+export function noteSize(text: string, width = 220, markdown = false): { width: number; height: number } {
   // the label has 28px of padding; lines break between words, so a line is seldom full
   const room = Math.max(60, (width - 28) * 0.94);
+  if (markdown) {
+    // each block has a small gap above it, a heading is a little wider, and a line of a list starts further in.
+    // The fonts of a computer differ, so the text gets a little more room than it seems to need: a note that
+    // is too high shows all of its text, and a note that is too low hides the end.
+    const lines = markdownLines(parseMarkdown(text));
+    const height = lines.reduce((h, l) => h + Math.max(1, Math.ceil(textWidth(l.text) * (l.bold ? 1.2 : 1.08) / Math.max(60, room - 8 - l.indent * 18))) * 18 + (l.gap ? 6 : 0), 24);
+    return { width, height: Math.min(NOTE_MAX_HEIGHT, Math.max(DEFAULT_SIZE.textAnnotation.height, Math.ceil(height / GRID) * GRID)) };
+  }
   const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(textWidth(line) / room)), 0);
   return { width, height: Math.max(DEFAULT_SIZE.textAnnotation.height, Math.ceil((lines * 18 + 12) / GRID) * GRID) };
 }
+const markdownNote = (model: DmnModel, noteId: string) => { const a = model.artifacts.find(x => x.id === noteId); return !!a && a.kind === 'textAnnotation' && isMarkdown(a); };
 
 export type NoteSide = 'right' | 'left' | 'above' | 'below';
 export const NOTE_SIDES: NoteSide[] = ['right', 'left', 'above', 'below'];
@@ -158,7 +170,7 @@ export const NOTE_SIDES: NoteSide[] = ['right', 'left', 'above', 'below'];
  */
 export function placeNote(model: DmnModel, noteId: string, text: string, besideId?: string, at?: Point | NoteSide) {
   const d = mainDiagram(model);
-  const size = noteSize(text);
+  const size = noteSize(text, undefined, markdownNote(model, noteId));
   d.shapes = d.shapes.filter(s => s.dmnElementRef !== noteId);
   let bounds: Bounds;
   if (at && typeof at === 'object') bounds = { x: snap(at.x), y: snap(at.y), ...size };
@@ -179,7 +191,7 @@ export function placeNote(model: DmnModel, noteId: string, text: string, besideI
 /** A note with a new text gets more height when the text needs it. It never gets smaller: the user may have set its size. */
 export function growNote(model: DmnModel, noteId: string, text: string) {
   const shape = shapeOf(model, noteId);
-  if (shape) shape.bounds.height = Math.max(shape.bounds.height, noteSize(text, shape.bounds.width).height);
+  if (shape) shape.bounds.height = Math.max(shape.bounds.height, noteSize(text, shape.bounds.width, markdownNote(model, noteId)).height);
 }
 
 // ------------------------------------------------------------------ decision services
