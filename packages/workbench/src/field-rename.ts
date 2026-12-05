@@ -19,6 +19,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
   const field = owner.components[index];
   const to = newName.trim().replace(/\s+/g, ' ');
   if (!field || !to) return { error: 'The name cannot be empty.', unsure: [] };
+  // inside a filter, `item` is the whole item: a field with that name would take its place
+  if (to === 'item') return { error: 'A field cannot get the name "item": in a filter of a list, "item" means the whole item.', unsure: [] };
   if (owner.components.some((x, i) => i !== index && x.name === to)) return { error: `The field "${to}" exists already.`, unsure: [] };
   const from = field.name;
   if (from === to) return { unsure: [] };
@@ -106,7 +108,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         // a context that builds a value of the type has an entry for the field: its name is not changed here
         if (expected === owner && !e.entries.some(x => !x.variable?.name) && e.entries.some(x => x.variable?.name === from)) doubt = true;
       }
-      else if (e.kind === 'list') for (const item of e.items) walk(item);
+      else if (e.kind === 'list') for (const item of e.items) walk(item, expected); // each item of a list of the type has the type
       else if (e.kind === 'relation') {
         for (const r of e.rows) for (const c of r.cells) walk(c);
         // each row of a relation is a value with one field for each column

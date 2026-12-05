@@ -112,6 +112,7 @@ describe('the rename of a field in a model', () => {
     const owner = model.itemDefinitions.find(d => d.name === 'tApplicant')!;
     expect(renameField(model, null, owner, 0, owner.components[1].name).error).toMatch(/exists already/);
     expect(renameField(model, null, owner, 0, '  ').error).toMatch(/cannot be empty/);
+    expect(renameField(model, null, owner, 0, 'item').error).toMatch(/whole item/);
   });
 
   it('renames the output column of a table that gives a value of the type', () => {
@@ -220,6 +221,10 @@ describe('the rename of a field in a model', () => {
     const owner = model.itemDefinitions.find(d => d.name === 'tOffer')!;
     expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: [] });
     expect(JSON.stringify(decision.expression)).toContain('"columns":[{"name":"interest"},{"name":"term"}]');
+    // the same inside a boxed list of the type
+    decision.expression = { kind: 'list', id: 'list', items: [{ kind: 'relation', id: 'rel', columns: [{ name: 'interest' }, { name: 'term' }], rows: [] }] };
+    expect(renameField(model, null, owner, 0, 'rate')).toEqual({ unsure: [] });
+    expect(JSON.stringify(decision.expression)).toContain('"columns":[{"name":"rate"},{"name":"term"}]');
   });
 
   it('refuses a rename of a field that the type does not have', () => {
