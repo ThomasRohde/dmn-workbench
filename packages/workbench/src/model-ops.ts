@@ -300,6 +300,23 @@ function eachXmlFeelText(node: XmlLike, fn: (text: string) => string) {
     else eachXmlFeelText(child, fn);
   }
 }
+/** True when a part inside the expression gives this name: the item of a loop, a parameter of a function, an entry of a context, or `item` in a filter. */
+export function givesName(expr: Expression | undefined, name: string): boolean {
+  if (!expr) return false;
+  const any = (list: (Expression | undefined)[]) => list.some(e => givesName(e, name));
+  switch (expr.kind) {
+    case 'function': return expr.parameters.some(p => p.name === name) || givesName(expr.body, name);
+    case 'context': return expr.entries.some(e => e.variable?.name === name) || any(expr.entries.map(e => e.expression));
+    case 'filter': return name === 'item' || any([expr.in.expression, expr.match.expression]);
+    case 'for': case 'some': case 'every': return (expr.variable.trim() || 'item') === name || any([expr.in.expression, expr.body.expression]);
+    case 'list': return any(expr.items);
+    case 'relation': return any(expr.rows.flatMap(r => r.cells));
+    case 'invocation': return any([expr.callee, ...expr.bindings.map(b => b.expression)]);
+    case 'conditional': return any([expr.if.expression, expr.then.expression, expr.else.expression]);
+    default: return false;
+  }
+}
+
 /**
  * Changes the FEEL text of every part of an expression.
  * With `local` (the name of a loop item that gets a new name): a part that gives the same name again is left as

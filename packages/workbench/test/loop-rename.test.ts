@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Expression, IteratorExpression } from '@dmn-workbench/engine';
-import { eachFeelText, replaceName } from '../src/model-ops';
+import { eachFeelText, givesName, replaceName } from '../src/model-ops';
 
 const lit = (text: string): Expression => ({ kind: 'literal', text });
 const loop = (variable: string, list: string, body: Expression): IteratorExpression => ({ kind: 'for', variable, in: { expression: lit(list) }, body: { expression: body } });
@@ -37,6 +37,15 @@ describe('a new name for the item of a boxed loop', () => {
     rename(outer, 'order');
     expect(fn.body).toEqual(lit('item + 1'));
     expect(context.entries.map(e => (e.expression as { text: string }).text)).toEqual(['order', 'order * 2', 'item + a']);
+  });
+
+  it('knows a new name that a part inside the loop gives already (the editor then refuses the name)', () => {
+    const inner = loop('order', '[10, 20]', lit('item + order'));
+    expect(givesName(inner, 'order')).toBe(true);
+    expect(givesName({ kind: 'list', items: [{ kind: 'function', parameters: [{ name: 'p' }], body: lit('p') }] }, 'p')).toBe(true);
+    expect(givesName({ kind: 'context', entries: [{ variable: { name: 'a' }, expression: lit('1') }] }, 'a')).toBe(true);
+    expect(givesName(inner, 'other')).toBe(false);
+    expect(givesName(lit('order'), 'order')).toBe(false);
   });
 
   it('leaves "Match" of a filter when the old name is item', () => {

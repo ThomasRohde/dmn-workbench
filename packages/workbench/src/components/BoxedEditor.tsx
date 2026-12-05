@@ -8,8 +8,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { DecisionTable, DmnModel, Expression, InformationItem } from '../engine';
-import { update, show } from '../store';
-import { eachFeelText, findNode, replaceName, typeNames, type AnyNode, type ScopeName } from '../model-ops';
+import { update, show, toast } from '../store';
+import { eachFeelText, findNode, givesName, replaceName, typeNames, type AnyNode, type ScopeName } from '../model-ops';
 import { KINDS, blank, boxesOf, convert, isLoop, itemName, kindLabel, localNames, pathKey, slotOf, summary, type BoxedKind, type Loop, type Path, type Slot } from '../boxed';
 import { uid } from '../model-ops';
 import { LiteralEditor } from './LiteralEditor';
@@ -252,7 +252,7 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
           <div class="params bx-item" role="group" aria-label="The name of one item">
             <span class="cap">One item has the name</span>
             <span class="param"><NameInput ctx={ctx} value={itemName(expr)} label="Name of one item of the list"
-              onName={v => edit<Loop>('Rename the item of the loop', l => { const old = itemName(l); if (old === v) return null; l.variable = v; eachFeelText(l.body.expression, t => replaceName(t, old, v), old); })} /></span>
+              onName={v => edit<Loop>('Rename the item of the loop', l => { const old = itemName(l); if (old === v) return null; if (givesName(l.body.expression, v)) { toast(`A part inside this loop gives the name “${v}” already. Choose another name, or the text would read the wrong value.`, 'error'); return null; } l.variable = v; eachFeelText(l.body.expression, t => replaceName(t, old, v), old); })} /></span>
             <span class="muted">Use this name in “{expr.kind === 'for' ? 'Return' : 'Satisfies'}”.</span>
           </div>
         )}
