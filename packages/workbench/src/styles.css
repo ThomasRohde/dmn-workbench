@@ -988,6 +988,8 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .tile > * { flex: 1 1 0; min-height: 0; min-width: 0; }
 /* the test rail is a tile here: it takes the height of its tile */
 .tile-tests > .rail { max-height: none; border-top: 0; }
+/* also when the user gave the normal test rail a size: that size is not for the tile */
+[data-pane-rail] .tile-tests > .rail:not(.closed) { flex: 1 1 0; min-height: 0; }
 /* the Help is one tile among the others: it has no way "back" */
 .tile-help .hp-back { display: none; }
 .tile-actions { height: 100%; display: flex; align-items: center; gap: 2px; padding: 0 6px; }

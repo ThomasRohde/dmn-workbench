@@ -27,6 +27,9 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     const groups = () => page.locator('.tiles .dv-groupview').count();
     const box = async selector => page.locator(selector).first().boundingBox();
 
+    // the user gave the normal test rail a size before: that size must not hold inside the tile
+    await page.evaluate(() => { document.documentElement.setAttribute('data-pane-rail', ''); document.documentElement.style.setProperty('--pane-rail', '150px'); });
+
     // ---- on with "Tiles" in the top bar
     await page.click('nav.views [data-tiles]');
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
@@ -148,6 +151,18 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     check('tiles: after a reload the same views and groups are there', JSON.stringify((await tabs()).sort()) === tabsBefore && (await groups()) === groupsAfter, JSON.stringify(await tabs()));
 
     check('tiles: a group has one button, to maximize', (await page.locator('.tiles .tile-actions button').count()) === (await groups()));
+
+    // Shift and a drag makes no group that floats over the others
+    const groupsNow = await groups();
+    const tab = await page.locator('.tiles .dv-tab').first().boundingBox();
+    await page.keyboard.down('Shift');
+    await page.mouse.move(tab.x + tab.width / 2, tab.y + tab.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(tab.x + 200, tab.y + 300, { steps: 12 });
+    await page.mouse.up();
+    await page.keyboard.up('Shift');
+    await page.waitForTimeout(300);
+    check('tiles: Shift and a drag makes no floating group', (await page.locator('.tiles .dv-resize-container, .tiles .dv-floating-overlay-host > *').count()) === 0 && (await groups()) === groupsNow, `${groupsNow} to ${await groups()}`);
 
     // ---- back to the normal views, and the choice is remembered
     await page.locator('nav.views button', { hasText: 'Split' }).click();

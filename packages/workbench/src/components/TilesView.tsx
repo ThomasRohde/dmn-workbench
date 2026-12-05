@@ -107,6 +107,8 @@ export function TilesView() {
       theme: theme() === 'dark' ? themeDark : themeLight,
       createComponent: options => new ViewPanel(options.name as PanelId),
       createRightHeaderActionComponent: group => new GroupActions(group, () => api),
+      // only tiles in the grid: no group that floats over the others (Shift and drag), which the layout would not keep
+      disableFloatingGroups: true,
     });
     apiRef.current = api;
     if (!restore(api)) defaultLayout(api);
