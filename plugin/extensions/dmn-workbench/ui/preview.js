@@ -20,7 +20,8 @@
 .wz-v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--wz-n-200); border-radius: 6px; background: #fff; }
 .wz-v-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; font-weight: 400; }
 .wz-v-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--wz-n-600); padding: 7px 12px; background: var(--wz-sand); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
-.wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); }
+/* break-word: a short word such as Medium stays whole, and the column is as wide as its longest word */
+.wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); overflow-wrap: break-word; }
 .wz-v-table tr:last-child td { border-bottom: 0; }
 .wz-v-table th.wz-v-num, .wz-v-table td.wz-v-num { text-align: right; white-space: nowrap; }
 .wz-v-table td.wz-v-date { white-space: nowrap; }

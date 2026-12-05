@@ -8,6 +8,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Wizard: a list of items does not cut its text.** A long column name takes a second line. When a choice
+  with long names does not fit a row, each item is a card, with the help text of each field.
+- **Wizard: a short word in a result table stays whole.** Before, a narrow column could break "Medium" into
+  two lines.
+- **Wizard: the bar of the result keeps one line with a Submit button.** The less used actions show their icon
+  only. Before, the buttons took three lines.
+- **`build-wizard` writes `<name>.wizard.html`** when no output name is given, as the workbench does. Before,
+  it wrote `<name>.html`.
 - **Escape closes Export and Coverage** also when the focus is not inside the dialog, for example right after
   "Go to" opened it.
 - **A dialog that closes does not take the focus from the next window.** When "Go to" opened right after a dialog

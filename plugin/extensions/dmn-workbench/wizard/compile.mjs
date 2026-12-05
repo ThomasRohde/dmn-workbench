@@ -15259,7 +15259,8 @@ var VALUE_VIEW_CSS = `
 .wz-v-scroll { overflow-x: auto; max-width: 100%; border: 1px solid var(--wz-n-200); border-radius: 6px; background: #fff; }
 .wz-v-table { border-collapse: collapse; width: 100%; font-size: 14px; line-height: 20px; font-weight: 400; }
 .wz-v-table th { text-align: left; font-weight: 500; font-size: 13px; color: var(--wz-n-600); padding: 7px 12px; background: var(--wz-sand); border-bottom: 1px solid var(--wz-n-200); white-space: nowrap; }
-.wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); }
+/* break-word: a short word such as Medium stays whole, and the column is as wide as its longest word */
+.wz-v-table td { padding: 7px 12px; border-bottom: 1px solid var(--wz-n-200); vertical-align: top; color: var(--wz-ink); overflow-wrap: break-word; }
 .wz-v-table tr:last-child td { border-bottom: 0; }
 .wz-v-table th.wz-v-num, .wz-v-table td.wz-v-num { text-align: right; white-space: nowrap; }
 .wz-v-table td.wz-v-date { white-space: nowrap; }
@@ -15662,7 +15663,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-row { display: grid; align-items: center; gap: 4px 8px; padding: 6px 4px 6px 8px; }
 .wz-row + .wz-row { border-top: 1px solid var(--wz-n-200); }
 .wz-row-head { padding-top: 7px; padding-bottom: 7px; background: var(--wz-sand); font-size: 13px; line-height: 20px; font-weight: 500; color: var(--wz-n-600); }
-.wz-row-th { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+/* a long column name takes a second line: it is not cut */
+.wz-row-head { align-items: end; }
+.wz-row-th { min-width: 0; padding-left: 2px; overflow-wrap: break-word; }
 .wz-row-unit { margin-left: 4px; font-weight: 400; }
 .wz-row-no { font-size: 12px; font-weight: 700; color: var(--wz-n-500); text-align: center; font-variant-numeric: tabular-nums; }
 .wz-row-tools { display: flex; justify-content: flex-end; }
@@ -15750,6 +15753,11 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* with a Submit button the bar has one action more: the same one line, at each width */
+.wz-result-bar:has(.wz-export-buttons .wz-btn-primary) { flex-wrap: nowrap; }
+.wz-result-bar:has(.wz-btn-primary) .wz-export-buttons { flex-wrap: nowrap; }
+.wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
+.wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 479px) {
   /* a phone: Back is an arrow, and Print is left out (the record can still be copied and downloaded) */
   .wz-result-bar { padding: 10px 12px; gap: 8px; }

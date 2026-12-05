@@ -145,6 +145,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Workbench
 
+- From the two worked examples (5 December 2026), not done: the labels of the fields of a group result
+  cannot be set in the sidecar (the names of the model show); the guided wizard takes no empty text for a
+  label (`labels.noChecks: ''`), and a guided question is a choice only; a Markdown note shows no table; the
+  exports (documentation, diagram) have no command line and no action, only the Export dialog.
 - Two copies of the extension (for the computer, in the project folder, or in the plugin): the app says that
   the canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The program
   cannot tell the user: the extension starts only when its canvas opens, and in this case it never opens. The
