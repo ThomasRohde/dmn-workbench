@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The skill `policy-to-dmn` is firmer about its first step and about assumptions.** The assistant
+  must write the clause list and the scope in the chat as its first answer, and wait for the user
+  before it builds. Each assumption must have a mark `Assumption:` in the model: on the rule, in
+  the description of a decision with a FEEL expression, or in the description of an input that the
+  text does not name. A first check in Copilot showed that the assistant skipped the list and left
+  assumptions without a mark.
+
 ## [0.7.0] - 2026-12-05
 
 ### Changed
