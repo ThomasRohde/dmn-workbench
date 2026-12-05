@@ -51,13 +51,40 @@ proposal waits at a time, so wait for the user between proposals (`get_proposal_
 - A name must be unique in the model.
 - To rename, use `rename_element`. It also changes the name in FEEL, in the tests and in the sidecar.
 - Type names start with `t` in the samples: `tApplicant`. Field names are lower case: `monthly income`.
+- No name of an element or a field has a word of FEEL in it: `and`, `or`, `not`, `in`, `if`, `then`,
+  `else`, `for`, `between`. With such a word, `Access.balance and history`
+  does not read as one name, and each use needs `get value(Access, "balance and history")`. Choose
+  other words: `balance with history`, `over 90 days` in place of `not within 90 days`.
 
 ## Decision table or FEEL expression
 
-- **Decision table**: the answer depends on cases of the inputs (bands, categories, combinations).
-- **FEEL expression**: the answer is a calculation or one condition:
+**A decision table is the first choice.** A reader checks a table row by row, each rule has a note
+for its source, `analyze_table` finds gaps and overlaps, and `get_coverage` shows which test case
+reaches which rule. A long expression gives none of this.
+
+Use a **decision table** when one of these holds:
+
+- The rule has two or more conditions that a reader checks one by one: points (a), (b), (c) of a
+  clause, or a list of "and" and "or".
+- The rule has a limit, a band or a category: "up to EUR 50", "from 18 to 25", "Low, Medium, High".
+- There are more than two answers, or the answer says why (`"Not exempt: over the limit"`).
+- The same inputs give different answers in different cases.
+
+Use a **FEEL expression** only when one of these holds:
+
+- It is a calculation: a sum, a rate, a date, a count of a list.
+- It is one condition that fits on one line with at most two parts: `Amount <= Limit`.
+- It only puts results of other decisions together: `Exemptions[item = true]`, or
   `if Affordability and Credit risk category != "High" then "Approved" else "Referred"`.
-- **BKM**: a calculation with parameters that a decision calls: `Monthly instalment(amount, rate, months)`.
+
+An expression with three or more `and` or `or`, or with an `if` inside an `if`, is a table that is
+not written yet. Write it as a table: one column for each condition, one rule for each case that the
+text names, and the source of each rule in its note. For a yes/no decision with many conditions, a
+good form is one rule for each reason for "no", each with its point of the clause, and a last rule
+for "yes".
+
+Use a **BKM** for a calculation with parameters that a decision calls:
+`Monthly instalment(amount, rate, months)`.
 
 ## A decision table
 
