@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The rename of a field of a data type** now also changes the FEEL text, the output columns and the test
+  cases that use the field. Before, the model broke with no message. When a use cannot be read for sure,
+  the workbench names the element to check.
+
+### Added
+
+- `update_type` takes `renameFields` (each `{from, to}`), so that an assistant can rename a field in the
+  same safe way.
+
 ## [0.9.0] - 2026-12-05
 
 ### Added

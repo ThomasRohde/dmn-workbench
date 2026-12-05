@@ -14,6 +14,12 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 ## Now
 
+**Version 1.0.0** (Thomas, 5 December 2026: "Proceed to implement. When all done and lights are green
+cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: about 20 small pull
+requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of
+the web page), a release candidate, the checks by Thomas, then the tag. Done so far: the rename of a
+type field.
+
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
 - **6. Policy text to DMN** (Thomas follows all recommendations, 4 December 2026, and wants it
@@ -115,8 +121,6 @@ skill text for both. Left: the same check with version 0.8.0. Small thing seen o
 - **The plugin in other places.** The plugin was checked in the Copilot app on 3 December 2026 (the
   canvas opens, the five skills are listed, the agent uses them). Open: add it to the marketplace
   repository of Thomas, if he wants that.
-- **Rename of a type field** does not update FEEL text or test files. (The largest gap in the
-  renames: the model can break without a message at the place of the change.)
 - **Wizard: required fields.** Without `required` in the sidecar no field is marked, and an empty
   field does not stop a step.
 - **New major versions of the libraries.** Dependabot proposes minor and patch versions only, once

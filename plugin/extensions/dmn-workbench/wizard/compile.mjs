@@ -7400,6 +7400,7 @@ __export(src_exports, {
   listImports: () => listImports,
   modelNames: () => modelNames,
   parseDmn: () => parseDmn,
+  renameFieldInFeel: () => renameFieldInFeel,
   renameInFeel: () => renameInFeel,
   resolveImports: () => resolveImports,
   resolveImportsAsync: () => resolveImportsAsync,
@@ -11825,6 +11826,160 @@ function renameInFeel(text, from, to, opts = {}) {
   let out = text;
   for (const s of spans) out = out.slice(0, s.start) + to + out.slice(s.end);
   return out;
+}
+function renameFieldInFeel(text, from, to, types, opts = {}) {
+  if (!text.trim()) return { text, unsure: 0 };
+  const c = compile(text, opts.mode ?? "expression", new NameSet([...opts.names ?? [], from]));
+  if (!c.node) return null;
+  const spans = [];
+  let unsure = 0;
+  const hit = (start, end) => spans.push({ start, end });
+  const memberStart = (from2) => {
+    let p = from2;
+    const skip = (brackets) => {
+      for (; ; ) {
+        if (/\s/.test(text[p] ?? "")) p++;
+        else if (text.startsWith("/*", p)) {
+          const end = text.indexOf("*/", p + 2);
+          p = end < 0 ? text.length : end + 2;
+        } else if (text.startsWith("//", p)) {
+          const end = text.indexOf("\n", p);
+          p = end < 0 ? text.length : end + 1;
+        } else if (brackets && text[p] === ")") p++;
+        else return;
+      }
+    };
+    skip(true);
+    if (text[p] === ".") p++;
+    skip(false);
+    return p;
+  };
+  const nameType = (node, frames) => {
+    if (node.name === "?") return opts.input;
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if ("locals" in f) {
+        if (f.locals.has(node.name)) return f.locals.get(node.name);
+        continue;
+      }
+      if (node.name === "item" && !(f.item !== void 0 && types.has?.(f.item, "item"))) return f.item;
+      if (f.item === void 0) {
+        if (node.name === from && types.ofName(from) === void 0) {
+          unsure++;
+          return void 0;
+        }
+        continue;
+      }
+      if (node.name === from && types.isOwner(f.item)) {
+        const outside = types.isName?.(from) || frames.slice(0, i).some((o) => "locals" in o && o.locals.has(from));
+        if (outside) unsure++;
+        else hit(node.start, node.end);
+        return types.field(f.item, from);
+      }
+      if (node.name === to && types.isOwner(f.item)) unsure++;
+      const t = types.field(f.item, node.name);
+      if (t !== void 0 || types.has?.(f.item, node.name)) return t;
+    }
+    return types.ofName(node.name);
+  };
+  const walk = (node, frames) => {
+    switch (node.type) {
+      case "name":
+        return nameType(node, frames);
+      case "path": {
+        const base = walk(node.expr, frames);
+        if (base === void 0) {
+          if (node.name === from) unsure++;
+          return void 0;
+        }
+        if (node.name === from && types.isOwner(base)) {
+          hit(memberStart(node.expr.end), node.end);
+        }
+        return types.field(base, node.name);
+      }
+      case "filter": {
+        const base = walk(node.expr, frames);
+        walk(node.filter, [...frames, { item: base }]);
+        return base;
+      }
+      case "context": {
+        const locals = /* @__PURE__ */ new Map();
+        const inner = [...frames, { locals }];
+        for (const e of node.entries) locals.set(e.key, walk(e.value, inner));
+        return void 0;
+      }
+      case "for":
+      case "quantified": {
+        const locals = /* @__PURE__ */ new Map();
+        const inner = [...frames, { locals }];
+        if (node.type === "for") locals.set("partial", void 0);
+        for (const it of node.iterators) {
+          const t = walk(it.in, inner);
+          if (it.to) walk(it.to, inner);
+          locals.set(it.name, it.to ? void 0 : t);
+        }
+        const body = walk(node.body, inner);
+        return node.type === "for" ? body : void 0;
+      }
+      case "function": {
+        const locals = /* @__PURE__ */ new Map();
+        for (const p of node.params) locals.set(p.name, void 0);
+        walk(node.body, [...frames, { locals }]);
+        return void 0;
+      }
+      case "call": {
+        node.args.forEach((a) => walk(a, frames));
+        const fn = node.fn;
+        if (fn.type === "name") {
+          const local = frames.some((f) => "locals" in f && f.locals.has(fn.name));
+          return local ? void 0 : types.resultOf?.(fn.name);
+        }
+        walk(fn, frames);
+        return void 0;
+      }
+      case "list": {
+        const all = node.items.map((a) => walk(a, frames));
+        return all.every((t) => t === all[0]) ? all[0] : void 0;
+      }
+      case "if": {
+        walk(node.cond, frames);
+        const a = walk(node.then, frames);
+        const b = walk(node.else, frames);
+        return a === b ? a : void 0;
+      }
+      case "range":
+        walk(node.low, frames);
+        walk(node.high, frames);
+        return void 0;
+      case "unaryCmp":
+      case "neg":
+      case "instanceOf":
+        walk(node.expr, frames);
+        return void 0;
+      case "binary":
+        walk(node.left, frames);
+        walk(node.right, frames);
+        return void 0;
+      case "between":
+        walk(node.expr, frames);
+        walk(node.low, frames);
+        walk(node.high, frames);
+        return void 0;
+      case "in":
+        walk(node.expr, frames);
+        node.tests.forEach((a) => walk(a, frames));
+        return void 0;
+      case "unaryTests":
+        node.tests.forEach((a) => walk(a, frames));
+        return void 0;
+      default:
+        return void 0;
+    }
+  };
+  const type = walk(c.node, []);
+  let out = text;
+  for (const s of spans.sort((a, b) => b.start - a.start)) out = out.slice(0, s.start) + to + out.slice(s.end);
+  return { text: out, unsure, type };
 }
 function checkFeel(text, opts = {}) {
   const c = compile(text, opts.mode ?? "expression", new NameSet(opts.names ?? []));

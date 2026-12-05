@@ -88,7 +88,7 @@ export const OPERATION_FIELDS: Record<string, string[]> = {
   update_annotation: ['annotation', 'note', 'text'],
   remove_annotation: ['annotation', 'note'],
   add_type: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields'],
-  update_type: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields', 'removeFields'],
+  update_type: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields', 'removeFields', 'renameFields'],
   remove_type: ['name'],
   add_test_case: ['name', 'description', 'inputs', 'expect', 'expected'],
   update_test_case: ['name', 'description', 'inputs', 'expect', 'expected', 'newName'],
@@ -333,7 +333,7 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         tests.cases.splice(i, 1);
         break;
       }
-      default: if (!applyExtraOperation(model, op) && !applyImportOperation(model, tests, op)) throw new Error(`The operation "${op.op}" is not known.`);
+      default: if (!applyExtraOperation(model, op, tests) && !applyImportOperation(model, tests, op)) throw new Error(`The operation "${op.op}" is not known.`);
     }
   }
 }

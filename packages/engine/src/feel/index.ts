@@ -190,6 +190,194 @@ export function renameInFeel(text: string, from: string, to: string, opts: { mod
   return out;
 }
 
+/**
+ * What `renameFieldInFeel` must know about the types of a model. `T` is what the caller uses for a type.
+ */
+export interface FieldTypes<T> {
+  /** The type of a name from outside the text (an input, a decision, a parameter). */
+  ofName(name: string): T | undefined;
+  /** The type of a field of a type. */
+  field(type: T, name: string): T | undefined;
+  /** True when the type has a field with this name, also a field with a simple type. Without it, only fields with a type are seen. */
+  has?(type: T, name: string): boolean;
+  /** True when the name is a name from outside the text, of any type. A field with the same name inside a filter is then not sure. */
+  isName?(name: string): boolean;
+  /** The type of the result of a call of this name (a business knowledge model). */
+  resultOf?(name: string): T | undefined;
+  /** True for the type that has the field with the new name. */
+  isOwner(type: T): boolean;
+}
+
+/**
+ * Renames a field of a type in FEEL text: `Applicant.age`, `Applicants[age > 18]`, `for a in Applicants return a.age`.
+ * Only a use that has the type of the field's owner is changed. `unsure` counts the uses of the name as a field
+ * where the type of the value is not known, so they stay as they are. `type` is the type of the whole text.
+ * Returns null when the text has a syntax error.
+ */
+export function renameFieldInFeel<T>(
+  text: string,
+  from: string,
+  to: string,
+  types: FieldTypes<T>,
+  opts: { mode?: FeelMode; names?: string[]; input?: T } = {},
+): { text: string; unsure: number; type?: T } | null {
+  if (!text.trim()) return { text, unsure: 0 };
+  const c = compile(text, opts.mode ?? 'expression', new NameSet([...(opts.names ?? []), from]));
+  if (!c.node) return null;
+  type Frame = { locals: Map<string, T | undefined> } | { item: T | undefined };
+  const spans: { start: number; end: number }[] = [];
+  let unsure = 0;
+  const hit = (start: number, end: number) => spans.push({ start, end });
+
+  /** Where the name of a path starts: after the value, the dot, and the spaces and comments between them. */
+  const memberStart = (from: number): number => {
+    let p = from;
+    const skip = (brackets: boolean) => {
+      for (;;) {
+        if (/\s/.test(text[p] ?? '')) p++;
+        else if (text.startsWith('/*', p)) { const end = text.indexOf('*/', p + 2); p = end < 0 ? text.length : end + 2; }
+        else if (text.startsWith('//', p)) { const end = text.indexOf('\n', p); p = end < 0 ? text.length : end + 1; }
+        else if (brackets && text[p] === ')') p++;
+        else return;
+      }
+    };
+    skip(true);
+    if (text[p] === '.') p++;
+    skip(false);
+    return p;
+  };
+
+  const nameType = (node: Node & { type: 'name' }, frames: Frame[]): T | undefined => {
+    if (node.name === '?') return opts.input;
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if ('locals' in f) {
+        if (f.locals.has(node.name)) return f.locals.get(node.name);
+        continue;
+      }
+      // `item` is the whole item, unless the items have a field with that name
+      if (node.name === 'item' && !(f.item !== undefined && types.has?.(f.item, 'item'))) return f.item;
+      if (f.item === undefined) {
+        // a filter on a value of a type that is not known: the name can be a field of its items
+        if (node.name === from && types.ofName(from) === undefined) { unsure++; return undefined; }
+        continue;
+      }
+      if (node.name === from && types.isOwner(f.item)) {
+        // `list[age]` with a number `age` from outside is the item at that place, not a filter on the field
+        const outside = types.isName?.(from) || frames.slice(0, i).some((o) => 'locals' in o && o.locals.has(from));
+        if (outside) unsure++;
+        else hit(node.start, node.end);
+        return types.field(f.item, from);
+      }
+      // the new name is in use here for something from outside: after the rename it would mean the field
+      if (node.name === to && types.isOwner(f.item)) unsure++;
+      // a field of the items hides the same name further out, also when the field has a simple type
+      const t = types.field(f.item, node.name);
+      if (t !== undefined || types.has?.(f.item, node.name)) return t;
+    }
+    return types.ofName(node.name);
+  };
+
+  const walk = (node: Node, frames: Frame[]): T | undefined => {
+    switch (node.type) {
+      case 'name':
+        return nameType(node, frames);
+      case 'path': {
+        const base = walk(node.expr, frames);
+        if (base === undefined) { if (node.name === from) unsure++; return undefined; }
+        if (node.name === from && types.isOwner(base)) {
+          hit(memberStart(node.expr.end), node.end);
+        }
+        return types.field(base, node.name);
+      }
+      case 'filter': {
+        const base = walk(node.expr, frames);
+        walk(node.filter, [...frames, { item: base }]);
+        return base;
+      }
+      case 'context': {
+        const locals = new Map<string, T | undefined>();
+        const inner = [...frames, { locals }];
+        for (const e of node.entries) locals.set(e.key, walk(e.value, inner));
+        return undefined;
+      }
+      case 'for':
+      case 'quantified': {
+        const locals = new Map<string, T | undefined>();
+        const inner = [...frames, { locals }];
+        if (node.type === 'for') locals.set('partial', undefined);
+        for (const it of node.iterators) {
+          const t = walk(it.in, inner);
+          if (it.to) walk(it.to, inner);
+          locals.set(it.name, it.to ? undefined : t);
+        }
+        const body = walk(node.body, inner);
+        return node.type === 'for' ? body : undefined;
+      }
+      case 'function': {
+        const locals = new Map<string, T | undefined>();
+        for (const p of node.params) locals.set(p.name, undefined);
+        walk(node.body, [...frames, { locals }]);
+        return undefined;
+      }
+      case 'call': {
+        node.args.forEach((a) => walk(a, frames));
+        const fn = node.fn;
+        if (fn.type === 'name') {
+          const local = frames.some((f) => 'locals' in f && f.locals.has(fn.name));
+          return local ? undefined : types.resultOf?.(fn.name);
+        }
+        walk(fn, frames);
+        return undefined;
+      }
+      case 'list': {
+        // a list of values of one type has that type; a mixed list has no type that is sure
+        const all = node.items.map((a) => walk(a, frames));
+        return all.every((t) => t === all[0]) ? all[0] : undefined;
+      }
+      case 'if': {
+        walk(node.cond, frames);
+        const a = walk(node.then, frames);
+        const b = walk(node.else, frames);
+        // the two branches can give values of different types: only the same type is sure
+        return a === b ? a : undefined;
+      }
+      case 'range':
+        walk(node.low, frames);
+        walk(node.high, frames);
+        return undefined;
+      case 'unaryCmp':
+      case 'neg':
+      case 'instanceOf':
+        walk(node.expr, frames);
+        return undefined;
+      case 'binary':
+        walk(node.left, frames);
+        walk(node.right, frames);
+        return undefined;
+      case 'between':
+        walk(node.expr, frames);
+        walk(node.low, frames);
+        walk(node.high, frames);
+        return undefined;
+      case 'in':
+        walk(node.expr, frames);
+        node.tests.forEach((a) => walk(a, frames));
+        return undefined;
+      case 'unaryTests':
+        node.tests.forEach((a) => walk(a, frames));
+        return undefined;
+      default:
+        return undefined;
+    }
+  };
+
+  const type = walk(c.node, []);
+  let out = text;
+  for (const s of spans.sort((a, b) => b.start - a.start)) out = out.slice(0, s.start) + to + out.slice(s.end);
+  return { text: out, unsure, type };
+}
+
 /** Checks the syntax of FEEL text, for an editor. Returns an empty list when the text is fine. */
 export function checkFeel(text: string, opts: { mode?: FeelMode; names?: string[] } = {}): Issue[] {
   const c = compile(text, opts.mode ?? 'expression', new NameSet(opts.names ?? []));

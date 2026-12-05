@@ -164,6 +164,13 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await field.fill('age in years'); await field.press('Tab'); await page.waitForTimeout(300);
   s = await st();
   check('a renamed type field gets its new name in the sidecar', oldField === 'age' && /^      age in years: \{label: Age, unit: years\}/m.test(s.sidecar) && !/^      age:/m.test(s.sidecar), s.sidecar.split('\n').filter(l => /Age/.test(l)).join('|'));
+  // the new name also goes to the FEEL text and to the test cases, so the results stay as they were
+  const uses = await page.evaluate(() => {
+    const s = window.__workbench.getState();
+    const text = JSON.stringify(s.model.drgElements);
+    return { feel: text.includes('Applicant.age in years') && !/Applicant\.age(?! in years)/.test(text), cases: s.tests.cases.every(c => !c.inputs.Applicant || ('age in years' in c.inputs.Applicant && !('age' in c.inputs.Applicant))), errors: s.results.filter(r => r.error).length };
+  });
+  check('a renamed type field gets its new name in the FEEL text and in the test cases', uses.feel && uses.cases && uses.errors === 0, JSON.stringify(uses));
   await page.locator('.focus-head').first().click({ position: { x: 5, y: 5 } }).catch(() => {});
   await page.keyboard.press('Control+z'); await page.waitForTimeout(300);
   s = await st();
