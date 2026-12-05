@@ -3,14 +3,14 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 5 December 2026 (version 0.8.1: the tiles are the default, with a layout menu in the top
+Last update: 5 December 2026 (version 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
 bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.8.1. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0 and 0.8.1 have their tags, each with the installer of the desktop app in the release.
+have version 0.8.2. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1 and 0.8.2 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 

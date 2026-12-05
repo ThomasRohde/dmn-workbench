@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-05
+
 ### Fixed
 
 - **The help matches the app again.** The picture of the screen shows the tiles and the icon buttons
