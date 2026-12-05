@@ -1029,7 +1029,7 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .kind-textAnnotation .node-label.note-md small { display: block; margin-top: 4px; }
 .note-text.clipped { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
 .note-resize { cursor: nwse-resize; } .note-resize-hit { fill: transparent; } .note-resize path { fill: none; stroke: var(--color-sky-500); stroke-width: 1.5; stroke-linecap: round; }
-.inspector .note-inspect { font-size: 14px; line-height: 20px; color: var(--fg-2); } .inspector .note-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+.inspector .note-inspect { font-size: 14px; line-height: 20px; color: var(--fg-2); } .inspector .note-plain, .note-read .note-plain { white-space: pre-wrap; overflow-wrap: anywhere; } .note-read .note-plain { font-size: 14px; line-height: 21px; color: var(--fg-2); }
 /* in Focus: the editor and the formatted text */
 .note-focus .focus-main { min-height: 100%; container-type: inline-size; }
 .note-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }

@@ -42,11 +42,12 @@ const INLINE = new RegExp([
   /!?\[((?:[^[\]\\]|\\.)*)\]\(\s*<?((?:[^\s<>()]|\([^\s<>()]*\))*)>?(?:\s+"[^"]*")?\s*\)/,          // 4, 5: a link or a picture
   /<((?:https?:\/\/|mailto:)[^\s<>]+)>/,                                        // 6: an address between < and >
   /\bhttps?:\/\/[^\s<>]*[^\s<>.,;:!?)\]'"]/,                                    // an address in the text
-  /\*\*(?=\S)([\s\S]*?\S)\*\*/,                                                 // 7: bold
-  /(?<![A-Za-z0-9])__(?=\S)([\s\S]*?\S)__(?![A-Za-z0-9])/,                      // 8: bold
-  /~~(?=\S)([\s\S]*?\S)~~/,                                                     // 9: struck
-  /\*(?=[^\s*])([\s\S]*?[^\s*])\*/,                                             // 10: italic
-  /(?<![A-Za-z0-9_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![A-Za-z0-9_])/,              // 11: italic
+  /\*\*\*(?=[^\s*])([\s\S]*?[^\s*])\*\*\*/,                                       // 7: bold and italic
+  /\*\*(?=\S)([\s\S]*?\S)\*\*(?!\*)/,                                                 // 8: bold
+  /(?<![A-Za-z0-9])__(?=\S)([\s\S]*?\S)__(?![A-Za-z0-9])/,                      // 9: bold
+  /~~(?=\S)([\s\S]*?\S)~~/,                                                     // 10: struck
+  /\*(?=[^\s*])([\s\S]*?[^\s*])\*/,                                             // 11: italic
+  /(?<![A-Za-z0-9_])_(?=[^\s_])([\s\S]*?[^\s_])_(?![A-Za-z0-9_])/,              // 12: italic
   /\n/,
 ].map(r => r.source).join('|'), 'g');
 
@@ -70,9 +71,10 @@ export function parseInline(src: string, depth = 0): Inline[] {
       else for (const x of inner(m[4])) { if (x.t === 'text') text(x.s); else out.push(x); }
     }
     else if (m[6] !== undefined) out.push({ t: 'link', href: m[6], c: [{ t: 'text', s: m[6].replace(/^mailto:/i, '') }] });
-    else if (m[7] !== undefined || m[8] !== undefined) out.push({ t: 'strong', c: inner(m[7] ?? m[8]) });
-    else if (m[9] !== undefined) out.push({ t: 'del', c: inner(m[9]) });
-    else if (m[10] !== undefined || m[11] !== undefined) out.push({ t: 'em', c: inner(m[10] ?? m[11]) });
+    else if (m[7] !== undefined) out.push({ t: 'strong', c: [{ t: 'em', c: inner(m[7]) }] });
+    else if (m[8] !== undefined || m[9] !== undefined) out.push({ t: 'strong', c: inner(m[8] ?? m[9]) });
+    else if (m[10] !== undefined) out.push({ t: 'del', c: inner(m[10]) });
+    else if (m[11] !== undefined || m[12] !== undefined) out.push({ t: 'em', c: inner(m[11] ?? m[12]) });
     else out.push({ t: 'link', href: m[0], c: [{ t: 'text', s: m[0] }] });
   }
   text(src.slice(at));

@@ -8,7 +8,7 @@ import type { DmnModel, TextAnnotation } from '../engine';
 import { update, openFocus } from '../store';
 import { attachedTo, setNoteText, KIND_LABEL } from '../model-ops';
 import { growNote } from '../diagram';
-import { isMarkdown, noteTitle } from '../markdown';
+import { isMarkdown, noteTitle, MARKDOWN } from '../markdown';
 import { createNoteEditor, runNoteCommand, type NoteCommand } from '../note-editor';
 import { proposalFrom } from '../assistant';
 import { Markdown } from './Markdown';
@@ -90,6 +90,8 @@ export function NoteFocus({ model, note, readOnly, proposed, removed, narrow }: 
 
   const about = attachedTo(model, id);
   const plain = !isMarkdown(note);
+  // a plain note is shown as plain text, as the Map shows it, until a change in the editor makes it Markdown
+  const asPlain = plain && draft === note.text;
   return (
     <section class={`focus note-focus${proposed ? ' proposed' : ''}`} aria-label="Focus">
       <div class="focus-main">
@@ -98,7 +100,7 @@ export function NoteFocus({ model, note, readOnly, proposed, removed, narrow }: 
           {about.map(x => <button class={`crumb kind-${x.kind}`} onClick={() => openFocus(x.id, narrow)} title={`Open the ${KIND_LABEL[x.kind].toLowerCase()} "${x.name}"`}>{x.name}</button>)}
         </nav>
         <header class="focus-head">
-          <h1 class="title note-title">{noteTitle({ text: draft, textFormat: 'text/markdown' }) || 'Note'}</h1>
+          <h1 class="title note-title">{noteTitle({ text: draft, textFormat: asPlain ? undefined : MARKDOWN }) || 'Note'}</h1>
           <div class="pills">
             <span class="pill"><KindGlyph kind="textAnnotation" />Note</span>
             {plain && !readOnly && <span class="pill" title="This note is plain text in the file. It is saved as Markdown when you change it here.">Plain text</span>}
@@ -128,7 +130,7 @@ export function NoteFocus({ model, note, readOnly, proposed, removed, narrow }: 
             <div class="note-read" aria-label="The formatted text">
               {shown === 'both' && <span class="cap">As on the Map</span>}
               {proposed && <span class="cap">{proposalFrom()}</span>}
-              {draft.trim() ? <Markdown text={draft} links /> : <p class="muted">The note has no text yet.</p>}
+              {!draft.trim() ? <p class="muted">The note has no text yet.</p> : asPlain ? <p class="note-plain" data-note-plain>{draft}</p> : <Markdown text={draft} links />}
             </div>
           )}
         </div>

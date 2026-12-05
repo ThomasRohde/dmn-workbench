@@ -49,6 +49,13 @@ describe('Markdown of a note: inline', () => {
       { t: 'em', c: [{ t: 'text', s: 'd' }] }, { t: 'text', s: ' ' }, { t: 'del', c: [{ t: 'text', s: 'e' }] }, { t: 'text', s: ' ' }, { t: 'code', s: 'f' },
     ]);
   });
+  it('reads bold and italic together, as the two buttons of the editor write it', () => {
+    expect(parseInline('***both*** and **bold *inside***')).toEqual([
+      { t: 'strong', c: [{ t: 'em', c: [{ t: 'text', s: 'both' }] }] }, { t: 'text', s: ' and ' },
+      { t: 'strong', c: [{ t: 'text', s: 'bold ' }, { t: 'em', c: [{ t: 'text', s: 'inside' }] }] },
+    ]);
+    expect(markdownText('***both***')).toBe('both');
+  });
   it('leaves a name with underscores and a product sign alone', () => {
     expect(parseInline('credit_risk_category and 2 * 3 * 4')).toEqual([{ t: 'text', s: 'credit_risk_category and 2 * 3 * 4' }]);
   });

@@ -148,9 +148,11 @@ export function noteSize(text: string, width = 220, markdown = false): { width: 
   // the label has 28px of padding; lines break between words, so a line is seldom full
   const room = Math.max(60, (width - 28) * 0.94);
   if (markdown) {
-    // each block has a small gap above it, a heading is a little wider, and a line of a list starts further in
+    // each block has a small gap above it, a heading is a little wider, and a line of a list starts further in.
+    // The fonts of a computer differ, so the text gets a little more room than it seems to need: a note that
+    // is too high shows all of its text, and a note that is too low hides the end.
     const lines = markdownLines(parseMarkdown(text));
-    const height = lines.reduce((h, l) => h + Math.max(1, Math.ceil(textWidth(l.text) * (l.bold ? 1.12 : 1) / Math.max(60, room - l.indent * 18))) * 18 + (l.gap ? 6 : 0), 14);
+    const height = lines.reduce((h, l) => h + Math.max(1, Math.ceil(textWidth(l.text) * (l.bold ? 1.2 : 1.08) / Math.max(60, room - 8 - l.indent * 18))) * 18 + (l.gap ? 6 : 0), 24);
     return { width, height: Math.min(NOTE_MAX_HEIGHT, Math.max(DEFAULT_SIZE.textAnnotation.height, Math.ceil(height / GRID) * GRID)) };
   }
   const lines = text.split(/\r?\n/).reduce((n, line) => n + Math.max(1, Math.ceil(textWidth(line) / room)), 0);

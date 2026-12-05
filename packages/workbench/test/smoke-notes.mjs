@@ -159,6 +159,7 @@ export async function notesChecks({ browser, startServer, samples, port, check }
     check('notes: a plain note shows its text as it is, with its marks', !plain.md && plain.text === plainText, JSON.stringify(plain));
     await page.locator('.node[data-node="note_plain"]').dblclick({ position: { x: 30, y: 12 } });
     await page.waitForSelector('.note-focus .note-editor .cm-content');
+    check('notes: Focus shows the plain note as plain text too, with its marks', (await page.locator('.note-read [data-note-plain]').textContent()) === plainText && (await page.locator('.note-read .md').count()) === 0);
     check('notes: a double-click opens the plain note in the editor, with a pill "Plain text"', (await page.locator('.note-focus .pill:has-text("Plain text")').count()) === 1 && (await notes()).find(n => n.id === 'note_plain').textFormat === undefined);
     await page.click('.note-editor .cm-content');
     await page.keyboard.press('Control+End');
