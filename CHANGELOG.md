@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-05
+
 ### Changed
 
 - **The workbench starts with the tiles.** A new user gets the Map, Focus and the tests as tiles.
