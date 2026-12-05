@@ -1,0 +1,135 @@
+// Makes the screenshots of the web page again: 1440 by 900 at scale 2, the font Inter, the sample models.
+// Use: node scripts/shots.mjs [folder for the pictures] [name of one picture]
+// It needs the built extension (npm run build in the root), `npm ci` in this folder, and Playwright.
+import { spawn, execSync } from 'node:child_process';
+import { cp, mkdir, mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const out = process.argv[2] ? resolve(process.argv[2]) : join(repo, 'site/src/assets/shots');
+const only = process.argv[3];
+await mkdir(out, { recursive: true });
+let chromium;
+try { ({ chromium } = await import('playwright')); } catch {
+  const globalRoot = execSync('npm root -g').toString().trim();
+  ({ chromium } = createRequire(join(globalRoot, 'x.js'))('playwright'));
+}
+const ws = await mkdtemp(join(tmpdir(), 'dmnwb-site-'));
+await cp(join(repo, 'packages/workbench/samples'), join(ws, 'samples'), { recursive: true });
+// only the samples that the pictures show
+const shown = /^(loan-pre-approval|fleet-insurance|quote-with-rates|rates)\./;
+for (const name of await readdir(join(ws, 'samples'))) if (!shown.test(name)) await rm(join(ws, 'samples', name), { force: true });
+const inter = (await readFile(join(repo, 'site/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'))).toString('base64');
+const FONT = `@font-face { font-family: "Inter"; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; }
+  :root, body, .app { --font-sans: "Inter", system-ui, sans-serif !important; }`;
+const extension = join(repo, 'plugin/extensions/dmn-workbench/extension.mjs');
+const start = async (port, extra = []) => { const child = spawn(process.execPath, [extension, '--dev', '--port', String(port), '--root', ws, ...extra], { stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise(done => child.stdout.once('data', done)); return child; };
+const servers = [];
+const browser = await chromium.launch({ channel: 'msedge' }).catch(() => chromium.launch());
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let port = 5400;
+
+/** One shot: its own server (so that no state is left from the shot before) and its own page. */
+async function shot(name, file, run, { extra = [], after } = {}) {
+  if (only && only !== name) return;
+  const p = ++port;
+  const server = await start(p, extra); servers.push(server);
+  const url = `http://127.0.0.1:${p}/`;
+  const action = async (n, body = {}) => (await fetch(url + 'dev/action/' + n, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'light', locale: 'en-US' });
+  const page = await context.newPage();
+  await page.goto(url);
+  await page.waitForSelector('.tiles .dv-tab', { timeout: 20000 });
+  await page.addStyleTag({ content: FONT });
+  const opened = await action('open_file', { path: 'samples/' + file });
+  if (opened.error) console.log(name, 'open_file', JSON.stringify(opened).slice(0, 200));
+  await sleep(600);
+  const max = async title => { await page.locator(`.dv-tab:has-text("${title}")`).first().dblclick(); await sleep(400); };
+  const view = async id => { await page.click('[data-layout-menu]'); await page.click(`[data-tile-view="${id}"]`); await sleep(500); };
+  await run({ page, action, max, view, context });
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(720, 2);
+  await sleep(700);
+  // the first font of the page: it must be Inter
+  const fonts = await page.evaluate(() => [...new Set([...document.querySelectorAll('.app *')].slice(0, 400).map(e => getComputedStyle(e).fontFamily.split(',')[0]))].join(' | '));
+  if (after) await after({ page, context, name }); else await page.screenshot({ path: join(out, `${name}.png`) });
+  console.log(name, 'fonts:', fonts);
+  await context.close();
+  server.kill();
+}
+
+try {
+  await shot('tiles', 'loan-pre-approval.dmn', async ({ action }) => {
+    await action('select', { element: 'Credit risk category', testCase: 'Medium risk, can pay' });
+  });
+  await shot('map', 'quote-with-rates.dmn', async ({ action, max, page }) => {
+    await max('Map');
+  });
+  await shot('table', 'loan-pre-approval.dmn', async ({ action, max }) => {
+    await action('select', { element: 'Credit risk category', testCase: 'Medium risk, can pay' });
+    await max('Focus');
+  });
+  await shot('feel', 'fleet-insurance.dmn', async ({ action, max }) => {
+    await action('select', { element: 'Quote summary' });
+    await max('Focus');
+  });
+  await shot('tests', 'loan-pre-approval.dmn', async ({ action, max }) => {
+    await action('select', { element: 'Pre-approval', testCase: 'Score at limit 620' });
+  });
+  await shot('proposal', 'loan-pre-approval.dmn', async ({ action, page }) => {
+    await action('select', { element: 'Credit risk category', testCase: 'Medium risk, can pay' });
+    const r = await action('propose_change', { title: 'Refer applicants at the score limit', summary: 'The case "Score at limit 620" expects "Referred", but rule 2 starts at 620. This change moves a score of 620 from rule 2 to rule 4.', operations: [
+      { op: 'update_rule', decision: 'Credit risk category', rule: 2, when: ['(620..720)', '>= 25'] },
+      { op: 'update_rule', decision: 'Credit risk category', rule: 3, when: ['(620..720)', '< 25'] },
+      { op: 'update_rule', decision: 'Credit risk category', rule: 4, when: ['<= 620', '-'] },
+    ] });
+    if (!r.result?.proposalId) console.log('proposal', JSON.stringify(r).slice(0, 400));
+    await page.waitForSelector('.proposal');
+  });
+  await shot('wizard', 'loan-pre-approval.dmn', async ({ view, max }) => { await view('wizard'); await max('Wizard'); });
+  await shot('help', 'loan-pre-approval.dmn', async ({ view, max, page }) => {
+    await view('help'); await max('Help');
+    await page.locator('[data-toc="focus"]').first().click().catch(() => {});
+    await sleep(300);
+    await page.locator('[data-toc="focus-hit-policies"]').first().click();
+    await sleep(600);
+  });
+  await shot('coverage', 'loan-pre-approval.dmn', async ({ page }) => { await page.click('[data-coverage-open]'); await page.waitForSelector('.coverage-dialog'); });
+
+  // the desktop app: the real page of the bar above the real workbench page
+  await shot('desktop', 'loan-pre-approval.dmn', async ({ action, page }) => {
+    await action('select', { element: 'Pre-approval', testCase: 'Medium risk, can pay' });
+    await page.addStyleTag({ content: `body { padding-top: 36px !important; } [data-theme-choice], .theme-menu { display: none !important; }` });
+  }, { extra: ['--assistant', 'mcp'], after: async ({ page, context, name }) => {
+    const below = await page.screenshot();
+    const barContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'light', bypassCSP: true });
+    const barPage = await barContext.newPage();
+    await barPage.addInitScript(() => {
+      const menus = ['File', 'Edit', 'View', 'Assistant', 'Help'].map(label => ({ label, key: label[0].toLowerCase(), items: [] }));
+      window.desktop = { call: async n => n === 'bar:info' ? { menus, folder: 'samples' } : n === 'bar:size' ? { width: 1200, height: 600 } : null, onChange() {}, onMenu() {} };
+    });
+    await barPage.goto(pathToFileURL(join(repo, 'packages/host-desktop/pages/bar.html')).href);
+    await barPage.waitForSelector('#menus button');
+    await barPage.addStyleTag({ content: `@font-face { font-family: "Inter"; src: url(data:font/woff2;base64,${inter}) format("woff2"); font-weight: 100 900; } html, body, button, * { font-family: "Inter", system-ui, sans-serif !important; }` });
+    await barPage.evaluate(() => document.fonts.ready);
+    await sleep(300);
+    const top = await barPage.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: 1440, height: 36 } });
+    const joined = await context.newPage();
+    await joined.setContent(`<body style="margin:0;position:relative;width:1440px;height:900px;overflow:hidden">
+      <img src="data:image/png;base64,${below.toString('base64')}" style="position:absolute;left:0;top:0;width:1440px;height:900px">
+      <img src="data:image/png;base64,${top.toString('base64')}" style="position:absolute;left:0;top:0;width:1440px;height:36px">
+      <div style="position:absolute;left:0;right:0;top:35px;height:1px;background:#E3E8EB"></div>
+      <svg style="position:absolute;right:0;top:0" width="138" height="36" viewBox="0 0 138 36" fill="none" stroke="#003755" stroke-width="1">
+        <path d="M18 18.500h10M59 13.500h10v10h-10zM110 13l10 10M120 13l-10 10"/></svg></body>`);
+    await sleep(300);
+    await joined.screenshot({ path: join(out, `${name}.png`) });
+  } });
+} finally {
+  await browser.close();
+  for (const s of servers) s.kill();
+  await rm(ws, { recursive: true, force: true }).catch(() => {});
+}
+console.log('done');

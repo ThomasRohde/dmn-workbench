@@ -46,6 +46,21 @@ The screenshots in `src/assets/shots` are 1440 by 900 pixels at scale 2. They sh
 of `packages/workbench/samples` in the development server, with the font Inter. Do not use a
 screenshot that shows a font or a logo that is not free to use, or a path of your computer.
 
+`scripts/shots.mjs` makes all of them again. It starts the development server of the extension for
+each picture, opens a sample model, and sets the font Inter of this folder in the page, so that a
+font of your computer does not show. It needs Playwright and the built extension:
+
+```
+npm run build          (in the root of the repository)
+cd site
+npm ci
+node scripts/shots.mjs
+```
+
+The picture `desktop.png` is put together from two real pages: the page of the title bar of the
+desktop app, and the workbench page as the desktop app shows it. The three window buttons at the
+right are drawn. Look at each picture before you commit it.
+
 ## Icons
 
 `public/favicon.svg` is a copy of `packages/host-desktop/build/icon.svg`. The PNG files (`favicon-32.png`, `favicon-192.png`, `apple-touch-icon.png`) are made from that drawing. If the logo changes, copy the SVG again and make the PNG files again. The apple-touch icon has square corners, because iOS rounds the corners itself.
