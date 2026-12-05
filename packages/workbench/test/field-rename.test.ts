@@ -224,6 +224,13 @@ describe('the rename of a field in a model', () => {
     const owner = model.itemDefinitions.find(d => d.name === 'tOffer')!;
     expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: [] });
     expect(JSON.stringify(decision.expression)).toContain('"columns":[{"name":"interest"},{"name":"term"}]');
+    // a cell of a column with a type that builds the value in its text is named
+    applyOperations(model, parseTests('cases: []\n').doc, [{ op: 'add_type', name: 'tWrap', fields: [{ name: 'offer', typeRef: 'tOffer' }] }]);
+    decision.variable.typeRef = 'tWrap';
+    decision.expression = { kind: 'relation', id: 'rel2', columns: [{ name: 'offer', typeRef: 'tOffer' }], rows: [{ cells: [{ kind: 'literal', id: 'c3', text: '{interest: 5, term: 12}' }] }] };
+    expect(renameField(model, null, owner, 0, 'rate')).toEqual({ unsure: ['Pre-approval'] });
+    owner.components[0].name = 'interest';
+    decision.variable.typeRef = 'tOffers';
     // the same inside a boxed list of the type
     decision.expression = { kind: 'list', id: 'list', items: [{ kind: 'relation', id: 'rel', columns: [{ name: 'interest' }, { name: 'term' }], rows: [] }] };
     expect(renameField(model, null, owner, 0, 'rate')).toEqual({ unsure: [] });

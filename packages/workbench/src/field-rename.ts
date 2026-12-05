@@ -115,12 +115,19 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       }
       else if (e.kind === 'list') for (const item of e.items) walk(item, expected); // each item of a list of the type has the type
       else if (e.kind === 'relation') {
-        for (const r of e.rows) for (const c of r.cells) walk(c);
+        // a cell has the type of its column
+        for (const r of e.rows) r.cells.forEach((c, i) => walk(c, struct(e.columns[i]?.typeRef) ?? (expected && e.columns[i]?.name ? fieldOf(expected, e.columns[i].name) : undefined)));
         // each row of a relation is a value with one field for each column
         if (expected === owner) for (const c of e.columns) if (c.name === from) c.name = to;
       }
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
-      else if (e.kind === 'unsupported') walkXml(e.xml as XmlLike);
+      else if (e.kind === 'unsupported') {
+        // A boxed loop gives a name to each item, and that name can hide a name of the model. Its text is not
+        // changed: the element is named when the text has the field name in it.
+        const xml = JSON.stringify(e.xml);
+        if (!xml.includes('iteratorVariable')) walkXml(e.xml as XmlLike);
+        else if (xml.includes(from)) doubt = true;
+      }
     };
     // for a BKM, `exprOf` gives the body: its parameters are on the function around it
     within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr, 'variable' in el ? struct(el.variable?.typeRef) : undefined));
