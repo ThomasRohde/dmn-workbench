@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **The help matches the app again.** The picture of the screen shows the tiles and the icon buttons
+  of the top bar, and its numbers fit the list under it. The help says that the test cases are the
+  view "Tests" with tiles, and it names the Copilot icon in place of a "spark".
+
 ## [0.8.1] - 2026-12-05
 
 ### Changed

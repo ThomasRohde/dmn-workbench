@@ -118,20 +118,25 @@ const SECTIONS: HelpSection[] = [
         <Sub id="intro-screen">The screen</Sub>
         <ScreenPicture legend={
           <ol class="hp-legend">
-            <li><b>The layout button.</b> The workbench starts with <b>tiles</b>: the Map, Focus and the tests as tabs that you place yourself. Drag a tab to a side of a view to split it, and use the button at the right of the tabs (or a double click on a tab) to maximize a view. The layout button of the top bar opens a menu: the views that are open (also the Wizard and the Help), “Reset layout”, and “One view at a time”. The workbench remembers the layout, also after a new start.</li>
-            <li><b>One view at a time.</b> With this layout the top bar has the names Map, Focus, Split, Wizard and Help. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</li>
-            <li><b>The dividers.</b> Drag the line between two panes to give one of them more room: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. A double click takes the normal size back. The workbench remembers the sizes.</li>
+            <li><b>The layout button.</b> It opens a menu: the views that are open (also the Wizard and the Help), “Reset layout”, and “One view at a time”.</li>
             <li><b>The Map.</b> The decisions, the inputs and the lines between them. Here you build the structure.</li>
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>
-            <li><b>The test rail.</b> The test cases, always at the bottom. The selected case gives the values that you see on the Map and in Focus.</li>
-            <li><b>The top bar.</b> The file name, Undo, Redo, Save, Go to{hasChat() ? ', Ask Copilot' : ''} and Run tests.</li>
-            <li><b>The theme.</b> {hasThemeSelector() ? <>The workbench has a light and a dark theme. At first it follows your system. The button with the sun or the moon in the top bar changes it: as the system, light, dark.</> : <>The workbench has a light and a dark theme. At first it follows your system. Choose another in the menu <Ui>View</Ui> of the app, under <Ui>Theme</Ui>.</>}</li>
+            <li><b>The test rail.</b> The test cases, in the view Tests. The selected case gives the values that you see on the Map and in Focus.</li>
+            <li><b>The top bar.</b> The file name, and then buttons with an icon: Undo, Redo, Save, Export, the layout, the keyboard shortcuts, Go to{hasChat() ? ', Ask Copilot' : ''} and Run tests. Hold the mouse over a button to read its name.</li>
           </ol>
         } />
+        <dl class="hp-defs">
+          <div><dt>Tiles</dt><dd>The workbench starts with tiles: the Map, Focus and the tests are views with a tab, and you place them yourself. Drag a tab to a side of a view to split it. Drag a tab onto another tab to put two views in one place. The button at the right of the tabs, or a double click on a tab, gives one view all the room, and gives the room back.</dd></div>
+          <div><dt>One view at a time</dt><dd>Choose it in the menu of the layout button. Then the top bar has the names Map, Focus, Split, Wizard and Help, and the test rail is at the bottom. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</dd></div>
+          <div><dt>The dividers</dt><dd>Drag the line between two views to give one of them more room. With one view at a time: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. There, a double click takes the normal size back.</dd></div>
+          <div><dt>What is remembered</dt><dd>The layout, the sizes and the theme are kept, also after a new start.</dd></div>
+          <div><dt>The theme</dt><dd>{hasThemeSelector() ? <>The workbench has a light and a dark theme. At first it follows your system. The button with the sun or the moon in the top bar changes it: as the system, light, dark.</> : <>The workbench has a light and a dark theme. At first it follows your system. Choose another in the menu <Ui>View</Ui> of the app, under <Ui>Theme</Ui>.</>}</dd></div>
+        </dl>
         <dl class="hp-views">
           <div><dt>Map</dt><dd>The structure: what reads what.</dd></div>
           <div><dt>Focus</dt><dd>The logic of one node.</dd></div>
-          <div><dt>Split</dt><dd>Map and Focus together.</dd></div>
+          <div><dt>Tests</dt><dd>The test cases and their results.</dd></div>
+          <div><dt>Split</dt><dd>Map and Focus together, with one view at a time.</dd></div>
           <div><dt>Wizard</dt><dd>A questionnaire made from the model.</dd></div>
           <div><dt>Help</dt><dd>This page.</dd></div>
         </dl>
@@ -411,7 +416,7 @@ const SECTIONS: HelpSection[] = [
         <p>The <b>selected case</b> is special. Its values show on the Map, in the table and in the live values of Focus.</p>
 
         <Sub id="tests-rail">The test rail</Sub>
-        <p>The test rail is always at the bottom of the Map, Focus and Split. Each row is a case. Each column is a decision, in the order of the flow.</p>
+        <p>The test rail is the list of the test cases. With tiles it is the view <Ui>Tests</Ui>. With one view at a time it is at the bottom of the Map, Focus and Split. Each row is a case. Each column is a decision, in the order of the flow.</p>
         <RailPicture />
         <ul>
           <li>A cell shows the result of that decision. A check mark means: as expected. A red cell shows what the case expected.</li>
@@ -423,8 +428,8 @@ const SECTIONS: HelpSection[] = [
           <li><b>Warnings.</b> A case can pass for a wrong reason. When an input value does not fit the model, the model reads “no value”, and a rule for “no value” can still give the expected result. So the workbench checks the input of each case: a wrong kind of value, a list in a wrong form, a field or an input that the model does not have, a value that is not allowed, and an input with no value. Such a case has a small <Ui>!</Ui> beside its result and an orange block, and the top says for example “39 passed · 20 with warnings”. Open the case to read the warning. A warning does not make a case fail.</li>
           <li><b>BKM columns.</b> A function has a column too, just before the first decision that calls it. It shows the result of its first call in each case. “×2” means two calls.</li>
           <li>Click a column head to open that decision or function in Focus.</li>
-          <li><Ui>Hide</Ui> makes the rail one line. When a case fails, that line says which one and why.</li>
-          <li><Ui>Run tests</Ui> in the top bar runs all cases again and says how many passed.</li>
+          <li>With one view at a time, <Ui>Hide</Ui> makes the rail one line. When a case fails, that line says which one and why.</li>
+          <li><Ui>Run tests</Ui>, the button with the triangle in the top bar, runs all cases again and says how many passed.</li>
         </ul>
         <KeyList titles={['Test cases']} />
 
@@ -438,7 +443,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>An expected list or group</b> shows as people read it. <Ui>Use the result</Ui> takes the result of the model. <Ui>Edit</Ui> opens the value as a table or as fields. <Ui>Do not check</Ui> removes the expected value. When the check fails, <Ui>What differs?</Ui> opens the result beside the expected value.</li>
           <li>Changes apply at once. <Keys k="Ctrl|Z" /> takes them back.</li>
         </ul>
-        {hasChat() && <p>A failed case has a spark button: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>}
+        {hasChat() && <p>A failed case has a button with the Copilot icon: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>}
 
         <Sub id="tests-file">The tests file</Sub>
         <p>The cases are saved in a YAML file next to the model. For <File>loan-pre-approval.dmn</File> it is <File>loan-pre-approval.tests.yaml</File>.</p>
@@ -568,13 +573,13 @@ results:
     body: () => (
       <>
         <Sub id="copilot-ask">Ask Copilot</Sub>
-        <p>Press <Ui>Ask Copilot</Ui> in the top bar, or <Keys k="Ctrl|I" />. A window opens with requests that fit what is selected. Choose one, change the text if you want, and send it. <Keys k="Ctrl|Enter" /> sends.</p>
+        <p>Press <Ui>Ask Copilot</Ui>, the button with the Copilot icon in the top bar, or <Keys k="Ctrl|I" />. A window opens with requests that fit what is selected. Choose one, change the text if you want, and send it. <Keys k="Ctrl|Enter" /> sends.</p>
         <p>The request goes to Copilot with the context that it needs: the file, the selected node as text, the gap and overlap check, the selected test case with its results, and the problems. You do not have to explain where you are.</p>
         <p>The answer comes in a panel at the side. The chat button in the top bar shows the panel again.</p>
         <p>There are more doors to the same window: <Ui>Ask Copilot</Ui> in the head of Focus, <Ui>Ask Copilot to fix this</Ui> beside a problem, and <Ui>Ask Copilot why</Ui> on a failed test case.</p>
 
         <Sub id="copilot-menus">Copilot where you work</Sub>
-        <p>You do not have to open the window first. Most things on the screen have their own Copilot menu, with the requests that fit that thing. A button with a spark opens it. A right-click opens it too, and so does <Keys k="Shift|F10" /> with the keyboard.</p>
+        <p>You do not have to open the window first. Most things on the screen have their own Copilot menu, with the requests that fit that thing. A button with the Copilot icon opens it. A right-click opens it too, and so does <Keys k="Shift|F10" /> with the keyboard.</p>
         <dl class="hp-defs">
           <div><dt>A node on the Map</dt><dd><Ui>Copilot</Ui> in the small bar under the selected node. Explain it, say why it has this result, write its logic from a description, add test cases for the limits, find gaps and overlaps, simplify the table, split it into smaller decisions, convert a table to FEEL or back, write the description. For an input: suggest a type and allowed values. For a function: write examples.</dd></div>
           <div><dt>Several nodes</dt><dd>Explain how they work together. Tidy the names.</dd></div>
