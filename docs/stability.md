@@ -1,0 +1,89 @@
+# What is stable
+
+This document says what version 1.0.0 of DMN Workbench promises. A promise here means: a later version
+1.x reads your files, runs your tests and answers your assistant in the same way. A change that breaks a
+promise needs version 2.0.0, and the change log says so before.
+
+What is not in this document is not a promise. It can change in any version, with a line in the
+[change log](../CHANGELOG.md).
+
+## Your files
+
+| File | The promise |
+|---|---|
+| `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. |
+| `<name>.tests.yaml` | The format of [tests-file.md](tests-file.md): the keys `model`, `cases`, `name`, `description`, `inputs` and `expect`, and the rules for how a result is compared. A save keeps the comments and the layout of the file. |
+| `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. |
+
+Files with the ending `.yml` are read and written as the files with the ending `.yaml`.
+
+## Marks in the text of a model
+
+| Mark | Where | The promise |
+|---|---|---|
+| `Source: <reference>` | A description or a note. The reference goes to the end of the line. | Coverage and `get_coverage` show it as the source of the element. |
+| `<reference>: <text>` | The note of a rule of a decision table. | The part before the first colon is the source of the rule. |
+| `Assumption: <text>` | A description, a note or the note of a rule. | Coverage and `get_coverage` list it as an assumption. |
+
+The source of a rule stays a mark in text in 1.x. It does not move to other data in the file.
+
+## The actions for an assistant
+
+The names of the actions, their fields and the names of the operations of `propose_change` are the list in
+[copilot-actions.md](copilot-actions.md). The promise:
+
+- An action or an operation of that list is not removed and not renamed.
+- A field of today keeps its name and its meaning. A new field is optional.
+- An answer can get new fields. A field of an answer of today keeps its name.
+- A change of the model, the tests or the sidecar by an assistant is always a proposal. The user accepts or
+  rejects it. No action writes without that step.
+
+The same list is what the MCP server of the desktop app offers as tools ([mcp-server.md](mcp-server.md)).
+
+## The built wizard
+
+- A built wizard is one HTML file. It makes no network request, and it runs from a file, from a web
+  server and in a frame (for example in Microsoft Teams or SharePoint).
+- A wizard that was built with one version keeps working: the file has its own copy of the engine.
+- The message of the Submit button is the one in [wizard-sidecar.md](wizard-sidecar.md), part "Submit":
+  `type: 'dmn-wizard:submit'` with `version: 1`, and the answer `type: 'dmn-wizard:submitted'`. A new
+  field can come. A field of today keeps its name. A change of the shape gets a new `version`.
+
+## Where it runs
+
+| Host | The promise |
+|---|---|
+| GitHub Copilot app, version 1.5 and later | The canvas extension, with all functions. |
+| GitHub Copilot app, version 1.1.30 | The canvas extension starts in a second way for this version. It stays until a 1.x version says in the change log that 1.5 is the oldest app. |
+| Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. |
+| A browser, Microsoft Teams, SharePoint | The built wizard (see above). |
+
+## What is not promised
+
+- **The TypeScript functions of the packages** (`packages/engine`, `packages/wizard` and the others). They
+  are internal. [engine-api.md](engine-api.md) describes them for people who work on the code, and they can
+  change in any version. The packages are not published to npm.
+- **The look of the workbench**: the place of a button, a colour, a key, the text of a message.
+- **The text of the skills** for the assistant, and the text that the help shows.
+- **The exact bytes of a built wizard file or of an export.** Two versions can write different files from the
+  same model.
+
+## Known limits
+
+These are the limits that a new user meets first. The full list is in [TODO.md](../TODO.md), part "Later".
+
+- **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 124 results (the largest groups:
+  flags of regular expressions in `matches`, Java functions, some type conversions, the equality of time
+  zones). Java and PMML functions are kept in the file but not evaluated.
+- **Boxed expressions.** Conditional, filter, for, some and every are evaluated, but the workbench shows them
+  and cannot edit them.
+- **No static types for FEEL.** A type error shows when a test case runs, not while you type.
+- **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
+  compared with `<`, very large numbers). For a table with the hit policy COLLECT, a gap can be a correct
+  answer: an empty list.
+- **Imported models** are read only in the model that imports them, and only files of the workspace load.
+- **The wizard** saves nothing between visits, and its built-in words are English (a sidecar can replace
+  them).
+- **One window.** A view cannot be moved to a window of its own yet.
+- **Two copies of the extension** (for the computer and in the project folder): the Copilot app then does
+  not open the canvas. Remove one copy.

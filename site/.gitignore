@@ -4,3 +4,6 @@ dist/
 # made by scripts/pack-extension.mjs
 public/download/
 src/data/release.json
+# made by scripts/pack-examples.mjs
+public/examples/
+src/data/examples.json

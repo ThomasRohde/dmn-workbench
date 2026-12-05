@@ -1,6 +1,8 @@
-// Makes the screenshots of the web page again: 1440 by 900 at scale 2, the font Inter, the sample models.
+// Makes the screenshots of the web page again: 1440 by 900 at scale 2, the font Inter, the sample models
+// and the two worked examples of the folder examples/.
 // Use: node scripts/shots.mjs [folder for the pictures] [name of one picture]
 // It needs the built extension (npm run build in the root), `npm ci` in this folder, and Playwright.
+// The pictures of the example wizards need the built wizards too: npm run examples in the root.
 import { spawn, execSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -19,6 +21,8 @@ try { ({ chromium } = await import('playwright')); } catch {
 }
 const ws = await mkdtemp(join(tmpdir(), 'dmnwb-site-'));
 await cp(join(repo, 'packages/workbench/samples'), join(ws, 'samples'), { recursive: true });
+// the worked examples, without the built wizards and the exports
+await cp(join(repo, 'examples'), join(ws, 'examples'), { recursive: true, filter: source => !/\.(html|svg)$/.test(source) });
 // only the samples that the pictures show
 const shown = /^(loan-pre-approval|fleet-insurance|quote-with-rates|rates)\./;
 for (const name of await readdir(join(ws, 'samples'))) if (!shown.test(name)) await rm(join(ws, 'samples', name), { force: true });
@@ -44,7 +48,7 @@ async function shot(name, file, run, { extra = [], after } = {}) {
   await page.goto(url);
   await page.waitForSelector('.tiles .dv-tab', { timeout: 20000 });
   await page.addStyleTag({ content: FONT });
-  const opened = await action('open_file', { path: 'samples/' + file });
+  const opened = await action('open_file', { path: file.includes('/') ? file : 'samples/' + file });
   if (opened.error) console.log(name, 'open_file', JSON.stringify(opened).slice(0, 200));
   await sleep(600);
   const max = async title => { await page.locator(`.dv-tab:has-text("${title}")`).first().dblclick(); await sleep(400); };
@@ -59,6 +63,23 @@ async function shot(name, file, run, { extra = [], after } = {}) {
   console.log(name, 'fonts:', fonts);
   await context.close();
   server.kill();
+}
+
+/** A picture of a built wizard file, 1200 by 800, with the font Inter. */
+async function wizardShot(name, file, run) {
+  if (only && only !== name) return;
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, deviceScaleFactor: 2, colorScheme: 'light', locale: 'en-US', bypassCSP: true });
+  const page = await context.newPage();
+  await page.goto(pathToFileURL(join(repo, 'examples', file)).href);
+  await page.addStyleTag({ content: `${FONT} html, body, body * { font-family: "Inter", system-ui, sans-serif !important; }` });
+  await run(page);
+  await page.evaluate(() => document.fonts.ready);
+  await page.mouse.move(600, 2);
+  await sleep(400);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: join(out, `${name}.png`) });
+  console.log(name, 'fonts:', await page.evaluate(() => [...new Set([...document.querySelectorAll('body *')].slice(0, 300).map(e => getComputedStyle(e).fontFamily.split(',')[0]))].join(' | ')));
+  await context.close();
 }
 
 try {
@@ -107,6 +128,24 @@ try {
     await sleep(600);
   });
   await shot('coverage', 'loan-pre-approval.dmn', async ({ page }) => { await page.click('[data-coverage-open]'); await page.waitForSelector('.coverage-dialog'); });
+
+  // the two worked examples: the Map with a note open in Focus, and the built wizard
+  await shot('example-psd2', 'examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn', async ({ page }) => {
+    await page.locator('.map [data-node="note_about"]').first().focus(); await page.keyboard.press('Enter'); await sleep(500);
+    await page.click('.note-mode button:has-text("Read")'); await page.evaluate(() => document.querySelector('.map [title="Show the whole diagram"]')?.click()); await sleep(500);
+  });
+  await shot('example-dr', 'examples/aws-disaster-recovery/disaster-recovery-plan.dmn', async ({ page }) => {
+    await page.locator('.map [data-node="note_about"]').first().focus(); await page.keyboard.press('Enter'); await sleep(500);
+    await page.click('.note-mode button:has-text("Read")'); await page.evaluate(() => document.querySelector('.map [title="Show the whole diagram"]')?.click()); await sleep(500);
+  });
+  await wizardShot('example-psd2-wizard', 'psd2-sca-exemptions/psd2-sca-exemptions.wizard.html', async page => {
+    await page.locator('[data-action="start"]').click().catch(() => {});
+    await sleep(300);
+  });
+  await wizardShot('example-dr-wizard', 'aws-disaster-recovery/disaster-recovery-plan.wizard.html', async page => {
+    await page.locator('[data-action="start"]').click().catch(() => {});
+    await sleep(300);
+  });
 
   // the desktop app: the real page of the bar above the real workbench page
   await shot('desktop', 'loan-pre-approval.dmn', async ({ action, page }) => {

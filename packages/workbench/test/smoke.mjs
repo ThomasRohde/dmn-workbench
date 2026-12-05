@@ -29,7 +29,7 @@ import { coverageChecks } from './smoke-coverage.mjs';
 import { tilesChecks } from './smoke-tiles.mjs';
 import { notesChecks } from './smoke-notes.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
-import { helpChecks } from './smoke-help.mjs';
+import { helpChecks, helpWithoutModelChecks } from './smoke-help.mjs';
 import { importsChecks } from './smoke-imports.mjs';
 import { neutralChecks } from './smoke-neutral.mjs';
 
@@ -588,6 +588,9 @@ try {
   }
 
   // ---------------------------------------------------------------- a host without Copilot
+  if (!ONLY || ONLY === 'help') {
+    try { await helpWithoutModelChecks({ browser, startServer, port: PORT + 9, check }); } catch (e) { check('the part for the help without a model ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
+  }
   if (!ONLY || ONLY === 'neutral') await neutralChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 2, check });
   if (!ONLY || ONLY === 'export') {
     try { await exportChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 4, check }); } catch (e) { check('the export part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }

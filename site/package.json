@@ -4,7 +4,7 @@
   "type": "module",
   "description": "The public web page of DMN Workbench (GitHub Pages).",
   "scripts": {
-    "pack": "node scripts/pack-extension.mjs",
+    "pack": "node scripts/pack-extension.mjs && node scripts/pack-examples.mjs",
     "dev": "npm run pack && astro dev",
     "build": "npm run pack && astro build",
     "preview": "astro preview"

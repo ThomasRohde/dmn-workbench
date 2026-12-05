@@ -33,6 +33,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The web page has a part "Examples".** It shows the two worked examples with their numbers and pictures. You can
+  open each wizard in the browser, read each model as a document, and download each example as a zip file with
+  the built wizard in it.
+- **A link "Examples"** on the start page of the desktop app and at the start of the Help. It opens the
+  part "Examples" of the web page.
+- **A new document, "What is stable"** (`docs/stability.md`): what a version 1.x promises to keep, and what
+  it does not promise.
 - **Two worked examples**, in the new folder `examples/`: the exemptions from strong customer authentication
   of PSD2 (banking, 22 decisions, 139 test cases, a guided wizard) and a disaster recovery and backup plan
   from the AWS Well-Architected Framework (IT, 15 decisions, 79 test cases, a form wizard). Each one has its

@@ -19,7 +19,8 @@ cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: a
 requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of
 the web page), a release candidate, the checks by Thomas, then the tag. Done so far: the rename of a
 type field, `required` on a step of a wizard, test files and sidecars that end in `.yml`, Escape in Export and Coverage,
-the quality gates in CI, the two examples in `examples/` (they are tests too).
+the quality gates in CI, the two examples in `examples/` (they are tests too),
+the wizard faults that the examples found, the document "What is stable" and the link "Examples".
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
@@ -95,7 +96,7 @@ skill text for both. Left: the same check with version 0.8.0.
   there is one without a personal path and without a font that is not free. Make the screenshots
   again when the look of the workbench changes (see `site/README.md`).
 - **Help text review.** Much of the help was written from the code. Read it against the product and
-  correct it; add "Help without an open model" to the browser test.
+  correct it. ("Help without an open model" is in the browser test since 5 December 2026.)
 - **More quality gates.** CI has a small set since 5 December 2026: `npm run check:format` (the rules of
   `.editorconfig`, no `debugger`, no test with `.only`), TypeScript with `noUnusedLocals` and
   `noFallthroughCasesInSwitch`, `npm audit` for the packages that run, and the browser tests of the wizard.

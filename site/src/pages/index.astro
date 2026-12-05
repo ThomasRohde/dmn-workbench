@@ -4,6 +4,7 @@ import '../styles/site.css';
 import { getImage } from 'astro:assets';
 import Shot from '../components/Shot.astro';
 import release from '../data/release.json';
+import examplesData from '../data/examples.json';
 import tiles from '../assets/shots/tiles.png';
 import map from '../assets/shots/map.png';
 import feel from '../assets/shots/feel.png';
@@ -14,6 +15,10 @@ import table from '../assets/shots/table.png';
 import tests from '../assets/shots/tests.png';
 import coverage from '../assets/shots/coverage.png';
 import desktop from '../assets/shots/desktop.png';
+import examplePsd2 from '../assets/shots/example-psd2.png';
+import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
+import exampleDr from '../assets/shots/example-dr.png';
+import exampleDrWizard from '../assets/shots/example-dr-wizard.png';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const download = `${base}download/${release.file}`;
@@ -29,6 +34,44 @@ const description = 'A canvas extension for the GitHub Copilot app, and a deskto
 const og = await getImage({ src: tiles, format: 'png', width: 1200 });
 const ogUrl = new URL(og.src, Astro.site).href;
 const pageUrl = new URL(base, Astro.site).href;
+
+// The numbers and the files of the examples come from scripts/pack-examples.mjs.
+const examples = [
+  {
+    id: 'psd2-sca-exemptions',
+    data: examplesData.examples['psd2-sca-exemptions'],
+    field: 'Banking · from a legal text',
+    title: 'PSD2: is strong customer authentication necessary?',
+    text: 'Must a payment service provider apply strong customer authentication for an action of a user, or does an exemption apply? The model follows Articles 10 to 18 of Commission Delegated Regulation (EU) 2018/389, as amended in 2022.',
+    points: [
+      'Each exemption is one decision table. The result gives the reason and the article',
+      'The wizard is a guide. It asks only the questions that can still change the result',
+      'Notes on the Map say what the model decides, what it leaves out and which assumptions it makes',
+    ],
+    note: 'The example is not legal advice.',
+    shot: examplePsd2,
+    shotAlt: 'The PSD2 example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “What this model decides”. The tile Tests says: 139 passed.',
+    wizardShot: examplePsd2Wizard,
+    wizardAlt: 'The wizard of the PSD2 example. Step 1 of 7 asks: What does the user do? Under the question are the reason for the question and its source in the regulation.',
+  },
+  {
+    id: 'aws-disaster-recovery',
+    data: examplesData.examples['aws-disaster-recovery'],
+    field: 'IT · from a framework',
+    title: 'A disaster recovery and backup plan',
+    text: 'Which recovery strategy, which locations and which backups does one workload in the cloud need, and where is the plan of today below the practices? The model follows the Reliability pillar of the AWS Well-Architected Framework.',
+    points: [
+      'The inputs are structures and a list: the workload, its data stores and the plan of today',
+      'The wizard is a form with three steps. It gives a plan with findings, and a record to copy',
+      'Each limit that the framework does not give is marked as an assumption that you can change',
+    ],
+    note: 'The example is not from AWS and is not approved by AWS.',
+    shot: exampleDr,
+    shotAlt: 'The disaster recovery example in the workbench, as three tiles. The Map shows the decisions and the notes. Focus shows the note “Disaster recovery and backup plan”. The tile Tests says: 79 passed.',
+    wizardShot: exampleDrWizard,
+    wizardAlt: 'The wizard of the disaster recovery example. Step 1 of 3, The workload and its objectives, asks for the name, the impact on the business and the two recovery objectives.',
+  },
+];
 
 const skills = [
   ['dmn-workbench', 'To drive the canvas: read first, propose a change, and wait for you.'],
@@ -80,6 +123,7 @@ const hitPolicies = [
       <nav class="nav-links" aria-label="Sections">
         <a href="#dmn">DMN and FEEL</a>
         <a href="#tour">Tour</a>
+        <a href="#examples">Examples</a>
         <a href="#desktop">Desktop app</a>
         <a href="#install">Install</a>
         <a href={repo}>GitHub</a>
@@ -359,6 +403,56 @@ const hitPolicies = [
             <p>The Help view is the user manual. It has FEEL examples that you can change and run, and it shows each hit policy on a small table with a value that you can change. A question mark on each part of the screen opens the correct page.</p>
           </div>
           <Shot src={help} alt="The Help view on the page Hit policies. A small table shows what each hit policy gives for a score that you can change." />
+        </div>
+      </div>
+    </section>
+
+    <!-- ------------------------------------------------------------ examples -->
+    <section class="examples" id="examples">
+      <div class="wrap">
+        <p class="kicker">Examples</p>
+        <h2>Two full models, from banking and from IT</h2>
+        <p class="section-lead">Each example is a real question with a public source. It has the model, the test cases, the source of each rule, the assumptions, a wizard and a document. Open the wizard here in your browser, or download the folder and open it in the workbench.</p>
+
+        {examples.map(e => (
+          <article class="example">
+            <div class="example-text">
+              <p class="way-label">{e.field}</p>
+              <h3>{e.title}</h3>
+              <p>{e.text}</p>
+              <dl class="example-facts">
+                <div><dt>{e.data.decisions}</dt><dd>decisions</dd></div>
+                <div><dt>{e.data.rules}</dt><dd>rules, each with a source or the mark of an assumption</dd></div>
+                <div><dt>{e.data.cases}</dt><dd>test cases, all pass</dd></div>
+              </dl>
+              <ul class="ticks">
+                {e.points.map(point => <li>{point}</li>)}
+              </ul>
+              <div class="example-cta">
+                <a class="btn primary" href={`${base}examples/${e.data.wizard}`} target="_blank" rel="noopener">Try the wizard</a>
+                <a class="btn" href={`${base}examples/${e.data.file}`} download>
+                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+                  Download the example
+                </a>
+              </div>
+              <p class="small">The download is a zip file of {Math.round(e.data.bytes / 1024)} KB. Also: <a href={`${base}examples/${e.data.docs}`} target="_blank" rel="noopener">the model as a document</a> and <a href={`${repo}/tree/main/examples/${e.id}`}>the folder on GitHub</a>. {e.note}</p>
+            </div>
+            <div class="example-shots">
+              <Shot src={e.shot} alt={e.shotAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+              <Shot src={e.wizardShot} alt={e.wizardAlt} sizes="(min-width: 1000px) 640px, 94vw" />
+            </div>
+          </article>
+        ))}
+
+        <div class="example-open">
+          <h3>Open an example in the workbench</h3>
+          <ol class="mini-steps">
+            <li>Download the example and unzip it. Put the folder in your project, or open it with “Open folder” in the desktop app.</li>
+            <li>Open the <code>.dmn</code> file. The workbench shows three tiles: the Map, Focus and Tests. Read the notes on the Map first. Select a note, and Focus shows its full text.</li>
+            <li>In the tile Tests, all test cases pass. Select “Coverage” there: each rule has a test case and a source.</li>
+            <li>Change a limit in a decision table. The tile Tests shows at once which cases fail.</li>
+          </ol>
+          <p class="small">Both examples in one file: <a href={`${base}examples/${examplesData.all.file}`} download>{examplesData.all.file}</a> ({Math.round(examplesData.all.bytes / 1024)} KB). The examples are not advice. Each folder has a README that gives the source and the assumptions.</p>
         </div>
       </div>
     </section>

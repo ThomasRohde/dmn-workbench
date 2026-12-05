@@ -61,6 +61,18 @@ A model is up to four files with the same name, next to each other:
 | `name.diagram.png`, `name.diagram.svg` | The diagram as a picture, written by Export. |
 | `name.docs.html`, `name.docs.md` | The documentation of the model, written by Export: a page that prints well, and Markdown. |
 
+## Examples
+
+The folder [`examples`](examples/README.md) has two full models. Each one has its test cases, the
+source of each rule, its assumptions, a wizard and the documentation export.
+
+| Example | What it decides |
+|---|---|
+| [`psd2-sca-exemptions`](examples/psd2-sca-exemptions/README.md) | Banking. Must a payment service provider apply strong customer authentication, or does an exemption apply? From Commission Delegated Regulation (EU) 2018/389. 22 decisions, 139 test cases, a guided wizard. |
+| [`aws-disaster-recovery`](examples/aws-disaster-recovery/README.md) | IT. A disaster recovery and backup plan for one workload, from the Reliability pillar of the AWS Well-Architected Framework. 15 decisions, 79 test cases, a form wizard. |
+
+The examples are tests too: `npm test` runs their test cases and builds their wizards.
+
 ## Install the desktop app (Windows)
 
 1. Get `DMN-Workbench-Setup-<version>.exe` from the newest
@@ -233,6 +245,7 @@ both.
 | `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/plugin/marketplace.json` | The marketplace file. It lets the Copilot app and the command line install the plugin by name. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
+| `examples` | Two worked examples, from banking and from IT. `npm run examples` builds their wizards. They are tests too. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |
@@ -251,8 +264,9 @@ installer of the desktop app.
 - These TCK numbers are from the run on 1 December 2026. They are in the
   [engine README](packages/engine/README.md).
 - The engine does not evaluate Java functions and PMML functions. It keeps them in the file.
-- The browser tests of the wizard do not run in CI.
 
+[docs/stability.md](docs/stability.md) says what a version 1.x promises to keep: the files, the
+marks for sources and assumptions, the actions for an assistant, the built wizard and the hosts.
 [TODO.md](TODO.md) has the full list of open work and known limits. See also
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -260,6 +274,7 @@ installer of the desktop app.
 
 - [packages/engine/README.md](packages/engine/README.md): the engine, its API and its limits.
 - [packages/wizard/README.md](packages/wizard/README.md): the wizard, the sidecar and the HTML file.
+- [docs/stability.md](docs/stability.md): what is stable in version 1.x, and what is not promised.
 - [docs/README.md](docs/README.md): the reference documents. They cover the architecture, the
   engine API, the wizard sidecar, the tests file, the Copilot actions, the desktop app and the MCP
   server.
