@@ -75,6 +75,7 @@ Follow the skill `dmn-modeling`. Three additions for a policy text:
 - **A decision for each step that has a name in the text.** "Compensating factor", "low-value
   exemption", "minimum decision credit score": each one is a decision, not a part of a long
   expression. Then each one has its own description, its own source and its own test results.
+- **A Rule clause is a decision table**, not a long expression (see `dmn-modeling`).
 - **Choose the hit policy from the words of the text.** See "Hit policy patterns" in `dmn-modeling`:
   "each exemption that applies" is a list (COLLECT), "the highest category applies" is a maximum,
   "one of the following combinations" is a list of alternatives.

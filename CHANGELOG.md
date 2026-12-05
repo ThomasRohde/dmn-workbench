@@ -19,6 +19,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- **The skills say when a decision is a table and when it is a FEEL expression.** A decision table is now the first choice: for a rule with two or more conditions, with a limit or a band, or with more than two answers. A FEEL expression is for a calculation, for one short condition, or to put results of other decisions together. An expression with three or more `and` or `or` is to be written as a table. Names of elements and fields have no word of FEEL in them (`and`, `or`, `not` and others), so that no `get value(...)` is needed. (Skills `dmn-modeling` and `policy-to-dmn`.)
+
 - **The skill `policy-to-dmn` is firmer about its first step and about assumptions.** The assistant
   must write the clause list and the scope in the chat as its first answer, and wait for the user
   before it builds. Each assumption must have a mark `Assumption:` in the model: on the rule, in
