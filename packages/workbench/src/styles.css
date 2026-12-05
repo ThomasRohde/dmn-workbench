@@ -139,6 +139,10 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .views button:disabled { color: var(--color-neutral-400); }
 .counts { font-size: 13px; color: var(--fg-2); white-space: nowrap; }
 .tools { display: flex; gap: 4px; align-items: center; }
+/* The buttons of the top bar with a name (Save, Go to, Ask Copilot, Run tests) are icons, to save width. The name
+   is in the tooltip, and in the page for a screen reader and the tests. Ask Copilot and Run tests keep their frame. */
+.topbar .tb-label { display: none; }
+.app .topbar .btn.btn.tb { width: 40px; padding: 0; flex: none; }
 /* At a normal panel width the top bar has little room: the file name comes before the shortcut hint and the test counts (the test rail shows the counts too). */
 @media (max-width: 1640px) {
   .app:not(.narrow) .topbar { gap: 12px 10px; }

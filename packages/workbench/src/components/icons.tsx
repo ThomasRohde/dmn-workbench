@@ -28,6 +28,8 @@ export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5
 export const IconSpark = icon(<><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>);
 /** The tiled layout: panes side by side and one below. */
 export const IconTiles = icon(<><rect x="2" y="2.500" width="12" height="11" rx="1" /><path d="M2 9h12M9 2.500V9" /></>);
+/** Run: for "Run tests". */
+export const IconPlay = icon(<path d="M5 3.200v9.600l7.800-4.800z" />);
 /** A keyboard, for the list of the keyboard shortcuts. */
 export const IconKeyboard = icon(<><rect x="1.500" y="4" width="13" height="8.500" rx="1.200" /><path d="M4 6.700h.2M6.500 6.700h.2M9 6.700h.2M11.800 6.700h.2M4 9.800h.2M11.800 9.800h.2M6.300 9.800h3.400" /></>);
 export const IconSelect = icon(<><path d="M2.500 4.500v-2h2M7 2.500h2M11.500 2.500h2v2M13.500 7v2M13.500 11.500v2h-2M9 13.500H7M4.500 13.500h-2v-2M2.500 9V7" /></>);

@@ -26,7 +26,7 @@ import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
-import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
+import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconPlay, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
 import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLabel } from '../theme';
 
 const NARROW = 900;
@@ -108,7 +108,7 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
           <div class="tools">
             <button class="btn ghost icon" aria-label="Undo" title={s.undo.length ? `Undo: ${s.undo[s.undo.length - 1].label} (Ctrl Z)` : 'Nothing to undo'} disabled={!s.undo.length} onClick={undo}><IconUndo /></button>
             <button class="btn ghost icon" aria-label="Redo" title={s.redo.length ? `Redo: ${s.redo[s.redo.length - 1].label} (Ctrl Y)` : 'Nothing to redo'} disabled={!s.redo.length} onClick={redo}><IconRedo /></button>
-            <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Save" title={dirty ? 'Save the model, the tests and the wizard sidecar (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave />{!narrow && (s.saving ? 'Saving' : 'Save')}</button>
+            <button class="btn ghost tb" aria-label="Save" title={dirty ? 'Save the model, the tests and the wizard sidecar (Ctrl S)' : 'Everything is saved'} disabled={!dirty || s.saving} onClick={() => save()}><IconSave /><span class="tb-label">{s.saving ? 'Saving' : 'Save'}</span></button>
             {!narrow && <button class="btn ghost icon" data-export-open aria-label="Export" title="Export: the diagram as a picture, and the documentation" onClick={() => setState({ exportOpen: true })}><IconExport /></button>}
           </div>
         )}
@@ -119,10 +119,10 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
           </button>
         )}
         {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconKeyboard /></button>}
-        <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
+        <button class="btn ghost tb" aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}><IconSearch /><span class="tb-label">Go to<kbd>Ctrl K</kbd></span></button>
         {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
-        {hasChat() && <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>}
-        {s.model && <button class="btn primary" title="Run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed${c.withWarnings ? `, ${c.withWarnings} with warnings` : ''}.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}>Run tests</button>}
+        {hasChat() && <button class="btn outline ask-btn tb" aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark /><span class="tb-label">Ask Copilot</span></button>}
+        {s.model && <button class="btn primary tb" aria-label="Run tests" title="Run tests: run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed${c.withWarnings ? `, ${c.withWarnings} with warnings` : ''}.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}><IconPlay /><span class="tb-label">Run tests</span></button>}
       </header>
       {narrow && nav}
     </>

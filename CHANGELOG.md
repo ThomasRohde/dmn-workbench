@@ -25,6 +25,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   height of the bar, as in an editor for code.
 - **New icons.** The actions of Copilot have a Copilot head in place of the star. The button for
   the keyboard shortcuts shows a keyboard in place of a question mark.
+- **The top bar needs less width.** Save, Go to, Ask Copilot and Run tests are icons, with the
+  name in the tooltip. Save and Go to have no frame.
 
 ## [0.8.0] - 2026-12-05
 
