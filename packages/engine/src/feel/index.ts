@@ -225,6 +225,24 @@ export function renameFieldInFeel<T>(
   let unsure = 0;
   const hit = (start: number, end: number) => spans.push({ start, end });
 
+  /** Where the name of a path starts: after the value, the dot, and the spaces and comments between them. */
+  const memberStart = (from: number): number => {
+    let p = from;
+    const skip = (brackets: boolean) => {
+      for (;;) {
+        if (/\s/.test(text[p] ?? '')) p++;
+        else if (text.startsWith('/*', p)) { const end = text.indexOf('*/', p + 2); p = end < 0 ? text.length : end + 2; }
+        else if (text.startsWith('//', p)) { const end = text.indexOf('\n', p); p = end < 0 ? text.length : end + 1; }
+        else if (brackets && text[p] === ')') p++;
+        else return;
+      }
+    };
+    skip(true);
+    if (text[p] === '.') p++;
+    skip(false);
+    return p;
+  };
+
   const nameType = (node: Node & { type: 'name' }, frames: Frame[]): T | undefined => {
     if (node.name === '?') return opts.input;
     for (let i = frames.length - 1; i >= 0; i--) {
@@ -254,9 +272,7 @@ export function renameFieldInFeel<T>(
         const base = walk(node.expr, frames);
         if (base === undefined) { if (node.name === from) unsure++; return undefined; }
         if (node.name === from && types.isOwner(base)) {
-          // the name starts after the last dot of the path and the spaces that follow it
-          const dot = text.lastIndexOf('.', node.end - 1) + 1;
-          hit(dot + (/^\s*/.exec(text.slice(dot))?.[0].length ?? 0), node.end);
+          hit(memberStart(node.expr.end), node.end);
         }
         return types.field(base, node.name);
       }
@@ -301,14 +317,16 @@ export function renameFieldInFeel<T>(
         return undefined;
       }
       case 'list': {
+        // a list of values of one type has that type; a mixed list has no type that is sure
         const all = node.items.map((a) => walk(a, frames));
-        return all[0];
+        return all.every((t) => t === all[0]) ? all[0] : undefined;
       }
       case 'if': {
         walk(node.cond, frames);
         const a = walk(node.then, frames);
         const b = walk(node.else, frames);
-        return a ?? b;
+        // the two branches can give values of different types: only the same type is sure
+        return a === b ? a : undefined;
       }
       case 'range':
         walk(node.low, frames);

@@ -49,6 +49,16 @@ describe('renameFieldInFeel', () => {
     expect(rename('?.age > 18', 'age', 'years', tPerson, 'unaryTests', tPerson)?.text).toBe('?.years > 18');
     expect(rename('> 18', 'age', 'years', tPerson, 'unaryTests')?.text).toBe('> 18');
   });
+  it('does not guess when two branches or the items of a list have different types', () => {
+    expect(rename('(if false then Applicant else Car).age')).toMatchObject({ text: '(if false then Applicant else Car).age', unsure: 1 });
+    expect(rename('(if true then Applicant else Applicants[1]).age')?.text).toBe('(if true then Applicant else Applicants[1]).years');
+    expect(rename('[Applicant, Car][1].age')).toMatchObject({ text: '[Applicant, Car][1].age', unsure: 1 });
+    expect(rename('[Applicant, Applicant][1].age')?.text).toBe('[Applicant, Applicant][1].years');
+  });
+  it('keeps a comment between the dot and the name', () => {
+    expect(rename('Applicant. /* a.b */ age')?.text).toBe('Applicant. /* a.b */ years');
+    expect(rename('(Applicant) /* x.y */ . age + 1')?.text).toBe('(Applicant) /* x.y */ . years + 1');
+  });
   it('says when the text cannot be read', () => expect(rename('Applicant.age +')).toBe(null));
 });
 
@@ -101,6 +111,22 @@ describe('the rename of a field in a model', () => {
     const table = exprOf(findByName(m, 'Offer')!) as DecisionTable;
     expect(table.outputs.map(o => o.name)).toEqual(['interest rate', 'term']);
     expect(JSON.stringify(exprOf(findByName(m, 'Offer text')!))).toContain('string(Offer.interest rate) + \\" for \\" + string(Offer.term)');
+  });
+
+  it('reads the parameters of a BKM, its table, and a cell with ? on a column with no field name in it', () => {
+    const model = loan();
+    applyOperations(model, parseTests('cases: []\n').doc, [
+      { op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] },
+      { op: 'add_element', kind: 'bkm', name: 'Better offer', typeRef: 'tOffer', parameters: [{ name: 'first', typeRef: 'tOffer' }, { name: 'second', typeRef: 'tOffer' }] },
+      { op: 'set_expression', element: 'Better offer', text: 'if first.rate < second.rate then first else second' },
+      { op: 'add_element', kind: 'decision', name: 'Old enough', typeRef: 'boolean' },
+      { op: 'add_requirement', element: 'Old enough', requires: 'Applicant' },
+      { op: 'set_table', element: 'Old enough', inputs: [{ expression: 'Applicant' }], outputs: [{ name: 'Old enough', typeRef: 'boolean' }], rules: [{ when: ['?.age >= 18'], then: ['true'] }, { when: ['-'], then: ['false'] }] },
+      { op: 'update_type', name: 'tOffer', renameFields: [{ from: 'rate', to: 'interest' }] },
+      { op: 'update_type', name: 'tApplicant', renameFields: [{ from: 'age', to: 'years' }] },
+    ]);
+    expect(JSON.stringify(exprOf(findByName(model, 'Better offer')!))).toContain('if first.interest < second.interest then first else second');
+    expect((exprOf(findByName(model, 'Old enough')!) as DecisionTable).rules[0].inputEntries[0].text).toBe('?.years >= 18');
   });
 
   it('refuses a rename of a field that the type does not have', () => {

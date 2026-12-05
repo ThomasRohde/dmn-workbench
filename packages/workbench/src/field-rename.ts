@@ -58,7 +58,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       if (v?.name && v.typeRef) locals.set(v.name, struct(v.typeRef));
       for (const key of Object.keys(obj)) if (key !== 'xml' && key !== 'extensionElements') collect(obj[key], depth + 1);
     };
-    collect(expr, 0);
+    // for a BKM, `exprOf` gives the body: its parameters are on the function around it
+    collect(el.kind === 'bkm' ? el.encapsulatedLogic : expr, 0);
     const types = {
       ofName: (name: string) => (locals.has(name) ? locals.get(name) : globals.get(name)),
       field: fieldOf,
@@ -67,8 +68,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     };
     let doubt = false;
     const maybe = new RegExp(`\\.\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\w])`);
-    const change = (text: string, input?: ItemDefinition): { text: string; type?: ItemDefinition } => {
-      if (!text || !text.includes(from.split(' ')[0])) return { text };
+    const change = (text: string, input?: ItemDefinition, always = false): { text: string; type?: ItemDefinition } => {
+      if (!text || (!always && !text.includes(from.split(' ')[0]))) return { text };
       const r = renameFieldInFeel(text, from, to, types, input);
       if (!r) { if (maybe.test(text)) doubt = true; return { text }; }
       if (r.unsure) doubt = true;
@@ -85,7 +86,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       if (!e) return;
       if (e.kind === 'literal') e.text = change(e.text).text;
       else if (e.kind === 'decisionTable') {
-        const inputTypes = e.inputs.map(i => { const r = change(i.expression.text); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
+        const inputTypes = e.inputs.map(i => { const r = change(i.expression.text, undefined, true); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
         for (const o of e.outputs) if (o.defaultOutputEntry) o.defaultOutputEntry.text = change(o.defaultOutputEntry.text).text;
         for (const r of e.rules) {
           r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
@@ -100,7 +101,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     };
     walk(expr);
     // a table with more than one output gives a value with one field for each output column
-    const table = el.kind === 'bkm' ? (expr.kind === 'function' ? expr.body : undefined) : expr;
+    const table = expr.kind === 'function' ? expr.body : expr;
     if (table?.kind === 'decisionTable' && table.outputs.length > 1 && 'variable' in el && struct(el.variable?.typeRef) === owner)
       for (const o of table.outputs) if (o.name === from) o.name = to;
     if (doubt) unsure.push(el.name);

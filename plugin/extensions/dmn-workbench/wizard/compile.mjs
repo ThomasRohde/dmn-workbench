@@ -11834,6 +11834,26 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
   const spans = [];
   let unsure = 0;
   const hit = (start, end) => spans.push({ start, end });
+  const memberStart = (from2) => {
+    let p = from2;
+    const skip = (brackets) => {
+      for (; ; ) {
+        if (/\s/.test(text[p] ?? "")) p++;
+        else if (text.startsWith("/*", p)) {
+          const end = text.indexOf("*/", p + 2);
+          p = end < 0 ? text.length : end + 2;
+        } else if (text.startsWith("//", p)) {
+          const end = text.indexOf("\n", p);
+          p = end < 0 ? text.length : end + 1;
+        } else if (brackets && text[p] === ")") p++;
+        else return;
+      }
+    };
+    skip(true);
+    if (text[p] === ".") p++;
+    skip(false);
+    return p;
+  };
   const nameType = (node, frames) => {
     if (node.name === "?") return opts.input;
     for (let i = frames.length - 1; i >= 0; i--) {
@@ -11870,8 +11890,7 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
           return void 0;
         }
         if (node.name === from && types.isOwner(base)) {
-          const dot = text.lastIndexOf(".", node.end - 1) + 1;
-          hit(dot + (/^\s*/.exec(text.slice(dot))?.[0].length ?? 0), node.end);
+          hit(memberStart(node.expr.end), node.end);
         }
         return types.field(base, node.name);
       }
@@ -11917,13 +11936,13 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
       }
       case "list": {
         const all = node.items.map((a) => walk(a, frames));
-        return all[0];
+        return all.every((t) => t === all[0]) ? all[0] : void 0;
       }
       case "if": {
         walk(node.cond, frames);
         const a = walk(node.then, frames);
         const b = walk(node.else, frames);
-        return a ?? b;
+        return a === b ? a : void 0;
       }
       case "range":
         walk(node.low, frames);
