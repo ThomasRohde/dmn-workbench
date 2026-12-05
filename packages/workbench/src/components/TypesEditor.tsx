@@ -3,7 +3,8 @@
  * permitted values, or a structure with fields. Reached from Go to and from the type pickers.
  */
 import type { DmnModel, ItemDefinition } from '../engine';
-import { useStore, update } from '../store';
+import { useStore, update, toast } from '../store';
+import { renameField, unsureText } from '../field-rename';
 import { BUILTIN_TYPES, uid, findType } from '../model-ops';
 import { importedTypeNames } from '../imports/registry';
 import { openImports } from '../imports/state';
@@ -95,7 +96,14 @@ export function TypesEditor() {
                   {d.components.map((f, fi) => (
                     <div class="tf-row" role="row" key={(f.id || fi) + ':' + d.components.length}>
                       <input class="input mono" aria-label="Field name" defaultValue={f.name} key={f.name}
-                        onChange={e => { const v = (e.target as HTMLInputElement).value.trim(); if (v) change('Rename field', list => { if (list[di].components.some((x, i) => i !== fi && x.name === v)) return `The field "${v}" exists already.`; list[di].components[fi].name = v; }); }} />
+                        onChange={e => {
+                          const v = (e.target as HTMLInputElement).value.trim();
+                          if (!v || v === f.name) return;
+                          // the new name goes to the FEEL text, the test cases and the sidecar that use the field
+                          let unsure: string[] = [];
+                          const done = update('Rename field', (m, tests) => { const r = renameField(m, tests, m.itemDefinitions[di], fi, v); unsure = r.unsure; return r.error; });
+                          if (done && unsure.length) toast(unsureText(f.name, v, unsure), 'error');
+                        }} />
                       {f.components.length
                         ? <span class="muted">nested structure</span>
                         : <select class="input" aria-label="Field type" value={f.typeRef ?? ''} onChange={e => { const v = (e.target as HTMLSelectElement).value; change('Change field type', list => { list[di].components[fi].typeRef = v || undefined; }); }}>

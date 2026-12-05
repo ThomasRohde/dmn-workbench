@@ -160,6 +160,19 @@ export function renameInFeel(text: string, from: string, to: string): string | n
   return fn(text, from, to, { mode: 'expression', names }) ?? fn(text, from, to, { mode: 'unaryTests', names });
 }
 
+/** What the rename of a field must know about the types of the model. */
+export interface FieldTypes<T> { ofName(name: string): T | undefined; field(type: T, name: string): T | undefined; resultOf?(name: string): T | undefined; isOwner(type: T): boolean }
+/**
+ * Renames a field of a type in FEEL text, where the value has the type of the field's owner.
+ * `unsure` counts the uses that stay because the type of the value is not known. Null when the text cannot be read.
+ */
+export function renameFieldInFeel<T>(text: string, from: string, to: string, types: FieldTypes<T>, input?: T): { text: string; unsure: number; type?: T } | null {
+  const fn = pick<(t: string, f: string, to: string, types: FieldTypes<T>, o: { mode?: 'expression' | 'unaryTests'; names?: string[]; input?: T }) => { text: string; unsure: number; type?: T } | null>('renameFieldInFeel');
+  if (!fn) return null;
+  const names = [...namesOfModel, from];
+  return fn(text, from, to, types, { mode: 'expression', names, input }) ?? fn(text, from, to, types, { mode: 'unaryTests', names, input });
+}
+
 /** Checks the syntax of FEEL text, with the names of the current model and the names given. */
 export function checkFeel(text: string, opts: { mode?: 'expression' | 'unaryTests'; names?: string[] } = {}) {
   return real.checkFeel(text, { ...opts, names: [...(opts.names ?? []), ...namesOfModel] });

@@ -3,6 +3,8 @@
  * one cell, one column, the place of a rule, one expression inside a boxed expression, and a change of a data type.
  * They work on copies of the model, as all operations of a proposal do.
  */
+import { renameField } from '../field-rename';
+import type { TestsDoc } from '../tests-file';
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from '../engine';
 import { exprOf, findByName, moveItem, uid } from '../model-ops';
 import { slotOf, type Path, type Step } from '../boxed';
@@ -72,7 +74,7 @@ export function normalizeOperation(op: Op): Op {
 }
 
 /** Apply one of the extra operations. Gives false when the operation is not one of them. */
-export function applyExtraOperation(model: DmnModel, op: Op): boolean {
+export function applyExtraOperation(model: DmnModel, op: Op, tests: TestsDoc | null = null): boolean {
   switch (op.op) {
     case 'set_cell': {
       const t = tableOf(model, op.decision ?? op.element);
@@ -115,6 +117,15 @@ export function applyExtraOperation(model: DmnModel, op: Op): boolean {
       if (op.typeRef !== undefined) { def.typeRef = String(op.typeRef).trim() || undefined; if (def.typeRef) def.components = []; }
       if (op.isCollection !== undefined) def.isCollection = !!op.isCollection;
       if (op.allowedValues !== undefined) def.allowedValues = values(op.allowedValues, def.allowedValues);
+      // a rename comes first, so that "fields" can use the new name in the same operation
+      for (const r of Array.isArray(op.renameFields) ? op.renameFields : []) {
+        const unknown = Object.keys(r ?? {}).filter(k => k !== 'from' && k !== 'to');
+        if (!r?.from || !r?.to || unknown.length) throw new Error('Each entry of renameFields of update_type is {from, to}: the name of the field now, and its new name.');
+        const index = def.components.findIndex(x => x.name === r.from);
+        if (index < 0) throw new Error(`The data type "${def.name}" has no field "${r.from}".`);
+        const result = renameField(model, tests, def, index, String(r.to));
+        if (result.error) throw new Error(result.error);
+      }
       for (const f of Array.isArray(op.fields) ? op.fields : []) {
         if (!f?.name) throw new Error('Each field of update_type needs a name.');
         let field = def.components.find(x => x.name === f.name);

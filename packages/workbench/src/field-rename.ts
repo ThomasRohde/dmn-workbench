@@ -1,0 +1,130 @@
+/**
+ * The rename of a field of a data type. The new name goes to each place that uses the field:
+ *   - FEEL text where the value has the type of the field's owner (`Applicant.age`, `Applicants[age > 18]`),
+ *   - the output column of a decision table that gives a value of that type,
+ *   - the values of the test cases,
+ *   - the wizard sidecar (the store does this from the difference between the two models).
+ * A use that cannot be read for sure stays as it is, and the element is named in `unsure`.
+ */
+import type { DmnModel, Expression, ItemDefinition } from './engine';
+import { createEngine, renameFieldInFeel } from './engine';
+import type { TestsDoc } from './tests-file';
+import { exprOf, findType } from './model-ops';
+
+export interface FieldRename { error?: string; /** Names of the elements with a use that was not changed. */ unsure: string[] }
+
+interface XmlLike { name?: string; text?: string; children?: XmlLike[] }
+
+export function renameField(model: DmnModel, tests: TestsDoc | null, owner: ItemDefinition, index: number, newName: string): FieldRename {
+  const field = owner.components[index];
+  const to = newName.trim().replace(/\s+/g, ' ');
+  if (!field || !to) return { error: 'The name cannot be empty.', unsure: [] };
+  if (owner.components.some((x, i) => i !== index && x.name === to)) return { error: `The field "${to}" exists already.`, unsure: [] };
+  const from = field.name;
+  if (from === to) return { unsure: [] };
+
+  // A type is the item definition that has the fields: an alias (tPerson -> tCustomer) gives the same one.
+  const struct = (typeRef: string | undefined, depth = 0): ItemDefinition | undefined => {
+    const def = findType(model, typeRef);
+    if (!def || depth > 8) return undefined;
+    return def.components.length ? def : struct(def.typeRef, depth + 1);
+  };
+  const ofDef = (d: ItemDefinition) => (d.components.length ? d : struct(d.typeRef));
+  const fieldOf = (t: ItemDefinition, name: string) => { const c = t.components.find(x => x.name === name); return c ? ofDef(c) : undefined; };
+  const isOwner = (t: ItemDefinition) => t === owner;
+
+  const globals = new Map<string, ItemDefinition | undefined>();
+  const results = new Map<string, ItemDefinition | undefined>();
+  for (const el of model.drgElements) {
+    if (!('variable' in el) || !el.variable) continue;
+    const t = struct(el.variable.typeRef);
+    if (el.kind === 'bkm' || el.kind === 'decisionService') results.set(el.name, t); else globals.set(el.name, t);
+  }
+
+  // the parser must know the names of this model that have a space
+  try { createEngine(model); } catch { /* a model that the engine cannot load: the texts that cannot be read are named */ }
+  const unsure: string[] = [];
+  for (const el of model.drgElements) {
+    const expr = exprOf(el);
+    if (!expr) continue;
+    // parameters and context entries with a type are names of this element only
+    const locals = new Map<string, ItemDefinition | undefined>();
+    const collect = (value: unknown, depth: number) => {
+      if (!value || typeof value !== 'object' || depth > 60) return;
+      if (Array.isArray(value)) { for (const v of value) collect(v, depth + 1); return; }
+      const obj = value as Record<string, unknown>;
+      for (const p of Array.isArray(obj.parameters) ? obj.parameters as { name?: string; typeRef?: string }[] : []) if (p?.name) locals.set(p.name, struct(p.typeRef));
+      const v = obj.variable as { name?: string; typeRef?: string } | undefined;
+      if (v?.name && v.typeRef) locals.set(v.name, struct(v.typeRef));
+      for (const key of Object.keys(obj)) if (key !== 'xml' && key !== 'extensionElements') collect(obj[key], depth + 1);
+    };
+    collect(expr, 0);
+    const types = {
+      ofName: (name: string) => (locals.has(name) ? locals.get(name) : globals.get(name)),
+      field: fieldOf,
+      resultOf: (name: string) => results.get(name),
+      isOwner,
+    };
+    let doubt = false;
+    const maybe = new RegExp(`\\.\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\w])`);
+    const change = (text: string, input?: ItemDefinition): { text: string; type?: ItemDefinition } => {
+      if (!text || !text.includes(from.split(' ')[0])) return { text };
+      const r = renameFieldInFeel(text, from, to, types, input);
+      if (!r) { if (maybe.test(text)) doubt = true; return { text }; }
+      if (r.unsure) doubt = true;
+      return r;
+    };
+    const walkXml = (node: XmlLike) => {
+      for (const child of node.children ?? []) {
+        if (child.name === undefined) continue;
+        if (child.name.replace(/^.*:/, '') === 'text') { for (const t of child.children ?? []) if (typeof t.text === 'string' && t.name === undefined) t.text = change(t.text).text; }
+        else walkXml(child);
+      }
+    };
+    const walk = (e: Expression | undefined) => {
+      if (!e) return;
+      if (e.kind === 'literal') e.text = change(e.text).text;
+      else if (e.kind === 'decisionTable') {
+        const inputTypes = e.inputs.map(i => { const r = change(i.expression.text); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
+        for (const o of e.outputs) if (o.defaultOutputEntry) o.defaultOutputEntry.text = change(o.defaultOutputEntry.text).text;
+        for (const r of e.rules) {
+          r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
+          for (const c of r.outputEntries) c.text = change(c.text).text;
+        }
+      } else if (e.kind === 'function') walk(e.body);
+      else if (e.kind === 'context') for (const entry of e.entries) walk(entry.expression);
+      else if (e.kind === 'list') for (const item of e.items) walk(item);
+      else if (e.kind === 'relation') for (const r of e.rows) for (const c of r.cells) walk(c);
+      else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
+      else if (e.kind === 'unsupported') walkXml(e.xml as XmlLike);
+    };
+    walk(expr);
+    // a table with more than one output gives a value with one field for each output column
+    const table = el.kind === 'bkm' ? (expr.kind === 'function' ? expr.body : undefined) : expr;
+    if (table?.kind === 'decisionTable' && table.outputs.length > 1 && 'variable' in el && struct(el.variable?.typeRef) === owner)
+      for (const o of table.outputs) if (o.name === from) o.name = to;
+    if (doubt) unsure.push(el.name);
+  }
+
+  const inValue = (value: unknown, t: ItemDefinition | undefined, depth = 0): unknown => {
+    if (!t || !value || typeof value !== 'object' || depth > 20) return value;
+    if (Array.isArray(value)) return value.map(v => inValue(v, t, depth + 1));
+    const out: Record<string, unknown> = {};
+    for (const [key, v] of Object.entries(value as Record<string, unknown>)) out[isOwner(t) && key === from ? to : key] = inValue(v, fieldOf(t, key), depth + 1);
+    return out;
+  };
+  if (tests) for (const c of tests.cases) for (const bag of [c.inputs, c.expect]) {
+    if (!bag) continue;
+    for (const key of Object.keys(bag)) {
+      const t = globals.get(key) ?? results.get(key);
+      if (t) bag[key] = inValue(bag[key], t);
+    }
+  }
+
+  field.name = to;
+  return { unsure };
+}
+
+/** The text for the user after a rename that left uses unchanged. */
+export const unsureText = (from: string, to: string, unsure: string[]) =>
+  `The field has the name "${to}" now. Check ${unsure.map(n => `"${n}"`).join(', ')}: ${unsure.length === 1 ? 'it' : 'they'} may still use "${from}".`;

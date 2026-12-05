@@ -1,0 +1,109 @@
+/**
+ * The rename of a field of a data type: the new name goes to the FEEL text, the columns and the test cases
+ * that use the field, and only to them. Before, the model broke with no message.
+ */
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as engine from '@dmn-workbench/engine';
+import type { DecisionTable, DmnModel } from '../src/engine';
+import { exprOf, findByName } from '../src/model-ops';
+import { renameField } from '../src/field-rename';
+import { applyOperations } from '../src/proposals';
+import { parseTests } from '../src/tests-file';
+
+const sample = (name: string) => readFileSync(new URL('../samples/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const loan = () => engine.parseDmn(sample('loan-pre-approval.dmn')).model as unknown as DmnModel;
+const loanTests = () => parseTests(sample('loan-pre-approval.tests.yaml')).doc;
+const texts = (model: DmnModel) => JSON.stringify(model.drgElements.map(e => exprOf(e)));
+
+describe('renameFieldInFeel', () => {
+  type T = { fields: Record<string, T | undefined> };
+  const tAddress: T = { fields: { city: undefined } };
+  const tPerson: T = { fields: { age: undefined, address: tAddress, 'credit score': undefined } };
+  const tOther: T = { fields: { age: undefined } };
+  const names: Record<string, T> = { Applicant: tPerson, Applicants: tPerson, Car: tOther };
+  const rename = (text: string, from = 'age', to = 'years', owner = tPerson, mode: 'expression' | 'unaryTests' = 'expression', input?: T) =>
+    engine.renameFieldInFeel(text, from, to, { ofName: n => names[n], field: (t, n) => t.fields[n], resultOf: n => (n === 'Best applicant' ? tPerson : undefined), isOwner: t => t === owner }, { mode, names: ['Best applicant', 'credit score'], input });
+  const cases: [string, string][] = [
+    ['Applicant.age >= 18', 'Applicant.years >= 18'],
+    ['Applicant . age + Car.age', 'Applicant . years + Car.age'],
+    ['Applicants[age > 18 and item.age < 70]', 'Applicants[years > 18 and item.years < 70]'],
+    ['for a in Applicants return a.age', 'for a in Applicants return a.years'],
+    ['some a in Applicants satisfies a.age > 60', 'some a in Applicants satisfies a.years > 60'],
+    ['Applicants[1].age', 'Applicants[1].years'],
+    ['Best applicant(Applicants).age', 'Best applicant(Applicants).years'],
+    ['{age: Applicant.age, result: age + 1}.result', '{age: Applicant.years, result: age + 1}.result'],
+    ['if Applicant.age > 1 then "age" else "Applicant.age"', 'if Applicant.years > 1 then "age" else "Applicant.age"'],
+    ['Car.age', 'Car.age'],
+  ];
+  for (const [text, expected] of cases) it(text, () => expect(rename(text)).toMatchObject({ text: expected, unsure: 0 }));
+  it('renames a field of a field, and a name with a space', () => {
+    expect(rename('Applicant.address.city', 'city', 'town', tAddress)?.text).toBe('Applicant.address.town');
+    expect(rename('Applicant.credit score > 600', 'credit score', 'score')?.text).toBe('Applicant.score > 600');
+  });
+  it('counts a use on a value of a type that is not known, and leaves it', () => {
+    expect(rename('Other.age + Applicant.age')).toEqual({ text: 'Other.age + Applicant.years', unsure: 1, type: undefined });
+    expect(rename('{a: 1}.age')).toMatchObject({ text: '{a: 1}.age', unsure: 1 });
+  });
+  it('reads a table cell, where ? is the value of the column', () => {
+    expect(rename('?.age > 18', 'age', 'years', tPerson, 'unaryTests', tPerson)?.text).toBe('?.years > 18');
+    expect(rename('> 18', 'age', 'years', tPerson, 'unaryTests')?.text).toBe('> 18');
+  });
+  it('says when the text cannot be read', () => expect(rename('Applicant.age +')).toBe(null));
+});
+
+describe('the rename of a field in a model', () => {
+  it('changes the FEEL text and the test cases, and the tests still pass', () => {
+    const model = loan(), tests = loanTests();
+    const owner = model.itemDefinitions.find(d => d.name === 'tApplicant')!;
+    const index = owner.components.findIndex(c => c.name === 'credit score');
+    expect(texts(model)).toContain('Applicant.credit score');
+    const before = tests.cases.filter(c => 'credit score' in (c.inputs.Applicant ?? {})).length;
+    expect(before).toBeGreaterThan(0);
+    // the results of each case before the rename (the sample has a case that fails on purpose)
+    const was = tests.cases.map(c => engine.createEngine(model as never).evaluate(structuredClone(c.inputs)).values);
+
+    expect(renameField(model, tests, owner, index, 'score')).toEqual({ unsure: [] });
+    expect(owner.components[index].name).toBe('score');
+    expect(texts(model)).not.toContain('credit score');
+    expect(texts(model)).toContain('Applicant.score');
+    expect(tests.cases.filter(c => 'score' in (c.inputs.Applicant ?? {})).length).toBe(before);
+    expect(tests.cases.some(c => 'credit score' in (c.inputs.Applicant ?? {}))).toBe(false);
+
+    const run = engine.createEngine(model as never);
+    tests.cases.forEach((c, i) => {
+      const result = run.evaluate(c.inputs);
+      expect(result.issues.filter(issue => issue.severity === 'error')).toEqual([]);
+      expect(result.values).toEqual(was[i]);
+    });
+  });
+
+  it('refuses a name that another field has, and an empty name', () => {
+    const model = loan();
+    const owner = model.itemDefinitions.find(d => d.name === 'tApplicant')!;
+    expect(renameField(model, null, owner, 0, owner.components[1].name).error).toMatch(/exists already/);
+    expect(renameField(model, null, owner, 0, '  ').error).toMatch(/cannot be empty/);
+  });
+
+  it('renames the output column of a table that gives a value of the type', () => {
+    const model = loan();
+    const [changed] = [applyOperations(model, parseTests('cases: []\n').doc, [
+      { op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] },
+      { op: 'add_element', kind: 'decision', name: 'Offer', typeRef: 'tOffer' },
+      { op: 'add_requirement', element: 'Offer', requires: 'Applicant' },
+      { op: 'set_table', element: 'Offer', inputs: [{ expression: 'Applicant.age' }], outputs: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }], rules: [{ when: ['-'], then: ['5', '12'] }] },
+      { op: 'add_element', kind: 'decision', name: 'Offer text', typeRef: 'string' },
+      { op: 'add_requirement', element: 'Offer text', requires: 'Offer' },
+      { op: 'set_expression', element: 'Offer text', text: 'string(Offer.rate) + " for " + string(Offer.term)' },
+      { op: 'update_type', name: 'tOffer', renameFields: [{ from: 'rate', to: 'interest rate' }] },
+    ])];
+    const m = (changed as unknown as { model?: DmnModel }).model ?? model;
+    const table = exprOf(findByName(m, 'Offer')!) as DecisionTable;
+    expect(table.outputs.map(o => o.name)).toEqual(['interest rate', 'term']);
+    expect(JSON.stringify(exprOf(findByName(m, 'Offer text')!))).toContain('string(Offer.interest rate) + \\" for \\" + string(Offer.term)');
+  });
+
+  it('refuses a rename of a field that the type does not have', () => {
+    expect(() => applyOperations(loan(), parseTests('cases: []\n').doc, [{ op: 'update_type', name: 'tApplicant', renameFields: [{ from: 'nothing', to: 'x' }] }])).toThrow(/has no field "nothing"/);
+  });
+});
