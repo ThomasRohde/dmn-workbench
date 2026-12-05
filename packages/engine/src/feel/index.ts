@@ -200,6 +200,8 @@ export interface FieldTypes<T> {
   field(type: T, name: string): T | undefined;
   /** True when the type has a field with this name, also a field with a simple type. Without it, only fields with a type are seen. */
   has?(type: T, name: string): boolean;
+  /** True when the name is a name from outside the text, of any type. A field with the same name inside a filter is then not sure. */
+  isName?(name: string): boolean;
   /** The type of the result of a call of this name (a business knowledge model). */
   resultOf?(name: string): T | undefined;
   /** True for the type that has the field with the new name. */
@@ -259,7 +261,13 @@ export function renameFieldInFeel<T>(
         if (node.name === from && types.ofName(from) === undefined) { unsure++; return undefined; }
         continue;
       }
-      if (node.name === from && types.isOwner(f.item)) { hit(node.start, node.end); return types.field(f.item, from); }
+      if (node.name === from && types.isOwner(f.item)) {
+        // `list[age]` with a number `age` from outside is the item at that place, not a filter on the field
+        const outside = types.isName?.(from) || frames.slice(0, i).some((o) => 'locals' in o && o.locals.has(from));
+        if (outside) unsure++;
+        else hit(node.start, node.end);
+        return types.field(f.item, from);
+      }
       // a field of the items hides the same name further out, also when the field has a simple type
       const t = types.field(f.item, node.name);
       if (t !== undefined || types.has?.(f.item, node.name)) return t;

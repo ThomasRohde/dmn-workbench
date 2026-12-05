@@ -61,6 +61,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       ofName: (name: string) => (locals.has(name) ? locals.get(name) : globals.get(name)),
       field: fieldOf,
       has: (t: ItemDefinition, name: string) => t.components.some(x => x.name === name),
+      isName: (name: string) => locals.has(name) || globals.has(name) || results.has(name),
       resultOf: (name: string) => (locals.has(name) ? undefined : results.get(name)),
       isOwner,
     };
@@ -80,7 +81,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         else walkXml(child);
       }
     };
-    const walk = (e: Expression | undefined) => {
+    // `expected` is the type of the value that the expression gives, when the model says it
+    const walk = (e: Expression | undefined, expected?: ItemDefinition) => {
       if (!e) return;
       if (e.kind === 'literal') e.text = change(e.text).text;
       else if (e.kind === 'decisionTable') {
@@ -90,11 +92,15 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
           r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
           for (const c of r.outputEntries) c.text = change(c.text).text;
         }
-      } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body));
+        // a table with more than one output gives a value with one field for each output column
+        if (e.outputs.length > 1 && expected === owner) for (const o of e.outputs) if (o.name === from) o.name = to;
+      } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body, expected));
       else if (e.kind === 'context') {
         // an entry can use the entries before it
         const names: Names = new Map(locals);
-        within(names, () => { for (const entry of e.entries) { walk(entry.expression); if (entry.variable?.name) names.set(entry.variable.name, struct(entry.variable.typeRef)); } });
+        within(names, () => { for (const entry of e.entries) { walk(entry.expression, entry.variable?.name ? struct(entry.variable.typeRef) : expected); if (entry.variable?.name) names.set(entry.variable.name, struct(entry.variable.typeRef)); } });
+        // a context that builds a value of the type has an entry for the field: its name is not changed here
+        if (expected === owner && !e.entries.some(x => !x.variable?.name) && e.entries.some(x => x.variable?.name === from)) doubt = true;
       }
       else if (e.kind === 'list') for (const item of e.items) walk(item);
       else if (e.kind === 'relation') for (const r of e.rows) for (const c of r.cells) walk(c);
@@ -102,11 +108,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       else if (e.kind === 'unsupported') walkXml(e.xml as XmlLike);
     };
     // for a BKM, `exprOf` gives the body: its parameters are on the function around it
-    within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr));
-    // a table with more than one output gives a value with one field for each output column
-    const table = expr.kind === 'function' ? expr.body : expr;
-    if (table?.kind === 'decisionTable' && table.outputs.length > 1 && 'variable' in el && struct(el.variable?.typeRef) === owner)
-      for (const o of table.outputs) if (o.name === from) o.name = to;
+    within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr, 'variable' in el ? struct(el.variable?.typeRef) : undefined));
     if (doubt) unsure.push(el.name);
   }
 

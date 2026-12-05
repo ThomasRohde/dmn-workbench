@@ -23,7 +23,7 @@ describe('renameFieldInFeel', () => {
   const tPerson: T = { fields: { age: undefined, address: tAddress, 'credit score': undefined, cars: tOther } };
   const names: Record<string, T> = { Applicant: tPerson, Applicants: tPerson, Car: tOther };
   const rename = (text: string, from = 'age', to = 'years', owner = tPerson, mode: 'expression' | 'unaryTests' = 'expression', input?: T) =>
-    engine.renameFieldInFeel(text, from, to, { ofName: n => names[n], field: (t, n) => t.fields[n], has: (t, n) => n in t.fields, resultOf: n => (n === 'Best applicant' ? tPerson : undefined), isOwner: t => t === owner }, { mode, names: ['Best applicant', 'credit score'], input });
+    engine.renameFieldInFeel(text, from, to, { ofName: n => names[n], field: (t, n) => t.fields[n], has: (t, n) => n in t.fields, isName: n => n in names || n === 'Position', resultOf: n => (n === 'Best applicant' ? tPerson : undefined), isOwner: t => t === owner }, { mode, names: ['Best applicant', 'credit score'], input });
   const cases: [string, string][] = [
     ['Applicant.age >= 18', 'Applicant.years >= 18'],
     ['Applicant . age + Car.age', 'Applicant . years + Car.age'],
@@ -58,6 +58,14 @@ describe('renameFieldInFeel', () => {
   it('a field of the items of an inner filter hides the same name of the outer filter', () => {
     expect(rename('Applicants[count(cars[age > 18]) > 0].age')).toMatchObject({ text: 'Applicants[count(cars[age > 18]) > 0].years', unsure: 0 });
     expect(rename('Applicants[count(cars[item.age > 18]) > age].age')?.text).toBe('Applicants[count(cars[item.age > 18]) > years].years');
+  });
+  it('does not change a name in a filter that is also a name from outside', () => {
+    expect(rename('Applicants[Position].Position', 'Position', 'place', { fields: {} })).toMatchObject({ unsure: 0 });
+    const withPosition: T = { fields: { Position: undefined } };
+    names.Ranked = withPosition;
+    expect(rename('Ranked[Position].Position', 'Position', 'place', withPosition)).toMatchObject({ text: 'Ranked[Position].place', unsure: 1 });
+    expect(rename('for Position in [1] return Ranked[Position].Position', 'Position', 'place', withPosition)).toMatchObject({ text: 'for Position in [1] return Ranked[Position].place' });
+    delete names.Ranked;
   });
   it('keeps a comment between the dot and the name', () => {
     expect(rename('Applicant. /* a.b */ age')?.text).toBe('Applicant. /* a.b */ years');
@@ -150,6 +158,20 @@ describe('the rename of a field in a model', () => {
     expect(text).toContain('"text":"Applicant.years"');
     expect(text).toContain('"text":"Applicant.age"');
     expect(result.unsure).toEqual(['Pre-approval']);
+  });
+
+  it('renames the output column of a table inside a context entry with the type', () => {
+    const model = loan();
+    applyOperations(model, parseTests('cases: []\n').doc, [{ op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] }]);
+    const decision = findByName(model, 'Pre-approval')!;
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'l' + text.length, text });
+    const table = { kind: 'decisionTable', id: 't', hitPolicy: 'UNIQUE', inputs: [], annotations: [], outputs: [{ id: 'o1', name: 'rate' }, { id: 'o2', name: 'term' }], rules: [{ id: 'r', inputEntries: [], outputEntries: [literal('5'), literal('12')], annotationEntries: [] }] };
+    (decision as { expression?: unknown }).expression = { kind: 'context', id: 'ctx', entries: [{ variable: { name: 'offer', typeRef: 'tOffer' }, expression: table }, { expression: literal('offer.rate') }] };
+    const owner = model.itemDefinitions.find(d => d.name === 'tOffer')!;
+    expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: [] });
+    const text = JSON.stringify(exprOf(decision));
+    expect(text).toContain('"name":"interest"');
+    expect(text).toContain('"text":"offer.interest"');
   });
 
   it('refuses a rename of a field that the type does not have', () => {
