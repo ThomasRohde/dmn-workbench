@@ -56,6 +56,11 @@ type Ref<T extends DrgElement = DrgElement> = { unit: EngineImpl; e: T };
 const own = (o: unknown, key: string): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
 type StampedWarning = Warning & { where?: Where; source?: string };
 
+/** A date where a date and time is asked for becomes midnight in UTC on that date (the DMN standard says so). */
+function dateAsDateTime(value: FeelValue, typeRef: string): FeelValue {
+  return value instanceof FeelDate && SIMPLE_TYPES[typeRef] === 'date and time' ? new FeelDateTime(value.year, value.month, value.day, 0, 0, 0, 0) : value;
+}
+
 const SIMPLE_TYPES: Record<string, string> = {
   number: 'number',
   string: 'string',
@@ -663,20 +668,24 @@ export class EngineImpl implements Engine {
   }
 
   /** Says why a value does not fit a type, or returns undefined when it fits. */
-  mismatch(value: FeelValue, typeRef: string | undefined, rt: Runtime, depth = 0): string | undefined {
+  /**
+   * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
+   * must have each field, and the allowed values of the type are not looked at.
+   */
+  mismatch(value: FeelValue, typeRef: string | undefined, rt: Runtime, depth = 0, exact = false): string | undefined {
     if (value === null || !typeRef || typeRef === 'Any' || depth > 20) return undefined;
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return typeOf(value) === simple ? undefined : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
     const t = this.lookupType(typeRef);
-    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false) : undefined;
+    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false, exact) : undefined;
   }
 
-  private itemMismatch(value: FeelValue, item: ItemDefinition, rt: Runtime, depth: number, element: boolean): string | undefined {
+  private itemMismatch(value: FeelValue, item: ItemDefinition, rt: Runtime, depth: number, element: boolean, exact = false): string | undefined {
     if (value === null) return undefined;
     if (item.isCollection && !element) {
       if (!Array.isArray(value)) return `${formatValue(value)} is not a list`;
       for (const x of value) {
-        const m = this.itemMismatch(x, item, rt, depth + 1, true);
+        const m = this.itemMismatch(x, item, rt, depth + 1, true, exact);
         if (m) return m;
       }
       return undefined;
@@ -684,14 +693,16 @@ export class EngineImpl implements Engine {
     if (item.components.length) {
       if (!isContext(value)) return `${formatValue(value)} does not have the fields of ${item.name}`;
       for (const c of item.components) {
-        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
+        if (exact && !Object.prototype.hasOwnProperty.call(value, c.name)) return `the field "${c.name}" is missing`;
+        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false, exact);
         if (m) return `field "${c.name}": ${m}`;
       }
       // no return here: a structure can have allowed values of its own (for example `?.age >= 18`)
     } else {
-      const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+      const m = this.mismatch(value, item.typeRef, rt, depth + 1, exact);
       if (m) return m;
     }
+    if (exact) return undefined;
     for (const tests of [item.allowedValues, item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, 'unaryTests');
@@ -1103,7 +1114,7 @@ class Run {
     if (parent) this.current = parent.current;
     else {
       const current = (this.current = { engine });
-      rt.resolveType = (name) => (current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt) === undefined : undefined);
+      rt.resolveType = (name) => (current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt, 0, true) === undefined : undefined);
     }
   }
 
@@ -1328,6 +1339,7 @@ class Run {
 
   private fitType(value: FeelValue, typeRef: string | undefined, what: string, where: Where): FeelValue {
     if (value === null || !typeRef) return value;
+    value = dateAsDateTime(value, typeRef);
     // A list with one item counts as that item when the type is not a list.
     if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === undefined) return value[0];
@@ -1410,7 +1422,8 @@ class Run {
         return self;
       }
     } else {
-      const ids = [...e.inputDecisions, ...e.inputData];
+      // The DMN standard gives the order of the parameters: the input data first, then the input decisions.
+      const ids = [...e.inputData, ...e.inputDecisions];
       const targets = ids.map((ref) => unit.resolve(ref));
       const params = ids.map((ref, i) => normalizeName(targets[i]?.e.name ?? ref));
       fn = this.recorded(unit, e, params, (args) =>
@@ -1421,6 +1434,11 @@ class Run {
           inner.functionRules = this.functionRules;
           inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
+          const byName = (args as FeelValue[] & { names?: string[] }).names !== undefined;
+          if (args.length > ids.length || (args.length < ids.length && !byName))
+            return this.at(where, undefined, () =>
+              this.rt.warn('BAD_ARGUMENT', `"${e.name}" takes ${ids.length} value${ids.length === 1 ? '' : 's'} (${params.join(', ') || 'none'}), but the call gives ${args.length}. So the call gives null.`, undefined),
+            );
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;
             const target = targets[i];
@@ -1481,6 +1499,7 @@ class Run {
           // The same conversions as for a result: one item for a list of one, and a list of one for one item.
           if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
           else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === undefined) value = [value];
+          value = dateAsDateTime(value, typeRef);
           const m = this.engine.mismatch(value, typeRef, this.rt);
           // The DMN standard says: a call with an argument that does not fit its parameter type gives null.
           if (m)
@@ -1576,16 +1595,28 @@ class Run {
         const part = (name: string) => boxedPart(x.xml, name);
         const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
         const variable = normalizeName(x.xml.attributes.iteratorVariable ?? 'item');
+        const notBoolean = (what: string, v: FeelValue) =>
+          this.at(where, undefined, () => this.rt.warn('BAD_CONDITION', `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, undefined));
         const items = (): FeelValue[] | null => {
           const v = run(part('in'), scope);
           return v === null ? null : Array.isArray(v) ? v : [v];
         };
         switch (x.elementName) {
-          case 'conditional':
-            return run(run(part('if'), scope) === true ? part('then') : part('else'), scope);
+          case 'conditional': {
+            const c = run(part('if'), scope);
+            if (c !== null && typeof c !== 'boolean') return notBoolean('The condition of the boxed "if"', c);
+            return run(c === true ? part('then') : part('else'), scope);
+          }
           case 'filter': {
             const list = items();
-            return list && list.filter((item) => run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope)) === true);
+            if (!list) return null;
+            const kept: FeelValue[] = [];
+            for (const item of list) {
+              const m = run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
+              if (m !== null && typeof m !== 'boolean') return notBoolean('The test of the boxed filter', m);
+              if (m === true) kept.push(item);
+            }
+            return kept;
           }
           case 'for': {
             const list = items();
@@ -1596,6 +1627,8 @@ class Run {
             const list = items();
             if (!list) return null;
             const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
+            const odd = results.find((r) => r !== null && typeof r !== 'boolean');
+            if (odd !== undefined) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
             const want = x.elementName === 'every';
             if (results.some((r) => r === !want)) return !want;
             return results.every((r) => r === want) ? want : null;
@@ -1657,7 +1690,8 @@ class Run {
         return this.fitType(this.expr(o.defaultOutputEntry.text, scope, w), o.typeRef, 'The default output', w);
       });
       const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
-      if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
+      // With an aggregation (SUM, MIN, MAX) the default output is the result when no rule matches.
+      if (multi) return t.aggregation ? (hasDefault ? this.combine(t.outputs, defaults) : null) : hasDefault ? [this.combine(t.outputs, defaults)] : [];
       if (hasDefault) return this.combine(t.outputs, defaults);
       this.at(where, undefined, () =>
         rt.warn(

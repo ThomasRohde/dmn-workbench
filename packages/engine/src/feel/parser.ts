@@ -676,6 +676,7 @@ export class Parser {
       case '{':
         return this.contextLiteral();
       case '=':
+      case '!=':
       case '<':
       case '<=':
       case '>':

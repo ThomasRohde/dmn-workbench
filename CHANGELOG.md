@@ -33,6 +33,40 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   list (or 0) there. The check lists them as remarks, and the summary is "No gaps that matter".
   `analyze_table` gives them in `emptyResults`.
 
+- **FEEL follows the DMN test suite more closely.** 3377 of the 3397 tests of level 3 pass now (3273
+  before). 14 of the 20 that fail need Java functions. Some expressions give another result than in
+  version 1.0. A model that uses one of these should be checked:
+  - A table with the hit policy Collect and Sum, Min or Max gives its default output when no rule
+    matches. Before, it gave null.
+  - A call of a decision service by position takes the input data first and then the input decisions.
+    Before, the input decisions were first. A call with too many or too few values gives null.
+  - A date where the type asks for a date and time (a typed expression, a context entry, a parameter)
+    becomes midnight in UTC on that date. Before, the result was null.
+  - A date and time with a time zone minus one with no time zone gives null, and so does a date (which
+    counts as midnight in UTC) minus a date and time with no time zone. Before, both gave a duration.
+  - `years and months duration` of two values with a time of day uses the dates only.
+  - A time and a date and time are equal when they are the same to the millisecond.
+  - `matches`, `replace` and `split` read the pattern in the XPath dialect: with the flag `x` a space
+    counts inside `[ ]` only, `[A-Z-[OI]]` takes letters away, `\p{IsBasicLatin}` names a block, and a
+    pattern with a wrong reference to a group (`(.)\2`) gives null.
+  - These give null now: a rounding function with a scale that is null (`floor(1.5, null)`; a scale
+    that is left out is still 0), `number` with a wrong separator or two equal separators, `all()`,
+    `any()` and `mode()` with no value, `range` with a text such as `">= 10"` or with a start after the
+    end, a context with the same key two times, `context put` with two values, `list replace` with a
+    function that has not two parameters or does not give true or false, a year with a zero in front
+    of five digits (`date("01211-12-31")`), a loop over a range that is not of whole numbers or that
+    goes down (`for i in [2..1]`), and a boxed "if", filter, "some" or "every" with a test that is not
+    true or false.
+  - A range that is written with null as an end (`[1..null]`) has an end that is not known: `5 in
+    [1..null]` is null, and the range is not equal to `>= 1`.
+  - `instance of` with a type of the model looks at the shape only: a structure must have each field
+    of the type, and the allowed values are not checked. `{a: null} instance of context<a: string>`
+    is true.
+  - The scale of the rounding functions can go up to 6176, `list replace(1, 1, 5)` gives `[5]`, and
+    `(!= 10)` can be used as a value.
+  - A name with a dot that is the name of a parameter in another place of the model (a BKM with the
+    parameter `Person.Name`) is read as a field where no value has that name.
+
 ### Fixed
 
 - The example "Disaster recovery plan": the links to the AWS best practices in the note of the model gave

@@ -9633,6 +9633,7 @@ var Parser = class {
       case "{":
         return this.contextLiteral();
       case "=":
+      case "!=":
       case "<":
       case "<=":
       case ">":
@@ -9854,14 +9855,22 @@ var FeelDTDuration = class {
   }
 };
 var FeelRange = class {
-  /** A null end means "no limit on this side" (for example `> 5` has no high end). */
-  constructor(low, lowInclusive, high, highInclusive) {
+  /**
+   * A null end means "no limit on this side" (for example `> 5` has no high end).
+   * `form` tells how the range was written when that changes what it means: '=' and '!=' for the tests
+   * `= 5` and `!= 5` used as a value, and 'null' for a range written with null as an end, such as
+   * `[1..null]`. Such a range has an end that is not known, so no value is known to be inside it.
+   */
+  constructor(low, lowInclusive, high, highInclusive, form = "") {
     this.low = low;
     this.lowInclusive = lowInclusive;
     this.high = high;
     this.highInclusive = highInclusive;
+    this.form = form;
   }
   toString() {
+    if (this.form === "=" || this.form === "!=") return `${this.form} ${formatValue(this.low)}`;
+    if (this.form === "null") return `${this.lowInclusive ? "[" : "("}${formatValue(this.low)}..${formatValue(this.high)}${this.highInclusive ? "]" : ")"}`;
     if (this.low === null && this.high !== null) return `${this.highInclusive ? "<=" : "<"} ${formatValue(this.high)}`;
     if (this.high === null && this.low !== null) return `${this.lowInclusive ? ">=" : ">"} ${formatValue(this.low)}`;
     return `${this.lowInclusive ? "[" : "("}${formatValue(this.low)}..${formatValue(this.high)}${this.highInclusive ? "]" : ")"}`;
@@ -10000,7 +10009,7 @@ function timeFromSeconds(total, offset, zone) {
   const mi = Math.floor(s / 60);
   return new FeelTime(h2, mi, roundNumber(s - mi * 60), offset, zone);
 }
-var DATE_RE = /^(-?\d{4,9})-(\d{2})-(\d{2})$/;
+var DATE_RE = /^(-?(?:\d{4}|[1-9]\d{4,8}))-(\d{2})-(\d{2})$/;
 var TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$/;
 var DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$/;
 function parseDate(s) {
@@ -10114,10 +10123,17 @@ function feelEquals(a, b) {
     case "range": {
       const ra = a;
       const rb = b;
-      return ra.lowInclusive === rb.lowInclusive && ra.highInclusive === rb.highInclusive && feelEquals(ra.low, rb.low) === true && feelEquals(ra.high, rb.high) === true;
+      return ra.form === rb.form && ra.lowInclusive === rb.lowInclusive && ra.highInclusive === rb.highInclusive && feelEquals(ra.low, rb.low) === true && feelEquals(ra.high, rb.high) === true;
     }
     case "function":
       return a === b;
+    case "time":
+    case "date and time": {
+      const c = feelCompare(a, b);
+      if (c === null || c === 0) return c === null ? null : true;
+      const ms = (v) => (v instanceof FeelDateTime ? epochSeconds(v) : timeSeconds(v) - offsetOf(v)) * 1e3;
+      return Math.abs(c) < 1e-3 && Math.floor(ms(a) + 1e-3) === Math.floor(ms(b) + 1e-3);
+    }
     default: {
       const c = feelCompare(a, b);
       return c === null ? null : c === 0;
@@ -10151,7 +10167,11 @@ function feelCompare(a, b) {
   return null;
 }
 function rangeIncludes(r, v) {
-  if (v === null) return null;
+  if (v === null || r.form === "null") return null;
+  if (r.form === "!=") {
+    const eq = feelEquals(v, r.low);
+    return eq === null ? null : !eq;
+  }
   if (r.low !== null) {
     const c = feelCompare(v, r.low);
     if (c === null) return null;
@@ -10321,22 +10341,24 @@ var rounding = (name, mode, scaleOptional) => ({
     const n = a[0] ?? null;
     const scale = a[1] ?? null;
     if (n === null || scale === null && !scaleOptional) return a.length < (scaleOptional ? 1 : 2) ? bad(rt, name, `needs ${scaleOptional ? 1 : 2} argument${scaleOptional ? "" : "s"}, but got ${a.length}.`) : null;
+    if (a.length >= 2 && scale === null) return null;
     if (!isNum(n)) return bad(rt, name, `argument 1 must be of type number, but it is ${show(n)}.`);
-    if (scale !== null && (!isNum(scale) || Math.abs(numToNumber(scale)) > 6111)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6111, but it is ${show(scale)}.`);
+    if (scale !== null && (!isNum(scale) || numToNumber(scale) < -6111 || numToNumber(scale) > 6176)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6176, but it is ${show(scale)}.`);
     return numRound(n, scale === null ? 0 : Math.trunc(numToNumber(scale)), mode);
   }
 });
 function toRegExp(rt, name, pattern, flags, global) {
   let f = global ? "gu" : "u";
-  let p = pattern;
+  let free = false;
   if (isStr(flags)) {
     for (const c of flags) {
       if (c === "i" || c === "s" || c === "m") f += c;
-      else if (c === "x") p = p.replace(/\s+/g, "");
+      else if (c === "x") free = true;
       else if (c !== "q") return bad(rt, name, `the flag "${c}" is not known. Use i, s, m or x.`);
     }
-    if (flags.includes("q")) p = pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
+  const p = isStr(flags) && flags.includes("q") ? pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : fromXPath(pattern, free);
+  if (p === null) return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
   try {
     return new RegExp(p, f);
   } catch {
@@ -10346,6 +10368,127 @@ function toRegExp(rt, name, pattern, flags, global) {
       return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
     }
   }
+}
+var BLOCKS = {
+  BasicLatin: "\\u0000-\\u007F",
+  "Latin-1Supplement": "\\u0080-\\u00FF",
+  "LatinExtended-A": "\\u0100-\\u017F",
+  "LatinExtended-B": "\\u0180-\\u024F",
+  IPAExtensions: "\\u0250-\\u02AF",
+  Greek: "\\u0370-\\u03FF",
+  GreekandCoptic: "\\u0370-\\u03FF",
+  Cyrillic: "\\u0400-\\u04FF",
+  Armenian: "\\u0530-\\u058F",
+  Hebrew: "\\u0590-\\u05FF",
+  Arabic: "\\u0600-\\u06FF",
+  Devanagari: "\\u0900-\\u097F",
+  Thai: "\\u0E00-\\u0E7F",
+  GeneralPunctuation: "\\u2000-\\u206F",
+  CurrencySymbols: "\\u20A0-\\u20CF",
+  Hiragana: "\\u3040-\\u309F",
+  Katakana: "\\u30A0-\\u30FF",
+  CJKUnifiedIdeographs: "\\u4E00-\\u9FFF"
+};
+function fromXPath(pattern, free) {
+  const s = Array.from(pattern);
+  let i = 0;
+  let out = "";
+  const open = [];
+  let groups = 0;
+  const closed = /* @__PURE__ */ new Set();
+  const digit = (c) => c !== void 0 && c >= "0" && c <= "9";
+  const escape = (inClass) => {
+    if (free && !inClass) while (s[i + 1] !== void 0 && /\s/.test(s[i + 1])) s.splice(i + 1, 1);
+    const c = s[i + 1];
+    if (c === void 0) return null;
+    if (digit(c)) {
+      if (inClass || c === "0") return null;
+      let n = Number(c);
+      i += 2;
+      while (digit(s[i]) && closed.has(n * 10 + Number(s[i]))) n = n * 10 + Number(s[i++]);
+      return closed.has(n) ? `(?:\\${n})` : null;
+    }
+    if (c === "p" || c === "P") {
+      if (s[i + 2] !== "{") return null;
+      const end = s.indexOf("}", i);
+      if (end < 0) return null;
+      let prop = s.slice(i + 3, end).join("");
+      if (free) prop = prop.replace(/\s+/g, "");
+      if (/\s/.test(prop)) return null;
+      i = end + 1;
+      if (prop.startsWith("Is")) {
+        const block = BLOCKS[prop.slice(2)];
+        if (!block) return null;
+        if (inClass) return c === "p" ? block : null;
+        return `[${c === "P" ? "^" : ""}${block}]`;
+      }
+      return `\\${c}{${prop}}`;
+    }
+    i += 2;
+    const nameChars = c === "i" || c === "I" ? "\\p{L}_:" : "\\p{L}\\p{N}._:\\-";
+    if (c === "i" || c === "c") return inClass ? nameChars : `[${nameChars}]`;
+    if (c === "I" || c === "C") return inClass ? null : `[^${nameChars}]`;
+    if (c === "-") return inClass ? "\\-" : "-";
+    return "\\" + c;
+  };
+  const charClass = () => {
+    i++;
+    let body = "";
+    if (s[i] === "^") {
+      body = "^";
+      i++;
+    }
+    for (; ; ) {
+      const c = s[i];
+      if (c === void 0) return null;
+      if (c === "]") {
+        i++;
+        return `[${body}]`;
+      }
+      if (c === "-" && s[i + 1] === "[") {
+        i++;
+        const away = charClass();
+        if (away === null || s[i] !== "]") return null;
+        i++;
+        return `(?:(?!${away})[${body}])`;
+      }
+      if (c === "\\") {
+        const e = escape(true);
+        if (e === null) return null;
+        body += e;
+      } else {
+        body += c === "[" ? "\\[" : c;
+        i++;
+      }
+    }
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "\\") {
+      const e = escape(false);
+      if (e === null) return null;
+      out += e;
+    } else if (c === "[") {
+      const k = charClass();
+      if (k === null) return null;
+      out += k;
+    } else if (c === "(") {
+      open.push(s[i + 1] === "?" ? 0 : ++groups);
+      out += c;
+      i++;
+    } else if (c === ")") {
+      const g = open.pop();
+      if (g) closed.add(g);
+      out += c;
+      i++;
+    } else if (free && /\s/.test(c)) {
+      i++;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
 }
 var chars = (s) => Array.from(s);
 function toDate(v) {
@@ -10418,7 +10561,7 @@ var B = {
     fn: (a, rt) => {
       if (a.length >= 3) {
         if (a[0] === null || a[1] === null || a[2] === null) return null;
-        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]))
+        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]) || Math.abs(a[0]) > 999999999)
           return bad(rt, "date", `${a.map((x) => formatValue(x)).join(", ")} is not a valid year, month and day.`);
         return new FeelDate(a[0], a[1], a[2]);
       }
@@ -10481,8 +10624,7 @@ var B = {
       const from = a[0];
       const to = a[1];
       let months = (to.year - from.year) * 12 + (to.month - from.month);
-      const rest = (v) => v instanceof FeelDateTime ? v.hour * 3600 + v.minute * 60 + v.second : 0;
-      const cmp = to.day - from.day || rest(to) - rest(from);
+      const cmp = to.day - from.day;
       if (months > 0 && cmp < 0) months--;
       else if (months < 0 && cmp > 0) months++;
       return new FeelYMDuration(months);
@@ -10493,11 +10635,14 @@ var B = {
     fn: (a, rt) => {
       const v = a[0] ?? null;
       if (v === null) return null;
+      const group = a[1] ?? null;
+      const dec = a[2] ?? null;
+      if (group !== null && (!isStr(group) || !["", " ", ",", "."].includes(group))) return bad(rt, "number", `the grouping separator must be a space, a comma or a period, but it is ${show(group)}.`);
+      if (dec !== null && (!isStr(dec) || ![".", ","].includes(dec))) return bad(rt, "number", `the decimal separator must be a period or a comma, but it is ${show(dec)}.`);
+      if (group !== null && group === dec) return bad(rt, "number", "the grouping separator and the decimal separator must be different.");
       if (isNum(v)) return v;
       if (!isStr(v)) return bad(rt, "number", `cannot make a number from ${show(v)}.`);
       let s = v.trim();
-      const group = a[1] ?? null;
-      const dec = a[2] ?? null;
       if (isStr(group) && group !== "") s = s.split(group).join("");
       if (isStr(dec) && dec !== ".") s = s.replace(dec, ".");
       if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return bad(rt, "number", `"${v}" is not a number.`);
@@ -10513,6 +10658,7 @@ var B = {
       const out = {};
       for (const e of Array.isArray(list2) ? list2 : [list2]) {
         if (!isContext(e) || !isStr(e.key) || !("value" in e)) return bad(rt, "context", 'each entry must be a context with "key" and "value".');
+        if (Object.prototype.hasOwnProperty.call(out, e.key)) return bad(rt, "context", `the key "${e.key}" is there two times.`);
         out[e.key] = e.value;
       }
       return out;
@@ -10676,6 +10822,7 @@ var B = {
   mode: {
     params: [["list"], ["n1", "ns..."]],
     fn: (a, rt) => {
+      if (a.length === 0) return bad(rt, "mode", "needs a list or one or more numbers.");
       const exact = numbers("mode", a, rt);
       if (exact === null) return null;
       const sorted = [...exact].sort(numCompare);
@@ -10689,8 +10836,8 @@ var B = {
       return groups.filter((g) => g.count === top).map((g) => g.value);
     }
   },
-  all: { params: [["list"], ["b1", "bs..."]], fn: (a) => allAny(listArg(a), true) },
-  any: { params: [["list"], ["b1", "bs..."]], fn: (a) => allAny(listArg(a), false) },
+  all: { params: [["list"], ["b1", "bs..."]], fn: (a, rt) => a.length === 0 ? bad(rt, "all", "needs a list or one or more values.") : allAny(listArg(a), true) },
+  any: { params: [["list"], ["b1", "bs..."]], fn: (a, rt) => a.length === 0 ? bad(rt, "any", "needs a list or one or more values.") : allAny(listArg(a), false) },
   sublist: {
     params: [["list", "start position", "length"]],
     fn: typed(
@@ -10743,10 +10890,20 @@ var B = {
   "list replace": {
     params: [["list", "position", "newItem"], ["list", "match", "newItem"]],
     fn: (a, rt) => {
-      const list2 = a[0];
+      const first = a[0] ?? null;
       const where = a[1] ?? null;
-      if (!Array.isArray(list2) || where === null) return list2 === null || where === null ? null : bad(rt, "list replace", "the first argument must be a list.");
-      if (where instanceof FeelFunction) return list2.map((item) => where.invoke([item, a[2] ?? null]) === true ? a[2] ?? null : item);
+      if (first === null || where === null) return null;
+      const list2 = Array.isArray(first) ? first : [first];
+      if (where instanceof FeelFunction) {
+        if (where.parameters.length !== 2) return bad(rt, "list replace", `the match function must have 2 parameters (the item and the new item), but it has ${where.parameters.length}.`);
+        const out = [];
+        for (const item of list2) {
+          const hit = where.invoke([item, a[2] ?? null]);
+          if (typeof hit !== "boolean") return bad(rt, "list replace", `the match function must give true or false, but it gave ${show(hit)}.`);
+          out.push(hit ? a[2] ?? null : item);
+        }
+        return out;
+      }
       if (!isNum(where)) return bad(rt, "list replace", `the position must be a number or a function, but it is ${show(where)}.`);
       const at = Math.trunc(numToNumber(where));
       if (at === 0 || Math.abs(at) > list2.length) return bad(rt, "list replace", `the position ${formatValue(where)} is outside the list (${list2.length} items).`);
@@ -10871,7 +11028,10 @@ var B = {
       const text = a[0] ?? null;
       if (text === null) return null;
       if (!isStr(text)) return bad(rt, "range", `needs a text such as "[1..5)", but got ${show(text)}.`);
-      return rt.parseRange(text) ?? bad(rt, "range", `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+      const made = /^\s*[[(\]]/.test(text) ? rt.parseRange(text) : null;
+      if (!R(made)) return bad(rt, "range", `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+      if (made.low !== null && made.high !== null && (feelCompare(made.low, made.high) ?? 0) > 0) return bad(rt, "range", `"${text}" starts after its end.`);
+      return made;
     }
   },
   before: rangeFn("before", before),
@@ -10917,6 +11077,9 @@ var B = {
       const ctx = a[0] ?? null;
       const key = a[1] ?? null;
       if (ctx === null || key === null) return null;
+      if (a.length < 3) return bad(rt, "context put", `needs 3 arguments (the context, the key and the value), but got ${a.length}.`);
+      const named = a.names;
+      if (named?.includes("key") && Array.isArray(key)) return bad(rt, "context put", 'the argument "key" must be one text. Use "keys" for a list of keys.');
       if (!isContext(ctx)) return bad(rt, "context put", `the first argument must be a context, but it is ${show(ctx)}.`);
       const put = (c, keys2) => {
         const k = keys2[0];
@@ -11051,6 +11214,14 @@ function evaluate(node, scope, rt) {
       if (v !== void 0) return v;
       const b = rt.builtin(node.name);
       if (b) return b;
+      if (node.name.includes(".")) {
+        const parts2 = node.name.split(".").map((p) => p.trim());
+        for (let k = parts2.length - 1; k >= 1; k--) {
+          const head = scope.lookup(parts2.slice(0, k).join("."));
+          if (head === void 0) continue;
+          return parts2.slice(k).reduce((at, p) => member(at, p, rt, node), head);
+        }
+      }
       return rt.warn("UNKNOWN_NAME", node.name === "?" ? "'?' can only be used in a test of an input value." : `The name "${node.name}" is not known here.`, node);
     }
     case "temporal": {
@@ -11062,7 +11233,10 @@ function evaluate(node, scope, rt) {
     case "context": {
       const ctx = {};
       const inner = new Scope(ctx, scope);
-      for (const e of node.entries) ctx[e.key] = evaluate(e.value, inner, rt);
+      for (const e of node.entries) {
+        if (Object.prototype.hasOwnProperty.call(ctx, e.key)) return rt.warn("DUPLICATE_KEY", `The key "${e.key}" is in the context two times.`, node);
+        ctx[e.key] = evaluate(e.value, inner, rt);
+      }
       return ctx;
     }
     case "range": {
@@ -11070,7 +11244,7 @@ function evaluate(node, scope, rt) {
       const high = evaluate(node.high, scope, rt);
       if (low !== null && high !== null && feelCompare(low, high) === null)
         return rt.warn("BAD_RANGE", `The two ends of the range are of different kinds: ${describe(low)} and ${describe(high)}.`, node);
-      return new FeelRange(low, node.lowInclusive, high, node.highInclusive);
+      return new FeelRange(low, node.lowInclusive, high, node.highInclusive, low === null || high === null ? "null" : "");
     }
     case "unaryCmp": {
       const v = evaluate(node.expr, scope, rt);
@@ -11084,7 +11258,7 @@ function evaluate(node, scope, rt) {
         case ">=":
           return new FeelRange(v, true, null, false);
         default:
-          return node.op === "=" ? new FeelRange(v, true, v, true) : v;
+          return new FeelRange(v, true, v, true, node.op === "=" ? "=" : "!=");
       }
     }
     case "neg": {
@@ -11280,7 +11454,13 @@ function arithmetic(op, l, r) {
   if (op === "-") {
     if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months - r.months);
     if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds - r.seconds));
-    if (isDate(l) && isDate(r)) return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    if (isDate(l) && isDate(r)) {
+      const zoned = (v) => !(v instanceof FeelDateTime) || v.offset !== null || v.zone !== null;
+      if (l instanceof FeelDateTime || r instanceof FeelDateTime) {
+        if (zoned(l) !== zoned(r)) return null;
+      }
+      return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    }
     if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(timeSeconds(l) - offsetOf(l) - (timeSeconds(r) - offsetOf(r))));
     if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, -r.months);
     if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, -r.seconds);
@@ -11413,12 +11593,10 @@ function call(node, scope, rt) {
       const known = signatures.map((s) => `(${s.join(", ")})`).join(" or ");
       return rt.warn("BAD_ARGUMENT", `"${fnName}" has no parameter with one of these names: ${names.join(", ")}. Its parameters are ${known}.`, node);
     }
-    positional = sig.map(() => null);
-    names.forEach((n, i) => {
-      const at = sig.indexOf(n);
-      if (at >= 0) positional[at] = args[i];
-      else positional[sig.indexOf(n + "...")] = args[i];
-    });
+    const places = names.map((n) => sig.indexOf(n) >= 0 ? sig.indexOf(n) : sig.indexOf(n + "..."));
+    positional = Array.from({ length: Math.max(...places) + 1 }, () => null);
+    names.forEach((_n, i) => positional[places[i]] = args[i]);
+    positional.names = names;
   }
   const before2 = rt.span;
   rt.span = node;
@@ -11479,8 +11657,15 @@ function iterate(iterators, index, scope, rt, extra, body) {
         rt.warn("BAD_ITERATION", "The range in the loop is too large (more than 1,000,000 steps).", it.in);
         return false;
       }
+      if (first.low > first.high) {
+        rt.warn("BAD_ITERATION", `The range ${first} starts after its end, so a loop cannot go through it.`, it.in);
+        return false;
+      }
       values = [];
       for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
+    } else if (first instanceof FeelRange) {
+      rt.warn("BAD_ITERATION", `A loop can go through a range of whole numbers only, but the range is ${first}.`, it.in);
+      return false;
     } else if (first === null) {
       rt.warn("BAD_ITERATION", `"${it.name}" cannot go through the list, because the list is null.`, it.in);
       return false;
@@ -11532,6 +11717,7 @@ function conformsTo(v, t, rt) {
       if (!isContext(v)) return false;
       for (const f of t.fields) {
         if (!Object.prototype.hasOwnProperty.call(v, f.name)) return false;
+        if (v[f.name] === null) continue;
         const r = conformsTo(v[f.name], f.type, rt);
         if (r !== true) return r;
       }
@@ -11582,7 +11768,7 @@ function matchTest(test, value, scope, rt) {
   }
   if (v instanceof FeelRange) {
     const r = rangeIncludes(v, value);
-    if (r === null && value !== null) rt.warn("BAD_COMPARE", `The range ${v} cannot be used on ${describe(value)}.`, test);
+    if (r === null && value !== null && v.form !== "null") rt.warn("BAD_COMPARE", `The range ${v} cannot be used on ${describe(value)}.`, test);
     return r;
   }
   if (Array.isArray(v)) {
@@ -11988,6 +12174,9 @@ function checkFeel(text, opts = {}) {
 
 // ../engine/src/engine.ts
 var own = (o, key) => typeof o === "object" && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
+function dateAsDateTime(value, typeRef) {
+  return value instanceof FeelDate && SIMPLE_TYPES[typeRef] === "date and time" ? new FeelDateTime(value.year, value.month, value.day, 0, 0, 0, 0) : value;
+}
 var SIMPLE_TYPES = {
   number: "number",
   string: "string",
@@ -12509,19 +12698,23 @@ var EngineImpl = class _EngineImpl {
     return null;
   }
   /** Says why a value does not fit a type, or returns undefined when it fits. */
-  mismatch(value, typeRef, rt, depth = 0) {
+  /**
+   * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
+   * must have each field, and the allowed values of the type are not looked at.
+   */
+  mismatch(value, typeRef, rt, depth = 0, exact = false) {
     if (value === null || !typeRef || typeRef === "Any" || depth > 20) return void 0;
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return typeOf(value) === simple ? void 0 : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
     const t = this.lookupType(typeRef);
-    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false) : void 0;
+    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false, exact) : void 0;
   }
-  itemMismatch(value, item, rt, depth, element) {
+  itemMismatch(value, item, rt, depth, element, exact = false) {
     if (value === null) return void 0;
     if (item.isCollection && !element) {
       if (!Array.isArray(value)) return `${formatValue(value)} is not a list`;
       for (const x of value) {
-        const m = this.itemMismatch(x, item, rt, depth + 1, true);
+        const m = this.itemMismatch(x, item, rt, depth + 1, true, exact);
         if (m) return m;
       }
       return void 0;
@@ -12529,13 +12722,15 @@ var EngineImpl = class _EngineImpl {
     if (item.components.length) {
       if (!isContext(value)) return `${formatValue(value)} does not have the fields of ${item.name}`;
       for (const c of item.components) {
-        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
+        if (exact && !Object.prototype.hasOwnProperty.call(value, c.name)) return `the field "${c.name}" is missing`;
+        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false, exact);
         if (m) return `field "${c.name}": ${m}`;
       }
     } else {
-      const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+      const m = this.mismatch(value, item.typeRef, rt, depth + 1, exact);
       if (m) return m;
     }
+    if (exact) return void 0;
     for (const tests of [item.allowedValues, item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, "unaryTests");
@@ -12893,7 +13088,7 @@ var Run = class _Run {
     if (parent) this.current = parent.current;
     else {
       const current = this.current = { engine: engine2 };
-      rt.resolveType = (name) => current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt) === void 0 : void 0;
+      rt.resolveType = (name) => current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt, 0, true) === void 0 : void 0;
     }
   }
   get engine() {
@@ -13102,6 +13297,7 @@ var Run = class _Run {
   }
   fitType(value, typeRef, what, where) {
     if (value === null || !typeRef) return value;
+    value = dateAsDateTime(value, typeRef);
     if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === void 0) return value[0];
     }
@@ -13171,7 +13367,7 @@ var Run = class _Run {
         return self;
       }
     } else {
-      const ids = [...e.inputDecisions, ...e.inputData];
+      const ids = [...e.inputData, ...e.inputDecisions];
       const targets = ids.map((ref) => unit.resolve(ref));
       const params = ids.map((ref, i) => normalizeName(targets[i]?.e.name ?? ref));
       fn = this.recorded(
@@ -13185,6 +13381,13 @@ var Run = class _Run {
           inner.functionRules = this.functionRules;
           inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
+          const byName = args.names !== void 0;
+          if (args.length > ids.length || args.length < ids.length && !byName)
+            return this.at(
+              where,
+              void 0,
+              () => this.rt.warn("BAD_ARGUMENT", `"${e.name}" takes ${ids.length} value${ids.length === 1 ? "" : "s"} (${params.join(", ") || "none"}), but the call gives ${args.length}. So the call gives null.`, void 0)
+            );
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;
             const target = targets[i];
@@ -13241,6 +13444,7 @@ var Run = class _Run {
         if (value !== null && typeRef) {
           if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === void 0) value = value[0];
           else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === void 0) value = [value];
+          value = dateAsDateTime(value, typeRef);
           const m = this.engine.mismatch(value, typeRef, this.rt);
           if (m)
             return this.at(
@@ -13328,16 +13532,27 @@ var Run = class _Run {
         const part = (name) => boxedPart(x.xml, name);
         const run = (e, s) => e ? this.expression(e, s, where, {}) : null;
         const variable = normalizeName(x.xml.attributes.iteratorVariable ?? "item");
+        const notBoolean = (what, v) => this.at(where, void 0, () => this.rt.warn("BAD_CONDITION", `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, void 0));
         const items = () => {
           const v = run(part("in"), scope);
           return v === null ? null : Array.isArray(v) ? v : [v];
         };
         switch (x.elementName) {
-          case "conditional":
-            return run(run(part("if"), scope) === true ? part("then") : part("else"), scope);
+          case "conditional": {
+            const c = run(part("if"), scope);
+            if (c !== null && typeof c !== "boolean") return notBoolean('The condition of the boxed "if"', c);
+            return run(c === true ? part("then") : part("else"), scope);
+          }
           case "filter": {
             const list2 = items();
-            return list2 && list2.filter((item) => run(part("match"), new Scope(isContext(item) ? { item, ...item } : { item }, scope)) === true);
+            if (!list2) return null;
+            const kept = [];
+            for (const item of list2) {
+              const m = run(part("match"), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
+              if (m !== null && typeof m !== "boolean") return notBoolean("The test of the boxed filter", m);
+              if (m === true) kept.push(item);
+            }
+            return kept;
           }
           case "for": {
             const list2 = items();
@@ -13348,6 +13563,8 @@ var Run = class _Run {
             const list2 = items();
             if (!list2) return null;
             const results = list2.map((item) => run(part("satisfies"), new Scope({ [variable]: item }, scope)));
+            const odd = results.find((r) => r !== null && typeof r !== "boolean");
+            if (odd !== void 0) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
             const want = x.elementName === "every";
             if (results.some((r) => r === !want)) return !want;
             return results.every((r) => r === want) ? want : null;
@@ -13405,7 +13622,7 @@ var Run = class _Run {
         return this.fitType(this.expr(o.defaultOutputEntry.text, scope, w), o.typeRef, "The default output", w);
       });
       const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
-      if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
+      if (multi) return t.aggregation ? hasDefault ? this.combine(t.outputs, defaults) : null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
       if (hasDefault) return this.combine(t.outputs, defaults);
       this.at(
         where,

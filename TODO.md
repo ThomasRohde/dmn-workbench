@@ -137,9 +137,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Engine
 
-- DMN TCK, level 3: 124 results still fail (the largest groups: regular-expression flags in
-  `matches`, Java functions, some type conversions, time zone equality). 18 are skipped because
-  they call a BKM or decision service directly.
+- DMN TCK, level 3: 20 results still fail (14 need Java functions; 4 ask that a context with a
+  missing field does not fit its type, and the engine takes a missing field as null on purpose; 1
+  gives a value as input for an imported decision; 1 expects `exp(-1)` with 8 digits). 18 are
+  skipped because they call a BKM or decision service directly.
 - The gap and overlap check answers "cannot be checked" for: text compared with `<` or a range,
   numbers with more than 15 digits or beyond 2^53, a column that only tests for null, and tables with
   very many different limits. It could sample these cases.

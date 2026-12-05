@@ -86,9 +86,16 @@ export class FeelDTDuration {
 }
 
 export class FeelRange {
-  /** A null end means "no limit on this side" (for example `> 5` has no high end). */
-  constructor(public low: FeelValue, public lowInclusive: boolean, public high: FeelValue, public highInclusive: boolean) {}
+  /**
+   * A null end means "no limit on this side" (for example `> 5` has no high end).
+   * `form` tells how the range was written when that changes what it means: '=' and '!=' for the tests
+   * `= 5` and `!= 5` used as a value, and 'null' for a range written with null as an end, such as
+   * `[1..null]`. Such a range has an end that is not known, so no value is known to be inside it.
+   */
+  constructor(public low: FeelValue, public lowInclusive: boolean, public high: FeelValue, public highInclusive: boolean, public form: '' | '=' | '!=' | 'null' = '') {}
   toString(): string {
+    if (this.form === '=' || this.form === '!=') return `${this.form} ${formatValue(this.low)}`;
+    if (this.form === 'null') return `${this.lowInclusive ? '[' : '('}${formatValue(this.low)}..${formatValue(this.high)}${this.highInclusive ? ']' : ')'}`;
     if (this.low === null && this.high !== null) return `${this.highInclusive ? '<=' : '<'} ${formatValue(this.high)}`;
     if (this.high === null && this.low !== null) return `${this.lowInclusive ? '>=' : '>'} ${formatValue(this.low)}`;
     return `${this.lowInclusive ? '[' : '('}${formatValue(this.low)}..${formatValue(this.high)}${this.highInclusive ? ']' : ')'}`;
@@ -256,7 +263,8 @@ export function timeFromSeconds(total: number, offset: number | null, zone: stri
 
 // ---------------------------------------------------------------- parsing of literals
 
-const DATE_RE = /^(-?\d{4,9})-(\d{2})-(\d{2})$/;
+// A year with more than four digits does not start with a zero.
+const DATE_RE = /^(-?(?:\d{4}|[1-9]\d{4,8}))-(\d{2})-(\d{2})$/;
 const TIME_RE = /^(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2}(?::\d{2})?|@[A-Za-z0-9_+\-/]+)?$/;
 const DURATION_RE = /^(-)?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d*)?)S)?)?$/;
 
@@ -396,10 +404,18 @@ export function feelEquals(a: FeelValue, b: FeelValue): boolean | null {
     case 'range': {
       const ra = a as FeelRange;
       const rb = b as FeelRange;
-      return ra.lowInclusive === rb.lowInclusive && ra.highInclusive === rb.highInclusive && feelEquals(ra.low, rb.low) === true && feelEquals(ra.high, rb.high) === true;
+      return ra.form === rb.form && ra.lowInclusive === rb.lowInclusive && ra.highInclusive === rb.highInclusive && feelEquals(ra.low, rb.low) === true && feelEquals(ra.high, rb.high) === true;
     }
     case 'function':
       return a === b;
+    case 'time':
+    case 'date and time': {
+      // Two times are equal when they are the same to the millisecond.
+      const c = feelCompare(a, b);
+      if (c === null || c === 0) return c === null ? null : true;
+      const ms = (v: FeelValue) => (v instanceof FeelDateTime ? epochSeconds(v) : timeSeconds(v as FeelTime) - offsetOf(v as FeelTime)) * 1000;
+      return Math.abs(c) < 0.001 && Math.floor(ms(a) + 0.001) === Math.floor(ms(b) + 0.001);
+    }
     default: {
       const c = feelCompare(a, b);
       return c === null ? null : c === 0;
@@ -437,7 +453,11 @@ export function feelCompare(a: FeelValue, b: FeelValue): number | null {
 
 /** Is the value inside the range? Null when the value cannot be compared with the range ends. */
 export function rangeIncludes(r: FeelRange, v: FeelValue): boolean | null {
-  if (v === null) return null;
+  if (v === null || r.form === 'null') return null;
+  if (r.form === '!=') {
+    const eq = feelEquals(v, r.low);
+    return eq === null ? null : !eq;
+  }
   if (r.low !== null) {
     const c = feelCompare(v, r.low);
     if (c === null) return null;

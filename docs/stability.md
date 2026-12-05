@@ -89,9 +89,9 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 
 These are the limits that a new user meets first. The full list is in [TODO.md](../TODO.md), part "Later".
 
-- **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 124 results (the largest groups:
-  flags of regular expressions in `matches`, Java functions, some type conversions, the equality of time
-  zones). Java and PMML functions are kept in the file but not evaluated.
+- **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
+  functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
+  field fits its type (the field counts as null), where the standard asks for null.
 - **Boxed expressions.** Conditional, filter, for, some and every are evaluated, but the workbench shows them
   and cannot edit them.
 - **No static types for FEEL.** A type error shows when a test case runs, not while you type.

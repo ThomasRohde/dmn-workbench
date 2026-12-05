@@ -259,9 +259,9 @@ version 1.x keeps. Each release has the extension as a zip file on the Releases 
 repository, and the installer of the desktop app.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
-- **DMN TCK, compliance level 3:** 3273 of 3397 tests pass (96 %). 18 more tests are skipped,
-  because they call a BKM or a decision service directly.
-- These TCK numbers are from the run on 1 December 2026. They are in the
+- **DMN TCK, compliance level 3:** 3377 of 3397 tests pass (99 %). 14 of the 20 that fail need Java
+  functions. 18 more tests are skipped, because they call a BKM or a decision service directly.
+- These TCK numbers are from the run on 5 December 2026. They are in the
   [engine README](packages/engine/README.md).
 - The engine does not evaluate Java functions and PMML functions. It keeps them in the file.
 

@@ -108,11 +108,12 @@ npm run build     # dist/dmn-engine.js (ES module) and dist/dmn-engine.iife.js (
 - Imports: a type of an imported model is written `importName.typeName`. The DMN 1.1 way (a type name with an XML
   prefix for the imported namespace) is kept in the file but not resolved. A value that is given as input for an
   imported decision does not replace the result of that decision.
-- DMN TCK (the official test suite, run on 1 December 2026): compliance level 2: 126 of 126 pass.
-  Compliance level 3: 3273 of 3397 pass (96 %), with 36 of the 37 tests with imported models; 18 more are skipped
+- DMN TCK (the official test suite, run on 5 December 2026): compliance level 2: 126 of 126 pass.
+  Compliance level 3: 3377 of 3397 pass (99 %), with 36 of the 37 tests with imported models; 18 more are skipped
   because they call a BKM or decision service directly. Numbers are compared on 9 digits, because many expected values
   of the suite come from binary arithmetic. To run it: clone https://github.com/dmn-tck/tck into
-  `packages/engine/tck` and run `npm test`. The largest groups that still fail are regular-expression
-  flags in `matches`, Java functions, some type conversions and time zone equality.
+  `packages/engine/tck` and run `npm test`. The 20 that still fail: 14 need Java functions, 4 ask that a
+  context with a missing field does not fit its type (the engine takes a missing field as null, on purpose), 1
+  gives a value as input for an imported decision, and 1 expects `exp(-1)` with 8 digits only.
 - DMN 1.6 uses the model namespace `https://www.omg.org/spec/DMN/20240513/MODEL/`. The diagram
   namespace stays at the DMN 1.5 value, as in the OMG files.
