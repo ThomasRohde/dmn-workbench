@@ -124,7 +124,22 @@ export function unify(a: StaticType, b: StaticType): StaticType {
   if (b.kind === 'null') return a;
   if (a.kind === 'any' || b.kind === 'any') return ANY;
   if (a.kind === 'list' && b.kind === 'list') return listOf(unify(a.of, b.of));
-  return same(a, b) ? a : ANY;
+  return same(a, b) ? oneOf(a, b) : ANY;
+}
+
+/**
+ * Two types with the same shape as one type. Two types of the model with the same fields and another name are
+ * not the same type: the result then has the fields and no name, so nobody takes it for one of the two.
+ */
+function oneOf(a: StaticType, b: StaticType, depth = 0): StaticType {
+  if (depth > 12) return a;
+  if (a.kind === 'list' && b.kind === 'list') return listOf(oneOf(a.of, b.of, depth + 1));
+  if (a.kind === 'range' && b.kind === 'range') return { ...a, of: oneOf(a.of, b.of, depth + 1) };
+  if (a.kind !== 'context' || b.kind !== 'context') return a;
+  const fields: Record<string, StaticType> = {};
+  for (const k of Object.keys(a.fields)) fields[k] = oneOf(a.fields[k], b.fields[k] ?? a.fields[k], depth + 1);
+  const { name: _name, ...rest } = a;
+  return { ...rest, fields, ...(a.name !== undefined && a.name === b.name ? { name: a.name } : {}) };
 }
 
 /** True when the two types are both simple and not the same: FEEL then gives null for a comparison. */

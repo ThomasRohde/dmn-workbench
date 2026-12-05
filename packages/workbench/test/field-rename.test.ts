@@ -192,6 +192,25 @@ describe('the rename of a field in a model', () => {
     expect(engine.validateModel(model as never).filter(i => i.severity === 'error')).toEqual([]);
   });
 
+  it('a decision with no type that gives a value of one of two types with the same fields is not sure', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const typeName = (applicant as { variable: { typeRef?: string } }).variable.typeRef!;
+    const owner = model.itemDefinitions.find(d => d.name === typeName)!;
+    // a second type with the same fields, and an input of it
+    model.itemDefinitions.push({ ...JSON.parse(JSON.stringify(owner)), name: 'tTwin', id: 'twin' });
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'x' + text.length, text });
+    const decision = (id: string, name: string, needs: Record<string, string>[], expression: unknown) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: needs, knowledgeRequirements: [], authorityRequirements: [], expression });
+    (model.drgElements as unknown[]).push(
+      { kind: 'inputData', id: 'i_twin', name: 'Twin', variable: { name: 'Twin', typeRef: 'tTwin' } },
+      decision('d_sel', 'Selected', [{ requiredInput: applicant.id }, { requiredInput: 'i_twin' }], literal('if false then Applicant else Twin')),
+      decision('d_old', 'Old', [{ requiredDecision: 'd_sel' }], literal('Selected.age >= 18')),
+    );
+    const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+    expect(result.unsure).toContain('Old');
+    expect(JSON.stringify(exprOf(findByName(model, 'Old')!))).toContain('Selected.age >= 18');
+  });
+
   it('does not trust the type of a decision with no type when an imported model has a type with the same name', () => {
     const model = loan();
     const applicant = findByName(model, 'Applicant')!;

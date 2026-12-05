@@ -12349,7 +12349,17 @@ function unify(a, b) {
   if (b.kind === "null") return a;
   if (a.kind === "any" || b.kind === "any") return ANY;
   if (a.kind === "list" && b.kind === "list") return listOf(unify(a.of, b.of));
-  return same2(a, b) ? a : ANY;
+  return same2(a, b) ? oneOf(a, b) : ANY;
+}
+function oneOf(a, b, depth = 0) {
+  if (depth > 12) return a;
+  if (a.kind === "list" && b.kind === "list") return listOf(oneOf(a.of, b.of, depth + 1));
+  if (a.kind === "range" && b.kind === "range") return { ...a, of: oneOf(a.of, b.of, depth + 1) };
+  if (a.kind !== "context" || b.kind !== "context") return a;
+  const fields = {};
+  for (const k of Object.keys(a.fields)) fields[k] = oneOf(a.fields[k], b.fields[k] ?? a.fields[k], depth + 1);
+  const { name: _name, ...rest } = a;
+  return { ...rest, fields, ...a.name !== void 0 && a.name === b.name ? { name: a.name } : {} };
 }
 function clash(a, b) {
   return isSimple(a) && isSimple(b) && a.kind !== b.kind;
