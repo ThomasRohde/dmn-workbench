@@ -102,6 +102,17 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(400);
     check('tiles: a help link opens the Help again when its tile was closed', !closed.includes('Help') && (await tabs()).includes('Help') && (await page.locator('.tile-help').isVisible()), JSON.stringify(await tabs()));
 
+    await page.click('.tiles-menu > button');
+    await page.locator('.tiles-list label', { hasText: 'Tests' }).click();
+    await page.mouse.move(800, 600);
+    await page.waitForTimeout(300);
+    const noTests = await tabs();
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('Young applicant');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    check('tiles: "Go to" a test case opens the Tests again when their tile was closed', !noTests.includes('Tests') && (await tabs()).includes('Tests') && (await page.locator('.tile-tests').isVisible()) && (await page.evaluate(() => { const s = window.__workbench.getState(); return s.tests.cases[s.caseIndex]?.name; })) === 'Young applicant', JSON.stringify(await tabs()));
+
     // ---- a drag of the Help tab to the right side of the Focus group: a new group
     const groupsBefore = await groups();
     const from = await page.locator('.tiles .dv-tab', { hasText: 'Help' }).boundingBox();

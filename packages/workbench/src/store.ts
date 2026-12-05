@@ -540,6 +540,7 @@ export function addCase(copyFrom?: number) {
     tests.cases.splice(index, 0, c);
   });
   setState({ caseIndex: index, editCase: index, railOpen: true });
+  askTile('tests');
 }
 export function deleteCase(i: number) {
   update('Delete test case', (_m, tests) => { tests.cases.splice(i, 1); });
