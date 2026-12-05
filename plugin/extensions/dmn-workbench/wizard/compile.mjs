@@ -13900,7 +13900,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "0.8.2";
+var ENGINE_VERSION = "0.8.3";
 
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);

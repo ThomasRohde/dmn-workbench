@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.3] - 2026-12-05
+
 ### Added
 
 - **Choose a file for the policy text.** Under the box for a policy text there is "Choose a file…".
