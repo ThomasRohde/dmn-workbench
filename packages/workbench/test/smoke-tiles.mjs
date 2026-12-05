@@ -76,6 +76,28 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.mouse.move(800, 600);
     await page.waitForTimeout(500);
     check('tiles: "Views" opens the Wizard and the Help as tabs', (await tabs()).length === 5 && (await tabs()).includes('Wizard') && (await tabs()).includes('Help'), JSON.stringify(await tabs()));
+    // the Wizard behind another tab keeps its preview, and the requests for Copilot follow the tab in front
+    const preview = () => page.frameLocator('.tile-wizard iframe.wv-frame').locator('body').innerText().catch(() => '');
+    const copilot = async () => {
+      await page.keyboard.press('Control+k');
+      await page.locator('.goto-input').fill('Copilot:');
+      await page.waitForTimeout(300);
+      const text = await page.locator('.overlay.top').innerText();
+      await page.locator('.goto-input').press('Escape');
+      await page.waitForSelector('.overlay.top', { state: 'detached' });
+      return text;
+    };
+    const front = async title => { await page.locator('.tiles .dv-tab', { hasText: title }).click(); await page.locator('.tiles .dv-tab.dv-active-tab', { hasText: title }).waitFor(); };
+    await front('Wizard');
+    await page.waitForFunction(() => (document.querySelector('.tile-wizard iframe.wv-frame')?.contentDocument?.body?.innerText ?? '').length > 20);
+    const previewBefore = await preview();
+    const askWizard = await copilot();
+    await front('Help');
+    const askHelp = await copilot();
+    await front('Wizard');
+    await page.waitForTimeout(500);
+    check('tiles: the Wizard keeps its preview when another tab of its group was in front', previewBefore.length > 20 && (await preview()) === previewBefore, (await preview()).slice(0, 80));
+    check('tiles: the requests for Copilot are about the wizard only while the Wizard tab is in front', /\nThe wizard\n/.test(askWizard) && !/Test case|Input data|Decision/.test(askWizard) && !/\nThe wizard\n/.test(askHelp) && /Test case/.test(askHelp), `${askWizard.slice(0, 200)} / ${askHelp.slice(0, 200)}`);
     await page.click('.tiles-menu > button');
     await page.locator('.tiles-list label', { hasText: 'Wizard' }).click();
     await page.mouse.move(800, 600);

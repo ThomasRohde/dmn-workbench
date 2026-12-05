@@ -384,6 +384,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForSelector('.value-viewer [data-autofocus]:focus');
   check('a summary in the live values opens the viewer', (await count('.value-viewer .v-table tbody tr')) > 0, await text('.value-viewer').catch(() => 'no viewer'));
   await page.keyboard.press('Escape');
+  await page.waitForSelector('.value-viewer', { state: 'detached' });
   await shot('27d-live-values');
 
   // a failed check on a group of values: the result beside the expected value, with a mark on what differs

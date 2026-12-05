@@ -96,6 +96,10 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   second was a race in the file picker of the Imports panel, now corrected. The other two are open.
   In CI, the check "the tests file keeps comments and formatting on save" failed one time on
   2 December 2026, on a change of TODO.md only. The cause is open.
+  On 5 December 2026, three local runs on a busy machine stopped in the Coverage part: after two
+  letters in the box of "Go to", the focus went to a button of the page (class `btn ghost sm`), the
+  other keys went to that button, and "Go to" stayed open. The test now writes into the box itself.
+  What moves the focus is open: it did not show again with a record of each call of `focus()`.
 - **Two copies of the extension.** Seen in the Copilot app on 3 December 2026: with two copies of
   the extension (for the computer, in the project folder, or in the plugin), the app says that the
   canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The

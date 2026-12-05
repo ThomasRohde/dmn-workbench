@@ -16,7 +16,7 @@ import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { IconFit, IconRestore } from './icons';
 import { onThemeChange, theme } from '../theme';
-import { LAYOUT_KEY, onTileAsk } from '../tiles';
+import { LAYOUT_KEY, onTileAsk, setActiveTile } from '../tiles';
 
 type PanelId = 'map' | 'focus' | 'tests' | 'wizard' | 'help';
 const PANELS: Record<PanelId, { title: string; view: (narrow: boolean) => ComponentChild }> = {
@@ -28,6 +28,11 @@ const PANELS: Record<PanelId, { title: string; view: (narrow: boolean) => Compon
 };
 const IDS = Object.keys(PANELS) as PanelId[];
 const isPanel = (id: unknown): id is PanelId => IDS.includes(id as PanelId);
+/**
+ * The Wizard keeps its place in the page while another tab of its group is in front: its preview is a frame, and
+ * a frame that leaves the page loads again and loses the answers. The other views are drawn only while they show.
+ */
+const rendererOf = (id: PanelId) => (id === 'wizard' ? 'always' as const : 'onlyWhenVisible' as const);
 /** A tile that is less wide than this draws its view in the narrow form. */
 const NARROW_TILE = 720;
 
@@ -90,7 +95,7 @@ function restore(api: DockviewApi): boolean {
     delete layout.popoutGroups;
     delete layout.floatingGroups;
     api.fromJSON(layout);
-    for (const panel of [...api.panels]) if (!isPanel(panel.id)) api.removePanel(panel);
+    for (const panel of [...api.panels]) if (!isPanel(panel.id)) api.removePanel(panel); else panel.api.setRenderer(rendererOf(panel.id));
     return api.panels.length > 0;
   } catch { return false; }
 }
@@ -115,7 +120,11 @@ export function TilesView() {
     const dock = api;
     const sync = () => setOpen(dock.panels.map(p => p.id as PanelId));
     sync();
+    // the tile in use: the requests for Copilot are about the Wizard only while its tile is the active one
+    const active = () => setActiveTile(dock.activePanel?.id ?? 'none');
+    active();
     const subs = [
+      dock.onDidActivePanelChange(active),
       dock.onDidLayoutChange(() => {
         sync();
         try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(dock.toJSON())); } catch { /* the layout lasts for this page only */ }
@@ -131,7 +140,7 @@ export function TilesView() {
     };
     const el = host.current!;
     el.addEventListener('dblclick', onDouble);
-    return () => { el.removeEventListener('dblclick', onDouble); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; };
+    return () => { el.removeEventListener('dblclick', onDouble); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; setActiveTile(null); };
   }, []);
 
   /** Show a view: open it when it is closed, and bring it to the front. */
@@ -142,7 +151,7 @@ export function TilesView() {
     if (panel) {
       if (api.hasMaximizedGroup() && !panel.api.isMaximized() && panel.api.location.type === 'grid') api.exitMaximizedGroup();
       panel.api.setActive();
-    } else api.addPanel({ id, component: id, title: PANELS[id].title, ...(api.activePanel ? { position: { referencePanel: api.activePanel.id, direction: 'within' as const } } : {}) });
+    } else api.addPanel({ id, component: id, title: PANELS[id].title, renderer: rendererOf(id), ...(api.activePanel ? { position: { referencePanel: api.activePanel.id, direction: 'within' as const } } : {}) });
   };
   // another part of the workbench asks for a view ("Go to" a decision, a help link, a proposal for the wizard)
   const showRef = useRef(show); showRef.current = show;
