@@ -25,6 +25,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check:versions
+      # The few format rules of .editorconfig, no "debugger" and no test that is switched to "only".
+      - run: npm run check:format
+      # The packages that the extension and the app need when they run must have no known fault.
+      # The tools that only build (the installer, the tests) are not included: see TODO.md.
+      - run: npm audit --omit=dev --audit-level=moderate
       # The engine is built first: the wizard and the workbench use its bundle.
       - run: npm run build
       - run: npm run typecheck
@@ -50,6 +55,8 @@ jobs:
       - run: npm install --global playwright@1.65.2
       - run: playwright install --with-deps chromium
       - run: npm run check
+      # The built wizard files in a browser: narrow and wide screens, keyboard and mouse, the record.
+      - run: npm run test:browser -w @dmn-workbench/wizard
 
   desktop:
     name: Desktop app on Windows

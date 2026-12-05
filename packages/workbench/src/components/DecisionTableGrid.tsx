@@ -18,7 +18,7 @@ import {
   addColumn, allowedLiterals, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression, uid,
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
-import { show, toast, openAsk } from '../store';
+import { toast, openAsk } from '../store';
 import { lineText } from './ValueView';
 import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';

@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { select as d3select } from 'd3-selection';
 import type { Bounds, DmnModel, Point } from '../engine';
-import { useStore, update, select, selectMany, selectLink, openFocus, layoutNow, show, toast, currentResult, currentCase, openAsk, type State } from '../store';
+import { useStore, update, select, selectMany, selectLink, openFocus, layoutNow, toast, currentResult, currentCase, openAsk, type State } from '../store';
 import { edgeGeometry, shapeOf, diagramBox, snap, moveShape, setBends, nearestSegment, dividerY, fitService, serviceMembers, DEFAULT_SIZE } from '../diagram';
 import {
   findNode, nodeLabel, createNode, connect, removeNode, removeLink, renameNode, nextKindsFor, neighbours, describeLogic, exprOf,

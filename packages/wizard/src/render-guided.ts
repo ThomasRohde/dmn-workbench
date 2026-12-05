@@ -7,7 +7,7 @@ import { exportActions } from './export-ui';
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
-import { labelsOf, type GateState, type Labels, type WizardMeta } from './types';
+import { labelsOf, type GateState, type WizardMeta } from './types';
 import { answerTrail, designViews, questionView, resultView, stagesOf, type DesignView, type QuestionView, type TrailEntry } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };

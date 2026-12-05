@@ -18,7 +18,8 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: about 20 small pull
 requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of
 the web page), a release candidate, the checks by Thomas, then the tag. Done so far: the rename of a
-type field, `required` on a step of a wizard, test files and sidecars that end in `.yml`, Escape in Export and Coverage.
+type field, `required` on a step of a wizard, test files and sidecars that end in `.yml`, Escape in Export and Coverage,
+the quality gates in CI.
 
 The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull request for each part.
 
@@ -67,10 +68,11 @@ skill text for both. Left: the same check with version 0.8.0.
   packed app. Not seen by a person yet: (1) the app from the clone (`npm run desktop`), (2) a real
   assistant (for example Copilot in VS Code) with the settings from "Connect an assistant": it
   reads the model, and a proposal shows with Accept and Reject, (3) the installer on a PC.
-- **Seven warnings of `npm audit` (3 December 2026).** All come with `electron-builder`, the tool that builds
-  the installer (`tar`, `minimatch` and others under `app-builder-lib`). They are not in the extension and not
-  in the installed app. `npm audit fix` changes nothing; the fix needs a newer `electron-builder`. Take it when
-  there is one. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
+- **Twelve warnings of `npm audit` (5 December 2026; seven on 3 December).** All come with `electron-builder`,
+  the tool that builds the installer (`tar`, `minimatch` and others under `app-builder-lib`). They are not in
+  the extension and not in the installed app. `npm audit fix` changes nothing, and there is no newer
+  `electron-builder` than 26.18.1 (looked on 5 December 2026). Take a newer one when it comes. CI checks the
+  packages that run (`npm audit --omit=dev`): they have no warning. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
   22, 24 and 26.
 - **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
   macOS and Linux.
@@ -94,11 +96,11 @@ skill text for both. Left: the same check with version 0.8.0.
   again when the look of the workbench changes (see `site/README.md`).
 - **Help text review.** Much of the help was written from the code. Read it against the product and
   correct it; add "Help without an open model" to the browser test.
-- **More quality gates.** Lint and format rules and test coverage. (The size of the files of the
-  extension has a test since 0.3.2: no file is larger than 900 000 bytes, because the Copilot app
-  installs no file that is larger than 1 000 000 bytes.)
-- **The browser tests of the wizard in CI.** CI runs the browser smoke tests of the workbench. The
-  wizard tests (`npm run test:browser -w @dmn-workbench/wizard`) still run by hand.
+- **More quality gates.** CI has a small set since 5 December 2026: `npm run check:format` (the rules of
+  `.editorconfig`, no `debugger`, no test with `.only`), TypeScript with `noUnusedLocals` and
+  `noFallthroughCasesInSwitch`, `npm audit` for the packages that run, and the browser tests of the wizard.
+  Open: a real linter (ESLint or oxlint) and a number for test coverage. No tool was added for 1.0.0, so
+  that no file had to be formatted again.
 - **Watch the browser tests on Linux.** Three timing faults showed in CI on 2 December 2026 and are
   corrected. If a check fails now and then, find the cause; do not only run it again. On Windows, three
   local runs of 2 December 2026 stopped at a different place each time (the Copilot actions of the
@@ -109,7 +111,9 @@ skill text for both. Left: the same check with version 0.8.0.
   On 5 December 2026, three local runs on a busy machine stopped in the Coverage part: after two
   letters in the box of "Go to", the focus went to a button of the page (class `btn ghost sm`), the
   other keys went to that button, and "Go to" stayed open. The test now writes into the box itself.
-  What moves the focus is open: it did not show again with a record of each call of `focus()`.
+  The cause was found on 5 December 2026 with a record of each call of `focus()`: a dialog that closed gave
+  the focus back to its button a moment later, when "Go to" was open already. Corrected in
+  `useDialogFocus` (`packages/workbench/src/components/Dialogs.tsx`).
 - **The plugin in other places.** The plugin was checked in the Copilot app on 3 December 2026 (the
   canvas opens, the five skills are listed, the agent uses them). Open: add it to the marketplace
   repository of Thomas, if he wants that.

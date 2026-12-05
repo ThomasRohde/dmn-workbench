@@ -16,7 +16,7 @@ import { evaluateBatch } from './batch';
 import { elementText, keptView, keptXml, show, whyText } from './describe';
 import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
-import { findNode, decisionsOf, inputsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
+import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
 import { applyOperations, describeChanges, type Change, type Operation } from './proposals';
 import { loadSidecar, validateWizard, type Problem, type Sidecar } from '@dmn-workbench/wizard';
 import { baseName, normalizeText, sidecarPathFor } from './wizard/files';

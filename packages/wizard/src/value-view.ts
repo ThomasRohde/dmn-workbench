@@ -13,7 +13,6 @@ import { shapeOf, type ValueShape } from './value-shape';
 type Json = unknown;
 
 const isGroup = (v: Json): v is Record<string, Json> => !!v && typeof v === 'object' && !Array.isArray(v);
-const isPlain = (v: Json) => v === null || v === undefined || typeof v !== 'object';
 
 /** True for a list or a group of values: a value that needs more than one line of text. */
 export function isStructured(v: Json): boolean {
