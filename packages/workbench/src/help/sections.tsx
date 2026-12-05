@@ -347,6 +347,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>The editor</b> colours the text: names, numbers, text and words such as <Code>if</Code>. A line that starts with <Code>//</Code> is a comment.</li>
           <li><b>Completion.</b> Press <Keys k="Ctrl|Space" /> to see the names that you can use here: the inputs and decisions that this node reads, their fields, and the built-in functions. <Keys k="Tab" /> or <Keys k="Enter" /> takes the suggestion.</li>
           <li><b>Errors.</b> The engine checks the text while you type. A wrong place gets a red line. Point at the line to read the message. The problems are also listed under the editor.</li>
+          <li><b>Types.</b> The engine reads the type of each part of the text from the types of the model. Point at a name or a part to see its type, for example <Code>number</Code> or <Code>list of tApplicant</Code>. After a dot, the completion shows the fields that the value has, also for the result of a function: <Code>today().</Code> shows <Code>year</Code>, <Code>month</Code>, <Code>day</Code> and <Code>weekday</Code>. A place where the types surely do not fit gets a yellow line: see <a href="#help-problems-types" data-help-go="problems-types">Type warnings</a>.</li>
           <li><b>Live values.</b> Beside the editor, Focus lists the values that the expression reads in the selected test case, and the result. A list or a group shows as a summary such as “6 rows”; click it to see the full value. The result of the open decision shows in full.</li>
         </ul>
         <Note>An expression can only use the nodes that have a line to this node on the Map. If a name is “not known here”, draw the line first.</Note>
@@ -785,14 +786,14 @@ results:
   // ------------------------------------------------------------------ 10
   {
     id: 'problems', title: 'Problems and their meaning', about: 'The most common messages of the engine and what to do.',
-    subs: [{ id: 'problems-where', title: 'Where problems show' }, { id: 'problems-feel', title: 'Problems in FEEL' }, { id: 'problems-model', title: 'Problems in the model' }, { id: 'problems-tests', title: 'Problems with inputs and tests' }],
+    subs: [{ id: 'problems-where', title: 'Where problems show' }, { id: 'problems-feel', title: 'Problems in FEEL' }, { id: 'problems-types', title: 'Type warnings' }, { id: 'problems-model', title: 'Problems in the model' }, { id: 'problems-tests', title: 'Problems with inputs and tests' }],
     body: () => (
       <>
         <Sub id="problems-where">Where problems show</Sub>
         <p>The engine never stops on a problem. It gives the best result that it can, often null, and a message in plain English.</p>
         <ul>
-          <li><b>In a table cell:</b> a red line under the cell. Select the cell to read the message under the table.</li>
-          <li><b>In a FEEL editor:</b> a red line at the wrong place, and the message under the editor.</li>
+          <li><b>In a table cell:</b> a red line under the cell, or a yellow line for a warning. Select the cell to read the message under the table.</li>
+          <li><b>In a FEEL editor:</b> a red line at the wrong place (yellow for a warning), and the message under the editor.</li>
           <li><b>In the head of Focus:</b> a red pill with the number of errors.</li>
           {hasChat() && <li><b>Beside a message:</b> <Ui>Ask Copilot to fix this</Ui>.</li>}
         </ul>
@@ -809,6 +810,18 @@ results:
             </section>
           ))}
         </div>
+
+        <Sub id="problems-types">Type warnings</Sub>
+        <p>The engine knows the type of a value before a test case runs: from the type of an input, of a parameter, of a column, and from the text itself. Where two types surely do not fit, it gives a warning: a yellow line in the editor, a yellow line under a table cell, and a line in the list under the logic.</p>
+        <dl class="hp-defs msgs">
+          <div><dt>"+" cannot add a number and a string. The result is null.</dt><dd>One side has the wrong type. Change it, or convert it: <Code>string(Applicant.age) + " years"</Code>.</dd></div>
+          <div><dt>A number is compared with a string. The result is null, so the comparison is never true.</dt><dd>Compare values of the same type: <Code>Applicant.age &gt; 18</Code>, not <Code>Applicant.age &gt; "18"</Code>.</dd></div>
+          <div><dt>The value is a number, and it is compared with a string. This test never matches.</dt><dd>A cell of a decision table tests a value of another type than its column has. The rule can never match because of this cell.</dd></div>
+          <div><dt>The type tApplicant has no field “agee”. Its fields are: …</dt><dd>The name of the field is wrong. Type the dot again and choose the field from the list.</dd></div>
+          <div><dt>Parameter 1 of “substring” must be a string, but it gets a number.</dt><dd>A built-in function gets a value of a type that it does not take. A BKM says the same about its parameters.</dd></div>
+          <div><dt>The value is a string, but the type of “…” is number. A value that does not fit its type becomes null.</dt><dd>The logic gives another kind of value than the declared type says. Change the logic or the type.</dd></div>
+        </dl>
+        <p>A type warning is a warning only. It never stops a save, a test case or a proposal. The engine says nothing where it cannot know the type: an input with no type, a list with values of different types, the test of a boxed filter. So a text with no warning can still have a type fault, and a test case then shows it.</p>
 
         <Sub id="problems-model">Problems in the model</Sub>
         <dl class="hp-defs msgs">

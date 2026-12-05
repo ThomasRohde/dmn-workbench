@@ -158,7 +158,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
   expressions in one box, an attribute that is not known) is kept as XML and evaluated, but the workbench
   cannot edit it. The test of a boxed filter is checked for its grammar only: a name that is not known
   there can be a field of an item.
-- Static types for FEEL expressions (to show type errors while typing) do not exist.
+- The static types for FEEL (version 1.1) say nothing where the type is not known: an input or a decision
+  with a type that is not declared and cannot be read from the logic, a list with values of more than one
+  type, the test of a boxed filter in an editor, an element of an imported model with an import of two
+  levels. A type written as `context<...>`, `function<...>` or `range<...>` counts as not known.
 
 ### Workbench
 

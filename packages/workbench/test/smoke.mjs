@@ -10,6 +10,7 @@
 // ONLY=preview runs the preview of a built wizard alone (smoke-preview.mjs).
 // ONLY=export runs the Export dialog alone (smoke-export.mjs).
 // ONLY=warnings runs the warnings of the test cases alone (smoke-warnings.mjs).
+// ONLY=types runs the static types of FEEL alone (smoke-types.mjs).
 // ONLY=coverage runs the Coverage view alone (smoke-coverage.mjs).
 // ONLY=tiles runs the tiled layout alone (smoke-tiles.mjs).
 // ONLY=notes runs the notes with Markdown alone (smoke-notes.mjs).
@@ -25,6 +26,7 @@ import { wizardChecks } from './smoke-wizard.mjs';
 import { previewChecks } from './smoke-preview.mjs';
 import { exportChecks } from './smoke-export.mjs';
 import { warningChecks } from './smoke-warnings.mjs';
+import { typeChecks } from './smoke-types.mjs';
 import { coverageChecks } from './smoke-coverage.mjs';
 import { tilesChecks } from './smoke-tiles.mjs';
 import { notesChecks } from './smoke-notes.mjs';
@@ -121,7 +123,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings' || ONLY === 'coverage' || ONLY === 'tiles' || ONLY === 'notes') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings' || ONLY === 'types' || ONLY === 'coverage' || ONLY === 'tiles' || ONLY === 'notes') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   // the theme: as the system at first, and the button in the top bar goes round system, light, dark
   const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
@@ -653,6 +655,9 @@ try {
   }
   if (!ONLY || ONLY === 'notes') {
     try { await notesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 8, check }); } catch (e) { check('the notes part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
+  }
+  if (!ONLY || ONLY === 'types') {
+    try { await typeChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 10, check }); } catch (e) { check('the static types part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
   }
   if (!ONLY || ONLY === 'warnings') {
     try { await warningChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 5, check }); } catch (e) { check('the warnings part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }

@@ -7397,10 +7397,13 @@ __export(src_exports, {
   evaluateUnaryTests: () => evaluateUnaryTests,
   expressionElement: () => expressionElement,
   feelEquals: () => feelEquals,
+  feelTypes: () => feelTypes,
+  fieldsOfType: () => fieldsOfType,
   formatValue: () => formatValue,
   fromJson: () => fromJson,
   listImports: () => listImports,
   modelNames: () => modelNames,
+  modelTypes: () => modelTypes,
   parseDmn: () => parseDmn,
   renameFieldInFeel: () => renameFieldInFeel,
   renameInFeel: () => renameInFeel,
@@ -7410,6 +7413,8 @@ __export(src_exports, {
   serializeDmnInPlace: () => serializeDmnInPlace,
   toJson: () => toJson,
   typeOf: () => typeOf,
+  typeText: () => typeText,
+  typeWarnings: () => typeWarnings,
   validateModel: () => validateModel
 });
 
@@ -8217,10 +8222,10 @@ var Reader = class {
     return d;
   }
 };
-function otherAttrs(a, known) {
+function otherAttrs(a, known2) {
   const other = {};
   for (const key of Object.keys(a)) {
-    if (known.includes(key) || key === "xmlns" || key.startsWith("xmlns:")) continue;
+    if (known2.includes(key) || key === "xmlns" || key.startsWith("xmlns:")) continue;
     other[key] = a[key];
   }
   return Object.keys(other).length ? other : void 0;
@@ -11684,8 +11689,8 @@ function call(node, scope, rt) {
     const names = node.names;
     const sig = signatures.find((s) => names.every((n) => s.includes(n) || s.includes(n + "...")));
     if (!sig) {
-      const known = signatures.map((s) => `(${s.join(", ")})`).join(" or ");
-      return rt.warn("BAD_ARGUMENT", `"${fnName}" has no parameter with one of these names: ${names.join(", ")}. Its parameters are ${known}.`, node);
+      const known2 = signatures.map((s) => `(${s.join(", ")})`).join(" or ");
+      return rt.warn("BAD_ARGUMENT", `"${fnName}" has no parameter with one of these names: ${names.join(", ")}. Its parameters are ${known2}.`, node);
     }
     const places = names.map((n) => sig.indexOf(n) >= 0 ? sig.indexOf(n) : sig.indexOf(n + "..."));
     positional = Array.from({ length: Math.max(...places) + 1 }, () => null);
@@ -12266,6 +12271,935 @@ function checkFeel(text, opts = {}) {
   return c.error ? [c.error] : [];
 }
 
+// ../engine/src/feel/types.ts
+var ANY = { kind: "any" };
+var NULL = { kind: "null" };
+var NUMBER = { kind: "number" };
+var STRING = { kind: "string" };
+var BOOLEAN = { kind: "boolean" };
+var SIMPLE = /* @__PURE__ */ new Set(["number", "string", "boolean", "date", "time", "date and time", "days and time duration", "years and months duration"]);
+var listOf = (of) => ({ kind: "list", of });
+var isSimple = (t) => SIMPLE.has(t.kind);
+var PROPERTIES = {
+  date: { year: NUMBER, month: NUMBER, day: NUMBER, weekday: NUMBER },
+  time: { hour: NUMBER, minute: NUMBER, second: NUMBER, "time offset": { kind: "days and time duration" }, timezone: STRING },
+  "date and time": { year: NUMBER, month: NUMBER, day: NUMBER, weekday: NUMBER, hour: NUMBER, minute: NUMBER, second: NUMBER, "time offset": { kind: "days and time duration" }, timezone: STRING },
+  "years and months duration": { years: NUMBER, months: NUMBER },
+  "days and time duration": { days: NUMBER, hours: NUMBER, minutes: NUMBER, seconds: NUMBER }
+};
+var WORDS = {
+  number: "a number",
+  string: "a string",
+  boolean: "a boolean",
+  date: "a date",
+  time: "a time",
+  "date and time": "a date and time",
+  "days and time duration": "a days and time duration",
+  "years and months duration": "a years and months duration"
+};
+function typeText(t, depth = 0) {
+  switch (t.kind) {
+    case "any":
+      return "not known";
+    case "null":
+      return "null";
+    case "list":
+      return t.name ?? `list of ${t.of.kind === "any" ? "values" : typeText(t.of, depth + 1)}`;
+    case "context": {
+      if (t.name) return t.name;
+      const names = Object.keys(t.fields);
+      if (depth > 0 || !names.length) return "context";
+      return `context with ${names.length === 1 ? "the field" : "the fields"} ${names.slice(0, 6).join(", ")}${names.length > 6 ? ", ..." : ""}`;
+    }
+    case "range":
+      return `range of ${t.of.kind === "any" ? "values" : typeText(t.of, depth + 1)}`;
+    case "function":
+      return t.params ? `function (${t.params.map((p) => p.name).join(", ")})${t.result.kind === "any" ? "" : ` that gives ${typeText(t.result, depth + 1)}`}` : "function";
+    default:
+      return t.name && t.name !== t.kind ? `${t.name} (${t.kind})` : t.kind;
+  }
+}
+function aType(t) {
+  if (isSimple(t)) return WORDS[t.kind];
+  if (t.kind === "list") return "a list";
+  if (t.kind === "context") return t.name ? `a value of the type ${t.name}` : "a context";
+  if (t.kind === "range") return "a range";
+  if (t.kind === "function") return "a function";
+  return t.kind === "null" ? "null" : "a value";
+}
+function fieldsOfType(t) {
+  if (t.kind === "list") return fieldsOfType(t.of).map((f) => ({ name: f.name, type: listOf(f.type) }));
+  if (t.kind === "context") return Object.keys(t.fields).map((name) => ({ name, type: t.fields[name] }));
+  if (t.kind === "range") return [{ name: "start", type: t.of }, { name: "end", type: t.of }, { name: "start included", type: BOOLEAN }, { name: "end included", type: BOOLEAN }];
+  const p = PROPERTIES[t.kind];
+  return p ? Object.keys(p).map((name) => ({ name, type: p[name] })) : [];
+}
+function same2(a, b, depth = 0) {
+  if (a.kind !== b.kind || depth > 12) return false;
+  if (a.kind === "list" && b.kind === "list") return same2(a.of, b.of, depth + 1);
+  if (a.kind === "range" && b.kind === "range") return same2(a.of, b.of, depth + 1);
+  if (a.kind === "context" && b.kind === "context") {
+    const ka = Object.keys(a.fields);
+    return ka.length === Object.keys(b.fields).length && ka.every((k) => b.fields[k] !== void 0 && same2(a.fields[k], b.fields[k], depth + 1));
+  }
+  return a.kind !== "function";
+}
+function unify(a, b) {
+  if (a.kind === "null") return b;
+  if (b.kind === "null") return a;
+  if (a.kind === "any" || b.kind === "any") return ANY;
+  if (a.kind === "list" && b.kind === "list") return listOf(unify(a.of, b.of));
+  return same2(a, b) ? a : ANY;
+}
+function clash(a, b) {
+  return isSimple(a) && isSimple(b) && a.kind !== b.kind;
+}
+var DTD = "days and time duration";
+var YMD = "years and months duration";
+var DT = "date and time";
+function arithmetic2(op, a, b) {
+  const duration = (t) => t === DTD || t === YMD;
+  switch (op) {
+    case "+":
+      if (a === b && (a === "number" || a === "string" || duration(a))) return a;
+      if ((a === "date" || a === DT) && duration(b)) return a;
+      if (duration(a) && (b === "date" || b === DT)) return b;
+      if (a === "time" && b === DTD) return "time";
+      if (a === DTD && b === "time") return "time";
+      return void 0;
+    case "-":
+      if (a === b && (a === "number" || duration(a))) return a;
+      if (a === b && (a === "date" || a === DT || a === "time")) return DTD;
+      if (a === "date" && b === DT || a === DT && b === "date") return DTD;
+      if ((a === "date" || a === DT) && duration(b)) return a;
+      if (a === "time" && b === DTD) return "time";
+      return void 0;
+    case "*":
+      if (a === "number" && b === "number") return "number";
+      if (duration(a) && b === "number") return a;
+      if (a === "number" && duration(b)) return b;
+      return void 0;
+    case "/":
+      if (a === "number" && b === "number") return "number";
+      if (duration(a) && b === "number") return a;
+      if (duration(a) && a === b) return "number";
+      return void 0;
+    case "**":
+      return a === "number" && b === "number" ? "number" : void 0;
+    default:
+      return void 0;
+  }
+}
+var OP_WORD = { "+": "add", "-": "subtract", "*": "multiply", "/": "divide", "**": "raise" };
+var SIGNATURES = {
+  date: [["s", "date"], ["date", "date"], ["n n n", "date"]],
+  time: [["s", "time"], ["time", "time"], ["date", "time"], ["n n n dur?", "time"]],
+  "date and time": [["s", DT], ["date", DT], ["date time", DT]],
+  duration: [["s", "any"]],
+  "years and months duration": [["date date", YMD]],
+  number: [["any any? any?", "number"]],
+  string: [["any", "string"]],
+  context: [["any", "any"]],
+  not: [["b", "boolean"]],
+  substring: [["s n n?", "string"]],
+  "string length": [["s", "number"]],
+  "upper case": [["s", "string"]],
+  "lower case": [["s", "string"]],
+  "substring before": [["s s", "string"]],
+  "substring after": [["s s", "string"]],
+  replace: [["s s s s?", "string"]],
+  contains: [["s s", "boolean"]],
+  "starts with": [["s s", "boolean"]],
+  "ends with": [["s s", "boolean"]],
+  matches: [["s s s?", "boolean"]],
+  split: [["s s", "list:string"]],
+  "string join": [["list s? s?", "string"]],
+  "list contains": [["list any", "boolean"]],
+  count: [["any*", "number"]],
+  min: [["any*", "elem"]],
+  max: [["any*", "elem"]],
+  sum: [["nums*", "number"]],
+  mean: [["nums*", "number"]],
+  product: [["nums*", "number"]],
+  median: [["nums*", "number"]],
+  stddev: [["nums*", "number"]],
+  mode: [["nums*", "list:number"]],
+  all: [["any*", "boolean"]],
+  any: [["any*", "boolean"]],
+  sublist: [["list n n?", "list0"]],
+  append: [["list any*", "lists"]],
+  concatenate: [["list*", "lists"]],
+  "insert before": [["list n any", "any"]],
+  remove: [["list n", "list0"]],
+  "list replace": [["list any any", "any"]],
+  reverse: [["list", "list0"]],
+  "index of": [["list any", "list:number"]],
+  union: [["list*", "lists"]],
+  "distinct values": [["list", "list0"]],
+  flatten: [["list", "list:any"]],
+  sort: [["list fn?", "list0"]],
+  decimal: [["n n", "number"]],
+  floor: [["n n?", "number"]],
+  ceiling: [["n n?", "number"]],
+  "round up": [["n n?", "number"]],
+  "round down": [["n n?", "number"]],
+  "round half up": [["n n?", "number"]],
+  "round half down": [["n n?", "number"]],
+  abs: [["numdur", "arg0"]],
+  modulo: [["n n", "number"]],
+  sqrt: [["n", "number"]],
+  log: [["n", "number"]],
+  exp: [["n", "number"]],
+  odd: [["n", "boolean"]],
+  even: [["n", "boolean"]],
+  now: [["", DT]],
+  today: [["", "date"]],
+  "day of week": [["date", "string"]],
+  "month of year": [["date", "string"]],
+  "day of year": [["date", "number"]],
+  "week of year": [["date", "number"]],
+  is: [["any any", "boolean"]],
+  range: [["s", "any"]],
+  "get value": [["any any", "any"]],
+  "get entries": [["any", "list:any"]],
+  "context put": [["any*", "any"]],
+  "context merge": [["any*", "any"]]
+};
+for (const name of ["before", "after", "meets", "met by", "overlaps", "overlaps before", "overlaps after", "finishes", "finished by", "includes", "during", "starts", "started by", "coincides"]) SIGNATURES[name] = [["any any", "boolean"]];
+var paramCache = /* @__PURE__ */ new Map();
+function paramsOf(text) {
+  let p = paramCache.get(text);
+  if (!p) {
+    p = text.split(" ").filter(Boolean).map((t) => ({ token: t.replace(/[?*]$/, ""), optional: t.endsWith("?"), rest: t.endsWith("*") }));
+    paramCache.set(text, p);
+  }
+  return p;
+}
+var PARAM_WORD = { n: "a number", s: "a string", b: "a boolean", date: "a date", time: "a time", dur: "a duration", numdur: "a number or a duration", nums: "a number" };
+function accepts(token2, arg) {
+  if (token2 === "nums") return arg.kind === "list" ? !isSimple(arg.of) || arg.of.kind === "number" : !isSimple(arg) || arg.kind === "number";
+  if (!isSimple(arg)) return true;
+  switch (token2) {
+    case "n":
+      return arg.kind === "number";
+    case "s":
+      return arg.kind === "string";
+    case "b":
+      return arg.kind === "boolean";
+    case "date":
+      return arg.kind === "date" || arg.kind === DT;
+    case "time":
+      return arg.kind === "time" || arg.kind === DT;
+    case "dur":
+      return arg.kind === DTD || arg.kind === YMD;
+    case "numdur":
+      return arg.kind === "number" || arg.kind === DTD || arg.kind === YMD;
+    default:
+      return true;
+  }
+}
+function resultOf(token2, args) {
+  const items = (t) => t.kind === "list" ? t.of : t;
+  switch (token2) {
+    case "any":
+      return ANY;
+    case "arg0":
+      return args[0] && isSimple(args[0]) ? args[0] : ANY;
+    case "elem":
+      return args.length ? args.map(items).reduce(unify) : ANY;
+    case "list0":
+      return !args[0] || args[0].kind === "any" || args[0].kind === "null" ? listOf(ANY) : args[0].kind === "list" ? args[0] : listOf(args[0]);
+    case "lists":
+      return listOf(args.length ? args.map(items).reduce((a, b) => a.kind === "any" || b.kind === "any" ? ANY : unify(a, b)) : ANY);
+    default:
+      if (token2.startsWith("list:")) return listOf(resultOf(token2.slice(5), args));
+      return SIMPLE.has(token2) ? { kind: token2 } : ANY;
+  }
+}
+function fromTypeNode(t, scope) {
+  if (!t) return ANY;
+  switch (t.kind) {
+    case "named": {
+      if (SIMPLE.has(t.name)) return { kind: t.name };
+      return scope.name(`\0type ${t.name}`) ?? ANY;
+    }
+    case "list":
+      return listOf(fromTypeNode(t.of, scope));
+    case "range":
+      return { kind: "range", of: fromTypeNode(t.of, scope) };
+    case "context": {
+      const fields = {};
+      for (const f of t.fields) fields[f.name] = fromTypeNode(f.type, scope);
+      return { kind: "context", fields };
+    }
+    case "function":
+      return { kind: "function", result: fromTypeNode(t.result, scope) };
+  }
+}
+function checkTypes(root, scope, isBuiltin = (n) => SIGNATURES[n] !== void 0) {
+  const warnings = [];
+  const seen = [];
+  const warn = (node, message) => {
+    if (!warnings.some((w) => w.span.start === node.start && w.span.end === node.end)) warnings.push({ message, span: { start: node.start, end: node.end } });
+  };
+  const nameType = (name, frames) => {
+    for (let i = frames.length - 1; i >= 0; i--) {
+      const f = frames[i];
+      if ("locals" in f) {
+        if (f.locals.has(name)) return f.locals.get(name);
+        continue;
+      }
+      const item = f.item;
+      if (item.kind === "context") {
+        if (item.fields[name] !== void 0) return item.fields[name];
+        if (name === "item") return item;
+        if (item.open) return ANY;
+        continue;
+      }
+      if (name === "item") return item;
+      if (!isSimple(item)) return ANY;
+    }
+    return scope.name(name) ?? ANY;
+  };
+  const member2 = (base, name, node) => {
+    switch (base.kind) {
+      case "any":
+      case "null":
+        return ANY;
+      case "list":
+        return listOf(member2(base.of, name, node));
+      case "context": {
+        const t = base.fields[name];
+        if (t !== void 0) return t;
+        if (base.open) return ANY;
+        const names = Object.keys(base.fields);
+        warn(node, `${base.name ? `The type ${base.name}` : "This context"} has no field "${name}". ${names.length ? `Its fields are: ${names.join(", ")}.` : "It has no fields."}`);
+        return ANY;
+      }
+      case "range": {
+        if (name === "start" || name === "end") return base.of;
+        if (name === "start included" || name === "end included") return BOOLEAN;
+        warn(node, `A range has no field "${name}". Its fields are: start, end, start included, end included. The result is null.`);
+        return ANY;
+      }
+      case "function":
+        return ANY;
+      default: {
+        const p = PROPERTIES[base.kind];
+        if (p?.[name]) return p[name];
+        warn(node, p ? `${cap(WORDS[base.kind])} has no field "${name}". Its fields are: ${Object.keys(p).join(", ")}. The result is null.` : `${cap(WORDS[base.kind])} has no fields, so ".${name}" gives null.`);
+        return ANY;
+      }
+    }
+  };
+  const test = (input, node, frames) => {
+    switch (node.type) {
+      case "any":
+        return;
+      case "unaryTests":
+        node.tests.forEach((t) => test(input, t, frames));
+        return;
+      case "unaryCmp": {
+        const t = walk(node.expr, frames);
+        if (clash(input, t)) warn(node, `The value is ${aType(input)}, and it is compared with ${aType(t)}. This test never matches.`);
+        return;
+      }
+      case "range": {
+        const of = walk(node, frames);
+        if (of.kind === "range" && clash(input, of.of)) warn(node, `The value is ${aType(input)}, and the range is of ${typeText(of.of)} values. This test never matches.`);
+        return;
+      }
+      case "list":
+        if (input.kind !== "list") {
+          node.items.forEach((t) => test(input, t, frames));
+          seen.push({ node, type: listOf(ANY) });
+          return;
+        }
+        walk(node, frames);
+        return;
+      default: {
+        const t = walk(node, frames);
+        if (t.kind === "boolean" && input.kind !== "boolean") return;
+        if (clash(input, t)) warn(node, `The value is ${aType(input)}, and it is compared with ${aType(t)}. This test never matches.`);
+      }
+    }
+  };
+  const call2 = (node, frames) => {
+    const args = node.args.map((a) => walk(a, frames));
+    const fn = node.fn;
+    let callee;
+    let builtin;
+    if (fn.type === "name") {
+      const local = frames.some((f) => "locals" in f && f.locals.has(fn.name));
+      const known2 = local ? nameType(fn.name, frames) : scope.name(fn.name);
+      if (known2) callee = known2;
+      else if (isBuiltin(fn.name) && SIGNATURES[fn.name]) builtin = fn.name;
+      seen.push({ node: fn, type: callee ?? (builtin ? { kind: "function", result: ANY } : ANY) });
+    } else callee = walk(fn, frames);
+    if (builtin) {
+      const sigs = SIGNATURES[builtin];
+      if (node.names) return sigs.every((s) => s[1] === sigs[0][1]) ? resultOf(sigs[0][1], []) : ANY;
+      const fitting = sigs.filter(([text2]) => {
+        const p = paramsOf(text2);
+        const min = p.filter((x) => !x.optional && !x.rest).length;
+        return args.length >= min && (p.some((x) => x.rest) || args.length <= p.length);
+      });
+      if (!fitting.length) return sigs.every((s) => s[1] === sigs[0][1]) ? resultOf(sigs[0][1], args) : ANY;
+      const paramAt = (text2, i2) => {
+        const p = paramsOf(text2);
+        return p[Math.min(i2, p.length - 1)];
+      };
+      const good = fitting.find(([text2]) => args.every((a, i2) => accepts(paramAt(text2, i2).token, a)));
+      if (good) return resultOf(good[1], args);
+      const [text, result] = fitting[0];
+      const i = args.findIndex((a, k) => !accepts(paramAt(text, k).token, a));
+      const token2 = paramAt(text, i).token;
+      const what = token2 === "nums" && args[i].kind === "list" ? "a list of numbers" : PARAM_WORD[token2];
+      warn(node.args[i], `Parameter ${i + 1} of "${builtin}" must be ${what}, but it gets ${args[i].kind === "list" ? `a list of ${typeText(args[i].of)} values` : aType(args[i])}. The result is null.`);
+      return resultOf(result, args);
+    }
+    if (callee?.kind !== "function") return ANY;
+    if (callee.params) {
+      const params = callee.params;
+      node.args.forEach((arg, i) => {
+        const p = node.names ? params.find((x) => x.name === node.names[i]) : params[i];
+        if (!p) return;
+        const fault = misfit(args[i], p.type);
+        if (fault) warn(arg, `The parameter "${p.name}"${callee.name ? ` of "${callee.name}"` : ""} has the type ${typeText(p.type)}, but it gets ${fault}. The call then gives null.`);
+      });
+    }
+    return callee.result;
+  };
+  const walk = (node, frames) => {
+    const type2 = typeOf2(node, frames);
+    seen.push({ node, type: type2 });
+    return type2;
+  };
+  const typeOf2 = (node, frames) => {
+    switch (node.type) {
+      case "num":
+        return NUMBER;
+      case "str":
+        return STRING;
+      case "bool":
+        return BOOLEAN;
+      case "null":
+        return NULL;
+      case "any":
+        return ANY;
+      case "temporal": {
+        const v = node.value.trim();
+        if (/^-?P/.test(v)) return { kind: /[DT]/.test(v.replace(/^-?P/, "")) ? DTD : YMD };
+        if (/^-?\d{4,}-\d\d-\d\dT/.test(v)) return { kind: DT };
+        if (/^-?\d{4,}-\d\d-\d\d$/.test(v)) return { kind: "date" };
+        if (/^\d\d:\d\d/.test(v)) return { kind: "time" };
+        return ANY;
+      }
+      case "name":
+        return node.name === "?" ? scope.input ?? ANY : nameType(node.name, frames);
+      case "list":
+        return listOf(node.items.length ? node.items.map((i) => walk(i, frames)).reduce(unify) : ANY);
+      case "context": {
+        const locals = /* @__PURE__ */ new Map();
+        const inner = [...frames, { locals }];
+        const fields = {};
+        for (const e of node.entries) {
+          const t = walk(e.value, inner);
+          locals.set(e.key, t);
+          fields[e.key] = t;
+        }
+        return { kind: "context", fields };
+      }
+      case "range": {
+        const low = walk(node.low, frames);
+        const high = walk(node.high, frames);
+        return { kind: "range", of: unify(low, high) };
+      }
+      case "unaryCmp":
+        return { kind: "range", of: walk(node.expr, frames) };
+      case "neg": {
+        const t = walk(node.expr, frames);
+        if (t.kind === "number" || t.kind === DTD || t.kind === YMD) return t;
+        if (isSimple(t)) warn(node, `A minus sign does not work in front of ${aType(t)}. The result is null.`);
+        return ANY;
+      }
+      case "binary": {
+        const a = walk(node.left, frames);
+        const b = walk(node.right, frames);
+        if (node.op === "and" || node.op === "or") {
+          const decides = (n) => n.type === "bool" && n.value === (node.op === "or");
+          if (isSimple(a) && a.kind !== "boolean" && !decides(node.right)) warn(node.left, `"${node.op}" needs true or false on each side, but the left side is ${aType(a)}.`);
+          if (isSimple(b) && b.kind !== "boolean" && !decides(node.left)) warn(node.right, `"${node.op}" needs true or false on each side, but the right side is ${aType(b)}.`);
+          return BOOLEAN;
+        }
+        if (["=", "!=", "<", "<=", ">", ">="].includes(node.op)) {
+          if (clash(a, b)) warn(node, `${cap(aType(a))} is compared with ${aType(b)}. The result is null, so the comparison is never true.`);
+          else if (a.kind === "boolean" && b.kind === "boolean" && node.op !== "=" && node.op !== "!=") warn(node, `"${node.op}" does not work with true and false. The result is null.`);
+          return BOOLEAN;
+        }
+        if (!isSimple(a) || !isSimple(b)) return ANY;
+        const r = arithmetic2(node.op, a.kind, b.kind);
+        if (r) return { kind: r };
+        warn(node, a.kind === b.kind ? `"${node.op}" does not work with two ${typeText(a)} values. The result is null.` : `"${node.op}" cannot ${OP_WORD[node.op]} ${aType(a)} and ${aType(b)}. The result is null.`);
+        return ANY;
+      }
+      case "between": {
+        const t = walk(node.expr, frames);
+        const low = walk(node.low, frames);
+        const high = walk(node.high, frames);
+        if (clash(t, low)) warn(node.low, `${cap(aType(t))} is compared with ${aType(low)}. The result is null.`);
+        else if (clash(t, high)) warn(node.high, `${cap(aType(t))} is compared with ${aType(high)}. The result is null.`);
+        return BOOLEAN;
+      }
+      case "in": {
+        const t = walk(node.expr, frames);
+        node.tests.forEach((x) => test(t, x, frames));
+        return BOOLEAN;
+      }
+      case "instanceOf":
+        walk(node.expr, frames);
+        return BOOLEAN;
+      case "path":
+        return member2(walk(node.expr, frames), node.name, node);
+      case "filter": {
+        const base = walk(node.expr, frames);
+        const item = base.kind === "list" ? base.of : base.kind === "null" ? ANY : base;
+        const f = walk(node.filter, [...frames, { item }]);
+        if (f.kind === "number") return item;
+        if (f.kind === "boolean") return listOf(item);
+        return ANY;
+      }
+      case "call":
+        return call2(node, frames);
+      case "if": {
+        const c = walk(node.cond, frames);
+        if (isSimple(c) && c.kind !== "boolean") warn(node.cond, `The condition of "if" is ${aType(c)}, not true or false. So the result is always the "else" part.`);
+        return unify(walk(node.then, frames), walk(node.else, frames));
+      }
+      case "for":
+      case "quantified": {
+        const locals = /* @__PURE__ */ new Map();
+        const inner = [...frames, { locals }];
+        for (const it of node.iterators) {
+          const t = walk(it.in, inner);
+          if (it.to) {
+            walk(it.to, inner);
+            locals.set(it.name, NUMBER);
+          } else locals.set(it.name, t.kind === "list" ? t.of : t.kind === "range" ? t.of : t.kind === "null" ? ANY : t);
+        }
+        if (node.type === "quantified") {
+          walk(node.body, inner);
+          return BOOLEAN;
+        }
+        locals.set("partial", listOf(ANY));
+        return listOf(walk(node.body, inner));
+      }
+      case "function": {
+        const locals = /* @__PURE__ */ new Map();
+        const params = node.params.map((p) => ({ name: p.name, type: fromTypeNode(p.type, scope) }));
+        for (const p of params) locals.set(p.name, p.type);
+        const result = node.external ? ANY : walk(node.body, [...frames, { locals }]);
+        return { kind: "function", params, result };
+      }
+      case "unaryTests":
+        node.tests.forEach((t) => test(scope.input ?? ANY, t, frames));
+        return BOOLEAN;
+    }
+  };
+  const type = walk(root, scope.item ? [{ item: scope.item }] : []);
+  return {
+    type,
+    warnings,
+    at(pos) {
+      let best;
+      for (const s of seen) {
+        if (s.node.start > pos || s.node.end < pos) continue;
+        if (!best || s.node.end - s.node.start < best.node.end - best.node.start) best = s;
+      }
+      return best ? { type: best.type, span: { start: best.node.start, end: best.node.end } } : void 0;
+    }
+  };
+}
+var cap = (s) => s[0].toUpperCase() + s.slice(1);
+function misfit(got, want, depth = 0) {
+  if (depth > 12 || got.kind === "any" || got.kind === "null" || want.kind === "any" || want.kind === "null") return void 0;
+  if (isSimple(want)) {
+    if (isSimple(got)) return got.kind === want.kind || got.kind === "date" && want.kind === DT ? void 0 : aType(got);
+    return got.kind === "context" ? aType(got) : void 0;
+  }
+  if (want.kind === "list") {
+    const item = got.kind === "list" ? got.of : got;
+    const inner = misfit(item, want.of, depth + 1);
+    return inner && (got.kind === "list" ? `a list of ${typeText(item)} values` : inner);
+  }
+  if (want.kind === "context") {
+    if (isSimple(got)) return aType(got);
+    if (got.kind !== "context") return void 0;
+    for (const name of Object.keys(want.fields)) {
+      if (got.fields[name] === void 0) continue;
+      const inner = misfit(got.fields[name], want.fields[name], depth + 1);
+      if (inner) return `${inner} for the field "${name}"`;
+    }
+  }
+  return void 0;
+}
+
+// ../engine/src/type-check.ts
+var SIMPLE2 = {
+  number: "number",
+  string: "string",
+  boolean: "boolean",
+  date: "date",
+  time: "time",
+  "date and time": "date and time",
+  dateTime: "date and time",
+  "days and time duration": "days and time duration",
+  dayTimeDuration: "days and time duration",
+  "years and months duration": "years and months duration",
+  yearMonthDuration: "years and months duration"
+};
+var BOOLEAN2 = { kind: "boolean" };
+var NUMBER2 = { kind: "number" };
+var listOf2 = (of) => ({ kind: "list", of });
+var known = (t) => !!t && t.kind !== "any" && t.kind !== "null";
+var TypeChecker = class {
+  constructor(cellLabel2) {
+    this.cellLabel = cellLabel2;
+    this.refs = /* @__PURE__ */ new Map();
+    this.busyRefs = /* @__PURE__ */ new Set();
+    this.elements = /* @__PURE__ */ new Map();
+    this.busy = /* @__PURE__ */ new Set();
+  }
+  /** The type that a `typeRef` of a model names. */
+  ofRef(unit, typeRef, depth = 0) {
+    const ref = typeRef?.trim();
+    if (!ref || ref === "Any" || depth > 12) return ANY;
+    if (SIMPLE2[ref]) return { kind: SIMPLE2[ref] };
+    const list2 = /^list<(.*)>$/.exec(ref);
+    if (list2) return listOf2(this.ofRef(unit, list2[1], depth + 1));
+    if (/^(context|function|range)</.test(ref)) return ANY;
+    const found = unit.lookupType(ref);
+    if (!found) return ANY;
+    const key = `${found.unit.model.namespace}${found.item.id ?? ""}${found.item.name}`;
+    const done = this.refs.get(key);
+    if (done) return done;
+    if (this.busyRefs.has(key)) return ANY;
+    this.busyRefs.add(key);
+    const t = this.ofItem(found.unit, found.item, found.item.name, depth);
+    this.busyRefs.delete(key);
+    this.refs.set(key, t);
+    return t;
+  }
+  ofItem(unit, item, name, depth) {
+    if (item.functionItem) return ANY;
+    let t;
+    if (item.components.length) {
+      const fields = {};
+      for (const c of item.components) fields[normalizeName(c.name)] = this.ofItem(unit, c, void 0, depth + 1);
+      t = { kind: "context", fields, ...name ? { name } : {} };
+    } else if (item.typeRef) {
+      const base = this.ofRef(unit, item.typeRef, depth + 1);
+      t = name && isSimple(base) ? { ...base, name } : base;
+    } else return ANY;
+    return item.isCollection ? listOf2(t) : t;
+  }
+  /** The type of the value that an element gives to the logic that uses it. */
+  elementType(unit, e) {
+    const key = unit.key(e.id);
+    const done = this.elements.get(key);
+    if (done) return done;
+    if (this.busy.has(key)) return e.kind === "bkm" ? this.bkmType(unit, e, ANY) : ANY;
+    this.busy.add(key);
+    let t = ANY;
+    if (e.kind === "inputData") t = this.ofRef(unit, e.variable.typeRef);
+    else if (e.kind === "decision") {
+      const declared = this.ofRef(unit, e.variable.typeRef);
+      t = known(declared) ? declared : e.expression ? this.check(unit, e) : ANY;
+    } else if (e.kind === "bkm") {
+      const logic = e.encapsulatedLogic;
+      const declared = logic ? [this.ofRef(unit, logic.typeRef), this.ofRef(unit, logic.body?.typeRef)].find(known) : void 0;
+      const feel = !logic?.functionKind || logic.functionKind === "FEEL";
+      const made = declared ?? (logic?.body && feel ? this.check(unit, e) : ANY);
+      t = this.bkmType(unit, e, made.kind === "function" ? made.result : made);
+    } else if (e.kind === "decisionService") {
+      const params = [...e.inputData, ...e.inputDecisions].map((ref) => {
+        const target = unit.resolve(ref);
+        const typed2 = target && (target.e.kind === "inputData" || target.e.kind === "decision") ? this.ofRef(target.unit, target.e.variable.typeRef) : ANY;
+        return { name: normalizeName(target?.e.name ?? ref), type: typed2 };
+      });
+      const outs = e.outputDecisions.map((ref) => unit.resolve(ref));
+      let result = ANY;
+      if (outs.length === 1 && outs[0]) result = this.elementType(outs[0].unit, outs[0].e);
+      else if (outs.length > 1 && outs.every((o) => o && o.e.name === normalizeName(o.e.name))) {
+        const fields = {};
+        for (const o of outs) fields[o.e.name] = this.elementType(o.unit, o.e);
+        result = { kind: "context", fields };
+      }
+      t = { kind: "function", params, result, name: e.name };
+    }
+    this.busy.delete(key);
+    this.elements.set(key, t);
+    return t;
+  }
+  bkmType(unit, e, result) {
+    const params = (e.encapsulatedLogic?.parameters ?? []).map((p) => ({ name: normalizeName(p.name), type: this.ofRef(unit, p.typeRef) }));
+    return { kind: "function", params, result, name: e.name };
+  }
+  /** The names that the logic of an element can use, with their types. */
+  scopeOf(unit, e) {
+    const names = /* @__PURE__ */ new Map();
+    const imported = /* @__PURE__ */ new Map();
+    const bind = (ref) => {
+      const found = ref === void 0 ? void 0 : unit.resolve(ref);
+      if (!found) return;
+      const name = normalizeName(found.e.name);
+      const t = this.elementType(found.unit, found.e);
+      if (found.unit === unit) {
+        names.set(name, t);
+        return;
+      }
+      for (const alias of unit.aliasesOf(found.unit)) {
+        if (alias === "") {
+          if (!unit.byName.has(name)) names.set(name, t);
+        } else {
+          if (!imported.has(alias)) imported.set(alias, {});
+          imported.get(alias)[name] = t;
+        }
+      }
+    };
+    if (e.kind === "decision") {
+      for (const r of e.informationRequirements) {
+        bind(r.requiredInput);
+        bind(r.requiredDecision);
+      }
+    }
+    if (e.kind === "decision" || e.kind === "bkm") for (const k of e.knowledgeRequirements) bind(k.requiredKnowledge);
+    if (e.kind === "bkm") names.set(normalizeName(e.name), this.busy.has(unit.key(e.id)) ? this.bkmType(unit, e, ANY) : this.elementType(unit, e));
+    for (const [alias, fields] of imported) names.set(alias, { kind: "context", fields, open: true });
+    return names;
+  }
+  /** Reads one FEEL text with the names given. */
+  text(unit, text, mode, names, more = {}) {
+    if (!text.trim()) return void 0;
+    if (unit.links.some((l) => !l.unit && (l.name === "" || text.includes(l.name)))) return void 0;
+    const c = unit.compile(text, mode);
+    if (c.error || !c.node) return void 0;
+    return checkTypes(c.node, { name: (n) => n.startsWith("\0type ") ? this.ofRef(unit, n.slice(6)) : names(n), ...more });
+  }
+  /**
+   * Reads the logic of a decision or a BKM. It gives the type of the result, and it puts the places where the
+   * types do not fit into `issues`.
+   */
+  check(unit, e, issues) {
+    const expr = e.kind === "decision" ? e.expression : e.encapsulatedLogic;
+    if (!expr) return ANY;
+    const scope = this.scopeOf(unit, e);
+    const where = { elementId: unit.key(e.id), elementName: e.name, ...unit.tag };
+    const warn = (message, cell, at) => {
+      if (!issues) return;
+      const label = this.cellLabel(cell);
+      issues.push({ severity: "warning", code: "TYPE", message: label + message, ...where, ...cell ? { cell } : {}, ...at ? { span: { start: at.start, end: at.end }, source: at.text } : {} });
+    };
+    const feel = (text, mode, cell, ctx, input) => {
+      if (ctx.blind) return ANY;
+      const r = this.text(unit, text, mode, (n) => ctx.locals.get(n) ?? scope.get(n), { input, item: ctx.item });
+      if (!r) return ANY;
+      for (const w of r.warnings) warn(w.message, cell, { text, ...w.span });
+      return r.type;
+    };
+    const fit2 = (got2, want2, what, x, cell) => {
+      const fault = want2 && misfit(got2, want2);
+      if (!fault) return;
+      const at = x?.kind === "literal" ? { text: x.text, start: x.text.length - x.text.trimStart().length, end: x.text.trimEnd().length } : void 0;
+      warn(`The value is ${fault}, but ${what} is ${typeText(want2)}. A value that does not fit its type becomes null.`, cell, at);
+    };
+    const table = (x, ctx, want2) => {
+      const inputs = x.inputs.map((i, column2) => feel(i.expression.text, "expression", { column: column2, part: "inputExpression" }, ctx));
+      x.inputs.forEach((i, column2) => i.inputValues && feel(i.inputValues.text, "unaryTests", { column: column2, part: "inputExpression" }, ctx, inputs[column2]));
+      const many = x.hitPolicy === "RULE ORDER" || x.hitPolicy === "OUTPUT ORDER" || x.hitPolicy === "COLLECT" && !x.aggregation;
+      const one = want2?.kind === "list" ? want2.of : want2;
+      const wants = x.outputs.map((o) => {
+        const own2 = this.ofRef(unit, o.typeRef);
+        if (known(own2)) return { type: own2, what: "the type of the column" };
+        if (!one || x.hitPolicy === "COLLECT" && x.aggregation) return void 0;
+        if (x.outputs.length === 1) return { type: one, what: `the type of "${e.name}"` };
+        const field = one.kind === "context" ? one.fields[normalizeName(o.name ?? "")] : void 0;
+        return field ? { type: field, what: `the type of the field "${o.name}"` } : void 0;
+      });
+      const columns = x.outputs.map(() => []);
+      x.outputs.forEach((o, column2) => {
+        if (o.outputValues) feel(o.outputValues.text, "unaryTests", { column: column2, part: "defaultOutput" }, ctx, wants[column2]?.type);
+        if (o.defaultOutputEntry?.text.trim()) {
+          const t = feel(o.defaultOutputEntry.text, "expression", { column: column2, part: "defaultOutput" }, ctx);
+          fit2(t, wants[column2]?.type, wants[column2]?.what ?? "", o.defaultOutputEntry, { column: column2, part: "defaultOutput" });
+          columns[column2].push(t);
+        }
+      });
+      x.rules.forEach((r, rule) => {
+        r.inputEntries.forEach((c, column2) => column2 < inputs.length && feel(c.text, "unaryTests", { rule, column: column2, part: "input" }, ctx, inputs[column2]));
+        r.outputEntries.forEach((c, column2) => {
+          if (column2 >= x.outputs.length) return;
+          const t = feel(c.text, "expression", { rule, column: column2, part: "output" }, ctx);
+          fit2(t, wants[column2]?.type, wants[column2]?.what ?? "", { kind: "literal", text: c.text }, { rule, column: column2, part: "output" });
+          columns[column2].push(c.text.trim() ? t : ANY);
+        });
+      });
+      const column = (i) => {
+        const own2 = this.ofRef(unit, x.outputs[i].typeRef);
+        return known(own2) ? own2 : columns[i].length ? columns[i].reduce(unify) : ANY;
+      };
+      if (!x.outputs.length) return ANY;
+      if (x.hitPolicy === "COLLECT" && x.aggregation) {
+        if (x.aggregation === "COUNT") return NUMBER2;
+        const t = column(0);
+        return x.aggregation === "SUM" ? t.kind === "number" ? t : ANY : isSimple(t) ? t : ANY;
+      }
+      let row;
+      if (x.outputs.length === 1) row = column(0);
+      else if (x.outputs.some((o) => !o.name?.trim())) row = ANY;
+      else {
+        const fields = {};
+        x.outputs.forEach((o, i) => fields[normalizeName(o.name)] = column(i));
+        row = { kind: "context", fields };
+      }
+      return many ? listOf2(row) : row;
+    };
+    const visit = (x, ctx, want2) => {
+      const declared = x.kind === "function" ? void 0 : this.ofRef(unit, x.typeRef);
+      const got2 = value(x, ctx, known(declared) ? declared : want2);
+      if (x.kind !== "decisionTable") fit2(got2, declared, "the type of the expression", x);
+      return known(declared) ? declared : got2;
+    };
+    const deeper = (ctx) => ({ locals: new Map(ctx.locals), ...ctx.item || ctx.blind ? { blind: true } : {} });
+    const value = (x, ctx, want2) => {
+      switch (x.kind) {
+        case "literal":
+          return feel(x.text, "expression", void 0, ctx);
+        case "decisionTable":
+          return table(x, ctx, want2);
+        case "function": {
+          const inner = deeper(ctx);
+          const params = x.parameters.map((p) => ({ name: normalizeName(p.name), type: this.ofRef(unit, p.typeRef) }));
+          for (const p of params) inner.locals.set(p.name, p.type);
+          const declared = this.ofRef(unit, x.typeRef);
+          const feelKind = !x.functionKind || x.functionKind === "FEEL";
+          const body = x.body && feelKind ? visit(x.body, inner, known(declared) ? declared : void 0) : ANY;
+          if (x.body && feelKind && x.body.kind !== "decisionTable") fit2(body, declared, "the type of the result of the function", x.body);
+          return { kind: "function", params, result: known(declared) ? declared : body };
+        }
+        case "context": {
+          const inner = deeper(ctx);
+          const fields = {};
+          for (const entry of x.entries) {
+            const declared = entry.variable ? this.ofRef(unit, entry.variable.typeRef) : void 0;
+            const t = entry.expression ? visit(entry.expression, inner, entry.variable ? known(declared) ? declared : void 0 : want2) : ANY;
+            if (!entry.variable) return t;
+            if (entry.expression?.kind !== "decisionTable") fit2(t, declared, `the type of the entry "${entry.variable.name}"`, entry.expression);
+            const name = normalizeName(entry.variable.name);
+            const type = known(declared) ? declared : t;
+            inner.locals.set(name, type);
+            fields[name] = type;
+          }
+          return { kind: "context", fields };
+        }
+        case "invocation": {
+          const callee = x.callee ? visit(x.callee, ctx) : ANY;
+          for (const b of x.bindings) {
+            if (!b.expression) continue;
+            const t = visit(b.expression, ctx);
+            const p = callee.kind === "function" ? callee.params?.find((q) => q.name === normalizeName(b.parameter.name)) : void 0;
+            if (p && callee.kind === "function") fit2(t, p.type, `the type of the parameter "${p.name}"${callee.name ? ` of "${callee.name}"` : ""}`, b.expression);
+          }
+          return callee.kind === "function" ? callee.result : ANY;
+        }
+        case "list":
+          return listOf2(x.items.length ? x.items.map((i) => visit(i, ctx)).reduce(unify) : ANY);
+        case "relation": {
+          const columns = x.columns.map((c) => ({ name: normalizeName(c.name), declared: this.ofRef(unit, c.typeRef), seen: [] }));
+          for (const r of x.rows) {
+            r.cells.forEach((cell, i) => {
+              const t = visit(cell, ctx);
+              if (!columns[i]) return;
+              fit2(t, columns[i].declared, `the type of the column "${columns[i].name}"`, cell);
+              columns[i].seen.push(t);
+            });
+          }
+          const fields = {};
+          for (const c of columns) fields[c.name] = known(c.declared) ? c.declared : c.seen.length ? c.seen.reduce(unify) : ANY;
+          return listOf2({ kind: "context", fields });
+        }
+        case "conditional": {
+          const c = x.if.expression ? visit(x.if.expression, ctx) : ANY;
+          if (isSimple(c) && c.kind !== "boolean") {
+            const t = x.if.expression?.kind === "literal" ? x.if.expression.text : void 0;
+            warn(`The box "if" gives ${typeText(c)}, not true or false. So the result is null.`, void 0, t === void 0 ? void 0 : { text: t, start: t.length - t.trimStart().length, end: t.trimEnd().length });
+          }
+          const a = x.then.expression ? visit(x.then.expression, ctx, want2) : ANY;
+          const b = x.else.expression ? visit(x.else.expression, ctx, want2) : ANY;
+          return unify(a, b);
+        }
+        case "filter": {
+          const base = x.in.expression ? visit(x.in.expression, ctx) : ANY;
+          const item = base.kind === "list" ? base.of : base.kind === "null" ? ANY : base;
+          const m = x.match.expression ? visit(x.match.expression, ctx.blind || ctx.item ? deeper(ctx) : { locals: ctx.locals, item }) : ANY;
+          return m.kind === "number" ? item : m.kind === "boolean" ? listOf2(item) : ANY;
+        }
+        case "for":
+        case "some":
+        case "every": {
+          const base = x.in.expression ? visit(x.in.expression, ctx) : ANY;
+          const inner = deeper(ctx);
+          inner.locals.set(normalizeName(x.variable || "item"), base.kind === "list" || base.kind === "range" ? base.of : base.kind === "null" ? ANY : base);
+          const body = x.body.expression ? visit(x.body.expression, inner) : ANY;
+          return x.kind === "for" ? listOf2(body) : BOOLEAN2;
+        }
+        case "unsupported":
+          return ANY;
+      }
+    };
+    const want = e.kind === "decision" ? this.ofRef(unit, e.variable.typeRef) : void 0;
+    const got = visit(expr, { locals: /* @__PURE__ */ new Map() }, known(want) ? want : void 0);
+    if (e.kind === "decision" && expr.kind !== "decisionTable" && expr.kind !== "function") fit2(got, want, `the type of "${e.name}"`, expr);
+    return got;
+  }
+};
+function modelTypesOf(unit, cellLabel2) {
+  const checker = new TypeChecker(cellLabel2);
+  let warnings;
+  return { warnings: () => warnings ??= typeWarningsOf(unit, checker), feel: (text, opts = {}) => feelTypesOf(unit, checker, text, opts) };
+}
+function typeWarningsOf(unit, checker) {
+  const issues = [];
+  for (const e of unit.model.drgElements) if (e.kind === "decision" || e.kind === "bkm") checker.check(unit, e, issues);
+  const seen = /* @__PURE__ */ new Set();
+  return issues.filter((i) => {
+    const key = `${i.elementId}${JSON.stringify(i.cell ?? null)}${i.span?.start}${i.span?.end}${i.source ?? ""}${i.message}`;
+    return seen.has(key) ? false : (seen.add(key), true);
+  });
+}
+function feelTypesOf(unit, checker, text, opts) {
+  const element = opts.element === void 0 ? void 0 : unit.byId.get(opts.element) ?? unit.byName.get(normalizeName(opts.element));
+  const scope = element ? checker.scopeOf(unit, element) : /* @__PURE__ */ new Map();
+  const named = opts.names ?? [];
+  for (const n of [...named.filter((x) => x.element), ...named.filter((x) => !x.element)]) {
+    const name = normalizeName(n.name);
+    const e = n.element ? unit.byName.get(name) : void 0;
+    const t = e ? checker.elementType(unit, e) : checker.ofRef(unit, n.typeRef);
+    if (e || !n.element) scope.set(name, n.parameters && !e ? { kind: "function", params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name } : t);
+    else if (n.parameters) scope.set(name, { kind: "function", params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name });
+    else if (known(t) || !scope.has(name)) scope.set(name, t);
+  }
+  let input = checker.ofRef(unit, opts.inputTypeRef);
+  if (!known(input) && opts.inputText) input = checker.text(unit, opts.inputText, "expression", (n) => scope.get(n))?.type ?? ANY;
+  const r = checker.text(unit, text, opts.mode ?? "expression", (n) => scope.get(n), { input });
+  if (!r) return { type: ANY, warnings: [], at: () => void 0 };
+  return {
+    type: r.type,
+    warnings: r.warnings.map((w) => ({ severity: "warning", code: "TYPE", message: w.message, span: w.span, source: text })),
+    at: (pos) => r.at(pos)
+  };
+}
+
 // ../engine/src/engine.ts
 var own = (o, key) => typeof o === "object" && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
 function dateAsDateTime(value, typeRef) {
@@ -12294,6 +13228,15 @@ function modelNames(model, options = {}) {
 }
 function validateModel(model, options = {}) {
   return new EngineImpl(model, options).validate();
+}
+function typeWarnings(model, options = {}) {
+  return modelTypes(model, options).warnings();
+}
+function feelTypes(model, text, opts = {}, options = {}) {
+  return modelTypes(model, options).feel(text, opts);
+}
+function modelTypes(model, options = {}) {
+  return modelTypesOf(new EngineImpl(model, options), cellLabel);
 }
 var EngineImpl = class _EngineImpl {
   constructor(model, options, root) {
@@ -12444,11 +13387,11 @@ var EngineImpl = class _EngineImpl {
           if (other !== void 0 && other !== l.imp.namespace)
             pending.push({ unit, issue: importIssue("error", "IMPORT_NAME_CLASH", `The model "${unit.model.name}" has two imports with the name "${l.name}" for two different models. Give one of them another name.`, l.imp) });
           byImportName.set(l.name, l.imp.namespace);
-          const clash = unit.byName.get(l.name);
-          if (clash)
+          const clash2 = unit.byName.get(l.name);
+          if (clash2)
             pending.push({
               unit,
-              issue: importIssue("error", "IMPORT_NAME_CLASH", `The import "${l.name}" of the model "${unit.model.name}" has the same name as the ${kindWord(clash)} "${clash.name}". Give one of them another name.`, l.imp)
+              issue: importIssue("error", "IMPORT_NAME_CLASH", `The import "${l.name}" of the model "${unit.model.name}" has the same name as the ${kindWord(clash2)} "${clash2.name}". Give one of them another name.`, l.imp)
             });
           continue;
         }
@@ -14433,7 +15376,7 @@ var ENGINE_VERSION = "1.0.0";
 var import_yaml = __toESM(require_dist(), 1);
 
 // ../wizard/src/imports.ts
-var SIMPLE = /* @__PURE__ */ new Set(["number", "string", "boolean", "date", "time", "date and time", "dateTime", "days and time duration", "years and months duration", "dayTimeDuration", "yearMonthDuration", "Any"]);
+var SIMPLE3 = /* @__PURE__ */ new Set(["number", "string", "boolean", "date", "time", "date and time", "dateTime", "days and time duration", "years and months duration", "dayTimeDuration", "yearMonthDuration", "Any"]);
 var has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function importsByNamespace(engine2, imports) {
   const out = {};
@@ -14462,7 +15405,7 @@ function importedTypes(model, byNamespace) {
       const nested = /* @__PURE__ */ new Set();
       visit(owner, name, [...seen, ns]);
       for (const key of out.keys()) if (name && key.startsWith(name + ".")) nested.add(key.slice(name.length + 1));
-      const ref = (typeRef) => typeRef && name && !SIMPLE.has(typeRef) && (own2.has(typeRef) || nested.has(typeRef)) ? `${name}.${typeRef}` : typeRef;
+      const ref = (typeRef) => typeRef && name && !SIMPLE3.has(typeRef) && (own2.has(typeRef) || nested.has(typeRef)) ? `${name}.${typeRef}` : typeRef;
       const copy = (d, top) => ({ ...d, name: top && name ? `${name}.${d.name}` : d.name, typeRef: ref(d.typeRef), components: (d.components ?? []).map((c) => copy(c, false)) });
       for (const d of owner.itemDefinitions ?? []) {
         const q = copy(d, true);
@@ -14704,7 +15647,7 @@ function rangeHint(allowed) {
 }
 
 // ../wizard/src/form.ts
-var SIMPLE2 = {
+var SIMPLE4 = {
   number: "number",
   string: "text",
   boolean: "boolean",
@@ -14791,7 +15734,7 @@ function buildFormPlan(engine2, model, sidecar) {
     }
     const copy = has3(copies2, path) ? copies2[path] : {};
     const values = parseAllowedValues(allowed);
-    let kind = components.length ? "group" : typeRef && has3(SIMPLE2, typeRef) ? SIMPLE2[typeRef] : "any";
+    let kind = components.length ? "group" : typeRef && has3(SIMPLE4, typeRef) ? SIMPLE4[typeRef] : "any";
     if (kind !== "group" && values) kind = "choice";
     const out = {
       path,
@@ -14986,8 +15929,8 @@ var Check = class {
     return v;
   }
   /** Warns about keys that the wizard does not use. */
-  unknownKeys(o, known, path) {
-    for (const k of Object.keys(o)) if (!known.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known.join(", ")}.`);
+  unknownKeys(o, known2, path) {
+    for (const k of Object.keys(o)) if (!known2.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known2.join(", ")}.`);
   }
 };
 function describe2(v) {
@@ -15500,16 +16443,16 @@ function formModelCheck(s, model, engine2, c) {
       }
     }
   });
-  const known = Object.values(engine2.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
+  const known2 = Object.values(engine2.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
   for (const k of Object.keys(s?.results?.decisions ?? {})) {
-    if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+    if (!known2.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known2)}.`);
   }
   (s?.results?.why ?? []).forEach((k, i) => {
-    if (typeof k === "string" && !known.includes(k)) c.error(`results.why[${i}]`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+    if (typeof k === "string" && !known2.includes(k)) c.error(`results.why[${i}]`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known2)}.`);
     else if (typeof k === "string" && s?.results?.decisions?.[k]?.hide) c.warn(`results.why[${i}]`, `"${k}" is in "why", but "results.decisions.${k}.hide" is true, so it is not shown.`);
   });
   for (const k of Object.keys(s?.results?.format ?? {})) {
-    if (!known.some((name) => k === name || k.startsWith(`${name}.`))) c.warn(`results.format.${k}`, `"${k}" does not start with the name of a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);
+    if (!known2.some((name) => k === name || k.startsWith(`${name}.`))) c.warn(`results.format.${k}`, `"${k}" does not start with the name of a decision behind "${plan.decision.name}". The decisions are: ${quote(known2)}.`);
   }
 }
 

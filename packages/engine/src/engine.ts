@@ -133,6 +133,26 @@ export function validateModel(model: DmnModel, options: EngineOptions = {}): Iss
   return new EngineImpl(model, options).validate();
 }
 
+/**
+ * The places in the logic of a model where the types surely do not fit: a number that is compared with a
+ * string, a field that the type does not have, a text in a column of numbers. Each is a warning with the code
+ * `TYPE`. The list is apart from `validateModel`: a type warning never stops anything. Where FEEL does not let
+ * the type be known, nothing is said.
+ */
+export function typeWarnings(model: DmnModel, options: EngineOptions = {}): Issue[] {
+  return modelTypes(model, options).warnings();
+}
+
+/** The types of one FEEL text of a model: the type of the whole text and of each part, and the type warnings. */
+export function feelTypes(model: DmnModel, text: string, opts: FeelTypesOptions = {}, options: EngineOptions = {}): FeelTypes {
+  return modelTypes(model, options).feel(text, opts);
+}
+
+/** The types of a model, for many questions about the same model (an editor asks on each key). */
+export function modelTypes(model: DmnModel, options: EngineOptions = {}): ModelTypes {
+  return modelTypesOf(new EngineImpl(model, options), cellLabel);
+}
+
 export class EngineImpl implements Engine {
   byId = new Map<string, DrgElement>();
   byName = new Map<string, DrgElement>();
@@ -1004,6 +1024,7 @@ export class EngineImpl implements Engine {
 }
 
 import { BUILTINS } from './feel/builtins';
+import { modelTypesOf, type FeelTypes, type FeelTypesOptions, type ModelTypes } from './type-check';
 const isBuiltinName = (n: string) => Object.prototype.hasOwnProperty.call(BUILTINS, n);
 
 const BOXED_KINDS = ['conditional', 'filter', 'for', 'some', 'every'];

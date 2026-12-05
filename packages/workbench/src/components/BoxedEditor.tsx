@@ -56,11 +56,14 @@ function Tools({ ctx, label, onUp, onDown, onRemove }: { ctx: Ctx; label: string
   );
 }
 
+/** In the test of a boxed filter, a name can be a field of the item: the types of the names of the scope say nothing there. */
+const inFilterTest = (path: Path) => path.some(s => s.t === 'part' && s.name === 'match');
+
 function Feel({ ctx, path, expr, label }: { ctx: Ctx; path: Path; expr: Extract<Expression, { kind: 'literal' }> | undefined; label: string }) {
   const local = localNames(ctx.root, path);
   const scope = useMemo<ScopeName[]>(() => [...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))], [ctx.scope, local.map(n => n.name).join('\u0001')]);
   return (
-    <LiteralEditor compact label={label} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
+    <LiteralEditor compact label={label} untyped={inFilterTest(path)} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
       onChange={text => ctx.change('Edit expression', path, slot => { const e = slot.get(); if (e?.kind === 'literal') { if (e.text === text) return null; e.text = text; } else if (!e) slot.set({ kind: 'literal', id: uid('expr'), text }); }, `bx:${ctx.id}:${pathKey(path)}`)} />
   );
 }
@@ -152,7 +155,7 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
   if (expr.kind === 'decisionTable') {
     const local = localNames(ctx.root, path);
     return (
-      <DecisionTableGrid nested model={ctx.model} elementId={`${ctx.id}:${pathKey(path)}`} table={expr} scope={[...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))]} issues={[]} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
+      <DecisionTableGrid nested untyped={inFilterTest(path)} model={ctx.model} elementId={`${ctx.id}:${pathKey(path)}`} table={expr} scope={[...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))]} issues={[]} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
         mutate={(label, fn, key) => edit<DecisionTable>(label, fn, key)} />
     );
   }

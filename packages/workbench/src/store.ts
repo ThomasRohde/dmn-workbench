@@ -222,8 +222,9 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
       return { evaluation: null, error: String(e.message ?? e), checks: {}, pass: false };
     }
   });
-  // the problems with loading the imports come first; the check does not say the same thing again
-  return { results, issues: mergeImportIssues(state.importIssues, issues) };
+  // the problems with loading the imports come first; the check does not say the same thing again.
+  // The type warnings come last: they are warnings only, and they never stop anything.
+  return { results, issues: [...mergeImportIssues(state.importIssues, issues), ...engine.typeWarnings(model)] };
 }
 
 let evalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -886,6 +887,8 @@ function describeTests(s: State) {
     }),
   };
 }
+/** A type warning has a list of its own in an answer. */
+const notType = (i: Issue) => i.code !== 'TYPE';
 const issueLine = (i: Issue) => ({ severity: i.severity, message: issueText(i), element: i.elementName, importedModel: i.importName, cell: i.cell ? { ...i.cell, rule: i.cell.rule === undefined ? undefined : i.cell.rule + 1, column: i.cell.column === undefined ? undefined : i.cell.column + 1 } : undefined });
 
 /** Evaluate one set of inputs and say why each decision gave its value. */
@@ -925,7 +928,7 @@ export function buildSnapshot(s: State = state) {
       imports: describeImports(s),
       elements: [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')].map(el => describeElement(model, el as AnyNode, false)),
       dataTypes: model.itemDefinitions.map(d => ({ name: d.name, typeRef: d.typeRef, isCollection: d.isCollection || undefined, allowedValues: d.allowedValues?.text, fields: d.components.length ? d.components.map(f => ({ name: f.name, typeRef: f.typeRef, allowedValues: f.allowedValues?.text })) : undefined })),
-      issues: s.issues.map(issueLine),
+      issues: s.issues.filter(notType).map(issueLine),
       tests: { total: s.results.length, passed: testCounts(s.results).passed, failed: testCounts(s.results).failed },
     } : null,
     selection: model ? {
@@ -1040,7 +1043,8 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const ends = looseEnds(model);
       const covered = coverage(model, state.tests, state.results);
       return {
-        problems: state.issues.map(issueLine),
+        problems: state.issues.filter(notType).map(issueLine),
+        typeWarnings: state.issues.filter(i => !notType(i)).map(issueLine),
         tables: model.drgElements.filter(hasTable).map(el => describeCheck(model, el)),
         inputsThatNoDecisionReads: ends.unusedInputs, elementsWithoutLogic: ends.noLogic,
         tests: testCounts(state.results),

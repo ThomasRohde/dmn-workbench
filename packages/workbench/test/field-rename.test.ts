@@ -171,6 +171,26 @@ describe('the rename of a field in a model', () => {
     expect(result.unsure).toEqual(['Pre-approval']);
   });
 
+  // version 1.1: the static types say what a decision with no declared type gives
+  it('finds a value that comes out of another value: a decision with no type, and an entry of a context', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'v' + text.length, text });
+    const decision = (id: string, name: string, needs: Record<string, string>[], expression: unknown) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: needs, knowledgeRequirements: [], authorityRequirements: [], expression });
+    (model.drgElements as unknown[]).push(
+      decision('d_who', 'Who', [{ requiredInput: applicant.id }], literal('Applicant')),
+      decision('d_adult', 'Adult', [{ requiredDecision: 'd_who' }], literal('Who.age >= 18')),
+      decision('d_ctx', 'In a context', [{ requiredInput: applicant.id }], { kind: 'context', id: 'c', entries: [{ variable: { name: 'person' }, expression: literal('Applicant') }, { expression: literal('person.age + 1') }] }),
+    );
+    expect(engine.validateModel(model as never).filter(i => i.severity === 'error')).toEqual([]);
+    const owner = model.itemDefinitions.find(d => d.name === (applicant as { variable: { typeRef?: string } }).variable.typeRef)!;
+    const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+    expect(result.unsure).toEqual([]);
+    expect(JSON.stringify(exprOf(findByName(model, 'Adult')!))).toContain('Who.years >= 18');
+    expect(JSON.stringify(exprOf(findByName(model, 'In a context')!))).toContain('person.years + 1');
+    expect(engine.validateModel(model as never).filter(i => i.severity === 'error')).toEqual([]);
+  });
+
   it('renames the output column of a table inside a context entry with the type', () => {
     const model = loan();
     applyOperations(model, parseTests('cases: []\n').doc, [{ op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] }]);

@@ -183,6 +183,77 @@ export function checkFeel(text: string, opts: { mode?: 'expression' | 'unaryTest
   return real.checkFeel(text, { ...opts, names: [...(opts.names ?? []), ...namesOfModel] });
 }
 
+// ------------------------------------------------------------------ static types
+// The engine reads the type of each part of a FEEL text from the types of the model. Where the types surely do not
+// fit, it gives a warning. A warning never stops anything.
+
+interface TypesOfModel {
+  warnings(): Issue[];
+  feel(text: string, opts?: unknown): { type: unknown; warnings: Issue[]; at(pos: number): { type: { kind: string }; span: { start: number; end: number } } | undefined };
+}
+const typesCache = new WeakMap<DmnModel, { version: number; types: TypesOfModel | null }>();
+function typesOf(model: DmnModel): TypesOfModel | null {
+  const known = typesCache.get(model);
+  if (known && known.version === importsVersion()) return known.types;
+  let types: TypesOfModel | null = null;
+  try { types = pick<(m: DmnModel, o: unknown) => TypesOfModel>('modelTypes')?.(model, withImports()) ?? null; } catch { /* a model that the engine cannot load has no types */ }
+  typesCache.set(model, { version: importsVersion(), types });
+  return types;
+}
+
+/** The places in a model where the types surely do not fit. Each is a warning with the code `TYPE`. */
+export function typeWarnings(model: DmnModel): Issue[] {
+  // read new each time: this runs with every check of the model, and the editors then use the same reader
+  typesCache.delete(model);
+  try { return typesOf(model)?.warnings() ?? []; } catch { return []; }
+}
+
+/**
+ * Gives, for the name of an element, the name of the model type that its value has, when the logic says it for
+ * sure: also for a decision with no declared type (`Applicants[age > 18]` gives items of the type of the list).
+ * A list of values of a type counts as the type, and so does the result of a function.
+ */
+export function valueTypeNames(model: DmnModel): (element: string) => string | undefined {
+  let types: TypesOfModel | null = null;
+  try { types = pick<(m: DmnModel, o: unknown) => TypesOfModel>('modelTypes')?.(model, withImports()) ?? null; } catch { /* no types */ }
+  return element => {
+    if (!types) return undefined;
+    try {
+      let t = types.feel(element, { names: [{ name: element, element: true }] }).type as { kind: string; of?: unknown; result?: unknown; name?: string } | undefined;
+      for (let i = 0; t && i < 6 && (t.kind === 'list' || t.kind === 'function'); i++) t = (t.kind === 'list' ? t.of : t.result) as typeof t;
+      return t?.kind === 'context' ? t.name : undefined;
+    } catch { return undefined; }
+  };
+}
+
+/** A name for the types of a text: an element of the model (its type comes from the model), or a name with a type of its own. */
+export interface TypedName { name: string; typeRef?: string; element?: boolean }
+export interface TextTypes {
+  warnings: Issue[];
+  /** The type of the whole text, as words. */
+  type: string;
+  /** The fields that can come after a dot. */
+  fields: { name: string; type: string }[];
+  /** The type of the smallest part of the text around a position. Undefined where the type is not known. */
+  at(pos: number): { type: string; from: number; to: number } | undefined;
+}
+/** The types of one FEEL text, with the model that is in use. Null when the engine has no types (the stub engine). */
+export function feelTypes(text: string, o: { mode?: 'expression' | 'unaryTests'; names?: TypedName[]; inputText?: string } = {}): TextTypes | null {
+  const types = namesFor && typesOf(namesFor);
+  const say = pick<(t: unknown) => string>('typeText');
+  const fieldsOf = pick<(t: unknown) => { name: string; type: unknown }[]>('fieldsOfType');
+  if (!types || !say || !fieldsOf) return null;
+  try {
+    const r = types.feel(text, o);
+    return {
+      warnings: r.warnings,
+      type: say(r.type),
+      fields: fieldsOf(r.type).map(f => ({ name: f.name, type: say(f.type) })),
+      at: pos => { const hit = r.at(pos); return hit && hit.type.kind !== 'any' ? { type: say(hit.type), from: hit.span.start, to: hit.span.end } : undefined; },
+    };
+  } catch { return null; }
+}
+
 /** The engine's text for a value, for example `"Medium"`, `1100.26` or `date("2026-01-01")`. */
 export function formatValue(value: unknown): string {
   return real.formatValue(value as never);

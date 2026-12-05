@@ -128,6 +128,8 @@ export interface GridProps {
   untested?: Set<number>;
   /** A nested table inside a boxed expression: no "ask Copilot" link, and it scrolls with the page it is in. */
   nested?: boolean;
+  /** No type warnings in the editors of the cells (a table in the test of a boxed filter). */
+  untyped?: boolean;
   /** The name of the table for the title cell: the name of the decision or the function. */
   name?: string;
   valueOf?: (path: string[]) => string | undefined;
@@ -138,6 +140,8 @@ export interface GridProps {
 function CellEditor(props: {
   kind: EditorKind; initial: string; selectAll: boolean; scope: ScopeName[]; names: string[]; literals: string[]; types: string[];
   valueOf?: (path: string[]) => string | undefined; label: string;
+  /** For a cell with tests: the FEEL text of the value that is tested. */
+  inputText?: string; untyped?: boolean;
   onDone: (text: string | null, how: 'enter' | 'tab' | 'shift-tab' | 'blur') => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -151,6 +155,7 @@ function CellEditor(props: {
       parent: host.current!, doc: props.initial, mode, multiline: false, selectAll: props.selectAll, ariaLabel: props.label,
       scope: () => props.scope, valueOf: props.valueOf, literals: () => props.literals,
       lint: text => (mode === 'unaryTests' && (text.trim() === '' || text.trim() === '-') ? [] : checkFeel(text, { mode, names: props.names })),
+      types: props.untyped ? false : { inputText: () => props.inputText },
       onCommit: finish, onCancel: () => finish(null, 'enter'),
     });
     view.focus();
@@ -175,7 +180,7 @@ function CellEditor(props: {
   );
 }
 
-export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, untested, nested, name, valueOf, mutate }: GridProps) {
+export function DecisionTableGrid({ model, elementId, table, scope, issues, trace, readOnly, marks, removed, flagged, untested, nested, untyped, name, valueOf, mutate }: GridProps) {
   const cols = useMemo<Col[]>(() => [
     ...table.inputs.map((_, i) => ({ part: 'input' as const, i })),
     ...table.outputs.map((_, i) => ({ part: 'output' as const, i })),
@@ -463,7 +468,9 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
 
   // ---------------------------------------------------------------- render
 
-  const issueAt = (r: number, c: Col) => issues.find(i => i.cell && i.cell.column === c.i && (
+  // an error first: a cell with an error and a warning shows the error
+  const bySeverity = useMemo(() => [...issues.filter(i => i.severity === 'error'), ...issues.filter(i => i.severity !== 'error')], [issues]);
+  const issueAt = (r: number, c: Col) => bySeverity.find(i => i.cell && i.cell.column === c.i && (
     (r === HEAD && c.part === 'input' && i.cell.part === 'inputExpression') || ((r === VALS || r === DEF) && c.part === 'output' && i.cell.part === 'defaultOutput' && !!text(r, c))
     || (r >= 0 && i.cell.rule === r && i.cell.part === c.part)));
   const literalsFor = (c: Col): string[] => {
@@ -496,10 +503,10 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     const issue = issueAt(r, column);
     const inferred = r === TYPE && !value ? (column.part === 'input' ? typeOfExpression(scope, table.inputs[column.i].expression.text) : column.part === 'output' && table.outputs.length === 1 ? (model.drgElements.find(e => e.id === elementId) as any)?.variable?.typeRef : undefined) : undefined;
     const cls = ['cell', 'p-' + column.part, r === HEAD ? 'head' : r === TYPE ? 'type' : r === VALS ? 'vals' : r === DEF ? 'def' : 'body', r < 0 && lastHead(r, column) ? 'head-last' : '',
-      g ? `mg${r > g.s ? ' mg-in' : ''}${r < g.e ? ' mg-open' : ''}` : '', isActive ? 'active' : '', isEditing ? 'editing' : '', issue ? 'err' : '', column.i === 0 ? 'first' : ''].filter(Boolean).join(' ');
+      g ? `mg${r > g.s ? ' mg-in' : ''}${r < g.e ? ' mg-open' : ''}` : '', isActive ? 'active' : '', isEditing ? 'editing' : '', issue ? (issue.severity === 'warning' ? 'warn' : 'err') : '', column.i === 0 ? 'first' : ''].filter(Boolean).join(' ');
     let content;
     if (isEditing) {
-      content = <CellEditor kind={kind} initial={editing!.initial ?? value ?? ''} selectAll={editing!.initial === undefined} scope={scope} names={names} literals={r >= 0 || r === DEF ? literalsFor(column) : []} types={types} valueOf={valueOf} label={labelFor(r, column)} onDone={finishEdit} />;
+      content = <CellEditor kind={kind} initial={editing!.initial ?? value ?? ''} selectAll={editing!.initial === undefined} scope={scope} names={names} literals={r >= 0 || r === DEF ? literalsFor(column) : []} types={types} valueOf={valueOf} label={labelFor(r, column)} inputText={column.part === 'input' && r !== HEAD ? table.inputs[column.i].expression.text : undefined} untyped={untyped} onDone={finishEdit} />;
     } else if (value === null) {
       content = null;
     } else if (!shown) {
@@ -638,7 +645,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       {menu && !readOnly && <HitMenu table={table} top={menu.top} onPick={pickHit} onClose={closeMenu} />}
       {!rows && <p class="dt-empty">This table has no rules. {!readOnly && <button class="link" onClick={() => ruleCmd.add(true)}>Add the first rule</button>}</p>}
       {activeIssue && (
-        <p class="dt-issue" role="status">
+        <p class={`dt-issue${activeIssue.severity === 'warning' ? ' warning' : ''}`} role="status">
           <span><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</span>
           {!nested && !readOnly && (a.r >= 0
             ? <CopilotInline variant="link" actionId="fix-cell" target={copilotTargets()[0]} />

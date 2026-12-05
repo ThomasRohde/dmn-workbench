@@ -54,6 +54,9 @@ The names of the actions, their fields and the names of the operations of `propo
 - An answer can get new fields. A field of an answer of today keeps its name.
 - A change of the model, the tests or the sidecar by an assistant is always a proposal. The user accepts or
   rejects it. No action writes without that step.
+- Since version 1.1, `validate_model` has the list `typeWarnings`. A type warning stays a warning in 1.x: it
+  does not become an error, and it never stops a save, a test case or a proposal. The text of a warning,
+  and the places that get one, can change.
 
 The same list is what the MCP server of the desktop app offers as tools ([mcp-server.md](mcp-server.md)).
 
@@ -93,7 +96,9 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
   functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
   field fits its type (the field counts as null), where the standard asks for null.
-- **No static types for FEEL.** A type error shows when a test case runs, not while you type.
+- **Static types for FEEL are warnings, and they are not complete.** The engine warns where the types surely
+  do not fit. It says nothing where it cannot know the type (an input with no type, the test of a boxed
+  filter), so a text with no warning can still have a type fault.
 - **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
   compared with `<`, very large numbers).
 - **Imported models** are read only in the model that imports them, and only files of the workspace load.

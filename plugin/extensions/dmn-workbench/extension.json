@@ -189,7 +189,7 @@
         },
         {
           "name": "validate_model",
-          "description": "[Check] Checks the whole model: FEEL syntax, unknown names, broken links, loops, table shape, plus the gap and overlap check of every decision table, input data that no decision reads, and decisions without logic. Returns a list of problems in plain English with the element and table cell."
+          "description": "[Check] Checks the whole model: FEEL syntax, unknown names, broken links, loops, table shape, plus the gap and overlap check of every decision table, input data that no decision reads, and decisions without logic. Returns a list of problems in plain English with the element and table cell. \"typeWarnings\" lists the places where the types surely do not fit (a number that is compared with a string, a field that the type does not have): they are warnings, the model still runs, and FEEL gives null there."
         },
         {
           "name": "analyze_table",

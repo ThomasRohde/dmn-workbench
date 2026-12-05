@@ -35,6 +35,22 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A page "Code signing policy" (`docs/code-signing-policy.md`): where the release files come from, who
   can change them, what is signed, and what the app sends. The installer for Windows is not signed
   yet. The page is what the SignPath Foundation asks for before it signs for an open source project.
+- **Type warnings for FEEL.** The engine now reads the type of each part of an expression from the types of
+  the model, before a test case runs. Where the types surely do not fit, the editor shows a yellow line: a
+  number plus a string, a number that is compared with a string, a field that the type does not have, a
+  text in a column of numbers, a wrong type for a parameter of a function or a BKM, a result that does not
+  fit its declared type. Point at a name to see its type. After a dot, the completion shows the fields of
+  the value, also for the result of a function. A type warning is a warning only: it never stops a save, a
+  test or a proposal, and the engine says nothing where it cannot know the type. The two worked examples
+  and the samples have no warning. On the models of the DMN TCK there are 387 warnings: 383 are on a
+  decision for which the suite expects null, 3 say a true thing about a result that is not null (a test
+  that never matches, a field that a context does not have), and 1 is on a function with no test.
+- For an assistant: `validate_model` has the new list `typeWarnings`. The answer of `propose_change` has the
+  type warnings of the proposal in `issues`, as warnings.
+- The rename of a field of a type uses the static types: it now finds a value that comes out of another
+  value, such as the result of a decision with no declared type, or an entry of a context.
+- The engine has `typeWarnings(model)`, `feelTypes(model, text, options)` and `modelTypes(model)`, with
+  `typeText` and `fieldsOfType` for a type. `validateModel` does not have the type warnings.
 - **Editors for the boxed if, filter, for, some and every.** Before, the workbench kept these five kinds as
   they were in the file, and showed a notice. Now Focus has an editor for each: three boxes for an if (If,
   Then, Else), two for a filter (In, Match), and a name for one item with two boxes for a for (In, Return),

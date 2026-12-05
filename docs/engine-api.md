@@ -147,6 +147,48 @@ modelNames(model: DmnModel, options?: EngineOptions): string[]
 Returns all names that FEEL text of the model can use: the elements, the fields of the types, the parameters, the keys of context literals, and the built-in functions.
 Give the list to `checkFeel` or `renameInFeel`, so that names with spaces are read correctly.
 
+### typeWarnings
+
+```ts
+typeWarnings(model: DmnModel, options?: EngineOptions): Issue[]
+```
+
+Returns the places in the logic where the types surely do not fit: a number that is compared with a string, a
+field that the type does not have, a text in a column of numbers, a wrong type for a parameter.
+Each issue has the severity `warning` and the code `TYPE`, with the element, the table cell and the place in the text.
+The model still runs: FEEL gives null at such a place.
+The list is apart from `validateModel`, and it says nothing where the type of a value is not known.
+
+```ts
+typeWarnings(model);   // []
+```
+
+### feelTypes and modelTypes
+
+```ts
+feelTypes(model: DmnModel, text: string, opts?: FeelTypesOptions, options?: EngineOptions): FeelTypes
+modelTypes(model: DmnModel, options?: EngineOptions): ModelTypes
+```
+
+`feelTypes` reads the types of one FEEL text. `opts.element` names the decision or BKM that has the text: the
+elements that it needs are then names with types. `opts.names` gives more names (a parameter, an entry of a context).
+For unary tests, `opts.inputTypeRef` or `opts.inputText` says what value is tested.
+
+The result has `type` (the type of the whole text), `warnings`, and `at(pos)` for the type of the smallest part
+around a position. `typeText(type)` gives a type as words, and `fieldsOfType(type)` gives the fields that can come
+after a dot.
+
+```ts
+const t = feelTypes(model, 'Weight + Band', { element: 'Price' });
+t.warnings[0].message;                    // "+" cannot add a number and a string. The result is null.
+typeText(t.at(0)!.type);                  // "number"
+typeText(feelTypes(model, 'Rate per kg(Band) * Weight', { element: 'Price' }).type);   // "number"
+fieldsOfType(feelTypes(model, 'today()').type).map((f) => f.name);   // ["year", "month", "day", "weekday"]
+```
+
+`modelTypes` gives the same for many questions about one model: `warnings()` and `feel(text, opts)`. An editor
+that asks on each key makes it one time for a model.
+
 ## Evaluate decisions
 
 ### createEngine
