@@ -6,6 +6,26 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The workbench starts with the tiles.** A new user gets the Map, Focus and the tests as tiles.
+  The top bar has one layout button in place of the bar "Views" and "Reset layout": its menu has
+  "Tiles" and "One view at a time", the list of the views, and "Reset layout". With the tiles, the
+  names of the views are not in the top bar, because the tabs do that work. A narrow panel has one
+  view at a time, as before.
+- **The view is kept for the next start.** The desktop app and the Copilot canvas give the page a
+  new address at each start, so the layout was lost each time. The layout of the tiles, the choice
+  for tiles or one view, the sizes of the panes and the last model of a folder are now kept in a
+  file of the user: `~\AppData\Roaming\DMN Workbench\view.json` for the desktop app, and
+  `~/.dmn-workbench/view.json` for the canvas.
+- **Split gives the Map the larger part.** The Map has 60% of the width (before: 41%), and in the
+  first layout of the tiles too. The divider still changes it.
+- **The desktop app: the bar at the top looks like the app.** The bar has the colour of the page
+  below it, in the light and in the dark theme, and the menus have square corners and the full
+  height of the bar, as in an editor for code.
+- **New icons.** The actions of Copilot have a Copilot head in place of the star. The button for
+  the keyboard shortcuts shows a keyboard in place of a question mark.
+
 ## [0.8.0] - 2026-12-05
 
 ### Fixed

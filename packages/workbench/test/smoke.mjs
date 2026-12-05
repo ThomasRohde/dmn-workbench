@@ -76,11 +76,14 @@ const browser = await chromium.launch({ channel: 'msedge', headless: true }).cat
 
 // The checks read numbers and dates in the neutral format ("31 277.50", "1 Mar 2026") on every machine.
 // A page of a context made with `systemFormats: true` follows the language of that context.
+// The checks were written for one view at a time, so a page starts with that layout. A context made with
+// `tilesDefault: true` starts as a new user does: with the tiles (smoke-tiles.mjs).
 {
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async ({ systemFormats = false, ...options } = {}) => {
+  browser.newContext = async ({ systemFormats = false, tilesDefault = false, ...options } = {}) => {
     const context = await newContext(options);
     if (!systemFormats) await context.addInitScript(() => { window.DMN_WORKBENCH_LOCALE = 'neutral'; });
+    if (!tilesDefault) await context.addInitScript(() => { try { if (localStorage.getItem('dmn-workbench.tiles') === null) localStorage.setItem('dmn-workbench.tiles', '0'); } catch { /* a frame without a store */ } });
     return context;
   };
 }
@@ -730,7 +733,7 @@ try {
     await page.waitForFunction(n => document.querySelectorAll('.views button').length === n, width < 900 ? 3 : 4, { timeout: 4000 }).catch(() => {});
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const views = await count('.views button');
-    check(`width ${width}: no page overflow, ${width < 900 ? 4 : 6} views`, overflow <= 0 && views === (width < 900 ? 4 : 6), `overflow ${overflow}, views ${views}`);
+    check(`width ${width}: no page overflow, ${width < 900 ? 4 : 5} views`, overflow <= 0 && views === (width < 900 ? 4 : 5), `overflow ${overflow}, views ${views}`);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .topbar .brand')].filter(el => { const r = el.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).length);
     check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
   }

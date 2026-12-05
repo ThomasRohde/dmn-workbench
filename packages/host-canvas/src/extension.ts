@@ -14,6 +14,7 @@
  * instead when it is newer.
  */
 import { randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { askSession } from './answer';
@@ -25,6 +26,11 @@ const uiDir = join(here, 'ui');
 /** Where the built compiler can be: the copy in this folder, and the build of the wizard package in the repository. */
 const compilerPlaces = [join(here, 'wizard', 'compile.mjs'), resolve(here, '..', '..', '..', 'packages', 'wizard', 'dist', 'compile.mjs')];
 const argv = process.argv.slice(2);
+/**
+ * Where the view of the user is kept (the layout of the tiles, the sizes of the panes, the last model of a folder).
+ * A canvas has a new address each time, so the store of its page starts empty: the server keeps the entries here.
+ */
+const viewFile = join(homedir(), '.dmn-workbench', 'view.json');
 const ASK_TIMEOUT_MS = 10 * 60 * 1000;
 
 if (argv.includes('--dev')) {
@@ -68,7 +74,7 @@ if (argv.includes('--dev')) {
       if (!instances.has(instanceId)) {
         const root = cleanRoot(ctx.session?.workingDirectory ?? rootFromLocation);
         const base = '/' + randomBytes(24).toString('hex') + '/';
-        instances.set(instanceId, startWorkbench({ root, uiDir, compilerPlaces, base, assistant }).catch(error => { instances.delete(instanceId); throw error; }));
+        instances.set(instanceId, startWorkbench({ root, uiDir, compilerPlaces, base, assistant, viewFile }).catch(error => { instances.delete(instanceId); throw error; }));
       }
       const instance = await instances.get(instanceId)!;
       const file = typeof ctx.input?.file === 'string' && ctx.input.file ? '?file=' + encodeURIComponent(ctx.input.file.replace(/\\/g, '/')) : '';

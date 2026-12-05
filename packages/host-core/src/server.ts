@@ -19,6 +19,7 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import { ACTIONS, type Action } from './actions';
 import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml, listModels, modelIndex, writeNew, writeReplacing, type HttpError } from './files';
 import { HOST_VERSION } from './version';
+import { MAX_VIEW_BYTES, parseView, readView, viewScript, writeView } from './view-store';
 import { watchFiles } from './watch';
 import { createWizardBuilder } from './wizard-build';
 
@@ -68,6 +69,11 @@ export interface WorkbenchOptions {
   assistantKind?: AssistantKind;
   /** True: the host has its own setting for the theme. The page then shows no selector and follows the system. */
   hostTheme?: boolean;
+  /**
+   * A file of the user where the server keeps what the page stores for the user (the layout of the tiles, the sizes
+   * of the panes, the last model). For a host that gives the page a new address at each start. See view-store.ts.
+   */
+  viewFile?: string;
   /** `poll`, `watch` or `auto`. */
   watchMode?: string;
   /** Opens the `dev/` routes. Only for development and tests. */
@@ -115,7 +121,7 @@ export function openWithSystem(fullPath: string): Promise<void> {
 }
 
 /** One open workbench: an HTTP server, the connected pages and the last state that the page sent. */
-export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', hostTheme = false, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }: WorkbenchOptions): Promise<Workbench> {
+export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, base = '/', assistant = null, assistantKind = 'copilot', hostTheme = false, viewFile, watchMode = 'auto', dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }: WorkbenchOptions): Promise<Workbench> {
   const clients = new Set<ServerResponse>();
   const pending = new Map<string, { done: (result: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   const ownWrites = new Map<string, number>();
@@ -286,6 +292,18 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       const resource = url.pathname.slice(base.length);
 
       if (req.method === 'GET' && resource === 'api/info') return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, ...(hostTheme ? { hostTheme: true } : {}), watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      // ---- the view of the user, for a host with a new address at each start (see view-store.ts) ----
+      if (req.method === 'GET' && resource === 'view.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(viewScript(viewFile ? readView(viewFile) : null));
+      }
+      if (req.method === 'POST' && resource === 'api/view') {
+        if (!viewFile) return json(404, { error: 'Not found.' });
+        const text = JSON.stringify((await readBody(req, MAX_VIEW_BYTES + 1024)).entries ?? null);
+        if (text.length > MAX_VIEW_BYTES) throw fail(413, 'The request is too large.');
+        writeView(viewFile, parseView(text));
+        return json(200, { ok: true });
+      }
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });
       if (req.method === 'GET' && resource === 'api/models') return json(200, { models: await modelIndex(root) });
       if (req.method === 'GET' && resource === 'api/file') {

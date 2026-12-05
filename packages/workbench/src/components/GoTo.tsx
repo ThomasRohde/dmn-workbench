@@ -55,7 +55,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'cmd:focus', kind: 'command', label: 'Show Focus', hint: 'View', run: () => setView('focus') });
       if (!narrow) out.push({ key: 'cmd:split', kind: 'command', label: 'Show Split', hint: 'View', run: () => { setTiles(false); setView('split'); } }); // Split is a normal view: it has no tile
       out.push({ key: 'cmd:wizard', kind: 'command', label: 'Show Wizard', hint: 'View', run: () => setView('wizard') });
-      if (!narrow) out.push({ key: 'cmd:tiles', kind: 'command', label: tilesOn() ? 'Layout: the normal views' : 'Layout: tiles', hint: 'The views as tabs that you can drag, split and maximize', run: () => { setTiles(!tilesOn()); setState({ goTo: false }); } });
+      if (!narrow) out.push({ key: 'cmd:tiles', kind: 'command', label: tilesOn() ? 'Layout: one view at a time' : 'Layout: tiles', hint: 'The views as tabs that you can drag, split and maximize', run: () => { setTiles(!tilesOn()); setState({ goTo: false }); } });
       out.push({ key: 'cmd:coverage', kind: 'command', label: 'Coverage: rules with no test or no source', hint: 'Which test cases reach each rule, and where each rule comes from', run: () => setState({ coverageOpen: true, goTo: false }) });
       out.push({ key: 'cmd:export', kind: 'command', label: 'Export the diagram or the documentation', hint: 'Picture, formatted copy, HTML, Markdown', run: () => setState({ exportOpen: true, goTo: false }) });
       out.push({ key: 'cmd:build-wizard', kind: 'command', label: 'Build HTML file of the wizard', hint: 'Wizard', run: () => { setView('wizard'); buildWizardFile(); } });

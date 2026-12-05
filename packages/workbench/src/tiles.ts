@@ -1,6 +1,6 @@
 /**
- * The tiled layout (dockview). It is off until the user switches it on ("Tiles" in the top bar, or "Go to"),
- * and the choice is remembered. The normal views (Map, Focus, Split, Wizard, Help) do not change.
+ * The tiled layout (dockview). It is the layout that a new user gets. The user can switch to one view at a time
+ * (Map, Focus, Split, Wizard, Help) with the layout menu of the top bar or with "Go to", and the choice is remembered.
  */
 import { useEffect, useState } from 'preact/hooks';
 
@@ -10,8 +10,8 @@ const listeners = new Set<() => void>();
 const read = (): boolean => {
   try {
     if (new URLSearchParams(location.search).has('tiles')) return true;
-    return localStorage.getItem(KEY) === '1';
-  } catch { return false; }
+    return localStorage.getItem(KEY) !== '0';
+  } catch { return true; }
 };
 let on = typeof window === 'undefined' ? false : read();
 
@@ -43,6 +43,15 @@ export function viewInUse<V extends string>(view: V): V | 'wizard' | 'split' {
   if (activeTile === 'wizard') return 'wizard';
   return view === 'wizard' ? 'split' : view;
 }
+
+/**
+ * What the layout menu of the top bar shows and does: the tiles that are open, and the ways to open, close and
+ * reset them. The tiled layout gives it while it is on the page.
+ */
+export interface TileControl { all: { id: string; title: string }[]; open: string[]; toggle(id: string): void; reset(): void }
+let control: TileControl | null = null;
+export function setTileControl(value: TileControl | null) { control = value; listeners.forEach(l => l()); }
+export function useTileControl(): TileControl | null { useTiles(); return control; }
 
 export function useTiles(): boolean {
   const [, draw] = useState(0);

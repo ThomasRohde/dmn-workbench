@@ -24,7 +24,12 @@ export const IconSave = icon(<><path d="M2.5 2.5h8.5l2.5 2.5v8.5h-11z" /><path d
 export const IconExport = icon(<><path d="M8 10V2.500M5 5.500l3-3 3 3" /><path d="M2.500 9.500v4h11v-4" /></>);
 export const IconOpen = icon(<><path d="M6.5 3.5h-4v9h9v-4" /><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5" /></>);
 export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5M8 12v.2" /></>);
-export const IconSpark = icon(<><path d="M7 2.5 8.300 6.200 12 7.500 8.300 8.800 7 12.500 5.700 8.800 2 7.500 5.700 6.200z" /><path d="M12.500 2v3M11 3.500h3M12.500 11.500v2.500M11.250 12.750h2.500" /></>);
+/** The mark of Copilot: a head with two glasses. One colour, so it reads in the light and in the dark theme. */
+export const IconSpark = icon(<><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>);
+/** The tiled layout: panes side by side and one below. */
+export const IconTiles = icon(<><rect x="2" y="2.500" width="12" height="11" rx="1" /><path d="M2 9h12M9 2.500V9" /></>);
+/** A keyboard, for the list of the keyboard shortcuts. */
+export const IconKeyboard = icon(<><rect x="1.500" y="4" width="13" height="8.500" rx="1.200" /><path d="M4 6.700h.2M6.500 6.700h.2M9 6.700h.2M11.800 6.700h.2M4 9.800h.2M11.800 9.800h.2M6.300 9.800h3.400" /></>);
 export const IconSelect = icon(<><path d="M2.500 4.500v-2h2M7 2.500h2M11.500 2.500h2v2M13.500 7v2M13.500 11.500v2h-2M9 13.500H7M4.500 13.500h-2v-2M2.500 9V7" /></>);
 export const IconSun = icon(<><circle cx="8" cy="8" r="2.800" /><path d="M8 1.800v1.400M8 12.800v1.400M1.800 8h1.400M12.800 8h1.400M3.600 3.600l1 1M11.400 11.400l1 1M3.600 12.400l1-1M11.400 4.600l1-1" /></>);
 export const IconMoon = icon(<path d="M13 9.600A5.600 5.600 0 0 1 6.400 3 5.600 5.600 0 1 0 13 9.600z" />);
@@ -46,7 +51,7 @@ export function KindGlyph({ kind }: { kind: string }) {
       {kind === 'type' && <path d="M3 3.5h14M3 7h14M3 10.5h8" {...p} />}
       {kind === 'case' && <path d="m4 7 3.500 3.500 8-8" {...p} />}
       {kind === 'file' && <path d="M5 1.500h7l3.500 3.500v7.500h-10.500z" {...p} />}
-      {kind === 'copilot' && <path d="M9 1.500 10.600 5.400 14.500 7 10.600 8.600 9 12.500 7.400 8.600 3.500 7 7.400 5.400z" {...p} />}
+      {kind === 'copilot' && <g transform="translate(1 -1)"><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" {...p} /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200M6.200 8.700v2M9.800 8.700v2" {...p} /></g>}
       {kind === 'command' && <path d="m6 3.500 4 3.500-4 3.500M11.500 11h4" {...p} />}
     </svg>
   );

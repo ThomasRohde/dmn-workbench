@@ -52,6 +52,8 @@ const bridgeCommand = { command: process.execPath, args: [join(__dirname, 'bridg
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const connectionFile = () => join(app.getPath('userData'), 'connection.json');
+/** What the workbench page keeps for the user (the tiles, the sizes, the last model): see view-store.ts of host-core. */
+const viewFile = () => join(app.getPath('userData'), 'view.json');
 let settings: Settings;
 const save = () => { try { writeSettings(settingsFile(), settings); } catch (error) { console.error('The settings were not saved:', error); } };
 
@@ -65,7 +67,7 @@ const WINDOW_BUTTONS = 140;
  * The colours that the main program gives to Windows: the part of the bar with the window buttons, and the
  * window before its page shows. The pages have the same colours (pages.css, and the dark theme of the workbench).
  */
-const chrome = () => nativeTheme.shouldUseDarkColors ? { bar: '#1A242B', symbols: '#DCE8EF', page: '#0F161B' } : { bar: '#F6F4F2', symbols: '#003755', page: '#ffffff' };
+const chrome = () => nativeTheme.shouldUseDarkColors ? { bar: '#0F161B', symbols: '#DCE8EF', page: '#0F161B' } : { bar: '#ffffff', symbols: '#003755', page: '#ffffff' };
 const BAR_START = { width: 420, height: BAR_HEIGHT };
 /** What the bar page asks for: its own width, and more height while a menu is open. */
 let barSize = { ...BAR_START };
@@ -131,12 +133,12 @@ function guard(contents: WebContents): void {
 
 /**
  * The workbench page keeps the height of the bar free, and the user moves the window with that part. The page
- * itself knows nothing of the app: the app adds this to the page. In full screen the height is 0. The colours are
- * those of the page, so the bar follows its theme.
+ * itself knows nothing of the app: the app adds this to the page. In full screen the height is 0. The colour is
+ * that of the page and of its top bar, so the bar and the page are one, in each theme.
  */
 const BAR_CSS = `
 body { padding-top: env(titlebar-area-height, 0px) !important; }
-body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: var(--bg-subtle); box-shadow: inset 0 -1px 0 var(--border-1); -webkit-app-region: drag; app-region: drag; }
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); background: var(--bg-canvas); box-shadow: inset 0 -1px 0 var(--border-1); -webkit-app-region: drag; app-region: drag; }
 `;
 
 /** Put the view with the menus at the top left. It never covers the window buttons, and never more than the window. */
@@ -241,7 +243,8 @@ async function openFolder(folder: string): Promise<void> {
     }
     if (open && open.root === root) { win?.focus(); return; }
     // A random first part of the path, as the canvas has: other pages of this computer cannot guess the address.
-    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', hostTheme: true, openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); }, base: '/' + randomBytes(24).toString('hex') + '/' });
+    // The address is new at each start, so the server keeps the view of the user (the tiles, the sizes) in a file.
+    const workbench = await startWorkbench({ root, uiDir, compilerPlaces, assistantKind: 'mcp', hostTheme: true, viewFile: viewFile(), openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); }, base: '/' + randomBytes(24).toString('hex') + '/' });
     const before = open;
     open = { root, workbench };
     if (!(await show(window => window.loadURL(workbench.url)))) {

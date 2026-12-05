@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ACTIONS, HOST_VERSION, cleanRoot, insideRoot, listModels, modelHead, startWorkbench, type Workbench } from '../src/index';
+import { ACTIONS, HOST_VERSION, MAX_VIEW_BYTES, cleanRoot, insideRoot, listModels, modelHead, parseView, readView, startWorkbench, viewScript, writeView, type Workbench } from '../src/index';
 
 let workspace = '';
 let ui = '';
@@ -143,6 +143,37 @@ describe('a workbench with the options of a host', () => {
       const other = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], assistantKind: kind });
       try { expect(((await (await fetch(other.url + 'api/info')).json()) as { assistant: string }).assistant).toBe(kind); } finally { other.close(); }
     }
+  });
+  it('keeps the view of the user in the file that the host names, and gives it to the page', async () => {
+    // without a file: a script that does nothing, and nothing to write to
+    expect((await get('view.js')).text).not.toContain('localStorage');
+    expect((await fetch(bench.url + 'api/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"entries":{}}' })).status).toBe(404);
+    const dir = mkdtempSync(join(tmpdir(), 'dmnwb-view-'));
+    const file = join(dir, 'deep', 'view.json');
+    const own = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], viewFile: file });
+    try {
+      const send = (entries: unknown) => fetch(own.url + 'api/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entries }) });
+      expect(await (await fetch(own.url + 'view.js')).text()).toContain('saved = {}');
+      expect((await send({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', n: 7, text: '</script><b>' })).status).toBe(200);
+      expect(readView(file)).toEqual({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', text: '</script><b>' });
+      const page = await fetch(own.url + 'view.js');
+      expect(page.headers.get('content-type')).toContain('text/javascript');
+      const script = await page.text();
+      expect(script).toContain('"dmn-workbench.tiles":"0"');
+      expect(script).not.toContain('</script>');
+      // the script puts the entries into the store of the page
+      const store = new Map<string, string>();
+      new Function('localStorage', 'setInterval', 'addEventListener', 'fetch', script)({ getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } }, () => 0, () => {}, () => Promise.resolve());
+      expect(Object.fromEntries(store)).toEqual({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', text: '</script><b>' });
+      expect((await send('no')).status).toBe(200);
+      expect(readView(file)).toEqual({});
+      expect((await send({ big: 'x'.repeat(MAX_VIEW_BYTES) })).status).toBe(413);
+    } finally { own.close(); rmSync(dir, { recursive: true, force: true }); }
+    expect(parseView(null)).toEqual({});
+    expect(parseView('not json')).toEqual({});
+    expect(parseView('[1]')).toEqual({});
+    expect(viewScript(null)).not.toContain('fetch');
+    void writeView;
   });
   it('has no dev routes when the host does not ask for them', async () => {
     expect((await get('dev/asks')).status).toBe(404);

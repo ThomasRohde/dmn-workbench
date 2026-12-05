@@ -7,7 +7,7 @@
  * of the workbench all work on the one page, and they must first learn to work in a second window.
  */
 import { render, type ComponentChild } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { createDockview, themeDark, themeLight, type DockviewApi, type DockviewGroupPanel, type IContentRenderer, type IHeaderActionsRenderer } from 'dockview-core';
 import { MapView } from './MapView';
 import { FocusView } from './FocusView';
@@ -16,7 +16,7 @@ import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { IconFit, IconRestore } from './icons';
 import { onThemeChange, theme } from '../theme';
-import { LAYOUT_KEY, onTileAsk, setActiveTile } from '../tiles';
+import { LAYOUT_KEY, onTileAsk, setActiveTile, setTileControl } from '../tiles';
 
 type PanelId = 'map' | 'focus' | 'tests' | 'wizard' | 'help';
 const PANELS: Record<PanelId, { title: string; view: (narrow: boolean) => ComponentChild }> = {
@@ -82,7 +82,8 @@ class GroupActions implements IHeaderActionsRenderer {
 function defaultLayout(api: DockviewApi) {
   api.clear();
   api.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
-  api.addPanel({ id: 'focus', component: 'focus', title: PANELS.focus.title, position: { referencePanel: 'map', direction: 'right' } });
+  // the Map, the model as a whole, gets the larger part of the width
+  api.addPanel({ id: 'focus', component: 'focus', title: PANELS.focus.title, position: { referencePanel: 'map', direction: 'right' }, ...(api.width > 700 ? { initialWidth: Math.round(api.width * 0.4) } : {}) });
   api.addPanel({ id: 'tests', component: 'tests', title: PANELS.tests.title, position: { direction: 'below' }, initialHeight: 280 });
 }
 
@@ -103,8 +104,7 @@ function restore(api: DockviewApi): boolean {
 export function TilesView() {
   const host = useRef<HTMLDivElement>(null);
   const apiRef = useRef<DockviewApi | null>(null);
-  const [open, setOpen] = useState<PanelId[]>([]);
-  const [menu, setMenu] = useState(false);
+  const toggleRef = useRef<(id: PanelId) => void>(() => {});
 
   useEffect(() => {
     let api: DockviewApi | null = null;
@@ -118,7 +118,11 @@ export function TilesView() {
     apiRef.current = api;
     if (!restore(api)) defaultLayout(api);
     const dock = api;
-    const sync = () => setOpen(dock.panels.map(p => p.id as PanelId));
+    // the layout menu of the top bar shows the open views, and opens, closes and resets them
+    const sync = () => setTileControl({
+      all: IDS.map(id => ({ id, title: PANELS[id].title })), open: dock.panels.map(p => p.id),
+      toggle: id => { if (isPanel(id)) toggleRef.current(id); }, reset: () => defaultLayout(dock),
+    });
     sync();
     // the tile in use: the requests for Copilot are about the Wizard only while its tile is the active one
     const active = () => setActiveTile(dock.activePanel?.id ?? 'none');
@@ -140,7 +144,7 @@ export function TilesView() {
     };
     const el = host.current!;
     el.addEventListener('dblclick', onDouble);
-    return () => { el.removeEventListener('dblclick', onDouble); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; setActiveTile(null); };
+    return () => { el.removeEventListener('dblclick', onDouble); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; setActiveTile(null); setTileControl(null); };
   }, []);
 
   /** Show a view: open it when it is closed, and bring it to the front. */
@@ -158,30 +162,15 @@ export function TilesView() {
   useEffect(() => onTileAsk(view => { if (isPanel(view)) showRef.current(view); }), []);
 
   const toggle = (id: PanelId) => {
-    const api = apiRef.current!;
+    const api = apiRef.current;
+    if (!api) return;
     const panel = api.getPanel(id);
     if (panel) api.removePanel(panel); else show(id);
   };
+  toggleRef.current = toggle;
 
   return (
     <main class="tiles">
-      <div class="tiles-bar">
-        <div class="tiles-menu" onKeyDown={e => { if (e.key === 'Escape' && menu) { e.stopPropagation(); setMenu(false); } }}>
-          <button class="btn sm" aria-expanded={menu} title="Close a view, or bring a view back" onClick={() => setMenu(!menu)}>Views</button>
-          {menu && (
-            <div class="tiles-list" role="group" aria-label="Views" onMouseLeave={() => setMenu(false)}>
-              {IDS.map(id => (
-                <label key={id}>
-                  <input type="checkbox" checked={open.includes(id)} onChange={() => toggle(id)} /> {PANELS[id].title}
-                </label>
-              ))}
-            </div>
-          )}
-        </div>
-        <button class="btn sm" title="Map and Focus side by side, Tests below" onClick={() => defaultLayout(apiRef.current!)}>Reset layout</button>
-        <span class="grow" />
-        <span class="muted tiles-hint">Drag a tab to a side of a view to split it. Double click a tab to maximize.</span>
-      </div>
       <div class="tiles-host" ref={host} />
     </main>
   );

@@ -1,6 +1,7 @@
 // The tiled layout (dockview) in a real browser. Called by smoke.mjs (ONLY=tiles runs this part alone).
-// It checks: "Tiles" in the top bar, the views as tabs, the "Views" menu, a drag that splits a group, maximize
-// and restore, the theme, the layout after a reload, and the way back.
+// It checks: the tiles are the layout of a new user, the views as tabs, the layout menu of the top bar (the views,
+// "Reset layout", one view at a time), a drag that splits a group, maximize and restore, the theme, the layout
+// after a reload, and the way back.
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +11,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
   await cp(samples, join(ws, 'models'), { recursive: true });
   const url = `http://127.0.0.1:${port}/`;
   const server = await startServer(port, [], ws);
-  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
+  const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, tilesDefault: true });
   const errors = [];
   const SHOTS = process.env.SHOTS;
   try {
@@ -30,12 +31,23 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     // the user gave the normal test rail a size before: that size must not hold inside the tile
     await page.evaluate(() => { document.documentElement.setAttribute('data-pane-rail', ''); document.documentElement.style.setProperty('--pane-rail', '150px'); });
 
-    // ---- on with "Tiles" in the top bar
-    await page.click('nav.views [data-tiles]');
+    // the layout menu of the top bar: open it or close it, and choose in it
+    const layoutMenu = async open => { if (((await page.locator('.layout-list').count()) > 0) !== open) await page.click('[data-layout-menu]'); };
+    const views = async (...ids) => { for (const id of ids) { await layoutMenu(true); await page.click(`[data-tile-view="${id}"]`); } await layoutMenu(false); };
+
+    // ---- a new user starts with the tiles
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
     await page.waitForTimeout(600);
-    check('tiles: "Tiles" in the top bar shows Map, Focus and Tests as tabs', JSON.stringify(await tabs()) === JSON.stringify(['Map', 'Focus', 'Tests']), JSON.stringify(await tabs()));
-    check('tiles: "Tiles" is the current view in the top bar', (await page.locator('nav.views [aria-current="page"]').allTextContents()).join() === 'Tiles');
+    check('tiles: a new user starts with the tiles: Map, Focus and Tests as tabs', JSON.stringify(await tabs()) === JSON.stringify(['Map', 'Focus', 'Tests']), JSON.stringify(await tabs()));
+    check('tiles: with the tiles, the top bar has the layout button and no names of views', (await page.locator('nav.views').count()) === 0 && (await page.locator('.topbar [data-layout-menu]').count()) === 1 && (await page.locator('.tiles-bar').count()) === 0);
+    const mapTile = await box('.tile-map'), focusTile = await box('.tile-focus');
+    check('tiles: the Map has more of the width than Focus', !!mapTile && !!focusTile && mapTile.width > focusTile.width * 1.2, `${Math.round(mapTile?.width ?? 0)} and ${Math.round(focusTile?.width ?? 0)}`);
+    await layoutMenu(true);
+    const menuText = await page.locator('.layout-list').innerText();
+    check('tiles: the layout menu has the two layouts, the views with a mark, and "Reset layout"', /Tiles/.test(menuText) && /One view at a time/.test(menuText) && /Reset layout/.test(menuText) && (await page.getAttribute('[data-layout="tiles"]', 'aria-checked')) === 'true' && (await page.getAttribute('[data-tile-view="map"]', 'aria-checked')) === 'true' && (await page.getAttribute('[data-tile-view="help"]', 'aria-checked')) === 'false', menuText);
+    await shot('tiles-0-menu');
+    await page.keyboard.press('Escape');
+    check('tiles: Escape closes the layout menu', (await page.locator('.layout-list').count()) === 0);
     const stage = await box('.tile-map .map-stage'), tile = await box('.tile-map');
     const zoom = await page.locator('.tile-map .map-toolbar').innerText();
     check('tiles: the Map has the height of its tile and fits the diagram to it', !!stage && !!tile && stage.height > tile.height - 80 && Number(/(\d+)%/.exec(zoom)?.[1] ?? 0) > 50, `${Math.round(stage?.height ?? 0)} of ${Math.round(tile?.height ?? 0)}, ${/(\d+)%/.exec(zoom)?.[0]}`);
@@ -70,10 +82,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     check('tiles: a second double click restores it', await page.locator('.tile-map').isVisible());
 
     // ---- "Views": open and close
-    await page.click('.tiles-menu > button');
-    await page.locator('.tiles-list label', { hasText: 'Wizard' }).click();
-    await page.locator('.tiles-list label', { hasText: 'Help' }).click();
-    await page.mouse.move(800, 600);
+    await views('wizard', 'help');
     await page.waitForTimeout(500);
     check('tiles: "Views" opens the Wizard and the Help as tabs', (await tabs()).length === 5 && (await tabs()).includes('Wizard') && (await tabs()).includes('Help'), JSON.stringify(await tabs()));
     // the Wizard behind another tab keeps its preview, and the requests for Copilot follow the tab in front
@@ -98,9 +107,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(500);
     check('tiles: the Wizard keeps its preview when another tab of its group was in front', previewBefore.length > 20 && (await preview()) === previewBefore, (await preview()).slice(0, 80));
     check('tiles: the requests for Copilot are about the wizard only while the Wizard tab is in front', /\nThe wizard\n/.test(askWizard) && !/Test case|Input data|Decision/.test(askWizard) && !/\nThe wizard\n/.test(askHelp) && /Test case/.test(askHelp), `${askWizard.slice(0, 200)} / ${askHelp.slice(0, 200)}`);
-    await page.click('.tiles-menu > button');
-    await page.locator('.tiles-list label', { hasText: 'Wizard' }).click();
-    await page.mouse.move(800, 600);
+    await views('wizard');
     await page.waitForTimeout(300);
     check('tiles: "Views" closes a view', !(await tabs()).includes('Wizard'), JSON.stringify(await tabs()));
     // another part of the workbench asks for a view: it comes to the front, or it opens
@@ -112,10 +119,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     check('tiles: "Go to" a decision keeps the tiles and shows the decision in Focus', (await page.locator('.tiles').count()) === 1 && (await page.locator('.tile-focus').innerText()).includes('Affordability'));
 
     // a view that is closed opens again when it is asked for, also when the stored view does not change
-    await page.click('.tiles-menu > button');
-    await page.locator('.tiles-list label', { hasText: 'Focus' }).click();
-    await page.locator('.tiles-list label', { hasText: 'Help' }).click();
-    await page.mouse.move(800, 600);
+    await views('focus', 'help');
     await page.waitForTimeout(300);
     const closed = await tabs();
     await page.keyboard.press('Control+k');
@@ -127,9 +131,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(400);
     check('tiles: a help link opens the Help again when its tile was closed', !closed.includes('Help') && (await tabs()).includes('Help') && (await page.locator('.tile-help').isVisible()), JSON.stringify(await tabs()));
 
-    await page.click('.tiles-menu > button');
-    await page.locator('.tiles-list label', { hasText: 'Tests' }).click();
-    await page.mouse.move(800, 600);
+    await views('tests');
     await page.waitForTimeout(300);
     const noTests = await tabs();
     await page.keyboard.press('Control+k');
@@ -186,6 +188,12 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(300);
     check('tiles: Shift and a drag makes no floating group', (await page.locator('.tiles .dv-resize-container, .tiles .dv-floating-overlay-host > *').count()) === 0 && (await groups()) === groupsNow, `${groupsNow} to ${await groups()}`);
 
+    // ---- "Reset layout" of the layout menu
+    await layoutMenu(true);
+    await page.click('[data-layout-reset]');
+    await page.waitForTimeout(500);
+    check('tiles: "Reset layout" gives Map, Focus and Tests again, and closes the menu', JSON.stringify(await tabs()) === JSON.stringify(['Map', 'Focus', 'Tests']) && (await page.locator('.layout-list').count()) === 0, JSON.stringify(await tabs()));
+
     // ---- "Show Split" of "Go to" is a normal view: it leaves the tiles, as "Split" in the top bar does
     await page.keyboard.press('Control+k');
     await page.locator('.goto-input').fill('Show Split');
@@ -196,9 +204,23 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
 
     // ---- back to the normal views, and the choice is remembered
-    await page.locator('nav.views button', { hasText: 'Split' }).click();
+    await layoutMenu(true);
+    await page.click('[data-layout="single"]');
+    await layoutMenu(false);
     await page.waitForSelector('.workspace');
-    check('tiles: "Split" in the top bar shows the normal views again', (await page.locator('.tiles').count()) === 0 && (await page.locator('.workspace .map').count()) === 1);
+    check('tiles: "One view at a time" shows the normal views again, with their names in the top bar', (await page.locator('.tiles').count()) === 0 && (await page.locator('.workspace .map').count()) === 1 && (await page.locator('nav.views button').count()) >= 5);
+    const split = await box('.view-split .map'), whole = await box('.view-split');
+    check('tiles: in Split the Map has the larger part of the width', !!split && !!whole && split.width > whole.width * 0.55, `${Math.round(split?.width ?? 0)} of ${Math.round(whole?.width ?? 0)}`);
+    await page.reload();
+    await page.waitForFunction(() => !!window.__workbench?.getState().model);
+    check('tiles: the choice for one view at a time is remembered', (await page.locator('.tiles').count()) === 0 && (await page.locator('nav.views button').count()) >= 5);
+    await layoutMenu(true);
+    await page.click('[data-layout="tiles"]');
+    await layoutMenu(false);
+    await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
+    check('tiles: the layout menu shows the tiles again', (await page.locator('nav.views').count()) === 0);
+    await page.keyboard.press('Alt+3');
+    await page.waitForSelector('.workspace');
     await page.keyboard.press('Alt+6');
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
     check('tiles: Alt 6 shows the tiles', true);

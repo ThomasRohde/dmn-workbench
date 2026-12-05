@@ -21,15 +21,55 @@ import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ExportDialog } from '../export/ExportDialog';
 import { CoverageDialog } from './CoverageDialog';
 import { TilesView } from './TilesView';
-import { setTiles, tilesOn, useTiles } from '../tiles';
+import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
 import { ValueViewer } from './ValueView';
 import { useValues } from '../value-viewer';
 import { CopilotHost, ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
-import { IconChat, IconExport, IconHelp, IconMoon, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconUndo, KindGlyph } from './icons';
+import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
 import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLabel } from '../theme';
 
 const NARROW = 900;
+
+/**
+ * The layout menu of the top bar: the tiled layout or one view at a time, and with tiles the views that are open
+ * and "Reset layout". One small button, so that it fits the narrow panel of the canvas as well as a wide window.
+ */
+function LayoutMenu({ tiles }: { tiles: boolean }) {
+  const control = useTileControl();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', away);
+    return () => document.removeEventListener('mousedown', away);
+  }, [open]);
+  const mark = (on: boolean) => <span class="lm-mark">{on && <IconCheck />}</span>;
+  const close = () => { setOpen(false); ref.current?.querySelector<HTMLElement>('[data-layout-menu]')?.focus(); };
+  return (
+    <div class="layout-menu" ref={ref} onKeyDown={e => { if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); close(); } }}>
+      <button class="btn ghost icon" data-layout-menu aria-haspopup="menu" aria-expanded={open} aria-label="Layout" title="Layout: tiles or one view at a time, and the views that are open" onClick={() => setOpen(!open)}><IconTiles /></button>
+      {open && (
+        <div class="layout-list" role="menu" aria-label="Layout">
+          <div class="lm-head">Layout</div>
+          <button role="menuitemradio" aria-checked={tiles} data-layout="tiles" title="The views as tabs that you can drag, split and maximize" onClick={() => setTiles(true)}>{mark(tiles)}Tiles<kbd>Alt 6</kbd></button>
+          <button role="menuitemradio" aria-checked={!tiles} data-layout="single" title="Map, Focus, Split, Wizard or Help: one at a time, with the names in the top bar" onClick={() => setTiles(false)}>{mark(!tiles)}One view at a time</button>
+          {tiles && control && (
+            <>
+              <hr />
+              <div class="lm-head">Views</div>
+              {control.all.map(p => <button key={p.id} role="menuitemcheckbox" aria-checked={control.open.includes(p.id)} data-tile-view={p.id} onClick={() => control.toggle(p.id)}>{mark(control.open.includes(p.id))}{p.title}</button>)}
+              <hr />
+              <button role="menuitem" data-layout-reset title="Map and Focus side by side, Tests below" onClick={() => { control.reset(); close(); }}><span class="lm-mark" />Reset layout</button>
+              <p class="lm-note">Drag a tab to a side of a view to split it. Double click a tab to maximize it.</p>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: View; tiles: boolean }) {
   const counts = testCounts(s.results);
@@ -40,7 +80,6 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
   const nav = (
     <nav class="views" aria-label="View">
       {tabs.map(([v, label]) => <button key={v} aria-current={view === v && !tiles ? 'page' : undefined} disabled={!s.model && v !== 'help'} title={`${label} (Alt ${altKey[v]})`} onClick={() => { if (tiles) setTiles(false); if (v === 'help') openHelp(); else setView(v); }}>{label}</button>)}
-      {!narrow && s.model && <button data-tiles aria-current={tiles ? 'page' : undefined} title="Tiles: the views as tabs that you can drag, split and maximize (Alt 6)" onClick={() => setTiles(true)}>Tiles</button>}
     </nav>
   );
   const waiting = s.asks.some(a => a.status === 'waiting');
@@ -59,7 +98,8 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
             </button>
           )}
         </div>
-        {!narrow && nav}
+        {/* with tiles, the tabs of the tiles are the way to a view */}
+        {!narrow && !tiles && nav}
         <span class="grow" />
         {s.model && !narrow && s.results.length > 0 && (
           <span class="counts" aria-live="polite"><b class="ok-text">{counts.passed} passed</b>{counts.failed > 0 && <> · <b class="bad-text">{counts.failed} failed</b></>}</span>
@@ -72,12 +112,13 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
             {!narrow && <button class="btn ghost icon" data-export-open aria-label="Export" title="Export: the diagram as a picture, and the documentation" onClick={() => setState({ exportOpen: true })}><IconExport /></button>}
           </div>
         )}
+        {!narrow && s.model && <LayoutMenu tiles={tiles} />}
         {!narrow && hasThemeSelector() && (
           <button class="btn ghost icon" data-theme-choice={themeChoice()} aria-label={`Theme: ${themeLabel[themeChoice()]}`} title={`The theme is ${themeLabel[themeChoice()]}. Click for the theme ${themeLabel[nextThemeChoice()]}.`} onClick={() => setThemeChoice(nextThemeChoice())}>
             {themeChoice() === 'system' ? <IconThemeAuto /> : themeChoice() === 'light' ? <IconSun /> : <IconMoon />}
           </button>
         )}
-        {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconHelp /></button>}
+        {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconKeyboard /></button>}
         <button class={`btn ${narrow ? 'icon' : ''}`} aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}>{narrow ? <IconSearch /> : <>Go to<kbd>Ctrl K</kbd></>}</button>
         {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
         {hasChat() && <button class={`btn outline ask-btn ${narrow ? 'icon' : ''}`} aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark />{!narrow && 'Ask Copilot'}</button>}
