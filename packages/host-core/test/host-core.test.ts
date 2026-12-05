@@ -55,6 +55,33 @@ describe('the actions for an assistant', () => {
   });
 });
 
+/** Each part of a schema, with the way to it: the schema itself, its properties, its items and the forms of an "anyOf". */
+function schemaParts(schema: any, at: string, out: { at: string; part: any }[] = []): { at: string; part: any }[] {
+  out.push({ at, part: schema });
+  for (const [name, part] of Object.entries(schema.properties ?? {})) schemaParts(part, `${at}.${name}`, out);
+  if (schema.items) schemaParts(schema.items, `${at}[]`, out);
+  if (schema.additionalProperties && typeof schema.additionalProperties === 'object') schemaParts(schema.additionalProperties, `${at}{}`, out);
+  (schema.anyOf ?? []).forEach((part: any, i: number) => schemaParts(part, `${at}|${i}`, out));
+  return out;
+}
+
+describe('the input schemas of the actions, for every client', () => {
+  const parts = ACTIONS.flatMap(a => (a.inputSchema ? schemaParts(a.inputSchema, a.name) : []));
+  it('no part has a list of types: more than one form is an "anyOf"', () => {
+    expect(parts.filter(p => Array.isArray(p.part.type)).map(p => p.at)).toEqual([]);
+  });
+  it('each part says its type, or the forms it can have', () => {
+    expect(parts.filter(p => typeof p.part.type !== 'string' && !Array.isArray(p.part.anyOf)).map(p => p.at)).toEqual([]);
+  });
+  it('each form of an "anyOf" has a type of its own, and uses no other word for a choice', () => {
+    expect(parts.filter(p => 'oneOf' in p.part || 'allOf' in p.part || 'not' in p.part).map(p => p.at)).toEqual([]);
+    expect(parts.filter(p => Array.isArray(p.part.anyOf) && 'type' in p.part).map(p => p.at)).toEqual([]);
+  });
+  it('the input of an action is an object', () => {
+    expect(ACTIONS.filter(a => a.inputSchema && a.inputSchema.type !== 'object').map(a => a.name)).toEqual([]);
+  });
+});
+
 /** The fields of each operation, read from the text that describes the operations to the assistant. */
 function operationFields(text: string, known: string[]): Record<string, string[]> {
   const found: Record<string, string[]> = {};

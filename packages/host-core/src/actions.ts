@@ -19,6 +19,11 @@ export interface Action extends ActionInfo {
 }
 
 export const text = { type: 'string' };
+// Each part of a schema says its type, and one type only: a value with more than one form is an "anyOf" of the
+// forms. Some clients do not read a list of types or a part with no type (a test keeps this).
+const cellText = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] };
+const cells = (description: string) => ({ description, anyOf: [{ type: 'array', items: cellText }, { type: 'object', additionalProperties: cellText }] });
+const jsonValue = { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }, { type: 'array' }, { type: 'object' }, { type: 'null' }] };
 const elementRef = { ...text, description: 'Name or id of a decision, BKM, input data or decision service, for example "Credit risk category". An element of an imported model has a qualified name, for example "rates.Base rate".' };
 const caseShape = {
   type: 'object',
@@ -88,7 +93,7 @@ export const ACTIONS: ActionInfo[] = [
           items: {
             type: 'object',
             properties: {
-              id: { type: ['string', 'number'], description: 'Your id of the row, for example the row number of the data set. The answer names the row by it.' },
+              id: { anyOf: [{ type: 'string' }, { type: 'number' }], description: 'Your id of the row, for example the row number of the data set. The answer names the row by it.' },
               inputs: caseShape.properties.inputs,
               expect: { type: 'object', description: 'Optional: the expected result by decision name, for example {"Pre-approval": "Approved"}. A number is compared at the precision you write. Without it the row is evaluated and counted as "no expectation".' },
             },
@@ -128,13 +133,13 @@ export const ACTIONS: ActionInfo[] = [
               decision: { ...text, description: 'Name of the decision or BKM that has the decision table (rule operations).' },
               element: { ...text, description: 'Name of the element to change.' },
               rule: { type: 'integer', minimum: 1, description: 'Rule number, from 1.' },
-              when: { description: 'Input cells: an array in column order, or an object by input expression.' },
-              then: { description: 'Output cells: an array in column order, or an object by output name.' },
-              column: { description: 'set_cell and set_column: the column, as its number from 1 inside its part, or as the input expression or the output name.' },
+              when: cells('Input cells: an array in column order, or an object by input expression.'),
+              then: cells('Output cells: an array in column order, or an object by output name.'),
+              column: { anyOf: [{ type: 'integer', minimum: 1 }, { type: 'string' }], description: 'set_cell and set_column: the column, as its number from 1 inside its part, or as the input expression or the output name.' },
               part: { type: 'string', enum: ['input', 'output', 'annotation'], description: 'set_cell and set_column: the part of the table that the column is in. Default: found by the column name.' },
               attachTo: { type: 'array', items: text, description: 'add_annotation: the names of the elements that the note is about. The note goes next to the first one.' },
               annotation: { ...text, description: 'update_annotation and remove_annotation: the id of the note, or its text.' },
-              position: { description: 'add_annotation: where the note goes: "right" (default), "left", "above" or "below" of the first element, or {x, y} on the diagram.' },
+              position: { anyOf: [{ type: 'string', enum: ['right', 'left', 'above', 'below'] }, { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'] }], description: 'add_annotation: where the note goes: "right" (default), "left", "above" or "below" of the first element, or {x, y} on the diagram.' },
               to: { type: 'integer', minimum: 1, description: 'move_rule: the new position of the rule, from 1.' },
               entry: { ...text, description: 'set_expression: the name of one entry of a boxed context. Only that entry changes.' },
               allowedValues: { ...text, description: 'Unary tests text, for example "\\"Low\\", \\"High\\"" or "[0..100]".' },
@@ -143,25 +148,25 @@ export const ACTIONS: ActionInfo[] = [
               text: { ...text, description: 'set_expression, set_cell, add_annotation and update_annotation: the new text. Not for set_description: that one takes "description" and "question".' },
               description: { ...text, description: 'set_description, add_element, add_input: the description of the element ("" removes it). add_test_case, update_test_case: why the case exists.' },
               question: { ...text, description: 'set_description, add_element: the question that a decision answers ("" removes it).' },
-              requires: { description: 'add_requirement: the name of the element that "element" reads or calls. add_element: a list of such names.' },
+              requires: { anyOf: [{ type: 'string' }, { type: 'array', items: text }], description: 'add_requirement: the name of the element that "element" reads or calls. add_element: a list of such names.' },
               usedBy: { type: 'array', items: text, description: 'add_element, add_input: the names of the elements that read or call the new element.' },
               expression: { ...text, description: 'add_element: the FEEL expression of the new decision or BKM. set_column: the new expression of an input column.' },
               parameters: { type: 'array', description: 'add_element with kind bkm: the parameters, each {name, typeRef?}.', items: { type: 'object', properties: { name: text, typeRef: text }, required: ['name'] } },
               index: { type: 'integer', minimum: 1, description: 'add_rule: the position of the new rule, from 1. Default: at the end.' },
-              inputs: { description: 'set_table: the input columns, each {expression, label?, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name.' },
-              outputs: { type: 'array', description: 'set_table: the output columns, each {name?, typeRef?}.' },
-              rules: { type: 'array', description: 'set_table: the rules, each {when: [...], then: [...], note?}.' },
+              inputs: { anyOf: [{ type: 'array', items: { type: 'object' } }, { type: 'object' }], description: 'set_table: the input columns, each {expression, label?, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name.' },
+              outputs: { type: 'array', items: { type: 'object' }, description: 'set_table: the output columns, each {name?, typeRef?}.' },
+              rules: { type: 'array', items: { type: 'object' }, description: 'set_table: the rules, each {when: [...], then: [...], note?}.' },
               expect: { type: 'object', description: 'add_test_case, update_test_case: the expected result of each decision that the case checks, by decision name.' },
               newName: { ...text, description: 'update_test_case: a new name for the case.' },
               defaultOutput: { ...text, description: 'set_column: the default value of an output column, as FEEL text.' },
               isCollection: { type: 'boolean', description: 'add_type, update_type: the type is a list of its base type.' },
-              fields: { type: 'array', description: 'add_type, update_type: the fields of a structure, each {name, typeRef?, allowedValues?}.' },
+              fields: { type: 'array', items: { type: 'object' }, description: 'add_type, update_type: the fields of a structure, each {name, typeRef?, allowedValues?}.' },
               removeFields: { type: 'array', items: text, description: 'update_type: the names of the fields to remove.' },
               file: { ...text, description: 'add_import: the path of the .dmn file to import, from the workspace root.' },
               import: { ...text, description: 'rename_import, remove_import: the name of the import.' },
               removeUses: { type: 'boolean', description: 'remove_import: also remove the uses of its elements. Without it, an import that is used is refused.' },
-              path: { description: 'Sidecar operations: where in the sidecar, as a list of keys and list positions (["steps", 0, "title"]) or as text ("steps[0].title").' },
-              value: { description: 'Sidecar operations: the new value.' },
+              path: { anyOf: [{ type: 'string' }, { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'integer' }] } }], description: 'Sidecar operations: where in the sidecar, as a list of keys and list positions (["steps", 0, "title"]) or as text ("steps[0].title").' },
+              value: { ...jsonValue, description: 'Sidecar operations: the new value.' },
             },
             required: ['op'],
           },
