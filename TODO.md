@@ -43,8 +43,7 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   "really useful and awesome"; report at https://claude.ai/artifact/6pj6SUsJ6x6TH4pWXw1Jxy; the full
   handover is in the project files, folder `policy-trials/handover/`: start with `HANDOVER.md`, then
   `policy-to-dmn.SKILL.md` and `skill-changes.md`). Part (1), the skills, is done: the new skill
-  `policy-to-dmn` and the changes to the other skills. The web page (`site/`) still says five
-  skills. Each next part also changes skill text, as `skill-changes.md` says ("after function
+  `policy-to-dmn` and the changes to the other skills. Each next part also changes skill text, as `skill-changes.md` says ("after function
   ..."). Part (2) is done too: `propose_change` refuses a field that an operation does not know,
   `set_table` and `set_hit_policy` take an aggregation (SUM, MIN, MAX, COUNT), and the check gives
   a warning when the type of a decision cannot be the result of its table. Part (3) is done: a

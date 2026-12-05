@@ -22,7 +22,7 @@ table editor and the diagram. The project does not use dmn-js or KIE.
 - **Five views.** Map, Focus, Split, Wizard and Help. The workbench starts with **tiles**: the
   views as tabs that you place yourself (drag to split, stack as tabs, maximize a view). The layout
   button of the top bar has the list of views, "Reset layout" and "One view at a time". The
-  layout is kept for the next start.
+  layout is kept for the next start. A view can also have a window of its own, for a second screen.
   - **Map** shows the decisions, the inputs, the BKMs and the lines between them. You build the
     structure here.
   - **Focus** is the editor for the selected node: its decision table or its FEEL expression, and
@@ -32,17 +32,23 @@ table editor and the diagram. The project does not use dmn-js or KIE.
   - **Help** is the manual, with FEEL examples that you can change and run.
 - **Decision tables in the standard DMN notation.** All hit policies: UNIQUE, FIRST, PRIORITY, ANY,
   COLLECT (with SUM, MIN, MAX, COUNT), RULE ORDER and OUTPUT ORDER.
-- **FEEL editor.** Syntax colours, completion and problems while you type.
+- **FEEL editor.** Syntax colours, completion and problems while you type. A yellow line is a type
+  warning: the types surely do not fit, for example a number plus a text.
+- **Boxed expressions.** Editors for the context, list, relation, function and invocation, and for
+  the boxed if, filter, for, some and every.
 - **Test cases.** The test cases are in a YAML file next to the model. The test rail at the bottom
   of the screen shows pass or fail for each case. The selected case gives the values that you see
   on the Map and in Focus.
 - **Gap and overlap check.** The check finds input values that no rule covers, and input values
   that more than one rule covers.
+- **Sources.** A rule or a decision can name where it comes from: the document, the clause, a web
+  address and a quote. Coverage shows the sources, the assumptions and the rules with no test case.
 - **Imported models.** A model can use the decisions, inputs, BKMs and data types of another model
   of the workspace. Imported elements are read only.
 - **Wizards.** A wizard is a questionnaire made from the model. A YAML file (the "sidecar") adds the
   wording. `Build HTML file` compiles the wizard to one HTML file that runs alone. `Preview` runs the built
-  file in a stand-in host page, and shows what the wizard sends to the page around it.
+  file in a stand-in host page, and shows what the wizard sends to the page around it. The built-in
+  words are in English, Danish, Swedish, Norwegian or German.
 - **Copilot actions and proposals.** In the Copilot canvas, most things on the screen have a
   Copilot menu with ready-made requests. Copilot does not change the model. It makes a proposal,
   and you accept or reject it.
@@ -264,8 +270,8 @@ both.
 
 ## Status
 
-Version 1.0.0 is the first stable version. [docs/stability.md](docs/stability.md) says what a
-version 1.x keeps. Each release has the extension as a zip file on the Releases page of the
+Version 1.0.0 was the first stable version. [docs/stability.md](docs/stability.md) says what a
+version 1.x keeps, and the [change log](CHANGELOG.md) says what each version added. Each release has the extension as a zip file on the Releases page of the
 repository, and the installer of the desktop app.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
