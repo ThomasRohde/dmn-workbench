@@ -275,3 +275,8 @@ li pre code { background: none; border: 0; padding: 0; color: inherit; white-spa
   .shot:hover { transform: none; }
 }
 .way-code pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* a short list of steps inside a feature of the tour */
+.steps-head { margin: 22px 0 8px; font-size: 15px; font-weight: 650; color: var(--navy-500); }
+.mini-steps { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; color: var(--ink-2); font-size: 15px; line-height: 1.55; }
+.mini-steps code, .ticks code { font-size: 0.9em; }
