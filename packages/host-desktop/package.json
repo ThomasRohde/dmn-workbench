@@ -4,7 +4,7 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "description": "DMN Workbench as a desktop app for Windows: the workbench of the host core in an Electron window, with an MCP server for an assistant.",
+  "description": "DMN Workbench as a desktop app for Windows and Linux: the workbench of the host core in an Electron window, with an MCP server for an assistant.",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
@@ -13,8 +13,10 @@
     "test:app": "node test/app.mjs",
     "typecheck": "tsc --noEmit",
     "stage": "node stage.mjs",
-    "pack": "npm run stage && electron-builder --win --dir",
-    "dist": "npm run stage && electron-builder --win",
+    "pack": "npm run stage && electron-builder --win --dir --publish never",
+    "dist": "npm run stage && electron-builder --win --publish never",
+    "pack:linux": "npm run stage && electron-builder --linux --dir --publish never",
+    "dist:linux": "npm run stage && electron-builder --linux --publish never",
     "test:installed": "node test/app.mjs --installed"
   },
   "devDependencies": {
@@ -29,6 +31,7 @@
     "@types/node": "^26.6.11",
     "electron": "45.6.0",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"

@@ -85,8 +85,11 @@ skill text for both. Left: the same check with version 0.8.0.
   `electron-builder` than 26.18.1 (looked on 5 December 2026). Take a newer one when it comes. CI checks the
   packages that run (`npm audit --omit=dev`): they have no warning. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
   22, 24 and 26.
-- **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
-  macOS and Linux.
+- **The desktop app: later.** Sign the installer (Windows shows a warning now): Thomas applies to
+  the SignPath Foundation with `docs/code-signing-policy.md`, and when it says yes, the release
+  workflow gets a signing step. macOS waits for the Apple Developer Program. A person must look at
+  the Linux app one time (CI starts it, no person has seen it). Thomas runs
+  `node scripts/update-key.mjs` one time: until then the update list of a release is not signed.
 
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the

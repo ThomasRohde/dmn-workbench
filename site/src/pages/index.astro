@@ -29,8 +29,11 @@ const [major, minor] = release.version.split('.').map(Number);
 const hasDesktop = release.released && (major > 0 || minor >= 5);
 const installerFile = `DMN-Workbench-Setup-${release.version}.exe`;
 const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${installerFile}` : `${repo}/releases/latest`;
+// The packages for Linux, and the app that updates itself, came with version 1.1.0.
+const hasLinux = release.released && (major > 1 || (major === 1 && minor >= 1));
+const linuxFile = (ending: string) => `${repo}/releases/download/${release.tag}/DMN-Workbench-${release.version}-${ending}`;
 const title = 'DMN Workbench: build, test and manage decision models';
-const description = 'A canvas extension for the GitHub Copilot app, and a desktop app for Windows. Build DMN 1.6 decision models with FEEL and BKMs, test them after every change, and make wizards from them.';
+const description = 'A canvas extension for the GitHub Copilot app, and a desktop app for Windows and Linux. Build DMN 1.6 decision models with FEEL and BKMs, test them after every change, and make wizards from them.';
 const og = await getImage({ src: tiles, format: 'png', width: 1200 });
 const ogUrl = new URL(og.src, Astro.site).href;
 const pageUrl = new URL(base, Astro.site).href;
@@ -461,7 +464,7 @@ const hitPolicies = [
     <section class="desktop" id="desktop">
       <div class="wrap">
         <p class="kicker">Desktop app</p>
-        <h2>Also a program of its own, for Windows</h2>
+        <h2>Also a program of its own, for Windows and Linux</h2>
         <p class="section-lead">The desktop app is the same workbench without the Copilot app: the same page, the same engine, the same files. Open the folder with your <code>.dmn</code> files and start to work.</p>
 
         <div class="desk-shot">
@@ -480,7 +483,9 @@ const hitPolicies = [
               <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
               {hasDesktop ? installerFile : 'Get the installer'}
             </a>
-            <p class="small">For Windows. The installer is a file of the newest <a href={`${repo}/releases/latest`}>release on GitHub</a>. The app does not update itself: for a new version, run the new installer.</p>
+            <p class="small">For Windows. The installer is a file of the newest <a href={`${repo}/releases/latest`}>release on GitHub</a>. {hasLinux ? 'The app looks for a new version at the start and asks before it installs. You can turn the check off in the menu Help.' : 'The app does not update itself: for a new version, run the new installer.'}</p>
+            {hasLinux && <p class="small">For Linux (x64): the <a href={linuxFile('x86_64.AppImage')}>AppImage</a> runs as it is and updates itself. The <a href={linuxFile('amd64.deb')}>deb package</a> is for Debian and Ubuntu. Tests start the app on Linux, but no person has looked at it there yet.</p>}
+            <p class="small">The installer is not signed yet. Read the <a href={`${repo}/blob/main/docs/code-signing-policy.md`}>code signing policy</a>.</p>
           </div>
           <div class="desk-ai">
             <h3>AI through MCP</h3>
@@ -587,7 +592,7 @@ const hitPolicies = [
           </div>
           <div>
             <h3>No Copilot app?</h3>
-            <p>Use the <a href="#desktop">desktop app for Windows</a>. Or run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
+            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>. Or run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
           </div>
         </div>
       </div>

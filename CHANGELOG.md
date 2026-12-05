@@ -22,6 +22,20 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The two worked examples have this data: each rule and each decision names its document, and the link
   opens the official text.
 
+- **The desktop app updates itself.** It looks at the releases on GitHub when it starts, at most one
+  time each day. When a new version is there, it gets the file and says "Version ... is ready", with
+  "Restart now" and "Later". It never installs while you work. The menu Help has "Check for updates..."
+  and the setting "Check for updates at the start". When a proxy stops the check, the app says nothing
+  and works as before. The release signs its update list with a key of the repository, and the app
+  checks the signature and the hash of the file. Version 1.0.0 does not update itself: install 1.1.0
+  by hand one time.
+- **The desktop app for Linux.** Each release has an AppImage and a deb package for x64. The AppImage
+  updates itself. The deb package does not. CI starts the app on Linux and runs the same test as on
+  Windows. No person has looked at the app on a Linux computer yet.
+- A page "Code signing policy" (`docs/code-signing-policy.md`): where the release files come from, who
+  can change them, what is signed, and what the app sends. The installer for Windows is not signed
+  yet. The page is what the SignPath Foundation asks for before it signs for an open source project.
+
 ### Changed
 
 - The mark in text stays the truth for a source, as "What is stable" promises: the clause at the start of

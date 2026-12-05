@@ -77,3 +77,24 @@ jobs:
       # The packed app (the same files as the installer puts on a computer) must pass the same test.
       - run: npm run pack -w @dmn-workbench/host-desktop
       - run: npm run test:installed -w @dmn-workbench/host-desktop
+
+  desktop-linux:
+    name: Desktop app on Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --global playwright@1.65.2
+      # The app runs in its sandbox. Ubuntu stops that for a program that is not installed, unless this is set.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      # The same test as on Windows. The runner has no screen: xvfb gives one.
+      - run: xvfb-run -a npm run check:desktop
+      # The packed app (the files that the AppImage and the deb package hold) must pass the same test.
+      - run: npm run pack:linux -w @dmn-workbench/host-desktop
+      - run: xvfb-run -a npm run test:installed -w @dmn-workbench/host-desktop

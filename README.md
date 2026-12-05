@@ -4,7 +4,7 @@ With DMN Workbench you build, test and manage decision models in DMN (Decision M
 Notation), with FEEL expressions and BKMs (business knowledge models). It comes in two forms:
 
 - a **GitHub Copilot canvas extension**, for the GitHub Copilot app;
-- a **desktop app for Windows**, to which you connect an AI assistant of your choice.
+- a **desktop app for Windows and Linux**, to which you connect an AI assistant of your choice.
 
 The two forms have the same workbench, the same decision engine and the same files.
 
@@ -73,7 +73,7 @@ source of each rule, its assumptions, a wizard and the documentation export.
 
 The examples are tests too: `npm test` runs their test cases and builds their wizards.
 
-## Install the desktop app (Windows)
+## Install the desktop app (Windows, Linux)
 
 1. Get `DMN-Workbench-Setup-<version>.exe` from the newest
    [release](https://github.com/ThomasRohde/dmn-workbench/releases/latest) and run it. It installs
@@ -83,6 +83,16 @@ The examples are tests too: `npm test` runs their test cases and builds their wi
 3. Start DMN Workbench and choose **Open folder**: the folder with your `.dmn` files, or a new one.
 4. To use an AI assistant, open **Assistant > Connect an assistant**, copy the settings and put
    them in your assistant (for example GitHub Copilot in VS Code, or GitHub Copilot CLI).
+
+For Linux (x64) the release has `DMN-Workbench-<version>-x86_64.AppImage` (one file that runs as
+it is) and `DMN-Workbench-<version>-amd64.deb`.
+
+The app looks for a new version at the start, at most one time each day. It asks before it
+installs: "Restart now" or "Later". **Help > Check for updates at the start** turns the check off.
+The deb package does not update itself.
+
+The installer for Windows is not signed yet. [docs/code-signing-policy.md](docs/code-signing-policy.md)
+is the code signing policy of the project.
 
 The desktop app has no assistant of its own, and it works without one.
 [docs/desktop-app.md](docs/desktop-app.md) has the details, and
@@ -211,7 +221,7 @@ Run these commands in the repository root.
 | `npm run test:browser -w @dmn-workbench/wizard` | Runs the browser tests of the wizard. |
 | `npm run desktop` | Builds all, and starts the desktop app. |
 | `npm run check:desktop` | Starts the desktop app for real and tests it (Playwright drives Electron). |
-| `npm run dist -w @dmn-workbench/host-desktop` | Builds the Windows installer, to `packages/host-desktop/release`. |
+| `npm run dist -w @dmn-workbench/host-desktop` | Builds the Windows installer, to `packages/host-desktop/release`. `dist:linux` builds the AppImage and the deb package (on Linux). |
 
 Build before you test. Some tests use the built files.
 
@@ -241,7 +251,7 @@ both.
 | `packages/host-core` | The part of the extension program that does not depend on Copilot: the local server, the file rules, the file watch, the wizard build and the list of agent actions. |
 | `packages/host-canvas` | The Copilot part of the extension program: it registers the canvas and talks to the Copilot session. |
 | `packages/host-mcp` | The MCP server: the agent actions, the skills and ready-made requests for an assistant that speaks MCP. Also the bridge for an assistant that starts a command. |
-| `packages/host-desktop` | The desktop app for Windows (Electron), and the settings of its installer. |
+| `packages/host-desktop` | The desktop app for Windows and Linux (Electron), and the settings of its installer and packages. |
 | `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/plugin/marketplace.json` | The marketplace file. It lets the Copilot app and the command line install the plugin by name. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |

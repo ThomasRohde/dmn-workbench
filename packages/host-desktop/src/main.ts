@@ -15,11 +15,15 @@
  * three window buttons of Windows on the right. The menu of Electron is still there, but not shown: it gives
  * the keys (Ctrl+Shift+O, F11, ...).
  *
+ * The app updates itself: see update.ts, and the part "the automatic update" below.
+ *
  * Arguments: --folder <path> opens that folder. --data <path> keeps the settings in that folder (for tests).
+ * With --data the app does not look for a new version.
  */
-import { app, BrowserWindow, Menu, WebContentsView, nativeTheme, clipboard, dialog, ipcMain, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { app, BrowserWindow, Menu, WebContentsView, nativeTheme, clipboard, dialog, ipcMain, net, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type WebContents } from 'electron';
+import { autoUpdater } from 'electron-updater';
 import { randomBytes } from 'node:crypto';
-import { rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { HOST_VERSION, cleanRoot, startWorkbench, type Workbench } from '@dmn-workbench/host-core';
@@ -27,6 +31,8 @@ import { loadSkills, startMcpServer, type LoadedSkills, type McpEndpoint } from 
 import { clientConfigs, type ConnectionFile } from './connect';
 import { addRecent, newToken, readSettings, removeRecent, writeSettings, type Settings, type ThemeChoice } from './settings';
 import { switchingSource } from './source';
+import { canUpdate, listHas, listName, listUrl, signatureFits, updateDue } from './update';
+import updateKeys from '../update-keys.json';
 
 const NAME = 'DMN Workbench';
 const WEB_PAGE = 'https://thomasrohde.github.io/dmn-workbench/';
@@ -48,7 +54,19 @@ const pagesUrl = pathToFileURL(pagesDir).href + '/';
 const preload = join(__dirname, 'preload.cjs');
 /** What an assistant starts to reach this app: this program as Node.js, with the bridge file. */
 // With --data the connection file is not where the bridge looks by itself: then the settings name the file.
-const bridgeCommand = { command: process.execPath, args: [join(__dirname, 'bridge.cjs'), ...(dataDir ? ['--connection', join(resolve(dataDir), 'connection.json')] : [])] };
+// An AppImage (Linux) has its files in a folder that is new at each start. So the bridge file is copied to the
+// data folder of the user, and the command is the AppImage file itself.
+function bridgeFile(): string {
+  const inApp = join(__dirname, 'bridge.cjs');
+  if (!process.env.APPIMAGE) return inApp;
+  try {
+    const copy = join(app.getPath('userData'), 'bridge.cjs');
+    mkdirSync(app.getPath('userData'), { recursive: true });
+    copyFileSync(inApp, copy);
+    return copy;
+  } catch (error) { console.error('The bridge file was not copied:', error); return inApp; }
+}
+const bridgeCommand = { command: process.env.APPIMAGE ?? process.execPath, args: [bridgeFile(), ...(dataDir ? ['--connection', join(resolve(dataDir), 'connection.json')] : [])] };
 
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const connectionFile = () => join(app.getPath('userData'), 'connection.json');
@@ -298,6 +316,90 @@ function showConnect(): void {
   void created.loadFile(join(pagesDir, 'connect.html'));
 }
 
+// ---- the automatic update ----
+
+/** The installed app for Windows and the AppImage for Linux update themselves. A test (--data) never looks. */
+const updatable = canUpdate(process.platform, process.env, app.isPackaged) && !dataDir;
+let updateStep: 'idle' | 'busy' | 'ready' = 'idle';
+let updateVersion = '';
+let updateFound = false;
+const say = (type: 'info' | 'error', message: string, detail: string) => { const options = { type, title: NAME, message, detail, buttons: ['OK'], noLink: true }; void (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options)); };
+
+/** A text of the release, with a limit on the size. */
+async function releaseText(url: string): Promise<string> {
+  const answer = await net.fetch(url, { redirect: 'follow' });
+  if (!answer.ok) throw new Error(`${url} gave ${answer.status}.`);
+  const text = await answer.text();
+  if (text.length > 100_000) throw new Error(`${url} is too large.`);
+  return text;
+}
+
+/** The new version is on this computer. The user chooses when the app takes it: it never installs in silence. */
+async function askRestart(): Promise<void> {
+  const options = {
+    type: 'info' as const, title: NAME, message: `Version ${updateVersion} is ready`,
+    detail: 'Restart the app to use the new version. With "Later", the app installs it when you close it.',
+    buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, noLink: true,
+  };
+  const choice = win ? await dialog.showMessageBox(win, options) : await dialog.showMessageBox(options);
+  if (choice.response === 0) autoUpdater.quitAndInstall(true, true);
+}
+
+/**
+ * Look for a new version, get it, and ask. `byUser`: the user chose "Check for updates", so each result gets an
+ * answer. At the start, a check that does not work (no network, a proxy that stops it) says nothing.
+ */
+async function checkForUpdate(byUser: boolean): Promise<void> {
+  if (!updatable) {
+    if (byUser) say('info', 'This copy of the app does not update itself.', app.isPackaged ? `Version ${HOST_VERSION}. Get a new version from the Releases page of the repository.` : 'The app runs from the source.');
+    return;
+  }
+  if (updateStep === 'ready') { await askRestart(); return; }
+  if (updateStep === 'busy') return;
+  updateStep = 'busy';
+  settings.lastUpdateCheck = Date.now();
+  save();
+  try {
+    updateFound = false;
+    const result = await autoUpdater.checkForUpdates();
+    if (!result || !updateFound) {
+      updateStep = 'idle';
+      if (byUser) say('info', 'You have the newest version.', `Version ${HOST_VERSION}`);
+      return;
+    }
+    const info = result.updateInfo;
+    // The release signs its update list. With a key built in, the hash that is checked must come from that list.
+    const name = listName(process.platform);
+    if (updateKeys.length && name) {
+      const [list, signature] = await Promise.all([releaseText(listUrl(info.version, name)), releaseText(listUrl(info.version, name + '.sig'))]);
+      if (!signatureFits(list, signature, updateKeys) || !listHas(list, info.files.map(file => file.sha512)))
+        throw new Error(`The update list of version ${info.version} has no valid signature, so the app does not install it.`);
+    }
+    await autoUpdater.downloadUpdate();
+    updateVersion = info.version;
+    updateStep = 'ready';
+    await askRestart();
+  } catch (error) {
+    updateStep = 'idle';
+    console.error('The update did not work:', error);
+    if (byUser) say('error', 'The check for a new version did not work.', error instanceof Error ? error.message.split('\n')[0].slice(0, 300) : String(error));
+  }
+}
+
+function startUpdates(): void {
+  if (!updatable) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.allowPrerelease = false;
+  autoUpdater.allowDowngrade = false;
+  autoUpdater.on('update-available', () => { updateFound = true; });
+  autoUpdater.on('update-not-available', () => { updateFound = false; });
+  // without a listener, a fault of the update would be a fault of the app
+  autoUpdater.on('error', error => console.error('Update:', error.message));
+  // after the window shows, so that the start is not slower
+  if (updateDue(settings, Date.now())) setTimeout(() => { void checkForUpdate(false); }, 10_000);
+}
+
 // ---- what the two pages of the app can ask ----
 
 const calls: Record<string, (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown> = {
@@ -380,6 +482,8 @@ interface Entry {
   role?: MenuItemConstructorOptions['role'];
   /** An entry of a choice (the theme): true for the entry that is chosen now. */
   checked?: boolean;
+  /** With `checked`: the entry is a setting that is on or off by itself, not one choice of a group. */
+  box?: boolean;
   run?: () => void;
   submenu?: (Entry | 'separator')[];
 }
@@ -423,6 +527,9 @@ function menuEntries(): Entry[] {
     { label: '&Help', submenu: [
       { label: 'DMN Workbench on the &web', run: () => { void shell.openExternal(WEB_PAGE); } },
       'separator',
+      { label: 'Check for &updates...', run: () => { void checkForUpdate(true); } },
+      { label: 'Check for updates at the &start', checked: settings.updateCheck, box: true, run: () => { settings.updateCheck = !settings.updateCheck; save(); changed(); } },
+      'separator',
       { label: `&About ${NAME}`, run: () => { dialog.showMessageBoxSync({ type: 'info', title: `About ${NAME}`, message: NAME, detail: `Version ${HOST_VERSION}\n\nDevelop, test and manage DMN decision models.\nMIT license. Copyright 2026 Thomas Klok Rohde.`, buttons: ['OK'] }); } },
     ] },
   ];
@@ -431,7 +538,7 @@ function menuEntries(): Entry[] {
 const nativeEntry = (entry: Entry | 'separator'): MenuItemConstructorOptions => entry === 'separator' ? { type: 'separator' }
   : entry.submenu ? { label: entry.label, submenu: entry.submenu.map(nativeEntry) }
   : entry.role ? { label: entry.label, role: entry.role }
-  : { label: entry.label, ...(entry.checked !== undefined ? { type: 'radio' as const, checked: entry.checked } : {}), ...(entry.accelerator ? { accelerator: entry.accelerator } : {}), ...(entry.enabled === false ? { enabled: false } : {}), click: () => entry.run?.() };
+  : { label: entry.label, ...(entry.checked !== undefined ? { type: entry.box ? ('checkbox' as const) : ('radio' as const), checked: entry.checked } : {}), ...(entry.accelerator ? { accelerator: entry.accelerator } : {}), ...(entry.enabled === false ? { enabled: false } : {}), click: () => entry.run?.() };
 
 function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(menuEntries().map(nativeEntry)));
@@ -443,7 +550,7 @@ const barEntries = new Map<string, Entry>();
 const plainLabel = (label: string) => label.replace(/&(.)/g, '$1');
 const keyOf = (label: string) => /(?:^|[^&])&([^&])/.exec(label)?.[1]?.toLowerCase() ?? '';
 
-interface BarItem { kind: 'item' | 'separator' | 'heading'; id?: string; label?: string; keys?: string; enabled?: boolean; checked?: boolean }
+interface BarItem { kind: 'item' | 'separator' | 'heading'; id?: string; label?: string; keys?: string; enabled?: boolean; checked?: boolean; box?: boolean }
 
 /** The menus for the bar page. A menu in a menu ("Open recent") is a part with a heading: the bar has one level. */
 function barInfo(): { folder: string | null; menus: { label: string; key: string; items: BarItem[] }[] } {
@@ -455,7 +562,7 @@ function barInfo(): { folder: string | null; menus: { label: string; key: string
       const id = `${path}.${i}`;
       if (entry.submenu) { items.push({ kind: 'heading', label: plainLabel(entry.label) }); add(entry.submenu, id); return; }
       barEntries.set(id, entry);
-      items.push({ kind: 'item', id, label: plainLabel(entry.label), keys: entry.keys ?? entry.accelerator?.replace('CmdOrCtrl', 'Ctrl'), enabled: entry.enabled !== false, ...(entry.checked !== undefined ? { checked: entry.checked } : {}) });
+      items.push({ kind: 'item', id, label: plainLabel(entry.label), keys: entry.keys ?? entry.accelerator?.replace('CmdOrCtrl', 'Ctrl'), enabled: entry.enabled !== false, ...(entry.checked !== undefined ? { checked: entry.checked } : {}), ...(entry.box ? { box: true } : {}) });
     });
     add(menu.submenu ?? [], String(m));
     return { label: plainLabel(menu.label), key: keyOf(menu.label), items };
@@ -498,5 +605,6 @@ if (!app.requestSingleInstanceLock({ folder: folderArg() ?? null })) {
     const folder = folderArg();
     if (folder) await openFolder(resolve(folder));
     if (!open) await showStart();
+    startUpdates();
   });
 }
