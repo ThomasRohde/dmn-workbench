@@ -19,7 +19,7 @@ import { extname, join, relative, resolve, sep } from 'node:path';
 import { ACTIONS, type Action } from './actions';
 import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml, listModels, modelIndex, writeNew, writeReplacing, type HttpError } from './files';
 import { HOST_VERSION } from './version';
-import { MAX_VIEW_BYTES, parseView, readView, viewScript, writeView } from './view-store';
+import { MAX_VIEW_BYTES, mergeView, readView, viewScript, writeView } from './view-store';
 import { watchFiles } from './watch';
 import { createWizardBuilder } from './wizard-build';
 
@@ -299,9 +299,11 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       }
       if (req.method === 'POST' && resource === 'api/view') {
         if (!viewFile) return json(404, { error: 'Not found.' });
-        const text = JSON.stringify((await readBody(req, MAX_VIEW_BYTES + 1024)).entries ?? null);
-        if (text.length > MAX_VIEW_BYTES) throw fail(413, 'The request is too large.');
-        writeView(viewFile, parseView(text));
+        // only what changed on this page: another canvas with the same file keeps its entries
+        const body = await readBody(req, MAX_VIEW_BYTES + 1024);
+        const view = mergeView(readView(viewFile), body.set, body.remove);
+        if ((JSON.stringify(body.set ?? null) ?? '').length > MAX_VIEW_BYTES || JSON.stringify(view).length > MAX_VIEW_BYTES) throw fail(413, 'The view is too large.');
+        writeView(viewFile, view);
         return json(200, { ok: true });
       }
       if (req.method === 'GET' && resource === 'api/files') return json(200, { files: await listModels(root) });

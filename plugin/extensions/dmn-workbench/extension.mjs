@@ -702,22 +702,42 @@ function writeView(file, view) {
   writeFileSync(part, JSON.stringify(view, null, 2) + "\n", { mode: 384 });
   renameSync(part, file);
 }
+function mergeView(view, set, remove) {
+  const merged = { ...view, ...parseView(JSON.stringify(set ?? null) ?? null) };
+  if (Array.isArray(remove)) {
+    for (const key of remove) if (typeof key === "string") delete merged[key];
+  }
+  return merged;
+}
 function viewScript(entries) {
   if (!entries) return "/* this host does not keep the view: the store of the browser is enough */\n";
   const saved = JSON.stringify(entries).replace(/[<>\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
   return `(function () {
   try {
-    var store = localStorage, saved = ${saved};
-    for (var key in saved) store.setItem(key, saved[key]);
-    var read = function () { var all = {}; for (var i = 0; i < store.length; i++) { var k = store.key(i); if (k !== null) all[k] = store.getItem(k) || ''; } return JSON.stringify(all); };
-    var last = read();
+    var store = localStorage, saved = ${saved}, key;
+    // what the file has, as far as this page knows: only the entries that differ from it are sent
+    var known = Object.create(null);
+    for (key in saved) { store.setItem(key, saved[key]); known[key] = saved[key]; }
+    var read = function () { var all = Object.create(null); for (var i = 0; i < store.length; i++) { var k = store.key(i); if (k !== null) all[k] = store.getItem(k) || ''; } return all; };
+    var busy = false;
     var send = function (leaving) {
       try {
-        var now = read();
-        if (now === last) return;
-        last = now;
-        fetch('api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"entries":' + now + '}', keepalive: leaving === true && now.length < 60000 }).catch(function () {});
-      } catch (e) { /* the store cannot be read: nothing to keep */ }
+        if (busy && leaving !== true) return;
+        var now = read(), set = {}, remove = [], changes = 0, k;
+        for (k in now) if (known[k] !== now[k]) { set[k] = now[k]; changes++; }
+        for (k in known) if (!(k in now)) { remove.push(k); changes++; }
+        if (!changes) return;
+        var body = JSON.stringify({ set: set, remove: remove });
+        busy = true;
+        // The entries count as kept only when the host says so. After a fault they are sent again at the next turn.
+        // "Too large" is final: the same entries would be too large again.
+        fetch('api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: leaving === true && body.length < 60000 }).then(function (answer) {
+          busy = false;
+          if (!answer.ok && answer.status !== 413) return;
+          for (var k in set) known[k] = set[k];
+          for (var i = 0; i < remove.length; i++) delete known[remove[i]];
+        }, function () { busy = false; });
+      } catch (e) { busy = false; }
     };
     setInterval(send, 1500);
     addEventListener('pagehide', function () { send(true); });
@@ -937,9 +957,10 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       }
       if (req.method === "POST" && resource === "api/view") {
         if (!viewFile2) return json(404, { error: "Not found." });
-        const text2 = JSON.stringify((await readBody(req, MAX_VIEW_BYTES + 1024)).entries ?? null);
-        if (text2.length > MAX_VIEW_BYTES) throw fail(413, "The request is too large.");
-        writeView(viewFile2, parseView(text2));
+        const body = await readBody(req, MAX_VIEW_BYTES + 1024);
+        const view = mergeView(readView(viewFile2), body.set, body.remove);
+        if ((JSON.stringify(body.set ?? null) ?? "").length > MAX_VIEW_BYTES || JSON.stringify(view).length > MAX_VIEW_BYTES) throw fail(413, "The view is too large.");
+        writeView(viewFile2, view);
         return json(200, { ok: true });
       }
       if (req.method === "GET" && resource === "api/files") return json(200, { files: await listModels(root) });

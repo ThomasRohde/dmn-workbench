@@ -149,7 +149,7 @@ The app keeps three files in the data folder of the user (`%APPDATA%\DMN Workben
 | File | Content |
 |---|---|
 | `settings.json` | The recent folders, the token and the port of the MCP server, if the token is asked for (`tokenRequired`), the place of the window. |
-| `view.json` | The view of the user: tiles or one view at a time, the layout of the tiles, the sizes of the panes, and the last model of each folder. The workbench page has a new address at each start, so the app gives these entries to the page when it loads (`view.js`, see `packages/host-core/src/view-store.ts`). The Copilot canvas keeps the same in `~/.dmn-workbench/view.json`. |
+| `view.json` | The view of the user: tiles or one view at a time, the layout of the tiles, the sizes of the panes, and the last model of each folder. The workbench page has a new address at each start, so the app gives these entries to the page when it loads, and the page sends back what changes (`view.js`, see `packages/host-core/src/view-store.ts`). The Copilot canvas keeps the same in `~/.dmn-workbench/view.json`. |
 | `connection.json` | Only while the app runs: the address, the token, the version, the process and the open folder. A program of the same user reads it to find the running app. The app removes it when it closes. |
 
 The token and the port stay the same between runs. So the settings that the user gave to an
