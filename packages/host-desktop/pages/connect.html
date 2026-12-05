@@ -7,6 +7,10 @@
 <link rel="stylesheet" href="pages.css">
 </head>
 <body>
+<svg class="defs" aria-hidden="true">
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M10.5 5.5v-3h-8v8h3" /></symbol>
+  <symbol id="i-done" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3L13 4.5" /></symbol>
+</svg>
 <div class="connect">
   <header class="connect-head">
     <h1>Connect an assistant</h1>
@@ -15,32 +19,39 @@
   <main class="connect-body">
     <div class="status" id="status" role="status"><span class="dot"></span><span id="status-text"></span></div>
     <div id="details" hidden>
-      <div class="field">
-        <span class="label" id="config-title">Settings for your assistant</span>
-        <div class="tabs" role="tablist" aria-labelledby="config-title" id="tabs"></div>
-        <div class="config" role="tabpanel" id="panel">
-          <div class="row"><span class="where" id="where"></span><button class="btn small primary" id="copy-config">Copy</button></div>
-          <pre id="config" tabindex="0"></pre>
+      <div class="col">
+        <div class="field">
+          <span class="label" id="config-title">Settings for your assistant</span>
+          <div class="tabs" role="tablist" aria-labelledby="config-title" id="tabs"></div>
+          <div class="config" role="tabpanel" id="panel">
+            <span class="where" id="where"></span>
+            <div class="code">
+              <div id="config"></div>
+              <button class="btn icon" id="copy-config" aria-label="Copy the settings" title="Copy the settings"><svg class="i-copy"><use href="#i-copy" /></svg><svg class="i-done"><use href="#i-done" /></svg></button>
+            </div>
+          </div>
         </div>
       </div>
-      <ol class="steps">
-        <li>Copy the settings and put them in your assistant.</li>
-        <li>Keep DMN Workbench open, with a folder open.</li>
-        <li>Ask the assistant about your model, for example "Explain the open DMN model".</li>
-      </ol>
-      <div class="field">
-        <label for="url">Address</label>
-        <div class="row"><input id="url" readonly><button class="btn small" id="copy-url">Copy</button></div>
-        <span class="note">Only programs on this computer can reach this address.</span>
-      </div>
-      <div class="field">
-        <label for="token">Token</label>
-        <div class="row"><input id="token" type="password" readonly><button class="btn small" id="show-token" aria-pressed="false">Show</button><button class="btn small" id="copy-token">Copy</button></div>
-        <span class="note">The token is the key to this address. Keep it to yourself. <button class="btn small quiet" id="new-token">Make a new token</button></span>
-      </div>
-      <div class="field">
-        <label class="check"><input id="require-token" type="checkbox" checked> Ask for the token</label>
-        <span class="note" id="require-note"></span>
+      <div class="col">
+        <ol class="steps">
+          <li>Copy the settings and put them in your assistant.</li>
+          <li>Keep DMN Workbench open, with a folder open.</li>
+          <li>Ask the assistant about your model, for example "Explain the open DMN model".</li>
+        </ol>
+        <div class="field">
+          <label for="url">Address</label>
+          <div class="row"><input id="url" readonly><button class="btn icon" id="copy-url" aria-label="Copy the address" title="Copy the address"><svg class="i-copy"><use href="#i-copy" /></svg><svg class="i-done"><use href="#i-done" /></svg></button></div>
+          <span class="note">Only programs on this computer can reach this address.</span>
+        </div>
+        <div class="field">
+          <label for="token">Token</label>
+          <div class="row"><input id="token" type="password" readonly><button class="btn small" id="show-token" aria-pressed="false">Show</button><button class="btn icon" id="copy-token" aria-label="Copy the token" title="Copy the token"><svg class="i-copy"><use href="#i-copy" /></svg><svg class="i-done"><use href="#i-done" /></svg></button></div>
+          <span class="note">The token is the key to this address. Keep it to yourself. <button class="btn small quiet" id="new-token">Make a new token</button></span>
+        </div>
+        <div class="field">
+          <label class="check"><input id="require-token" type="checkbox" checked> Ask for the token</label>
+          <span class="note" id="require-note"></span>
+        </div>
       </div>
     </div>
   </main>
@@ -49,6 +60,7 @@
     <button class="btn" id="close">Close</button>
   </footer>
 </div>
+<script src="code.js"></script>
 <script src="connect.js"></script>
 </body>
 </html>

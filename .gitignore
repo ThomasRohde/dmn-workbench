@@ -10,3 +10,5 @@ packages/engine/tck-results.json
 # the desktop app: staged files and the built installer
 packages/host-desktop/staged/
 packages/host-desktop/release/
+# made by the build of the desktop app (page-src/code.js)
+packages/host-desktop/pages/code.js

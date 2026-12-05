@@ -39,6 +39,13 @@ button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px soli
 .btn.small { height: 32px; padding: 0 12px; font-size: 13px; }
 .btn.quiet { border-color: transparent; background: transparent; }
 .btn.quiet:hover { background: var(--sand-2); }
+/* the drawings of the icons: they take no room */
+.defs { position: absolute; width: 0; height: 0; }
+/* a button with an icon only: its name is in aria-label and in the title */
+.btn.icon { width: 36px; height: 36px; padding: 0; flex: none; }
+.btn.icon svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.btn.icon .i-done, .btn.icon.done .i-copy { display: none; }
+.btn.icon.done .i-done { display: block; color: var(--success); }
 .muted { color: var(--fg-3); }
 
 /* the start page */
@@ -66,7 +73,7 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .start-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 32px; border-top: 1px solid var(--sand-2); font-size: 13px; color: var(--fg-3); }
 
 /* the dialog "Connect an assistant" */
-.connect { background: var(--surface); min-height: 100%; display: grid; grid-template-rows: auto 1fr auto; }
+.connect { background: var(--surface); height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .connect-head { padding: 24px 28px 16px; border-bottom: 1px solid var(--line); }
 .connect-head h1 { font-size: 22px; font-weight: 700; color: var(--navy-500); }
 .connect-head p { color: var(--fg-2); margin-top: 6px; font-size: 14px; }
@@ -76,20 +83,24 @@ h2 { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: 
 .status .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-top: 6px; flex: none; }
 .field { display: grid; gap: 6px; }
 .field label, .field .label { font-size: 13px; font-weight: 600; color: var(--navy-500); }
-.field .row { display: flex; gap: 8px; }
+.field .row { display: flex; gap: 8px; align-items: center; }
 .field input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 4px; font-family: var(--mono); font-size: 13px; color: var(--ink); background: var(--muted); }
 .field .note { font-size: 12.5px; color: var(--fg-3); }
 .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
 .tabs button { border: 0; background: transparent; padding: 8px 14px; font-size: 14px; color: var(--fg-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .tabs button[aria-selected="true"] { color: var(--navy-500); font-weight: 600; border-bottom-color: var(--sky-500); }
 .config { display: grid; gap: 8px; margin-top: 12px; }
-.config pre { margin: 0; padding: 12px 14px; background: var(--code-bg); color: var(--code-ink); border-radius: 6px; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; overflow: auto; max-height: 220px; white-space: pre; }
-.config .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* the settings text, in a code view (CodeMirror, read only; its own look is in page-src/code.js). The copy button is in its corner. */
+.code { position: relative; border: 1px solid var(--line-2); border-radius: 6px; background: var(--muted); overflow: hidden; }
+.code .btn.icon { position: absolute; top: 8px; right: 8px; }
 .config .where { font-size: 13px; color: var(--fg-2); }
 .steps { margin: 0; padding-left: 20px; color: var(--fg-2); font-size: 14px; display: grid; gap: 4px; }
 .connect-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 28px; border-top: 1px solid var(--line); background: var(--sand); }
 .copied { font-size: 13px; color: var(--success); min-height: 1em; }
-#details { display: grid; gap: 22px; }
+/* two columns: the settings text at the left, the steps, the address and the token at the right */
+#details { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 22px 36px; align-items: start; }
+#details .col { display: grid; gap: 22px; min-width: 0; }
+@media (max-width: 859px) { #details { grid-template-columns: minmax(0, 1fr); } }
 #details[hidden] { display: none; }
 .field label.check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .field label.check input { flex: none; width: 16px; height: 16px; padding: 0; accent-color: var(--navy-500); }

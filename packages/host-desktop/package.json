@@ -18,8 +18,13 @@
     "test:installed": "node test/app.mjs --installed"
   },
   "devDependencies": {
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
     "@dmn-workbench/host-core": "*",
     "@dmn-workbench/host-mcp": "*",
+    "@lezer/highlight": "^1.2.5",
     "@modelcontextprotocol/client": "^2.4.0",
     "@types/node": "^26.6.11",
     "electron": "45.6.0",

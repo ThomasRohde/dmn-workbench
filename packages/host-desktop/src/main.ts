@@ -286,7 +286,7 @@ async function closeFolder(): Promise<void> {
 function showConnect(): void {
   if (connectWin) { connectWin.focus(); return; }
   connectWin = new BrowserWindow({
-    width: 700, height: 820, minWidth: 520, minHeight: 480, title: 'Connect an assistant', icon: iconFile, backgroundColor: chrome().page, show: false,
+    width: 1120, height: 820, minWidth: 560, minHeight: 480, title: 'Connect an assistant', icon: iconFile, backgroundColor: chrome().page, show: false,
     ...(win ? { parent: win } : {}), minimizable: false, maximizable: false,
     webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false },
   });
