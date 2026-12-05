@@ -8,7 +8,7 @@ These documents describe the code as it is. They are written from the source.
 
 | Document | What it tells you |
 |---|---|
-| [stability.md](stability.md) | What version 1.0.0 promises: the files, the marks for sources and assumptions, the actions for an assistant, the built wizard and the hosts. And what it does not promise. |
+| [stability.md](stability.md) | What a version 1.x promises: the files, the marks for sources and assumptions, the actions for an assistant, the built wizard and the hosts. And what it does not promise. |
 | [architecture.md](architecture.md) | The three packages and the extension, how they fit, and how data moves between them. |
 | [engine-api.md](engine-api.md) | The public functions and types of the decision engine, with examples. |
 | [wizard-sidecar.md](wizard-sidecar.md) | The format of the wizard sidecar file, `<model>.wizard.yaml`. |

@@ -1,6 +1,6 @@
 # What is stable
 
-This document says what version 1.0.0 of DMN Workbench promises. A promise here means: a later version
+This document says what DMN Workbench promises since version 1.0.0. What a later version added has the words "since version 1.1". A promise here means: a later version
 1.x reads your files, runs your tests and answers your assistant in the same way. A change that breaks a
 promise needs version 2.0.0, and the change log says so before.
 

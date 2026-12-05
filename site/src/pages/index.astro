@@ -166,7 +166,7 @@ const hitPolicies = [
       <div class="wrap facts-in">
         <div><b>DMN 1.6</b><span>Reads DMN 1.1 to 1.6. Writes DMN 1.6.</span></div>
         <div><b>126 of 126</b><span>DMN TCK tests pass at compliance level 2.</span></div>
-        <div><b>96 %</b><span>of the DMN TCK tests pass at compliance level 3.</span></div>
+        <div><b>99 %</b><span>of the DMN TCK tests pass at compliance level 3.</span></div>
         <div><b>Own engine</b><span>All parts are written for this project. No dmn-js, no KIE.</span></div>
       </div>
     </section>
@@ -287,7 +287,7 @@ const hitPolicies = [
               <span class="cap">The model <b>quote</b> imports the model <b>rates</b></span>
               <code><span class="nm">Order</span>.amount * (<span class="nu">1</span> + <span class="nm">rates.Base rate</span>) * (<span class="nu">1</span> - <span class="nm">Discount</span>)</code>
             </div>
-            <p class="small">The workbench shows imported elements on the Map with a dashed line. They are read only.</p>
+            <p class="small">The workbench shows imported elements on the Map with a dashed line, and the lines between them. They are read only.</p>
           </article>
         </div>
       </div>
@@ -321,7 +321,7 @@ const hitPolicies = [
             <p>Focus is the editor for one node. A decision table looks as the DMN standard draws it, with all hit policies. The rule that matched the selected test case is green, and one line of text says why the result came out.</p>
             <ul class="ticks">
               <li>All hit policies: U, F, P, A, C (with sum, minimum, maximum, count), R and O</li>
-              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers. Some tables cannot be checked, for example when an input cell uses a variable</li>
+              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers. For a table that collects, input values with no rule are remarks, not gaps. Some tables cannot be checked, for example when an input cell uses a variable</li>
               <li>You can do all work in the table with the keyboard</li>
             </ul>
           </div>
@@ -333,7 +333,8 @@ const hitPolicies = [
             <h3>A FEEL editor that knows your model</h3>
             <p>The editor has syntax colours, completion and problems while you type. It knows the names of your model, also names with spaces. The live values at the right show what each name is for the selected test case.</p>
             <ul class="ticks">
-              <li>Boxed expressions: context, list, relation, function, invocation and more</li>
+              <li>Boxed expressions: context, list, relation, function and invocation, and the boxed if, filter, for, some and every</li>
+              <li>Type warnings: a yellow line where the types surely do not fit, for example a number plus a text</li>
               <li>The built-in functions of FEEL, with dates, times and durations</li>
               <li>“Try it” runs a BKM with values that you give</li>
             </ul>
@@ -361,6 +362,7 @@ const hitPolicies = [
             <ul class="ticks">
               <li>A rule with no test case has a mark, also in its decision table</li>
               <li>The source of a rule is the first part of its note: a reference and a colon, for example <code>Art. 16(b): …</code></li>
+              <li>A source can also name its document, a web address and a quote. Click the clause to open the text</li>
               <li>A note that starts with “Assumption:” marks a rule that the text does not have</li>
             </ul>
           </div>
@@ -393,6 +395,7 @@ const hitPolicies = [
             <ul class="ticks">
               <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
               <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page</li>
+              <li>The built-in words are in English, Danish, Swedish, Norwegian or German</li>
               <li>The user copies a decision record at the end</li>
               <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
             </ul>
