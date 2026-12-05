@@ -19,8 +19,10 @@ procedure. The skill `dmn-modeling` says how to build the model, `dmn-tests` how
 6. **Write one test case for each clause**, and cases at each limit.
 7. **Report the coverage.**
 
-Do steps 1 and 2 in the chat, before the first proposal. They cost the user one minute and prevent
-a model of the wrong thing.
+**Steps 1 and 2 come first, and the user must see them.** Your first answer is the clause list
+and the scope, written out in the chat. Do not build anything before that answer: no file, no
+`create_model`, no `propose_change`. "The clause list is set" is not enough: a list that the user
+cannot read is a list that you did not make. Then wait for the user (see "The scope").
 
 ## 1. The clause list
 
@@ -53,9 +55,14 @@ Put it in the list as "not read" and ask the user for its content. Do not write 
 
 ## 2. The scope
 
-Show the user the clause list as a short table: reference, kind, a few words, in the model or not.
-Then say in two or three sentences what the model will decide and what it will not. Ask the user to
-correct the list. When the user is away, go on with the list as it is and keep it in your answer.
+Show the user the clause list as a table, in the chat, with each clause on its own line:
+reference, kind, a few words, in the model or not.
+Then say in two or three sentences what the model will decide and what it will not.
+
+Then stop and ask: "Is this list right, and is this the scope you want?" Wait for the answer
+before you build. Go on without an answer only when you cannot ask: the user said not to ask, or
+the session has no user to answer. Then say in one line that you go on with the list as it is,
+and keep the full list in your final answer.
 
 ## 3. Build the model
 
@@ -97,6 +104,18 @@ close the gap with a rule of your own and a reference that looks right.
   put the question in your list. `Does the total of Art. 11(b) include the payment itself?`
 - When you make a clause simpler (six indicators become one count, a table becomes one yes/no
   input), say so in a note on the diagram.
+
+Each assumption has a mark in the model that starts with the word `Assumption:`. A sentence in the
+chat is not a mark. Where the mark goes:
+
+- **A table rule:** at the start of the note of the rule.
+- **A decision with a FEEL expression:** a line of its own in the description, after the source:
+  `Assumption: "5 payments" counts the payments before this one.`
+- **An input that the text does not name** (for example one yes/no input "General requirements are
+  met" for a whole article that you left out): in the description of the input.
+
+`get_coverage` gives all these marks back in `assumptions`. When that list is empty for a policy
+text, read the model again: a text with no hole is rare.
 
 Keep one list of open questions for the user and give it with each summary. An assumption is not a
 fault. An assumption that the user cannot see is a fault.
@@ -156,6 +175,7 @@ which clauses are new, changed and removed.
 |---|---|
 | Model the first table of the text and stop. | Make the clause list first. |
 | "No gaps" by a rule that the text does not have. | Leave the gap, or mark the rule `Assumption:`. |
+| Build first, and give the clause list at the end or not at all. | The clause list and the scope are the first answer. Then wait. |
 | A reference on a rule that the clause does not say. | Only the clause that says it. If none does, it is an assumption. |
 | An exception as a new row that overlaps the main rule, then FIRST to hide it. | Make the main rule narrower, or put the exception in its own decision that wins. |
 | A rule that "applies in all cases" inside the big table. | Its own decision, read first by the top decision. |
