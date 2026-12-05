@@ -517,9 +517,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
-/* with a Submit button the bar has one action more: the same one line, at each width */
+/* with a Submit button the bar has one action more: the same one line, at each width. The group of buttons may still wrap: the message after Submit takes a line of its own. */
 .wz-result-bar:has(.wz-export-buttons .wz-btn-primary) { flex-wrap: nowrap; }
-.wz-result-bar:has(.wz-btn-primary) .wz-export-buttons { flex-wrap: nowrap; }
 .wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
 .wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 479px) {
