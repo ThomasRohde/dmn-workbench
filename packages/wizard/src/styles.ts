@@ -389,7 +389,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-row { display: grid; align-items: center; gap: 4px 8px; padding: 6px 4px 6px 8px; }
 .wz-row + .wz-row { border-top: 1px solid var(--wz-n-200); }
 .wz-row-head { padding-top: 7px; padding-bottom: 7px; background: var(--wz-sand); font-size: 13px; line-height: 20px; font-weight: 500; color: var(--wz-n-600); }
-.wz-row-th { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px; }
+/* a long column name takes a second line: it is not cut */
+.wz-row-head { align-items: end; }
+.wz-row-th { min-width: 0; padding-left: 2px; overflow-wrap: break-word; }
 .wz-row-unit { margin-left: 4px; font-weight: 400; }
 .wz-row-no { font-size: 12px; font-weight: 700; color: var(--wz-n-500); text-align: center; font-variant-numeric: tabular-nums; }
 .wz-row-tools { display: flex; justify-content: flex-end; }
@@ -477,6 +479,10 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
   .wz-result-bar .wz-export-buttons .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* with a Submit button the bar has one action more: the same one line, at each width. The group of buttons may still wrap: the message after Submit takes a line of its own. */
+.wz-result-bar:has(.wz-export-buttons .wz-btn-primary) { flex-wrap: nowrap; }
+.wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) { padding: 0; width: 44px; }
+.wz-result-bar .wz-export-buttons:has(.wz-btn-primary) .wz-btn:not(.wz-btn-primary) .wz-btn-label { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 479px) {
   /* a phone: Back is an arrow, and Print is left out (the record can still be copied and downloaded) */
   .wz-result-bar { padding: 10px 12px; gap: 8px; }

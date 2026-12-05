@@ -14,7 +14,7 @@ const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--d
 
   <sidecar.yaml>   the wizard sidecar. Its DMN file is "model.file", in the same folder.
   <model.dmn>      a DMN file without a sidecar: gives a form wizard with the names from the model.
-  -o, --out        the HTML file to write. Default: the input name with .html.
+  -o, --out        the HTML file to write. Default: <name>.wizard.html next to the input, as the workbench writes it.
   --dmn            the DMN file, when it is not next to the sidecar.
   --check          only check the sidecar and the model. Nothing is written.`;
 
@@ -56,7 +56,7 @@ if (!existsSync(compiled) || statSync(compiled).mtimeMs < newest) {
 const { compileWizard, formatProblems } = await import(pathToFileURL(compiled).href);
 
 const isDmn = /\.(dmn|xml)$/i.test(input);
-const outPath = check ? undefined : out ?? input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '') + '.html';
+const outPath = check ? undefined : out ?? input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '') + '.wizard.html';
 const result = await compileWizard(isDmn ? { dmnPath: input, outPath } : { sidecarPath: input, dmnPath: dmn, outPath });
 
 if (result.problems.length) console.error(formatProblems(result.problems, basename(input)));

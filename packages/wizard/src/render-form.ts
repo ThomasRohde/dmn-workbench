@@ -344,7 +344,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const at = (i: number) => `${path}[${i + 1}]`;
       const sel = (i: number, rest = '') => `[data-item="${esc(at(i))}"]${rest}`;
       const flat = f.kind === 'group' && f.children.length > 0 && f.children.length <= ROW_FIELDS_MAX && f.children.every((c) => !c.list && c.kind !== 'group' && c.kind !== 'any' && c.widget !== 'textarea');
-      const asRows = flat && rowsFit(f.children.length, depth);
+      const asRows = flat && rowsFit(rowWidth(f.children), depth);
 
       const add = () => {
         const i = items.length;
@@ -407,7 +407,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         );
       } else if (asRows) {
         // a small flat group: every item is a row of fields under one row of column names
-        const template = `28px ${f.children.map((c) => (c.kind === 'boolean' ? '112px' : c.kind === 'date' || c.kind === 'datetime' ? 'minmax(128px, 1.3fr)' : c.kind === 'choice' ? 'minmax(0, 1.3fr)' : c.kind === 'number' ? 'minmax(0, 1fr)' : 'minmax(0, 1.2fr)')).join(' ')} 76px`;
+        const template = `28px ${f.children.map((c) => (c.kind === 'boolean' ? '112px' : c.kind === 'date' || c.kind === 'datetime' ? 'minmax(128px, 1.3fr)' : c.kind === 'choice' ? `minmax(${c.widget === 'select' ? cellWidth(c) : 0}px, 1.3fr)` : c.kind === 'number' ? 'minmax(0, 1fr)' : 'minmax(0, 1.2fr)')).join(' ')} 76px`;
         // set through the style object, not a style attribute: this works under the strict policy of the HTML file
         const grid = <T extends HTMLElement>(el: T): T => {
           el.style.gridTemplateColumns = template;
@@ -486,7 +486,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           }),
         );
       }
-      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(f.children.length) : null, 'data-depth': String(depth) }, head, helpText, body, items.length ? addButton() : null, listError);
+      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(rowWidth(f.children)) : null, 'data-depth': String(depth) }, head, helpText, body, items.length ? addButton() : null, listError);
     };
 
     /** The fields of a group, side by side where they are short. */
@@ -552,8 +552,19 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     return card;
   };
 
-  /** True when a row editor with this many fields fits the page. Lists inside items have less room. */
-  const rowsFit = (fields: number, depth: number) => Math.min(win.innerWidth, 864) - 96 - depth * 34 >= fields * 104 + 110;
+  /** The least width of one field in a row editor. A select needs room for its longest choice. */
+  const cellWidth = (c: FormField) =>
+    c.kind === 'boolean' ? 112
+    : c.widget === 'select' && c.choices?.length ? Math.min(240, Math.max(88, Math.ceil(Math.max(...c.choices.map((o) => o.label.length)) * 7) + 40))
+    : c.kind === 'date' || c.kind === 'datetime' ? 128
+    : c.kind === 'number' ? 80
+    : 88;
+  /**
+   * True when a row editor with these fields fits the page. Lists inside items have less room.
+   * A text and a choice need room for their content: when a row would cut them, each item is a card.
+   */
+  const rowWidth = (fields: FormField[]) => 116 + fields.reduce((sum, c) => sum + 8 + cellWidth(c), 0);
+  const rowsFit = (width: number, depth: number) => Math.min(win.innerWidth - 32, 800) - 64 - depth * 34 >= width;
 
   /** What was entered on the earlier steps, one line for each, with a way back. */
   const soFar = () => {
