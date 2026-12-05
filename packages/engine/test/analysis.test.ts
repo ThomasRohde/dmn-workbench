@@ -24,6 +24,49 @@ function model(hitPolicy: HitPolicy, inputs: string[], rules: string[][]): DmnMo
 
 const tableOf = (m: DmnModel) => (m.drgElements[m.drgElements.length - 1] as Decision).expression as DecisionTable;
 
+describe('gap check of a table that collects', () => {
+  const rules = [['< 10', '"low"'], ['> 20', '"high"']];
+  it('COLLECT with no aggregation: no rule matches is a remark, not a gap', () => {
+    const a = analyzeTable(model('COLLECT', ['x'], rules), 'd');
+    expect(a.status).toBe('complete');
+    expect(a.summary).toBe('No gaps that matter');
+    expect(a.gaps).toEqual([]);
+    expect(a.emptyResults).toHaveLength(1);
+    expect(a.emptyResults![0].description).toBe('No rule matches when x in [10..20]. The table gives an empty list.');
+    expect(a.emptyResults![0].cells).toEqual(['[10..20]']);
+    expect(a.emptyNote).toContain('gives an empty list');
+  });
+  it('RULE ORDER and OUTPUT ORDER: the same', () => {
+    for (const policy of ['RULE ORDER', 'OUTPUT ORDER'] as HitPolicy[]) expect(analyzeTable(model(policy, ['x'], rules), 'd').summary).toBe('No gaps that matter');
+  });
+  it('COLLECT with COUNT gives 0: a remark', () => {
+    const m = model('COLLECT', ['x'], rules);
+    tableOf(m).aggregation = 'COUNT';
+    const a = analyzeTable(m, 'd');
+    expect(a.summary).toBe('No gaps that matter');
+    expect(a.emptyResults![0].description).toContain('The table gives 0.');
+  });
+  it('COLLECT with SUM gives null: still a gap', () => {
+    const m = model('COLLECT', ['x'], [['< 10', '1'], ['> 20', '2']]);
+    tableOf(m).aggregation = 'SUM';
+    const a = analyzeTable(m, 'd');
+    expect(a.status).toBe('problems');
+    expect(a.summary).toBe('1 gap');
+    expect(a.emptyResults).toBeUndefined();
+  });
+  it('with overlaps that are allowed, the summary names both', () => {
+    const a = analyzeTable(model('COLLECT', ['x'], [['< 10', '"low"'], ['< 5', '"very low"'], ['> 20', '"high"']]), 'd');
+    expect(a.summary).toBe('No gaps that matter. Overlaps are allowed');
+    expect(a.allowedOverlaps).toBe(1);
+  });
+  it('a table with a rule for each value has no remark', () => {
+    const a = analyzeTable(model('COLLECT', ['x'], [['< 10', '"low"'], ['>= 10', '"high"']]), 'd');
+    expect(a).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });
+  });
+  it('FIRST keeps its gaps', () => {
+    expect(analyzeTable(model('FIRST', ['x'], rules), 'd').summary).toBe('1 gap');
+  });
+});
 describe('gap and overlap check', () => {
   it('finds no problems in the loan table', () => {
     expect(analyzeTable(loan(), 'Credit risk category')).toEqual({ status: 'complete', summary: 'No gaps or overlaps', gaps: [], overlaps: [] });

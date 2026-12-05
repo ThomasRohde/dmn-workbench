@@ -118,6 +118,12 @@ function IssueList({ issues, elementId }: { issues: Issue[]; elementId: string }
 
 function CheckPill({ check, open, onToggle }: { check: TableAnalysis; open: boolean; onToggle: () => void }) {
   const label = checkLabel(check);
+  // with remarks ("no rule matches, the table gives an empty list") the pill opens the list of them
+  if (check.status === 'complete' && check.emptyResults?.length) return (
+    <button class="pill ok pill-btn" data-check="complete" data-check-remarks aria-expanded={open} aria-controls="check-panel" onClick={onToggle} title={open ? 'Hide the remarks' : check.emptyNote}>
+      <IconCheck />{label}{open ? <IconDown /> : <IconRight />}
+    </button>
+  );
   if (check.status === 'complete') return <span class="pill ok" data-check="complete" title={check.note ?? 'Every combination of input values matches exactly the rules that the hit policy allows.'}><IconCheck />{label}</span>;
   return (
     <button class={`pill ${check.status === 'problems' ? 'warn' : 'plain'} pill-btn`} data-check={check.status} aria-expanded={open} aria-controls="check-panel" onClick={onToggle}
@@ -149,6 +155,20 @@ function CheckPanel({ s, id, name, table, check, readOnly, onAddRule }: { s: Sta
                 <span class="check-text">{g.description}</span>
                 {!readOnly && <button class="btn sm" title={`Add a rule with ${gapCells(table, g).join(' | ')} and an empty result`} onClick={() => onAddRule(gapCells(table, g))}><IconPlus />Add a rule for this gap</button>}
                 {!readOnly && <CopilotInline actionId="rules-for-gap" target={{ place: 'gap', elementId: id, gap: i }} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(check.emptyResults?.length ?? 0) > 0 && (
+        <div class="check-group" data-check-empty>
+          <h3>{check.emptyResults!.length === 1 ? 'Remark' : 'Remarks'} <span class="muted">Input values that no rule covers. This is not a gap</span></h3>
+          <p class="muted small">{check.emptyNote}</p>
+          <ul>
+            {check.emptyResults!.map((g, i) => (
+              <li key={'e' + i} data-empty-result={i}>
+                <span class="check-text">{g.description}</span>
+                {!readOnly && <button class="btn sm" title={`Add a rule with ${gapCells(table, g).join(' | ')} and an empty result`} onClick={() => onAddRule(gapCells(table, g))}><IconPlus />Add a rule</button>}
               </li>
             ))}
           </ul>
@@ -384,7 +404,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
   const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
-  const showCheck = !!analysis && analysis.status !== 'complete' && checkOpen;
+  const showCheck = !!analysis && (analysis.status !== 'complete' || !!analysis.emptyResults?.length) && checkOpen;
 
   return (
     <section class={`focus${proposed ? ' proposed' : ''}${home ? ' imported' : ''}`} aria-label="Focus">

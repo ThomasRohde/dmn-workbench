@@ -14016,7 +14016,12 @@ function analyzeTable(model, elementId, options = {}) {
     return out;
   };
   const hasDefault = table.outputs.some((o) => o.defaultOutputEntry?.text.trim());
-  const gaps = hasDefault ? [] : merge(gapBoxes).map((b) => ({ description: `No rule matches when ${describe3(b)}.`, example: example(b), cells: cellsOf(b) }));
+  const collects = table.hitPolicy === "RULE ORDER" || table.hitPolicy === "OUTPUT ORDER" || table.hitPolicy === "COLLECT" && !table.aggregation;
+  const counts = table.hitPolicy === "COLLECT" && table.aggregation === "COUNT";
+  const emptyGives = collects ? "an empty list" : counts ? "0" : "";
+  const noMatch = hasDefault ? [] : merge(gapBoxes);
+  const gaps = emptyGives ? [] : noMatch.map((b) => ({ description: `No rule matches when ${describe3(b)}.`, example: example(b), cells: cellsOf(b) }));
+  const emptyResults = emptyGives ? noMatch.map((b) => ({ description: `No rule matches when ${describe3(b)}. The table gives ${emptyGives}.`, example: example(b), cells: cellsOf(b) })) : [];
   const outputsOf = (r) => table.rules[r].outputEntries.map((o) => o.text.trim()).join("");
   const overlaps = [];
   const policy = table.hitPolicy;
@@ -14042,7 +14047,11 @@ function analyzeTable(model, elementId, options = {}) {
   };
   const decides = how[policy] ?? "the hit policy says what the result is";
   const allowedPart = !allowed ? {} : notUsed.length ? { note: `More than one rule can match the same input values. Hit policy ${policy} allows that: ${decides}. ${notUsed[0].replace(/, so the check cannot tell.*$/, "")}, so the check does not know if such input values are allowed.` } : { allowedOverlaps: allowed, note: `For some input values more than one rule matches. Hit policy ${policy} allows that: ${decides}.` };
-  if (!gaps.length && !overlaps.length) return { status: "complete", summary: allowed ? "No gaps. Overlaps are allowed" : "No gaps or overlaps", ...allowedPart, gaps: [], overlaps: [] };
+  const emptyPart = emptyResults.length && !notUsed.length ? { emptyResults: emptyResults.slice(0, MAX_REPORTED), emptyNote: `For some input values no rule matches. Hit policy ${policy}${counts ? " with COUNT" : ""} then gives ${emptyGives}, which is a result. Add a rule only when such input values need an output.` } : {};
+  if (!gaps.length && !overlaps.length) {
+    const first = "emptyResults" in emptyPart ? "No gaps that matter" : "No gaps";
+    return { status: "complete", summary: allowed ? `${first}. Overlaps are allowed` : first === "No gaps" ? "No gaps or overlaps" : first, ...allowedPart, ...emptyPart, gaps: [], overlaps: [] };
+  }
   if (notUsed.length) return unknown(notUsed[0]);
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const summary = [gaps.length ? count(gaps.length, "gap") : "", overlaps.length ? count(overlaps.length, "overlap") : ""].filter(Boolean).join(", ");
@@ -14051,7 +14060,7 @@ function analyzeTable(model, elementId, options = {}) {
     computedColumns: computed,
     exampleNote: `Each example gives one value for each column of the table. ${computed.length === 1 ? "This column is" : "These columns are"} computed from other values, not read from input data: ${computed.map((t) => `"${t}"`).join(", ")}. A value of a computed column is not an input of the model: to test an example, find input values that give it. The check looks at the table only, so it does not know if every such combination can happen.`
   } : {};
-  return { status: "problems", summary, ...allowedPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
+  return { status: "problems", summary, ...allowedPart, ...emptyPart, ...examplePart, gaps: gaps.slice(0, MAX_REPORTED), overlaps: overlaps.slice(0, MAX_REPORTED) };
 }
 
 // ../engine/src/index.ts

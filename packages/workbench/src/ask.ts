@@ -107,6 +107,7 @@ export function contextText(s: State, ctx: AskContext = {}): string {
       const check = tableCheck(model, el.id);
       lines.push(`Gap and overlap check: ${checkLabel(check)}${check.reason ? ' (' + check.reason + ')' : ''}`);
       for (const g of check.gaps.slice(0, 8)) lines.push(`  gap: ${g.description}`);
+      for (const g of (check.emptyResults ?? []).slice(0, 4)) lines.push(`  remark, not a gap: ${g.description}`);
       for (const o of check.overlaps.slice(0, 8)) lines.push(`  overlap: ${o.description}`);
     }
     const own = s.issues.filter(i => i.elementId === el.id);

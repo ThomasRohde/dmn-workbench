@@ -324,7 +324,7 @@ const SECTIONS: HelpSection[] = [
           <li>A <b>gap</b> is a set of input values that no rule covers.</li>
           <li>An <b>overlap</b> is a set of input values that more than one rule covers. With the hit policy Unique, an overlap is a mistake.</li>
         </ul>
-        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result.</p>
+        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result. A table that collects (Collect, Rule order, Output order) can say <span class="pill ok">No gaps that matter</span>: for some input values no rule matches, and the table gives an empty list there. Press the pill to see those values.</p>
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
@@ -856,7 +856,7 @@ results:
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
           <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
           <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. Boxed loops and boxed filters are named, not changed.</dd></div>
-          <div><dt>A gap in a table that collects</dt><dd>For a table with the hit policy Collect, a gap can be right: no rule matches, and the result is an empty list.</dd></div>
+          <div><dt>A sum with no rule</dt><dd>A table with the hit policy Collect and a sum, a minimum or a maximum gives no value when no rule matches. The check shows that as a gap. Add a first rule with the value 0 when 0 is right.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>

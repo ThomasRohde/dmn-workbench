@@ -824,6 +824,8 @@ function describeCheck(model: DmnModel, el: AnyNode) {
     // so the answer does not call the example "inputs" and says which columns are computed.
     ...(a.computedColumns ? { computedColumns: a.computedColumns, exampleNote: a.exampleNote } : {}),
     gaps: a.gaps.map(g => ({ description: g.description, [exampleKey(a)]: g.example })),
+    // a table that collects gives an empty list (or 0) where no rule matches: remarks, not gaps
+    ...(a.emptyResults?.length ? { emptyResults: a.emptyResults.map(g => ({ description: g.description, [exampleKey(a)]: g.example })), emptyNote: a.emptyNote } : {}),
     overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, [exampleKey(a)]: o.example })),
   };
 }

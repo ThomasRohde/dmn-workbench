@@ -79,8 +79,7 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
   and cannot edit them.
 - **No static types for FEEL.** A type error shows when a test case runs, not while you type.
 - **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
-  compared with `<`, very large numbers). For a table with the hit policy COLLECT, a gap can be a correct
-  answer: an empty list.
+  compared with `<`, very large numbers).
 - **Imported models** are read only in the model that imports them, and only files of the workspace load.
 - **The wizard** saves nothing between visits, and its built-in words are English (a sidecar can replace
   them).
