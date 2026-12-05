@@ -596,7 +596,7 @@ results:
           <div><dt>Data types</dt><dd>Suggest types from the inputs and tests. Add allowed values.</dd></div>
           <div><dt>The Wizard view</dt><dd>Write a first sidecar. Improve the wording of one text or of the whole wizard. Fix or explain a problem of the sidecar.</dd></div>
         </dl>
-        <p>Each request says what comes back: an explanation in the panel, a proposal that you accept or reject, or two or three choices. A request that needs more from you, such as a policy text, opens the window so that you can write it.</p>
+        <p>Each request says what comes back: an explanation in the panel, a proposal that you accept or reject, or two or three choices. A request that needs more from you, such as a policy text, opens the window so that you can write it. Paste the text there, or press <Ui>Choose a file…</Ui> to take the text of a text file or a Markdown file (<File>.txt</File>, <File>.md</File>). A PDF or a Word file is not read: copy its text and paste it.</p>
         <Note>A request from a menu is about that one thing only. <Ui>Fix this cell</Ui> changes that cell, not the rest of the table.</Note>
 
         <Sub id="copilot-requests">The ready-made requests</Sub>

@@ -29,7 +29,7 @@ import { addRecent, newToken, readSettings, removeRecent, writeSettings, type Se
 import { switchingSource } from './source';
 
 const NAME = 'DMN Workbench';
-const WEB_PAGE = 'https://github.com/ThomasRohde/dmn-workbench';
+const WEB_PAGE = 'https://thomasrohde.github.io/dmn-workbench/';
 const argValue = (argv: string[], name: string) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : undefined; };
 
 app.setName(NAME);

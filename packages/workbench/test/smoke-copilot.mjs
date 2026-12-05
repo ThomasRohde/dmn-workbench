@@ -164,6 +164,13 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await page.click('.cp-menu .cp-item[data-action="build-model"]');
   await page.waitForSelector('.cp-dialog textarea#cp-typed');
   check('it opens a box to paste the policy text', await page.isDisabled('.cp-dialog .btn.primary'));
+  check('the request does not say "below", because the box of the policy text is above it', !/below/.test(await page.inputValue('#cp-request')) && /policy text that I give you/.test(await page.inputValue('#cp-request')));
+  await page.setInputFiles('.cp-dialog .text-file input[type=file]', { name: 'policy.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7') });
+  await page.waitForSelector('.cp-dialog .text-file-note.bad-text');
+  check('a file that is not text is refused, with a reason', /not a text file/.test(await text('.cp-dialog .text-file-note')) && (await page.inputValue('#cp-typed')) === '' && await page.isDisabled('.cp-dialog .btn.primary'));
+  await page.setInputFiles('.cp-dialog .text-file input[type=file]', { name: 'policy.md', mimeType: 'text/markdown', buffer: Buffer.from('# Loan policy\r\nA loan is approved when the score is 620 or more.\r\n') });
+  await page.waitForFunction(() => document.querySelector('#cp-typed').value.length > 0);
+  check('"Choose a file" puts the text of a Markdown file in the box', (await page.inputValue('#cp-typed')) === '# Loan policy\nA loan is approved when the score is 620 or more.' && /policy\.md/.test(await text('.cp-dialog .text-file-note')) && !(await page.isDisabled('.cp-dialog .btn.primary')));
   await page.keyboard.press('Escape');
   await page.waitForSelector('.cp-dialog', { state: 'detached' });
   await page.click('.map-toolbar button[title="Show the whole diagram"]');

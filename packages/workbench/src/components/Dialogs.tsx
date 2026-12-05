@@ -8,6 +8,7 @@ import { useStore, setState, sendAsk, toast, type AskEntry, type State } from '.
 import { presetsFor, contextText, buildPrompt, type Preset } from '../ask';
 import { findNode, KIND_LABEL } from '../model-ops';
 import { IconClose, IconSpark } from './icons';
+import { TextFileButton } from './TextFile';
 import { AskSource, CopilotSetting } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import { openHelp } from '../help/nav';
@@ -102,6 +103,7 @@ export function AskDialog() {
           <div class="field">
             <label for="ask-paste">{preset.paste.label}</label>
             <textarea id="ask-paste" class="input" rows={7} value={pasted} placeholder={preset.paste.placeholder} onInput={e => setPasted((e.target as HTMLTextAreaElement).value)} />
+            <TextFileButton onText={setPasted} />
           </div>
         )}
         <div class="ask-context">
