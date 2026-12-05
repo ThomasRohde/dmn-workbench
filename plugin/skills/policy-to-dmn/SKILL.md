@@ -56,7 +56,7 @@ Put it in the list as "not read" and ask the user for its content. Do not write 
 ## 2. The scope
 
 Show the user the clause list as a table, in the chat, with each clause on its own line:
-reference, kind, a few words, in the model or not. Do not shorten it to a count or to a sentence.
+reference, kind, a few words, in the model or not.
 Then say in two or three sentences what the model will decide and what it will not.
 
 Then stop and ask: "Is this list right, and is this the scope you want?" Wait for the answer
@@ -113,7 +113,6 @@ chat is not a mark. Where the mark goes:
   `Assumption: "5 payments" counts the payments before this one.`
 - **An input that the text does not name** (for example one yes/no input "General requirements are
   met" for a whole article that you left out): in the description of the input.
-- **A limit, a unit or a list value that you chose:** on the rule or the decision that uses it.
 
 `get_coverage` gives the marks back in `assumptions`. When that list is empty for a policy text,
 read the model again: a text with no hole is rare.
@@ -177,7 +176,6 @@ which clauses are new, changed and removed.
 | Model the first table of the text and stop. | Make the clause list first. |
 | "No gaps" by a rule that the text does not have. | Leave the gap, or mark the rule `Assumption:`. |
 | Build first, and give the clause list at the end or not at all. | The clause list and the scope are the first answer. Then wait. |
-| An assumption in the chat only. | A mark `Assumption:` in the model, on the rule, the decision or the input. |
 | A reference on a rule that the clause does not say. | Only the clause that says it. If none does, it is an assumption. |
 | An exception as a new row that overlaps the main rule, then FIRST to hide it. | Make the main rule narrower, or put the exception in its own decision that wins. |
 | A rule that "applies in all cases" inside the big table. | Its own decision, read first by the top decision. |
