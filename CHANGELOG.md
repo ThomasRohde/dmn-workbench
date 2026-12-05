@@ -17,7 +17,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`get_coverage` and the Coverage view count the assumptions in descriptions.** Before, only a
   rule note that starts with `Assumption:` was counted. Now a line `Assumption: ...` in the
   description of a decision, a function or an input, or in a note on the diagram, is in the list
-  `assumptions` too. Such an entry has the element and the text, and no rule number.
+  `assumptions` too. Such an entry has the element and the text, and no rule number. The
+  Coverage view shows a row with the mark "Assumption" for each of them.
 
 ## [0.7.0] - 2026-12-05
 
