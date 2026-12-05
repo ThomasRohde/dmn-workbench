@@ -116,7 +116,7 @@
               }
             }
           },
-          "description": "[Test] Returns the coverage of the model in one answer: for each rule of each decision table (also of a table in a BKM) its note, its source and the test cases that reach it; for each decision and BKM its source and the test cases that expect a value for it; the short lists rulesWithNoTest, decisionsWithNoExpectation, rulesWithNoSource, assumptions (a note that starts with \"Assumption:\") and elementsWithNoSource; \"sources\": each reference with the rules, elements and test cases that carry it; and the count of the test cases with a warning. Give \"element\" for one decision or BKM. Use it for a coverage report, to find rules with no test, and to answer \"where is this clause in the model?\"."
+          "description": "[Test] Returns the coverage of the model in one answer: for each rule of each decision table (also of a table in a BKM) its note, its source and the test cases that reach it; for each decision and BKM its source and the test cases that expect a value for it; \"sources\" on a rule or an element when the model has source data for it (each with clause, document, documentVersion, href and quote, as far as they are given); the short lists rulesWithNoTest, decisionsWithNoExpectation, rulesWithNoSource, assumptions (a note that starts with \"Assumption:\") and elementsWithNoSource; \"sources\": each reference with the rules, elements and test cases that carry it, and its document and web address when the source data has them; \"documents\": each knowledge source with its address and its version; and the count of the test cases with a warning. Give \"element\" for one decision or BKM. Use it for a coverage report, to find rules with no test, and to answer \"where is this clause in the model?\"."
         },
         {
           "name": "get_model_xml",
@@ -374,7 +374,7 @@
               },
               "operations": {
                 "type": "array",
-                "description": "Operations, applied in order. Each is an object with \"op\" and its fields. All FEEL goes in as text: a string value needs its quotes (\"\\\"High\\\"\"). add_rule {decision, when: [one unary test text for each input column, \"-\" for any] or {\"<input expression>\": text}, then: [one FEEL text for each output column], note?, index? (1-based position)}; update_rule {decision, rule (1-based), when?, then?, note?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; remove_rule {decision, rule}; duplicate_rule {decision, rule}; move_rule {decision, rule, to (new position, 1-based)}; set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, \"\" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy?: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER, aggregation?: SUM|MIN|MAX|COUNT (only with COLLECT: the table then gives one number and not a list; \"\" removes it)}; set_table {element, hitPolicy?, aggregation? (SUM|MIN|MAX|COUNT, only with COLLECT), inputs: [{expression (FEEL), label?, typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?}]} replaces the logic of a decision or BKM with a decision table; set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With \"entry\" (the name of an entry of a boxed context, \"result\" for the last one) or \"path\" (as in the request, for example \"entry0/body\") it changes only that one expression inside a boxed expression; add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM)}; add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?} sets the description of an element and the question of a decision: give at least one of the two (\"\" removes it); add_annotation {text, attachTo?: [names of the elements that the note is about], position?: right|left|above|below (side of the first element, default right) or {x, y}} adds a note (a DMN text annotation) to the diagram, with a line to each element; the text is Markdown (headings, **bold**, lists, links, `code`) and the Map shows it formatted, so keep it short; it explains something to the reader and changes no result; update_annotation {annotation (the id of the note, or its text), text}; remove_annotation {annotation}; add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example \"\\\"Low\\\", \\\"Medium\\\", \\\"High\\\"\" or \">= 18\"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? (\"\" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names], renameFields?: [{from, to, allowUnsure?}] (the new name also goes to the FEEL text and the test cases that use the field; when a use cannot be changed for sure, the rename is refused with the names of the elements, unless allowUnsure is true)}; remove_type {name}; add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: [\"steps\", 0, \"fields\", \"monthly income\", \"label\"], value: \"Income per month\"} or {path: \"presentation.title\", value: \"Loan check\"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar; add_import {file (path of a .dmn file from the workspace root, see list_imports), name? (default: from the name of that model)} imports another model: its elements then have qualified names such as rates.Base rate, usable in the same proposal (add_requirement {element: \"Price\", requires: \"rates.Base rate\"}, then use rates.Base rate in the FEEL); rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true). An operation with a field that is not named here is refused, and so is the whole proposal: use only these fields.",
+                "description": "Operations, applied in order. Each is an object with \"op\" and its fields. All FEEL goes in as text: a string value needs its quotes (\"\\\"High\\\"\"). add_rule {decision, when: [one unary test text for each input column, \"-\" for any] or {\"<input expression>\": text}, then: [one FEEL text for each output column], note?, source?, index? (1-based position)}; update_rule {decision, rule (1-based), when?, then?, note?, source?}; set_cell {decision, rule, column (number from 1 inside its part, or the input expression or output name), part?: input|output|annotation, text} changes ONE cell and nothing else; remove_rule {decision, rule}; duplicate_rule {decision, rule}; move_rule {decision, rule, to (new position, 1-based)}; set_column {decision, column, part?, expression? (input), label? (input: a short label shown for the column), name? (output or note column), typeRef?, allowedValues? (unary tests text, \"\" removes them), defaultOutput? (output)}; set_hit_policy {decision, hitPolicy?: UNIQUE|FIRST|PRIORITY|ANY|COLLECT|RULE ORDER|OUTPUT ORDER, aggregation?: SUM|MIN|MAX|COUNT (only with COLLECT: the table then gives one number and not a list; \"\" removes it)}; set_table {element, hitPolicy?, aggregation? (SUM|MIN|MAX|COUNT, only with COLLECT), inputs: [{expression (FEEL), label?, typeRef?}], outputs: [{name?, typeRef?}], rules: [{when: [...], then: [...], note?, source?}]} replaces the logic of a decision or BKM with a decision table; set_expression {element, text (FEEL), entry?, path?} replaces the logic with one FEEL expression. With \"entry\" (the name of an entry of a boxed context, \"result\" for the last one) or \"path\" (as in the request, for example \"entry0/body\") it changes only that one expression inside a boxed expression; add_element {kind: decision|inputData|bkm|knowledgeSource, name, typeRef?, description?, question? (decisions), requires?: [names of the elements it reads or calls], usedBy?: [names], expression?: FEEL text, parameters?: [{name, typeRef}] (BKM), source? (decision, BKM), address? and version? (knowledge source: the web address of the document and which version of it, for example \"consolidated text of 25 July 2023\")}; add_input {name, typeRef?, description?, usedBy?: [names of the decisions that read it]} adds an input data element with a type (make the type first with add_type when it is new); add_requirement {element, requires}; remove_element {element}; rename_element {element, name} (also renames it in FEEL and in the tests); set_type {element, typeRef}; set_description {element, description?, question?} sets the description of an element and the question of a decision: give at least one of the two (\"\" removes it); set_source {element, rule? (1-based), source or sources} sets where a rule (with \"rule\") or a decision or BKM (with no \"rule\") comes from. A source is a text (the clause, for example \"Art. 16(b)\") or {clause, document? (the name of a knowledge source of the model), href? (a web address that opens the clause), quote? (the words of the text)}; \"sources\" is a list of them, and an empty list removes the sources. The workbench writes the clause as the mark at the start of the note of the rule (\"Art. 16(b): ...\") or as a line \"Source: ...\" in the description, and keeps the document, the address and the quote as data in the file. The same \"source\" field works in add_rule, update_rule, the rules of set_table and add_element; set_document {element (a knowledge source), address?, version?} sets the web address and the version of the document that a knowledge source stands for (\"\" removes it); add_annotation {text, attachTo?: [names of the elements that the note is about], position?: right|left|above|below (side of the first element, default right) or {x, y}} adds a note (a DMN text annotation) to the diagram, with a line to each element; the text is Markdown (headings, **bold**, lists, links, `code`) and the Map shows it formatted, so keep it short; it explains something to the reader and changes no result; update_annotation {annotation (the id of the note, or its text), text}; remove_annotation {annotation}; add_type {name, typeRef? (base type: number, string, boolean, date, ...), allowedValues? (unary tests text, for example \"\\\"Low\\\", \\\"Medium\\\", \\\"High\\\"\" or \">= 18\"), isCollection?, fields?: [{name, typeRef, allowedValues?}]}; update_type {name, typeRef?, allowedValues? (\"\" removes them), isCollection?, fields?: [{name, typeRef?, allowedValues?}] (adds a field or changes the field with that name), removeFields?: [names], renameFields?: [{from, to, allowUnsure?}] (the new name also goes to the FEEL text and the test cases that use the field; when a use cannot be changed for sure, the rename is refused with the names of the elements, unless allowUnsure is true)}; remove_type {name}; add_test_case {name, inputs: {inputName: value}, expect: {decisionName: value}, description?}; update_test_case {name, inputs?, expect?, description?, newName?}; remove_test_case {name}; set_sidecar {path, value} sets one value of the wizard sidecar, for example {path: [\"steps\", 0, \"fields\", \"monthly income\", \"label\"], value: \"Income per month\"} or {path: \"presentation.title\", value: \"Loan check\"} (a value can be text, a number, true, false, a list or a map); remove_sidecar {path} removes a key or a list entry of the sidecar; add_import {file (path of a .dmn file from the workspace root, see list_imports), name? (default: from the name of that model)} imports another model: its elements then have qualified names such as rates.Base rate, usable in the same proposal (add_requirement {element: \"Price\", requires: \"rates.Base rate\"}, then use rates.Base rate in the FEEL); rename_import {import, name} (also renames the qualified names in FEEL, in types and in the tests); remove_import {import, removeUses?: true} (refused while its elements are used, unless removeUses is true). An operation with a field that is not named here is refused, and so is the whole proposal: use only these fields.",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -398,6 +398,8 @@
                         "rename_element",
                         "set_type",
                         "set_description",
+                        "set_source",
+                        "set_document",
                         "add_annotation",
                         "update_annotation",
                         "remove_annotation",
@@ -616,6 +618,52 @@
                       "type": "string",
                       "description": "set_description, add_element: the question that a decision answers (\"\" removes it)."
                     },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "description": "set_source, add_rule, update_rule, add_element: where the rule or the element comes from. A text (the clause, for example \"Art. 16(b)\"), or {clause, document?, href?, quote?}, or a list of these. \"document\" is the name of a knowledge source of the model."
+                    },
+                    "sources": {
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "description": "set_source: a list of sources, each a text or {clause, document?, href?, quote?}. An empty list removes the sources."
+                    },
+                    "address": {
+                      "type": "string",
+                      "description": "set_document, add_element with kind knowledgeSource: the web address of the document (http:// or https://). \"\" removes it."
+                    },
+                    "version": {
+                      "type": "string",
+                      "description": "set_document, add_element with kind knowledgeSource: which version of the document the model follows, for example \"consolidated text of 25 July 2023\". \"\" removes it."
+                    },
                     "requires": {
                       "anyOf": [
                         {
@@ -690,7 +738,7 @@
                       "items": {
                         "type": "object"
                       },
-                      "description": "set_table: the rules, each {when: [...], then: [...], note?}."
+                      "description": "set_table: the rules, each {when: [...], then: [...], note?, source?}."
                     },
                     "expect": {
                       "type": "object",

@@ -31,12 +31,12 @@ describe('a field that an operation does not know', () => {
   it('is refused, with the name of the operation, the field and the fields that are allowed', () => {
     expect(() => apply(loan(), { op: 'set_type', element: 'Affordability', typeRef: 'boolean', isCollection: true }))
       .toThrow('set_type does not know the field "isCollection". Its fields are: element, typeRef. Nothing was changed.');
-    expect(() => apply(loan(), { op: 'add_rule', decision: 'Credit risk category', when: ['-', '-'], then: ['"Low"'], comment: 'x', source: 'y' }))
-      .toThrow('add_rule does not know the fields "comment", "source". Its fields are: decision, element, when, then, note, index.');
+    expect(() => apply(loan(), { op: 'add_rule', decision: 'Credit risk category', when: ['-', '-'], then: ['"Low"'], comment: 'x', origin: 'y' }))
+      .toThrow('add_rule does not know the fields "comment", "origin". Its fields are: decision, element, when, then, note, source, index.');
     expect(() => apply(loan(), { op: 'update_rule', decision: 'Credit risk category', rule: 1, aggregation: 'MAX' })).toThrow(/An aggregation is a field of set_table and of set_hit_policy/);
   });
   it('is refused inside a rule, a column and a field of a type too', () => {
-    expect(() => apply(loan(), points({ rules: [{ when: ['-', '-'], then: ['0'], annotation: 'Art. 1' }] }))).toThrow('Rule 1 of set_table does not know the field "annotation". Its fields are: when, then, note.');
+    expect(() => apply(loan(), points({ rules: [{ when: ['-', '-'], then: ['0'], annotation: 'Art. 1' }] }))).toThrow('Rule 1 of set_table does not know the field "annotation". Its fields are: when, then, note, source.');
     expect(() => apply(loan(), points({ outputs: [{ name: 'Points', type: 'number' }] }))).toThrow('Output column 1 of set_table does not know the field "type". Its fields are: name, typeRef.');
     expect(() => apply(loan(), points({ inputs: [{ expression: 'Applicant.age', allowed: '> 0' }] }))).toThrow(/Input column 1 of set_table does not know the field "allowed"/);
     expect(() => apply(loan(), { op: 'add_type', name: 'tNew', fields: [{ name: 'a', typeRef: 'number' }, { name: 'b', type: 'string' }] })).toThrow('Field 2 of add_type does not know the field "type".');

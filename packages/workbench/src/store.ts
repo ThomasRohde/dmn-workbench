@@ -127,6 +127,8 @@ export interface State {
   exportOpen: boolean;
   /** The Coverage view is open. */
   coverageOpen: boolean;
+  /** The editor for the sources of a rule (with `rule`, from 0) or of an element is open. */
+  sourcesEdit: { elementId: string; rule?: number } | null;
   editCase: number | null;
   railOpen: boolean;
   toast: { text: string; kind: 'info' | 'error'; at: number } | null;
@@ -158,7 +160,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, editCase: null, railOpen: true, toast: null,
+  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',

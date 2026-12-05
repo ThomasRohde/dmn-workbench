@@ -6,6 +6,38 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Sources with a link.** A source of a rule or of a decision can now say more than its clause: the
+  document (a knowledge source of the model), a web address and a quote. The clause shows as a small label
+  in the decision table and under the logic of a decision. Point at it to read the quote, and click it to
+  open the text. A small editor changes the sources: right-click a rule and choose "Sources of this rule",
+  or use "Add a source" in Focus. A knowledge source has a field for the version of its document.
+  Coverage can group the clauses by document, and the documentation export has a table of the sources
+  with the links.
+- For an assistant: the operations `set_source` and `set_document` of `propose_change`, the optional field
+  `source` in `add_rule`, `update_rule`, the rules of `set_table` and `add_element`, and the fields
+  `address` and `version` in `add_element` for a knowledge source. `get_coverage` and `get_rule` give the
+  source data, and `get_coverage` lists the documents. The skill `policy-to-dmn` writes this data.
+- The two worked examples have this data: each rule and each decision names its document, and the link
+  opens the official text.
+
+### Changed
+
+- The mark in text stays the truth for a source, as "What is stable" promises: the clause at the start of
+  the note of a rule, and a line "Source:" in a description. The new data is an addition in the model file
+  (in the extension elements of the decision or the BKM). A model with no such data is not changed by a
+  save. Version 1.0 keeps the data when it saves the file, but it does not show it.
+- The gap check knows the tables that collect. With the hit policy Collect (with no aggregation, or with
+  a count), Rule order or Output order, input values with no rule are not gaps: the table gives an empty
+  list (or 0) there. The check lists them as remarks, and the summary is "No gaps that matter".
+  `analyze_table` gives them in `emptyResults`.
+
+### Fixed
+
+- The example "Disaster recovery plan": the links to the AWS best practices in the note of the model gave
+  "page not found". They now go to the pages of the Reliability pillar.
+
 ## [1.0.0] - 2026-12-05
 
 Version 1.0.0 is the first stable version. It has no change of behaviour after version 0.10.0. For a new

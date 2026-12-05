@@ -23,12 +23,14 @@ const HEADING: Record<number, string> = {
   3: `font-size:16px;margin:24px 0 6px`,
   4: `font-size:14px;margin:16px 0 6px`,
 };
+/** A text as a link, when it has a web address. */
+const linked = (html: string, href: string | undefined) => (href && /^https?:\/\//i.test(href) ? `<a href="${esc(href)}">${html}</a>` : html);
 const cellStyle = (extra = '') => `border:1px solid ${LINE};padding:5px 9px;text-align:left;vertical-align:top;${extra}`;
 
 function tableHtml(b: Extract<Block, { kind: 'table' }>): string {
   const head = b.head.map(row => `<tr>${row.map(c =>
     `<th${c.span && c.span > 1 ? ` colspan="${c.span}"` : ''} style="${cellStyle(`background:${c.part ? PART[c.part] : HEAD};font-weight:600;`)}">${c.code ? mono(c.text) : text(c.text)}${c.detail ? `<br><span style="font-weight:400">${mono(c.detail)}</span>` : ''}</th>`).join('')}</tr>`).join('');
-  const rows = b.rows.map(row => `<tr>${row.map(c => `<td style="${cellStyle()}">${c.code ? mono(c.text) : text(c.text)}</td>`).join('')}</tr>`).join('');
+  const rows = b.rows.map(row => `<tr>${row.map(c => `<td style="${cellStyle()}">${linked(c.code ? mono(c.text) : text(c.text), c.href)}</td>`).join('')}</tr>`).join('');
   return `<table style="border-collapse:collapse;margin:8px 0 14px;font-size:14px"><thead>${head}</thead><tbody>${rows}</tbody></table>`;
 }
 
@@ -39,7 +41,7 @@ export function toHtml(blocks: Block[], diagram?: string | null): string {
       case 'heading': return `<h${b.level} style="font-family:${FONT};color:${INK};${HEADING[b.level]}">${text(b.text)}</h${b.level}>`;
       case 'para': return `<p style="margin:6px 0 10px;${b.soft ? `color:${SOFT};` : ''}">${text(b.text)}</p>`;
       case 'facts': return `<table style="border-collapse:collapse;margin:6px 0 12px;font-size:14px"><tbody>${b.rows.map(r =>
-        `<tr><th style="${cellStyle(`background:${HEAD};font-weight:600;white-space:nowrap;`)}">${text(r.label)}</th><td style="${cellStyle()}">${r.code ? mono(r.value) : text(r.value)}</td></tr>`).join('')}</tbody></table>`;
+        `<tr><th style="${cellStyle(`background:${HEAD};font-weight:600;white-space:nowrap;`)}">${text(r.label)}</th><td style="${cellStyle()}">${linked(r.code ? mono(r.value) : text(r.value), r.href)}</td></tr>`).join('')}</tbody></table>`;
       case 'table': return tableHtml(b);
       case 'code': return `<pre style="font-family:${MONO};font-size:13px;background:#f4f6f8;border:1px solid ${LINE};border-radius:4px;padding:9px 12px;margin:8px 0 14px;white-space:pre-wrap">${esc(b.text)}</pre>`;
       case 'diagram': return diagram ? `<div class="diagram" style="margin:8px 0 14px">${diagram}</div>` : '';

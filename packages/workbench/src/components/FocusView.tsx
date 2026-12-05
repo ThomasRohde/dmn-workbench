@@ -6,6 +6,8 @@ import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
+import { copyRuleSources, documentVersion, elementSources, setDocumentVersion } from '../sources';
+import { SourceChips } from './SourcesDialog';
 import { useStore, update, select, openFocus, openTypes, currentCase, currentResult, setState, openAsk, type State } from '../store';
 import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
@@ -467,7 +469,15 @@ export function FocusView({ narrow }: { narrow: boolean }) {
 
         {expr?.kind === 'decisionTable' && (
           <DecisionTableGrid model={viewModel} elementId={localId} name={node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} untested={untested} valueOf={valueOf}
-            mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
+            mutate={(label, fn, key) => mutateNode(label, (el, m) => {
+              const t = exprOf(el) as DecisionTable | undefined;
+              if (!t) return null;
+              const before = t.rules.map(r => r.id);
+              const out = fn(t);
+              // a copy of a rule gets the source data of the rule too (the data is on the element, not on the rule)
+              if (t.rules.length === before.length + 1) { const i = t.rules.findIndex((r, k) => r.id !== before[k]); if (i > 0 && label === 'Copy rule') copyRuleSources(m, el, t.rules[i - 1].id, t.rules[i].id); }
+              return out;
+            }, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>{isStructured(result.value) ? 'Why this result?' : `Why ${lineText(result.value, 60)}?`}</b> {whyText(expr, result.table, result.value)}</p>}
 
@@ -505,9 +515,20 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         {node.kind === 'inputData' && liveNode.kind === 'inputData' && <InputPanel s={s} model={model} node={home ? liveNode : node as typeof liveNode} />}
         {node.kind === 'knowledgeSource' && (
           <div class="form-stack">
-            <div class="field"><label for="ks-uri">Location</label><input id="ks-uri" class="input" key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="A link or a document name" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
+            <div class="field"><label for="ks-uri">Location {/^https?:\/\//i.test(node.locationURI ?? '') && <a class="link small" data-ks-open href={node.locationURI} target="_blank" rel="noopener noreferrer">Open</a>}</label><input id="ks-uri" class="input" disabled={readOnly} key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="The web address of the document, or its name" onChange={e => { const v = (e.target as HTMLInputElement).value.trim(); mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
+            <div class="field"><label for="ks-version">Version <span class="muted small">which version of the document the model follows</span></label><input id="ks-version" class="input" disabled={readOnly} key={id + 'version'} defaultValue={documentVersion(viewModel, node) ?? ''} placeholder="For example: consolidated text of 25 July 2023" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit the version of the document', (el, m) => { setDocumentVersion(m, el, v); }); }} /></div>
           </div>
         )}
+        {(node.kind === 'decision' || node.kind === 'bkm') && (() => {
+          const own = elementSources(viewModel, node).sources;
+          if (!own.length && readOnly) return null;
+          return (
+            <p class="sources-line" data-element-sources>
+              {own.length > 0 && <><span>{own.length === 1 ? 'Source' : 'Sources'}:</span><span><SourceChips sources={own} /></span></>}
+              {!readOnly && <button class="link small" data-sources-edit title="Say where this element comes from: the clause, the document, a web address and a quote" onClick={() => setState({ sourcesEdit: { elementId: id } })}>{own.length ? 'Edit the sources' : 'Add a source'}</button>}
+            </p>
+          );
+        })()}
         {(
           <details class="details">
             <summary>Description{node.kind === 'decision' ? ' and question' : ''}</summary>

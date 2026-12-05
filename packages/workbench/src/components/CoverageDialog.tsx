@@ -6,13 +6,16 @@
  */
 import { useMemo, useState } from 'preact/hooks';
 import { useStore, setState, openFocus } from '../store';
-import { coverage } from '../coverage';
+import { coverage, type SourceDetail, type SourceUse } from '../coverage';
+import { SourceChips } from './SourcesDialog';
 import { Dialog } from './Dialogs';
 import { IconClose } from './icons';
 
 interface Row {
   key: string; elementId: string; element: string; rule?: number;
   what: string; source?: string; note?: string;
+  /** The source data of the row, when it has some: the clause with its document, its address and its quote. */
+  details?: SourceDetail[];
   /** The row is an assumption in the description of the element, or in a note on it: its text. */
   inText?: string;
   tests: number; names: string[]; more: number;
@@ -31,6 +34,7 @@ const IN_TEXT = { id: 'assumption', label: 'Assumption', title: 'The description
 export function CoverageDialog() {
   const s = useStore();
   const [onlyOpen, setOnlyOpen] = useState(false);
+  const [byDocument, setByDocument] = useState(false);
   const close = () => setState({ coverageOpen: false });
   const c = useMemo(() => (s.model ? coverage(s.model, s.tests, s.results) : null), [s.model, s.tests, s.results]);
   if (!s.model || !c) return null;
@@ -48,15 +52,15 @@ export function CoverageDialog() {
     const table = c.tables.find(t => t.elementId === e.elementId);
     if (e.expectedBy !== undefined && e.logic !== 'none') {
       rows.push({
-        key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source,
+        key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source, details: e.sources,
         tests: e.expectedBy, names: s.tests.cases.filter(t => t.expect && e.element in t.expect).slice(0, 8).map(t => t.name), more: Math.max(0, e.expectedBy - 8),
         marks: e.expectedBy === 0 ? [MARK['no-expectation']] : [],
       });
     } else if (!table) { textRows(e.element); continue; }
-    else rows.push({ key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source, tests: e.evaluatedBy, names: [], more: 0, marks: [] });
+    else rows.push({ key: e.elementId, elementId: e.elementId, element: e.element, what: `${e.kind}, ${e.logic}`, source: e.source, details: e.sources, tests: e.evaluatedBy, names: [], more: 0, marks: [] });
     for (const r of table?.rules ?? []) {
       rows.push({
-        key: `${e.elementId}:${r.rule}`, elementId: e.elementId, element: e.element, rule: r.rule, what: `Rule ${r.rule}`, source: r.source, note: r.note,
+        key: `${e.elementId}:${r.rule}`, elementId: e.elementId, element: e.element, rule: r.rule, what: `Rule ${r.rule}`, source: r.source, note: r.note, details: r.sources,
         tests: r.testCases, names: r.reachedBy, more: r.moreTestCases ?? 0,
         marks: [...(r.testCases === 0 ? [MARK['no-test']] : []), ...(!r.note ? [MARK['no-source']] : []), ...(r.assumption ? [MARK.assumption] : [])],
       });
@@ -71,6 +75,11 @@ export function CoverageDialog() {
     setState({ coverageOpen: false, flagged: r.rule === undefined ? null : { elementId: r.elementId, rules: [r.rule - 1], label: 'coverage' } });
   };
   const sum = c.summary;
+  // the sources by document: a knowledge source is its own document, and a clause belongs to the document that its data names
+  const documentNames = new Set(s.model.drgElements.filter(e => e.kind === 'knowledgeSource').map(e => e.name));
+  const documentOf = (x: SourceUse) => x.document ?? (documentNames.has(x.source) ? x.source : '');
+  const hasDocuments = c.sources.some(x => x.document);
+  const groups = [...new Set(c.sources.map(documentOf))].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b))).map(document => ({ document: document as string | null, sources: c.sources.filter(x => documentOf(x) === document && x.source !== document) })).filter(g => g.sources.length);
   const fact = (n: number, one: string, many: string, bad = n > 0) => <span class={`cov-fact${bad ? ' warn' : ''}`}><b>{n}</b> {n === 1 ? one : many}</span>;
 
   return (
@@ -99,7 +108,7 @@ export function CoverageDialog() {
                 <tr key={r.key} class={r.rule === undefined ? 'cov-element' : ''} data-coverage-row={r.key}>
                   <td>{r.rule === undefined ? <button class="link" title="Open this element" onClick={() => go(r)}>{r.element}</button> : <span class="muted">{r.element}</span>}</td>
                   <td>{r.rule === undefined ? <span class="muted small">{r.what}</span> : <button class="link" title="Open the table and mark this rule" onClick={() => go(r)}>{r.what}</button>}</td>
-                  <td title={r.inText ?? r.note}>{r.inText ? <span data-coverage-in-text>{r.inText.length > 70 ? r.inText.slice(0, 70) + '…' : r.inText}</span> : r.source ?? (r.note && !r.marks.some(m => m.id === 'assumption') ? <span class="muted" title={r.note}>{r.note.length > 40 ? r.note.slice(0, 40) + '…' : r.note}</span> : <span class="muted">–</span>)}</td>
+                  <td title={r.inText ?? r.note}>{r.inText ? <span data-coverage-in-text>{r.inText.length > 70 ? r.inText.slice(0, 70) + '…' : r.inText}</span> : r.details?.length && r.rule !== undefined ? <SourceChips sources={r.details} /> : r.source ?? (r.note && !r.marks.some(m => m.id === 'assumption') ? <span class="muted" title={r.note}>{r.note.length > 40 ? r.note.slice(0, 40) + '…' : r.note}</span> : <span class="muted">–</span>)}</td>
                   <td title={r.names.length ? r.names.join('\n') + (r.more ? `\nand ${r.more} more` : '') : undefined}>{r.inText ? <span class="muted">–</span> : r.tests}{r.rule === undefined && r.marks.length === 0 && r.names.length > 0 ? <span class="muted small"> expect a result</span> : null}</td>
                   <td>{r.marks.map(m => <span class={`pill cov-mark ${m.id}`} title={m.title}>{m.label}</span>)}</td>
                 </tr>
@@ -110,15 +119,21 @@ export function CoverageDialog() {
         {c.sources.length > 0 && (
           <section class="cov-sources" data-coverage-sources>
             <h3>Sources</h3>
+            {hasDocuments && <label class="check"><input type="checkbox" data-coverage-by-document checked={byDocument} onChange={e => setByDocument((e.target as HTMLInputElement).checked)} /> Group by document</label>}
             <table class="cov-table">
               <thead><tr><th>Source</th><th>In the model as</th><th>Test cases</th></tr></thead>
               <tbody>
-                {c.sources.map(x => (
-                  <tr key={x.source}>
-                    <td>{x.source}</td>
-                    <td>{[...x.rules.map(r => `${r.element}, rule ${r.rule}`), ...x.elements].join('; ')}</td>
-                    <td title={x.testCases.join('\n') || undefined}>{x.testCases.length || <span class="muted">–</span>}</td>
-                  </tr>
+                {(byDocument && hasDocuments ? groups : [{ document: null as string | null, sources: c.sources }]).map(g => (
+                  <>
+                    {g.document !== null && <tr class="cov-doc" data-coverage-document={g.document}><td colSpan={3}>{g.document || 'No document'}</td></tr>}
+                    {g.sources.map(x => (
+                      <tr key={x.source}>
+                        <td>{x.href ? <a class="clause link" href={x.href} target="_blank" rel="noopener noreferrer" title={`${x.document ? x.document + '\n' : ''}Click to open the text.`}>{x.source}</a> : x.source}{!byDocument && x.document && <span class="muted small"> {x.document}</span>}</td>
+                        <td>{[...x.rules.map(r => `${r.element}, rule ${r.rule}`), ...x.elements].join('; ')}</td>
+                        <td title={x.testCases.join('\n') || undefined}>{x.testCases.length || <span class="muted">–</span>}</td>
+                      </tr>
+                    ))}
+                  </>
                 ))}
               </tbody>
             </table>

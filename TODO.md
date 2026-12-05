@@ -14,6 +14,16 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 ## Now
 
+**Version 1.1.0** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan is at
+https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of
+it goes in ONE pull request, from the branch `feat/release-1.1`, and then the release 1.1.0. Done so far
+on the branch: the gap check knows the tables that collect; sources as data (the format in the model
+file, `set_source` and `set_document`, the editor, Coverage by document, the export, the two examples).
+Left: the TCK groups, the automatic update and Linux for the desktop app, the page "Code signing
+policy", the editors for boxed conditional, filter, for, some and every, static FEEL types, the five
+points for imported models, the wizard (drag rows, the key `language`, four more languages), and a view
+in a window of its own. Each new thing that ships gets its line in `docs/stability.md`.
+
 **Version 1.0.0** (Thomas, 5 December 2026: "Proceed to implement. When all done and lights are green
 cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: about 20 small pull
 requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of

@@ -944,6 +944,18 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .cov-mark { margin-right: 4px; background: var(--color-warning-bg); color: var(--color-warning-ink); border-color: transparent; }
 .cov-mark.no-test, .cov-mark.no-expectation { background: var(--color-danger-bg); color: var(--color-danger); }
 .cov-sources { display: flex; flex-direction: column; gap: 8px; }
+.cov-table tr.cov-doc td { padding-top: 12px; font-weight: 500; color: var(--fg-1); }
+/* a source: the clause as a small label; a link when the source has a web address */
+.clause { display: inline-block; padding: 0 6px; border-radius: var(--radius-sm); background: var(--color-sky-50); color: var(--fg-brand); font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap; text-decoration: none; cursor: help; }
+a.clause { cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-sky-600); text-underline-offset: 2px; }
+a.clause:hover { background: var(--color-sky-100); }
+.sources-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--fg-2); }
+.dialog.sources-dialog { width: min(640px, 100%); }
+.source-row { border: 1px solid var(--border-1); border-radius: var(--radius-md); padding: 12px; margin: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.source-line { display: flex; gap: 10px; align-items: flex-start; }
+.source-line > .btn { margin-top: 27px; }
+.source-line select.input { height: 40px; }
+.source-line .field { flex: 1 1 0; }
 .idx .no-test { position: absolute; left: 5px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-warning); }
 .ex-part { display: flex; flex-direction: column; gap: 12px; }
 .ex-head { display: flex; flex-direction: column; gap: 2px; }

@@ -18,13 +18,15 @@ import {
   addColumn, allowedLiterals, insertRule, moveColumn, moveItem, removeColumn, scopeNamesOnly, typeNames, typeOfExpression, uid,
   HIT_POLICIES, type ColumnPart, type ScopeName,
 } from '../model-ops';
-import { toast, openAsk } from '../store';
+import { toast, openAsk, setState } from '../store';
+import { readSources, ruleSources } from '../sources';
+import { SourceChips } from './SourcesDialog';
 import { lineText } from './ValueView';
 import { hasChat } from '../assistant';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu as openContextMenu } from '../copilot/ui';
-import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconRight, IconTrash, IconUp } from './icons';
+import { IconCheck, IconCopy, IconDown, IconLeft, IconPlus, IconQuote, IconRight, IconTrash, IconUp } from './icons';
 
 interface Col { part: ColumnPart; i: number }
 interface Pos { r: number; c: number }
@@ -413,6 +415,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     items: readOnly || pos.r < 0 ? [] : [
       { key: 'add', label: 'Add a rule below', icon: <IconPlus />, kbd: 'Ctrl Enter', run: () => ruleCmd.add(true) },
       { key: 'copy', label: 'Copy rule', icon: <IconCopy />, kbd: 'Ctrl D', run: ruleCmd.copy },
+      ...(owner ? [{ key: 'sources', label: 'Sources of this rule…', icon: <IconQuote />, run: () => setState({ sourcesEdit: { elementId, rule: pos.r } }) }] : []),
       { key: 'delete', label: 'Delete rule', icon: <IconTrash />, kbd: 'Alt Del', danger: true, run: ruleCmd.remove },
     ],
   });
@@ -472,6 +475,10 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
     const head = c.part === 'input' ? table.inputs[c.i].expression.text || `input ${c.i + 1}` : c.part === 'output' ? (table.outputs[c.i].name ?? `output ${c.i + 1}`) : table.annotations[c.i].name || 'note';
     return r === HEAD ? `Column ${head}` : r === TYPE ? `Type of ${head}` : r === VALS ? `Allowed values of ${head}` : r === DEF ? `Default of ${head}` : `Rule ${r + 1}, ${head}`;
   };
+  // where each rule comes from: the data of the model, used only where the text mark of the rule agrees with it
+  const owner = useMemo(() => (nested ? undefined : model.drgElements.find(e => e.id === elementId)), [model, elementId, nested]);
+  const sourceData = useMemo(() => (owner ? readSources(model, owner) : null), [model, owner]);
+  const hasSourceData = !!sourceData && Object.keys(sourceData.rules).length > 0;
   const template = `44px ${table.inputs.map(() => 'minmax(132px, 1.3fr)').join(' ')} ${table.outputs.map(() => 'minmax(120px, 1fr)').join(' ')} ${table.annotations.map(() => 'minmax(120px, 1.1fr)').join(' ')}`;
   const types = useMemo(() => typeNames(model), [model.itemDefinitions]);
   const activeIssue = a.r >= HEAD && cols[a.c] ? issueAt(a.r, cols[a.c]) : undefined;
@@ -508,7 +515,12 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
       const live = trace && column.part === 'input' ? lineText(trace.inputValues[column.i], 22) : undefined;
       content = <><span class={value ? '' : 'inferred'}>{value || inferred || 'Any'}</span>{live !== undefined && <span class="live-val" title="Value in the selected test case">{live}</span>}</>;
     } else if (kind === 'text') {
-      content = value ? <span class="plain">{value}</span> : r === HEAD ? <span class="placeholder">Name</span> : null;
+      // the note that has the mark of the rule: the clause is a label with the quote, and a link when the source has an address
+      const rule = r >= 0 && column.part === 'annotation' && hasSourceData && value ? table.rules[r] : undefined;
+      const own = rule && owner && rule.annotationEntries.findIndex(Boolean) === column.i ? ruleSources(model, owner, rule, sourceData!) : undefined;
+      const marked = own && !own.ignored && own.mark && own.sources.some(d => d.document || d.href || d.quote) ? /^\s*[^:]{1,60}:/.exec(value) : null;
+      content = marked ? <span class="plain"><span><SourceChips sources={own!.sources} />{value.slice(marked[0].length - 1)}</span></span>
+        : value ? <span class="plain">{value}</span> : r === HEAD ? <span class="placeholder">Name</span> : null;
     } else if (r >= 0 && column.part === 'input' && (value.trim() === '-' || value.trim() === '')) {
       content = <span class="any" title="Any value">-</span>;
     } else if (!value) {

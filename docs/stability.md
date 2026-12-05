@@ -27,6 +27,23 @@ Files with the ending `.yml` are read and written as the files with the ending `
 
 The source of a rule stays a mark in text in 1.x. It does not move to other data in the file.
 
+### Source data (since version 1.1)
+
+A model file can also say more about a source than the mark can hold: the document, a web address and a
+quote. This data is an addition. The mark is still there, and it still decides.
+
+| What | Where in the file | The promise |
+|---|---|---|
+| The namespace | `https://thomasrohde.github.io/dmn-workbench/ns/1`, declared on the root element, with the prefix `dmnwb` when it is free | It does not change in 1.x. |
+| The sources of a decision or a BKM, and of the rules of its table | `<dmnwb:sources>` in the `extensionElements` of the decision or the BKM. Each `<dmnwb:source>` has `clause`, and can have `document` (`#` and the id of a knowledge source), `href` and a child `<dmnwb:quote>`. With `rule` (the id of the rule) it is a source of that rule. | These names keep their meaning. A new attribute can come in 1.x. |
+| The document of a knowledge source | The web address is the standard attribute `locationURI`. The version is `<dmnwb:document version="..."/>` in its `extensionElements`. | The same. |
+
+- A model with no source data is not changed by a save: the namespace is declared only when there is data.
+- When the mark of a rule and its data name different clauses, the mark wins. The data is not used, and
+  `get_coverage` says so with `sourceDataIgnored`.
+- Version 1.0 keeps this data when it saves a model, because it keeps the extension elements of an element.
+  It does not show it.
+
 ## The actions for an assistant
 
 The names of the actions, their fields and the names of the operations of `propose_change` are the list in

@@ -115,9 +115,11 @@ The most used operations:
 | `remove_annotation` | `annotation` |
 | `set_type` | `element`, `typeRef` |
 | `set_description` | `element`, `description?`, `question?` (at least one of the two; `""` removes it) |
+| `set_source` | `element`, `rule?`, `source` or `sources`: a clause as text, or `{clause, document?, href?, quote?}`; an empty list removes the sources |
+| `set_document` | `element` (a knowledge source), `address?`, `version?` |
 | `set_expression` | `element`, `text` |
-| `set_table` | `element`, `hitPolicy?`, `aggregation?`, `inputs` (`{expression, label?, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?}`) |
-| `add_rule` | `decision`, `when`, `then`, `note?`, `index?` |
+| `set_table` | `element`, `hitPolicy?`, `aggregation?`, `inputs` (`{expression, label?, typeRef?}`), `outputs` (`{name?, typeRef?}`), `rules` (`{when, then, note?, source?}`) |
+| `add_rule` | `decision`, `when`, `then`, `note?`, `source?`, `index?` |
 | `update_rule` | `decision`, `rule`, `when?`, `then?`, `note?` |
 | `set_cell` | `decision`, `rule`, `column`, `part?` (`input`, `output`, `annotation`), `text` |
 | `remove_rule` | `decision`, `rule` |

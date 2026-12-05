@@ -6,7 +6,8 @@
 import { noteFields, warningsOf, warningNote } from '../input-check';
 import type { State } from '../store';
 import { coverage } from '../coverage';
-import type { DmnModel } from '../engine';
+import type { DmnModel, DrgElement } from '../engine';
+import { documentVersion, ruleSources } from '../sources';
 import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL, type AnyNode } from '../model-ops';
 import { whyText } from '../describe';
 import { tableCheck } from '../insight';
@@ -64,11 +65,13 @@ export function agentExtras(s: State, action: string, input: Record<string, any>
       if (!Number.isInteger(r) || r < 0 || r >= t.rules.length) throw new Error(`Rule ${input.rule} does not exist. The table has ${t.rules.length} rules.`);
       const rule = t.rules[r];
       const check = tableCheck(model, el.id);
+      const own = model.drgElements.some(e => e.id === el.id) ? ruleSources(model, el as DrgElement, rule) : { sources: [], ignored: false };
       return {
         element: nodeLabel(el), rule: r + 1, ofRules: t.rules.length, hitPolicy: t.hitPolicy + (t.aggregation ? ' ' + t.aggregation : ''),
         when: t.inputs.map((inp, i) => ({ column: i + 1, expression: inp.expression.text.trim(), label: inp.label, typeRef: inp.expression.typeRef, cell: rule.inputEntries[i]?.text ?? '-' })),
         then: t.outputs.map((o, i) => ({ column: i + 1, name: o.name ?? o.label ?? `Output ${i + 1}`, typeRef: o.typeRef, cell: rule.outputEntries[i]?.text ?? '' })),
         note: rule.annotationEntries.filter(Boolean).join('; ') || undefined,
+        ...(own.sources.some(d => d.document || d.href || d.quote) ? { sources: own.sources } : {}), ...(own.ignored ? { sourceDataIgnored: true } : {}),
         asText: ruleLines(t, r).map(l => l.trim()).join('\n'),
         problems: s.issues.filter(i => i.elementId === el.id && i.cell?.rule === r).map(i => i.message),
         overlaps: check.overlaps.filter(o => o.rules.includes(r)).map(o => ({ rules: o.rules.map(x => x + 1), outputsDiffer: o.conflict, description: o.description, exampleInputs: o.example })),
@@ -101,14 +104,16 @@ export function agentExtras(s: State, action: string, input: Record<string, any>
       if (el && !model.drgElements.some(e => e.id === el.id)) throw new Error(`"${nodeLabel(el)}" is an element of an imported model. get_coverage reads the model that is open: open the file of the imported model for its coverage.`);
       const c = coverage(model, s.tests, s.results, el?.id);
       const { summary, tables, elements, sources, ...lists } = c;
+      const documents = model.drgElements.filter(e => e.kind === 'knowledgeSource').map(e => ({ name: e.name, address: (e.kind === 'knowledgeSource' && e.locationURI) || undefined, version: documentVersion(model, e) }));
       // the summary and the short lists come first: they say what needs attention
       return {
         ...(el ? { element: nodeLabel(el) } : {}), summary,
         ...(summary.testCasesWithWarnings ? { warning: warningNote(summary.testCasesWithWarnings) } : {}),
         ...lists, sources,
+        ...(documents.length ? { documents } : {}),
         tables: tables.map(({ elementId: _id, ...t }) => t),
         elements: elements.map(({ elementId: _id, ...e }) => e),
-        howToRead: 'A test case reaches a rule when every input cell of the rule matches. The source of a rule is the first part of its note, up to the first colon. A note that starts with "Assumption:" marks a rule that the text does not have. The source of an element is "Source: ..." in its description or in a note on the diagram, or a knowledge source that it is linked to. A test case carries a source when its name starts with it.',
+        howToRead: 'A test case reaches a rule when every input cell of the rule matches. The source of a rule is the first part of its note, up to the first colon. A note that starts with "Assumption:" marks a rule that the text does not have. The source of an element is "Source: ..." in its description or in a note on the diagram, or a knowledge source that it is linked to. A test case carries a source when its name starts with it. "sources" on a rule or an element is the source data: the document, the web address and the quote of each clause. The text mark decides the clause: with "sourceDataIgnored" the note of the rule names another clause than its data, and the data is not used. Change a source with propose_change: set_source.',
       };
     }
     case 'get_test_cases': {

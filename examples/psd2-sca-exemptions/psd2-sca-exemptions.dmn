@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="psd2_sca_exemptions" name="PSD2: exemptions from strong customer authentication" namespace="https://example.org/dmn/psd2-sca-exemptions">
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="psd2_sca_exemptions" name="PSD2: exemptions from strong customer authentication" namespace="https://example.org/dmn/psd2-sca-exemptions" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1">
   <description>A worked example for DMN Workbench. The model decides if a payment service provider must apply strong customer authentication (SCA), or if an exemption of Chapter III of Commission Delegated Regulation (EU) 2018/389 applies. It follows the text as amended by Delegated Regulation (EU) 2022/2360, which applies from 25 July 2023. The decision &quot;Strong customer authentication&quot; is the result. The decision &quot;SCA guide&quot; drives the wizard: it asks one question at a time. This is an example. It is not legal advice.</description>
   <itemDefinition id="t_tAction" name="tAction">
     <description>What the payment service user does.</description>
@@ -371,10 +371,16 @@ Assumption: &quot;complies with Article 2&quot; and &quot;monitors fraud data&qu
   </inputData>
   <knowledgeSource id="ks_rts" name="Delegated Regulation (EU) 2018/389, Chapter III and Annex" locationURI="https://eur-lex.europa.eu/eli/reg_del/2018/389/oj">
     <description>Commission Delegated Regulation (EU) 2018/389 of 27 November 2017, regulatory technical standards for strong customer authentication and common and secure open standards of communication. Official Journal L 69, 13.3.2018, p. 23. The model follows Articles 10 to 18 and the Annex, with Articles 2 and 19 to 21. © European Union. Reuse is allowed under CC BY 4.0.</description>
+    <extensionElements>
+      <dmnwb:document version="Official Journal L 69, 13.3.2018, p. 23"/>
+    </extensionElements>
     <type>Regulation of the European Union</type>
   </knowledgeSource>
   <knowledgeSource id="ks_amend" name="Delegated Regulation (EU) 2022/2360 (new Art. 10 and Art. 10a)" locationURI="https://eur-lex.europa.eu/eli/reg_del/2022/2360/oj">
     <description>Commission Delegated Regulation (EU) 2022/2360 of 3 August 2022. It replaced Article 10 and added Article 10a of Regulation (EU) 2018/389 (the 90-day exemption for account access). Official Journal L 312, 5.12.2022, p. 1. It applies from 25 July 2023. © European Union. Reuse is allowed under CC BY 4.0.</description>
+    <extensionElements>
+      <dmnwb:document version="Official Journal L 312, 5.12.2022, p. 1. It applies from 25 July 2023"/>
+    </extensionElements>
     <type>Regulation of the European Union</type>
   </knowledgeSource>
   <businessKnowledgeModel id="bkm_limits" name="Cumulative limits">
@@ -382,6 +388,16 @@ Assumption: &quot;complies with Article 2&quot; and &quot;monitors fraud data&qu
 Source: Art. 16(a) to (c)
 Articles 11 and 16 have the same form: a limit for the amount of the payment, and then a limit for the total of the earlier payments or a limit for their number. This function has the form. Each article gives its own numbers.
 Assumption: the text says &quot;(a) and (b) or (c)&quot;. The model reads it as &quot;(a), and one of (b) and (c)&quot;: the amount limit always applies, and it is enough that the total or the number is in its limit.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 11(a) to (c)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 16(a) to (c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_limits_r1" clause="Point (a)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_limits_r2" clause="Points (a), (b)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_limits_r3" clause="Points (a), (c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_limits_r4" clause="Points (b), (c)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <variable name="Cumulative limits" typeRef="boolean"/>
     <encapsulatedLogic>
       <formalParameter name="amount" typeRef="number"/>
@@ -437,6 +453,15 @@ Assumption: the text says &quot;(a) and (b) or (c)&quot;. The model reads it as 
     <description>Source: Art. 10(1)
 Source: Art. 10a(1)
 Articles 10 and 10a use the same words for the information: the balance, or the payment transactions of the last 90 days, of one or more designated payment accounts, without disclosure of sensitive payment data.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_limited_r1" clause="Art. 10(1)(a), (b); Art. 10a(1)(a), (b)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_limited_r2" clause="Art. 10(1); Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_limited_r3" clause="Art. 10(1); Art. 10a(1)" document="#ks_amend"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Is the access limited to the information that Art. 10(1) and Art. 10a(1) name?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Limited account information" typeRef="boolean"/>
@@ -474,6 +499,15 @@ Articles 10 and 10a use the same words for the information: the balance, or the 
     <description>Source: Art. 10(2)
 Source: Art. 10a(2)
 Both articles stop the exemption in two cases: the first access, and when more than 180 days have elapsed since the last access with SCA. Before 25 July 2023 the limit was 90 days.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 10(2)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 10a(2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_renewal_r1" clause="Art. 10(2)(a); Art. 10a(2)(a)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_renewal_r2" clause="Art. 10(2)(b); Art. 10a(2)(b)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_renewal_r3" clause="Art. 10(2); Art. 10a(2)" document="#ks_amend"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Must SCA be applied again for the access to payment account information?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Renewal of SCA is due" typeRef="boolean"/>
@@ -514,6 +548,19 @@ Source: Art. 10a(3)
 Art. 10a is not a permission as the other exemptions are. Paragraph 1 says that the provider &quot;shall not apply&quot; SCA. Paragraph 2 says when SCA is applied again. Paragraph 3 allows SCA when there are reasons that relate to fraud.
 Assumption: Art. 10a does not depend on Article 2 or on Art. 21(1). Art. 10a does not name Article 2, and Art. 21(1) is about a provider that wants to &quot;make use of&quot; an exemption. Art. 10a(1) is a duty.
 Assumption: when paragraph 2 and paragraph 3 apply at the same time, paragraph 2 wins: SCA is applied.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 10a(2)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 10a(3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r1" clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r2" clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r3" clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r4" clause="Art. 10a(2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r5" clause="Art. 10a(3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_aisp_r6" clause="Art. 10a(1)" document="#ks_amend"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>What does Art. 10a say for this access?</question>
     <allowedAnswers>Does not apply, SCA must not be applied, SCA is applied, SCA is allowed</allowedAnswers>
     <variable name="Access through an account information service provider" typeRef="tAispRule"/>
@@ -601,6 +648,20 @@ Assumption: when paragraph 2 and paragraph 3 apply at the same time, paragraph 2
 Source: Art. 10(2)
 Source: Art. 21(1)
 The exemption for a user who accesses its payment account online, directly with the account servicing payment service provider.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 10(2)" document="#ks_amend"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_direct_r1" clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_direct_r2" clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_direct_r3" clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_direct_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_direct_r5" clause="Art. 10(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_direct_r6" clause="Art. 10(2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_direct_r7" clause="Art. 10(1), (2)" document="#ks_amend"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 10 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Direct account access exemption" typeRef="boolean"/>
@@ -708,6 +769,18 @@ The exemption for a user who accesses its payment account online, directly with 
 Source: Art. 21(1)
 Contactless payments at a point of sale: at most EUR 50, and a total of at most EUR 150 for the earlier contactless payments since the last SCA, or at most five payments in a row since the last SCA.
 Assumption: the number of Art. 11(c) counts this payment too, so at most four earlier payments. Art. 11(b) and Art. 16(c) say &quot;previous&quot;, and Art. 11(c) does not. This is the stricter reading.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 11" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r1" clause="Art. 11" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r2" clause="Art. 11" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r3" clause="Art. 11" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r5" clause="Art. 11(a) to (c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_contactless_r6" clause="Art. 11(a) to (c)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 11 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Contactless exemption" typeRef="boolean"/>
@@ -793,6 +866,18 @@ Assumption: the number of Art. 11(c) counts this payment too, so at most four ea
     <description>Source: Art. 12
 Source: Art. 21(1)
 Payments at an unattended payment terminal for a transport fare or a parking fee. The article has no limit for the amount.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r1" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r2" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r3" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r4" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r5" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_unattended_r6" clause="Art. 12" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 12 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Unattended terminal exemption" typeRef="boolean"/>
@@ -876,6 +961,17 @@ Payments at an unattended payment terminal for a transport fare or a parking fee
     <description>Source: Art. 13(2)
 Source: Art. 21(1)
 Payments to a payee on a list of trusted beneficiaries that the payer made before. &quot;General authentication requirements&quot; is the title of Article 2, so the model reads these words as Article 2.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_trusted_r1" clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_trusted_r2" clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_trusted_r3" clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_trusted_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_trusted_r5" clause="Art. 13(2)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 13(2) apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Trusted beneficiary exemption" typeRef="boolean"/>
@@ -942,6 +1038,17 @@ Payments to a payee on a list of trusted beneficiaries that the payer made befor
     <description>Source: Art. 14(2)
 Source: Art. 21(1)
 The payments of a series of recurring transactions with the same amount and the same payee, after the first one. &quot;General authentication requirements&quot; is the title of Article 2.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 14(2)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_recurring_r1" clause="Art. 14(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_recurring_r2" clause="Art. 14(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_recurring_r3" clause="Art. 14(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_recurring_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_recurring_r5" clause="Art. 14(2)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 14(2) apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Recurring transaction exemption" typeRef="boolean"/>
@@ -1008,6 +1115,19 @@ The payments of a series of recurring transactions with the same amount and the 
     <description>Source: Art. 15
 Source: Art. 21(1)
 Credit transfers between accounts that the same natural or legal person holds at the same account servicing payment service provider.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r1" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r2" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r3" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r4" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r5" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r6" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_same_r7" clause="Art. 15" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 15 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Same person exemption" typeRef="boolean"/>
@@ -1110,6 +1230,17 @@ Credit transfers between accounts that the same natural or legal person holds at
     <description>Source: Art. 16
 Source: Art. 21(1)
 Remote payments of low value: at most EUR 30, and a total of at most EUR 100 for the earlier remote payments since the last SCA, or at most five earlier remote payments since the last SCA. Art. 16 does not name Article 2, so the model does not ask for it here.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 16" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_low_r1" clause="Art. 16" document="#ks_rts"/>
+        <dmnwb:source rule="dt_low_r2" clause="Art. 16" document="#ks_rts"/>
+        <dmnwb:source rule="dt_low_r3" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_low_r4" clause="Art. 16(a) to (c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_low_r5" clause="Art. 16(a) to (c)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 16 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Low-value exemption" typeRef="boolean"/>
@@ -1178,6 +1309,17 @@ Remote payments of low value: at most EUR 30, and a total of at most EUR 100 for
     <description>Source: Art. 17
 Source: Art. 21(1)
 Payments of legal persons through dedicated payment processes or protocols that only payers who are not consumers can use, when the competent authorities are satisfied with their security. Art. 17 does not name Article 2, so the model does not ask for it here.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_corporate_r1" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_corporate_r2" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_corporate_r3" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_corporate_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_corporate_r5" clause="Art. 17" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 17 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Corporate process exemption" typeRef="boolean"/>
@@ -1244,6 +1386,20 @@ Payments of legal persons through dedicated payment processes or protocols that 
     <description>Source: Annex
 Source: Art. 18(2)(a)
 The highest exemption threshold value (ETV) of the Annex that the fraud rate of the provider allows, in EUR. 0 when the fraud rate allows no exemption. The Annex writes the rates with a comma: 0,01 % is 0.01 here.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Annex" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 18(2)(a)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r1" clause="Annex, row EUR 500" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r2" clause="Annex, row EUR 250" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r3" clause="Annex, row EUR 100" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r4" clause="Art. 18(2)(a)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r5" clause="Annex, row EUR 500" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r6" clause="Annex, row EUR 250" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r7" clause="Annex, row EUR 100" document="#ks_rts"/>
+        <dmnwb:source rule="dt_etv_r8" clause="Art. 18(2)(a)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Up to which amount, in EUR, does the fraud rate of the provider allow the exemption of Art. 18?</question>
     <allowedAnswers>0, 100, 250, 500</allowedAnswers>
     <variable name="Exemption threshold value" typeRef="number"/>
@@ -1318,6 +1474,14 @@ The highest exemption threshold value (ETV) of the Annex that the fraud rate of 
   <decision id="d_lowrisk" name="Low level of risk">
     <description>Source: Art. 18(2)
 A payment poses a low level of risk when all three conditions are met: the fraud rate is at or below a reference fraud rate (a), the amount does not exceed the related exemption threshold value (b), and the real time risk analysis found none of six indicators (c). The factors that the risk scoring must use (Art. 18(3)) are a duty of the provider. They are not in the model.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 18(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_lowrisk_r1" clause="Art. 18(2)(a), (b)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_lowrisk_r2" clause="Art. 18(2)(c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_lowrisk_r3" clause="Art. 18(2)(a) to (c)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the payment pose a low level of risk as Art. 18(2) says?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Low level of risk" typeRef="boolean"/>
@@ -1359,6 +1523,20 @@ Source: Art. 20(2), (3)
 Source: Art. 21(1)
 Remote payments that the transaction risk analysis of the provider identifies as low risk.
 Assumption: Art. 20(2) and (3) are one yes/no value, &quot;risk analysis exemption ceased&quot;. The text has a rule for each threshold range: stop after two quarters in a row above the reference fraud rate, and start again after one quarter at or below it.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 18(1)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 20(2), (3)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r1" clause="Art. 18(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r2" clause="Art. 18(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r3" clause="Art. 18(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r4" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r5" clause="Art. 20(2), (3)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r6" clause="Art. 18(1), (2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_tra_r7" clause="Art. 18(1), (2)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Does the exemption of Art. 18 apply?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="Risk analysis exemption" typeRef="boolean"/>
@@ -1461,6 +1639,21 @@ Assumption: Art. 20(2) and (3) are one yes/no value, &quot;risk analysis exempti
   <decision id="d_exemptions" name="Exemptions that apply">
     <description>Source: Chapter III
 The list of each exemption that applies. More than one exemption can apply to one payment. The list is empty when none applies. The hit policy is COLLECT: each rule that matches adds its article.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Chapter III" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r1" clause="Art. 10(1), (2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_exemptions_r2" clause="Art. 10a(1), (3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_exemptions_r3" clause="Art. 11" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r4" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r5" clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r6" clause="Art. 14(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r7" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r8" clause="Art. 16" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r9" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_exemptions_r10" clause="Art. 18" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Which exemptions of Chapter III apply?</question>
     <variable name="Exemptions that apply" typeRef="tExemptions"/>
     <informationRequirement id="ir_d_exemptions_1"><requiredDecision href="#d_direct"/></informationRequirement>
@@ -1653,6 +1846,17 @@ The list of each exemption that applies. More than one exemption can apply to on
     <description>Source: Art. 13(1)
 Source: Art. 14(1)
 Two paragraphs of Chapter III are not exemptions. They say that the provider &quot;shall apply&quot; SCA: when the payer creates or amends a list of trusted beneficiaries, and when the payer creates, amends or initiates for the first time a series of recurring transactions.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Art. 13(1)" document="#ks_rts"/>
+        <dmnwb:source clause="Art. 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_always_r1" clause="Art. 13(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_always_r2" clause="Art. 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_always_r3" clause="Art. 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_always_r4" clause="Art. 13(1), 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_always_r5" clause="Art. 13(1), 14(1)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Is this an action for which Art. 13(1) or Art. 14(1) says that SCA is applied?</question>
     <allowedAnswers>true, false</allowedAnswers>
     <variable name="SCA always applies" typeRef="boolean"/>
@@ -1703,6 +1907,16 @@ Two paragraphs of Chapter III are not exemptions. They say that the provider &qu
 The result of the model. &quot;Not required&quot; is a permission: the provider is allowed not to apply SCA, and it can still apply it. &quot;Must not be applied&quot; comes only from Art. 10a(1).
 Assumption: the duties of Art. 13(1) and Art. 14(1) win when an exemption applies at the same time, for example for the first payment of a series to a trusted beneficiary. The text does not say which one wins. This is the stricter reading.
 Assumption: each action in this model is in the scope of Art. 97(1) of Directive (EU) 2015/2366, so SCA is required when no exemption applies. The Directive is not a part of this model.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Chapter III" document="#ks_rts"/>
+        <dmnwb:source rule="dt_sca_r1" clause="Art. 13(1), 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_sca_r2" clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_sca_r3" clause="Art. 10a(2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_sca_r4" clause="Art. 10a(3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_sca_r5" clause="Chapter III" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Must the payment service provider apply strong customer authentication?</question>
     <allowedAnswers>Required, Not required, Must not be applied</allowedAnswers>
     <variable name="Strong customer authentication" typeRef="tResult"/>
@@ -1795,6 +2009,11 @@ Assumption: each action in this model is in the scope of Art. 97(1) of Directive
   <businessKnowledgeModel id="bkm_default" name="Answer with default">
     <description>Source: design of this example
 Gives the answer when the question is answered. Gives the default when it is not.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <variable name="Answer with default"/>
     <encapsulatedLogic>
       <formalParameter name="answer"/>
@@ -1807,6 +2026,11 @@ Gives the answer when the question is answered. Gives the default when it is not
   <businessKnowledgeModel id="bkm_inputs" name="Check inputs">
     <description>Source: design of this example
 Makes the five inputs of the decision service &quot;SCA check&quot; from the answers of the wizard. An answer that is given is used as it is. An open answer gets the most favourable value when &quot;best case&quot; is true, and the least favourable value when it is false. Most favourable: the value that helps an exemption, for example an amount of 0 or &quot;complies with Article 2&quot;. The kind of payment and the channel have no favourable value: the guide asks for them first.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <variable name="Check inputs" typeRef="tCheckInputs"/>
     <encapsulatedLogic>
       <formalParameter name="answers" typeRef="tAnswers"/>
@@ -1859,6 +2083,21 @@ Makes the five inputs of the decision service &quot;SCA check&quot; from the ans
   <businessKnowledgeModel id="bkm_title" name="Exemption title">
     <description>Source: Chapter III
 The name of an exemption for the wizard: its article and the title of the article. Three long titles are shorter here.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="Chapter III" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r1" clause="Art. 10, title" document="#ks_amend"/>
+        <dmnwb:source rule="dt_title_r2" clause="Art. 10a, title" document="#ks_amend"/>
+        <dmnwb:source rule="dt_title_r3" clause="Art. 11, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r4" clause="Art. 12, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r5" clause="Art. 13, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r6" clause="Art. 14, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r7" clause="Art. 15, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r8" clause="Art. 16, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r9" clause="Art. 17, title" document="#ks_rts"/>
+        <dmnwb:source rule="dt_title_r10" clause="Art. 18, title" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <variable name="Exemption title" typeRef="string"/>
     <encapsulatedLogic>
       <formalParameter name="exemption" typeRef="tExemption"/>
@@ -1924,6 +2163,11 @@ The name of an exemption for the wizard: its article and the title of the articl
   <decision id="d_answers" name="Guide answers">
     <description>Source: design of this example
 The answers of the wizard so far, with one field for each question. A field that has no answer yet is null. The other decisions of the guide read this decision, so that an open answer is &quot;no value&quot; and not an error.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Which answers did the user give so far?</question>
     <variable name="Guide answers" typeRef="tAnswers"/>
     <informationRequirement id="ir_d_answers_1"><requiredInput href="#in_intake"/></informationRequirement>
@@ -1960,6 +2204,11 @@ The answers of the wizard so far, with one field for each question. A field that
     <description>Source: design of this example
 Runs the decision service &quot;SCA check&quot; two times with the answers so far: one time with the least favourable value for each open answer, and one time with the most favourable value. When the two results are the same, no later answer can change the result, and the guide stops. An exemption is open when it applies in the best case and not in the worst case. The guide asks only the questions of open exemptions.
 The guide has no limits or rules of its own. Each result comes from the decisions of the regulation.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>What do the answers so far tell?</question>
     <variable name="Guide outlook" typeRef="tOutlook"/>
     <informationRequirement id="ir_d_outlook_1"><requiredDecision href="#d_answers"/></informationRequirement>
@@ -1993,6 +2242,41 @@ else {
   <decision id="d_questions" name="Guide questions">
     <description>Source: design of this example
 The questions of the route, in the order in which the guide asks them. Each rule is one question: its key in the wizard sidecar, the field of &quot;intake&quot; that gets the answer, and the exemptions that need the answer. The hit policy is RULE ORDER: the result is the list of the rules that match, in the order of the table. A rule matches when the answers so far put the question on the route.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r1" clause="Chapter III" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r2" clause="Art. 10(1), Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r3" clause="Art. 10(1)(a), (b); Art. 10a(1)(a), (b)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r4" clause="Art. 10(1); Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r5" clause="Art. 10(2)(a); Art. 10a(2)(a)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r6" clause="Art. 10(2)(b); Art. 10a(2)(b)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r7" clause="Art. 10a(3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_questions_r8" clause="Art. 14(1), (2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r9" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r10" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r11" clause="Art. 2" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r12" clause="Art. 2" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r13" clause="Art. 11, 12, 16, 18" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r14" clause="Art. 15, Art. 18(2)(a) and Annex" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r15" clause="Art. 13(2)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r16" clause="Art. 11(a)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r17" clause="Art. 11(b)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r18" clause="Art. 11(c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r19" clause="Art. 12" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r20" clause="Art. 16(a), Art. 18(2)(b)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r21" clause="Art. 16(b)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r22" clause="Art. 16(c)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r23" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r24" clause="Art. 15" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r25" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r26" clause="Art. 17" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r27" clause="Art. 18(2)(a) and Annex" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r28" clause="Art. 18(2)(a) and Annex" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r29" clause="Art. 20(2), (3)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_questions_r30" clause="Art. 18(2)(c)" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>Which questions are on the route for the answers so far?</question>
     <variable name="Guide questions" typeRef="tGuideQuestions"/>
     <informationRequirement id="ir_d_questions_1"><requiredDecision href="#d_answers"/></informationRequirement>
@@ -2318,6 +2602,20 @@ The questions of the route, in the order in which the guide asks them. Each rule
   <decision id="d_reason" name="Guide reason">
     <description>Source: design of this example
 The main reason for the result of the guide, as a short code. The wizard sidecar has a sentence for each code. The hit policy is FIRST: the rules are in the order of their priority, and the first rule that matches gives the reason.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r1" clause="Art. 13(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r2" clause="Art. 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r3" clause="Art. 14(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r4" clause="Art. 10a(1)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_reason_r5" clause="Art. 10a(2)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_reason_r6" clause="Art. 10a(3)" document="#ks_amend"/>
+        <dmnwb:source rule="dt_reason_r7" clause="Chapter III" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r8" clause="Art. 21(1)" document="#ks_rts"/>
+        <dmnwb:source rule="dt_reason_r10" clause="Chapter III" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>What is the main reason for the result?</question>
     <variable name="Guide reason" typeRef="string"/>
     <informationRequirement id="ir_d_reason_1"><requiredDecision href="#d_answers"/></informationRequirement>
@@ -2435,6 +2733,11 @@ The main reason for the result of the guide, as a short code. The wizard sidecar
   <decision id="d_guide" name="SCA guide">
     <description>Source: design of this example
 The intake decision of the wizard. It reads the answers so far and gives the next step: the action &quot;ASK&quot; with the key of the next question, or a result. The results are SCA_REQUIRED, SCA_NOT_REQUIRED and SCA_MUST_NOT_BE_APPLIED, with the reason in &quot;basis&quot;. The guide asks the first question of &quot;Guide questions&quot; that has no answer and that can still change the result. &quot;candidateFindings&quot; has one entry for each exemption of the route, with its state: PROVISIONAL (it applies), INCOMPLETE (it can still apply) or BLOCKED (it does not apply). &quot;preferredCandidateId&quot; is the first exemption that applies. The wizard format gives these names. The last fields are fixed values that the wizard format needs.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="design of this example" document="#ks_rts"/>
+      </dmnwb:sources>
+    </extensionElements>
     <question>What does the guide ask next, or which result does it give?</question>
     <allowedAnswers>action &quot;ASK&quot; with a question, or one of &quot;SCA_REQUIRED&quot;, &quot;SCA_NOT_REQUIRED&quot;, &quot;SCA_MUST_NOT_BE_APPLIED&quot;</allowedAnswers>
     <variable name="SCA guide"/>

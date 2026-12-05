@@ -20,6 +20,7 @@ import { openHelp } from '../help/nav';
 import { AskDialog, AnswerPanel, ConfirmDialog, HelpSheet } from './Dialogs';
 import { ExportDialog } from '../export/ExportDialog';
 import { CoverageDialog } from './CoverageDialog';
+import { SourcesDialog } from './SourcesDialog';
 import { TilesView } from './TilesView';
 import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
 import { ValueViewer } from './ValueView';
@@ -202,7 +203,7 @@ export function App() {
       }
       // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
       // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
-      if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen)) { e.preventDefault(); setState({ exportOpen: false, coverageOpen: false }); return; }
+      if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen || s.sourcesEdit)) { e.preventDefault(); setState(s.sourcesEdit ? { sourcesEdit: null } : { exportOpen: false, coverageOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
       if (mod && key === 'k' && !e.defaultPrevented) { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }
@@ -267,6 +268,7 @@ export function App() {
       {s.goTo && <GoTo narrow={narrow} />}
       {s.exportOpen && s.model && <ExportDialog />}
       {s.coverageOpen && s.model && <CoverageDialog />}
+      {s.sourcesEdit && s.model && <SourcesDialog />}
       {s.importsPanel && s.model && <ImportsPanel />}
       {s.ask && <AskDialog />}
       <CopilotHost />

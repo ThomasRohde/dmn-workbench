@@ -35,7 +35,9 @@ function codeLines(s: string, inTable: boolean): string[] {
 }
 /** FEEL in a table cell. */
 const codeCell = (s: string) => codeLines(s, true).join('<br>');
-const cell = (c: Cell) => (c.code ? codeCell(c.text) : inCell(c.text)) + (c.detail ? '<br>' + codeCell(c.detail) : '');
+/** A text as a link, when it has a web address. The address is in angle brackets, so a bracket in it is a part of it. */
+const linked = (md: string, href: string | undefined) => (href && /^https?:\/\/[^\s<>]+$/i.test(href) ? `[${md}](<${href}>)` : md);
+const cell = (c: Cell) => linked(c.code ? codeCell(c.text) : inCell(c.text), c.href) + (c.detail ? '<br>' + codeCell(c.detail) : '');
 
 const PART = { when: 'When', then: 'Then', note: 'Note' } as const;
 
@@ -62,7 +64,7 @@ export function toMarkdown(blocks: Block[], diagram?: string | null): string {
     switch (b.kind) {
       case 'heading': out.push(`${'#'.repeat(b.level)} ${plainText(b.text.replace(/\r?\n/g, ' '))}`); break;
       case 'para': out.push(b.soft ? b.text.split(/\r?\n/).map(l => `_${plainText(l.trim())}_`).join('  \n') : plainText(b.text).replace(/\r?\n/g, '  \n')); break;
-      case 'facts': out.push(b.rows.map(r => `- **${plainText(r.label)}:** ${r.code ? codeLines(r.value, false).filter(Boolean).join('; ') : plainText(r.value.replace(/\r?\n/g, ' '))}`).join('\n')); break;
+      case 'facts': out.push(b.rows.map(r => `- **${plainText(r.label)}:** ${linked(r.code ? codeLines(r.value, false).filter(Boolean).join('; ') : plainText(r.value.replace(/\r?\n/g, ' ')), r.href)}`).join('\n')); break;
       case 'table': out.push(table(b)); break;
       case 'code': out.push(fenced(b.text)); break;
       case 'diagram':
