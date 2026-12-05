@@ -22,5 +22,7 @@ const common = {
 };
 await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs' });
 await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs' });
+// the code view of the pages (CodeMirror), for the browser of the app
+await build({ absWorkingDir: here, bundle: true, platform: 'browser', format: 'iife', target: 'chrome120', minify: true, legalComments: 'none', entryPoints: ['page-src/code.js'], outfile: 'pages/code.js', logLevel: 'info' });
 // the bridge for an assistant that starts a command (see src/bridge.ts)
 await build({ ...common, entryPoints: ['src/bridge.ts'], outfile: 'dist/bridge.cjs' });

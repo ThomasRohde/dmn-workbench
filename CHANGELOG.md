@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The window "Connect an assistant" is wider.** The settings are on the left. The steps, the address,
+  the token and the check box "Ask for the token" are on the right. You see all of it with no scroll.
+- **The settings text is in a code view.** It has the colours of JSON. You can select text in it, but
+  you cannot change it.
+- **Copy is an icon.** The settings, the address and the token each have a copy icon. The icon turns
+  into a check mark for a moment when the text is on the clipboard.
+
 ## [0.8.3] - 2026-12-05
 
 ### Added

@@ -4,19 +4,27 @@ const $ = id => document.getElementById(id);
 let info = null;
 let chosen = 0;
 let timer = 0;
+const code = window.codeView($('config'), 'The settings text for your assistant');
+// for the test of the app: the text that the code view shows
+window.configText = () => code.text();
 
 function said(text) {
   $('copied').textContent = text;
   clearTimeout(timer);
   timer = setTimeout(() => { $('copied').textContent = ''; }, 2500);
 }
-const copy = (text, what) => bridge.call('connect:copy', text).then(() => said(what + ' copied.'));
+// the icon of the button is a check mark for a moment, so that the user sees that it worked
+const copy = (button, text, what) => bridge.call('connect:copy', text).then(() => {
+  said(what + ' copied.');
+  button.classList.add('done');
+  setTimeout(() => button.classList.remove('done'), 1600);
+});
 
 function drawConfig() {
   const config = info.configs[chosen];
   [...$('tabs').children].forEach((tab, i) => { tab.setAttribute('aria-selected', String(i === chosen)); tab.tabIndex = i === chosen ? 0 : -1; });
   $('where').textContent = config.where;
-  $('config').textContent = config.text;
+  code.set(config.text);
 }
 
 async function draw() {
@@ -51,9 +59,9 @@ $('tabs').addEventListener('keydown', event => {
   drawConfig();
   $('tabs').children[chosen].focus();
 });
-$('copy-config').addEventListener('click', () => copy(info.configs[chosen].text, 'Settings'));
-$('copy-url').addEventListener('click', () => copy(info.url, 'Address'));
-$('copy-token').addEventListener('click', () => copy(info.token, 'Token'));
+$('copy-config').addEventListener('click', event => copy(event.currentTarget, info.configs[chosen].text, 'Settings'));
+$('copy-url').addEventListener('click', event => copy(event.currentTarget, info.url, 'Address'));
+$('copy-token').addEventListener('click', event => copy(event.currentTarget, info.token, 'Token'));
 $('show-token').addEventListener('click', () => {
   const show = $('token').type === 'password';
   $('token').type = show ? 'text' : 'password';
