@@ -119,12 +119,14 @@ export function applyExtraOperation(model: DmnModel, op: Op, tests: TestsDoc | n
       if (op.allowedValues !== undefined) def.allowedValues = values(op.allowedValues, def.allowedValues);
       // a rename comes first, so that "fields" can use the new name in the same operation
       for (const r of Array.isArray(op.renameFields) ? op.renameFields : []) {
-        const unknown = Object.keys(r ?? {}).filter(k => k !== 'from' && k !== 'to');
-        if (!r?.from || !r?.to || unknown.length) throw new Error('Each entry of renameFields of update_type is {from, to}: the name of the field now, and its new name.');
+        const unknown = Object.keys(r ?? {}).filter(k => k !== 'from' && k !== 'to' && k !== 'allowUnsure');
+        if (!r?.from || !r?.to || unknown.length) throw new Error('Each entry of renameFields of update_type is {from, to, allowUnsure?}: the name of the field now, and its new name.');
         const index = def.components.findIndex(x => x.name === r.from);
         if (index < 0) throw new Error(`The data type "${def.name}" has no field "${r.from}".`);
         const result = renameField(model, tests, def, index, String(r.to));
         if (result.error) throw new Error(result.error);
+        // a use that cannot be changed for sure must not pass in silence: the model would break with no message
+        if (result.unsure.length && r.allowUnsure !== true) throw new Error(`The field "${r.from}" of "${def.name}" was not renamed, because ${result.unsure.map(n => `"${n}"`).join(', ')} may use it in a way that cannot be changed for sure (a value of a type that is not known, a context that builds the value, or text with a syntax error). Send the rename with "allowUnsure: true" and, in the same proposal, the new text of ${result.unsure.length === 1 ? 'that element' : 'those elements'} with set_expression or set_cell.`);
       }
       for (const f of Array.isArray(op.fields) ? op.fields : []) {
         if (!f?.name) throw new Error('Each field of update_type needs a name.');

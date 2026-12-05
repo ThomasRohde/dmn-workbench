@@ -107,7 +107,11 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         if (expected === owner && !e.entries.some(x => !x.variable?.name) && e.entries.some(x => x.variable?.name === from)) doubt = true;
       }
       else if (e.kind === 'list') for (const item of e.items) walk(item);
-      else if (e.kind === 'relation') for (const r of e.rows) for (const c of r.cells) walk(c);
+      else if (e.kind === 'relation') {
+        for (const r of e.rows) for (const c of r.cells) walk(c);
+        // each row of a relation is a value with one field for each column
+        if (expected === owner) for (const c of e.columns) if (c.name === from) c.name = to;
+      }
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
       else if (e.kind === 'unsupported') walkXml(e.xml as XmlLike);
     };

@@ -171,7 +171,7 @@ and it takes the id of a note too. A note cannot be attached to an element of an
 | `op` | Fields | What it does |
 |---|---|---|
 | `add_type` | `name`, `typeRef?`, `allowedValues?`, `isCollection?`, `fields?` | Adds a data type. `typeRef` is the base type, for example `number` or `string`. `allowedValues` is unary tests text, for example `"Low", "High"` or `>= 18`. `fields` is a list of `{name, typeRef, allowedValues?}`. |
-| `update_type` | `name`, `typeRef?`, `allowedValues?`, `isCollection?`, `fields?`, `removeFields?`, `renameFields?` | Changes a data type. An entry of `fields` adds a field, or changes the field with that name. `removeFields` is a list of field names. An entry of `renameFields` is `{from, to}`: the new name also goes to the FEEL text, the test cases and the wizard sidecar that use the field. An empty `allowedValues` removes the allowed values. |
+| `update_type` | `name`, `typeRef?`, `allowedValues?`, `isCollection?`, `fields?`, `removeFields?`, `renameFields?` | Changes a data type. An entry of `fields` adds a field, or changes the field with that name. `removeFields` is a list of field names. An entry of `renameFields` is `{from, to, allowUnsure?}`: the new name also goes to the FEEL text, the test cases and the wizard sidecar that use the field. When a use cannot be changed for sure, the rename is refused and the answer names the elements. With `allowUnsure: true` the rename is done, and the same proposal must then correct those elements. An empty `allowedValues` removes the allowed values. |
 | `remove_type` | `name` | Removes a data type. |
 
 #### Test cases

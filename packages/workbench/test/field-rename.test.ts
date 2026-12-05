@@ -192,6 +192,36 @@ describe('the rename of a field in a model', () => {
     expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: ['Offer'] });
   });
 
+  it('an assistant gets the names of the elements that are not sure, and can then correct them in one proposal', () => {
+    const start = () => {
+      const model = loan();
+      applyOperations(model, parseTests('cases: []\n').doc, [
+        { op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] },
+        { op: 'add_element', kind: 'decision', name: 'Offer', typeRef: 'tOffer' },
+        { op: 'set_expression', element: 'Offer', text: '{rate: 5, term: 12}' },
+      ]);
+      return model;
+    };
+    expect(() => applyOperations(start(), parseTests('cases: []\n').doc, [{ op: 'update_type', name: 'tOffer', renameFields: [{ from: 'rate', to: 'interest' }] }])).toThrow(/was not renamed, because "Offer" may use it.*allowUnsure/);
+    const model = start();
+    applyOperations(model, parseTests('cases: []\n').doc, [
+      { op: 'update_type', name: 'tOffer', renameFields: [{ from: 'rate', to: 'interest', allowUnsure: true }] },
+      { op: 'set_expression', element: 'Offer', text: '{interest: 5, term: 12}' },
+    ]);
+    expect(model.itemDefinitions.find(d => d.name === 'tOffer')!.components[0].name).toBe('interest');
+  });
+
+  it('renames the column of a relation with the type', () => {
+    const model = loan();
+    applyOperations(model, parseTests('cases: []\n').doc, [{ op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] }, { op: 'add_type', name: 'tOffers', typeRef: 'tOffer', isCollection: true }]);
+    const decision = findByName(model, 'Pre-approval')! as { expression?: unknown; variable: { typeRef?: string } };
+    decision.variable.typeRef = 'tOffers';
+    decision.expression = { kind: 'relation', id: 'rel', columns: [{ name: 'rate' }, { name: 'term' }], rows: [{ cells: [{ kind: 'literal', id: 'c1', text: '5' }, { kind: 'literal', id: 'c2', text: '12' }] }] };
+    const owner = model.itemDefinitions.find(d => d.name === 'tOffer')!;
+    expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: [] });
+    expect(JSON.stringify(decision.expression)).toContain('"columns":[{"name":"interest"},{"name":"term"}]');
+  });
+
   it('refuses a rename of a field that the type does not have', () => {
     expect(() => applyOperations(loan(), parseTests('cases: []\n').doc, [{ op: 'update_type', name: 'tApplicant', renameFields: [{ from: 'nothing', to: 'x' }] }])).toThrow(/has no field "nothing"/);
   });
