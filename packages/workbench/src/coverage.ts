@@ -83,21 +83,16 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
   const tables: TableCoverage[] = [];
   const elements: ElementCoverage[] = [];
   const sources = new Map<string, SourceUse>();
-  const use = (source: string) => {
-    const key = source.toLowerCase();
+  // One entry for a clause of a document: "Art. 1" of one policy and "Art. 1" of another policy are two entries.
+  // `detail`: the source data of this use, when there is some (the document and the web address).
+  const use = (source: string, detail?: SourceDetail) => {
+    const key = source.toLowerCase() + '\n' + (detail?.document ?? '').toLowerCase();
     let s = sources.get(key);
-    if (!s) sources.set(key, (s = { source, rules: [], elements: [], testCases: [] }));
+    if (!s) sources.set(key, (s = { source, ...(detail?.document ? { document: detail.document } : {}), rules: [], elements: [], testCases: [] }));
+    if (detail?.href && !s.href) s.href = detail.href;
     return s;
   };
-  // the document and the address of a clause, from the source data: the first one that names them
-  const enrich = (details: SourceDetail[]) => {
-    for (const d of details) {
-      const s = sources.get(d.clause.toLowerCase());
-      if (!s) continue;
-      if (d.document && !s.document) s.document = d.document;
-      if (d.href && !s.href) s.href = d.href;
-    }
-  };
+  const same = (a: string, b: string) => a.replace(/[.;]$/, '').toLowerCase() === b.replace(/[.;]$/, '').toLowerCase();
 
   for (const el of model.drgElements) {
     if (el.kind !== 'decision' && el.kind !== 'bkm') continue;
@@ -124,10 +119,9 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     const texts = [el.description, ...links.filter(l => l.kind === 'association' && (l.source === el.id || l.target === el.id))
       .map(l => model.artifacts.find(a => a.kind === 'textAnnotation' && (a.id === l.source || a.id === l.target))).map(a => (a as { text?: string } | undefined)?.text)];
     const found = [...texts.flatMap(sourcesInText), ...neighbours(model, el.id).authorities.map(nodeLabel)].filter(Boolean);
-    for (const s of new Set(found)) use(s).elements.push(name);
     const data = readSources(model, el);
     const ownSources = elementSources(model, el, data).sources.filter(d => d.document || d.href || d.quote);
-    enrich(ownSources);
+    for (const s of new Set(found)) use(s, ownSources.find(d => same(d.clause, s))).elements.push(name);
 
     const evaluatedBy = tests.cases.filter((_, i) => {
       const ev = results[i]?.evaluation;
@@ -158,12 +152,11 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
       rules: t.rules.map((rule, r): RuleCoverage => {
         const note = clean(rule.annotationEntries.filter(Boolean).join('; '));
         const source = sourceOfNote(note);
-        if (source) use(source).rules.push({ element: name, rule: r + 1 });
         const own = ruleSources(model, el, rule, data);
         const details = own.sources.filter(d => d.document || d.href || d.quote);
+        if (source) use(source, own.sources.length === 1 ? details[0] : undefined).rules.push({ element: name, rule: r + 1 });
         // a rule with two clauses ("Art. 11, Art. 16") is listed under each clause too
-        if (details.length > 1) for (const d of details) use(d.clause).rules.push({ element: name, rule: r + 1 });
-        enrich(details);
+        if (own.sources.length > 1) for (const d of details) use(d.clause, d).rules.push({ element: name, rule: r + 1 });
         return {
           rule: r + 1, ...(note ? { note } : {}), ...(source ? { source } : {}), ...(details.length ? { sources: details } : {}), ...(own.ignored ? { sourceDataIgnored: true } : {}), assumption: isAssumption(note),
           testCases: reached[r].length, reachedBy: reached[r].slice(0, MAX_NAMES),
@@ -174,6 +167,18 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     });
   }
 
+  // A use with no source data (the clause as text only) goes to the entry of its document, when one document
+  // only has that clause in this model.
+  for (const [key, bare] of [...sources]) {
+    if (bare.document) continue;
+    const withDocument = [...sources.values()].filter(s => s.document && s.source.toLowerCase() === bare.source.toLowerCase());
+    if (withDocument.length !== 1) continue;
+    const to = withDocument[0];
+    to.rules.push(...bare.rules);
+    to.elements.push(...bare.elements);
+    if (!to.href && bare.href) to.href = bare.href;
+    sources.delete(key);
+  }
   // a test case carries a source by the reference at the start of its name: "Art. 16(b) at the limit"
   for (const s of sources.values()) s.testCases = tests.cases.map(c => c.name).filter(n => n.toLowerCase().startsWith(s.source.toLowerCase()));
 
@@ -195,7 +200,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     rulesWithNoSource: rules.filter(r => !r.note).map(r => ({ element: r.element, rule: r.rule })),
     assumptions: [...rules.filter(r => r.assumption).map(r => ({ element: r.element, rule: r.rule, note: r.note! })), ...inTexts],
     elementsWithNoSource: elements.filter(e => e.logic !== 'none' && !e.source).map(e => e.element),
-    sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true })),
+    sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true }) || (a.document ?? '').localeCompare(b.document ?? '')),
   };
   out.summary.rulesWithNoTest = out.rulesWithNoTest.length;
   out.summary.rulesWithNoSource = out.rulesWithNoSource.length;

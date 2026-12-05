@@ -127,7 +127,7 @@ export function CoverageDialog() {
                   <>
                     {g.document !== null && <tr class="cov-doc" data-coverage-document={g.document}><td colSpan={3}>{g.document || 'No document'}</td></tr>}
                     {g.sources.map(x => (
-                      <tr key={x.source}>
+                      <tr key={x.source + '\n' + (x.document ?? '')}>
                         <td>{x.href ? <a class="clause link" href={x.href} target="_blank" rel="noopener noreferrer" title={`${x.document ? x.document + '\n' : ''}Click to open the text.`}>{x.source}</a> : x.source}{!byDocument && x.document && <span class="muted small"> {x.document}</span>}</td>
                         <td>{[...x.rules.map(r => `${r.element}, rule ${r.rule}`), ...x.elements].join('; ')}</td>
                         <td title={x.testCases.join('\n') || undefined}>{x.testCases.length || <span class="muted">–</span>}</td>

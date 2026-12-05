@@ -163,6 +163,20 @@ describe('the text mark and the data are written together', () => {
 });
 
 describe('what a reader gets', () => {
+  it('the same clause in two documents is two sources', () => {
+    const m = loan();
+    apply(m, DOC, { op: 'add_element', kind: 'knowledgeSource', name: 'Risk handbook', address: 'https://example.org/handbook' },
+      { op: 'set_source', decision: RISK, rule: 1, source: { clause: 'Art. 1', document: 'Credit policy' } },
+      { op: 'set_source', decision: RISK, rule: 2, source: { clause: 'Art. 1', document: 'Risk handbook' } },
+      { op: 'update_rule', decision: RISK, rule: 3, note: 'Art. 1: text only' });
+    const uses = coverage(m, { cases: [] }, []).sources.filter(s => s.source === 'Art. 1');
+    expect(uses.map(s => [s.document, s.href, s.rules.map(r => r.rule)])).toEqual([
+      [undefined, undefined, [3]],
+      ['Credit policy', 'https://example.org/policy', [1]],
+      ['Risk handbook', 'https://example.org/handbook', [2]],
+    ]);
+  });
+
   it('get_coverage has the document and the address of a source, and one list of sources', () => {
     const m = loan();
     apply(m, DOC,
