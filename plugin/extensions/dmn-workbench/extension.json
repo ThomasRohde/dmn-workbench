@@ -248,9 +248,13 @@
                   "type": "object",
                   "properties": {
                     "id": {
-                      "type": [
-                        "string",
-                        "number"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        }
                       ],
                       "description": "Your id of the row, for example the row number of the data set. The answer names the row by it."
                     },
@@ -424,12 +428,89 @@
                       "description": "Rule number, from 1."
                     },
                     "when": {
-                      "description": "Input cells: an array in column order, or an object by input expression."
+                      "description": "Input cells: an array in column order, or an object by input expression.",
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        }
+                      ]
                     },
                     "then": {
-                      "description": "Output cells: an array in column order, or an object by output name."
+                      "description": "Output cells: an array in column order, or an object by output name.",
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              }
+                            ]
+                          }
+                        }
+                      ]
                     },
                     "column": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
                       "description": "set_cell and set_column: the column, as its number from 1 inside its part, or as the input expression or the output name."
                     },
                     "part": {
@@ -453,6 +534,32 @@
                       "description": "update_annotation and remove_annotation: the id of the note, or its text."
                     },
                     "position": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "right",
+                            "left",
+                            "above",
+                            "below"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "x": {
+                              "type": "number"
+                            },
+                            "y": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "x",
+                            "y"
+                          ]
+                        }
+                      ],
                       "description": "add_annotation: where the note goes: \"right\" (default), \"left\", \"above\" or \"below\" of the first element, or {x, y} on the diagram."
                     },
                     "to": {
@@ -510,6 +617,17 @@
                       "description": "set_description, add_element: the question that a decision answers (\"\" removes it)."
                     },
                     "requires": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ],
                       "description": "add_requirement: the name of the element that \"element\" reads or calls. add_element: a list of such names."
                     },
                     "usedBy": {
@@ -547,14 +665,31 @@
                       "description": "add_rule: the position of the new rule, from 1. Default: at the end."
                     },
                     "inputs": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ],
                       "description": "set_table: the input columns, each {expression, label?, typeRef?}. add_test_case, update_test_case: a value for each input data element, by name."
                     },
                     "outputs": {
                       "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
                       "description": "set_table: the output columns, each {name?, typeRef?}."
                     },
                     "rules": {
                       "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
                       "description": "set_table: the rules, each {when: [...], then: [...], note?}."
                     },
                     "expect": {
@@ -575,6 +710,9 @@
                     },
                     "fields": {
                       "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
                       "description": "add_type, update_type: the fields of a structure, each {name, typeRef?, allowedValues?}."
                     },
                     "removeFields": {
@@ -597,9 +735,47 @@
                       "description": "remove_import: also remove the uses of its elements. Without it, an import that is used is refused."
                     },
                     "path": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              }
+                            ]
+                          }
+                        }
+                      ],
                       "description": "Sidecar operations: where in the sidecar, as a list of keys and list positions ([\"steps\", 0, \"title\"]) or as text (\"steps[0].title\")."
                     },
                     "value": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
                       "description": "Sidecar operations: the new value."
                     }
                   },

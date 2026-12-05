@@ -8,6 +8,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [0.8.0] - 2026-12-05
 
+### Fixed
+
+- **The input schemas of the actions are right for every MCP client.** MCP Inspector gave warnings for two tools: `evaluate_cases` had a list of types for the id of a row, and eight fields of an operation of `propose_change` (`when`, `then`, `column`, `position`, `requires`, `inputs`, `path`, `value`) had no type. Each part of a schema now says its type, and a value with more than one form is an "anyOf" of the forms. A test keeps this for all actions.
+
 ### Added
 
 - **Tiles: place the views yourself.** "Tiles" in the top bar (Alt 6, or "Layout: tiles" in Go to)
