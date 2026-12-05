@@ -4,11 +4,14 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import type { DmnModel } from '../src/engine';
-import { connect, fieldsOf, findByName, findByNameOrImported, findNode, findType, linksOf, neighbours, removeNode, renameNode, scopeFor, typeNames, allowedList, allowedLiterals, baseType } from '../src/model-ops';
-import { syncDiagram, shapeOf } from '../src/diagram';
+import { connect, fieldsOf, findByName, findByNameOrImported, findNode, findType, importedLinks, linksOf, neighbours, removeNode, renameNode, scopeFor, typeNames, allowedList, allowedLiterals, baseType } from '../src/model-ops';
+import { edgeGeometry, syncDiagram, shapeOf } from '../src/diagram';
+import { tryCall } from '../src/insight';
+import { formStarter } from '../src/wizard/starter';
+import { renameInSidecar } from '../src/wizard/sidecar-edit';
 import { applyOperations } from '../src/proposals';
 import { parseTests } from '../src/tests-file';
-import { importedByName, importedElements, importedInfo, importedNode, importedOnDiagram, importedTypeNames, setImportedModels, dmnImports } from '../src/imports/registry';
+import { idSeenFrom, importedByName, importedElements, importedInfo, importedNode, importedOnDiagram, importedTypeNames, setImportedModels, dmnImports } from '../src/imports/registry';
 import {
   addImport, describeImportChanges, freeImportName, importNameProblem, relativeLocation, removeImport, renameImport, replaceImportName, resolveLocation,
   safeImportName, setImportLocation, usesOfImport,
@@ -80,7 +83,7 @@ describe('elements of an imported model', () => {
     expect(linksOf(m).filter(l => l.source.startsWith(NS)).map(l => [l.kind, l.target]).sort()).toEqual([['information', 'd_band'], ['information', 'd_discount'], ['information', 'd_price'], ['knowledge', 'd_discount']]);
     const n = neighbours(m, 'd_price');
     expect(n.reads.map(x => x.name)).toEqual(['Order', 'rates.Base rate', 'Discount']);
-    expect(neighbours(m, `${NS}#in_customer`).usedBy.map(x => x.name).sort()).toEqual(['Customer band', 'Discount']);
+    expect(neighbours(m, `${NS}#in_customer`).usedBy.map(x => x.name).sort()).toEqual(['Customer band', 'Discount', 'rates.Base rate']);
   });
 
   it('give the scope of a decision qualified names, with the fields of imported types', () => {
@@ -434,5 +437,95 @@ describe('loading the imported models from the workspace', () => {
     b.imports[0].locationURI = 'other.dmn';
     expect(importsSignature(a)).not.toBe(importsSignature(b));
     expect(importsSignature(null)).toBe('');
+  });
+});
+
+// version 1.1
+describe('what the open model shows of an imported model', () => {
+  const decision = (id: string, name: string, text: string) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: [], knowledgeRequirements: [], authorityRequirements: [], expression: { kind: 'literal', id: id + '_x', text } });
+
+  it('the Map has the lines between two imported elements, and the file of the open model does not', () => {
+    const m = quote();
+    expect(importedLinks(m).map(l => [l.kind, l.source, l.target, l.imported])).toEqual([['information', `${NS}#in_customer`, `${NS}#d_base_rate`, true]]);
+    expect(linksOf(m).some(l => l.imported)).toBe(false);
+    syncDiagram(m);
+    const drawn = edgeGeometry(m).filter(e => e.link.imported);
+    expect(drawn.length).toBe(1);
+    expect(drawn[0].points.length).toBeGreaterThanOrEqual(2);
+    expect(m.diagrams[0].edges.some(e => e.dmnElementRef.startsWith('imported:'))).toBe(false);
+    expect(engine.serializeDmn(m)).not.toContain('imported:');
+    expect(neighbours(m, `${NS}#d_base_rate`).reads.map(x => x.name)).toEqual(['rates.Customer']);
+  });
+
+  it('a model that is imported under two names gives its elements under each name', () => {
+    const m = quote();
+    m.imports.push({ ...m.imports[0], id: 'imp_again', name: 'prices' });
+    const [first, second] = dmnImports(m);
+    expect(importedElements(m, first).map(e => e.name)).toEqual(['rates.Customer', 'rates.Base rate', 'rates.Loyalty discount']);
+    expect(importedElements(m, second).map(e => e.name)).toEqual(['prices.Customer', 'prices.Base rate', 'prices.Loyalty discount']);
+    // one element, one node on the Map: the same id under both names
+    expect(importedElements(m, second).map(e => e.id)).toEqual(importedElements(m, first).map(e => e.id));
+    expect(importedInfo(importedNode(m, `${NS}#d_base_rate`))).toMatchObject({ importName: 'rates', alsoAs: ['prices.Base rate'] });
+    expect(importedInfo(importedElements(m, second)[1])).toMatchObject({ importName: 'prices', alsoAs: ['rates.Base rate'] });
+    expect(importedInfo(importedNode(quote(), `${NS}#d_base_rate`))!.alsoAs).toBeUndefined();
+  });
+
+  it('an imported decision service names its decisions with the ids of the open model', () => {
+    const rates = parse(RATES);
+    (rates.drgElements as unknown[]).push({ kind: 'decisionService', id: 'ds_rating', name: 'Rating', variable: { name: 'Rating' }, outputDecisions: ['d_base_rate'], encapsulatedDecisions: [], inputDecisions: [], inputData: ['in_customer'] });
+    setImportedModels({ [NS]: rates });
+    const m = quote();
+    const service = importedNode(m, `${NS}#ds_rating`)!;
+    expect(service.kind).toBe('decisionService');
+    const outputs = service.kind === 'decisionService' ? service.outputDecisions.map(id => findNode(m, idSeenFrom(service, id))) : [];
+    expect(outputs.map(x => x && 'name' in x && x.name)).toEqual(['rates.Base rate']);
+    expect(idSeenFrom(service, 'other#x')).toBe('other#x');
+    expect(idSeenFrom(findNode(m, 'd_price'), 'in_order')).toBe('in_order');
+  });
+
+  it('the problems of an imported model are listed with the name of the model', () => {
+    const rates = parse(RATES);
+    (rates.drgElements as unknown[]).push(decision('d_bad', 'Bad', '1 +'), decision('d_odd', 'Odd', '1 + "a"'));
+    setImportedModels({ [NS]: rates });
+    const m = quote();
+    expect(engine.validateModel(m).filter(i => i.elementName === 'Bad')).toEqual([]);
+    const list = engine.importedModelIssues(m);
+    const bad = list.find(i => i.elementName === 'Bad')!;
+    expect(bad).toMatchObject({ severity: 'error', modelNamespace: NS, importName: 'rates', elementId: `${NS}#d_bad` });
+    const odd = list.find(i => i.elementName === 'Odd')!;
+    expect(odd).toMatchObject({ severity: 'warning', code: 'TYPE', modelNamespace: NS, importName: 'rates', elementId: `${NS}#d_odd` });
+    // the model of the sample has no problem of its own
+    setImportedModels({ [NS]: parse(RATES) });
+    expect(engine.importedModelIssues(m)).toEqual([]);
+  });
+
+  it('"Try it" calls a function of an imported model through the open model', () => {
+    const m = quote();
+    const fn = findNode(m, `${NS}#bkm_discount`)!;
+    expect(fn.kind === 'bkm' && fn.encapsulatedLogic?.parameters.map(p => p.name)).toEqual(['years']);
+    expect(tryCall(m, fn.id, ['3'])).toMatchObject({ ok: true, value: 0.05 });
+    expect(tryCall(m, fn.id, ['7'])).toMatchObject({ ok: true, value: 0.1 });
+    expect(tryCall(m, fn.id, ['"x" +']).ok).toBe(false);
+  });
+
+  it('the wizard starter makes a step for an input of an imported model', () => {
+    const text = formStarter(quote(), 'quote-with-rates.dmn');
+    expect(text).toContain('  - input: Order');
+    expect(text).toContain('  - input: rates.Customer');
+    expect(text).toMatch(/- input: rates\.Customer[\s\S]*loyalty years: \{label: Loyalty years\}/);
+    expect(text.indexOf('input: Order')).toBeLessThan(text.indexOf('input: rates.Customer'));
+  });
+
+  it('the rename of an import changes every qualified name in the sidecar, and no field path', () => {
+    const side = ['schemaVersion: 1', 'model:', '  decision: Price', '  formalInputs: [rates.inner.Customer, Order]', 'steps:', '  - input: rates.Customer', '    fields:', '      loyalty years: {label: Years}', '      rates.x: {label: A field with a dot}',
+      '  - input: rates.inner.Customer', '  - input: ratesheet.Other', 'results:', '  decisions:', '    rates.Base rate: {title: Rate}', ''].join('\n');
+    const out = renameInSidecar(side, { decisions: [['rates.Base rate', 'prices.Base rate']], inputs: [['rates.Customer', 'prices.Customer']], fields: [], prefixes: [['rates', 'prices']] });
+    expect(out).toContain('  - input: prices.Customer');
+    expect(out).toContain('  - input: prices.inner.Customer');
+    expect(out).toContain('formalInputs: [prices.inner.Customer, Order]');
+    expect(out).toContain('    prices.Base rate: {title: Rate}');
+    expect(out).toContain('      loyalty years: {label: Years}');
+    expect(out).toContain('      rates.x: {label: A field with a dot}');
+    expect(out).toContain('  - input: ratesheet.Other');
   });
 });

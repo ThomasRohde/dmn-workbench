@@ -70,7 +70,8 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   check('a model with an import loads its imported model', s.imports.length === 1 && s.imports[0].state === 'loaded' && s.imports[0].path === 'models/rates.dmn' && s.issues.length === 0, JSON.stringify([s.imports, s.issues]));
   check('its test cases run with the imported decisions and inputs: 3 pass', s.passed === 3 && s.failed === 0 && s.values?.['rates.Base rate'] === 0.05 && s.values?.Price === 1050, JSON.stringify([s.passed, s.failed, s.values]));
   check('the tests file gives imported inputs and results by their qualified names', s.inputs[0].join() === 'Order,rates.Customer' && s.expect[0].includes('rates.Base rate'), JSON.stringify([s.inputs[0], s.expect[0]]));
-  check('the Map draws 4 nodes of the model and 3 imported nodes, with 6 lines', (await count('.map-svg .node')) === 7 && (await count('.map-svg .node.imported')) === 3 && (await count('.map-svg .node.imported .imp-mark')) === 3 && (await count('.map-svg .edge')) === 6,
+  check('the Map draws 4 nodes of the model and 3 imported nodes, with 6 lines of the model and the 1 line between two imported nodes', (await count('.map-svg .node')) === 7 && (await count('.map-svg .node.imported')) === 3 && (await count('.map-svg .node.imported .imp-mark')) === 3 && (await count('.map-svg .edge:not(.imported)')) === 6 && (await count('.map-svg .edge.imported')) === 1
+    && /^Connection from rates\.Customer to rates\.Base rate, in the imported model$/.test(await page.getAttribute('.map-svg .edge.imported', 'aria-label')),
     `${await count('.map-svg .node')} ${await count('.map-svg .node.imported')} ${await count('.map-svg .edge')}`);
   check('an imported node shows its qualified name and its value', /^Imported decision: rates\.Base rate, value 0\.05$/.test(await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label')), await page.getAttribute(node(`${NS}#d_base_rate`), 'aria-label'));
   check('the top bar shows that the model has an import', (await text('[data-imports-top]')).trim() === '1' && /imports rates/.test(await page.getAttribute('[data-imports-top]', 'title')));
@@ -116,6 +117,15 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   await page.locator(node(`${NS}#in_customer`)).dispatchEvent('dblclick');
   await page.waitForTimeout(200);
   check('an imported input shows the fields of its imported type and its value in the test case', /rates\.tRegion/.test(await text('.focus .input-panel')) && (await page.inputValue('.focus .input-panel input')) === 'Ann', (await text('.focus .input-panel')).slice(0, 160));
+  // version 1.1: the calls and "Try it" for a function of an imported model
+  await page.locator(node(`${NS}#bkm_discount`)).dispatchEvent('dblclick');
+  await page.waitForSelector('.focus .try');
+  const callsText = (await text('.focus .calls')).replace(/\s+/g, ' ');
+  check('an imported function shows its calls in the selected test case, with the decision that called it', /Discount/.test(callsText) && /years/.test(callsText) && (await count('.focus .call-list li')) >= 1, callsText.slice(0, 200));
+  await page.fill('.focus .try #try-0', '7');
+  await page.waitForFunction(() => document.querySelector('.focus [data-try-result]')?.textContent?.trim() === '0.1').catch(() => {});
+  check('"Try it" calls the imported function with your own value', (await text('.focus [data-try-result]')).trim() === '0.1' && (await count('.focus .try .issues li')) === 0, await text('.focus [data-try-result]'));
+  await shot('40b-imported-function-try');
   await page.click(node(`${NS}#bkm_discount`) + ' .shape');
   await page.waitForSelector('.node-actions [data-open-own]');
   check('a selected imported node offers "Its own model" and removal from the Map, and no rename', (await count('.node-actions button:has-text("Rename")')) === 0 && (await count('.node-actions button[aria-label="Remove from the Map"]')) === 1);
@@ -267,6 +277,26 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   s = await st();
   check('a change of an imported file on disk is loaded, and the cases run again', s.values.Price === 1500 && s.failed === 1 && !s.dirty, JSON.stringify([s.values, s.failed, s.dirty]));
 
+  // version 1.1: the problems that the imported model has itself
+  const GONE = RATES.replace(`namespace="${NS}"`, `namespace="${NS}-gone"`);
+  await put('gone.dmn', GONE.replace('</definitions>', '  <decision id="d_bad" name="Bad"><variable name="Bad"/><literalExpression id="d_bad_x"><text>1 +</text></literalExpression></decision>\n</definitions>'));
+  await page.waitForFunction(() => window.__workbench.getState().issues.some(i => i.elementName === 'Bad'), null, { timeout: 8000 });
+  const ownIssue = await page.evaluate(() => { const i = window.__workbench.getState().issues.find(x => x.elementName === 'Bad'); return { ...i }; });
+  check('a problem of the imported model is in the list of the open model, with the name of its model', ownIssue.importName === 'rates' && ownIssue.modelNamespace === NS + '-gone' && ownIssue.elementId === `${NS}-gone#d_bad` && ownIssue.severity === 'error', JSON.stringify(ownIssue));
+  await page.waitForTimeout(400);
+  const checked = (await action('validate_model')).result;
+  const theirs = (checked?.problems ?? []).find(p => p.element === 'Bad');
+  check('validate_model has it too, and says in which model it is', theirs?.importedModel === 'rates' && /^In the imported model "rates" \(gone\.dmn\): /.test(theirs.message), JSON.stringify(checked?.problems).slice(0, 300));
+  await page.click('[data-imports-top]');
+  await page.waitForSelector('.imports-dialog [data-import-own-problems]');
+  const ownText = (await text('.imports-dialog [data-import-own-problems]')).replace(/\s+/g, ' ');
+  check('the Imports panel shows the problems of the imported model at its import', /This model has 1 problem of its own/.test(ownText) && /Bad: /.test(ownText), ownText.slice(0, 200));
+  await shot('43b-imports-own-problems');
+  await page.click('.imports-dialog button:has-text("Done")');
+  await put('gone.dmn', GONE);
+  await page.waitForFunction(() => !window.__workbench.getState().issues.some(i => i.elementName === 'Bad'), null, { timeout: 8000 });
+  check('when the imported file is correct again, its problem is gone', (await st()).issues.length === 0, JSON.stringify((await st()).issues));
+
   // ---------------------------------------------------------------- 7. a file with the wrong namespace; "Choose the file…"
   await open('imp-wrong.dmn');
   await page.waitForSelector('[data-import-problems]');
@@ -279,6 +309,15 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   await page.waitForSelector('.imports-dialog .imp-row [data-import-file]');
   await page.selectOption('.imports-dialog .imp-row [data-import-file]', 'models/rates.dmn');
   await page.click('.imports-dialog .imp-row [data-import-use]');
+  // version 1.1: the file has another namespace than the import, so the panel asks first
+  await page.waitForSelector('[data-import-namespace]');
+  const askText = (await text('[data-import-namespace]')).replace(/\s+/g, ' ');
+  check('"Choose the file…" asks before the import takes another namespace', /has another namespace/.test(askText) && askText.includes(NS + '-old') && askText.includes(NS) && (await st()).modelImports[0].namespace === NS + '-old' && !(await st()).dirty, askText.slice(0, 260));
+  await shot('44b-imports-other-namespace');
+  await page.click('[data-import-keep]');
+  check('"Keep the namespace" changes nothing', (await count('[data-import-namespace]')) === 0 && (await st()).modelImports[0].locationURI === 'plain.dmn' && !(await st()).dirty);
+  await page.click('.imports-dialog .imp-row [data-import-use]');
+  await page.click('[data-import-take]');
   await loaded('rates');
   await page.waitForFunction(() => window.__workbench.getState().results.every(r => r.pass === true)).catch(async e => { throw new Error(e.message + ' State: ' + JSON.stringify(await st()).slice(0, 1500)); });
   s = await st();
@@ -365,7 +404,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
   await page.mouse.up();
   await page.waitForSelector('.toast.error');
-  check('a line between two imported elements is refused with a reason', /Both elements are imported/.test(await text('.toast.error')) && (await count('.map-svg .edge')) === 8, await text('.toast.error'));
+  check('a new line between two imported elements is refused with a reason, and the line that their own model has shows', /Both elements are imported/.test(await text('.toast.error')) && (await count('.map-svg .edge:not(.imported)')) === 8 && (await count('.map-svg .edge.imported')) === 1, await text('.toast.error'));
   // use the imported decision in FEEL, then rename the import
   await page.locator(node('d_shipping')).dispatchEvent('dblclick');
   await view('Split');

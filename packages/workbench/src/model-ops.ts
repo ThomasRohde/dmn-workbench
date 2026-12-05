@@ -7,7 +7,7 @@ import type {
   TextAnnotation, Artifact, TableRule,
 } from './engine';
 import type { TestsDoc } from './tests-file';
-import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames } from './imports/registry';
+import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames, importedOnDiagram, idSeenFrom, type ImportedNode } from './imports/registry';
 import { renameInFeel } from './engine';
 
 import { MARKDOWN, noteTitle } from './markdown';
@@ -74,6 +74,8 @@ export interface Link {
   source: string;
   /** The element that has the requirement (the arrowhead points here). */
   target: string;
+  /** A line of an imported model, between two of its elements. It is shown, and it cannot be changed here. */
+  imported?: boolean;
 }
 
 /** Give every requirement an id, so that diagram edges and selection can refer to it. */
@@ -105,8 +107,29 @@ export function linksOf(model: DmnModel): Link[] {
   return links;
 }
 
+/**
+ * The requirement lines between two elements of imported models that are both on the Map. They belong to
+ * the imported model: the Map shows them, the file of the open model does not have them.
+ */
+export function importedLinks(model: DmnModel): Link[] {
+  const nodes = importedOnDiagram(model).filter(n => !n.imported.missing);
+  if (nodes.length < 2) return [];
+  const on = new Set(nodes.map(n => n.id));
+  const links: Link[] = [];
+  const add = (kind: LinkKind, required: string | undefined, n: ImportedNode) => {
+    const source = required ? idSeenFrom(n, required) : '';
+    if (source && source !== n.id && on.has(source)) links.push({ id: `imported:${kind}:${source}>${n.id}`, kind, source, target: n.id, imported: true });
+  };
+  for (const n of nodes) {
+    if (n.kind === 'decision') for (const r of n.informationRequirements) add('information', r.requiredInput ?? r.requiredDecision, n);
+    if (n.kind === 'decision' || n.kind === 'bkm') for (const r of n.knowledgeRequirements) add('knowledge', r.requiredKnowledge, n);
+    if (n.kind === 'decision' || n.kind === 'bkm' || n.kind === 'knowledgeSource') for (const r of n.authorityRequirements) add('authority', r.requiredAuthority ?? r.requiredDecision ?? r.requiredInput, n);
+  }
+  return links;
+}
+
 export function neighbours(model: DmnModel, id: string) {
-  const links = linksOf(model);
+  const links = [...linksOf(model), ...importedLinks(model)];
   const get = (ids: string[]) => ids.map(i => model.drgElements.find(e => e.id === i) ?? importedNode(model, i)).filter(Boolean) as DrgElement[];
   return {
     reads: get(links.filter(l => l.target === id && l.kind === 'information').map(l => l.source)),

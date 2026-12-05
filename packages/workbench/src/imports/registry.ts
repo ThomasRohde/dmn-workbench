@@ -49,6 +49,8 @@ export interface ImportedInfo {
   localName: string;
   /** True when the model is not loaded, or it has no element with this id. */
   missing?: boolean;
+  /** The other qualified names of the element, when the open model imports its model under more than one name. */
+  alsoAs?: string[];
 }
 /** An element of an imported model as the open model sees it. It cannot be changed. */
 export type ImportedNode = DrgElement & { imported: ImportedInfo };
@@ -62,6 +64,11 @@ export const importedId = (namespace: string, localId: string) => `${namespace}#
 export const qualify = (importName: string, name: string) => (importName ? `${importName}.${name}` : name);
 /** The import info of a node, when it is an element of an imported model. */
 export const importedInfo = (node: unknown): ImportedInfo | undefined => (node && typeof node === 'object' ? (node as { imported?: ImportedInfo }).imported : undefined);
+/**
+ * An id that an element writes (a requirement, a member of a decision service), as the open model writes it.
+ * An element of an imported model writes the ids of its own model without the namespace.
+ */
+export const idSeenFrom = (node: unknown, id: string): string => { const info = importedInfo(node); return info && !id.includes('#') ? importedId(info.namespace, id) : id; };
 /** The import of a model for a namespace (the first one, when the model is imported under two names). */
 export const importFor = (model: DmnModel, namespace: string): DmnImport | undefined => dmnImports(model).find(i => i.namespace === namespace);
 /** The loaded model of an import. */
@@ -128,7 +135,7 @@ export function importedTypeNames(model: DmnModel): string[] {
   return [...new Set(out)];
 }
 
-function makeView(owner: DmnModel, imp: DmnImport, el: DrgElement): ImportedNode {
+function makeView(owner: DmnModel, imp: DmnImport, el: DrgElement, alsoAs: string[]): ImportedNode {
   const prefix = imp.name.trim();
   const copy = structuredClone(el) as DrgElement & { imported?: ImportedInfo };
   const name = qualify(prefix, el.name);
@@ -136,8 +143,21 @@ function makeView(owner: DmnModel, imp: DmnImport, el: DrgElement): ImportedNode
   copy.name = name;
   if ('variable' in copy && copy.variable) copy.variable = { ...copy.variable, name, typeRef: qualifyTypeRef(owner, prefix, copy.variable.typeRef) };
   if (copy.kind === 'bkm' && copy.encapsulatedLogic) for (const p of copy.encapsulatedLogic.parameters) p.typeRef = qualifyTypeRef(owner, prefix, p.typeRef);
-  copy.imported = { importName: prefix, namespace: owner.namespace, localId: el.id, localName: el.name };
+  copy.imported = { importName: prefix, namespace: owner.namespace, localId: el.id, localName: el.name, ...(alsoAs.length ? { alsoAs } : {}) };
   return freeze(copy as ImportedNode);
+}
+
+/** An element of the loaded model `owner` as `model` sees it through the import `imp`. */
+function viewFor(model: DmnModel, owner: DmnModel, imp: DmnImport, el: DrgElement): ImportedNode {
+  const prefix = imp.name.trim();
+  // a model that is imported under two names: the element has a name for each of them
+  const alsoAs = dmnImports(model).filter(i => i.namespace === owner.namespace && i.name.trim() !== prefix).map(i => qualify(i.name.trim(), el.name));
+  let byKey = viewCache.get(owner);
+  if (!byKey) viewCache.set(owner, (byKey = new Map()));
+  const key = [prefix, el.id, ...alsoAs].join('\u0001');
+  let view = byKey.get(key);
+  if (!view) byKey.set(key, (view = makeView(owner, imp, el, alsoAs)));
+  return view;
 }
 
 /** A stand-in for an element that cannot be found (the model is not loaded, or the element is gone). */
@@ -168,12 +188,7 @@ export function importedNode(model: DmnModel | null | undefined, id: string | nu
   const owner = modelOfImport(imp);
   const el = owner?.drgElements.find(e => e.id === localId);
   if (!owner || !el) return placeholder(model, imp, id);
-  let byKey = viewCache.get(owner);
-  if (!byKey) viewCache.set(owner, (byKey = new Map()));
-  const key = imp.name.trim() + '\u0001' + localId;
-  let view = byKey.get(key);
-  if (!view) byKey.set(key, (view = makeView(owner, imp, el)));
-  return view;
+  return viewFor(model, owner, imp, el);
 }
 
 /** The element of an imported model by its qualified name (`rates.Base rate`) or by its id (`namespace#id`). */
@@ -196,11 +211,14 @@ export function importedByName(model: DmnModel, nameOrId: string): ImportedNode 
 }
 
 const PALETTE_KINDS = new Set(['decision', 'inputData', 'bkm', 'decisionService']);
-/** The elements of one imported model that can be placed on the Map: decisions, input data, BKMs and decision services. */
+/**
+ * The elements of one imported model that can be placed on the Map: decisions, input data, BKMs and decision services.
+ * They have the names of this import: a model that is imported under two names gives its elements under each name.
+ */
 export function importedElements(model: DmnModel, imp: DmnImport): ImportedNode[] {
   const owner = modelOfImport(imp);
   if (!owner || owner === model) return [];
-  return owner.drgElements.filter(e => PALETTE_KINDS.has(e.kind)).map(e => importedNode(model, importedId(owner.namespace, e.id))).filter((n): n is ImportedNode => !!n && n.imported.importName === imp.name.trim());
+  return owner.drgElements.filter(e => PALETTE_KINDS.has(e.kind)).map(e => viewFor(model, owner, imp, e));
 }
 
 /** Every `namespace#id` that a requirement of `model` points to. */

@@ -75,7 +75,7 @@ export function presetsFor(s: State, ctx: AskContext = {}): Preset[] {
     if (s.sidecar !== null) out.push({ id: 'sidecar-wording', label: 'Improve the wording', hint: 'Shorter, clearer texts for the people who fill in the wizard.', request: 'Improve the wording of the wizard sidecar: short and clear titles, labels, help texts and result messages in plain English, for a person who does not know the model. Keep the meaning and keep every key that refers to the model. Propose the change, and say in one or two sentences what you changed.' });
   }
   const expr = exprOf(el);
-  const issue = ctx.issue ?? (el ? s.issues.find(i => i.elementId === el.id && i.severity === 'error')?.message : undefined) ?? s.issues.find(i => i.severity === 'error')?.message;
+  const issue = ctx.issue ?? (el ? s.issues.find(i => i.elementId === el.id && i.severity === 'error')?.message : undefined) ?? s.issues.find(i => i.severity === 'error' && i.modelNamespace === undefined)?.message;
   if (issue) out.push({ id: 'fix', label: 'Fix this problem', hint: issue.length > 110 ? issue.slice(0, 109) + '…' : issue, request: `Fix this problem${el ? ` in "${el.name}"` : ''}: ${issue}\nSay what was wrong and propose the fix.` });
   if (testCase && result?.pass === false) out.push({ id: 'why-fail', label: 'Why did this case fail?', hint: `Find out if the model or the test case “${testCase.name}” is wrong.`, request: `Why does the test case "${testCase.name}" fail? Find out if the model or the test case is wrong. Then propose the fix.` });
   if (el && (el.kind === 'decision' || el.kind === 'bkm') && expr) {

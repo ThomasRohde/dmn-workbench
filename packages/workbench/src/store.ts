@@ -198,6 +198,8 @@ export function toast(text: string, kind: 'info' | 'error' = 'info') {
 
 // ------------------------------------------------------------------ evaluation
 
+const issueKey = (i: Issue) => [i.modelNamespace ?? '', i.code, i.elementId ?? '', i.message].join('\u0001');
+
 /** Run every test case on the engine. All results in the workbench come from here. */
 export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseResult[]; issues: Issue[] } {
   let issues: Issue[] = [];
@@ -224,7 +226,11 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
   });
   // the problems with loading the imports come first; the check does not say the same thing again.
   // The type warnings come last: they are warnings only, and they never stop anything.
-  return { results, issues: [...mergeImportIssues(state.importIssues, issues), ...engine.typeWarnings(model)] };
+  // Then the problems that the imported models have themselves, each with the name of its model.
+  const own = mergeImportIssues(state.importIssues, issues);
+  const said = new Set(own.map(issueKey));
+  const imported = engine.importedModelIssues(model).filter(i => !said.has(issueKey(i)));
+  return { results, issues: [...own, ...imported.filter(i => i.code !== 'TYPE'), ...engine.typeWarnings(model), ...imported.filter(i => i.code === 'TYPE')] };
 }
 
 let evalTimer: ReturnType<typeof setTimeout> | undefined;

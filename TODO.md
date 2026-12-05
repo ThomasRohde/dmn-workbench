@@ -178,18 +178,18 @@ Known limits and gaps, by part. None of them stops the use of the product.
   of a boxed invocation). In the test of a boxed filter a field is changed when the model says the type of the
   list; else the element is named. A full answer needs static FEEL types.
 - Imported models, what is missing or weak:
-  - Imported elements are read only, and lines between two imported elements are not drawn on the Map.
+  - Imported elements are read only. The Map shows the line between two imported elements (version 1.1), and
+    it cannot be changed here.
   - Only files of the workspace are loaded. A web address in `locationURI` is not.
-  - The list of problems covers the open model. An imported model shows its own problems only when it is opened.
   - Removing an import does not touch FEEL text; a rename of an import is a text replace with rules (as element renames).
-  - "Try it" and the list of calls do not show for an imported BKM in Focus; an imported decision service shows as a
-    plain box without its decisions.
-  - The wizard starter (`Create sidecar`) makes steps for the inputs of the model only; the wizard still asks for
-    imported inputs. A rename of an import updates input and decision names in the sidecar, not field paths.
-  - A model that is imported under two names shows its elements under the first name on the Map.
+  - An imported decision service is one box on the Map with the names of its output decisions. Its decisions are
+    listed in Focus. The Map does not draw the frame with the decisions inside it.
+  - A model that is imported under two names: its elements are in the lists under each name. On the Map an
+    element is one node with the first name, and the node says the other name under it.
   - Imported models are not part of undo: a change of an imported file on disk is loaded at once.
-  - When "Choose the file…" picks a file with another namespace, the import takes that namespace without asking.
-  - Columns for imported results in the test rail are kept in the browser (local storage), not in a file.
+  - Columns for imported results in the test rail are kept with the view of the user: in the view file in the
+    Copilot app and the desktop app, in the store of the browser for the dev server. They are not in the
+    workspace, so another user does not get them.
 - Decision table: the text of a merged cell sits at the top of the group, not in the middle. A split
   cell is forgotten when another table opens. No sticky header for large tables.
 - Decision service frames on the Map cannot be resized by hand; auto layout can put other nodes

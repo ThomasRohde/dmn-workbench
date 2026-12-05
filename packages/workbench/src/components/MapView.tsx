@@ -21,10 +21,16 @@ import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
 import { HelpLink } from '../help/nav';
-import { importedInfo, importedOnDiagram } from '../imports/registry';
+import { idSeenFrom, importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 import { placeToolbar, withDecorations } from '../toolbar-place';
+
+/** The names of the output decisions of an imported decision service, for its box on the Map. */
+function gives(model: DmnModel, n: AnyNode): string {
+  if (n.kind !== 'decisionService') return '';
+  return n.outputDecisions.map(id => { const x = findNode(model, idSeenFrom(n, id)); return x ? importedInfo(x)?.localName ?? nodeLabel(x) : ''; }).filter(Boolean).join(', ');
+}
 import { ValueInline, lineText } from './ValueView';
 import { Markdown, NoteBody } from './Markdown';
 import { isMarkdown } from '../markdown';
@@ -541,7 +547,12 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             : n.kind === 'textAnnotation'
               ? <NoteBody text={n.text} markdown={isMarkdown(n)} size={`${b.width}x${b.height}`}>{isGhost && <small>{proposalFrom()}</small>}</NoteBody>
             : imported
-              ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>{proposalFrom()}</small>}</div>
+              ? <div class="node-label" title={imported.alsoAs ? `${label}. Also: ${imported.alsoAs.join(', ')}` : undefined}>
+                  <span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>
+                  {n.kind === 'decisionService' && gives(m, n) && <small class="imp-gives" data-service-gives>gives {gives(m, n)}</small>}
+                  {imported.alsoAs && <small class="imp-also" data-also-as>also {imported.alsoAs.join(', ')}</small>}
+                  {isGhost && <small>{proposalFrom()}</small>}
+                </div>
               : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>{proposalFrom()}</small>}</div>}
         </foreignObject>
         {imported && <ImportedMark missing={!!imported.missing} />}
@@ -632,6 +643,13 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 {edges.map(e => {
                   const tone = s.selectedLink === e.link.id ? 'sel' : hot.has(e.link.id) ? 'hot' : 'base';
                   const d = pathOf(e.points);
+                  // a line of an imported model: it shows how the imported elements depend on each other, and it cannot be changed
+                  if (e.link.imported) return (
+                    <g key={e.link.id} class={`edge ${e.link.kind} imported ${hot.has(e.link.id) ? 'hot' : 'base'}`} data-edge={e.link.id} role="img"
+                      aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}, in the imported model`}>
+                      <path class="edge-line" d={d} marker-end={marker(e.link.kind, hot.has(e.link.id) ? 'hot' : 'base')} />
+                    </g>
+                  );
                   return (
                     <g key={e.link.id} class={`edge ${e.link.kind} ${tone}`} data-nozoom data-edge={e.link.id} tabindex={0} role="button" aria-pressed={tone === 'sel'}
                       aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}`}
@@ -774,7 +792,8 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const calls = node.kind === 'bkm' ? callsOf(currentResult(s)?.evaluation, node.id) : null;
   const shownCase = currentCase(s);
   const caseCaption = shownCase ? `Test case “${shownCase.name}”` : undefined;
-  const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => select(x.id)}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
+  // an imported element that is not on the Map has no node to select: its link opens it in Focus
+  const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => (shapeOf(model, x.id) ? select(x.id) : openFocus(x.id))}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
   return (
     <aside class="inspector" aria-label="Selected node">
       <div class="stack-4"><span class="cap">{importedInfo(node) ? 'Imported ' + KIND_LABEL[node.kind].toLowerCase() : KIND_LABEL[node.kind]}</span><h2>{node.name}</h2></div>
@@ -787,7 +806,7 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
         {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd><dt>Check</dt><dd>{checkLabel(tableCheck(homeOf(model, node).model, homeOf(model, node).id))}</dd></>}
         {node.kind !== 'inputData' && node.kind !== 'decisionService' && <><dt>Reads</dt><dd class="links">{links(n.reads)}</dd></>}
         {n.calls.length > 0 && <><dt>Calls</dt><dd class="links">{links(n.calls)}</dd></>}
-        {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd></>}
+        {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, idSeenFrom(node, id))).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, idSeenFrom(node, id))).filter((x): x is AnyNode => !!x))}</dd></>}
         <dt>Used by</dt><dd class="links">{links(n.usedBy)}</dd>
         {n.authorities.length > 0 && <><dt>Authority</dt><dd class="links">{links(n.authorities)}</dd></>}
       </dl>

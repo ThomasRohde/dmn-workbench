@@ -29,7 +29,7 @@ import { hasChat } from '../assistant';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
 import { NoteFocus } from './NoteEditor';
-import { importedId, importedInfo, qualify } from '../imports/registry';
+import { idSeenFrom, importedId, importedInfo, qualify } from '../imports/registry';
 import { homeOf, issueText } from '../imports/state';
 import { ImportedBanner, ImportedFacts } from '../imports/ImportsUI';
 
@@ -217,7 +217,8 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
   const ready = values.some(v => v.trim() !== '');
   const trial = useMemo(() => (ready ? tryCall(model, node.id, values) : null), [model, node.id, values.join('\u0001'), ready]);
   const setArg = (i: number, v: string) => { const next = [...values]; next[i] = v; setArgs(next); setTouched(true); };
-  const caller = (id?: string) => model.drgElements.find(e => e.id === id)?.name;
+  // the caller can be an element of an imported model (its id is namespace#id)
+  const caller = (id?: string) => { const x = findNode(model, id); return x && 'name' in x ? x.name : undefined; };
   return (
     <>
       <section class="calls" aria-label="Calls in this case">
@@ -260,6 +261,24 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
 }
 
 // ------------------------------------------------------------------ decision service
+
+/** An imported decision service: what it gives, what is inside it and what it needs. It is read only. */
+function ImportedService({ model, live, node, narrow }: { model: DmnModel; live: AnyNode; node: Extract<AnyNode, { kind: 'decisionService' }>; narrow: boolean }) {
+  const part = (ids: string[]) => [...new Set(ids)].map(x => findNode(model, idSeenFrom(live, x))).filter((x): x is AnyNode => !!x);
+  const list = (title: string, nodes: AnyNode[], none: string) => (
+    <><dt>{title}</dt><dd class="links">{nodes.length ? nodes.map(x => <button class="link" data-service-member onClick={() => openFocus(x.id, narrow)}>{'name' in x ? x.name : ''}</button>) : <span class="muted">{none}</span>}</dd></>
+  );
+  return (
+    <div class="service-panel imported" data-imported-service>
+      <p class="muted">This decision service belongs to the imported model. Call it in FEEL with its qualified name, for example <span class="mono">{'name' in live ? live.name : ''}(…)</span>. Its output decisions give the result. The other decisions inside it are hidden steps.</p>
+      <dl class="facts">
+        {list('Output decisions', part(node.outputDecisions), 'None')}
+        {list('Inside (hidden steps)', part(node.encapsulatedDecisions.filter(x => !node.outputDecisions.includes(x))), 'None')}
+        {list('Needs from outside', part([...node.inputData, ...node.inputDecisions]), 'Nothing')}
+      </dl>
+    </div>
+  );
+}
 
 function ServicePanel({ model, node, readOnly, mutateNode }: { model: DmnModel; node: Extract<AnyNode, { kind: 'decisionService' }>; readOnly: boolean; mutateNode: Mutate }) {
   const decisions = decisionsOf(model);
@@ -510,8 +529,10 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         <IssueList issues={[...elementIssues.filter(i => !i.cell), ...runIssues]} elementId={id} />
 
         {node.kind === 'bkm' && !readOnly && <FunctionCalls s={s} model={model} node={node} />}
+        {/* a function of an imported model: the calls of the open model, and a trial call through the open model */}
+        {home && liveNode.kind === 'bkm' && <FunctionCalls s={s} model={model} node={liveNode} />}
         {node.kind === 'decisionService' && !home && <ServicePanel model={viewModel} node={node} readOnly={readOnly} mutateNode={mutateNode} />}
-        {node.kind === 'decisionService' && home && <p class="muted">This decision service belongs to the imported model. Call it in FEEL with its qualified name, for example <span class="mono">{'name' in liveNode ? liveNode.name : ''}(…)</span>.</p>}
+        {node.kind === 'decisionService' && home && <ImportedService model={model} live={liveNode} node={node} narrow={narrow} />}
         {node.kind === 'inputData' && liveNode.kind === 'inputData' && <InputPanel s={s} model={model} node={home ? liveNode : node as typeof liveNode} />}
         {node.kind === 'knowledgeSource' && (
           <div class="form-stack">

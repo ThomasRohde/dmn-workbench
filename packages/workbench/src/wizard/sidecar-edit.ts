@@ -16,6 +16,12 @@ export interface NameChanges {
   inputs: [from: string, to: string][];
   /** By the name of the input data element after the change: field paths that have a new name. */
   fields: { input: string; paths: [from: string, to: string][] }[];
+  /**
+   * The name of an import that changed. Every name of a decision or an input that starts with it changes:
+   * `rates.Customer` becomes `prices.Customer`, and so does `rates.inner.Customer` (an input of a model that
+   * the imported model imports). A field path is not a qualified name, and it does not change.
+   */
+  prefixes?: [from: string, to: string][];
 }
 
 /** The renames between two versions of a model: elements by id, type fields by position. */
@@ -61,19 +67,27 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
   if (!isMap(root)) return text;
   const splices: Splice[] = [];
   const get = (map: unknown, key: string) => (isMap(map) ? map.items.find(p => isScalar(p.key) && p.key.value === key) : undefined);
+  /** The new text of a name: by the list of renames, or (for a qualified name) by the new name of its import. */
+  const renamed = (pairs: [string, string][], name: unknown, qualified: boolean): string | undefined => {
+    if (typeof name !== 'string') return undefined;
+    const exact = pairs.find(([from]) => from === name);
+    if (exact) return exact[1];
+    if (qualified) for (const [from, to] of changes.prefixes ?? []) if (from && to && name.startsWith(from + '.')) return to + name.slice(from.length);
+    return undefined;
+  };
   const value = (map: unknown, key: string, pairs: [string, string][]) => {
     const node = get(map, key)?.value;
     if (!isScalar(node) || typeof node.value !== 'string') return;
-    const hit = pairs.find(([from]) => from === node.value);
-    const s = hit && rewrite(node, text, hit[1]);
+    const to = renamed(pairs, node.value, true);
+    const s = to !== undefined && rewrite(node, text, to);
     if (s) splices.push(s);
   };
-  const keys = (map: unknown, pairs: [string, string][]) => {
+  const keys = (map: unknown, pairs: [string, string][], qualified = true) => {
     if (!isMap(map)) return;
     for (const p of (map as YAMLMap).items) {
       if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
-      const hit = pairs.find(([from]) => from === (p.key as Scalar).value);
-      const s = hit && rewrite(p.key as Scalar, text, hit[1]);
+      const to = renamed(pairs, p.key.value, qualified);
+      const s = to !== undefined && rewrite(p.key as Scalar, text, to);
       if (s) splices.push(s);
     }
   };
@@ -83,8 +97,8 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
   const formalInputs = get(model, 'formalInputs')?.value;
   if (isSeq(formalInputs)) for (const item of formalInputs.items) {
     if (!isScalar(item)) continue;
-    const hit = changes.inputs.find(([from]) => from === item.value);
-    const s = hit && rewrite(item, text, hit[1]);
+    const to = renamed(changes.inputs, item.value, true);
+    const s = to !== undefined && rewrite(item, text, to);
     if (s) splices.push(s);
   }
   keys(get(get(root, 'results')?.value, 'decisions')?.value, changes.decisions);
@@ -93,9 +107,9 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     const inputNode = get(step, 'input')?.value;
     const was = isScalar(inputNode) ? String(inputNode.value) : '';
     value(step, 'input', changes.inputs);
-    const now = changes.inputs.find(([from]) => from === was)?.[1] ?? was;
+    const now = renamed(changes.inputs, was, true) ?? was;
     const fieldChanges = changes.fields.find(f => f.input === now);
-    if (fieldChanges) keys(get(step, 'fields')?.value, fieldChanges.paths);
+    if (fieldChanges) keys(get(step, 'fields')?.value, fieldChanges.paths, false);
   }
   if (!splices.length) return text;
   splices.sort((a, b) => b.start - a.start);

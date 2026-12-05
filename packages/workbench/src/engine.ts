@@ -10,7 +10,7 @@
 import * as real from '@dmn-workbench/engine';
 import type { DmnModel, Issue } from '../../engine/src/model';
 import type { TableAnalysis, EngineInput, ResolvedImports, AsyncImportLoader, ParseDmnResult } from '../../engine/src/api';
-import { importedModels, importsVersion, dmnImports } from './imports/registry';
+import { importedModels, importsVersion, dmnImports, importFor } from './imports/registry';
 
 export {
   createModel,
@@ -202,6 +202,31 @@ function typesOf(model: DmnModel): TypesOfModel | null {
 }
 
 /** The places in a model where the types surely do not fit. Each is a warning with the code `TYPE`. */
+let importedIssues: { version: number; list: Issue[] } | null = null;
+/**
+ * The problems that the loaded imported models have themselves: the check and the type warnings of each
+ * model, as if it was open. Each problem has the namespace of its model, the name of the import (when the open
+ * model imports it directly) and the id of the element as the open model writes it (`namespace#id`).
+ */
+export function importedModelIssues(model: DmnModel): Issue[] {
+  if (!importedIssues || importedIssues.version !== importsVersion()) {
+    const list: Issue[] = [];
+    for (const [namespace, imported] of Object.entries(importedModels())) {
+      let own: Issue[] = [];
+      try { own = real.validateModel(imported as never, withImports() as never) as Issue[]; } catch { continue; }
+      try { own = [...own, ...(pick<(m: DmnModel, o: unknown) => TypesOfModel>('modelTypes')?.(imported, withImports())?.warnings() ?? [])]; } catch { /* no type warnings for this model */ }
+      for (const i of own) {
+        // a problem of a model that this one imports: that model says it itself. A problem with the load of an
+        // import: the check of the open model says it already.
+        if ((i.modelNamespace !== undefined && i.modelNamespace !== namespace) || i.code.startsWith('IMPORT_')) continue;
+        list.push({ ...i, modelNamespace: namespace, elementId: i.elementId && !i.elementId.includes('#') ? `${namespace}#${i.elementId}` : i.elementId });
+      }
+    }
+    importedIssues = { version: importsVersion(), list };
+  }
+  return importedIssues.list.filter(i => i.modelNamespace !== model.namespace).map(i => ({ ...i, importName: importFor(model, i.modelNamespace!)?.name.trim() ?? '' }));
+}
+
 export function typeWarnings(model: DmnModel): Issue[] {
   // read new each time: this runs with every check of the model, and the editors then use the same reader
   typesCache.delete(model);

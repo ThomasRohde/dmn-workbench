@@ -35,6 +35,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A page "Code signing policy" (`docs/code-signing-policy.md`): where the release files come from, who
   can change them, what is signed, and what the app sends. The installer for Windows is not signed
   yet. The page is what the SignPath Foundation asks for before it signs for an open source project.
+- **Imported models show more.** The Map draws the line between two imported elements when one needs the
+  other in its own model. An imported function has its calls and "Try it" in Focus. An imported decision
+  service names its output decisions on the Map, and Focus lists its output decisions, its hidden steps and
+  what it needs. A model that is imported under two names gives its elements under each name. The list of
+  problems, `validate_model` and the Imports panel now cover the problems that an imported model has itself,
+  each with the name of its model and its file.
+- "Create sidecar" writes a step for each input of an imported model that the model needs, with the fields
+  of its type. A rename of an import changes every qualified name in the sidecar, also the name of an input
+  of a model that the imported model imports.
 - **Type warnings for FEEL.** The engine now reads the type of each part of an expression from the types of
   the model, before a test case runs. Where the types surely do not fit, the editor shows a yellow line: a
   number plus a string, a number that is compared with a string, a field that the type does not have, a
@@ -68,6 +77,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- "Choose the file…" in the Imports panel asks before an import takes another namespace. Before, the
+  import took the namespace of the chosen file at once.
 - A boxed conditional, filter, for, some or every of the standard shape is not `kind: 'unsupported'` in the
   engine model any more. It has its own kind (`conditional`, `filter`, `for`, `some`, `every`). A program
   that reads the model and looks for `unsupported` with one of these element names must look for the new

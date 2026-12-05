@@ -54,6 +54,8 @@ The names of the actions, their fields and the names of the operations of `propo
 - An answer can get new fields. A field of an answer of today keeps its name.
 - A change of the model, the tests or the sidecar by an assistant is always a proposal. The user accepts or
   rejects it. No action writes without that step.
+- Since version 1.1, the problems of `validate_model` and `get_state` cover the imported models too. Such a
+  problem has `importedModel` (the name of the import), and its message starts with "In the imported model".
 - Since version 1.1, `validate_model` has the list `typeWarnings`. A type warning stays a warning in 1.x: it
   does not become an error, and it never stops a save, a test case or a proposal. The text of a warning,
   and the places that get one, can change.
@@ -102,6 +104,7 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 - **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
   compared with `<`, very large numbers).
 - **Imported models** are read only in the model that imports them, and only files of the workspace load.
+  An imported decision service is one box on the Map: its decisions are listed in Focus.
 - **The wizard** saves nothing between visits, and its built-in words are English (a sidecar can replace
   them).
 - **One window.** A view cannot be moved to a window of its own yet.

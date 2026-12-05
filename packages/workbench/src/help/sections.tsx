@@ -742,10 +742,10 @@ results:
           <div><dt>Add an import</dt><dd>Choose a <File>.dmn</File> file of the workspace and press <Ui>Add import</Ui>. The name comes from the name of that model, made safe for FEEL. The file and the namespace are filled in.</dd></div>
           <div><dt>Rename</dt><dd>Type a new name and press <Keys k="Enter" />. The names in FEEL, in types, in the test cases and in the wizard sidecar change with it, in one undo step.</dd></div>
           <div><dt>Open</dt><dd>Opens the imported model in the workbench. With unsaved changes, the workbench asks first.</dd></div>
-          <div><dt>Choose the file…</dt><dd>Points the import at another file of the workspace. The import takes the namespace of that file.</dd></div>
+          <div><dt>Choose the file…</dt><dd>Points the import at another file of the workspace. When that file has another namespace than the import, the panel asks first: with <Ui>Use this file and its namespace</Ui> the import takes the namespace of the file, and the lines and the nodes on the Map then point to the elements of that file with the same ids.</dd></div>
           <div><dt>Remove</dt><dd>An import that is still used is not removed. The panel lists where it is used. <Ui>Remove the uses too</Ui> takes away the lines, the nodes, the types and the values in the test cases. FEEL text is never changed for you.</dd></div>
         </dl>
-        <p>The panel shows for each import its file, the name of its model, its namespace, and if it is loaded.</p>
+        <p>The panel shows for each import its file, the name of its model, its namespace, and if it is loaded. When the imported model has problems of its own, the panel lists them at the import: a fault in its FEEL, a type warning, a broken line. Open the model to correct them.</p>
 
         <Sub id="imports-map">Imported nodes on the Map</Sub>
         <p><Ui>Imports</Ui> in the toolbar of the Map opens the list of imported elements. Click one to put it on the Map, or drag it there. Then drag from its small circle to a decision of your model: that makes the line.</p>
@@ -753,7 +753,10 @@ results:
           <li>An imported node has a lighter fill, a dotted outline and the small mark “imported”. Its name starts with the name of the import.</li>
           <li>It cannot be renamed or changed. <Keys k="Del" /> takes it off the Map, with the lines to it. The element stays in its own model.</li>
           <li>Double-click it to see it in Focus, read only, with its own table or FEEL and with the result for the selected test case.</li>
-          <li>A line always ends at an element of your model. Lines between two imported elements are not drawn.</li>
+          <li>A line that you draw always ends at an element of your model. When two imported elements are on the Map and one needs the other in its own model, the Map shows that line too, in a lighter tone. It belongs to the imported model, so you cannot select or change it.</li>
+          <li>An imported function shows in Focus its calls in the selected test case, and <Ui>Try it</Ui> calls it with your own values.</li>
+          <li>An imported decision service is one box. The box names the decisions that give its result. In Focus you see its output decisions, the hidden steps inside it and what it needs from outside.</li>
+          <li>A model can be imported two times, under two names. The list of imported elements then shows its elements under each name. An element is still one node on the Map: the node has the first name, and it says the other name under it.</li>
         </ul>
 
         <Sub id="imports-names">Names in FEEL and in types</Sub>
@@ -770,7 +773,8 @@ results:
         <ul>
           <li>An input of an imported model is an input of your test cases, under its qualified name: <Code>rates.Customer</Code>. The case editor shows its fields.</li>
           <li><Ui>Imported results</Ui> in the test rail adds the result of an imported decision as a column. A case can then check it too.</li>
-          <li>The wizard asks for the imported inputs as its own steps. <Ui>Build HTML file</Ui> puts the imported models into the HTML file.</li>
+          <li>The wizard asks for the imported inputs as its own steps. <Ui>Create sidecar</Ui> writes a step for each of them, with the fields of its type. <Ui>Build HTML file</Ui> puts the imported models into the HTML file.</li>
+          <li>The columns that you choose with <Ui>Imported results</Ui> are kept for the model file, with the rest of your view.</li>
         </ul>
 
         <Sub id="imports-problems">When an import is not loaded</Sub>
@@ -780,6 +784,7 @@ results:
           <div><dt>Wrong namespace</dt><dd>The file is another model than the import asks for. Choose the right file, or choose this file again to take its namespace.</dd></div>
         </dl>
         <p>The workbench watches the files of the imported models. When one changes on disk, it is loaded again and all test cases run again.</p>
+        <p>The list of problems covers the imported models too. A problem of an imported model starts with “In the imported model”, with the name of the import and the file. It shows at the import in the Imports panel, and in Focus when you open the imported element.</p>
       </>
     ),
   },

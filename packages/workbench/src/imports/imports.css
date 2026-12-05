@@ -5,6 +5,12 @@
 .node.imported.selected .shape { fill: var(--color-sky-50); stroke: var(--color-sky-500); }
 .node.imported .node-label { color: var(--fg-2); font-weight: 400; }
 .node.imported .node-label .imp-prefix { font-style: normal; color: var(--fg-3); }
+.node.imported .node-label small { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; line-height: 1.25; color: var(--fg-3); }
+/* a line between two imported elements: it belongs to the imported model, so it cannot be selected */
+.edge.imported { pointer-events: none; }
+.edge.imported .edge-line { opacity: 0.6; }
+.imp-own { margin-top: 8px; }
+.imp-own p { margin: 0 0 4px; }
 .node.imported.missing .shape { stroke: var(--color-danger); fill: var(--color-danger-bg); }
 .imp-mark rect { fill: var(--bg-surface); stroke: var(--color-navy-300); stroke-width: 1; }
 .imp-mark text { font: 10px var(--font-sans); letter-spacing: 0.02em; fill: var(--fg-2); }
