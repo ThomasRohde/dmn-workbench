@@ -1042,6 +1042,11 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .md pre code { background: none; border: 0; padding: 0; }
 .md blockquote { padding-left: 10px; border-left: 3px solid var(--color-navy-100); color: var(--fg-3); } .md blockquote > * { margin: 0 0 6px; } .md blockquote > :last-child { margin-bottom: 0; }
 .md hr { border: 0; border-top: 1px solid var(--border-2); margin: 8px 0; }
+.md .md-table-wrap { max-width: 100%; overflow-x: auto; }
+.md .md-table { border-collapse: collapse; font-size: 0.95em; overflow-wrap: normal; }
+.md .md-table th, .md .md-table td { padding: 2px 8px; border: 1px solid var(--border-2); text-align: left; vertical-align: top; }
+.md .md-table th { background: var(--bg-muted); font-weight: 700; color: var(--fg-1); }
+.md .md-table .md-right { text-align: right; font-variant-numeric: tabular-nums; } .md .md-table .md-center { text-align: center; }
 .md a, .md .md-link { color: var(--color-sky-700); text-decoration: underline; text-underline-offset: 2px; }
 /* on the Map: the text starts at the top of the shape, and fades out when it is longer than the shape */
 .kind-textAnnotation .node-label.note-md { display: block; padding: 7px 10px 7px 16px; }

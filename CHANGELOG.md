@@ -74,6 +74,21 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `FilterExpression`, `IteratorExpression`, `boxedParts`). `validate_model` and the list of problems now
   read the FEEL text in their boxes: a name that is not known, or a syntax error, shows before a test
   case runs. A decision result has `entries` for these kinds too: the values of the boxes.
+- **The wizard in Danish, Swedish, Norwegian and German.** The new key `language` of the sidecar (`da`,
+  `sv`, `nb`, `de`; `en` is the default) sets the built-in words: the buttons, the headings, the hints and
+  the sentences of the first screen. A word in `labels` still wins. Dates and numbers follow the system of
+  the user, as before. Each language is one small file in `packages/wizard/src/words`, so one more language
+  is a small change. The check warns for a language that has no word list.
+- **Lists in the wizard: drag and search.** The number of a row or an item is a handle: drag it with the
+  mouse or a finger to move the row. The keys (Alt and the arrow keys) and the buttons stay. A list with 10
+  items or more has a search box, and so has a choice list with 10 choices or more.
+- **Labels for the fields of a result.** `results.fields` in the sidecar gives a field of a group result, or
+  a column of a list of groups, another label: by field name (`amount`) or by decision name and field
+  (`Payment schedule.amount`). The page and the record use it.
+- **A heading or a note of a guided wizard can be left out.** An empty text in `labels` (for example
+  `noChecks: ''`) leaves that line out. It works for the headings and the notes, not for the buttons.
+- **A table in a Markdown note.** A note on the Map reads the table of Markdown (`| A | B |` with a line of
+  `---` under the head, and `:` for the side of a column).
 
 ### Changed
 

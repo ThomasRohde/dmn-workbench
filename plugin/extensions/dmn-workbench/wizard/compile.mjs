@@ -2366,8 +2366,8 @@ var require_bool = __commonJS({
       resolve: (str) => new Scalar.Scalar(str[0] === "t" || str[0] === "T"),
       stringify({ source, value }, ctx) {
         if (source && boolTag.test.test(source)) {
-          const sv = source[0] === "t" || source[0] === "T";
-          if (value === sv)
+          const sv2 = source[0] === "t" || source[0] === "T";
+          if (value === sv2)
             return source;
         }
         return value ? ctx.options.trueStr : ctx.options.falseStr;
@@ -3652,8 +3652,8 @@ var require_Document = __commonJS({
             opt = null;
             break;
           default: {
-            const sv = JSON.stringify(version);
-            throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv}`);
+            const sv2 = JSON.stringify(version);
+            throw new Error(`Expected '1.1', '1.2' or null as first argument, but found: ${sv2}`);
           }
         }
         if (options.schema instanceof Object)
@@ -15021,10 +15021,10 @@ function limits(n, rt, into) {
 function between(a, b) {
   if (typeof a === "number" && typeof b === "number") return (a + b) / 2;
   if (a instanceof FeelDate && b instanceof FeelDate) {
-    const da = daysFromCivil(a.year, a.month, a.day);
+    const da2 = daysFromCivil(a.year, a.month, a.day);
     const db = daysFromCivil(b.year, b.month, b.day);
-    if (db - da < 2) return void 0;
-    const c = civilFromDays(Math.floor((da + db) / 2));
+    if (db - da2 < 2) return void 0;
+    const c = civilFromDays(Math.floor((da2 + db) / 2));
     return new FeelDate(c.year, c.month, c.day);
   }
   return void 0;
@@ -15429,6 +15429,493 @@ function engineWithImports(engine2, imports) {
   };
 }
 
+// ../wizard/src/words/da.ts
+var da = {
+  confirm: "Bekr\xE6ft",
+  next: "N\xE6ste",
+  showResult: "Vis resultat",
+  back: "Tilbage",
+  restart: "Start forfra",
+  step: "Trin",
+  of: "af",
+  result: "Resultat",
+  proposed: "Foresl\xE5et",
+  proposedNote: "Dette resultat er et forslag. Det er ikke kontrolleret, og det er ikke en godkendelse.",
+  selectHint: "V\xE6lg alle, der passer, eller v\xE6lg et af de andre svar.",
+  or: "Eller",
+  kept: "Beholdt fra f\xF8r",
+  change: "Ret",
+  changeAnswer: "Ret dette svar",
+  answers: "Dine svar",
+  findings: "Det siger modellen",
+  noAnswers: "Ingen svar endnu.",
+  design: "Design",
+  check: "Kontrol",
+  checks: "Kontroller",
+  noChecks: "Ingen kontroller endnu.",
+  openItems: "\xC5bne punkter",
+  reasons: "Derfor dette resultat",
+  nextStep: "Det g\xF8r du nu",
+  designs: "Design",
+  preferredDesign: "Foretrukket design",
+  noPreferred: "Intet foretrukket design.",
+  notAnApproval: "En pr\xE6ference er ikke en godkendelse.",
+  lenses: "Sammenlign designene p\xE5",
+  evidence: "Dokumentation, du skal have med",
+  recovery: "Hvis det g\xE5r galt",
+  consider: "Punkter at overveje",
+  example: "Eksempel",
+  record: "Opsummering",
+  copy: "Kopi\xE9r opsummering",
+  copied: "Kopieret.",
+  copyManual: "Kopiering er blokeret her. Teksten nedenfor er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.",
+  download: "Hent Markdown",
+  downloadBlocked: "Hvis hentningen ikke starter, s\xE5 kopi\xE9r teksten nedenfor.",
+  print: "Udskriv",
+  printBlocked: "Udskrift er ikke mulig i denne indlejrede visning. \xC5bn filen i sin egen fane for at udskrive.",
+  submit: "Send",
+  submitting: "Sender\u2026",
+  submitted: "Sendt",
+  submittedNote: "Sendt. Siden har gemt resultatet.",
+  submitFailed: "Resultatet blev ikke gemt.",
+  submitNoAnswer: "Siden svarede ikke, s\xE5 resultatet er m\xE5ske ikke gemt. Pr\xF8v igen.",
+  submitNoParent: "Send virker kun, n\xE5r denne guide k\xF8rer inde i en anden side.",
+  recordText: "Opsummeringens tekst",
+  close: "Luk",
+  trace: "Forl\xF8b",
+  routeMap: "Rutekort",
+  rejected: "Dette svar kan ikke bruges.",
+  modelProblem: "Guiden kan ikke forts\xE6tte",
+  unanswered: "Ikke besvaret",
+  uncertain: "Usikker",
+  inputs: "Dine oplysninger",
+  notGiven: "ikke oplyst",
+  problems: "Problemer",
+  add: "Tilf\xF8j",
+  remove: "Fjern",
+  yes: "Ja",
+  no: "Nej",
+  choose: "V\xE6lg",
+  rule: "Regel",
+  noRule: "Ingen regel passede.",
+  noResult: "Intet resultat endnu",
+  noResultMessage: "Modellen gav ingen v\xE6rdi. Se p\xE5 oplysningerne og problemerne nedenfor.",
+  fixFirst: "Se f\xF8rst p\xE5 de markerede felter.",
+  optional: "valgfri",
+  item: "Element",
+  start: "Start",
+  useExample: "Brug eksempelv\xE6rdier",
+  exampleFilled: "Eksempelv\xE6rdier er udfyldt. Ret, hvad du vil.",
+  youNeed: "Det skal du bruge",
+  youGet: "Det f\xE5r du",
+  soFar: "Dine svar indtil nu",
+  nothingEntered: "Intet udfyldt endnu",
+  noItems: "Ingen {items} endnu",
+  addItem: "Tilf\xF8j {item}",
+  edit: "Rediger",
+  done: "F\xE6rdig",
+  duplicate: "Dupliker",
+  moveUp: "Flyt op",
+  moveDown: "Flyt ned",
+  required: "Udfyld dette felt.",
+  hasProblem: "Se p\xE5 dette",
+  details: "Detaljer",
+  rows: "r\xE6kker",
+  row: "r\xE6kke",
+  values: "v\xE6rdier",
+  value: "v\xE6rdi",
+  showAll: "Vis alle {count} r\xE6kker",
+  showFewer: "Vis f\xE6rre",
+  recordActions: "Opsummering",
+  anyHint: "Skriv et tal eller en tekst.",
+  search: "S\xF8g",
+  noMatch: "Intet passer.",
+  shownOf: "{count} af {total}",
+  dragToMove: "Tr\xE6k for at flytte",
+  and: "og",
+  more: "{count} mere",
+  oneStep: "\xE9t trin",
+  steps: "{count} trin",
+  introNoInput: 'Dette giver et forslag til svar for "{answer}". Det kr\xE6ver ingen oplysninger.',
+  introQuestion: "Besvar {steps}, og f\xE5 et forslag til svar med begrundelsen for det.",
+  introAnswer: 'Besvar {steps}, og f\xE5 et forslag til svar for "{answer}" med begrundelsen for det.',
+  notNamed: "ikke {name}",
+  hintFromTo: "Fra {min} til {max}",
+  hintMoreLess: "Mere end {min}, mindre end {max}",
+  hintMoreTo: "Mere end {min} og op til {max}",
+  hintFromLess: "Fra {min}, mindre end {max}",
+  hintOrMore: "{value} eller mere",
+  hintMoreThan: "Mere end {value}",
+  hintOrLess: "{value} eller mindre",
+  hintLessThan: "Mindre end {value}"
+};
+
+// ../wizard/src/words/de.ts
+var de = {
+  confirm: "Best\xE4tigen",
+  next: "Weiter",
+  showResult: "Ergebnis anzeigen",
+  back: "Zur\xFCck",
+  restart: "Neu beginnen",
+  step: "Schritt",
+  of: "von",
+  result: "Ergebnis",
+  proposed: "Vorschlag",
+  proposedNote: "Dieses Ergebnis ist ein Vorschlag. Es ist nicht gepr\xFCft, und es ist keine Genehmigung.",
+  selectHint: "W\xE4hlen Sie alles, was zutrifft, oder w\xE4hlen Sie eine der anderen Antworten.",
+  or: "Oder",
+  kept: "Von vorher \xFCbernommen",
+  change: "\xC4ndern",
+  changeAnswer: "Diese Antwort \xE4ndern",
+  answers: "Ihre Antworten",
+  findings: "Das sagt das Modell",
+  noAnswers: "Noch keine Antworten.",
+  design: "Entwurf",
+  check: "Pr\xFCfung",
+  checks: "Pr\xFCfungen",
+  noChecks: "Noch keine Pr\xFCfungen.",
+  openItems: "Offene Punkte",
+  reasons: "Darum dieses Ergebnis",
+  nextStep: "Das tun Sie jetzt",
+  designs: "Entw\xFCrfe",
+  preferredDesign: "Bevorzugter Entwurf",
+  noPreferred: "Kein bevorzugter Entwurf.",
+  notAnApproval: "Eine Pr\xE4ferenz ist keine Genehmigung.",
+  lenses: "Vergleichen Sie die Entw\xFCrfe nach",
+  evidence: "Nachweise, die Sie mitbringen",
+  recovery: "Wenn etwas schiefgeht",
+  consider: "Punkte zum Bedenken",
+  example: "Beispiel",
+  record: "Protokoll",
+  copy: "Protokoll kopieren",
+  copied: "Kopiert.",
+  copyManual: "Das Kopieren ist hier gesperrt. Der Text unten ist markiert: Dr\xFCcken Sie Strg+C (oder Cmd+C), um ihn zu kopieren.",
+  download: "Markdown herunterladen",
+  downloadBlocked: "Wenn der Download nicht startet, kopieren Sie den Text unten.",
+  print: "Drucken",
+  printBlocked: "Drucken ist in dieser eingebetteten Ansicht nicht m\xF6glich. \xD6ffnen Sie die Datei in einem eigenen Tab, um zu drucken.",
+  submit: "Senden",
+  submitting: "Wird gesendet\u2026",
+  submitted: "Gesendet",
+  submittedNote: "Gesendet. Die Seite hat das Ergebnis gespeichert.",
+  submitFailed: "Das Ergebnis wurde nicht gespeichert.",
+  submitNoAnswer: "Die Seite hat nicht geantwortet, das Ergebnis ist vielleicht nicht gespeichert. Versuchen Sie es noch einmal.",
+  submitNoParent: "Senden funktioniert nur, wenn dieser Leitfaden in einer anderen Seite l\xE4uft.",
+  recordText: "Text des Protokolls",
+  close: "Schlie\xDFen",
+  trace: "Verlauf",
+  routeMap: "Routenkarte",
+  rejected: "Diese Antwort kann nicht verwendet werden.",
+  modelProblem: "Der Leitfaden kann nicht fortfahren",
+  unanswered: "Nicht beantwortet",
+  uncertain: "Unsicher",
+  inputs: "Ihre Angaben",
+  notGiven: "nicht angegeben",
+  problems: "Probleme",
+  add: "Hinzuf\xFCgen",
+  remove: "Entfernen",
+  yes: "Ja",
+  no: "Nein",
+  choose: "W\xE4hlen",
+  rule: "Regel",
+  noRule: "Keine Regel hat gepasst.",
+  noResult: "Noch kein Ergebnis",
+  noResultMessage: "Das Modell hat keinen Wert geliefert. Pr\xFCfen Sie die Angaben und die Probleme unten.",
+  fixFirst: "Pr\xFCfen Sie zuerst die markierten Felder.",
+  optional: "optional",
+  item: "Eintrag",
+  start: "Starten",
+  useExample: "Beispielwerte verwenden",
+  exampleFilled: "Beispielwerte sind eingetragen. \xC4ndern Sie, was Sie m\xF6chten.",
+  youNeed: "Das brauchen Sie",
+  youGet: "Das bekommen Sie",
+  soFar: "Ihre Antworten bisher",
+  nothingEntered: "Noch nichts eingetragen",
+  noItems: "Noch keine {items}",
+  addItem: "{item} hinzuf\xFCgen",
+  edit: "Bearbeiten",
+  done: "Fertig",
+  duplicate: "Duplizieren",
+  moveUp: "Nach oben",
+  moveDown: "Nach unten",
+  required: "F\xFCllen Sie dieses Feld aus.",
+  hasProblem: "Bitte pr\xFCfen",
+  details: "Details",
+  rows: "Zeilen",
+  row: "Zeile",
+  values: "Werte",
+  value: "Wert",
+  showAll: "Alle {count} Zeilen anzeigen",
+  showFewer: "Weniger anzeigen",
+  recordActions: "Protokoll",
+  anyHint: "Schreiben Sie eine Zahl oder einen Text.",
+  search: "Suchen",
+  noMatch: "Nichts passt.",
+  shownOf: "{count} von {total}",
+  dragToMove: "Zum Verschieben ziehen",
+  and: "und",
+  more: "{count} weitere",
+  oneStep: "einen Schritt",
+  steps: "{count} Schritte",
+  introNoInput: 'Dies gibt einen Vorschlag f\xFCr die Antwort auf "{answer}". Es sind keine Angaben n\xF6tig.',
+  introQuestion: "Beantworten Sie {steps} und erhalten Sie einen Vorschlag f\xFCr die Antwort, mit den Gr\xFCnden daf\xFCr.",
+  introAnswer: 'Beantworten Sie {steps} und erhalten Sie einen Vorschlag f\xFCr die Antwort auf "{answer}", mit den Gr\xFCnden daf\xFCr.',
+  notNamed: "nicht {name}",
+  hintFromTo: "Von {min} bis {max}",
+  hintMoreLess: "Mehr als {min}, weniger als {max}",
+  hintMoreTo: "Mehr als {min} und bis {max}",
+  hintFromLess: "Ab {min}, weniger als {max}",
+  hintOrMore: "{value} oder mehr",
+  hintMoreThan: "Mehr als {value}",
+  hintOrLess: "{value} oder weniger",
+  hintLessThan: "Weniger als {value}"
+};
+
+// ../wizard/src/words/nb.ts
+var nb = {
+  confirm: "Bekreft",
+  next: "Neste",
+  showResult: "Vis resultat",
+  back: "Tilbake",
+  restart: "Start p\xE5 nytt",
+  step: "Trinn",
+  of: "av",
+  result: "Resultat",
+  proposed: "Foresl\xE5tt",
+  proposedNote: "Dette resultatet er et forslag. Det er ikke kontrollert, og det er ikke en godkjenning.",
+  selectHint: "Velg alle som passer, eller velg et av de andre svarene.",
+  or: "Eller",
+  kept: "Beholdt fra f\xF8r",
+  change: "Endre",
+  changeAnswer: "Endre dette svaret",
+  answers: "Dine svar",
+  findings: "Dette sier modellen",
+  noAnswers: "Ingen svar enn\xE5.",
+  design: "Design",
+  check: "Kontroll",
+  checks: "Kontroller",
+  noChecks: "Ingen kontroller enn\xE5.",
+  openItems: "\xC5pne punkter",
+  reasons: "Derfor dette resultatet",
+  nextStep: "Dette gj\xF8r du n\xE5",
+  designs: "Design",
+  preferredDesign: "Foretrukket design",
+  noPreferred: "Ingen foretrukket design.",
+  notAnApproval: "En preferanse er ikke en godkjenning.",
+  lenses: "Sammenlign designene p\xE5",
+  evidence: "Dokumentasjon du m\xE5 ha med",
+  recovery: "Hvis det g\xE5r galt",
+  consider: "Punkter \xE5 vurdere",
+  example: "Eksempel",
+  record: "Oppsummering",
+  copy: "Kopier oppsummeringen",
+  copied: "Kopiert.",
+  copyManual: "Kopiering er blokkert her. Teksten nedenfor er markert: trykk Ctrl+C (eller Cmd+C) for \xE5 kopiere den.",
+  download: "Last ned Markdown",
+  downloadBlocked: "Hvis nedlastingen ikke starter, kopier teksten nedenfor.",
+  print: "Skriv ut",
+  printBlocked: "Utskrift er ikke mulig i denne innebygde visningen. \xC5pne filen i en egen fane for \xE5 skrive ut.",
+  submit: "Send",
+  submitting: "Sender\u2026",
+  submitted: "Sendt",
+  submittedNote: "Sendt. Siden har lagret resultatet.",
+  submitFailed: "Resultatet ble ikke lagret.",
+  submitNoAnswer: "Siden svarte ikke, s\xE5 resultatet er kanskje ikke lagret. Pr\xF8v igjen.",
+  submitNoParent: "Send virker bare n\xE5r denne guiden kj\xF8rer inne i en annen side.",
+  recordText: "Teksten i oppsummeringen",
+  close: "Lukk",
+  trace: "Forl\xF8p",
+  routeMap: "Rutekart",
+  rejected: "Dette svaret kan ikke brukes.",
+  modelProblem: "Guiden kan ikke fortsette",
+  unanswered: "Ikke besvart",
+  uncertain: "Usikker",
+  inputs: "Dine opplysninger",
+  notGiven: "ikke oppgitt",
+  problems: "Problemer",
+  add: "Legg til",
+  remove: "Fjern",
+  yes: "Ja",
+  no: "Nei",
+  choose: "Velg",
+  rule: "Regel",
+  noRule: "Ingen regel passet.",
+  noResult: "Ikke noe resultat enn\xE5",
+  noResultMessage: "Modellen ga ingen verdi. Se p\xE5 opplysningene og problemene nedenfor.",
+  fixFirst: "Se p\xE5 de markerte feltene f\xF8rst.",
+  optional: "valgfritt",
+  item: "Element",
+  start: "Start",
+  useExample: "Bruk eksempelverdier",
+  exampleFilled: "Eksempelverdier er fylt inn. Endre det du vil.",
+  youNeed: "Dette trenger du",
+  youGet: "Dette f\xE5r du",
+  soFar: "Dine svar s\xE5 langt",
+  nothingEntered: "Ingenting fylt inn enn\xE5",
+  noItems: "Ingen {items} enn\xE5",
+  addItem: "Legg til {item}",
+  edit: "Rediger",
+  done: "Ferdig",
+  duplicate: "Dupliser",
+  moveUp: "Flytt opp",
+  moveDown: "Flytt ned",
+  required: "Fyll inn dette feltet.",
+  hasProblem: "Se p\xE5 dette",
+  details: "Detaljer",
+  rows: "rader",
+  row: "rad",
+  values: "verdier",
+  value: "verdi",
+  showAll: "Vis alle {count} radene",
+  showFewer: "Vis f\xE6rre",
+  recordActions: "Oppsummering",
+  anyHint: "Skriv et tall eller en tekst.",
+  search: "S\xF8k",
+  noMatch: "Ingenting passer.",
+  shownOf: "{count} av {total}",
+  dragToMove: "Dra for \xE5 flytte",
+  and: "og",
+  more: "{count} til",
+  oneStep: "ett trinn",
+  steps: "{count} trinn",
+  introNoInput: 'Dette gir et forslag til svar for "{answer}". Det trenger ingen opplysninger.',
+  introQuestion: "Svar p\xE5 {steps}, og f\xE5 et forslag til svar med begrunnelsen for det.",
+  introAnswer: 'Svar p\xE5 {steps}, og f\xE5 et forslag til svar for "{answer}" med begrunnelsen for det.',
+  notNamed: "ikke {name}",
+  hintFromTo: "Fra {min} til {max}",
+  hintMoreLess: "Mer enn {min}, mindre enn {max}",
+  hintMoreTo: "Mer enn {min} og opp til {max}",
+  hintFromLess: "Fra {min}, mindre enn {max}",
+  hintOrMore: "{value} eller mer",
+  hintMoreThan: "Mer enn {value}",
+  hintOrLess: "{value} eller mindre",
+  hintLessThan: "Mindre enn {value}"
+};
+
+// ../wizard/src/words/sv.ts
+var sv = {
+  confirm: "Bekr\xE4fta",
+  next: "N\xE4sta",
+  showResult: "Visa resultat",
+  back: "Tillbaka",
+  restart: "B\xF6rja om",
+  step: "Steg",
+  of: "av",
+  result: "Resultat",
+  proposed: "F\xF6reslaget",
+  proposedNote: "Det h\xE4r resultatet \xE4r ett f\xF6rslag. Det \xE4r inte kontrollerat, och det \xE4r inte ett godk\xE4nnande.",
+  selectHint: "V\xE4lj alla som passar, eller v\xE4lj ett av de andra svaren.",
+  or: "Eller",
+  kept: "Beh\xE5llet fr\xE5n tidigare",
+  change: "\xC4ndra",
+  changeAnswer: "\xC4ndra det h\xE4r svaret",
+  answers: "Dina svar",
+  findings: "Det s\xE4ger modellen",
+  noAnswers: "Inga svar \xE4nnu.",
+  design: "Design",
+  check: "Kontroll",
+  checks: "Kontroller",
+  noChecks: "Inga kontroller \xE4nnu.",
+  openItems: "\xD6ppna punkter",
+  reasons: "D\xE4rf\xF6r det h\xE4r resultatet",
+  nextStep: "Det h\xE4r g\xF6r du nu",
+  designs: "Designer",
+  preferredDesign: "F\xF6redragen design",
+  noPreferred: "Ingen f\xF6redragen design.",
+  notAnApproval: "En preferens \xE4r inte ett godk\xE4nnande.",
+  lenses: "J\xE4mf\xF6r designerna p\xE5",
+  evidence: "Underlag att ta med",
+  recovery: "Om det g\xE5r fel",
+  consider: "Punkter att t\xE4nka p\xE5",
+  example: "Exempel",
+  record: "Sammanst\xE4llning",
+  copy: "Kopiera sammanst\xE4llningen",
+  copied: "Kopierat.",
+  copyManual: "Kopiering \xE4r blockerad h\xE4r. Texten nedan \xE4r markerad: tryck Ctrl+C (eller Cmd+C) f\xF6r att kopiera den.",
+  download: "H\xE4mta Markdown",
+  downloadBlocked: "Om h\xE4mtningen inte startar, kopiera texten nedan.",
+  print: "Skriv ut",
+  printBlocked: "Utskrift g\xE5r inte i den h\xE4r inb\xE4ddade vyn. \xD6ppna filen i en egen flik f\xF6r att skriva ut.",
+  submit: "Skicka",
+  submitting: "Skickar\u2026",
+  submitted: "Skickat",
+  submittedNote: "Skickat. Sidan har sparat resultatet.",
+  submitFailed: "Resultatet sparades inte.",
+  submitNoAnswer: "Sidan svarade inte, s\xE5 resultatet \xE4r kanske inte sparat. F\xF6rs\xF6k igen.",
+  submitNoParent: "Skicka fungerar bara n\xE4r den h\xE4r guiden k\xF6rs inne i en annan sida.",
+  recordText: "Sammanst\xE4llningens text",
+  close: "St\xE4ng",
+  trace: "F\xF6rlopp",
+  routeMap: "Ruttkarta",
+  rejected: "Det h\xE4r svaret kan inte anv\xE4ndas.",
+  modelProblem: "Guiden kan inte forts\xE4tta",
+  unanswered: "Inte besvarad",
+  uncertain: "Os\xE4ker",
+  inputs: "Dina uppgifter",
+  notGiven: "inte angivet",
+  problems: "Problem",
+  add: "L\xE4gg till",
+  remove: "Ta bort",
+  yes: "Ja",
+  no: "Nej",
+  choose: "V\xE4lj",
+  rule: "Regel",
+  noRule: "Ingen regel passade.",
+  noResult: "Inget resultat \xE4nnu",
+  noResultMessage: "Modellen gav inget v\xE4rde. Se \xF6ver uppgifterna och problemen nedan.",
+  fixFirst: "Se \xF6ver de markerade f\xE4lten f\xF6rst.",
+  optional: "valfritt",
+  item: "Post",
+  start: "Starta",
+  useExample: "Anv\xE4nd exempelv\xE4rden",
+  exampleFilled: "Exempelv\xE4rden \xE4r ifyllda. \xC4ndra det du vill.",
+  youNeed: "Det h\xE4r beh\xF6ver du",
+  youGet: "Det h\xE4r f\xE5r du",
+  soFar: "Dina svar hittills",
+  nothingEntered: "Inget ifyllt \xE4nnu",
+  noItems: "Inga {items} \xE4nnu",
+  addItem: "L\xE4gg till {item}",
+  edit: "Redigera",
+  done: "Klar",
+  duplicate: "Duplicera",
+  moveUp: "Flytta upp",
+  moveDown: "Flytta ner",
+  required: "Fyll i det h\xE4r f\xE4ltet.",
+  hasProblem: "Se \xF6ver detta",
+  details: "Detaljer",
+  rows: "rader",
+  row: "rad",
+  values: "v\xE4rden",
+  value: "v\xE4rde",
+  showAll: "Visa alla {count} rader",
+  showFewer: "Visa f\xE4rre",
+  recordActions: "Sammanst\xE4llning",
+  anyHint: "Skriv ett tal eller en text.",
+  search: "S\xF6k",
+  noMatch: "Inget passar.",
+  shownOf: "{count} av {total}",
+  dragToMove: "Dra f\xF6r att flytta",
+  and: "och",
+  more: "{count} till",
+  oneStep: "ett steg",
+  steps: "{count} steg",
+  introNoInput: 'Det h\xE4r ger ett f\xF6rslag till svar f\xF6r "{answer}". Det beh\xF6ver inga uppgifter.',
+  introQuestion: "Svara p\xE5 {steps} och f\xE5 ett f\xF6rslag till svar, med sk\xE4len bakom det.",
+  introAnswer: 'Svara p\xE5 {steps} och f\xE5 ett f\xF6rslag till svar f\xF6r "{answer}", med sk\xE4len bakom det.',
+  notNamed: "inte {name}",
+  hintFromTo: "Fr\xE5n {min} till {max}",
+  hintMoreLess: "Mer \xE4n {min}, mindre \xE4n {max}",
+  hintMoreTo: "Mer \xE4n {min} och upp till {max}",
+  hintFromLess: "Fr\xE5n {min}, mindre \xE4n {max}",
+  hintOrMore: "{value} eller mer",
+  hintMoreThan: "Mer \xE4n {value}",
+  hintOrLess: "{value} eller mindre",
+  hintLessThan: "Mindre \xE4n {value}"
+};
+
+// ../wizard/src/words/index.ts
+var WORD_LISTS = { da, sv, nb, de };
+
 // ../wizard/src/types.ts
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
 function modeOf(sidecar) {
@@ -15436,6 +15923,161 @@ function modeOf(sidecar) {
   if (sidecar.mode === "guided" || sidecar.mode === "form") return sidecar.mode;
   const model = sidecar.model;
   return model && typeof model === "object" && "intakeDecision" in model ? "guided" : "form";
+}
+var DEFAULT_LABELS = {
+  confirm: "Confirm",
+  next: "Next",
+  showResult: "Show result",
+  back: "Back",
+  restart: "Start again",
+  step: "Step",
+  of: "of",
+  result: "Result",
+  proposed: "Proposed",
+  proposedNote: "This result is a proposal. It is not verified and it is not an approval.",
+  selectHint: "Select all that apply, or choose one of the other answers.",
+  or: "Or",
+  kept: "Kept from before",
+  change: "Change",
+  changeAnswer: "Change this answer",
+  answers: "Your answers",
+  findings: "What the model says",
+  noAnswers: "No answers yet.",
+  design: "Design",
+  check: "Check",
+  checks: "Checks",
+  noChecks: "No checks yet.",
+  openItems: "Open points",
+  reasons: "Why this result",
+  nextStep: "What to do next",
+  designs: "Designs",
+  preferredDesign: "Preferred design",
+  noPreferred: "No preferred design.",
+  notAnApproval: "A preference is not an approval.",
+  lenses: "Compare the designs on",
+  evidence: "Evidence to bring",
+  recovery: "If it goes wrong",
+  consider: "Points to consider",
+  example: "Example",
+  record: "Record",
+  copy: "Copy record",
+  copied: "Copied.",
+  copyManual: "Copy is blocked here. The text below is selected: press Ctrl+C (or Cmd+C) to copy it.",
+  download: "Download Markdown",
+  downloadBlocked: "If the download does not start, copy the text below.",
+  print: "Print",
+  printBlocked: "Print is not available in this embedded view. Open the file in its own tab to print.",
+  submit: "Submit",
+  submitting: "Sending\u2026",
+  submitted: "Submitted",
+  submittedNote: "Submitted. The page has saved the result.",
+  submitFailed: "The result was not saved.",
+  submitNoAnswer: "The page did not answer, so the result may not be saved. Try again.",
+  submitNoParent: "Submit works only when this guide runs inside another page.",
+  recordText: "Record text",
+  close: "Close",
+  trace: "Trace",
+  routeMap: "Route map",
+  rejected: "This answer cannot be used.",
+  modelProblem: "The guide cannot continue",
+  unanswered: "Not answered",
+  uncertain: "Uncertain",
+  inputs: "Your inputs",
+  notGiven: "not given",
+  problems: "Problems",
+  add: "Add",
+  remove: "Remove",
+  yes: "Yes",
+  no: "No",
+  choose: "Choose",
+  rule: "Rule",
+  noRule: "No rule matched.",
+  noResult: "No result yet",
+  noResultMessage: "The model gave no value. Check the inputs and the problems below.",
+  fixFirst: "Check the marked fields first.",
+  optional: "optional",
+  item: "Item",
+  start: "Start",
+  useExample: "Use example values",
+  exampleFilled: "Example values are filled in. Change what you like.",
+  youNeed: "What you will need",
+  youGet: "What you get",
+  soFar: "Your answers so far",
+  nothingEntered: "Nothing entered yet",
+  noItems: "No {items} yet",
+  addItem: "Add {item}",
+  edit: "Edit",
+  done: "Done",
+  duplicate: "Duplicate",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  required: "Fill in this field.",
+  hasProblem: "Check this",
+  details: "Details",
+  rows: "rows",
+  row: "row",
+  values: "values",
+  value: "value",
+  showAll: "Show all {count} rows",
+  showFewer: "Show fewer",
+  recordActions: "Record",
+  anyHint: "Write a number or a text.",
+  search: "Search",
+  noMatch: "Nothing matches.",
+  shownOf: "{count} of {total}",
+  dragToMove: "Drag to move",
+  and: "and",
+  more: "{count} more",
+  oneStep: "one step",
+  steps: "{count} steps",
+  introNoInput: 'This gives a proposed answer for "{answer}". It needs no input.',
+  introQuestion: "Answer {steps} and get a proposed answer, with the reasons behind it.",
+  introAnswer: 'Answer {steps} and get a proposed answer for "{answer}", with the reasons behind it.',
+  notNamed: "not {name}",
+  hintFromTo: "From {min} to {max}",
+  hintMoreLess: "More than {min}, less than {max}",
+  hintMoreTo: "More than {min} to {max}",
+  hintFromLess: "From {min}, less than {max}",
+  hintOrMore: "{value} or more",
+  hintMoreThan: "More than {value}",
+  hintOrLess: "{value} or less",
+  hintLessThan: "Less than {value}"
+};
+var LABELS_THAT_CAN_BE_EMPTY = [
+  "noChecks",
+  "noAnswers",
+  "noPreferred",
+  "kept",
+  "selectHint",
+  "proposedNote",
+  "nextStep",
+  "reasons",
+  "openItems",
+  "designs",
+  "answers",
+  "findings"
+];
+var LANGUAGES = { en: "English", da: "Danish", sv: "Swedish", nb: "Norwegian", de: "German" };
+function languageOf(sidecar) {
+  const raw = sidecar?.language;
+  if (typeof raw !== "string") return "en";
+  const code = raw.trim().toLowerCase().split(/[-_]/)[0];
+  const known2 = code === "no" || code === "nn" ? "nb" : code;
+  return Object.prototype.hasOwnProperty.call(LANGUAGES, known2) ? known2 : "en";
+}
+function labelsOf(sidecar) {
+  const out = { ...DEFAULT_LABELS, ...WORD_LISTS[languageOf(sidecar)] ?? {} };
+  const p = sidecar?.presentation ?? {};
+  for (const k of ["back", "restart", "next", "showResult", "start"]) if (typeof p[k] === "string" && p[k]) out[k] = p[k];
+  const own2 = sidecar?.labels;
+  const guided = modeOf(sidecar) === "guided";
+  if (own2 && typeof own2 === "object") {
+    for (const k of Object.keys(own2)) {
+      if (!(k in DEFAULT_LABELS) || typeof own2[k] !== "string") continue;
+      if (own2[k] || guided && LABELS_THAT_CAN_BE_EMPTY.includes(k)) out[k] = own2[k];
+    }
+  }
+  return out;
 }
 
 // ../wizard/src/runtime.ts
@@ -15630,20 +16272,33 @@ function singular(listName, typeName) {
 function templateFields(template) {
   return [...template.matchAll(/\{([^{}]+)\}/g)].map((m) => m[1].trim());
 }
-function rangeHint(allowed) {
+var RANGE_WORDS = {
+  hintFromTo: "From {min} to {max}",
+  hintMoreLess: "More than {min}, less than {max}",
+  hintMoreTo: "More than {min} to {max}",
+  hintFromLess: "From {min}, less than {max}",
+  hintOrMore: "{value} or more",
+  hintMoreThan: "More than {value}",
+  hintOrLess: "{value} or less",
+  hintLessThan: "Less than {value}"
+};
+function rangeHint(allowed, words = {}) {
   const t = allowed?.trim();
   if (!t) return null;
+  const say = (key, values) => fillWords(words[key] ?? RANGE_WORDS[key], values);
   const num2 = "(-?\\d+(?:\\.\\d+)?)";
   let m = new RegExp(`^([\\[(\\]])\\s*${num2}\\s*\\.\\.\\s*${num2}\\s*([\\])\\[])$`).exec(t);
   if (m) {
     const open = m[1] !== "[";
     const close = m[4] !== "]";
-    if (!open && !close) return `From ${m[2]} to ${m[3]}`;
-    return `${open ? "More than" : "From"} ${m[2]}${close ? `, less than ${m[3]}` : ` to ${m[3]}`}`;
+    return say(open ? close ? "hintMoreLess" : "hintMoreTo" : close ? "hintFromLess" : "hintFromTo", { min: m[2], max: m[3] });
   }
   m = new RegExp(`^(>=|>|<=|<)\\s*${num2}$`).exec(t);
-  if (m) return m[1] === ">=" ? `${m[2]} or more` : m[1] === ">" ? `More than ${m[2]}` : m[1] === "<=" ? `${m[2]} or less` : `Less than ${m[2]}`;
+  if (m) return say(m[1] === ">=" ? "hintOrMore" : m[1] === ">" ? "hintMoreThan" : m[1] === "<=" ? "hintOrLess" : "hintLessThan", { value: m[2] });
   return null;
+}
+function fillWords(text, values) {
+  return text.replace(/\{([a-zA-Z]+)\}/g, (all, name) => Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : all);
 }
 
 // ../wizard/src/form.ts
@@ -15750,7 +16405,7 @@ function buildFormPlan(engine2, model, sidecar) {
       ...typeof copy.required === "boolean" ? { required: copy.required } : {}
     };
     if (kind === "number" && !values) {
-      const hint = rangeHint(allowed);
+      const hint = rangeHint(allowed, labelsOf(sidecar));
       if (hint) out.hint = hint;
     }
     if (list2) {
@@ -15842,9 +16497,10 @@ var GUIDED_KEYS = [
   "export",
   "adr",
   "formalHandoff",
-  "labels"
+  "labels",
+  "language"
 ];
-var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels"];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language"];
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
@@ -16068,7 +16724,21 @@ function guidedShape(d, c) {
       c.textList(route, a, "adr.routeActions");
     }
   }
-  c.textMap(d, "labels", "", false);
+  wordsShape(d, c, true);
+}
+function wordsShape(d, c, guided) {
+  const language = c.text(d, "language", "", false);
+  if (language) {
+    const code = language.trim().toLowerCase().split(/[-_]/)[0];
+    if (code !== "en" && languageOf({ language }) === "en") {
+      c.warn("language", `There is no word list for the language "${language}", so the built-in words are English. The languages are: ${Object.keys(LANGUAGES).join(", ")}. Use "labels" for words in another language.`);
+    }
+  }
+  const labels = c.map(d, "labels", "", false);
+  for (const k of Object.keys(labels ?? {})) {
+    if (guided && labels[k] === "" && LABELS_THAT_CAN_BE_EMPTY.includes(k)) continue;
+    c.text(labels, k, "labels");
+  }
 }
 function exportShape(exp, c, required) {
   const p = "export.explicitActions";
@@ -16321,7 +16991,8 @@ function formShape(d, c) {
       if (!has4(f, "decimals") && !has4(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
       c.unknownKeys(f, ["decimals", "unit"], fp);
     }
-    c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions", "why", "headline", "format"], "results");
+    c.textMap(results, "fields", "results", false);
+    c.unknownKeys(results, ["title", "values", "default", "reasonsTitle", "decisions", "why", "headline", "format", "fields"], "results");
   }
   const record = c.map(d, "record", "", false);
   if (record) {
@@ -16338,7 +17009,7 @@ function formShape(d, c) {
   }
   const exp = c.map(d, "export", "", false);
   if (exp) exportShape(exp, c, false);
-  c.textMap(d, "labels", "", false);
+  wordsShape(d, c, false);
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? path;
 function checkSidecarAgainstModel(sidecar, source, baseEngine, positions) {
@@ -16983,6 +17654,22 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-row-th { min-width: 0; padding-left: 2px; overflow-wrap: break-word; }
 .wz-row-unit { margin-left: 4px; font-weight: 400; }
 .wz-row-no { font-size: 12px; font-weight: 700; color: var(--wz-n-500); text-align: center; font-variant-numeric: tabular-nums; }
+/* the number of an item is its handle: drag it to move the item */
+.wz-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.wz-row-no.wz-drag { align-self: stretch; display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 36px; border-radius: 4px; }
+.wz-row-no.wz-drag:hover, .wz-item-no.wz-drag:hover { background: var(--wz-navy-100, var(--wz-navy-50)); color: var(--wz-navy-500); }
+.wz-value-no { flex: none; margin-top: 4px; }
+.wz-dragging { position: relative; z-index: 2; background: #fff; box-shadow: 0 6px 18px rgba(0, 32, 70, 0.18); border-radius: 6px; opacity: 0.96; }
+.wz-dragging .wz-drag { cursor: grabbing; }
+.wz-sorting { user-select: none; -webkit-user-select: none; }
+.wz-drop-before { box-shadow: inset 0 3px 0 var(--wz-navy-500); }
+.wz-drop-after { box-shadow: inset 0 -3px 0 var(--wz-navy-500); }
+@media (prefers-reduced-motion: no-preference) { .wz-sorting > [data-item]:not(.wz-dragging) { transition: box-shadow 80ms; } }
+/* search in a long list and in a long choice list */
+.wz-search { min-height: 36px; max-width: 240px; padding: 5px 10px; font-size: 14px; line-height: 20px; }
+.wz-list-head .wz-search { flex: 1 1 140px; margin-left: auto; }
+.wz-choice-search { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-bottom: 4px; }
+.wz-search-status { font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
 .wz-row-tools { display: flex; justify-content: flex-end; }
 .wz-row-tools .wz-icon-btn { width: 36px; height: 36px; }
 .wz-row-errors { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 2px; padding: 0 4px 2px 34px; }

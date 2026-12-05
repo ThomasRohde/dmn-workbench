@@ -48,6 +48,8 @@ export interface ValueViewOptions {
   path?: string[];
   /** The number format for a place, for example from the sidecar. */
   format?: (path: string[]) => NumberFormat | undefined;
+  /** The label of a field at a place, for example from the sidecar. */
+  label?: (path: string[]) => string | undefined;
 }
 
 const TONE_CLASS = { num: 'wz-v-num', date: 'wz-v-date', none: 'wz-v-none', '': '' } as const;
@@ -56,7 +58,7 @@ const toneClass = (shape: ValueShape) => (shape.kind === 'text' ? TONE_CLASS[sha
 /** A value as elements of the wizard. The shape (text, chips or lines, rows of name and value, table) comes from `shapeOf`. */
 export function valueView(value: Json, options: ValueViewOptions = {}): HTMLElement {
   const words = { none: options.none ?? '—', yes: options.yes, no: options.no };
-  return drawShape(shapeOf(value, words, { maxColumns: 8, path: options.path ?? [], format: options.format }), options, 0);
+  return drawShape(shapeOf(value, words, { maxColumns: 8, path: options.path ?? [], format: options.format, label: options.label }), options, 0);
 }
 
 function drawShape(shape: ValueShape, options: ValueViewOptions, depth: number): HTMLElement {

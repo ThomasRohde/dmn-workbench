@@ -147,7 +147,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       'button',
       { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
       h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null),
-      before ? h('span', { class: 'wz-tag' }, L.kept) : null,
+      before && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
       icon('chevron'),
     );
 
@@ -171,7 +171,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const list = h(
       'div',
       { class: 'wz-options' },
-      h('fieldset', { class: 'wz-fieldset' }, h('legend', { class: 'wz-hint' }, L.selectHint), boxes.map((b) => b.row)),
+      h('fieldset', { class: 'wz-fieldset' }, (L.selectHint ? h('legend', { class: 'wz-hint' }, L.selectHint) : null), boxes.map((b) => b.row)),
       fixed.length ? h('div', { class: 'wz-or', role: 'group', 'aria-label': L.or }, h('p', { class: 'wz-or-label' }, h('span', null, L.or)), fixed.map((o) => optionButton(o, v.previousAnswer === o.id))) : null,
     );
     arrowKeys(list);
@@ -198,7 +198,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const gateList = (d: DesignView) =>
     d.gates.length
       ? h('ul', { class: 'wz-gates' }, d.gates.map((g) => h('li', { class: 'wz-gate', 'data-gate': g.id }, h('span', { class: 'wz-gate-label' }, g.label), stateChip(g.state, g.stateLabel))))
-      : h('p', { class: 'wz-muted' }, L.noChecks);
+      : L.noChecks ? h('p', { class: 'wz-muted' }, L.noChecks) : null;
 
   const statusPill = (d: DesignView) => h('span', { class: `wz-pill wz-status-${d.status.toLowerCase()}` }, d.statusLabel);
 
@@ -225,12 +225,12 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         { class: 'wz-card-body' },
         h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${L.result}`),
         h('h2', { class: 'wz-title', tabindex: '-1' }, r.title),
-        h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${s.presentation.disclaimer}`)),
+        h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${s.presentation.disclaimer}`.trim())),
 
-        h('section', null, h('h3', { class: 'wz-h3' }, L.nextStep), h('p', { class: 'wz-next' }, r.next), r.routeActions.length ? h('ul', { class: 'wz-list' }, r.routeActions.map((a) => h('li', null, a))) : null),
+        h('section', null, (L.nextStep ? h('h3', { class: 'wz-h3' }, L.nextStep) : null), h('p', { class: 'wz-next' }, r.next), r.routeActions.length ? h('ul', { class: 'wz-list' }, r.routeActions.map((a) => h('li', null, a))) : null),
 
         r.basis || r.routeReason
-          ? h('section', null, h('h3', { class: 'wz-h3' }, L.reasons), r.routeReason && h('p', null, r.routeReason), r.basis && h('p', { 'data-basis': r.basis.code }, r.basis.text))
+          ? h('section', null, (L.reasons ? h('h3', { class: 'wz-h3' }, L.reasons) : null), r.routeReason && h('p', null, r.routeReason), r.basis && h('p', { 'data-basis': r.basis.code }, r.basis.text))
           : null,
 
         h(
@@ -239,14 +239,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           h('h3', { class: 'wz-h3' }, L.preferredDesign),
           r.preferred
             ? h('p', { 'data-preferred': r.preferred.candidateId }, h('strong', null, r.preferred.label), h('span', { class: 'wz-pill wz-pill-warn' }, s.routeMap?.notApproved ?? L.notAnApproval))
-            : h('p', { class: 'wz-muted' }, L.noPreferred),
+            : L.noPreferred ? h('p', { class: 'wz-muted' }, L.noPreferred) : null,
         ),
 
         openItems.size
           ? h(
               'section',
               null,
-              h('h3', { class: 'wz-h3' }, L.openItems),
+              (L.openItems ? h('h3', { class: 'wz-h3' }, L.openItems) : null),
               h('ul', { class: 'wz-list wz-open-items' }, [...openItems].map(([codeId, o]) => h('li', { 'data-open-item': codeId }, o.text, r.designs.length > 1 ? h('span', { class: 'wz-muted' }, ` (${o.designs.join(', ')})`) : null))),
             )
           : null,
@@ -255,7 +255,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           ? h(
               'section',
               null,
-              h('h3', { class: 'wz-h3' }, L.designs),
+              (L.designs ? h('h3', { class: 'wz-h3' }, L.designs) : null),
               h(
                 'div',
                 { class: 'wz-designs' },
@@ -309,7 +309,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         { type: 'button', class: 'wz-trail-button', 'data-trail': String(t.index), title: L.changeAnswer, onClick: () => act(() => wizard.goTo(t.index)) },
         h('span', { class: 'wz-trail-q' }, about ? `${t.mapLabel}: ${about}` : t.title),
         h('span', { class: 'wz-trail-a' }, t.answerLabels.join(', ')),
-        t.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
+        t.kept && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
         h('span', { class: 'wz-trail-change' }, L.change),
       ),
     );
@@ -325,11 +325,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const body = h(
       'div',
       null,
-      h('h3', { class: 'wz-h4' }, L.answers),
-      trail.length ? h('ol', { class: 'wz-trail' }, trail.map(trailItem)) : h('p', { class: 'wz-muted' }, L.noAnswers),
+      (L.answers ? h('h3', { class: 'wz-h4' }, L.answers) : null),
+      trail.length ? h('ol', { class: 'wz-trail' }, trail.map(trailItem)) : L.noAnswers ? h('p', { class: 'wz-muted' }, L.noAnswers) : null,
       designs.length
         ? [
-            h('h3', { class: 'wz-h4' }, L.findings),
+            (L.findings ? h('h3', { class: 'wz-h4' }, L.findings) : null),
             designs.map((d) => h('div', { class: 'wz-finding', 'data-design': d.candidateId }, h('div', { class: 'wz-design-head' }, h('span', { class: 'wz-finding-title' }, d.label), statusPill(d)), gateList(d))),
           ]
         : null,

@@ -165,10 +165,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Workbench
 
-- From the two worked examples (5 December 2026), not done: the labels of the fields of a group result
-  cannot be set in the sidecar (the names of the model show); the guided wizard takes no empty text for a
-  label (`labels.noChecks: ''`), and a guided question is a choice only; a Markdown note shows no table; the
+- From the two worked examples (5 December 2026), not done: a guided question is a choice only; the
   exports (documentation, diagram) have no command line and no action, only the Export dialog.
+- A table in a Markdown note has no cells that span, and the picture of the diagram and the documentation
+  show each row as one line of text.
 - Two copies of the extension (for the computer, in the project folder, or in the plugin): the app says that
   the canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The program
   cannot tell the user: the extension starts only when its canvas opens, and in this case it never opens. The
@@ -211,12 +211,18 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Wizard
 
-- Lists: rows move with the keyboard only (Alt+Arrow); no drag and drop; no search in long lists.
+- Lists: a drag moves an item inside its own list only, and not while a search hides items. The search of
+  a long choice list is a box over the list; a choice list in a row of a table has none.
 - Without a sidecar the item line and the headline of the result are guesses from field names.
 - No saving between visits. The record carries the answer log, but there is no "paste a log" screen
   in the built HTML file.
 - In a sandboxed frame, Download shows the text instead, and Print is off.
-- Built-in words are English only (the sidecar can replace them).
+- Built-in words: English, Danish, Swedish, Norwegian and German (`language`). A person who knows the
+  language should read each word list once. What stays English in every language: the messages of the
+  engine about a wrong value, the names from the model, a few technical lines of the record (the lines with
+  the model and the versions), and the fallback texts of a guided wizard that the sidecar must give anyway.
+  The word for one item of a list comes from the English name of the list; in another language set
+  `itemName`. Dates and numbers follow the system of the user, not the language of the sidecar.
 - More export targets from the first plan: Microsoft Power Platform. A wizard in a frame can now send its
   result to the parent page (`export.submit`), and that page can save it to a SharePoint list.
 

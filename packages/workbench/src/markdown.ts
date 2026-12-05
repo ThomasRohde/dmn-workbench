@@ -2,7 +2,7 @@
  * Markdown for the notes on the Map: a small reader that gives a tree, and the plain lines of that tree.
  *
  * It reads the common part of Markdown: headings, bold, italic, struck text, lists (also inside each other),
- * quotes, links, inline code, code blocks and lines. It gives no HTML. A piece of HTML in a note is plain text,
+ * quotes, links, inline code, code blocks, tables and lines. It gives no HTML. A piece of HTML in a note is plain text,
  * and a link is kept only when it is a web address or a mail address. So a note cannot carry a script.
  *
  * One difference from the standard: a line end inside a paragraph is a line break. A note that was written as
@@ -22,7 +22,11 @@ export type MdBlock =
   | { t: 'list'; ordered: boolean; start: number; items: MdBlock[][] }
   | { t: 'quote'; c: MdBlock[] }
   | { t: 'code'; text: string }
+  | { t: 'table'; align: MdAlign[]; head: Inline[][]; rows: Inline[][][] }
   | { t: 'hr' };
+
+/** How a column of a table is aligned. Null: as the text runs. */
+export type MdAlign = 'left' | 'center' | 'right' | null;
 
 /** The format of a note with Markdown, as the DMN file has it in `textFormat`. */
 export const MARKDOWN = 'text/markdown';
@@ -88,6 +92,41 @@ const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const QUOTE = /^ {0,3}>[ \t]?/;
 const ITEM = /^( *)([-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+/** The line under the head of a table: `| --- | :---: | ---: |`. */
+const TABLE_RULE = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+/** The cells of a table row. A `|` after a backslash, and a `|` inside code, is text. */
+function cellsOf(line: string): string[] {
+  const cells: string[] = [];
+  let cell = '', code = 0;
+  const t = line.trim();
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === '\\' && t[i + 1] === '|') { cell += '|'; i++; continue; }
+    if (ch === '`') {
+      let n = 1;
+      while (t[i + n] === '`') n++;
+      if (!code) code = t.indexOf('`'.repeat(n), i + n) >= 0 ? n : 0;
+      else if (code === n) code = 0;
+      cell += '`'.repeat(n);
+      i += n - 1;
+      continue;
+    }
+    if (ch === '|' && !code) { cells.push(cell); cell = ''; continue; }
+    cell += ch;
+  }
+  cells.push(cell);
+  // the bars at the two ends of the line are not cells
+  if (t.startsWith('|')) cells.shift();
+  if (t.endsWith('|') && !t.endsWith('\\|') && cells.length) cells.pop();
+  return cells.map(c => c.trim());
+}
+/** True when a table starts at this line: a row with a bar, then the line under the head with as many cells. */
+function tableAt(lines: string[], i: number): boolean {
+  const head = lines[i], rule = lines[i + 1];
+  if (rule === undefined || !head.includes('|') || !rule.includes('-') || !TABLE_RULE.test(rule) || indentOf(head) >= 4) return false;
+  if (!rule.includes('|') && !head.trim().startsWith('|')) return false;
+  return cellsOf(head).length === cellsOf(rule).length;
+}
 const indentOf = (line: string) => /^[ \t]*/.exec(line)![0].replace(/\t/g, '    ').length;
 const blank = (line: string) => !line.trim();
 
@@ -115,6 +154,18 @@ export function parseMarkdown(src: string, depth = 0): MdBlock[] {
       const body: string[] = [];
       for (; i < lines.length && QUOTE.test(lines[i]); i++) body.push(lines[i].replace(QUOTE, ''));
       out.push({ t: 'quote', c: parseMarkdown(body.join('\n'), depth + 1) });
+      continue;
+    }
+    if (tableAt(lines, i)) {
+      const head = cellsOf(line);
+      const align = cellsOf(lines[i + 1]).map((c): MdAlign => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : c.startsWith(':') ? 'left' : null));
+      const rows: Inline[][][] = [];
+      for (i += 2; i < lines.length && !blank(lines[i]) && lines[i].includes('|') && !HEADING.test(lines[i]) && !QUOTE.test(lines[i]) && !FENCE.test(lines[i]); i++) {
+        // a row has as many cells as the head: the rest is cut, and a short row gets empty cells
+        const cells = cellsOf(lines[i]);
+        rows.push(head.map((_, k) => parseInline(cells[k] ?? '')));
+      }
+      out.push({ t: 'table', align, head: head.map(c => parseInline(c)), rows });
       continue;
     }
     const first = ITEM.exec(line);
@@ -149,7 +200,7 @@ export function parseMarkdown(src: string, depth = 0): MdBlock[] {
     const para: string[] = [];
     for (; i < lines.length; i++) {
       const l = lines[i];
-      if (blank(l) || (para.length && (HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || FENCE.test(l) || (ITEM.test(l) && indentOf(l) < 4)))) break;
+      if (blank(l) || (para.length && (HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || FENCE.test(l) || (ITEM.test(l) && indentOf(l) < 4) || tableAt(lines, i)))) break;
       para.push(l.trim());
     }
     out.push({ t: 'p', c: parseInline(para.join('\n')) });
@@ -172,6 +223,8 @@ export function markdownLines(blocks: MdBlock[], indent = 0): MdLine[] {
     else if (b.t === 'p') add(inlineText(b.c).split('\n').map(text => ({ text, indent })));
     else if (b.t === 'code') add(b.text.split('\n').map(text => ({ text, mono: true, indent })));
     else if (b.t === 'hr') add([{ text: '———', indent }]);
+    // a table: one line for each row, the head in bold
+    else if (b.t === 'table') add([{ text: b.head.map(inlineText).join(' | '), bold: true, indent }, ...b.rows.map(r => ({ text: r.map(inlineText).join(' | '), indent }))]);
     else if (b.t === 'quote') add(markdownLines(b.c, indent + 1));
     else {
       const items: MdLine[] = [];

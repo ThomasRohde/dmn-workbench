@@ -228,6 +228,7 @@ A widget is used only when it fits the type of the field. If it does not fit, th
 | `decisions` | Map | For each decision name: `label` (another name) or `hide: true` (leave it out). | The names from the model. |
 | `headline` | List of names | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. | The wizard guesses the answer field from its name: `decision`, `result`, `outcome`, `status`, `answer`, `verdict` or `recommendation`. |
 | `format` | Map | A number format, by decision name (`Gross premium`) or by decision name and field (`Payment schedule.amount`). | The built-in number format. |
+| `fields` | Map of texts | A label for a field of a result that is a group of values, or for a column of a list of groups. The key is the field name (`amount`), or the decision name and the field (`Payment schedule.amount`). The longer key wins. The page and the record use the label. | The name from the model, as words: `company age` shows as "Company age". |
 
 An entry of `values`, and `default`, can have these keys:
 
@@ -370,6 +371,39 @@ computer.
 The keys are the keys of `DEFAULT_LABELS` in `packages/wizard/src/types.ts`. A key that is not in that list is not used.
 
 For `back`, `restart`, `next`, `showResult` and `start`, a text in `labels` wins over the text in `presentation`.
+
+In guided mode a heading or a note can be an empty text: `noChecks: ''`. The page then leaves that line out.
+This works for `noChecks`, `noAnswers`, `noPreferred`, `kept`, `selectHint`, `proposedNote`, `nextStep`, `reasons`, `openItems`, `designs`, `answers` and `findings`.
+A button always needs its word: an empty text for another key is an error. In form mode an empty text is an error for every key.
+
+### language
+
+`language` sets the language of the built-in words: the buttons, the headings, the hints and the sentences of the first screen.
+
+```yaml
+language: da
+```
+
+| Value | Language |
+|---|---|
+| `en` | English. This is the default. |
+| `da` | Danish |
+| `sv` | Swedish |
+| `nb` | Norwegian (`no` and `nn` give the same words) |
+| `de` | German |
+
+A region is allowed and is not used: `da-DK` is `da`. For a language that has no word list the check gives a warning, and the words are English.
+
+What the key does not change:
+
+- The texts that you write in the sidecar, and the names from the model. Write them in the language of your users.
+- Words in `labels`. They still win, so you can change one word of a word list.
+- Dates and numbers. They follow the system of the user, as before.
+- The messages of the engine about a wrong value. They are in English.
+
+The word for one item of a list ("Add a vehicle") is found from the English name of the list. In another language, set `itemName` on the field.
+
+Each word list is one file in `packages/wizard/src/words`. To add a language, copy a file, translate the texts, and add it to `words/index.ts` and to `LANGUAGES` in `types.ts`. A test checks that the list has every word.
 
 ## Guided mode
 

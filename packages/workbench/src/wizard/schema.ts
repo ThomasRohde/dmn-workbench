@@ -5,6 +5,8 @@
  * and the checks in packages/wizard/src/validate.ts.
  */
 
+import { DEFAULT_LABELS, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES } from '@dmn-workbench/wizard';
+
 /** A place where the format refers to the model (or to another part of the sidecar) by name. */
 export type Ref =
   | 'decision'      // name of a decision
@@ -45,17 +47,13 @@ export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
 export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
-export const LABEL_KEYS = [
-  'confirm', 'next', 'showResult', 'back', 'restart', 'step', 'of', 'result', 'proposed', 'proposedNote', 'selectHint', 'or', 'kept', 'change', 'changeAnswer',
-  'answers', 'findings', 'noAnswers', 'design', 'check', 'checks', 'noChecks', 'openItems', 'reasons', 'nextStep', 'designs', 'preferredDesign', 'noPreferred',
-  'notAnApproval', 'lenses', 'evidence', 'recovery', 'consider', 'example', 'record', 'copy', 'copied', 'copyManual', 'download', 'downloadBlocked', 'print',
-  'printBlocked', 'submit', 'submitting', 'submitted', 'submittedNote', 'submitFailed', 'submitNoAnswer', 'submitNoParent', 'recordText', 'close', 'trace', 'routeMap', 'rejected', 'modelProblem', 'unanswered', 'uncertain', 'inputs', 'notGiven', 'problems', 'add',
-  'remove', 'yes', 'no', 'choose', 'rule', 'noRule', 'noResult', 'noResultMessage', 'fixFirst', 'optional', 'item',
-];
+/** The built-in words that `labels` can change: the keys of the English word list of the wizard. */
+export const LABEL_KEYS: string[] = Object.keys(DEFAULT_LABELS);
 
 const schemaVersion: KeyNode = { doc: 'The version of the sidecar format. Always the number 1, without quotes.', values: ['1'], kind: 'number' };
 const mode: KeyNode = text('guided or form. Not needed: a sidecar with "model.intakeDecision" is guided, every other sidecar is form.', { values: ['form', 'guided'] });
 const contentVersion = text('Your own version of the wording, for example \'1.2\'. It goes into the record.');
+const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES) });
 const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
 const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
   explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
@@ -121,6 +119,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
     default: resultCopy('Wording for a result value that has no entry in "values".'),
     headline: { doc: 'For a result that is a group of values: the fields to show large, in this order. The first one is the answer.', kind: 'list', item: text('The name of a field of the result.') },
     why: { doc: 'The decisions to show under "Why", in this order. Default: all decisions behind the result.', kind: 'list', item: text('The name of a decision.', { ref: 'decision' }) },
+    fields: { doc: 'Labels for the fields of a result that is a group of values or a list of groups, by field name (amount) or by decision name and field (Payment schedule.amount).', kind: 'map', each: text('The label instead of the field name.') },
     format: {
       doc: 'Number formats, by decision name, or by decision name and field (Payment schedule.amount).', kind: 'map',
       each: map('How the numbers of this decision or field show.', {
@@ -142,6 +141,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
     note: text('A note at the end of the record.'),
   }),
   export: exportNode(false),
+  language,
   labels,
 });
 
@@ -274,7 +274,8 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
     routeActions: { doc: 'Next actions for each result, by terminal action.', kind: 'map', eachRef: 'action', each: { doc: 'The actions for this result, as a list.', kind: 'list', item: text('One action.') } },
   }),
   formalHandoff: { doc: 'Free information about the handover to the formal decision. The guide does not use it.', kind: 'any' },
-  labels,
+  language,
+  labels: { ...labels, doc: `${labels.doc} A heading or a note can be an empty text (""): then the page leaves it out. That works for: ${LABELS_THAT_CAN_BE_EMPTY.join(', ')}.` },
 });
 
 export type SidecarPath = (string | number)[];

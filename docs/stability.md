@@ -13,7 +13,7 @@ What is not in this document is not a promise. It can change in any version, wit
 |---|---|
 | `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. Since version 1.1 it edits the boxed conditional, filter, for, some and every of the standard shape: a save of a model that has them, with no change, writes them as they were. |
 | `<name>.tests.yaml` | The format of [tests-file.md](tests-file.md): the keys `model`, `cases`, `name`, `description`, `inputs` and `expect`, and the rules for how a result is compared. A save keeps the comments and the layout of the file. |
-| `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. |
+| `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. New in 1.1: `language` and `results.fields`. |
 
 Files with the ending `.yml` are read and written as the files with the ending `.yaml`.
 
@@ -67,6 +67,8 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 - A built wizard is one HTML file. It makes no network request, and it runs from a file, from a web
   server and in a frame (for example in Microsoft Teams or SharePoint).
 - A wizard that was built with one version keeps working: the file has its own copy of the engine.
+- The codes of `language` (`en`, `da`, `sv`, `nb`, `de`) keep their meaning, and a word in `labels` always
+  wins. The exact words of a word list are not a promise: a later version can choose a better word.
 - The message of the Submit button is the one in [wizard-sidecar.md](wizard-sidecar.md), part "Submit":
   `type: 'dmn-wizard:submit'` with `version: 1`, and the answer `type: 'dmn-wizard:submitted'`. A new
   field can come. A field of today keeps its name. A change of the shape gets a new `version`.
@@ -105,8 +107,8 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
   compared with `<`, very large numbers).
 - **Imported models** are read only in the model that imports them, and only files of the workspace load.
   An imported decision service is one box on the Map: its decisions are listed in Focus.
-- **The wizard** saves nothing between visits, and its built-in words are English (a sidecar can replace
-  them).
+- **The wizard** saves nothing between visits. Its built-in words are in English, Danish, Swedish,
+  Norwegian and German; the messages of the engine about a wrong value are in English.
 - **One window.** A view cannot be moved to a window of its own yet.
 - **Two copies of the extension** (for the computer and in the project folder): the Copilot app then does
   not open the canvas. Remove one copy.

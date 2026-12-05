@@ -19,8 +19,8 @@ import type {
   FormSidecar,
   Tone,
 } from './types';
-import { labelsOf } from './types';
-import { countOf, fillTemplate, formatDate, formatNumber, formatTypedNumber, isDateText, lowerFirst, rangeHint, sentenceList, singular } from './format';
+import { labelsOf, languageOf } from './types';
+import { countOf, fillTemplate, fillWords, formatDate, formatNumber, formatTypedNumber, isDateText, lowerFirst, rangeHint, sentenceList, singular } from './format';
 
 export type FieldKind = 'number' | 'text' | 'boolean' | 'date' | 'time' | 'datetime' | 'duration' | 'choice' | 'group' | 'any';
 export type Segment = string | number;
@@ -189,7 +189,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       ...(typeof copy.required === 'boolean' ? { required: copy.required } : {}),
     };
     if (kind === 'number' && !values) {
-      const hint = rangeHint(allowed);
+      const hint = rangeHint(allowed, labelsOf(sidecar));
       if (hint) out.hint = hint;
     }
     if (list) {
@@ -630,7 +630,32 @@ export class FormWizard {
     this.changed();
   }
 
-  /** How a value reads for people: text without quotes, other values in FEEL form. */
+  /**
+   * A label in a sentence. English and the Nordic languages write it with a small first letter.
+   * German does not: a noun keeps its capital letter.
+   */
+  private lower(text: string): string {
+    return languageOf(this.sidecar) === 'de' ? text : lowerFirst(text);
+  }
+
+  /**
+   * The label of a field of a result, from `results.fields` of the sidecar. The place is the name of the
+   * decision and then the names of the fields. A key with the whole place wins (`Offer.price.net`), then
+   * the place without the decision (`price.net`), then the name of the field alone (`net`).
+   */
+  labelAt(path: string[]): string | undefined {
+    const map = this.sidecar?.results?.fields;
+    if (!map || path.length < 2) return undefined;
+    for (const key of [path.join('.'), path.slice(1).join('.'), path[path.length - 1]]) {
+      if (has(map, key) && typeof map[key] === 'string' && map[key]) return map[key];
+    }
+    return undefined;
+  }
+
+  /**
+   * How a value reads for people: text without quotes, other values in FEEL form. True and false are
+   * "Yes" and "No" in English here, because this text is also the key in `results.values`.
+   */
   private show(decision: EngineDecisionResult | undefined): string {
     if (!decision || decision.json === null || decision.json === undefined) return '';
     if (typeof decision.json === 'boolean') return decision.json ? 'Yes' : 'No';
@@ -643,7 +668,7 @@ export class FormWizard {
     const all = Object.values(this.evaluation.decisions);
     const main = all.find((d) => d.id === this.plan.decision.id);
     const valueText = this.show(main);
-    const headline = main ? this.headlineOf(main.json) : null;
+    const headline = main ? this.headlineOf(main.json, main.name) : null;
     // A group of values has no short text: its answer field picks the entry of `results.values`.
     const copyKey = headline?.fields.length && isScalar(headline.fields[0].value) ? this.plainValue(headline.fields[0].value) : valueText;
     const copy = (main && main.json !== null && has(s?.results?.values, copyKey) ? s!.results!.values![copyKey] : undefined) ?? (valueText ? s?.results?.default : undefined) ?? {};
@@ -711,7 +736,7 @@ export class FormWizard {
       valueText,
       tone: none ? 'caution' : copy.tone ?? 'neutral',
       // A list or a group of values has no short text: the name of the decision is the title, and the page shows the values.
-      title: none ? '' : copy.title ?? (titleKey ? (headline!.rest[titleKey] as string) : main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : valueText),
+      title: none ? '' : copy.title ?? (titleKey ? (headline!.rest[titleKey] as string) : main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : typeof main!.json === 'boolean' ? this.plainValue(main!.json) : valueText),
       message: none ? null : copy.message ?? null,
       reasons,
       inputs,
@@ -729,7 +754,7 @@ export class FormWizard {
       const c = field.choices?.find((x) => x.value === value || String(x.value) === String(value));
       return c ? c.label : String(value);
     }
-    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (typeof value === 'boolean') return value ? labelsOf(this.sidecar).yes : labelsOf(this.sidecar).no;
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     return field.unit ? `${text} ${field.unit}` : text;
   }
@@ -750,24 +775,25 @@ export class FormWizard {
   /** What the first screen says: the name of the model, what the wizard answers and what each step needs. */
   intro(): IntroView {
     const s = this.sidecar;
+    const L = labelsOf(s);
     const steps = this.plan.steps.map((step) => {
       const fields = step.root.kind === 'group' && !step.root.list ? step.root.children : [];
-      const names = fields.map((f) => lowerFirst(f.label));
-      const shown = names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names;
-      return { title: step.title, needs: step.intro ?? (shown.length ? upperFirst(sentenceList(shown)) : '') };
+      const names = fields.map((f) => this.lower(f.label));
+      const shown = names.length > 5 ? [...names.slice(0, 4), fillWords(L.more, { count: names.length - 4 })] : names;
+      return { title: step.title, needs: step.intro ?? (shown.length ? upperFirst(sentenceList(shown, L.and)) : '') };
     });
     const answer = s?.results?.title ?? this.plan.decision.name;
     const n = steps.length;
     // The question of the decision, when the model has one, says what is answered.
     const question = this.plan.decision.question?.trim();
-    const count = n === 1 ? 'one step' : `${n} steps`;
+    const count = n === 1 ? L.oneStep : fillWords(L.steps, { count: n });
     const lead =
       s?.presentation?.intro ??
       (n === 0
-        ? `${question ? `${question} ` : ''}This gives a proposed answer for "${answer}". It needs no input.`
+        ? `${question ? `${question} ` : ''}${fillWords(L.introNoInput, { answer })}`
         : question
-          ? `${question} Answer ${count} and get a proposed answer, with the reasons behind it.`
-          : `Answer ${count} and get a proposed answer for "${answer}", with the reasons behind it.`);
+          ? `${question} ${fillWords(L.introQuestion, { steps: count })}`
+          : fillWords(L.introAnswer, { steps: count, answer }));
     return { title: s?.presentation?.title ?? (this.plan.modelName || this.plan.decision.name), lead, answer, steps };
   }
 
@@ -783,12 +809,12 @@ export class FormWizard {
     const of = (c: FormField) => (has(value, c.name) ? value[c.name] : undefined);
     const part = (c: FormField): string => {
       const v = of(c);
-      if (c.list) return Array.isArray(v) && v.length ? countOf(v.length, c.itemName ?? lowerFirst(c.label), lowerFirst(c.label)) : '';
+      if (c.list) return Array.isArray(v) && v.length ? countOf(v.length, c.itemName ?? this.lower(c.label), this.lower(c.label)) : '';
       if (c.kind === 'group') return '';
-      if (typeof v === 'boolean') return v ? lowerFirst(c.label) : `not ${lowerFirst(c.label)}`;
+      if (typeof v === 'boolean') return v ? this.lower(c.label) : fillWords(labelsOf(this.sidecar).notNamed, { name: this.lower(c.label) });
       const text = this.prettyValue(c, v);
       // a bare number or date says little: "points 3", "birth date 20 May 1980"
-      return text && named && (c.kind === 'number' || c.kind === 'date' || c.kind === 'datetime' || c.kind === 'time') ? `${lowerFirst(c.label)} ${text}` : text;
+      return text && named && (c.kind === 'number' || c.kind === 'date' || c.kind === 'datetime' || c.kind === 'time') ? `${this.lower(c.label)} ${text}` : text;
     };
     let named = false;
     const used = new Set<string>();
@@ -822,7 +848,7 @@ export class FormWizard {
     const value = has(this.values, step.input) ? this.values[step.input] : undefined;
     const root = step.root;
     const line = (f: FormField, v: unknown): string => {
-      if (f.list) return Array.isArray(v) && v.length ? countOf(v.length, f.itemName ?? lowerFirst(f.label), lowerFirst(f.label)) : '';
+      if (f.list) return Array.isArray(v) && v.length ? countOf(v.length, f.itemName ?? this.lower(f.label), this.lower(f.label)) : '';
       if (f.kind === 'group') return f.children.map((c) => line(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined)).filter(Boolean).join(' · ');
       return this.prettyValue(f, v);
     };
@@ -881,7 +907,7 @@ export class FormWizard {
   }
 
   /** For a result that is a group of values: the fields to show large, and the rest. */
-  private headlineOf(json: unknown): HeadlineView | null {
+  private headlineOf(json: unknown, decision: string): HeadlineView | null {
     if (!isObj(json)) return null;
     const keys = Object.keys(json);
     const wanted = this.sidecar?.results?.headline;
@@ -895,7 +921,7 @@ export class FormWizard {
     }
     const rest: Record<string, unknown> = {};
     for (const k of keys) if (!picked.includes(k)) Object.defineProperty(rest, k, { value: json[k], enumerable: true, writable: true, configurable: true });
-    return { fields: picked.map((key) => ({ key, label: upperFirst(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_+/g, ' ')), value: json[key] })), rest };
+    return { fields: picked.map((key) => ({ key, label: this.labelAt([decision, key]) ?? upperFirst(key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_+/g, ' ')), value: json[key] })), rest };
   }
 }
 

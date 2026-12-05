@@ -6,10 +6,11 @@
 import { append, disclosure, h, icon, uid } from './dom';
 import { exportParts } from './export-ui';
 import { FormWizard, type FormField, type Segment } from './form';
-import { lowerFirst, withArticle } from './format';
+import { dragToMove } from './drag';
+import { fillWords, lowerFirst, withArticle } from './format';
 import { formRecord, recordFileName } from './record';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
-import { labelsOf, type WizardMeta } from './types';
+import { labelsOf, languageOf, type WizardMeta } from './types';
 import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
 
 export interface FormPageOptions {
@@ -19,6 +20,8 @@ export interface FormPageOptions {
 
 /** A list of groups with a few plain fields is edited as rows of a table when the screen is wide enough. */
 const ROW_FIELDS_MAX = 6;
+/** A list with this many items or more has a search box. So has a choice list with this many choices. */
+const SEARCH_FROM = 10;
 
 export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormPageOptions): () => void {
   const s = wizard.sidecar;
@@ -37,6 +40,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   let drawnExample = wizard.example;
   /** Which item of each list is open, by the place of the list. */
   const openItems = new Map<string, number>();
+  /** The search text of each long list, by the place of the list. */
+  const listQuery = new Map<string, string>();
+  const language = languageOf(s);
+  /** A label in a sentence. A German noun keeps its capital letter. */
+  const lower = (text: string) => (language === 'de' ? text : lowerFirst(text));
   /** What to focus after the next redraw of the same page. */
   let focusNext: (() => HTMLElement | null | undefined) | null = null;
   /** Shown once after "Use example values". */
@@ -267,6 +275,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       let input: HTMLElement;
       let grouped = false;
       let half = false;
+      /** What stands over the control: the search box of a long choice list. */
+      let over: HTMLElement | null = null;
 
       if (f.kind === 'choice' && f.widget === 'radio' && !compact) {
         grouped = true;
@@ -284,6 +294,39 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const select = h('select', { id, class: 'wz-input wz-select', 'aria-describedby': describedBy, ...name }, h('option', { value: '' }, compact ? '' : `${L.choose}…`), f.choices!.map((c, i) => h('option', { value: String(i), selected: value === c.value }, c.label)));
         select.addEventListener('change', () => set(select.value === '' ? null : f.choices![Number(select.value)].value));
         input = select;
+        if (!compact && f.choices!.length >= SEARCH_FROM) {
+          // a long choice list: a search box over it. The list shows the choices that match.
+          const options = Array.from(select.options).slice(1);
+          const status = h('span', { class: 'wz-search-status', role: 'status', hidden: true });
+          const box = h('input', { type: 'search', class: 'wz-input wz-search', placeholder: `${L.search}…`, 'aria-label': `${L.search}: ${labelText}`, autocomplete: 'off', 'data-choice-search': path });
+          const hits = () => {
+            const q = box.value.trim().toLowerCase();
+            return options.filter((o) => !q || o.text.toLowerCase().includes(q));
+          };
+          box.addEventListener('input', () => {
+            const found = hits();
+            for (const o of options) {
+              // the selected choice stays in the list, so the field does not change by a search
+              const show = found.includes(o) || o.selected;
+              o.hidden = !show;
+              o.disabled = !show;
+            }
+            const q = box.value.trim();
+            status.hidden = !q;
+            status.textContent = !q ? '' : found.length ? fillWords(L.shownOf, { count: found.length, total: options.length }) : L.noMatch;
+          });
+          box.addEventListener('keydown', (e: KeyboardEvent) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            const found = hits();
+            if (box.value.trim() && found.length === 1) {
+              select.value = found[0].value;
+              set(f.choices![Number(found[0].value)].value);
+            }
+            select.focus();
+          });
+          over = h('div', { class: 'wz-choice-search' }, box, status);
+        }
       } else if (f.kind === 'boolean') {
         grouped = true;
         half = true;
@@ -323,6 +366,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         'div',
         { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path },
         labelRow(f, labelText, `${id}-l`, grouped ? null : id),
+        over,
         boxed,
         help && h('p', { class: 'wz-field-help', id: helpId }, help),
         error,
@@ -338,9 +382,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const raw = wizard.getValue(step.input, segments);
       const items = Array.isArray(raw) ? raw : [];
       const one = { ...f, list: false };
-      const noun = f.itemName ?? lowerFirst(L.item);
-      const many = lowerFirst(labelText);
-      const addText = L.addItem.replace('{item}', withArticle(noun));
+      const noun = f.itemName ?? lower(L.item);
+      const many = lower(labelText);
+      // "Add a vehicle" in English. The other languages have no word before the noun here.
+      const addText = L.addItem.replace('{item}', language === 'en' ? withArticle(noun) : noun);
       const at = (i: number) => `${path}[${i + 1}]`;
       const sel = (i: number, rest = '') => `[data-item="${esc(at(i))}"]${rest}`;
       const flat = f.kind === 'group' && f.children.length > 0 && f.children.length <= ROW_FIELDS_MAX && f.children.every((c) => !c.list && c.kind !== 'group' && c.kind !== 'any' && c.widget !== 'textarea');
@@ -373,6 +418,13 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         });
         wizard.moveItem(step.input, segments, i, to);
       };
+      /** An item was dragged to a new place. The open item stays open. */
+      const drop = (i: number, to: number) => {
+        const open = openItems.get(path);
+        if (open !== undefined && open >= 0) openItems.set(path, open === i ? to : i < open && to >= open ? open - 1 : i > open && to <= open ? open + 1 : open);
+        redraw(() => find(sel(to, ' :is(.wz-item-toggle, input, select)')));
+        wizard.moveItem(step.input, segments, i, to);
+      };
       /** Alt+ArrowUp and Alt+ArrowDown move an item, also where there is no button for it. */
       const moveKeys = (i: number) => (e: KeyboardEvent) => {
         if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
@@ -391,8 +443,37 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const listError = h('p', { class: 'wz-field-error', hidden: true });
       slots.set(path, { el: listError, control: null });
       const count = h('span', { class: 'wz-count' }, String(items.length));
+      // a long list: a search box. It hides the items that do not match. The open item stays.
+      const searchStatus = h('p', { class: 'wz-search-status', role: 'status', hidden: true });
+      const searchText = (i: number) => {
+        const v = wizard.getValue(step.input, [...segments, i]);
+        const line = wizard.itemLine(f, v, i);
+        const own = v && typeof v === 'object' ? Object.values(v as object).filter((x) => x !== null && typeof x !== 'object').join(' ') : String(v ?? '');
+        return `${line.title} ${line.summary} ${own}`.toLowerCase();
+      };
+      const applySearch = () => {
+        const q = (listQuery.get(path) ?? '').trim().toLowerCase();
+        const els = Array.from(body.children).filter((el) => el.hasAttribute('data-item')) as HTMLElement[];
+        let shown = 0;
+        els.forEach((el, i) => {
+          const hit = !q || searchText(i).includes(q);
+          el.hidden = !hit && openItems.get(path) !== i;
+          if (hit) shown += 1;
+        });
+        searchStatus.hidden = !q;
+        searchStatus.textContent = !q ? '' : shown ? fillWords(L.shownOf, { count: shown, total: els.length }) : L.noMatch;
+      };
+      let searchBox: HTMLInputElement | null = null;
+      if (items.length >= SEARCH_FROM) {
+        searchBox = h('input', { type: 'search', class: 'wz-input wz-search', placeholder: `${L.search}…`, 'aria-label': `${L.search}: ${labelText}`, autocomplete: 'off', 'data-list-search': path });
+        searchBox.value = listQuery.get(path) ?? '';
+        searchBox.addEventListener('input', () => {
+          listQuery.set(path, searchBox!.value);
+          applySearch();
+        });
+      } else listQuery.delete(path);
       const addButton = (extra = '') => h('button', { type: 'button', class: `wz-btn wz-btn-sm wz-add${extra}`, 'data-action': 'add', onClick: add }, icon('plus'), addText);
-      const head = h('div', { class: 'wz-list-head' }, h(depth ? 'h4' : 'h3', { class: 'wz-list-title' }, labelText, items.length ? count : null, f.required === false ? h('span', { class: 'wz-mark' }, L.optional) : null), items.length > 6 ? addButton(' wz-add-top') : null);
+      const head = h('div', { class: 'wz-list-head' }, h(depth ? 'h4' : 'h3', { class: 'wz-list-title' }, labelText, items.length ? count : null, f.required === false ? h('span', { class: 'wz-mark' }, L.optional) : null), searchBox, items.length > 6 ? addButton(' wz-add-top') : null);
       const helpText = f.help ? h('p', { class: 'wz-field-help' }, f.help) : null;
 
       let body: HTMLElement;
@@ -403,7 +484,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         body = h(
           'ol',
           { class: 'wz-values' },
-          items.map((_, i) => h('li', { class: 'wz-value-item', 'data-item': at(i), onKeydown: moveKeys(i) }, control(one, [...segments, i], `${labelText} ${i + 1}`, { rowLabel: '' }), iconButton('trash', `${L.remove}: ${labelText} ${i + 1}`, 'remove', () => remove(i)))),
+          items.map((_, i) => h('li', { class: 'wz-value-item', 'data-item': at(i), onKeydown: moveKeys(i) }, items.length > 1 ? h('span', { class: 'wz-row-no wz-value-no', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)) : null, control(one, [...segments, i], `${labelText} ${i + 1}`, { rowLabel: '' }), iconButton('trash', `${L.remove}: ${labelText} ${i + 1}`, 'remove', () => remove(i)))),
         );
       } else if (asRows) {
         // a small flat group: every item is a row of fields under one row of column names
@@ -424,7 +505,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
               h(
                 'div',
                 { class: 'wz-row', role: 'row', 'data-item': at(i), onKeydown: moveKeys(i) },
-                h('span', { class: 'wz-row-no', role: 'cell', 'aria-hidden': 'true' }, String(i + 1)),
+                h('span', { class: 'wz-row-no', role: 'cell', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)),
                 f.children.map((c) => control({ ...c, unit: undefined }, [...segments, i, c.name], c.label, { rowLabel, errors, role: 'cell' })),
                 h('span', { class: 'wz-row-tools', role: 'cell' }, iconButton('copy', `${L.duplicate}: ${rowLabel}`, 'duplicate', () => duplicate(i)), iconButton('trash', `${L.remove}: ${rowLabel}`, 'remove', () => remove(i))),
                 errors,
@@ -453,7 +534,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             const toggle = h(
               'button',
               { type: 'button', class: 'wz-item-toggle', 'aria-expanded': String(isOpen), 'aria-controls': isOpen ? bodyId : null, onClick: () => { openItems.set(path, isOpen ? -1 : i); redraw(() => find(sel(i, isOpen ? ' .wz-item-toggle' : ' .wz-item-body :is(input, select, textarea)')) ?? find(sel(i, ' .wz-item-toggle'))); draw(); } },
-              h('span', { class: 'wz-item-no', 'aria-hidden': 'true' }, String(i + 1)),
+              h('span', { class: 'wz-item-no', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)),
               h('span', { class: 'wz-item-text' }, titleEl, summaryEl),
               h('span', { class: 'wz-item-flag' }, L.hasProblem),
               icon('chevron'),
@@ -486,7 +567,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           }),
         );
       }
-      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(rowWidth(f.children)) : null, 'data-depth': String(depth) }, head, helpText, body, items.length ? addButton() : null, listError);
+      if (items.length > 1) dragToMove(body, { title: L.dragToMove, enabled: () => !(listQuery.get(path) ?? '').trim(), onMove: drop });
+      if (searchBox) applySearch();
+      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(rowWidth(f.children)) : null, 'data-depth': String(depth) }, head, helpText, searchBox ? searchStatus : null, body, items.length ? addButton() : null, listError);
     };
 
     /** The fields of a group, side by side where they are short. */
@@ -594,7 +677,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     refreshLive = () => {};
     const r = wizard.result();
     const none = r.value === null;
-    const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), ...extra });
+    const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), label: (p) => wizard.labelAt(p), ...extra });
     const text = (v: unknown, path: string[]) => plainText(v, '—', L.yes, L.no, wizard.formatOf(path) ?? {});
     const decision = r.decision;
 

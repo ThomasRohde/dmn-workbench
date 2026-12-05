@@ -126,3 +126,41 @@ describe('a note in the model', () => {
     expect(noteSize('a\nb\nc').height).toBe(noteSize('a\nb\nc', 220, false).height);
   });
 });
+
+describe('Markdown of a note: a table', () => {
+  const src = 'Limits:\n| Score | Limit | Note |\n|---|---:|:---:|\n| 620 | 10 000 | **low** |\n| 700 | 25 000 |\n| a \\| b | `x | y` | c | too much |\n\nAfter.';
+
+  it('reads the head, the sides of the columns and the rows', () => {
+    const tree = parseMarkdown(src);
+    expect(tree.map(b => b.t)).toEqual(['p', 'table', 'p']);
+    const table = tree[1] as Extract<(typeof tree)[number], { t: 'table' }>;
+    expect(table.align).toEqual([null, 'right', 'center']);
+    expect(table.head.map(c => c.map(x => (x.t === 'text' ? x.s : '')).join(''))).toEqual(['Score', 'Limit', 'Note']);
+    expect(table.rows).toHaveLength(3);
+    expect(table.rows[0][2]).toEqual([{ t: 'strong', c: [{ t: 'text', s: 'low' }] }]);
+    // a short row gets an empty cell, and a long row loses the cells that have no column
+    expect(table.rows[1][2]).toEqual([]);
+    expect(table.rows[2]).toHaveLength(3);
+    // a bar after a backslash and a bar inside code are text
+    expect(table.rows[2][0]).toEqual([{ t: 'text', s: 'a | b' }]);
+    expect(table.rows[2][1]).toEqual([{ t: 'code', s: 'x | y' }]);
+  });
+
+  it('gives one plain line for each row, the head in bold', () => {
+    expect(markdownLines(parseMarkdown('| A | B |\n|---|---|\n| 1 | 2 |'))).toEqual([{ text: 'A | B', bold: true, indent: 0 }, { text: '1 | 2', indent: 0 }]);
+    expect(markdownText('A | B\n--- | ---\n1 | 2')).toBe('A | B\n1 | 2');
+  });
+
+  it('a line with a bar and no line under the head is plain text', () => {
+    expect(parseMarkdown('a | b\nc | d').map(b => b.t)).toEqual(['p']);
+    expect(parseMarkdown('| a | b |\n|---|').map(b => b.t)).toEqual(['p']);
+    expect(parseMarkdown('Title\n---').map(b => b.t)).not.toContain('table');
+    expect(parseMarkdown('- a | b\n- c').map(b => b.t)).toEqual(['list']);
+  });
+
+  it('a table has no HTML of its own', () => {
+    const table = parseMarkdown('| <b>x</b> |\n|---|\n| <script>alert(1)</script> |')[0] as { t: 'table'; head: unknown[][]; rows: unknown[][][] };
+    expect(table.head[0]).toEqual([{ t: 'text', s: '<b>x</b>' }]);
+    expect(table.rows[0][0]).toEqual([{ t: 'text', s: '<script>alert(1)</script>' }]);
+  });
+});
