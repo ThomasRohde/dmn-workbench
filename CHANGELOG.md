@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-05
+
 ### Changed
 
 - **`propose_change` refuses a field that an operation does not know.** Before, a wrong field
