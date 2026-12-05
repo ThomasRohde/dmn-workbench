@@ -1,0 +1,1031 @@
+# Test cases for the model "Disaster recovery plan".
+# The name of a case starts with the ID of its best practice in the AWS Well-Architected Framework.
+# A case with "Assumption" in its name tests a limit or a reading of this example, not a number of the framework.
+# Each case is the base case (the first one) with a few changed values.
+model: disaster-recovery-plan.dmn
+
+cases:
+  - name: 'Base case: a plan with no finding'
+    description: High impact, RTO 2 hours, RPO 30 minutes, pilot light in more than one zone, all practices in place.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      RTO strategy: Pilot light
+      RPO strategy: Pilot light
+      Recovery strategy: Pilot light
+      Locations: More than one zone
+      Test intervals: {recovery test months: 6, restore test months: 3}
+      Objectives check: Fit
+      Strategy gap: false
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Continuous backup, backup needed: true}
+      Unprotected data stores: []
+      Recovery findings: []
+      Location findings: []
+      Backup findings: []
+      Findings: []
+      Plan status: In line with the practices
+      Recovery plan:
+        status: In line with the practices
+        strategy: Pilot light
+        locations: More than one zone
+        recovery test interval: 6
+        restore test interval: 3
+        backup rules:
+        - {store: Orders database, backed up today: true, method: Continuous backup, backup needed: true}
+        findings: []
+
+  - name: REL13-BP02 RTO of 0.5 minutes gives multi-site active/active
+    description: Below the limit of 1 minute.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 0.5, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Multi-site active/active}
+
+  - name: REL13-BP02 RTO of 1 minute gives multi-site active/active
+    description: 'At the limit: 1 minute or less is active/active.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Multi-site active/active}
+
+  - name: REL13-BP02 RTO of 1.5 minutes gives warm standby
+    description: One step over the limit of 1 minute.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1.5, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Warm standby}
+
+  - name: REL13-BP02 RTO of 15 minutes gives warm standby
+    description: 'At the limit: at most 15 minutes is warm standby.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 15, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Warm standby}
+
+  - name: REL13-BP02 RTO of 16 minutes gives pilot light
+    description: One step over the limit of 15 minutes.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 16, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Pilot light}
+
+  - name: REL13-BP02 RTO of 239 minutes gives pilot light
+    description: One step below the limit of 4 hours.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 239, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Pilot light}
+
+  - name: REL13-BP02 RTO of 240 minutes gives backup and restore
+    description: 'At the limit: from 4 hours, backup and restore.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 240, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Backup and restore}
+
+  - name: REL13-BP02 RTO of 1440 minutes gives backup and restore
+    description: At the limit of 24 hours, which the framework gives for backup and restore.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1440, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Backup and restore}
+
+  - name: REL13-BP02 RTO of 1441 minutes gives backup and restore
+    description: 'Assumption: more than 24 hours also gives backup and restore.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1441, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Backup and restore}
+
+  - name: REL13-BP02 RPO of 0.5 minutes gives warm standby
+    description: 'Below the limit of 1 minute. Assumption: the RPO alone never gives active/active.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 0.5, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RPO strategy: Warm standby}
+
+  - name: REL13-BP02 RPO of 1 minute gives pilot light
+    description: 'At the limit: from 1 minute, pilot light.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 1, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RPO strategy: Pilot light}
+
+  - name: REL13-BP02 RPO of 59 minutes gives pilot light
+    description: One step below the limit of 1 hour.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 59, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RPO strategy: Pilot light}
+
+  - name: REL13-BP02 RPO of 60 minutes gives backup and restore
+    description: 'At the limit: from 1 hour, backup and restore.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 60, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RPO strategy: Backup and restore}
+
+  - name: REL13-BP02 RPO of 1440 minutes gives backup and restore
+    description: An RPO of one day.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 1440, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RPO strategy: Backup and restore}
+
+  - name: 'REL13-BP02 Long RTO with short RPO: the RPO decides'
+    description: RTO 4 hours needs backup and restore, RPO 30 seconds needs warm standby. The higher strategy wins.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 240, RPO minutes: 0.5, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Backup and restore, RPO strategy: Warm standby, Recovery strategy: Warm standby}
+
+  - name: 'REL13-BP02 Short RTO with long RPO: the RTO decides'
+    description: RTO 5 minutes needs warm standby, RPO 2 hours needs backup and restore.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 5, RPO minutes: 120, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Warm standby, RPO strategy: Backup and restore, Recovery strategy: Warm standby}
+
+  - name: 'REL13-BP02 RTO of 1 minute with an RPO of one day: active/active'
+    description: Only the RTO can ask for active/active.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1, RPO minutes: 1440, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Multi-site active/active, RPO strategy: Backup and restore, Recovery strategy: Multi-site active/active}
+
+  - name: REL13-BP02 The two objectives ask for backup and restore
+    description: RTO 8 hours and RPO 4 hours.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 480, RPO minutes: 240, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {RTO strategy: Backup and restore, RPO strategy: Backup and restore, Recovery strategy: Backup and restore, Strategy gap: false}
+
+  - name: 'REL13-BP02 No strategy today: a strategy gap'
+    description: 'Level 0 is below each strategy. Assumption: "No strategy" has level 0.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: No strategy, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Strategy gap: true
+      Recovery findings:
+      - {practice: REL13-BP02, risk: High, finding: The strategy of today cannot meet the objectives. Go up to the necessary strategy.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL13-BP02 Backup and restore today, pilot light necessary: a strategy gap'
+    description: Level 1 is below level 2.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Backup and restore, locations: More than one zone, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Strategy gap: true
+      Recovery findings:
+      - {practice: REL13-BP02, risk: High, finding: The strategy of today cannot meet the objectives. Go up to the necessary strategy.}
+
+  - name: 'REL13-BP02 Warm standby today, pilot light necessary: no gap'
+    description: A strategy above the necessary one is not a finding of this table.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Warm standby, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Strategy gap: false
+      Recovery findings: []
+
+  - name: 'REL13-BP02 Warm standby today, active/active necessary: a strategy gap'
+    description: Level 3 is below level 4.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Warm standby, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Recovery strategy: Multi-site active/active, Strategy gap: true}
+
+  - name: 'REL13-BP02 Active/active today and necessary: no gap'
+    description: Level 4 against level 4.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 1, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Multi-site active/active, locations: More than one zone, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery strategy: Multi-site active/active
+      Strategy gap: false
+      Recovery findings: []
+
+  - name: 'REL10-BP01 Region loss is in scope: more than one Region'
+    description: The plan of today has more than one Region, so there is no finding.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: true, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one Region, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one Region
+      Location findings: []
+
+  - name: 'REL10-BP01 Region loss is in scope, the workload runs in one Region: a finding'
+    description: More than one zone of one Region is not enough.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: true, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one Region
+      Location findings:
+      - {practice: REL10-BP01, risk: High, finding: The workload runs in one Region. It must survive the loss of a Region.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL10-BP01 Region loss is in scope, the workload runs in one zone: a finding'
+    description: One zone is also "not more than one Region".
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: true, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: One zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one Region
+      Location findings:
+      - {practice: REL10-BP01, risk: High, finding: The workload runs in one Region. It must survive the loss of a Region.}
+
+  - name: 'REL13-BP02 Region loss and one Region only: more than one zone, with a finding'
+    description: 'Assumption: the conflict is a finding. The data must stay within the Region, so the answer is more than one zone.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: true, one Region only: true}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one zone
+      Location findings:
+      - {practice: REL13-BP02, risk: High, finding: 'The workload must survive the loss of a Region, but its data must stay within one Region. The business owner must
+          accept this risk or change one of the two.'}
+      Plan status: Gaps of high risk
+
+  - name: 'REL10-BP01 Medium impact, no Region loss: more than one zone'
+    description: The usual choice.
+    inputs:
+      Workload: {name: Order service, business impact: Medium, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one zone
+      Location findings: []
+
+  - name: 'REL10-BP01 Critical impact, no Region loss: more than one zone'
+    description: The impact alone does not ask for more than one Region.
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Locations: More than one zone}
+
+  - name: 'REL10-BP01 One Region only, no Region loss: more than one zone'
+    description: The residency rule alone changes nothing.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: true}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one zone
+      Location findings: []
+
+  - name: 'REL10-BP01 The workload runs in one zone and needs more: a finding'
+    description: High impact needs more than one zone.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: One zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Locations: More than one zone
+      Location findings:
+      - {practice: REL10-BP01, risk: High, finding: The workload runs in one zone. It needs more than one zone.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL10-BP01 Low impact with pilot light: more than one zone'
+    description: A live recovery copy is kept in a second zone.
+    inputs:
+      Workload: {name: Order service, business impact: Low, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Recovery strategy: Pilot light, Locations: More than one zone, Objectives check: Fit}
+
+  - name: 'REL10-BP02 Assumption: low impact with backup and restore can run in one zone'
+    description: RTO 8 hours and RPO 4 hours give backup and restore. One zone today is then no finding.
+    inputs:
+      Workload: {name: Order service, business impact: Low, RTO minutes: 480, RPO minutes: 240, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Backup and restore, locations: One zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery strategy: Backup and restore
+      Locations: One zone
+      Location findings: []
+
+  - name: 'REL10-BP02 A data store of one zone: a finding of medium risk'
+    description: The volume can be only in one zone.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      - {name: Report volume, content: Primary data, continuous backup available: false, backed up today: true, one zone only: true}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Location findings:
+      - {practice: REL10-BP02, risk: Medium, finding: One or more data stores can be only in one zone. Automate their recovery to a second zone.}
+      Plan status: Gaps of medium risk
+
+  - name: REL09-BP01 Temporary data needs no backup
+    description: A cache can be lost.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Session cache, content: Temporary data, continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Session cache, backed up today: false, method: No backup, backup needed: false}
+      Unprotected data stores: []
+
+  - name: REL09-BP01 Derived data that is fast to rebuild needs no backup
+    description: The index is made again from the database.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Search index, content: 'Derived data, fast to rebuild', continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Search index, backed up today: false, method: Rebuild from the source, backup needed: false}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 RPO of 4.9 minutes: replication and continuous backup'
+    description: One step below the limit of 5 minutes.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 4.9, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Replication and continuous backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 RPO of 5 minutes: continuous backup'
+    description: 'At the limit: continuous backup can restore to about 5 minutes before the failure.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 5, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Continuous backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 RPO of 59 minutes: continuous backup'
+    description: One step below the limit of 1 hour.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 59, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Continuous backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 Assumption: RPO of 60 minutes: scheduled backup'
+    description: 'At the limit: from 1 hour, scheduled backups.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 60, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Scheduled backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 Assumption: RPO of 60 minutes with no continuous backup: scheduled backup'
+    description: From 1 hour, the technology of the data store makes no difference.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 60, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: false, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Scheduled backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 Assumption: RPO of 59 minutes with no continuous backup: replication and scheduled backup'
+    description: One step below the limit of 1 hour.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 59, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: false, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Replication and scheduled backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 Assumption: RPO of 2 minutes with no continuous backup: replication and scheduled backup'
+    description: Below 5 minutes also.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 2, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: false, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Replication and scheduled backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: REL09-BP01 Derived data that is slow to rebuild is protected as primary data
+    description: The rebuild takes longer than the RTO.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Reporting warehouse, content: 'Derived data, slow to rebuild', continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Reporting warehouse, backed up today: true, method: Continuous backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: 'REL09-BP01 Derived data that is slow to rebuild, RPO of 2 hours: scheduled backup'
+    description: Rule 6 for derived data.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 120, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Reporting warehouse, content: 'Derived data, slow to rebuild', continuous backup available: false, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Reporting warehouse, backed up today: true, method: Scheduled backup, backup needed: true}
+      Unprotected data stores: []
+
+  - name: REL09-BP01 Three data stores give three backup rules
+    description: One rule for each data store, in the order of the list.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      - {name: Search index, content: 'Derived data, fast to rebuild', continuous backup available: false, backed up today: false, one zone only: false}
+      - {name: Session cache, content: Temporary data, continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules:
+      - {store: Orders database, backed up today: true, method: Continuous backup, backup needed: true}
+      - {store: Search index, backed up today: false, method: Rebuild from the source, backup needed: false}
+      - {store: Session cache, backed up today: false, method: No backup, backup needed: false}
+      Unprotected data stores: []
+      Backup findings: []
+
+  - name: 'REL09-BP01 No data stores: no backup rules'
+    description: An empty list gives an empty list.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores: []
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup rules: []
+      Unprotected data stores: []
+      Location findings: []
+      Backup findings: []
+
+  - name: 'REL09-BP01 A data store that needs a backup and has none: a finding'
+    description: The name of the data store is in Unprotected data stores.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      - {name: Customer files, content: Primary data, continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Unprotected data stores: [Customer files]
+      Backup findings:
+      - {practice: REL09-BP01, risk: High, finding: One or more data stores need a backup and have none.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL09-BP01 A temporary data store with no backup: no finding'
+    description: A backup is not necessary.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      - {name: Session cache, content: Temporary data, continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Unprotected data stores: []
+      Backup findings: []
+
+  - name: 'REL09-BP01 No copy of the backups at a second location: a finding'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: false,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings:
+      - {practice: REL09-BP01, risk: High, finding: No copy of the backups is kept at a second location.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL09-BP02 Backups are not encrypted: a finding of high risk'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: false, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings:
+      - {practice: REL09-BP02, risk: High, finding: The backups are not encrypted or their access is not controlled.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL09-BP03 Backups are not automatic: a finding of medium risk'
+    description: Only findings of medium risk give the middle grade.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: false, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings:
+      - &id001 {practice: REL09-BP03, risk: Medium, finding: The backups are not automatic.}
+      Findings:
+      - *id001
+      Plan status: Gaps of medium risk
+
+  - name: 'REL09-BP04 Restore test 3 months ago, interval 3 months: no finding'
+    description: 'At the limit: the test is not older than the interval.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 3, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings: []
+
+  - name: 'REL09-BP04 Restore test 4 months ago, interval 3 months: a finding'
+    description: One step over the limit.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 4, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings:
+      - {practice: REL09-BP04, risk: Medium, finding: The last restore test is older than the test interval.}
+      Plan status: Gaps of medium risk
+
+  - name: 'REL09-BP04 No restore test: a finding'
+    description: 'Assumption: an empty value means that the test was never done.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: null, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Backup findings:
+      - {practice: REL09-BP04, risk: Medium, finding: A restore from the backups was never tested.}
+      Plan status: Gaps of medium risk
+
+  - name: 'REL13-BP03 Assumption: critical impact: recovery test each 3 months, restore test each 1 month'
+    description: The framework gives no interval. These are the intervals of the example.
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Test intervals: {recovery test months: 3, restore test months: 1}
+
+  - name: 'REL13-BP03 Assumption: high impact: recovery test each 6 months, restore test each 3 months'
+    description: The framework gives no interval. These are the intervals of the example.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Test intervals: {recovery test months: 6, restore test months: 3}
+
+  - name: 'REL13-BP03 Assumption: medium impact: recovery test each 12 months, restore test each 6 months'
+    description: The framework gives no interval. These are the intervals of the example.
+    inputs:
+      Workload: {name: Order service, business impact: Medium, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Test intervals: {recovery test months: 12, restore test months: 6}
+
+  - name: 'REL13-BP03 Assumption: low impact: recovery test each 12 months, restore test each 12 months'
+    description: The framework gives no interval. These are the intervals of the example.
+    inputs:
+      Workload: {name: Order service, business impact: Low, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Test intervals: {recovery test months: 12, restore test months: 12}
+
+  - name: 'REL13-BP03 Recovery test 6 months ago, interval 6 months: no finding'
+    description: At the limit.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 6, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery findings: []
+
+  - name: 'REL13-BP03 Recovery test 7 months ago, interval 6 months: a finding'
+    description: One step over the limit.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 7, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery findings:
+      - {practice: REL13-BP03, risk: High, finding: The last recovery test is older than the test interval.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL13-BP03 No recovery test: a finding'
+    description: 'Assumption: an empty value means that the test was never done.'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: null, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery findings:
+      - {practice: REL13-BP03, risk: High, finding: The recovery was never tested.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL13-BP03 Critical impact: tests of 2 months ago are late for restore, not for recovery'
+    description: Critical impact has intervals of 3 months and 1 month. RTO 10 minutes gives warm standby.
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 10, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Warm standby, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 2, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery strategy: Warm standby
+      Recovery findings: []
+      Backup findings:
+      - {practice: REL09-BP04, risk: Medium, finding: The last restore test is older than the test interval.}
+
+  - name: 'REL13-BP01 Objectives are not agreed with the business: a finding'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: false, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery findings:
+      - {practice: REL13-BP01, risk: High, finding: The recovery objectives are not agreed with the business.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL13-BP01 An RTO of zero: a finding'
+    description: Zero time to recover can be impossible. The strategy is still active/active.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 0, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Multi-site active/active, locations: More than one zone, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Objectives check: An objective of zero
+      RTO strategy: Multi-site active/active
+      Recovery findings:
+      - {practice: REL13-BP01, risk: High, finding: An objective is zero. Agree an objective that the workload can reach.}
+
+  - name: 'REL13-BP01 An RPO of zero: a finding'
+    description: Zero data loss can be impossible.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 0, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Warm standby, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Objectives check: An objective of zero
+      RPO strategy: Warm standby
+      Recovery findings:
+      - {practice: REL13-BP01, risk: High, finding: An objective is zero. Agree an objective that the workload can reach.}
+
+  - name: 'REL13-BP01 An RTO of zero with critical impact: the zero rule is first'
+    description: 'Hit policy FIRST: rule 1 is before the rule for critical impact.'
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 0, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Objectives check: An objective of zero}
+
+  - name: 'REL13-BP01 Assumption: critical impact with backup and restore: too lenient'
+    description: RTO 8 hours and RPO 4 hours for a critical workload.
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 480, RPO minutes: 240, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 1, months since recovery test: 2, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery strategy: Backup and restore
+      Objectives check: Too lenient
+      Recovery findings:
+      - {practice: REL13-BP01, risk: High, finding: The objectives look too lenient for a workload with critical impact.}
+
+  - name: 'REL13-BP01 Critical impact with pilot light: fit'
+    description: Only backup and restore is too lenient for critical impact.
+    inputs:
+      Workload: {name: Order service, business impact: Critical, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Recovery strategy: Pilot light, Objectives check: Fit}
+
+  - name: 'REL13-BP01 Assumption: low impact with warm standby: stricter than necessary'
+    description: RTO 10 minutes for a workload with low impact.
+    inputs:
+      Workload: {name: Order service, business impact: Low, RTO minutes: 10, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Warm standby, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery strategy: Warm standby
+      Objectives check: Stricter than necessary
+      Recovery findings:
+      - {practice: REL13-BP01, risk: High, finding: The objectives look stricter than a workload with low impact needs. The recovery will cost more than necessary.}
+
+  - name: 'REL13-BP01 Assumption: low impact with active/active: stricter than necessary'
+    description: RTO 1 minute for a workload with low impact.
+    inputs:
+      Workload: {name: Order service, business impact: Low, RTO minutes: 1, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Multi-site active/active, locations: More than one zone, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Recovery strategy: Multi-site active/active, Objectives check: Stricter than necessary}
+
+  - name: 'REL13-BP01 Medium impact with backup and restore: fit'
+    description: 'Assumption: with no sign of a bad objective, the answer is fit.'
+    inputs:
+      Workload: {name: Order service, business impact: Medium, RTO minutes: 480, RPO minutes: 240, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: true}
+    expect: {Recovery strategy: Backup and restore, Objectives check: Fit}
+
+  - name: 'REL13-BP05 The recovery has manual steps: a finding of medium risk'
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: false, drift is checked: true}
+    expect:
+      Recovery findings:
+      - {practice: REL13-BP05, risk: Medium, finding: The recovery has manual steps. Automate it.}
+      Plan status: Gaps of medium risk
+
+  - name: 'REL13-BP04 Pilot light with no drift check: a finding'
+    description: A recovery location is kept ready, so it can drift.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Pilot light, locations: More than one zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: false}
+    expect:
+      Recovery findings:
+      - {practice: REL13-BP04, risk: High, finding: The recovery location is not checked for configuration drift.}
+      Plan status: Gaps of high risk
+
+  - name: 'REL13-BP04 Backup and restore with no drift check: no finding'
+    description: The model applies the practice only when a recovery location is kept ready.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 480, RPO minutes: 240, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Backup and restore, locations: More than one zone, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 2, months since recovery test: 5, recovery is automated: true, drift is checked: false}
+    expect:
+      Recovery strategy: Backup and restore
+      Recovery findings: []
+
+  - name: 'Full answer: a weak plan gets each finding, in the order recovery, locations, backups'
+    description: Twelve findings. Recovery findings first, then Location findings, then Backup findings.
+    inputs:
+      Workload: {name: Order service, business impact: High, RTO minutes: 120, RPO minutes: 30, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Orders database, content: Primary data, continuous backup available: true, backed up today: false, one zone only: false}
+      - {name: Report volume, content: Primary data, continuous backup available: false, backed up today: true, one zone only: true}
+      - {name: Session cache, content: Temporary data, continuous backup available: false, backed up today: false, one zone only: false}
+      Current plan: {objectives agreed: false, strategy: No strategy, locations: One zone, backups are automatic: false, backups are encrypted: false, backup copy at a second location: false,
+        months since restore test: null, months since recovery test: null, recovery is automated: false, drift is checked: false}
+    expect:
+      Recovery findings:
+      - &id001 {practice: REL13-BP01, risk: High, finding: The recovery objectives are not agreed with the business.}
+      - &id002 {practice: REL13-BP02, risk: High, finding: The strategy of today cannot meet the objectives. Go up to the necessary strategy.}
+      - &id003 {practice: REL13-BP03, risk: High, finding: The recovery was never tested.}
+      - &id004 {practice: REL13-BP05, risk: Medium, finding: The recovery has manual steps. Automate it.}
+      - &id005 {practice: REL13-BP04, risk: High, finding: The recovery location is not checked for configuration drift.}
+      Location findings:
+      - &id006 {practice: REL10-BP01, risk: High, finding: The workload runs in one zone. It needs more than one zone.}
+      - &id007 {practice: REL10-BP02, risk: Medium, finding: One or more data stores can be only in one zone. Automate their recovery to a second zone.}
+      Backup findings:
+      - &id008 {practice: REL09-BP01, risk: High, finding: One or more data stores need a backup and have none.}
+      - &id009 {practice: REL09-BP03, risk: Medium, finding: The backups are not automatic.}
+      - &id010 {practice: REL09-BP02, risk: High, finding: The backups are not encrypted or their access is not controlled.}
+      - &id011 {practice: REL09-BP01, risk: High, finding: No copy of the backups is kept at a second location.}
+      - &id012 {practice: REL09-BP04, risk: Medium, finding: A restore from the backups was never tested.}
+      Findings: &id013
+      - *id001
+      - *id002
+      - *id003
+      - *id004
+      - *id005
+      - *id006
+      - *id007
+      - *id008
+      - *id009
+      - *id010
+      - *id011
+      - *id012
+      Plan status: Gaps of high risk
+      Unprotected data stores: [Orders database]
+      Recovery plan:
+        status: Gaps of high risk
+        strategy: Pilot light
+        locations: More than one zone
+        recovery test interval: 6
+        restore test interval: 3
+        backup rules:
+        - {store: Orders database, backed up today: false, method: Continuous backup, backup needed: true}
+        - {store: Report volume, backed up today: true, method: Replication and scheduled backup, backup needed: true}
+        - {store: Session cache, backed up today: false, method: No backup, backup needed: false}
+        findings: *id013
+
+  - name: 'Full answer: a critical workload that must survive the loss of a Region'
+    description: 'RTO 1 minute, RPO 30 seconds: active/active in more than one Region, tests each 3 months and each month.'
+    inputs:
+      Workload: {name: Payments, business impact: Critical, RTO minutes: 1, RPO minutes: 0.5, must survive Region loss: true, one Region only: false}
+      Data stores:
+      - {name: Payments ledger, content: Primary data, continuous backup available: true, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Multi-site active/active, locations: More than one Region, backups are automatic: true, backups are encrypted: true,
+        backup copy at a second location: true, months since restore test: 1, months since recovery test: 3, recovery is automated: true, drift is checked: true}
+    expect:
+      Recovery plan:
+        status: In line with the practices
+        strategy: Multi-site active/active
+        locations: More than one Region
+        recovery test interval: 3
+        restore test interval: 1
+        backup rules:
+        - {store: Payments ledger, backed up today: true, method: Replication and continuous backup, backup needed: true}
+        findings: []
+
+  - name: 'Full answer: a small internal tool'
+    description: Low impact, RTO 24 hours, RPO 24 hours, one zone, one finding of medium risk.
+    inputs:
+      Workload: {name: Team wiki, business impact: Low, RTO minutes: 1440, RPO minutes: 1440, must survive Region loss: false, one Region only: false}
+      Data stores:
+      - {name: Wiki database, content: Primary data, continuous backup available: false, backed up today: true, one zone only: false}
+      Current plan: {objectives agreed: true, strategy: Backup and restore, locations: One zone, backups are automatic: true, backups are encrypted: true, backup copy at a second location: true,
+        months since restore test: 12, months since recovery test: 12, recovery is automated: false, drift is checked: false}
+    expect:
+      Recovery plan:
+        status: Gaps of medium risk
+        strategy: Backup and restore
+        locations: One zone
+        recovery test interval: 12
+        restore test interval: 12
+        backup rules:
+        - {store: Wiki database, backed up today: true, method: Scheduled backup, backup needed: true}
+        findings:
+        - {practice: REL13-BP05, risk: Medium, finding: The recovery has manual steps. Automate it.}

@@ -25,6 +25,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Two worked examples**, in the new folder `examples/`: the exemptions from strong customer authentication
+  of PSD2 (banking, 22 decisions, 139 test cases, a guided wizard) and a disaster recovery and backup plan
+  from the AWS Well-Architected Framework (IT, 15 decisions, 79 test cases, a form wizard). Each one has its
+  sources, its assumptions and a list of clauses. `npm run examples` builds the two wizards.
 - **Wizard: `required: true` on a step.** Each field of the step is then needed, and the step waits while
   one is empty. A field with `required: false` stays optional. Lists and yes/no switches are not included.
 - `update_type` takes `renameFields` (each `{from, to}`), so that an assistant can rename a field in the

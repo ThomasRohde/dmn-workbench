@@ -1,0 +1,5135 @@
+# Test cases for psd2-sca-exemptions.dmn.
+#
+# The name of a case starts with the clause that it tests. "Assumption" in a name marks a case
+# for a reading that is of the model and not of the text. The cases that start with "Guide:"
+# test the decisions of the wizard. They give the answers so far in "intake".
+#
+# Each case gives all inputs, so that no decision reads an input with no value.
+# The base of a payment case is a payment of EUR 1 000 to which no exemption applies.
+model: psd2-sca-exemptions.dmn
+
+cases:
+  - name: "Art. 10(1), (2) Direct access to the balance, 30 days after the last SCA"
+    description: "The normal case of the exemption."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Direct account access exemption: true
+      Limited account information: true
+      Renewal of SCA is due: false
+      Exemptions that apply: [Art. 10]
+      Strong customer authentication: Not required
+
+  - name: "Art. 10(1) The provider does not comply with Article 2"
+    description: "The exemption is subject to Article 2."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Direct account access exemption: false
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Direct access, the provider does not monitor the fraud data"
+    description: "No exemption of Articles 10 to 18 without the monitoring."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Direct account access exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 10(1)(a), (b) Direct access to transactions that are older than 90 days"
+    description: "The access is not limited to the two items."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: false
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Limited account information: false
+      Direct account access exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 10(1) Direct access with sensitive payment data"
+    description: "The exemption is only for access without disclosure of sensitive payment data."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: true
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Limited account information: false
+      Direct account access exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 10(2)(a) First direct access"
+    description: "SCA is applied for the first access."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: true
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Renewal of SCA is due: true
+      Direct account access exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 10(2)(b) Direct access 180 days after the last SCA"
+    description: "At the limit: not more than 180 days have elapsed."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 180
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Renewal of SCA is due: false
+      Direct account access exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 10(2)(b) Direct access 181 days after the last SCA"
+    description: "One day over the limit: more than 180 days have elapsed."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 181
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Renewal of SCA is due: true
+      Direct account access exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 10(2)(b) Direct access 91 days after the last SCA"
+    description: "The limit was 90 days before 25 July 2023. It is 180 days now."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 91
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Renewal of SCA is due: false
+      Direct account access exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 10a(1) Access through an AISP, 30 days after the last SCA"
+    description: "The provider does not apply SCA."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA must not be applied
+      Direct account access exemption: false
+      Exemptions that apply: [Art. 10a]
+      Strong customer authentication: Must not be applied
+
+  - name: "Art. 10a(1) Assumption: access through an AISP, the provider does not comply with Article 2 or Art. 21(1)"
+    description: "Art. 10a does not name Article 2, and it is a duty. So the result does not change."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA must not be applied
+      Strong customer authentication: Must not be applied
+
+  - name: "Art. 10a(1)(a), (b) Access through an AISP to transactions that are older than 90 days"
+    description: "Art. 10a does not apply, and no exemption applies."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: false
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: Does not apply
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 10a(1) Access through an AISP with sensitive payment data"
+    description: "Art. 10a does not apply."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: true
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: Does not apply
+      Strong customer authentication: Required
+
+  - name: "Art. 10a(2)(a) First access through the AISP"
+    description: "SCA is applied for the first access through this provider."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: true
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA is applied
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 10a(2)(b) Access through an AISP 180 days after the last SCA"
+    description: "At the limit."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 180
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA must not be applied
+      Strong customer authentication: Must not be applied
+
+  - name: "Art. 10a(2)(b) Access through an AISP 181 days after the last SCA"
+    description: "One day over the limit."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 181
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA is applied
+      Strong customer authentication: Required
+
+  - name: "Art. 10a(3) Access through an AISP with reasons that relate to fraud"
+    description: "The provider is allowed to apply SCA, so SCA is not required and not forbidden."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: true
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA is allowed
+      Exemptions that apply: [Art. 10a]
+      Strong customer authentication: Not required
+
+  - name: "Art. 10a(2), (3) Assumption: first access through an AISP with reasons that relate to fraud"
+    description: "Paragraph 2 wins: SCA is applied."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Through an account information service provider
+        limited scope: true
+        sensitive payment data: false
+        first access: true
+        days since last SCA: 30
+        fraud reasons: true
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: SCA is applied
+      Strong customer authentication: Required
+
+  - name: "Art. 10 Fraud reasons have no effect on a direct access"
+    description: "Art. 10a(3) is only for access through an AISP."
+    inputs:
+      Request:
+        action: View account information
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: true
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Access through an account information service provider: Does not apply
+      Direct account access exemption: true
+      Strong customer authentication: Not required
+
+  - name: "No exemption: a payment in another way of EUR 1 000"
+    description: "The base case of the payment cases. No article applies."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemptions that apply: []
+      SCA always applies: false
+      Access through an account information service provider: Does not apply
+      Strong customer authentication: Required
+
+  - name: "Art. 11(a) Contactless payment of EUR 50"
+    description: "At the limit of the amount. No earlier payments."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 50
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: true
+      Exemptions that apply: [Art. 11]
+      Strong customer authentication: Not required
+
+  - name: "Art. 11(a) Contactless payment of EUR 50.01"
+    description: "One cent over the limit of the amount."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 50.01
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: false
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 11(b) Contactless, earlier total of EUR 150 with 9 earlier payments"
+    description: "The total is at its limit, so the number does not matter."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 150, previous count: 9}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 11(c) Contactless, earlier total of EUR 150.01 with 4 earlier payments"
+    description: "The total is over its limit, but this payment is the fifth one."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 150.01, previous count: 4}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 11(c) Assumption: contactless, earlier total of EUR 150.01 with 5 earlier payments"
+    description: "This payment is the sixth one, because the model counts this payment too."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 150.01, previous count: 5}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 11 Contactless, the provider does not comply with Article 2"
+    description: "The exemption is subject to Article 2."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Contactless, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Contactless exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 12 Parking fee of EUR 80 at an unattended terminal"
+    description: "The article has no limit for the amount."
+    inputs:
+      Request:
+        action: Payment
+        channel: Unattended terminal
+        instrument: Card
+        amount: 80
+        series: Not in a series
+        fare payment: true
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Unattended terminal exemption: true
+      Exemptions that apply: [Art. 12]
+      Strong customer authentication: Not required
+
+  - name: "Art. 12 Fuel at an unattended terminal"
+    description: "Not a transport fare or a parking fee."
+    inputs:
+      Request:
+        action: Payment
+        channel: Unattended terminal
+        instrument: Card
+        amount: 80
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Unattended terminal exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 12 Transport fare paid remote"
+    description: "Not at an unattended payment terminal. EUR 80 is over the limit of Art. 16."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 80
+        series: Not in a series
+        fare payment: true
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Unattended terminal exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 12 Unattended terminal, the provider does not comply with Article 2"
+    description: "The exemption is subject to Article 2."
+    inputs:
+      Request:
+        action: Payment
+        channel: Unattended terminal
+        instrument: Other
+        amount: 5
+        series: Not in a series
+        fare payment: true
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Unattended terminal exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Unattended terminal, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Unattended terminal
+        instrument: Other
+        amount: 5
+        series: Not in a series
+        fare payment: true
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Unattended terminal exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 13(1) The payer creates or amends a list of trusted beneficiaries"
+    description: "SCA is always applied."
+    inputs:
+      Request:
+        action: Create or amend a list of trusted beneficiaries
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA always applies: true
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 13(2) Payment of EUR 5 000 to a trusted beneficiary"
+    description: "The article has no limit for the amount."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 5000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: true
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Trusted beneficiary exemption: true
+      Exemptions that apply: [Art. 13(2)]
+      Strong customer authentication: Not required
+
+  - name: "Art. 13(2) Trusted beneficiary, the provider does not comply with Article 2"
+    description: "Subject to the general authentication requirements."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: true
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Trusted beneficiary exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Trusted beneficiary, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: true
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Trusted beneficiary exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 14(1) The payer creates or amends a series of recurring transactions"
+    description: "SCA is always applied."
+    inputs:
+      Request:
+        action: Create or amend a series of recurring transactions
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA always applies: true
+      Strong customer authentication: Required
+
+  - name: "Art. 14(1) First payment of a series"
+    description: "SCA is applied when the payer initiates the series for the first time."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: First payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA always applies: true
+      Recurring transaction exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 14(1) Assumption: first payment of a series to a trusted beneficiary"
+    description: "The exemption of Art. 13(2) applies, but the duty of Art. 14(1) wins."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: First payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: true
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA always applies: true
+      Trusted beneficiary exemption: true
+      Exemptions that apply: [Art. 13(2)]
+      Strong customer authentication: Required
+
+  - name: "Art. 14(2) Subsequent payment of a series"
+    description: "The later payments of the series are exempt."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Subsequent payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA always applies: false
+      Recurring transaction exemption: true
+      Exemptions that apply: [Art. 14(2)]
+      Strong customer authentication: Not required
+
+  - name: "Art. 14(2) Subsequent payment, the provider does not comply with Article 2"
+    description: "Subject to the general authentication requirements."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Subsequent payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Recurring transaction exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Subsequent payment, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Subsequent payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Recurring transaction exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 15 Credit transfer of EUR 20 000 to an own account at the same provider"
+    description: "The article has no limit for the amount."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 20000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: true
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: true
+      Exemptions that apply: [Art. 15]
+      Strong customer authentication: Not required
+
+  - name: "Art. 15 Card payment to an own account"
+    description: "Not a credit transfer."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Card
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: true
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 15 Credit transfer to another person at the same provider"
+    description: "The payer and the payee are not the same person."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: true
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 15 Credit transfer to an own account at another provider"
+    description: "The accounts are not held by the same provider."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 15 Own accounts, the provider does not comply with Article 2"
+    description: "The exemption is subject to Article 2."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: true
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Own accounts, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: true
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Same person exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 16(a) Remote payment of EUR 30"
+    description: "At the limit of the amount. No earlier payments."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 30
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: true
+      Exemptions that apply: [Art. 16]
+      Strong customer authentication: Not required
+
+  - name: "Art. 16(a) Remote payment of EUR 30.01"
+    description: "One cent over the limit of the amount. The fraud rate of 0.2 % allows no exemption of Art. 18."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 30.01
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: false
+      Exemptions that apply: []
+      Strong customer authentication: Required
+
+  - name: "Art. 16(b) Remote, earlier total of EUR 100 with 9 earlier payments"
+    description: "The total is at its limit, so the number does not matter."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 100, previous count: 9}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 16(c) Remote, earlier total of EUR 100.01 with 5 earlier payments"
+    description: "The total is over its limit, but the number is at its limit."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 100.01, previous count: 5}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 16(b), (c) Remote, earlier total of EUR 100.01 with 6 earlier payments"
+    description: "Both limits are exceeded."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 100.01, previous count: 6}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 16 Remote payment of EUR 10, the provider does not comply with Article 2"
+    description: "Art. 16 does not name Article 2, so the exemption still applies."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: true
+      Exemptions that apply: [Art. 16]
+      Strong customer authentication: Not required
+
+  - name: "Art. 21(1) Remote payment of EUR 10, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 16 Contactless payment of EUR 10 with high earlier totals"
+    description: "Art. 16 is only for remote payments, and the limits of Art. 11 are exceeded."
+    inputs:
+      Request:
+        action: Payment
+        channel: Contactless at point of sale
+        instrument: Card
+        amount: 10
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 500, previous count: 9}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: false
+      Contactless exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 17 Legal person with a dedicated corporate process"
+    description: "The competent authorities are satisfied."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 250000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: true
+        authorities are satisfied: true
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Corporate process exemption: true
+      Exemptions that apply: [Art. 17]
+      Strong customer authentication: Not required
+
+  - name: "Art. 17 The competent authorities are not satisfied"
+    description: "The process is dedicated, but the authorities are not satisfied."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: true
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Corporate process exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 17 No dedicated corporate process"
+    description: "The authorities cannot be satisfied with a process that is not there."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: true
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Corporate process exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 17 Corporate process, the provider does not comply with Article 2"
+    description: "Art. 17 does not name Article 2, so the exemption still applies."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: true
+        authorities are satisfied: true
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Corporate process exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 21(1) Corporate process, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: true
+        authorities are satisfied: true
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Corporate process exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 500 Card, fraud rate of 0.01 %, payment of EUR 500"
+    description: "At the reference fraud rate and at the threshold value."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 500
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Annex, row EUR 500 Card, fraud rate of 0.01 %, payment of EUR 500.01"
+    description: "One cent over the threshold value."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 500.01
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 250 Card, fraud rate of 0.011 %, payment of EUR 250"
+    description: "Just over the rate of the EUR 500 row, so the EUR 250 row applies."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 250
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.011
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 250
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Annex, row EUR 250 Card, fraud rate of 0.06 %, payment of EUR 250.01"
+    description: "At the rate of the EUR 250 row, one cent over its value."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 250.01
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.06
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 250
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 100 Card, fraud rate of 0.061 %, payment of EUR 100"
+    description: "Just over the rate of the EUR 250 row."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 100
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.061
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 100
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Annex, row EUR 100 Card, fraud rate of 0.13 %, payment of EUR 100.01"
+    description: "At the rate of the EUR 100 row, one cent over its value."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 100.01
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.13
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 100
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 18(2)(a) Card, fraud rate of 0.131 %, payment of EUR 50"
+    description: "The fraud rate is above each reference fraud rate."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 50
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.131
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 0
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 500 Credit transfer, fraud rate of 0.005 %, payment of EUR 500"
+    description: "At the reference fraud rate and at the threshold value."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 500
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.005
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Annex, row EUR 250 Credit transfer, fraud rate of 0.0051 %, payment of EUR 500"
+    description: "Just over the rate of the EUR 500 row."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 500
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.0051
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 250
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 250 Credit transfer, fraud rate of 0.01 %, payment of EUR 250"
+    description: "At the rate of the EUR 250 row."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 250
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 250
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Annex, row EUR 100 Credit transfer, fraud rate of 0.011 %, payment of EUR 250"
+    description: "Just over the rate of the EUR 250 row."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 250
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.011
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 100
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex, row EUR 100 Credit transfer, fraud rate of 0.015 %, payment of EUR 100"
+    description: "At the rate of the EUR 100 row."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 100
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.015
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 100
+      Low level of risk: true
+      Risk analysis exemption: true
+      Strong customer authentication: Not required
+
+  - name: "Art. 18(2)(a) Credit transfer, fraud rate of 0.0151 %, payment of EUR 50"
+    description: "The fraud rate is above each reference fraud rate."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Credit transfer
+        amount: 50
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.0151
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 0
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Annex Assumption: remote payment of another kind with a fraud rate of 0.001 %"
+    description: "The Annex has no reference fraud rate for this kind of payment."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Other
+        amount: 50
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.001
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 0
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 18(2)(c) One risk indicator found"
+    description: "The real time risk analysis found a known fraud scenario."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: [Known fraud scenario]
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 18(2)(c) Two risk indicators found"
+    description: "An abnormal location of the payer and a high-risk location of the payee."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: [Abnormal location of the payer, High-risk location of the payee]
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: false
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 20(2), (3) The provider had to stop the use of the exemption"
+    description: "The payment has a low level of risk, but the exemption is not available."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: true
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: true
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 18(1) Low risk, the provider does not comply with Article 2"
+    description: "The risk analysis uses the transaction monitoring mechanisms of Article 2."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: false
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: true
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 21(1) Low risk, the provider does not monitor the fraud data"
+    description: "No exemption without the monitoring."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: false
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 500
+      Low level of risk: true
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 18(1) Low risk card payment in another way than remote"
+    description: "Art. 18 is only for remote payments."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Card
+        amount: 200
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.01
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low level of risk: true
+      Risk analysis exemption: false
+      Strong customer authentication: Required
+
+  - name: "Art. 13(2) and Art. 16 Two exemptions at one time"
+    description: "A remote payment of EUR 20 to a trusted beneficiary. The list has both articles, in the order of the regulation."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 20
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: true
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemptions that apply: [Art. 13(2), Art. 16]
+      Strong customer authentication: Not required
+
+  - name: "Art. 16 and Art. 18 Two exemptions for one remote payment"
+    description: "A remote card payment of EUR 25 with a fraud rate of 0.05 %."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 25
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.05
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemption threshold value: 250
+      Exemptions that apply: [Art. 16, Art. 18]
+      Strong customer authentication: Not required
+
+  - name: "Art. 14(2), Art. 15 and Art. 17 Three exemptions at one time"
+    description: "A subsequent payment of a series, as a credit transfer to an own account, through a corporate process."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Credit transfer
+        amount: 1000
+        series: Subsequent payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: true
+        accounts at one provider: true
+        dedicated corporate process: true
+        authorities are satisfied: true
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Exemptions that apply: [Art. 14(2), Art. 15, Art. 17]
+      Strong customer authentication: Not required
+
+  - name: "Art. 14(1) First payment of a series of EUR 10, remote"
+    description: "The low-value exemption applies, but the duty of Art. 14(1) wins."
+    inputs:
+      Request:
+        action: Payment
+        channel: Remote
+        instrument: Card
+        amount: 10
+        series: First payment of a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 0, previous count: 0}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      Low-value exemption: true
+      SCA always applies: true
+      Strong customer authentication: Required
+
+  - name: "Guide: no answer yet"
+    description: "The first question is the kind of action."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: []}
+    expect:
+      SCA guide: {action: ASK, question: {key: action}, candidateFindings: []}
+      Guide questions: [{key: action, field: action, serves: []}]
+
+  - name: "Guide: Art. 13(1) List of trusted beneficiaries"
+    description: "One answer is enough: SCA is always applied."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Create or amend a list of trusted beneficiaries}
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 13(1)}
+      Guide reason: Art. 13(1)
+
+  - name: "Guide: Art. 14(1) Series of recurring transactions"
+    description: "One answer is enough: SCA is always applied."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Create or amend a series of recurring transactions}
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 14(1)}
+      Guide reason: Art. 14(1)
+
+  - name: "Guide: account information, next is the way of access"
+    description: "The route has six questions before the way of access is known."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: View account information}
+    expect:
+      SCA guide: {action: ASK, question: {key: access}}
+      Guide questions:
+        - {key: action}
+        - {key: access}
+        - {key: limited-scope}
+        - {key: sensitive-data}
+        - {key: first-access}
+        - {key: days-since-sca}
+
+  - name: "Guide: direct access, next is the scope"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: View account information, access: Direct}
+    expect:
+      SCA guide: {action: ASK, question: {key: limited-scope}}
+      Guide outlook: {decided: false, open exemptions: [Art. 10]}
+
+  - name: "Guide: Art. 10(1)(a), (b) Direct access that is not limited"
+    description: "The guide stops: no later answer can change the result."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: View account information, access: Direct, limitedScope: false}
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: No exemption}
+      Guide reason: No exemption
+
+  - name: "Guide: direct access, next is sensitive payment data"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: View account information, access: Direct, limitedScope: true}
+    expect:
+      SCA guide: {action: ASK, question: {key: sensitive-data}}
+
+  - name: "Guide: direct access, next is the first access"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: View account information, access: Direct, limitedScope: true, sensitiveData: false}
+    expect:
+      SCA guide: {action: ASK, question: {key: first-access}}
+
+  - name: "Guide: direct access, next is the time of the last SCA"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Direct
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+    expect:
+      SCA guide: {action: ASK, question: {key: days-since-sca}}
+
+  - name: "Guide: direct access, next is the monitoring"
+    description: "The questions about the provider come last on this route."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Direct
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+    expect:
+      SCA guide: {action: ASK, question: {key: monitoring}}
+
+  - name: "Guide: direct access, next is Article 2"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Direct
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        monitoring: true
+    expect:
+      SCA guide: {action: ASK, question: {key: article-2}}
+
+  - name: "Guide: Art. 10 Direct access, all conditions are met"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Direct
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        monitoring: true
+        article2: true
+    expect:
+      SCA guide:
+        action: "SCA_NOT_REQUIRED"
+        basis: Art. 10
+        preferredCandidateId: "Art. 10: Direct access to account information"
+      Guide reason: Art. 10
+
+  - name: "Guide: Art. 21(1) Direct access without the monitoring"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Direct
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        monitoring: false
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 21(1)}
+      Guide reason: Art. 21(1)
+
+  - name: "Guide: access through an AISP, next is the fraud reasons"
+    description: "This route has no questions about the provider."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Through an account information service provider
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+    expect:
+      SCA guide: {action: ASK, question: {key: fraud-reasons}}
+      Guide answers:
+        action: View account information
+        access: Through an account information service provider
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        fraudReasons: null
+        series: null
+
+  - name: "Guide: Art. 10a(1) Access through an AISP"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Through an account information service provider
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        fraudReasons: false
+    expect:
+      SCA guide:
+        action: "SCA_MUST_NOT_BE_APPLIED"
+        basis: Art. 10a(1)
+        preferredCandidateId: "Art. 10a: Access through an account information service provider"
+      Guide reason: Art. 10a(1)
+
+  - name: "Guide: Art. 10a(3) Access through an AISP with reasons that relate to fraud"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Through an account information service provider
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: false
+        daysSinceSca: 180
+        fraudReasons: true
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 10a(3)}
+      Guide reason: Art. 10a(3)
+
+  - name: "Guide: Art. 10a(2) First access through an AISP"
+    description: "The guide stops after this answer."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: View account information
+        access: Through an account information service provider
+        limitedScope: true
+        sensitiveData: false
+        firstAccess: true
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 10a(2)}
+      Guide reason: Art. 10a(2)
+
+  - name: "Guide: payment, next is the series"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment}
+    expect:
+      SCA guide: {action: ASK, question: {key: series}}
+
+  - name: "Guide: Art. 14(1) First payment of a series"
+    description: "The guide stops after two answers."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: First payment of a series}
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 14(1)}
+      Guide reason: Art. 14(1)
+
+  - name: "Guide: payment, next is the monitoring"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Not in a series}
+    expect:
+      SCA guide: {action: ASK, question: {key: monitoring}}
+
+  - name: "Guide: Art. 21(1) Payment without the monitoring"
+    description: "No exemption can apply, so the guide stops."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Not in a series, monitoring: false}
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: Art. 21(1)}
+      Guide reason: Art. 21(1)
+
+  - name: "Guide: payment, next is Article 2"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Not in a series, monitoring: true}
+    expect:
+      SCA guide: {action: ASK, question: {key: article-2}}
+
+  - name: "Guide: Art. 14(2) Subsequent payment of a series"
+    description: "The guide stops when the conditions about the provider are met."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Subsequent payment of a series, monitoring: true, article2: true}
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 14(2)}
+      Guide reason: Art. 14(2)
+
+  - name: "Guide: payment, next is the channel"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Not in a series, monitoring: true, article2: true}
+    expect:
+      SCA guide: {action: ASK, question: {key: channel}}
+
+  - name: "Guide: payment, next is the kind of payment"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake: {candidates: [], action: Payment, series: Not in a series, monitoring: true, article2: true, channel: Remote}
+    expect:
+      SCA guide: {action: ASK, question: {key: instrument}}
+
+  - name: "Guide: remote card payment, next is the trusted beneficiary"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+    expect:
+      SCA guide: {action: ASK, question: {key: trusted}}
+      Guide outlook: {decided: false, exemptions: [], open exemptions: [Art. 13(2), Art. 16, Art. 17, Art. 18]}
+
+  - name: "Guide: Art. 13(2) Payment to a trusted beneficiary"
+    description: "The guide stops at the first exemption that applies."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: true
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 13(2)}
+      Guide reason: Art. 13(2)
+
+  - name: "Guide: remote card payment, next is the amount"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+    expect:
+      SCA guide: {action: ASK, question: {key: amount-remote}}
+
+  - name: "Guide: remote payment of EUR 30 or less, next is the earlier total"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 30
+    expect:
+      SCA guide: {action: ASK, question: {key: previous-total-remote}}
+
+  - name: "Guide: Art. 16 Remote payment of EUR 30 or less with a low earlier total"
+    description: "The guide does not ask for the number of payments."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 30
+        previousTotal: 100
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 16}
+      Guide reason: Art. 16
+
+  - name: "Guide: remote payment with a high earlier total, next is the number of payments"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 30
+        previousTotal: 100.01
+    expect:
+      SCA guide: {action: ASK, question: {key: previous-count-remote}}
+
+  - name: "Guide: remote payment up to EUR 250, next is the corporate process"
+    description: "The guide does not ask for the earlier total: Art. 16 cannot apply."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+    expect:
+      SCA guide: {action: ASK, question: {key: corporate-process}}
+      Guide outlook: {open exemptions: [Art. 17, Art. 18]}
+
+  - name: "Guide: corporate process, next are the authorities"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: true
+    expect:
+      SCA guide: {action: ASK, question: {key: authorities-satisfied}}
+
+  - name: "Guide: Art. 17 Corporate process"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: true
+        authoritiesSatisfied: true
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 17}
+      Guide reason: Art. 17
+
+  - name: "Guide: remote card payment, next is the fraud rate for cards"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+    expect:
+      SCA guide: {action: ASK, question: {key: fraud-rate-card}}
+
+  - name: "Guide: fraud rate up to 0.13 %, payment up to EUR 250"
+    description: "The fraud rate allows EUR 100 only, so the guide stops."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+        fraudRate: 0.13
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: No exemption}
+      Guide reason: No exemption
+
+  - name: "Guide: fraud rate up to 0.06 %, next is the stop of the exemption"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+        fraudRate: 0.06
+    expect:
+      SCA guide: {action: ASK, question: {key: exemption-ceased}}
+
+  - name: "Guide: next are the risk indicators"
+    description: "The model gives the six indicators as options."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+        fraudRate: 0.06
+        exemptionCeased: false
+    expect:
+      SCA guide:
+        action: ASK
+        question:
+          key: risk-indicators
+          optionIds:
+            - Abnormal spending or behavioural pattern of the payer
+            - Unusual information about the device or software access of the payer
+            - Malware infection in a session of the authentication procedure
+            - Known fraud scenario
+            - Abnormal location of the payer
+            - High-risk location of the payee
+
+  - name: "Guide: Art. 18 Remote card payment with a low level of risk"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+        fraudRate: 0.06
+        exemptionCeased: false
+        indicators: []
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 18, preferredCandidateId: "Art. 18: Transaction risk analysis"}
+      Guide reason: Art. 18
+
+  - name: "Guide: Art. 18(2)(c) Remote card payment with a risk indicator"
+    description: "No exemption is left."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 250
+        corporateProcess: false
+        fraudRate: 0.06
+        exemptionCeased: false
+        indicators: [Malware infection in a session of the authentication procedure]
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: No exemption}
+      Guide reason: No exemption
+
+  - name: "Guide: remote payment of more than EUR 500 with no corporate process"
+    description: "Art. 16 and Art. 18 cannot apply, so the guide stops."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Card
+        trusted: false
+        amount: 500.01
+        corporateProcess: false
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: No exemption}
+      Guide reason: No exemption
+
+  - name: "Guide: credit transfer, next is the same person"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Credit transfer
+        trusted: false
+        amount: 500.01
+    expect:
+      SCA guide: {action: ASK, question: {key: same-person}}
+
+  - name: "Guide: credit transfer to the same person, next is the same provider"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Credit transfer
+        trusted: false
+        amount: 500.01
+        samePerson: true
+    expect:
+      SCA guide: {action: ASK, question: {key: same-provider}}
+
+  - name: "Guide: Art. 15 Credit transfer between own accounts"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Credit transfer
+        trusted: false
+        amount: 500.01
+        samePerson: true
+        sameProvider: true
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 15}
+      Guide reason: Art. 15
+
+  - name: "Guide: credit transfer to another person, next is the corporate process"
+    description: "The guide does not ask for the provider of the accounts."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Credit transfer
+        trusted: false
+        amount: 500.01
+        samePerson: false
+    expect:
+      SCA guide: {action: ASK, question: {key: corporate-process}}
+
+  - name: "Guide: remote credit transfer, next is the fraud rate for credit transfers"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Remote
+        instrument: Credit transfer
+        trusted: false
+        amount: 100
+        samePerson: false
+        corporateProcess: false
+    expect:
+      SCA guide: {action: ASK, question: {key: fraud-rate-credit-transfer}}
+
+  - name: "Guide: contactless payment, next is the amount"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Contactless at point of sale
+        instrument: Card
+        trusted: false
+    expect:
+      SCA guide: {action: ASK, question: {key: amount-contactless}}
+
+  - name: "Guide: contactless payment, next is the earlier total"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Contactless at point of sale
+        instrument: Card
+        trusted: false
+        amount: 50
+    expect:
+      SCA guide: {action: ASK, question: {key: previous-total-contactless}}
+
+  - name: "Guide: Art. 11 Contactless payment with a low earlier total"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Contactless at point of sale
+        instrument: Card
+        trusted: false
+        amount: 50
+        previousTotal: 150
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 11}
+      Guide reason: Art. 11
+
+  - name: "Guide: contactless payment with a high earlier total, next is the number of payments"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Contactless at point of sale
+        instrument: Card
+        trusted: false
+        amount: 50
+        previousTotal: 150.01
+    expect:
+      SCA guide: {action: ASK, question: {key: previous-count-contactless}}
+
+  - name: "Guide: Art. 11(c) Contactless payment, 5 or more earlier payments, no corporate process"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Contactless at point of sale
+        instrument: Card
+        trusted: false
+        amount: 50
+        previousTotal: 150.01
+        previousCount: 5
+        corporateProcess: false
+    expect:
+      SCA guide: {action: "SCA_REQUIRED", basis: No exemption}
+      Guide reason: No exemption
+
+  - name: "Guide: unattended terminal, next is the fare"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Unattended terminal
+        instrument: Card
+        trusted: false
+    expect:
+      SCA guide: {action: ASK, question: {key: fare-payment}}
+
+  - name: "Guide: Art. 12 Parking fee at an unattended terminal"
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: true
+        channel: Unattended terminal
+        instrument: Card
+        trusted: false
+        farePayment: true
+    expect:
+      SCA guide: {action: "SCA_NOT_REQUIRED", basis: Art. 12}
+      Guide reason: Art. 12
+
+  - name: "Guide: remote payment without Article 2, next is the amount"
+    description: "Only Art. 16 and Art. 17 can apply, so the guide does not ask for the trusted beneficiary."
+    inputs:
+      Request:
+        action: Payment
+        channel: Other
+        instrument: Other
+        amount: 1000
+        series: Not in a series
+        fare payment: false
+        payee is a trusted beneficiary: false
+        payer is the payee: false
+        accounts at one provider: false
+        dedicated corporate process: false
+        authorities are satisfied: false
+      Since last SCA: {previous total: 1000, previous count: 10}
+      Account view:
+        access: Direct
+        limited scope: true
+        sensitive payment data: false
+        first access: false
+        days since last SCA: 30
+        fraud reasons: false
+      Provider:
+        complies with Article 2: true
+        monitors fraud data: true
+        fraud rate: 0.2
+        risk analysis exemption ceased: false
+      Risk indicators found: []
+      intake:
+        candidates: []
+        action: Payment
+        series: Not in a series
+        monitoring: true
+        article2: false
+        channel: Remote
+        instrument: Card
+    expect:
+      SCA guide: {action: ASK, question: {key: amount-remote}}
+      Guide outlook: {open exemptions: [Art. 16, Art. 17]}

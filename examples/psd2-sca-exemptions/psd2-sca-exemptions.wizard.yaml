@@ -1,0 +1,667 @@
+# Wizard sidecar for psd2-sca-exemptions.dmn (guided mode).
+#
+# The DMN model decides what to ask and what the result is: the decision "SCA guide" gives the
+# next question or the result. This file has only the wording, the answer options, where each
+# answer goes, and the texts of the results. It has no rules.
+#
+# Source of the rules: Commission Delegated Regulation (EU) 2018/389, Articles 10 to 18 and the
+# Annex, as amended by Delegated Regulation (EU) 2022/2360. This is an example. It is not legal advice.
+schemaVersion: 1
+contentVersion: '1.0'
+
+model:
+  file: psd2-sca-exemptions.dmn
+  specification: 'OMG DMN 1.6'
+  version: '1.0'
+  intakeDecision: SCA guide
+  intakeInput: intake
+  # The decision of the regulation. The wizard does not evaluate it directly:
+  # the guide calls it through the decision service "SCA check".
+  formalDecision: Strong customer authentication
+  formalInputs: [Request, Since last SCA, Account view, Provider, Risk indicators found]
+
+presentation:
+  title: Is strong customer authentication necessary?
+  intro: >-
+    This guide checks one action of a payment service user against the exemptions from strong
+    customer authentication (SCA) in Chapter III of Delegated Regulation (EU) 2018/389.
+    It asks only the questions that can still change the result. Most checks need 5 to 10 answers.
+  disclaimer: >-
+    Example only. The answers are your statements, and nobody verified them. The result is not
+    legal advice and not an approval. Only the text in the Official Journal of the European Union is authentic.
+  helpDisclosure: More help and an example
+  whyTitle: Why we ask
+  sourceLabel: Source
+  conditionsTitle: Before you answer
+  back: Back
+  restart: Start again
+
+replay:
+  initial:
+    candidates: []
+
+# The risk indicators of Art. 18(2)(c). The model gives these six options to the question
+# "risk-indicators". The wizard format calls this map "candidateKinds".
+candidateKinds:
+  Abnormal spending or behavioural pattern of the payer: (i) Abnormal spending or behavioural pattern of the payer
+  Unusual information about the device or software access of the payer: (ii) Unusual information about the device or the software access of the payer
+  Malware infection in a session of the authentication procedure: (iii) Malware infection in a session of the authentication procedure
+  Known fraud scenario: (iv) A known fraud scenario in the provision of payment services
+  Abnormal location of the payer: (v) Abnormal location of the payer
+  High-risk location of the payee: (vi) High-risk location of the payee
+
+questions:
+  # ------------------------------------------------------------------ 1. The action
+  action:
+    stage: Action
+    title: What does the user do?
+    why:
+      matters: The kind of action selects the articles that can apply. The guide then asks only the questions of those articles.
+      strategy: Chapter III has exemptions for access to account information and for payments. Two paragraphs say that SCA is always applied.
+    source: Regulation (EU) 2018/389, Chapter III (Articles 10 to 18)
+    help: Choose the one action that you want to check. For two actions, use the guide two times.
+    guidance:
+      consider:
+        - A payment to a new payee and the change of the list of trusted beneficiaries are two actions.
+        - The set-up of a standing order is "creates or changes a series". Each later payment of the standing order is "initiates a payment".
+      example: A customer pays EUR 25 in a web shop with a card. The action is "Initiates a payment".
+    mapLabel: Action
+    control: single
+    bind: {op: set, field: action}
+    choices:
+      payment:
+        label: Initiates a payment
+        description: An electronic payment transaction, for example a card payment or a credit transfer.
+        value: Payment
+      view:
+        label: Looks at account information
+        description: The balance or the payment transactions of a payment account, online.
+        value: View account information
+      trusted-list:
+        label: Creates or changes a list of trusted beneficiaries
+        description: Through the provider that holds the account of the payer.
+        value: Create or amend a list of trusted beneficiaries
+      series:
+        label: Creates or changes a series of recurring payments
+        description: A series with the same amount and the same payee, for example a standing order.
+        value: Create or amend a series of recurring transactions
+
+  # ------------------------------------------------------------------ 2. Access to account information
+  access:
+    stage: Account information
+    title: How does the user get access to the account information?
+    why:
+      matters: Direct access goes to Article 10, where SCA is not required. Access through an account information service provider goes to Article 10a, where SCA must not be applied.
+      strategy: Since 25 July 2023 the regulation has one article for each way of access.
+    source: Art. 10(1) and Art. 10a(1), as amended by Regulation (EU) 2022/2360
+    help: Direct access is access in the online bank or the app of the provider that holds the account.
+    guidance:
+      consider:
+        - An account information service provider (AISP) shows the accounts of a user from one or more banks in one place.
+      example: A budget app that reads the balance each morning gets access through an account information service provider.
+    mapLabel: Access
+    control: single
+    bind: {op: set, field: access}
+    choices:
+      direct:
+        label: Directly with the provider that holds the account
+        value: Direct
+      aisp:
+        label: Through an account information service provider
+        value: Through an account information service provider
+
+  limited-scope:
+    stage: Account information
+    title: Is the access limited to the balance and the payment transactions of the last 90 days?
+    why:
+      matters: With access to more information, no exemption applies and SCA is required.
+      strategy: Both articles name only two items, the balance and the payment transactions of the last 90 days, of one or more designated payment accounts.
+    source: Art. 10(1)(a), (b) and Art. 10a(1)(a), (b)
+    help: Answer No when the user can see payment transactions that are older than 90 days, or other data of the account.
+    guidance:
+      example: A list of the transactions of the last 12 months is not limited. The answer is No.
+    mapLabel: Limited scope
+    control: single
+    bind: {op: set, field: limitedScope}
+    choices:
+      'yes': {label: 'Yes, only the balance and the last 90 days', value: true}
+      'no': {label: 'No, the user sees more', value: false}
+
+  sensitive-data:
+    stage: Account information
+    title: Is sensitive payment data disclosed?
+    why:
+      matters: When sensitive payment data is disclosed, no exemption applies and SCA is required.
+      strategy: The exemptions for account information are only for access "without disclosure of sensitive payment data".
+    source: Art. 10(1) and Art. 10a(1)
+    help: Sensitive payment data is data that a person can use to carry out fraud, for example personalised security credentials. Directive (EU) 2015/2366 has the definition, in Art. 4(32).
+    mapLabel: Sensitive data
+    control: single
+    bind: {op: set, field: sensitiveData}
+    choices:
+      'no': {label: 'No', value: false}
+      'yes': {label: 'Yes', value: true}
+
+  first-access:
+    stage: Account information
+    title: Is this the first time that the user gets this access?
+    why:
+      matters: SCA is always applied for the first access.
+      strategy: The first access is one of the two cases in which the exemption stops.
+    source: Art. 10(2)(a) and Art. 10a(2)(a)
+    help: For access through an account information service provider, answer for that provider. The first access through a new provider is a first access.
+    mapLabel: First access
+    control: single
+    bind: {op: set, field: firstAccess}
+    choices:
+      'no': {label: 'No, the user had this access before', value: false}
+      'yes': {label: 'Yes, this is the first time', value: true}
+
+  days-since-sca:
+    stage: Account information
+    title: When was SCA last applied for this access?
+    why:
+      matters: After more than 180 days, SCA is applied again.
+      strategy: The exemption stops when more than 180 days have elapsed since the last access with SCA. Before 25 July 2023 the limit was 90 days.
+    source: Art. 10(2)(b) and Art. 10a(2)(b)
+    help: Count the days from the last time that the user got this access and SCA was applied. For an account information service provider, count the accesses through that provider.
+    guidance:
+      example: SCA was last applied on 1 March. On 28 August, 180 days have elapsed and the exemption still applies. On 29 August, SCA is applied again.
+    mapLabel: Last SCA
+    control: single
+    bind: {op: set, field: daysSinceSca}
+    choices:
+      within: {label: 180 days ago or less, value: 180}
+      over: {label: More than 180 days ago, value: 181}
+
+  fraud-reasons:
+    stage: Account information
+    title: Does the provider have evidenced reasons that relate to unauthorised or fraudulent access?
+    why:
+      matters: With such reasons the provider is allowed to apply SCA. Without them it must not apply SCA.
+      strategy: Article 10a is a duty not to apply SCA. Paragraph 3 is the one exception that the provider can use.
+    source: Art. 10a(3)
+    help: The reasons must be objectively justified and duly evidenced. The provider must be able to document and justify them to its competent national authority on request.
+    mapLabel: Fraud reasons
+    control: single
+    bind: {op: set, field: fraudReasons}
+    choices:
+      'no': {label: 'No', value: false}
+      'yes': {label: 'Yes, and the provider can document them', value: true}
+
+  # ------------------------------------------------------------------ 3. The payment and the provider
+  series:
+    stage: Action
+    title: Is the payment a part of a series of recurring payments?
+    why:
+      matters: SCA is always applied for the first payment of a series. The later payments can be exempt.
+      strategy: A series is a set of recurring transactions with the same amount and the same payee.
+    source: Art. 14(1) and (2)
+    help: A payment with another amount or to another payee is not a part of the series.
+    guidance:
+      consider:
+        - A subscription with a price that changes each month is not a series with the same amount.
+      example: The third monthly payment of a standing order of EUR 800 to a landlord is a later payment of a series.
+    mapLabel: Series
+    control: single
+    bind: {op: set, field: series}
+    choices:
+      none:
+        label: 'No'
+        value: Not in a series
+      first:
+        label: Yes, it is the first payment of the series
+        value: First payment of a series
+      subsequent:
+        label: Yes, it is a later payment of the series
+        value: Subsequent payment of a series
+
+  monitoring:
+    stage: Provider
+    title: Does the provider record and monitor the fraud data for each type of payment transaction?
+    why:
+      matters: Without this monitoring the provider cannot use an exemption, and SCA is required.
+      strategy: To use the exemptions of Articles 10 to 18, the provider records and monitors the fraud data at least each quarter.
+    source: Art. 21(1)
+    help: The data is the total value of unauthorised or fraudulent transactions, the total value of all transactions, the fraud rate, the average transaction value, and the number of transactions under each exemption.
+    mapLabel: Monitoring
+    control: single
+    bind: {op: set, field: monitoring}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  article-2:
+    stage: Provider
+    title: Does the provider comply with the general authentication requirements of Article 2?
+    why:
+      matters: Most exemptions need it. Without it, only the exemptions of Article 16 (low value) and Article 17 (corporate processes) can apply.
+      strategy: Article 2 asks for transaction monitoring mechanisms that detect unauthorised or fraudulent payment transactions.
+    source: Art. 2(1) and (2), named in Art. 10 to 15 and Art. 18
+    help: The mechanisms must look at least at lists of compromised or stolen authentication elements, the amount of each payment, known fraud scenarios, signs of malware, and the log of the use of the device or software.
+    mapLabel: Article 2
+    control: single
+    bind: {op: set, field: article2}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  channel:
+    stage: Payment
+    title: How does the payer start the payment?
+    why:
+      matters: Four exemptions are each for one channel. The guide then asks only for the limits of that channel.
+      strategy: The regulation has one exemption for contactless payments, one for unattended terminals, and two for remote payments.
+    source: Art. 11, Art. 12, Art. 16 and Art. 18(1)
+    help: A remote payment is started on the internet or with a device for distance communication, for example in a web shop or in an app.
+    guidance:
+      example: A card payment in a web shop is "Remote". A payment with a card held near the terminal of a shop is "Contactless".
+    mapLabel: Channel
+    control: single
+    bind: {op: set, field: channel}
+    choices:
+      contactless:
+        label: Contactless at a point of sale
+        value: Contactless at point of sale
+      remote:
+        label: Remote
+        description: On the internet or in an app.
+        value: Remote
+      unattended:
+        label: At an unattended payment terminal
+        description: For example a ticket machine or a parking meter.
+        value: Unattended terminal
+      other:
+        label: In another way
+        value: Other
+
+  instrument:
+    stage: Payment
+    title: Which kind of payment is it?
+    why:
+      matters: Credit transfers have an exemption of their own. For remote payments, the reference fraud rates are different for cards and for credit transfers.
+      strategy: The Annex has reference fraud rates for card-based payments and for credit transfers only.
+    source: Art. 15, Art. 18(2)(a) and the Annex
+    help: Choose "Another kind" for a payment that is not a card-based payment and not a credit transfer, for example a direct debit.
+    mapLabel: Kind of payment
+    control: single
+    bind: {op: set, field: instrument}
+    choices:
+      card:
+        label: Card-based payment
+        value: Card
+      credit-transfer:
+        label: Credit transfer
+        value: Credit transfer
+      other:
+        label: Another kind
+        value: Other
+
+  trusted:
+    stage: Payment
+    title: Is the payee on a list of trusted beneficiaries of the payer?
+    why:
+      matters: A payment to a trusted beneficiary is exempt.
+      strategy: The payer makes the list before the payment, through the provider that holds the account. SCA is applied when the payer creates or changes the list.
+    source: Art. 13(2)
+    help: Answer Yes only when the payer put this payee on the list before this payment.
+    mapLabel: Trusted beneficiary
+    control: single
+    bind: {op: set, field: trusted}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  # ------------------------------------------------------------------ 4. Limits
+  amount-contactless:
+    stage: Limits
+    title: What is the amount of the contactless payment?
+    why:
+      matters: Above EUR 50 the contactless exemption does not apply.
+      strategy: The amount of one contactless payment must not exceed EUR 50.
+    source: Art. 11(a)
+    help: Use the amount of this one payment, in euro. A payment of exactly EUR 50 is in the limit.
+    mapLabel: Amount
+    control: single
+    bind: {op: set, field: amount}
+    choices:
+      within: {label: EUR 50 or less, value: 50}
+      over: {label: More than EUR 50, value: 50.01}
+
+  previous-total-contactless:
+    stage: Limits
+    title: What is the total of the earlier contactless payments since the last SCA?
+    why:
+      matters: With a total of EUR 150 or less, the contactless exemption applies. Above it, the guide asks for the number of payments.
+      strategy: The total of the earlier contactless payments since SCA was last applied must not exceed EUR 150, or their number must not exceed five.
+    source: Art. 11(b)
+    help: Add the contactless payments with this payment instrument since SCA was last applied. Do not add this payment.
+    guidance:
+      example: Three payments of EUR 40 since the last SCA give a total of EUR 120. The answer is "EUR 150 or less".
+    mapLabel: Earlier total
+    control: single
+    bind: {op: set, field: previousTotal}
+    choices:
+      within: {label: EUR 150 or less, value: 150}
+      over: {label: More than EUR 150, value: 150.01}
+
+  previous-count-contactless:
+    stage: Limits
+    title: How many contactless payments were made since the last SCA?
+    why:
+      matters: With four or fewer earlier payments, the contactless exemption applies. With five or more, SCA is required.
+      strategy: The number of contactless payments in a row since SCA was last applied must not exceed five.
+    source: Art. 11(c)
+    help: Count the earlier contactless payments with this payment instrument since SCA was last applied. This model counts this payment as one of the five. That is an assumption of the model.
+    mapLabel: Earlier payments
+    control: single
+    bind: {op: set, field: previousCount}
+    choices:
+      within: {label: 4 or fewer earlier payments, value: 4}
+      over: {label: 5 or more earlier payments, value: 5}
+
+  fare-payment:
+    stage: Limits
+    title: Does the payment pay a transport fare or a parking fee?
+    why:
+      matters: Only fares and parking fees are exempt at an unattended terminal.
+      strategy: This exemption has no limit for the amount.
+    source: Art. 12
+    help: Answer No for other goods at a machine, for example fuel or snacks.
+    mapLabel: Fare or parking
+    control: single
+    bind: {op: set, field: farePayment}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  amount-remote:
+    stage: Limits
+    title: What is the amount of the remote payment?
+    why:
+      matters: Up to EUR 30 the low-value exemption can apply. Up to EUR 500 the exemption for transaction risk analysis can apply. Above EUR 500 these two exemptions cannot apply.
+      strategy: The limits are EUR 30 for low-value payments and EUR 100, EUR 250 and EUR 500 for the exemption threshold values of the Annex.
+    source: Art. 16(a), Art. 18(2)(b) and the Annex
+    help: Use the amount of this one payment, in euro. An amount at a limit is in the lower band.
+    guidance:
+      example: A payment of exactly EUR 100 is in the band "More than EUR 30, up to EUR 100".
+    mapLabel: Amount
+    control: single
+    bind: {op: set, field: amount}
+    choices:
+      up-to-30: {label: EUR 30 or less, value: 30}
+      up-to-100: {label: 'More than EUR 30, up to EUR 100', value: 100}
+      up-to-250: {label: 'More than EUR 100, up to EUR 250', value: 250}
+      up-to-500: {label: 'More than EUR 250, up to EUR 500', value: 500}
+      over-500: {label: More than EUR 500, value: 500.01}
+
+  previous-total-remote:
+    stage: Limits
+    title: What is the total of the earlier remote payments since the last SCA?
+    why:
+      matters: With a total of EUR 100 or less, the low-value exemption applies. Above it, the guide asks for the number of payments.
+      strategy: The total of the earlier remote payments of the payer since SCA was last applied must not exceed EUR 100, or their number must not exceed five.
+    source: Art. 16(b)
+    help: Add the remote payments of the payer since SCA was last applied. Do not add this payment.
+    mapLabel: Earlier total
+    control: single
+    bind: {op: set, field: previousTotal}
+    choices:
+      within: {label: EUR 100 or less, value: 100}
+      over: {label: More than EUR 100, value: 100.01}
+
+  previous-count-remote:
+    stage: Limits
+    title: How many remote payments did the payer make since the last SCA?
+    why:
+      matters: With five or fewer earlier payments, the low-value exemption applies.
+      strategy: The number of earlier remote payments since SCA was last applied must not exceed five payments in a row.
+    source: Art. 16(c)
+    help: Count the earlier remote payments of the payer since SCA was last applied. Do not count this payment.
+    mapLabel: Earlier payments
+    control: single
+    bind: {op: set, field: previousCount}
+    choices:
+      within: {label: 5 or fewer earlier payments, value: 5}
+      over: {label: 6 or more earlier payments, value: 6}
+
+  same-person:
+    stage: Payer and payee
+    title: Are the payer and the payee the same person?
+    why:
+      matters: A credit transfer between two accounts of one person can be exempt.
+      strategy: The payer and the payee must be the same natural or legal person.
+    source: Art. 15
+    help: A transfer to the account of a family member, or to another company of the same group, is not a transfer to the same person.
+    mapLabel: Same person
+    control: single
+    bind: {op: set, field: samePerson}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  same-provider:
+    stage: Payer and payee
+    title: Does the same provider hold both payment accounts?
+    why:
+      matters: The exemption is only for two accounts at one provider.
+      strategy: Both payment accounts must be held by the same account servicing payment service provider.
+    source: Art. 15
+    help: Answer No for a transfer to an account of the same person at another bank.
+    guidance:
+      example: A transfer from the current account to the savings account at the same bank. The answer is Yes.
+    mapLabel: Same provider
+    control: single
+    bind: {op: set, field: sameProvider}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  corporate-process:
+    stage: Payer and payee
+    title: Does a legal person start the payment through a dedicated corporate payment process or protocol?
+    why:
+      matters: Such payments can be exempt when the authorities are satisfied with the security of the process.
+      strategy: The process or protocol must be available only to payers who are not consumers.
+    source: Art. 17
+    help: Answer No for a payment of a consumer, and for a company that uses the usual online bank.
+    guidance:
+      example: A company sends payment files from its treasury system to the bank through a host-to-host connection.
+    mapLabel: Corporate process
+    control: single
+    bind: {op: set, field: corporateProcess}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  authorities-satisfied:
+    stage: Payer and payee
+    title: Are the competent authorities satisfied with the security of this process or protocol?
+    why:
+      matters: Without this, the exemption for corporate processes does not apply.
+      strategy: The authorities must be satisfied that the process or protocol gives a level of security that is at least equivalent to the level of Directive (EU) 2015/2366.
+    source: Art. 17
+    help: Answer Yes only when you know the position of the competent authority for this process or protocol.
+    mapLabel: Authorities
+    control: single
+    bind: {op: set, field: authoritiesSatisfied}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  # ------------------------------------------------------------------ 5. Transaction risk analysis
+  fraud-rate-card:
+    stage: Risk analysis
+    title: What is the fraud rate of the provider for remote card-based payments?
+    why:
+      matters: The fraud rate gives the highest amount that can be exempt, EUR 500, EUR 250 or EUR 100. Above 0.13 % this exemption does not apply.
+      strategy: The Annex has a reference fraud rate for each exemption threshold value.
+    source: Art. 18(2)(a), Art. 19(1) and the Annex
+    help: The fraud rate is the value of unauthorised or fraudulent remote card-based payments, divided by the value of all remote card-based payments, in the last 90 days. A rate at a limit is in the lower band.
+    guidance:
+      consider:
+        - The Annex writes the rates with a comma. 0,01 % is one hundredth of one percent.
+      example: 'Fraud of EUR 4 000 in payments of EUR 10 000 000 is a rate of 0.04 %. The band is "More than 0.01 %, up to 0.06 %".'
+    mapLabel: Fraud rate
+    control: single
+    bind: {op: set, field: fraudRate}
+    choices:
+      up-to-001: {label: 0.01 % or less, description: 'Payments up to EUR 500 can be exempt.', value: 0.01}
+      up-to-006: {label: 'More than 0.01 %, up to 0.06 %', description: 'Payments up to EUR 250 can be exempt.', value: 0.06}
+      up-to-013: {label: 'More than 0.06 %, up to 0.13 %', description: 'Payments up to EUR 100 can be exempt.', value: 0.13}
+      over: {label: More than 0.13 %, description: 'No payment can be exempt.', value: 1}
+
+  fraud-rate-credit-transfer:
+    stage: Risk analysis
+    title: What is the fraud rate of the provider for remote credit transfers?
+    why:
+      matters: The fraud rate gives the highest amount that can be exempt, EUR 500, EUR 250 or EUR 100. Above 0.015 % this exemption does not apply.
+      strategy: The Annex has a reference fraud rate for each exemption threshold value.
+    source: Art. 18(2)(a), Art. 19(1) and the Annex
+    help: The fraud rate is the value of unauthorised or fraudulent remote credit transfers, divided by the value of all remote credit transfers, in the last 90 days. A rate at a limit is in the lower band.
+    guidance:
+      consider:
+        - The Annex writes the rates with a comma. 0,005 % is five thousandths of one percent.
+    mapLabel: Fraud rate
+    control: single
+    bind: {op: set, field: fraudRate}
+    choices:
+      up-to-0005: {label: 0.005 % or less, description: 'Payments up to EUR 500 can be exempt.', value: 0.005}
+      up-to-001: {label: 'More than 0.005 %, up to 0.01 %', description: 'Payments up to EUR 250 can be exempt.', value: 0.01}
+      up-to-0015: {label: 'More than 0.01 %, up to 0.015 %', description: 'Payments up to EUR 100 can be exempt.', value: 0.015}
+      over: {label: More than 0.015 %, description: 'No payment can be exempt.', value: 1}
+
+  exemption-ceased:
+    stage: Risk analysis
+    title: Did the provider have to stop the use of this exemption?
+    why:
+      matters: A provider that had to stop cannot use the exemption for transaction risk analysis until its fraud rate is in the limit again.
+      strategy: The provider stops when its fraud rate is above the reference fraud rate for two quarters in a row. It can start again after one quarter with a rate at or below the reference fraud rate.
+    source: Art. 20(2) and (3)
+    help: Answer for this kind of payment and for the threshold range of this amount. Answer No when the provider never had to stop.
+    mapLabel: Exemption stopped
+    control: single
+    bind: {op: set, field: exemptionCeased}
+    choices:
+      'no': {label: 'No, the provider can use the exemption', value: false}
+      'yes': {label: 'Yes, and it cannot use it again yet', value: true}
+
+  risk-indicators:
+    stage: Risk analysis
+    title: Which risk indicators did the real time risk analysis find for this payment?
+    why:
+      matters: With one indicator or more, the payment does not pose a low level of risk and this exemption does not apply.
+      strategy: The provider makes a real time risk analysis of each payment. The regulation lists six indicators.
+    source: Art. 18(2)(c), points (i) to (vi)
+    help: Select each indicator that the risk analysis found. If it found none, choose "None of these".
+    guidance:
+      consider:
+        - The risk scoring must also use the factors of Art. 18(3). They are a duty of the provider and not a part of this guide.
+    mapLabel: Risk indicators
+    control: multiple-or-exclusive
+    choicesFrom: question.optionIds
+    labelsFrom: candidateKinds
+    bind: {op: set, field: indicators}
+    extraChoices:
+      none: {label: None of these, value: []}
+
+results:
+  SCA_REQUIRED:
+    title: Strong customer authentication is required
+    next: Apply strong customer authentication for this action. No exemption of Chapter III applies with these answers.
+  SCA_NOT_REQUIRED:
+    title: An exemption applies. Strong customer authentication is not required
+    next: The provider is allowed not to apply strong customer authentication for this action. It can still apply it, for example when its own risk rules ask for it.
+  SCA_MUST_NOT_BE_APPLIED:
+    title: Strong customer authentication must not be applied
+    next: Give the account information service provider the access without strong customer authentication. Apply SCA again at the latest when more than 180 days have elapsed.
+  reasons:
+    # The main reason, from the decision "Guide reason"
+    Art. 10: 'Art. 10: direct access to the balance or to the transactions of the last 90 days, without sensitive payment data. It is not the first access, and SCA was applied in the last 180 days.'
+    Art. 10a(1): 'Art. 10a(1): access through an account information service provider to the balance or to the transactions of the last 90 days. The provider does not apply SCA.'
+    Art. 10a(2): 'Art. 10a(2): it is the first access through this account information service provider, or more than 180 days have elapsed since the last access with SCA.'
+    Art. 10a(3): 'Art. 10a(3): the provider has justified and evidenced reasons that relate to unauthorised or fraudulent access, so it is allowed to apply SCA.'
+    Art. 11: 'Art. 11: a contactless payment of EUR 50 or less. The earlier contactless payments since the last SCA are in the limit of EUR 150 or of five payments.'
+    Art. 12: 'Art. 12: a payment of a transport fare or a parking fee at an unattended payment terminal.'
+    Art. 13(1): 'Art. 13(1): the payer creates or amends a list of trusted beneficiaries. SCA is always applied.'
+    Art. 13(2): 'Art. 13(2): the payee is on a list of trusted beneficiaries that the payer made before.'
+    Art. 14(1): 'Art. 14(1): the payer creates, amends or initiates for the first time a series of recurring transactions. SCA is always applied.'
+    Art. 14(2): 'Art. 14(2): a later payment of a series of recurring transactions with the same amount and the same payee.'
+    Art. 15: 'Art. 15: a credit transfer between two accounts of the same person at the same provider.'
+    Art. 16: 'Art. 16: a remote payment of EUR 30 or less. The earlier remote payments since the last SCA are in the limit of EUR 100 or of five payments.'
+    Art. 17: 'Art. 17: a payment of a legal person through a dedicated corporate payment process or protocol, and the competent authorities are satisfied with its security.'
+    Art. 18: 'Art. 18: a remote payment with a low level of risk. The fraud rate of the provider allows this amount, and the real time risk analysis found no indicator.'
+    Art. 21(1): 'Art. 21(1): the provider does not record and monitor the fraud data, so it cannot use an exemption.'
+    No exemption: 'No exemption of Articles 10 to 18 applies, so the general rule of Art. 97(1) of Directive (EU) 2015/2366 stays.'
+    # The state of each exemption in the list
+    PROVISIONAL: Applies
+    BLOCKED: Does not apply
+    INCOMPLETE: Not decided
+
+trace:
+  inProgressTitle: Answers so far
+  resultTitle: How the guide got here
+  boundary: The list shows your answers and what the model made of them. Nothing here is verified.
+  gateStates:
+    met: Met
+    mitigated: Met with a change
+    failed: Not met
+    unknown: Not sure
+    waiting: Not answered
+    skipped: Not asked
+  routeReasons:
+    SCA_REQUIRED: No later answer can change this result.
+    SCA_NOT_REQUIRED: The guide stops at the first exemption that applies. More exemptions can apply. Open the model in DMN Workbench to see the full list.
+    SCA_MUST_NOT_BE_APPLIED: Article 10a is not a permission. It says that the provider does not apply SCA.
+
+adr:
+  scopeBoundary: This record is about one action of one payment service user. It does not say that the provider complies with the regulation.
+  decisionContext:
+    - The provider must apply strong customer authentication when a payer accesses a payment account online or initiates an electronic payment (Directive (EU) 2015/2366, Art. 97(1)).
+    - Chapter III of Delegated Regulation (EU) 2018/389 allows exemptions. An exemption is a permission. Only Art. 10a(1) is a duty not to apply SCA.
+  tradeOffReview:
+    - An exemption gives the user less friction. It also gives less protection against fraud for that payment or access.
+    - The provider can always apply SCA when an exemption of Articles 10 and 11 to 18 applies.
+  deliveryReview:
+    - Check that the systems have each fact that you gave as an answer at the time of the payment, for example the total of the earlier payments since the last SCA.
+    - Check the limits at their exact values, for example a payment of exactly EUR 30 and a payment of EUR 30.01.
+  governanceReview:
+    - Record each use of an exemption. Art. 21(1) asks for the number and the value of the payments under each exemption.
+    - For Art. 18, report to the competent authorities when a monitored fraud rate exceeds its reference fraud rate (Art. 20(1)).
+    - Ask the owner of the policy about each assumption of the model before you use the result.
+  sources:
+    - Commission Delegated Regulation (EU) 2018/389 of 27 November 2017, Articles 2, 10 to 21 and the Annex. OJ L 69, 13.3.2018, p. 23.
+    - Commission Delegated Regulation (EU) 2022/2360 of 3 August 2022 (new Art. 10 and Art. 10a). OJ L 312, 5.12.2022, p. 1. It applies from 25 July 2023.
+    - '© European Union. Reuse is allowed under the licence CC BY 4.0. The texts of this guide say the rules in other words.'
+  routeActions:
+    SCA_REQUIRED:
+      - Apply SCA with two independent elements from the categories knowledge, possession and inherence.
+      - If you expected an exemption, go back and check the answers at the limits.
+    SCA_NOT_REQUIRED:
+      - Decide if the provider uses the exemption. The exemption is a permission, not a duty.
+      - Record the exemption that was used for this payment or access (Art. 21(1)).
+      - Keep the transaction monitoring of Article 2 in place for this payment.
+    SCA_MUST_NOT_BE_APPLIED:
+      - Do not ask the user for SCA for this access.
+      - Keep the date of the last access with SCA through this account information service provider, for the limit of 180 days.
+
+export:
+  explicitActions: [print, submit]
+  submit:
+    # The page that embeds the wizard gets the result. Write the address of your page here.
+    targetOrigin: https://example.sharepoint.com
+    label: Submit the check
+
+labels:
+  restart: Start a new check
+  design: Exemption
+  designs: Exemptions of this route
+  findings: Exemptions of this route
+  preferredDesign: Exemption for the record
+  noPreferred: No exemption applies.
+  notAnApproval: The provider decides if it uses the exemption.
+  checks: Conditions
+  noChecks: '–'
+  reasons: Why this result
+  nextStep: What to do next
+  selectHint: Select each indicator that was found, or choose the other answer.
