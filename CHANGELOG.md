@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-05
+
 ### Added
 
 - **Notes with Markdown.** A note opens in Focus in a Markdown editor (CodeMirror), with a small toolbar for
