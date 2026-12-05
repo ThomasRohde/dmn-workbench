@@ -292,6 +292,14 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await pop.getByText('Sources of this rule…').click();
     await pop.waitForSelector('.sources-dialog');
     check('window: and the dialog of that menu shows there too', (await page.locator('.sources-dialog').count()) === 0);
+    // the dialog stays in its window, with what was typed, when the user goes to the other window and back
+    if (!(await pop.locator('#src-c0').count())) await pop.click('[data-source-add]');
+    const firstField = pop.locator('#src-c0');
+    await firstField.fill('Draft 9.9');
+    await page.keyboard.press('Shift');
+    const stays = { there: await pop.locator('.sources-dialog').count(), here: await page.locator('.sources-dialog').count(), text: await firstField.inputValue() };
+    check('window: an open dialog stays in its window, with its text, when the user goes to the other window', stays.there === 1 && stays.here === 0 && stays.text === 'Draft 9.9', JSON.stringify(stays));
+    await pop.keyboard.press('Shift');
     await pop.keyboard.press('Escape');
     await pop.waitForSelector('.sources-dialog', { state: 'detached' });
     await page.click('[data-node="d_affordability"] .shape');
