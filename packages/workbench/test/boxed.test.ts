@@ -112,6 +112,34 @@ describe('boxed conditional, filter and loops in the workbench (version 1.1)', (
     expect(logic(model)).toMatchObject({ match: { expression: { text: 'age >= 18' } } });
   });
 
+  it('a rename of a field leaves a name that a context inside the test of a filter gives again', () => {
+    const model = parseDmn(`<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="M" namespace="n">
+  <itemDefinition name="tAddress"><itemComponent name="zip"><typeRef>string</typeRef></itemComponent></itemDefinition>
+  <itemDefinition name="tOther"><itemComponent name="zip"><typeRef>string</typeRef></itemComponent></itemDefinition>
+  <itemDefinition name="tPerson"><itemComponent name="partner"><typeRef>tAddress</typeRef></itemComponent><itemComponent name="home"><typeRef>tAddress</typeRef></itemComponent></itemDefinition>
+  <itemDefinition name="tPeople" isCollection="true"><typeRef>tPerson</typeRef></itemDefinition>
+  <inputData id="p" name="People"><variable name="People" typeRef="tPeople"/></inputData>
+  <inputData id="o" name="Other"><variable name="Other" typeRef="tOther"/></inputData>
+  <decision id="d" name="Near"><variable name="Near"/>
+    <informationRequirement><requiredInput href="#p"/></informationRequirement>
+    <informationRequirement><requiredInput href="#o"/></informationRequirement>
+    <literalExpression><text>People</text></literalExpression>
+  </decision>
+</definitions>`).model!;
+    apply(model, { op: 'set_boxed', element: 'Near', kind: 'filter', in: 'People', match: 'true' });
+    const filter = logic(model, 'Near') as Extract<Expression, { kind: 'filter' }>;
+    filter.match.expression = { kind: 'context', entries: [
+      { variable: { name: 'first' }, expression: { kind: 'literal', text: 'partner.zip' } },
+      { variable: { name: 'partner', typeRef: 'tOther' }, expression: { kind: 'literal', text: 'Other' } },
+      { expression: { kind: 'literal', text: 'partner.zip = "1000" and home.zip = first' } },
+    ] };
+    const owner = model.itemDefinitions.find(d => d.name === 'tAddress')!;
+    expect(renameField(model, null, owner, 0, 'postcode')).toEqual({ unsure: [] });
+    const texts = (filter.match.expression as Extract<Expression, { kind: 'context' }>).entries.map(e => (e.expression as { text: string }).text);
+    // before the entry "partner", the name is the field of the item; after it, the name is the entry
+    expect(texts).toEqual(['partner.postcode', 'Other', 'partner.zip = "1000" and home.postcode = first']);
+  });
+
   it('the sample "Basket check" has each kind, no problem, and its test cases pass', () => {
     const sample = (name: string) => readFileSync(new URL('../samples/' + name, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const parsed = parseDmn(sample('basket-check.dmn'));

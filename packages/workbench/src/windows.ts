@@ -50,9 +50,15 @@ export function eachRoot(change: (root: HTMLElement) => void) {
   for (const win of wins) { try { change(win.document.documentElement); } catch { /* the window is gone */ } }
 }
 
-/** A new window of the workbench. Its root gets what the root of the page has: the theme, the sizes, the marks. */
-export function addWindow(win: Window) {
+/** The view that each second window shows. */
+const viewOf = new Map<Window, string>();
+/** The view of the window where the user is, when that is a window of one view. Null in the main window. */
+export const activeWindowView = (): string | null => (main ? viewOf.get(activeWin()) ?? null : null);
+
+/** A new window of the workbench, for one view. Its root gets what the root of the page has: the theme, the sizes, the marks. */
+export function addWindow(win: Window, view: string) {
   if (!main || wins.has(win)) return;
+  viewOf.set(win, view);
   const from = main.document.documentElement, to = win.document.documentElement;
   for (const attr of [...from.attributes]) if (attr.name.startsWith('data-') || attr.name === 'style') to.setAttribute(attr.name, attr.value);
   for (const name of [...from.classList]) if (!name.startsWith('sash-drag')) to.classList.add(name);
@@ -68,6 +74,7 @@ export function removeWindow(win: Window) {
     offs.delete(win);
   }
   wins.delete(win);
+  viewOf.delete(win);
   if (active === win) setActive(main!);
 }
 

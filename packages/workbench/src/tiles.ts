@@ -3,6 +3,7 @@
  * (Map, Focus, Split, Wizard, Help) with the layout menu of the top bar or with "Go to", and the choice is remembered.
  */
 import { useEffect, useState } from 'preact/hooks';
+import { activeWindowView } from './windows';
 
 const KEY = 'dmn-workbench.tiles';
 export const LAYOUT_KEY = 'dmn-workbench.tiles.layout.1';
@@ -40,7 +41,8 @@ export function setActiveTile(id: string | null) { activeTile = id; }
 /** The view that the user looks at: the stored view, or with tiles the Wizard only while its tile is the active one. */
 export function viewInUse<V extends string>(view: V): V | 'wizard' | 'split' {
   if (!on || activeTile === null) return view;
-  if (activeTile === 'wizard') return 'wizard';
+  // a view in a window of its own is the view in use while the user is in that window
+  if ((activeWindowView() ?? activeTile) === 'wizard') return 'wizard';
   return view === 'wizard' ? 'split' : view;
 }
 

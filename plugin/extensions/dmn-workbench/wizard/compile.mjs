@@ -12261,7 +12261,7 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
         return void 0;
     }
   };
-  const type = walk(c.node, opts.item ? [{ item: opts.item.type }] : []);
+  const type = walk(c.node, opts.item ? [{ item: opts.item.type }, ...opts.inside?.size ? [{ locals: opts.inside }] : []] : []);
   let out = text;
   for (const s of spans.sort((a, b) => b.start - a.start)) out = out.slice(0, s.start) + to + out.slice(s.end);
   return { text: out, unsure, type };

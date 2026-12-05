@@ -58,9 +58,15 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     type Names = Map<string, ItemDefinition | undefined>;
     let locals: Names = new Map();
     const within = (names: Names, fn: () => void) => { const outer = locals; locals = names; try { fn(); } finally { locals = outer; } };
+    // Inside the test of a boxed filter: the names that are given inside the test (an entry of a context, a parameter,
+    // the item of a loop). Such a name hides a field of the item of the filter, which hides the names from outside.
+    const insideOf = new WeakMap<Names, Names>();
+    /** The names of a place inside the place that is read now. */
+    const derive = (): Names => { const names: Names = new Map(locals); const inside = insideOf.get(locals); if (inside) insideOf.set(names, new Map(inside)); return names; };
+    const declare = (names: Names, name: string, type: ItemDefinition | undefined) => { names.set(name, type); insideOf.get(names)?.set(name, type); };
     const withParameters = (parameters: { name?: string; typeRef?: string }[] | undefined) => {
-      const names: Names = new Map(locals);
-      for (const p of parameters ?? []) if (p?.name) names.set(p.name, struct(p.typeRef));
+      const names = derive();
+      for (const p of parameters ?? []) if (p?.name) declare(names, p.name, struct(p.typeRef));
       return names;
     };
     const types = {
@@ -78,7 +84,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     const keyOfContext = new RegExp(`[{,]\\s*"?${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}"?\\s*:`);
     const change = (text: string, input?: ItemDefinition, always = false): { text: string; type?: ItemDefinition } => {
       if (!text || (!always && !text.includes(from.split(' ')[0]))) return { text };
-      const r = renameFieldInFeel(text, from, to, types, input, item);
+      const r = renameFieldInFeel(text, from, to, types, input, item, item ? insideOf.get(locals) : undefined);
       if (!r) { if (maybe.test(text)) doubt = true; return { text }; }
       if (r.unsure) doubt = true;
       return r;
@@ -123,8 +129,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body, expected));
       else if (e.kind === 'context') {
         // an entry can use the entries before it
-        const names: Names = new Map(locals);
-        within(names, () => { for (const entry of e.entries) { const got = walk(entry.expression, entry.variable?.name ? struct(entry.variable.typeRef) : expected); if (entry.variable?.name) names.set(entry.variable.name, struct(entry.variable.typeRef) ?? (entry.variable.typeRef ? undefined : got)); } });
+        const names = derive();
+        within(names, () => { for (const entry of e.entries) { const got = walk(entry.expression, entry.variable?.name ? struct(entry.variable.typeRef) : expected); if (entry.variable?.name) declare(names, entry.variable.name, struct(entry.variable.typeRef) ?? (entry.variable.typeRef ? undefined : got)); } });
         // a context that builds a value of the type has an entry for the field: its name is not changed here
         if (expected === owner && !e.entries.some(x => !x.variable?.name) && e.entries.some(x => x.variable?.name === from)) doubt = true;
       }
@@ -147,10 +153,13 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
           // in the test, a field of the item is a name with nothing in front
           const outer = item;
           item = { type: of };
-          try { walk(e.match.expression); } finally { item = outer; }
-        } else {
+          // from here, a new name is a name inside the test
           const names: Names = new Map(locals);
-          names.set(e.variable.trim() || 'item', of);
+          insideOf.set(names, new Map());
+          try { within(names, () => walk(e.match.expression)); } finally { item = outer; }
+        } else {
+          const names = derive();
+          declare(names, e.variable.trim() || 'item', of);
           within(names, () => walk(e.body.expression));
         }
       }

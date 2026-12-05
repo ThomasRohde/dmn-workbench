@@ -166,11 +166,11 @@ export interface FieldTypes<T> { ofName(name: string): T | undefined; field(type
  * Renames a field of a type in FEEL text, where the value has the type of the field's owner.
  * `unsure` counts the uses that stay because the type of the value is not known. Null when the text cannot be read.
  */
-export function renameFieldInFeel<T>(text: string, from: string, to: string, types: FieldTypes<T>, input?: T, item?: { type: T | undefined }): { text: string; unsure: number; type?: T } | null {
-  const fn = pick<(t: string, f: string, to: string, types: FieldTypes<T>, o: { mode?: 'expression' | 'unaryTests'; names?: string[]; input?: T; item?: { type: T | undefined } }) => { text: string; unsure: number; type?: T } | null>('renameFieldInFeel');
+export function renameFieldInFeel<T>(text: string, from: string, to: string, types: FieldTypes<T>, input?: T, item?: { type: T | undefined }, inside?: Map<string, T | undefined>): { text: string; unsure: number; type?: T } | null {
+  const fn = pick<(t: string, f: string, to: string, types: FieldTypes<T>, o: { mode?: 'expression' | 'unaryTests'; names?: string[]; input?: T; item?: { type: T | undefined }; inside?: Map<string, T | undefined> }) => { text: string; unsure: number; type?: T } | null>('renameFieldInFeel');
   if (!fn) return null;
   const names = [...namesOfModel, from];
-  return fn(text, from, to, types, { mode: 'expression', names, input, item }) ?? fn(text, from, to, types, { mode: 'unaryTests', names, input, item });
+  return fn(text, from, to, types, { mode: 'expression', names, input, item, inside }) ?? fn(text, from, to, types, { mode: 'unaryTests', names, input, item, inside });
 }
 
 /** One expression as an XML tree, as it is written to the file. Undefined with the stub engine. */

@@ -113,7 +113,7 @@ export async function openPopout(id: string, title: string, view: (narrow: boole
     onClose(dock);
     changed();
   };
-  addWindow(page);
+  addWindow(page, id);
   open.set(id, { win: page, close });
   // the user closed the window, or loaded its page again: the view goes back to the tiles
   page.addEventListener('pagehide', () => close(true));
