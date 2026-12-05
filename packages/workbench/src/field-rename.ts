@@ -98,6 +98,11 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
           r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
           for (const c of r.outputEntries) c.text = change(c.text).text;
         }
+        // a cell that builds a value of the type with a key for the field: the key is not changed here
+        e.outputs.forEach((o, i) => {
+          if (!(struct(o.typeRef) === owner || (e.outputs.length === 1 && expected === owner))) return;
+          if ([o.defaultOutputEntry?.text, ...e.rules.map(r => r.outputEntries[i]?.text)].some(t => t && keyOfContext.test(t))) doubt = true;
+        });
         // a table with more than one output gives a value with one field for each output column
         if (e.outputs.length > 1 && expected === owner) for (const o of e.outputs) if (o.name === from) o.name = to;
       } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body, expected));
@@ -121,6 +126,23 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr, 'variable' in el ? struct(el.variable?.typeRef) : undefined));
     if (doubt) unsure.push(el.name);
   }
+
+  // the permitted values of a type can read the field: `?.age >= 18`
+  const eachDef = (defs: ItemDefinition[], top: string, depth = 0) => {
+    for (const d of defs) {
+      const name = depth ? top : d.name;
+      const t = ofDef(d);
+      for (const key of ['allowedValues', 'typeConstraint'] as const) {
+        const holder = d[key] as { text?: string } | undefined;
+        if (!holder?.text || !holder.text.includes(from.split(' ')[0])) continue;
+        const r = renameFieldInFeel(holder.text, from, to, { ofName: (n: string) => globals.get(n), field: fieldOf, has: (x: ItemDefinition, n: string) => x.components.some(c => c.name === n), isName: (n: string) => globals.has(n) || results.has(n), resultOf: (n: string) => results.get(n), isOwner }, t);
+        if (r) holder.text = r.text;
+        if ((!r || r.unsure) && !unsure.includes(`type ${name}`)) unsure.push(`type ${name}`);
+      }
+      if (depth < 12) eachDef(d.components, name, depth + 1);
+    }
+  };
+  eachDef(model.itemDefinitions, '');
 
   const inValue = (value: unknown, t: ItemDefinition | undefined, depth = 0): unknown => {
     if (!t || !value || typeof value !== 'object' || depth > 20) return value;

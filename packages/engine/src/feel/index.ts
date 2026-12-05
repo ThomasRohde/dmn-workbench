@@ -269,6 +269,8 @@ export function renameFieldInFeel<T>(
         else hit(node.start, node.end);
         return types.field(f.item, from);
       }
+      // the new name is in use here for something from outside: after the rename it would mean the field
+      if (node.name === to && types.isOwner(f.item)) unsure++;
       // a field of the items hides the same name further out, also when the field has a simple type
       const t = types.field(f.item, node.name);
       if (t !== undefined || types.has?.(f.item, node.name)) return t;

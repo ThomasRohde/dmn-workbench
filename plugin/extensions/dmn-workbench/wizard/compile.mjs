@@ -11876,6 +11876,7 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
         else hit(node.start, node.end);
         return types.field(f.item, from);
       }
+      if (node.name === to && types.isOwner(f.item)) unsure++;
       const t = types.field(f.item, node.name);
       if (t !== void 0 || types.has?.(f.item, node.name)) return t;
     }

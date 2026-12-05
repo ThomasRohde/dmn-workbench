@@ -74,6 +74,9 @@ describe('renameFieldInFeel', () => {
     delete names.Boxes;
     expect(rename('Applicants[item.age > 18]')?.text).toBe('Applicants[item.years > 18]');
   });
+  it('counts a filter that uses the new name for something from outside', () => {
+    expect(rename('Applicants[age > years].age')).toMatchObject({ unsure: 1 });
+  });
   it('keeps a comment between the dot and the name', () => {
     expect(rename('Applicant. /* a.b */ age')?.text).toBe('Applicant. /* a.b */ years');
     expect(rename('(Applicant) /* x.y */ . age + 1')?.text).toBe('(Applicant) /* x.y */ . years + 1');
@@ -225,6 +228,19 @@ describe('the rename of a field in a model', () => {
     decision.expression = { kind: 'list', id: 'list', items: [{ kind: 'relation', id: 'rel', columns: [{ name: 'interest' }, { name: 'term' }], rows: [] }] };
     expect(renameField(model, null, owner, 0, 'rate')).toEqual({ unsure: [] });
     expect(JSON.stringify(decision.expression)).toContain('"columns":[{"name":"rate"},{"name":"term"}]');
+  });
+
+  it('changes the permitted values of the type, and names a table cell that builds the value', () => {
+    const model = loan();
+    applyOperations(model, parseTests('cases: []\n').doc, [
+      { op: 'add_type', name: 'tOffer', fields: [{ name: 'rate', typeRef: 'number' }, { name: 'term', typeRef: 'number' }] },
+      { op: 'add_element', kind: 'decision', name: 'Offer', typeRef: 'tOffer' },
+      { op: 'set_table', element: 'Offer', inputs: [], outputs: [{ name: 'Offer', typeRef: 'tOffer' }], rules: [{ when: [], then: ['{rate: 5, term: 12}'] }] },
+    ]);
+    const owner = model.itemDefinitions.find(d => d.name === 'tOffer')!;
+    owner.allowedValues = { text: '?.rate >= 0' } as never;
+    expect(renameField(model, null, owner, 0, 'interest')).toEqual({ unsure: ['Offer'] });
+    expect(owner.allowedValues?.text).toBe('?.interest >= 0');
   });
 
   it('refuses a rename of a field that the type does not have', () => {
