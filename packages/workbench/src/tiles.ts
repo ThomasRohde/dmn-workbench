@@ -21,6 +21,15 @@ export function setTiles(value: boolean) {
   try { localStorage.setItem(KEY, value ? '1' : '0'); } catch { /* the choice lasts for this page only */ }
   listeners.forEach(l => l());
 }
+/**
+ * Another part of the workbench asks for a view ("Go to" a decision, a help link, a proposal for the wizard).
+ * The tiled layout brings the tile of that view to the front, or opens it. The stored view may not change with
+ * such an ask (it stays "split", or it is "help" already), so the ask has its own way.
+ */
+const asks = new Set<(view: string) => void>();
+export function askTile(view: string) { if (on) asks.forEach(l => l(view)); }
+export function onTileAsk(listener: (view: string) => void): () => void { asks.add(listener); return () => { asks.delete(listener); }; }
+
 export function useTiles(): boolean {
   const [, draw] = useState(0);
   useEffect(() => { const l = () => draw(n => n + 1); listeners.add(l); return () => { listeners.delete(l); }; }, []);

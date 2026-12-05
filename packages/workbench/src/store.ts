@@ -3,6 +3,7 @@
  * undo and redo, and the test results. Components read it with `useStore()` and change it with the
  * functions below.
  */
+import { askTile } from './tiles';
 import { onThemeChange, setThemeByHost } from './theme';
 import { useEffect, useState } from 'preact/hooks';
 import * as api from './api';
@@ -320,12 +321,13 @@ export function select(id: string | null, add = false) {
 /** Select several nodes at once (the box on the Map). The last one is the main one. */
 export function selectMany(ids: string[]) { setState({ selectedIds: ids, selectedId: ids.includes(state.selectedId ?? '') ? state.selectedId : ids[ids.length - 1] ?? null, selectedLink: null }); }
 export function selectLink(id: string | null) { setState({ selectedLink: id, selectedId: null, selectedIds: [] }); }
-export function setView(view: View) { setState({ view }); try { localStorage.setItem('dmnwb.view', view); } catch { /* private mode */ } }
+export function setView(view: View) { setState({ view }); askTile(view); try { localStorage.setItem('dmnwb.view', view); } catch { /* private mode */ } }
 /** Select a node and make sure the Focus editor shows it. */
 export function openFocus(id: string, narrow = false) {
   setState({ selectedId: id, selectedIds: [id], selectedLink: null, showTypes: false, view: narrow || state.view === 'map' || state.view === 'wizard' || state.view === 'help' ? 'focus' : state.view });
+  askTile('focus');
 }
-export function openTypes(narrow = false) { setState({ showTypes: true, view: narrow || state.view === 'map' || state.view === 'wizard' || state.view === 'help' ? 'focus' : state.view }); }
+export function openTypes(narrow = false) { setState({ showTypes: true, view: narrow || state.view === 'map' || state.view === 'wizard' || state.view === 'help' ? 'focus' : state.view }); askTile('focus'); }
 export function selectCase(i: number) { setState({ caseIndex: i }); }
 
 // ------------------------------------------------------------------ files
@@ -621,6 +623,7 @@ function showProposal(proposal: Proposal, options: Proposal[]) {
   const focusId = proposal.changes.find(c => c.elementId && findNode(state.model, c.elementId))?.elementId;
   const onlySidecar = proposal.changes.every(c => c.sidecar);
   setState({ proposal, proposalOptions: options, flagged: null, ...(focusId ? { selectedId: focusId, selectedIds: [focusId], showTypes: false } : {}), ...(onlySidecar ? { view: 'wizard' as View } : {}) });
+  if (onlySidecar) askTile('wizard');
 }
 
 /**

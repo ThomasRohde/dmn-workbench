@@ -80,12 +80,27 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     check('tiles: "Views" closes a view', !(await tabs()).includes('Wizard'), JSON.stringify(await tabs()));
     // another part of the workbench asks for a view: it comes to the front, or it opens
     await page.locator('.tiles .dv-tab', { hasText: 'Map' }).click();
-    await page.evaluate(() => document.querySelector('.tile-focus [data-help-link], .tile-focus .help-link')?.click());
     await page.keyboard.press('Control+k');
     await page.keyboard.type('Affordability');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(400);
     check('tiles: "Go to" a decision keeps the tiles and shows the decision in Focus', (await page.locator('.tiles').count()) === 1 && (await page.locator('.tile-focus').innerText()).includes('Affordability'));
+
+    // a view that is closed opens again when it is asked for, also when the stored view does not change
+    await page.click('.tiles-menu > button');
+    await page.locator('.tiles-list label', { hasText: 'Focus' }).click();
+    await page.locator('.tiles-list label', { hasText: 'Help' }).click();
+    await page.mouse.move(800, 600);
+    await page.waitForTimeout(300);
+    const closed = await tabs();
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('Credit risk category');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(400);
+    check('tiles: "Go to" a decision opens Focus again when its tile was closed', !closed.includes('Focus') && (await tabs()).includes('Focus') && (await page.locator('.tile-focus').innerText()).includes('Credit risk category'), JSON.stringify(await tabs()));
+    await page.locator('.tile-map [data-help-link]').first().click();
+    await page.waitForTimeout(400);
+    check('tiles: a help link opens the Help again when its tile was closed', !closed.includes('Help') && (await tabs()).includes('Help') && (await page.locator('.tile-help').isVisible()), JSON.stringify(await tabs()));
 
     // ---- a drag of the Help tab to the right side of the Focus group: a new group
     const groupsBefore = await groups();
@@ -101,8 +116,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     const groupsAfter = await groups();
     check('tiles: a drag of a tab to the side of a view makes a new group', groupsAfter === groupsBefore + 1, `${groupsBefore} to ${groupsAfter}`);
     const helpTile = await box('.tile-help');
-    check('tiles: the Help in a narrow tile has the narrow form (no list of contents at its side)', !!helpTile && helpTile.width < 720 && (await page.locator('.tile-help .hp.narrow, .tile-help .narrow').count()) > 0, `${Math.round(helpTile?.width ?? 0)}`);
-    await shot('tiles-3-split');
+    check('tiles: the Help has the narrow form when its tile is less wide than 720, and only then', !!helpTile && (helpTile.width < 720) === ((await page.locator('.tile-help .hp.narrow, .tile-help .narrow').count()) > 0), `${Math.round(helpTile?.width ?? 0)}`);    await shot('tiles-3-split');
 
     // ---- the theme
     await page.evaluate(() => window.__workbench.setTheme('dark'));

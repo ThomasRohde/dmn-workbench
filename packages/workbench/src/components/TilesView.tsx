@@ -13,8 +13,8 @@ import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
 import { IconFit, IconOpen, IconRestore } from './icons';
 import { onThemeChange, theme } from '../theme';
-import { LAYOUT_KEY } from '../tiles';
-import { toast, useStore } from '../store';
+import { LAYOUT_KEY, onTileAsk } from '../tiles';
+import { toast } from '../store';
 
 type PanelId = 'map' | 'focus' | 'tests' | 'wizard' | 'help';
 const PANELS: Record<PanelId, { title: string; view: (narrow: boolean) => ComponentChild }> = {
@@ -102,7 +102,6 @@ function restore(api: DockviewApi): boolean {
 }
 
 export function TilesView() {
-  const s = useStore();
   const host = useRef<HTMLDivElement>(null);
   const apiRef = useRef<DockviewApi | null>(null);
   const [open, setOpen] = useState<PanelId[]>([]);
@@ -163,11 +162,8 @@ export function TilesView() {
     } else api.addPanel({ id, component: id, title: PANELS[id].title, ...(api.activePanel ? { position: { referencePanel: api.activePanel.id, direction: 'within' as const } } : {}) });
   };
   // another part of the workbench asks for a view ("Go to" a decision, a help link, a proposal for the wizard)
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    if (isPanel(s.view)) show(s.view);
-  }, [s.view]);
+  const showRef = useRef(show); showRef.current = show;
+  useEffect(() => onTileAsk(view => { if (isPanel(view)) showRef.current(view); }), []);
 
   const toggle = (id: PanelId) => {
     const api = apiRef.current!;
