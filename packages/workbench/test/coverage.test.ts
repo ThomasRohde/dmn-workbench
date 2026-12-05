@@ -93,6 +93,18 @@ describe('the coverage of the loan model', () => {
     expect(rules[1]).toMatchObject({ assumption: true });
     expect(rules[1].source).toBeUndefined();
     expect(c.assumptions).toEqual([{ element: 'Credit risk category', rule: 2, note: 'Assumption: the text does not say what a middle score is' }]);
+    // an assumption in the description of a decision or of an input is in the list too, with no rule
+    const d = load('loan-pre-approval', model => {
+      findByName(model, 'Affordability')!.description = 'Can the applicant pay?\nSource: Art. 5\nAssumption: "income" is the income after tax.';
+      model.drgElements.find(e => e.kind === 'inputData')!.description = 'Assumption: one input for the whole of Art. 2.';
+    });
+    const input = d.model!.drgElements.find(e => e.kind === 'inputData')!.name;
+    expect(cover(d).assumptions).toEqual(expect.arrayContaining([
+      { element: 'Affordability', note: 'Assumption: "income" is the income after tax.' },
+      { element: input, note: 'Assumption: one input for the whole of Art. 2.' },
+    ]));
+    expect(cover(d).summary.assumptions).toBe(cover(d).assumptions.length);
+    expect(cover(d).elements.find(e => e.element === 'Affordability')!.source).toBe('Art. 5');
     expect(c.rulesWithNoSource.filter(r => r.element === 'Credit risk category').map(r => r.rule)).toEqual(rules.slice(2).map(r => r.rule));
     expect(c.sources.find(x => x.source === 'Art. 4(1)')).toEqual({ source: 'Art. 4(1)', rules: [{ element: 'Credit risk category', rule: 1 }], elements: [], testCases: ['Art. 4(1) at the limit'] });
     expect(c.sources.find(x => x.source === 'Art. 5')!.elements).toEqual(['Affordability']);

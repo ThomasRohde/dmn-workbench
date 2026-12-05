@@ -114,8 +114,8 @@ chat is not a mark. Where the mark goes:
 - **An input that the text does not name** (for example one yes/no input "General requirements are
   met" for a whole article that you left out): in the description of the input.
 
-`get_coverage` gives the marks back in `assumptions`. When that list is empty for a policy text,
-read the model again: a text with no hole is rare.
+`get_coverage` gives all these marks back in `assumptions`. When that list is empty for a policy
+text, read the model again: a text with no hole is rare.
 
 Keep one list of open questions for the user and give it with each summary. An assumption is not a
 fault. An assumption that the user cannot see is a fault.

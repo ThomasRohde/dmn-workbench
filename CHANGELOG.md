@@ -14,6 +14,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the description of a decision with a FEEL expression, or in the description of an input that the
   text does not name. A first check in Copilot showed that the assistant skipped the list and left
   assumptions without a mark.
+- **`get_coverage` and the Coverage view count the assumptions in descriptions.** Before, only a
+  rule note that starts with `Assumption:` was counted. Now a line `Assumption: ...` in the
+  description of a decision, a function or an input, or in a note on the diagram, is in the list
+  `assumptions` too. Such an entry has the element and the text, and no rule number.
 
 ## [0.7.0] - 2026-12-05
 

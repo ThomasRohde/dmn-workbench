@@ -393,7 +393,10 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForSelector('.value-viewer');
   check('the viewer shows the result and the expected value, and marks the value that differs', (await count('.value-viewer .vv-pair section')) === 2 && (await count('.value-viewer .v-row.v-diff')) === 2 && /1 value differs/.test(await text('.value-viewer .pill')) && /^Count: the result is 2\. The test case expects 3\.$/.test(await text('.value-viewer .vv-diffs')), await text('.value-viewer'));
   await shot('27c-value-differs');
+  // Escape closes the viewer only when the focus is inside it: wait for the focus, and then for the viewer to go
+  await page.waitForSelector('.value-viewer [data-autofocus]:focus');
   await page.keyboard.press('Escape');
+  await page.waitForSelector('.value-viewer', { state: 'detached' });
   await page.click('.rail-head button:has-text("Hide")');
   check('the one line of the hidden rail says where the value differs', /Fleet statistics is not as the test expects\. Count: the result is 2\. The test case expects 3\./.test(await text('.rail')), await text('.rail'));
   await page.click('.rail-head button[aria-expanded="false"]');
