@@ -4,7 +4,7 @@ import '../styles/site.css';
 import { getImage } from 'astro:assets';
 import Shot from '../components/Shot.astro';
 import release from '../data/release.json';
-import split from '../assets/shots/split.png';
+import tiles from '../assets/shots/tiles.png';
 import map from '../assets/shots/map.png';
 import feel from '../assets/shots/feel.png';
 import wizard from '../assets/shots/wizard.png';
@@ -12,6 +12,8 @@ import help from '../assets/shots/help.png';
 import proposal from '../assets/shots/proposal.png';
 import table from '../assets/shots/table.png';
 import tests from '../assets/shots/tests.png';
+import coverage from '../assets/shots/coverage.png';
+import desktop from '../assets/shots/desktop.png';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const download = `${base}download/${release.file}`;
@@ -24,7 +26,7 @@ const installerFile = `DMN-Workbench-Setup-${release.version}.exe`;
 const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${installerFile}` : `${repo}/releases/latest`;
 const title = 'DMN Workbench: build, test and manage decision models';
 const description = 'A canvas extension for the GitHub Copilot app, and a desktop app for Windows. Build DMN 1.6 decision models with FEEL and BKMs, test them after every change, and make wizards from them.';
-const og = await getImage({ src: split, format: 'png', width: 1200 });
+const og = await getImage({ src: tiles, format: 'png', width: 1200 });
 const ogUrl = new URL(og.src, Astro.site).href;
 const pageUrl = new URL(base, Astro.site).href;
 
@@ -33,6 +35,7 @@ const skills = [
   ['dmn-modeling', 'To build and review a DMN model, with tables that have no gaps.'],
   ['feel', 'To write FEEL expressions and the cells of a decision table.'],
   ['dmn-tests', 'To write test cases in the tests file.'],
+  ['policy-to-dmn', 'To make a model from a policy text, with a link from each rule to its clause.'],
   ['wizard-sidecar', 'To write the wizard sidecar and to build the wizard.'],
 ];
 const hitPolicies = [
@@ -103,8 +106,8 @@ const hitPolicies = [
         <p class="cta-note">A zip file of {sizeKb} KB. No build step. MIT licence. There is also a <a href="#desktop">desktop app for Windows</a>.</p>
       </div>
       <div class="wrap hero-shot">
-        <Shot src={split} eager sizes="(min-width: 1240px) 1160px, 94vw"
-          alt="The Split view of DMN Workbench. The Map of a loan model is at the left. The decision table of the selected decision is at the right. The test cases are below, with pass or fail for each case." />
+        <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
+          alt="DMN Workbench with three views as tiles. The Map of a loan model is at the left. The decision table of the selected decision is at the right. The test cases are below, with pass or fail for each case." />
       </div>
     </section>
 
@@ -245,7 +248,7 @@ const hitPolicies = [
       <div class="wrap">
         <p class="kicker">Tour</p>
         <h2>What you get</h2>
-        <p class="section-lead">Five views: Map, Focus, Split, Wizard and Help. The test cases are always at the bottom of the screen.</p>
+        <p class="section-lead">The workbench starts with three views as tiles: the Map, Focus and the tests. You place and size the tiles yourself, and the workbench keeps your layout for the next start. The Wizard and the Help are views too. The top bar has a few icon buttons, so the model gets the room.</p>
 
         <div class="feature">
           <div class="feature-text">
@@ -255,9 +258,10 @@ const hitPolicies = [
               <li>Decisions, input data, BKMs, knowledge sources, decision services and notes</li>
               <li>Automatic layout, or put the nodes where you want them</li>
               <li>Imported elements have a dashed line and the name of their model</li>
+              <li>One click gives a view the full screen, and one click gives the room back</li>
             </ul>
           </div>
-          <Shot src={map} alt="The Map view. The decision Price reads the input Order, the imported decision rates.Base rate and the decision Discount. Each node shows its value for the selected test case." />
+          <Shot src={map} alt="The Map as the only view on the screen. The decision Price reads the input Order, the imported decision rates.Base rate and the decision Discount. Each node shows its value for the selected test case." />
         </div>
 
         <div class="feature">
@@ -289,27 +293,40 @@ const hitPolicies = [
         <div class="feature">
           <div class="feature-text">
             <h3>Tests that run after every change</h3>
-            <p>The test cases are in a YAML file next to the model. The test rail shows pass or fail for each case, at all times. Select a case, and its values show on the Map and in Focus.</p>
+            <p>The test cases are in a YAML file next to the model. The view Tests shows pass or fail for each case, at all times. Select a case, and its values show on the Map and in Focus.</p>
             <ul class="ticks">
               <li>A failed case shows the expected value and the value that the model gave</li>
               <li>The tests file keeps your comments and your formatting</li>
               <li>Copilot can write test cases for the limits of a table</li>
             </ul>
           </div>
-          <Shot src={tests} alt="The Map with the test cases below. Seven cases pass and one fails. The failed case is selected. It shows the expected value and the value that the model gave." />
+          <Shot src={tests} alt="The Map and Focus with the test cases below. Seven cases pass and one fails. The failed case is selected. It shows the expected value and the value that the model gave." />
+        </div>
+
+        <div class="feature">
+          <div class="feature-text">
+            <h3>See what the tests cover</h3>
+            <p>Coverage lists each rule and each decision, with the count of the test cases that reach it and the source that it comes from. So you see which rule no test case reaches, and which rule has no link to the policy text.</p>
+            <ul class="ticks">
+              <li>A rule with no test case has a mark, also in its decision table</li>
+              <li>The source of a rule is the first part of its note, for example “Art. 16(b)”</li>
+              <li>A note that starts with “Assumption:” marks a rule that the text does not have</li>
+            </ul>
+          </div>
+          <Shot src={coverage} alt="The Coverage window. A list of the rules of the decision table Credit risk category, each with its source and the count of its test cases. Three rules have the mark: no source." />
         </div>
 
         <div class="feature">
           <div class="feature-text">
             <h3>Copilot proposes. You decide.</h3>
-            <p>Most things on the screen have a Copilot menu with ready-made requests: explain this decision, find gaps and overlaps, write test cases, build a model from a policy text. Copilot does not change the model. It makes a proposal, and the workbench shows the test results with that change before you accept it.</p>
+            <p>Most things on the screen have a Copilot menu with ready-made requests: explain this decision, find gaps and overlaps, write test cases. Copilot can also build a model from a policy text, and it keeps the link from each rule to its clause. Copilot does not change the model. It makes a proposal, and the workbench shows the test results with that change before you accept it.</p>
             <ul class="ticks">
               <li>You see each change in the table before it is in the model</li>
               <li>Accept or reject with one click. Undo works as usual</li>
               <li>Copilot can give two to four choices for one request</li>
             </ul>
           </div>
-          <Shot src={proposal} alt="A proposal from Copilot above a decision table. The changed rules have a dashed line. The proposal says that 8 test cases pass with the change, where 7 passed and 1 failed before. There are two buttons: Accept and Reject." />
+          <Shot src={proposal} alt="A proposal from Copilot above the Map and a decision table. The changed decision and the changed rules have a dashed line. The proposal says that 8 test cases pass with the change, where 7 passed and 1 failed before. There are two buttons: Accept and Reject." />
         </div>
 
         <div class="feature">
@@ -319,10 +336,10 @@ const hitPolicies = [
             <ul class="ticks">
               <li>Send the file by e-mail, or put it in a Teams tab. It needs no server</li>
               <li>The user copies a decision record at the end</li>
-              <li>The preview runs on the model as it is now</li>
+              <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
             </ul>
           </div>
-          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. The YAML file with the wording is at the right." />
+          <Shot src={wizard} alt="The Wizard view. The preview of the wizard Loan pre-approval is at the left. The YAML file with the wording is at the right, and under it a list that says where each part of the page comes from." />
         </div>
 
         <div class="feature">
@@ -342,13 +359,17 @@ const hitPolicies = [
         <h2>Also a program of its own, for Windows</h2>
         <p class="section-lead">The desktop app is the same workbench without the Copilot app: the same page, the same engine, the same files. Open the folder with your <code>.dmn</code> files and start to work.</p>
 
+        <div class="desk-shot">
+          <Shot src={desktop} alt="The desktop app for Windows. The menus File, Edit, View, Assistant and Help are in the title bar. Below is the same workbench: the Map, Focus and the test cases." />
+        </div>
+
         <div class="desk">
           <div class="desk-get">
             <h3>Get the app</h3>
             <ol class="desk-steps">
               <li>Download the installer and run it. It installs for your user only and needs no administrator.</li>
               <li>The installer is not signed. Windows shows “Windows protected your PC” at the first start. Select “More info” and then “Run anyway”.</li>
-              <li>Start DMN Workbench and select “Open folder”: the folder with your <code>.dmn</code> files, or a new one.</li>
+              <li>Start DMN Workbench and select “Open folder”: the folder with your <code>.dmn</code> files, or a new one. The app keeps your layout and your theme for the next start.</li>
             </ol>
             <a class="btn light lg" href={installer}>
               <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
@@ -363,7 +384,7 @@ const hitPolicies = [
             <ul class="ticks on-dark">
               <li>The assistant gets the same actions as Copilot has in the canvas</li>
               <li>A change is always a proposal. You accept or reject it in the app</li>
-              <li>The assistant also gets the five skills and six ready-made requests</li>
+              <li>The assistant also gets the six skills and six ready-made requests</li>
               <li>No action reaches outside your computer</li>
             </ul>
             <p class="small">More: <a href={`${repo}/blob/main/docs/desktop-app.md`}>the desktop app</a> and <a href={`${repo}/blob/main/docs/mcp-server.md`}>the MCP server</a>.</p>
@@ -390,8 +411,8 @@ const hitPolicies = [
         <div class="way">
           <div class="way-text">
             <p class="way-label">Way 1 · recommended</p>
-            <h3>The plugin: the canvas and five skills</h3>
-            <p>The plugin gives the Copilot agent the canvas and five skills. A skill is a text that tells the agent how to do one kind of work. The repository is a plugin marketplace with this one plugin.</p>
+            <h3>The plugin: the canvas and six skills</h3>
+            <p>The plugin gives the Copilot agent the canvas and six skills. A skill is a text that tells the agent how to do one kind of work. The repository is a plugin marketplace with this one plugin.</p>
             <p>With the Copilot command line, add the marketplace and then install the plugin. In the app, add the marketplace first. Then open Customize, select “Install plugin” and give the name <code>dmn-workbench@dmn-workbench</code>.</p>
           </div>
           <div class="way-code">
@@ -400,7 +421,7 @@ const hitPolicies = [
             <span class="cap">2. Install the plugin</span>
             <pre><code>copilot plugin install dmn-workbench@dmn-workbench</code></pre>
           </div>
-          <ul class="skills" aria-label="The five skills of the plugin">
+          <ul class="skills" aria-label="The six skills of the plugin">
             {skills.map(([name, text]) => <li><code>{name}</code><span>{text}</span></li>)}
           </ul>
         </div>
@@ -460,7 +481,7 @@ const hitPolicies = [
           </div>
           <div>
             <h3>No Copilot app?</h3>
-            <p>You can run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
+            <p>Use the <a href="#desktop">desktop app for Windows</a>. Or run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
           </div>
         </div>
       </div>

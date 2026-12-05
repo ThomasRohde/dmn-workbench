@@ -177,6 +177,8 @@ h3 { color: var(--navy-500); font-size: 21px; line-height: 1.3; font-weight: 650
 .desktop p code, .desktop li code { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: var(--sky-200); }
 .desktop a:not(.btn) { color: var(--sky-200); }
 .desktop a:not(.btn):hover { color: #fff; }
+.desk-shot { margin-top: 48px; }
+.desk-shot + .desk { margin-top: 20px; }
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 48px; }
 .desk > div { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 36px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; background: rgba(255, 255, 255, 0.05); min-width: 0; }
 .desk p { color: var(--navy-100); font-size: 16px; }
