@@ -19,7 +19,8 @@ table editor and the diagram. The project does not use dmn-js or KIE.
 
 ## Features
 
-- **Five views.** Map, Focus, Split, Wizard and Help.
+- **Five views.** Map, Focus, Split, Wizard and Help. **Tiles** shows the same views as tabs that
+  you place yourself: drag to split, stack as tabs, and maximize a view.
   - **Map** shows the decisions, the inputs, the BKMs and the lines between them. You build the
     structure here.
   - **Focus** is the editor for the selected node: its decision table or its FEEL expression, and

@@ -9,6 +9,7 @@ import { elementText, show, whyText } from './describe';
 import { tableCheck, checkLabel } from './insight';
 import { checkWizard } from './store';
 import { baseName, sidecarPathFor } from './wizard/files';
+import { viewInUse } from './tiles';
 
 export interface AskContext {
   /** The element the request is about. Default: the selected element. */
@@ -49,7 +50,7 @@ export const HOW_WIZARD = [
   '- Check a draft with validate_wizard {sidecar: "<text>"} before you propose it. Propose only a sidecar without errors.',
   '- Write the texts for the person who fills in the wizard: short, plain, no jargon.',
 ].join('\n');
-const isWizard = (s: State, ctx: AskContext) => ctx.wizard ?? s.view === 'wizard';
+const isWizard = (s: State, ctx: AskContext) => ctx.wizard ?? viewInUse(s.view) === 'wizard';
 
 function target(s: State, ctx: AskContext) {
   const model = s.model;

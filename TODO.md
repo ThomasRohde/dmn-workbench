@@ -33,14 +33,20 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
   knows COLLECT. Version 0.7.0 has the parts (1) to (4), so the check in Copilot can start. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
-- **7. Tiled window layout with dockview** (asked by Thomas on 4 December 2026, after the six points
-  before). Use `dockview-core` (plain TypeScript, MIT) in the desktop app and in the Copilot canvas
-  (the canvas can be full screen in the Copilot app). Wanted: tabs, splits and drag to dock; pop out
-  a view to another screen (the popout groups of dockview: check how they work in Electron, and if
-  the canvas allows `window.open`); close a view and bring it back from a "Views" menu; the layout
-  is remembered; the look follows the light and the dark theme. The short trial is done
-  (branch `trial/dockview`, not in version 0.7.0), and Thomas said yes to the full build on
-  5 December 2026, with a maximize button on each view.
+- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built ("Tiles" in
+  the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a
+  maximize button on each group. Left out on purpose: a view in a window of its own, for a second
+  screen (asked by Thomas). The trial showed that dockview can do it (`addPopoutGroup` with an
+  empty page of the same origin), but the review found that the workbench is not ready: it works on
+  the one page in about 40 places (`window` and `document`). Needed before the button comes back:
+  (a) the menus, the dialogs, the value viewer and the toasts must show in the window where the
+  user is (now they are all in `App.tsx`, on the main page); (b) the editors: draw the view again
+  in the new window, so that CodeMirror has the right document, and give `tooltips` the body of
+  that document (`feel-editor.ts`, `sidecar-editor.ts`); (c) the keys (Ctrl S, Ctrl K, Ctrl Z) and
+  the drags that listen on `window` (the Map, the dividers, the decision table); (d) the desktop
+  app: `guard` in `packages/host-desktop/src/main.ts` must allow that one page, and the canvas of
+  Copilot may stop `window.open`: then hide the button there. Also left: the web page (`site/`)
+  does not name the tiles.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
@@ -90,6 +96,10 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   second was a race in the file picker of the Imports panel, now corrected. The other two are open.
   In CI, the check "the tests file keeps comments and formatting on save" failed one time on
   2 December 2026, on a change of TODO.md only. The cause is open.
+  On 5 December 2026, three local runs on a busy machine stopped in the Coverage part: after two
+  letters in the box of "Go to", the focus went to a button of the page (class `btn ghost sm`), the
+  other keys went to that button, and "Go to" stayed open. The test now writes into the box itself.
+  What moves the focus is open: it did not show again with a record of each call of `focus()`.
 - **Two copies of the extension.** Seen in the Copilot app on 3 December 2026: with two copies of
   the extension (for the computer, in the project folder, or in the plugin), the app says that the
   canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The

@@ -84,7 +84,8 @@ function failureSentence(s: State): { index: number; text: string; name: string 
   return { index: i, name: s.tests.cases[i]?.name ?? '', text };
 }
 
-export function TestRail({ narrow }: { narrow: boolean }) {
+/** `tile`: the rail is a tile of the tiled layout. It has the height of its tile, and it is always open. */
+export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boolean }) {
   const s = useStore();
   const model = s.model!;
   // the decisions and functions of the model, then the decisions of imported models that the user asked for
@@ -134,17 +135,17 @@ export function TestRail({ narrow }: { narrow: boolean }) {
           <b class="ok-text">{counts.passed} passed</b>{counts.failed > 0 && <> · <b class="bad-text">{counts.failed} failed</b></>}{counts.withWarnings > 0 && <> · <b class="warn-text" data-with-warnings title="An input value does not fit the model, or the evaluation had a problem. Such a case can pass for a wrong reason. Open the case to read the warning.">{counts.withWarnings} with warnings</b></>}{counts.open > 0 && <> · <span class="muted">{counts.open} without expectation</span></>}
         </span>
       )}
-      {!s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
+      {!tile && !s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
       <span class="grow" />
       <CopilotButton label={narrow ? undefined : 'Copilot'} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
       {!narrow && <button class="btn ghost sm" data-coverage-open title="Coverage: which test cases reach each rule, and where each rule comes from" onClick={() => setState({ coverageOpen: true })}>Coverage</button>}
       <RailImportedMenu s={s} narrow={narrow} />
       <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
-      <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>
+      {!tile && <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>}
     </div>
   );
 
-  if (!s.railOpen) {
+  if (!s.railOpen && !tile) {
     return (
       <section class="rail closed" aria-label="Tests">
         {head}
@@ -161,7 +162,7 @@ export function TestRail({ narrow }: { narrow: boolean }) {
 
   return (
     <>
-    <Sash pane="rail" axis="y" sizes="after" min={120} rest={200} label="Height of the tests" />
+    {!tile && <Sash pane="rail" axis="y" sizes="after" min={120} rest={200} label="Height of the tests" />}
     <section class="rail" aria-label="Tests">
       {head}
       {s.testsError && <p class="expect-fail">{s.testsError}</p>}

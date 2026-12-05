@@ -66,7 +66,9 @@ interface PreviewState {
  */
 function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelFile?: string; sidecarFile?: string }; onChange: (state: PreviewState) => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [ready, setReady] = useState(false);
+  // each load of the frame: a frame that moves in the page loads again, and then it needs its wizard again
+  const [loads, setLoads] = useState(0);
+  const ready = loads > 0;
   const [round, setRound] = useState(0);
   const live = useRef<{ handle: WizardHandle | null; stop?: () => void; kept: WizardState | null; forced: WizardState | null }>({ handle: null, kept: null, forced: null });
   const restart = (state: WizardState) => { live.current.forced = state; setRound(n => n + 1); };
@@ -97,10 +99,10 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
       state.stop = undefined;
       onChange({ handle: null, note: null, failure: 'The wizard cannot start: ' + String((e as Error)?.message ?? e) });
     }
-  }, [ready, check, round]);
+  }, [loads, check, round]);
   useEffect(() => () => { live.current.stop?.(); }, []);
 
-  return <iframe ref={frameRef} class="wv-frame" title="Wizard preview" src="wizard-frame.html" onLoad={() => setReady(true)} />;
+  return <iframe ref={frameRef} class="wv-frame" title="Wizard preview" src="wizard-frame.html" onLoad={() => setLoads(n => n + 1)} />;
 }
 
 // ------------------------------------------------------------------ the sidecar editor

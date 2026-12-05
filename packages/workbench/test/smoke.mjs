@@ -11,6 +11,7 @@
 // ONLY=export runs the Export dialog alone (smoke-export.mjs).
 // ONLY=warnings runs the warnings of the test cases alone (smoke-warnings.mjs).
 // ONLY=coverage runs the Coverage view alone (smoke-coverage.mjs).
+// ONLY=tiles runs the tiled layout alone (smoke-tiles.mjs).
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
@@ -24,6 +25,7 @@ import { previewChecks } from './smoke-preview.mjs';
 import { exportChecks } from './smoke-export.mjs';
 import { warningChecks } from './smoke-warnings.mjs';
 import { coverageChecks } from './smoke-coverage.mjs';
+import { tilesChecks } from './smoke-tiles.mjs';
 import { copilotChecks } from './smoke-copilot.mjs';
 import { helpChecks } from './smoke-help.mjs';
 import { importsChecks } from './smoke-imports.mjs';
@@ -112,7 +114,7 @@ try {
   await page.waitForSelector('.cases tbody tr');
   let s = await state();
   core: {
-  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings' || ONLY === 'coverage') break core;
+  if (ONLY === 'wizard' || ONLY === 'copilot' || ONLY === 'help' || ONLY === 'imports' || ONLY === 'neutral' || ONLY === 'preview' || ONLY === 'export' || ONLY === 'warnings' || ONLY === 'coverage' || ONLY === 'tiles') break core;
   // ---------------------------------------------------------------- load, results, keyboard, undo
   // the theme: as the system at first, and the button in the top bar goes round system, light, dark
   const themeOf = () => page.evaluate(() => ({ shown: document.documentElement.dataset.theme, choice: document.querySelector('[data-theme-choice]')?.dataset.themeChoice, canvas: getComputedStyle(document.body).backgroundColor }));
@@ -587,6 +589,9 @@ try {
   if (!ONLY || ONLY === 'coverage') {
     try { await coverageChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 6, check }); } catch (e) { check('the coverage part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
   }
+  if (!ONLY || ONLY === 'tiles') {
+    try { await tilesChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 7, check }); } catch (e) { check('the tiles part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
+  }
   if (!ONLY || ONLY === 'warnings') {
     try { await warningChecks({ browser, startServer, samples: resolve(here, '../samples'), port: PORT + 5, check }); } catch (e) { check('the warnings part ran to its end', false, String(e?.stack ?? e).slice(0, 600)); }
   }
@@ -725,7 +730,7 @@ try {
     await page.waitForFunction(n => document.querySelectorAll('.views button').length === n, width < 900 ? 3 : 4, { timeout: 4000 }).catch(() => {});
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     const views = await count('.views button');
-    check(`width ${width}: no page overflow, ${width < 900 ? 4 : 5} views`, overflow <= 0 && views === (width < 900 ? 4 : 5), `overflow ${overflow}, views ${views}`);
+    check(`width ${width}: no page overflow, ${width < 900 ? 4 : 6} views`, overflow <= 0 && views === (width < 900 ? 4 : 6), `overflow ${overflow}, views ${views}`);
     const clipped = await page.evaluate(() => [...document.querySelectorAll('.topbar button, .topbar .brand')].filter(el => { const r = el.getBoundingClientRect(); return r.right > window.innerWidth + 1 || r.left < -1; }).length);
     check(`width ${width}: every control of the top bar is inside the panel`, clipped === 0, String(clipped));
   }

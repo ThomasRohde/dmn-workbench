@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Tiles: place the views yourself.** "Tiles" in the top bar (Alt 6, or "Layout: tiles" in Go to)
+  shows the Map, Focus, the tests, the Wizard and the Help as tabs. Drag a tab to a side of a view
+  to split it, or onto other tabs to stack it. The button at the right of the tabs maximizes a
+  view, and a double click on a tab does the same. "Views" closes a view and brings it back, and
+  "Reset layout" gives the first layout again. The workbench remembers the layout, and the tiles
+  follow the light and the dark theme. The normal views work as before. The tiles need a wide
+  panel. The layout is made with `dockview-core`. A view in a window of its own (for a second
+  screen) is not in this version.
+
 ### Changed
 
 - **The skill `policy-to-dmn` is firmer about its first step and about assumptions.** The assistant

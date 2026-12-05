@@ -949,3 +949,51 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .ex-empty { padding: 16px; border: 1px dashed var(--border-2); border-radius: var(--radius-sm); color: var(--fg-2); }
 .ex-saved { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--color-success-bg, var(--bg-subtle)); }
 .ex-saved-text { display: flex; flex-direction: column; min-width: 0; } .ex-path { color: var(--fg-2); overflow-wrap: anywhere; }
+
+/* The tiled layout (dockview). The colors of dockview follow the theme of the workbench. */
+.tiles { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.tiles-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px var(--pad); border-bottom: 1px solid var(--border-1); background: var(--bg-subtle); font-size: 13px; }
+.tiles-hint { font-size: 12px; }
+.tiles-menu { position: relative; }
+.tiles-list { position: absolute; z-index: 50; top: calc(100% + 4px); left: 0; min-width: 160px; padding: 6px; display: flex; flex-direction: column; gap: 2px; background: var(--bg-surface); border: 1px solid var(--border-2); border-radius: var(--radius-md); box-shadow: var(--shadow-md); }
+.tiles-list label { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: var(--radius-sm); cursor: pointer; }
+.tiles-list label:hover { background: var(--bg-muted); }
+.tiles-host { flex: 1 1 0; min-height: 0; position: relative; }
+.tiles-host > * { position: absolute; inset: 0; }
+/* "html" in front: dockview adds its own style sheet after this one, and these rules must win */
+html .dockview-theme-light, html .dockview-theme-dark {
+  --dv-group-view-background-color: var(--bg-surface);
+  --dv-tabs-and-actions-container-background-color: var(--bg-subtle);
+  --dv-tabs-and-actions-container-height: 34px;
+  --dv-tabs-and-actions-container-font-size: 13px;
+  --dv-activegroup-visiblepanel-tab-background-color: var(--bg-surface);
+  --dv-activegroup-visiblepanel-tab-color: var(--fg-brand);
+  --dv-activegroup-hiddenpanel-tab-background-color: var(--bg-subtle);
+  --dv-activegroup-hiddenpanel-tab-color: var(--fg-2);
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--bg-surface);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--fg-1);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: var(--bg-subtle);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--fg-3);
+  --dv-tab-divider-color: var(--border-1);
+  --dv-separator-border: var(--border-2);
+  --dv-paneview-header-border-color: var(--border-1);
+  --dv-paneview-active-outline-color: var(--border-focus);
+  --dv-active-sash-color: var(--border-focus);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--color-sky-500) 22%, transparent);
+  --dv-icon-hover-background-color: var(--bg-muted);
+  font-family: var(--font-sans);
+  color: var(--fg-1);
+}
+.tile { height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--bg-surface); color: var(--fg-1); font-size: 14px; }
+.tile > * { flex: 1 1 0; min-height: 0; min-width: 0; }
+/* the test rail is a tile here: it takes the height of its tile */
+.tile-tests > .rail { max-height: none; border-top: 0; }
+/* also when the user gave the normal test rail a size: that size is not for the tile */
+[data-pane-rail] .tile-tests > .rail:not(.closed) { flex: 1 1 0; min-height: 0; }
+/* the Help is one tile among the others: it has no way "back" */
+.tile-help .hp-back { display: none; }
+.tile-actions { height: 100%; display: flex; align-items: center; gap: 2px; padding: 0 6px; }
+.tile-act { width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg-2); cursor: pointer; }
+.tile-act:hover { background: var(--bg-muted); color: var(--fg-1); }
+.tile-act:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
+.tile-act[aria-pressed="true"] { color: var(--fg-brand); }

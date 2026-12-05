@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { contextText } from '../src/ask';
+import { onTileAsk, setActiveTile, setTiles, viewInUse } from '../src/tiles';
+import { saveWizardRun } from '../src/store';
 import { parseTests } from '../src/tests-file';
 import { exprOf, findByName } from '../src/model-ops';
 import { applyOperations } from '../src/proposals';
@@ -85,6 +88,34 @@ describe('the list of Copilot actions', () => {
     expect(new Set(list).size).toBe(list.length);
     setState({ view: 'wizard' });
     expect(actionsForAll(getState(), selectionTargets(getState())).map(x => x.action.id)).toEqual(['first-sidecar']);
+  });
+  it('with tiles, a wizard run that is saved as a test case asks for the Tests tile', () => {
+    const s = load('loan-pre-approval');
+    const asked: string[] = [];
+    const off = onTileAsk(view => asked.push(view));
+    try {
+      setTiles(true);
+      saveWizardRun(s.tests.cases[0].inputs, {});
+      expect(asked).toEqual(['tests']);
+      expect(getState().tests.cases[getState().caseIndex].name).toBe('Wizard run 1');
+    } finally { off(); setTiles(false); }
+  });
+  it('with tiles, follows the tile in front and not the stored view', () => {
+    load('loan-pre-approval');
+    const ids = () => actionsForAll(getState(), selectionTargets(getState())).map(x => x.action.id);
+    try {
+      setTiles(true);
+      setState({ view: 'split', selectedId: 'd_risk', selectedIds: ['d_risk'] });
+      setActiveTile('wizard');
+      expect(ids()).toEqual(['first-sidecar']);
+      expect(contextText(getState(), {})).toBe(contextText(getState(), { wizard: true }));
+      // the stored view is still "wizard" from before the tiles, and the user works in the Map
+      setState({ view: 'wizard' });
+      setActiveTile('map');
+      expect(ids()).toContain('explain');
+      expect(contextText(getState(), {})).toBe(contextText(getState(), { wizard: false }));
+    } finally { setTiles(false); setState({ view: 'split' }); }
+    expect(viewInUse('wizard')).toBe('wizard');
   });
 });
 

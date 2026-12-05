@@ -6,6 +6,7 @@
  */
 import { parse as parseYaml } from 'yaml';
 import type { State } from '../store';
+import { viewInUse } from '../tiles';
 import type { DecisionTable, DmnModel, ItemDefinition } from '../engine';
 import { exprOf, findNode, linksOf, neighbours, nodeLabel, inputsOf, decisionsOf, KIND_LABEL, HIT_POLICIES, type AnyNode } from '../model-ops';
 import { elementText, show } from '../describe';
@@ -640,7 +641,7 @@ export function selectionTargets(s: State): Target[] {
   const model = s.model;
   if (!model) return [];
   const out: Target[] = [];
-  if (s.view === 'wizard') { out.push({ place: 'wizard' }); return out; }
+  if (viewInUse(s.view) === 'wizard') { out.push({ place: 'wizard' }); return out; }
   if (s.showTypes) out.push({ place: 'types' });
   if (s.selectedLink) out.push({ place: 'link', linkId: s.selectedLink });
   if (s.selectedIds.length > 1) out.push({ place: 'nodes', elementIds: s.selectedIds });

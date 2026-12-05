@@ -31,7 +31,8 @@ const shared = {
   minify: !watch,
   sourcemap: watch ? 'inline' : false,
   legalComments: 'none',
-  alias: { '@dmn-workbench/engine': engine === 'real' ? realEntry : resolve(here, 'src/engine-stub.ts') },
+  // dockview: the file that carries its styles (the module build has no styles)
+  alias: { '@dmn-workbench/engine': engine === 'real' ? realEntry : resolve(here, 'src/engine-stub.ts'), 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
   define: { __ENGINE__: JSON.stringify(engine) },
   logLevel: 'info',
 };
@@ -39,7 +40,7 @@ const shared = {
 // with the page and all libraries is larger. So the libraries go into files of their own: the "lib" entry
 // points import the libraries, and esbuild puts the code that the page and a lib entry both use into a shared
 // file (lib-<hash>.js). app.js imports those files. The output of the lib entries themselves is not used.
-const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other'];
+const LIB_ENTRIES = ['lib-editor', 'lib-engine', 'lib-other', 'lib-layout'];
 const app = {
   ...shared,
   entryPoints: { app: resolve(here, 'src/main.tsx'), ...Object.fromEntries(LIB_ENTRIES.map(name => [name, resolve(here, `src/${name}.ts`)])) },

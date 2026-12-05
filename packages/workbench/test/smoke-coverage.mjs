@@ -76,11 +76,14 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
 
     // from "Go to"
     await page.keyboard.press('Control+k');
-    await page.keyboard.type('coverage');
-    await page.keyboard.press('Enter');
+    // into the box itself: on a busy machine the focus was seen to leave the box while the keys came (see TODO.md)
+    await page.locator('.goto-input').fill('coverage');
+    await page.locator('.goto-input').press('Enter');
     await page.waitForSelector('.coverage-dialog');
     check('"Go to" opens the Coverage view', (await page.locator('[data-coverage-rows] tbody tr').count()) === all);
     await page.click('.coverage-dialog button[aria-label="Close"]');
+    // nothing may lie over the page when the next proposal comes
+    await page.waitForFunction(() => !document.querySelector('.overlay.top'), null, { timeout: 5000 }).catch(async () => { throw new Error('still over the page: ' + (await page.locator('.overlay.top').first().innerText()).slice(0, 200)); });
 
     // an assumption in the description of a decision and of an input: a row of its own, with the mark
     const described = await action('propose_change', { title: 'Assumptions in descriptions', operations: [

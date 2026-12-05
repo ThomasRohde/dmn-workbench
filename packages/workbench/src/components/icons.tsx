@@ -17,6 +17,7 @@ export const IconLeft = icon(<path d="m10 4-4 4 4 4" />);
 export const IconRight = icon(<path d="m6 4 4 4-4 4" />);
 export const IconCheck = icon(<path d="m3 8.5 3.2 3L13 4.5" />);
 export const IconClose = icon(<path d="m4 4 8 8M12 4l-8 8" />);
+export const IconRestore = icon(<path d="M6 2.5V6H2.5M13.5 6H10V2.5M10 13.5V10h3.5M2.5 10H6v3.5" />);
 export const IconFit = icon(<><path d="M2.5 6v-3.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" /></>);
 export const IconLayout = icon(<><rect x="5.5" y="1.5" width="5" height="3.5" rx=".5" /><rect x="1.5" y="11" width="5" height="3.5" rx=".5" /><rect x="9.5" y="11" width="5" height="3.5" rx=".5" /><path d="M8 5v3M4 11V8h8v3" /></>);
 export const IconSave = icon(<><path d="M2.5 2.5h8.5l2.5 2.5v8.5h-11z" /><path d="M5 2.5v3.5h5V2.5M5 13.5v-4h6v4" /></>);

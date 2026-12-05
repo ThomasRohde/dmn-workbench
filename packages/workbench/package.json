@@ -27,6 +27,7 @@
     "@lezer/highlight": "^1.2.0",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",
+    "dockview-core": "^8.11.1",
     "lezer-feel": "^3.0.1",
     "preact": "^11.2.0",
     "yaml": "^2.6.0"
