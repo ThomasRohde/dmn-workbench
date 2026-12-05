@@ -93,7 +93,13 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         if (expected === owner && keyOfContext.test(e.text)) doubt = true;
       } else if (e.kind === 'decisionTable') {
         const inputTypes = e.inputs.map(i => { const r = change(i.expression.text, undefined, true); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
-        for (const o of e.outputs) if (o.defaultOutputEntry) o.defaultOutputEntry.text = change(o.defaultOutputEntry.text).text;
+        for (const o of e.outputs) {
+          if (o.defaultOutputEntry) o.defaultOutputEntry.text = change(o.defaultOutputEntry.text).text;
+          // the list of output values gives the order of a PRIORITY table: it is FEEL text too
+          const values = o.outputValues as { text?: string } | undefined;
+          if (values?.text) values.text = change(values.text).text;
+        }
+        e.inputs.forEach((i, n) => { const values = i.inputValues as { text?: string } | undefined; if (values?.text) values.text = change(values.text, inputTypes[n]).text; });
         for (const r of e.rules) {
           r.inputEntries.forEach((c, i) => { c.text = change(c.text, inputTypes[i]).text; });
           for (const c of r.outputEntries) c.text = change(c.text).text;
@@ -122,10 +128,10 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       }
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
       else if (e.kind === 'unsupported') {
-        // A boxed loop gives a name to each item, and that name can hide a name of the model. Its text is not
-        // changed: the element is named when the text has the field name in it.
+        // A boxed loop gives a name to each item, and a boxed filter reads the fields of each item with no name
+        // in front. Their text is not changed: the element is named when the text has the field name in it.
         const xml = JSON.stringify(e.xml);
-        if (!xml.includes('iteratorVariable')) walkXml(e.xml as XmlLike);
+        if (!/iteratorVariable|"(?:\w+:)?(?:filter|for|some|every)"/.test(xml)) walkXml(e.xml as XmlLike);
         else if (xml.includes(from)) doubt = true;
       }
     };
