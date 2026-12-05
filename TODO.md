@@ -3,13 +3,13 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 4 December 2026 (version 0.6.0: readable values for business users, tables in the test
-case editor, numbers and dates in the language of the system, `create_model` and `evaluate_cases`
-for the assistant, and the fixes for the issues that Codex found).
+Last update: 5 December 2026 (version 0.7.0: policy text to DMN with the skill `policy-to-dmn`,
+warnings on the input of test cases, the Coverage view and `get_coverage`, aggregation in
+`set_table`, the documentation export, and the title bar of the desktop app).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 0.6.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3 and 0.6.0 have their tags, each with the installer of the desktop app in the release.
+have version 0.7.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0 and 0.7.0 have their tags, each with the installer of the desktop app in the release.
 
 ## Now
 
@@ -31,15 +31,16 @@ The queue of Thomas for after release 0.6.0 (4 December 2026). One small pull re
   reaches. The source of a rule is read from its note for now. Left: the second run of the four
   texts, then a check of 15 minutes in Copilot by Thomas. Later, as `HANDOVER.md` says: (D) the
   source of a rule and of an element as real data in `extensionElements`, and (E) a gap check that
-  knows COLLECT. Small thing seen on the way: after "Go to" opens the Export or the Coverage
+  knows COLLECT. Version 0.7.0 has the parts (1) to (4), so the check in Copilot can start. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
 - **7. Tiled window layout with dockview** (asked by Thomas on 4 December 2026, after the six points
   before). Use `dockview-core` (plain TypeScript, MIT) in the desktop app and in the Copilot canvas
   (the canvas can be full screen in the Copilot app). Wanted: tabs, splits and drag to dock; pop out
   a view to another screen (the popout groups of dockview: check how they work in Electron, and if
   the canvas allows `window.open`); close a view and bring it back from a "Views" menu; the layout
-  is remembered; the look follows the light and the dark theme. Start with a short trial and show it
-  to Thomas before the full build.
+  is remembered; the look follows the light and the dark theme. The short trial is done
+  (branch `trial/dockview`, not in version 0.7.0), and Thomas said yes to the full build on
+  5 December 2026, with a maximize button on each view.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
