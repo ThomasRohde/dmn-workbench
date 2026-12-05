@@ -41,7 +41,7 @@ const skills = [
 const hitPolicies = [
   ['U', 'Unique', 'Only one rule can match.'],
   ['F', 'First', 'The first rule that matches gives the result.'],
-  ['P', 'Priority', 'The matching rule with the highest output gives the result.'],
+  ['P', 'Priority', 'Of the matching rules, the one whose output comes first in the list of the output values gives the result.'],
   ['A', 'Any', 'Many rules can match, but they must give the same result.'],
   ['C', 'Collect', 'All matching rules give a list. C+, C<, C> and C# give the sum, the minimum, the maximum and the count.'],
   ['R', 'Rule order', 'All matching rules give a list, in the order of the rules.'],
@@ -84,7 +84,7 @@ const hitPolicies = [
         <a href="#install">Install</a>
         <a href={repo}>GitHub</a>
       </nav>
-      <a class="btn primary sm" href={download} download>Download</a>
+      <a class="btn primary sm" href={download} download>Get the canvas ZIP</a>
     </div>
   </header>
 
@@ -99,11 +99,14 @@ const hitPolicies = [
         <div class="cta">
           <a class="btn primary lg" href={download} download>
             <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
-            Download version {release.version}
+            Get the Copilot canvas ZIP
           </a>
-          <a class="btn outline lg" href="#install">How to install</a>
+          <a class="btn outline lg" href={installer}>
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8.5M4.5 7.5 8 11l3.500-3.500M2.500 13.500h11"/></svg>
+            Get the Windows app
+          </a>
         </div>
-        <p class="cta-note">A zip file of {sizeKb} KB. No build step. MIT licence. There is also a <a href="#desktop">desktop app for Windows</a>.</p>
+        <p class="cta-note">Version {release.version}. The canvas is a zip file of {sizeKb} KB for the GitHub Copilot app: see <a href="#install">how to install</a>. The Windows app is an installer: see <a href="#desktop">the desktop app</a>. MIT licence.</p>
       </div>
       <div class="wrap hero-shot">
         <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
@@ -259,6 +262,7 @@ const hitPolicies = [
               <li>Automatic layout, or put the nodes where you want them</li>
               <li>Imported elements have a dashed line and the name of their model</li>
               <li>One click gives a view the full screen, and one click gives the room back</li>
+              <li>Export the diagram as a picture (SVG or PNG), and the model as a document for a wiki page or a mail</li>
             </ul>
           </div>
           <Shot src={map} alt="The Map as the only view on the screen. The decision Price reads the input Order, the imported decision rates.Base rate and the decision Discount. Each node shows its value for the selected test case." />
@@ -270,7 +274,7 @@ const hitPolicies = [
             <p>Focus is the editor for one node. A decision table looks as the DMN standard draws it, with all hit policies. The rule that matched the selected test case is green, and one line of text says why the result came out.</p>
             <ul class="ticks">
               <li>All hit policies: U, F, P, A, C (with sum, minimum, maximum, count), R and O</li>
-              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers</li>
+              <li>The gap and overlap check finds input values that no rule covers, or more than one rule covers. Some tables cannot be checked, for example when an input cell uses a variable</li>
               <li>You can do all work in the table with the keyboard</li>
             </ul>
           </div>
@@ -306,10 +310,10 @@ const hitPolicies = [
         <div class="feature">
           <div class="feature-text">
             <h3>See what the tests cover</h3>
-            <p>Coverage lists each rule and each decision, with the count of the test cases that reach it and the source that it comes from. So you see which rule no test case reaches, and which rule has no link to the policy text.</p>
+            <p>Coverage shows which test cases match each rule and which decisions have an expected result. It also shows the source that each rule comes from. So you see which rule no test case reaches, and which rule has no link to the policy text.</p>
             <ul class="ticks">
               <li>A rule with no test case has a mark, also in its decision table</li>
-              <li>The source of a rule is the first part of its note, for example “Art. 16(b)”</li>
+              <li>The source of a rule is the first part of its note: a reference and a colon, for example <code>Art. 16(b): …</code></li>
               <li>A note that starts with “Assumption:” marks a rule that the text does not have</li>
             </ul>
           </div>
@@ -325,6 +329,12 @@ const hitPolicies = [
               <li>Accept or reject with one click. Undo works as usual</li>
               <li>Copilot can give two to four choices for one request</li>
             </ul>
+            <h4 class="steps-head">From a policy text to a model</h4>
+            <ol class="mini-steps">
+              <li>Choose “Build a model from a policy text”. Paste the text, or choose a <code>.txt</code> or <code>.md</code> file.</li>
+              <li>Read the list of clauses and the scope that Copilot gives back, before it builds.</li>
+              <li>Open Coverage. Check the source of each rule, the assumptions and the test cases.</li>
+            </ol>
           </div>
           <Shot src={proposal} alt="A proposal from Copilot above the Map and a decision table. The changed decision and the changed rules have a dashed line. The proposal says that 8 test cases pass with the change, where 7 passed and 1 failed before. There are two buttons: Accept and Reject." />
         </div>
@@ -334,7 +344,8 @@ const hitPolicies = [
             <h3>Make a wizard from the model</h3>
             <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file adds the wording. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
             <ul class="ticks">
-              <li>Send the file by e-mail, or put it in a Teams tab. It needs no server</li>
+              <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
+              <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page</li>
               <li>The user copies a decision record at the end</li>
               <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>
             </ul>
@@ -367,7 +378,7 @@ const hitPolicies = [
           <div class="desk-get">
             <h3>Get the app</h3>
             <ol class="desk-steps">
-              <li>Download the installer and run it. It installs for your user only and needs no administrator.</li>
+              <li>Run the installer. You do not need administrator rights. It installs for your user only.</li>
               <li>The installer is not signed. Windows shows “Windows protected your PC” at the first start. Select “More info” and then “Run anyway”.</li>
               <li>Start DMN Workbench and select “Open folder”: the folder with your <code>.dmn</code> files, or a new one. The app keeps your layout and your theme for the next start.</li>
             </ol>
@@ -380,12 +391,13 @@ const hitPolicies = [
           <div class="desk-ai">
             <h3>AI through MCP</h3>
             <p>The desktop app has no assistant of its own, and it works without one. An assistant that you already have connects to the app with MCP (Model Context Protocol), for example GitHub Copilot in VS Code or GitHub Copilot CLI.</p>
-            <p>In the app, open Assistant, then “Connect an assistant”. Copy the settings and put them in your assistant.</p>
+            <p>In the app, open Assistant, then “Connect an assistant”. Copy the settings into your assistant's MCP configuration.</p>
             <ul class="ticks on-dark">
               <li>The assistant gets the same actions as Copilot has in the canvas</li>
-              <li>A change is always a proposal. You accept or reject it in the app</li>
+              <li>A change to the open model is a proposal. You accept or reject it in the app</li>
+              <li>The assistant can also make a new model file, and it can replace the built wizard file</li>
               <li>The assistant also gets the six skills and six ready-made requests</li>
-              <li>No action reaches outside your computer</li>
+              <li>The MCP server runs on your computer only. Your assistant may send model data to its provider</li>
             </ul>
             <p class="small">More: <a href={`${repo}/blob/main/docs/desktop-app.md`}>the desktop app</a> and <a href={`${repo}/blob/main/docs/mcp-server.md`}>the MCP server</a>.</p>
           </div>

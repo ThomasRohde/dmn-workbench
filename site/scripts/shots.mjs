@@ -89,7 +89,16 @@ try {
     if (!r.result?.proposalId) console.log('proposal', JSON.stringify(r).slice(0, 400));
     await page.waitForSelector('.proposal');
   });
-  await shot('wizard', 'loan-pre-approval.dmn', async ({ view, max }) => { await view('wizard'); await max('Wizard'); });
+  // the preview of the wizard is a frame with a style sheet of its own: it gets Inter too
+  await shot('wizard', 'loan-pre-approval.dmn', async ({ view, max, page }) => {
+    await view('wizard'); await max('Wizard');
+    await sleep(800);
+    for (const frame of page.frames()) {
+      if (frame === page.mainFrame()) continue;
+      await frame.addStyleTag({ content: `${FONT} html, body, body * { font-family: "Inter", system-ui, sans-serif !important; }` });
+      console.log('wizard frame fonts:', await frame.evaluate(() => [...new Set([...document.querySelectorAll('body *')].slice(0, 300).map(e => getComputedStyle(e).fontFamily.split(',')[0]))].join(' | ')));
+    }
+  });
   await shot('help', 'loan-pre-approval.dmn', async ({ view, max, page }) => {
     await view('help'); await max('Help');
     await page.locator('[data-toc="focus"]').first().click().catch(() => {});
