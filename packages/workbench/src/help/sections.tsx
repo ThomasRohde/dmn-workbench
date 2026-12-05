@@ -118,7 +118,8 @@ const SECTIONS: HelpSection[] = [
         <Sub id="intro-screen">The screen</Sub>
         <ScreenPicture legend={
           <ol class="hp-legend">
-            <li><b>The view switch.</b> Map, Focus, Split, Wizard and Help. Split shows the Map and Focus side by side. A narrow panel has no Split. <b>Tiles</b> shows the views as tabs that you place yourself: drag a tab to a side of a view to split it, close a view and bring it back with “Views”, and use the button at the right of the tabs (or a double click on a tab) to maximize a view. The workbench remembers the layout.</li>
+            <li><b>The layout button.</b> The workbench starts with <b>tiles</b>: the Map, Focus and the tests as tabs that you place yourself. Drag a tab to a side of a view to split it, and use the button at the right of the tabs (or a double click on a tab) to maximize a view. The layout button of the top bar opens a menu: the views that are open (also the Wizard and the Help), “Reset layout”, and “One view at a time”. The workbench remembers the layout, also after a new start.</li>
+            <li><b>One view at a time.</b> With this layout the top bar has the names Map, Focus, Split, Wizard and Help. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</li>
             <li><b>The dividers.</b> Drag the line between two panes to give one of them more room: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. A double click takes the normal size back. The workbench remembers the sizes.</li>
             <li><b>The Map.</b> The decisions, the inputs and the lines between them. Here you build the structure.</li>
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>

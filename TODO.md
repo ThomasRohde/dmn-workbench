@@ -3,7 +3,8 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 5 December 2026 (version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
+Last update: 5 December 2026 (after 0.8.0: the tiles are the default, with a layout menu in the top
+bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
@@ -38,9 +39,11 @@ diagram, and the report came at the end. Two faults: the assistant did not show 
 and did not wait, and it wrote all 11 decisions as FEEL expressions. Version 0.8.0 has firmer
 skill text for both. Left: the same check with version 0.8.0. Small thing seen on the way: after "Go to" opens the Export or the Coverage
   dialog, Escape does not close it until the dialog has the focus.
-- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built ("Tiles" in
-  the top bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a
-  maximize button on each group. Left out on purpose: a view in a window of its own, for a second
+- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built and is the
+  default (the layout button of the top bar, `packages/workbench/src/components/TilesView.tsx`,
+  test part `ONLY=tiles`), with a maximize button on each group. The view is kept in a file of the
+  user (`packages/host-core/src/view-store.ts`). Not seen by a person yet: the new bar of the
+  desktop app, and that the canvas in the Copilot app gets its layout back after a new start. Left out on purpose: a view in a window of its own, for a second
   screen (asked by Thomas). The trial showed that dockview can do it (`addPopoutGroup` with an
   empty page of the same origin), but the review found that the workbench is not ready: it works on
   the one page in about 40 places (`window` and `document`). Needed before the button comes back:

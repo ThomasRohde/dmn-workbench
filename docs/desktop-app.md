@@ -39,9 +39,9 @@ program (about 130 MB).
 - **The menu.** File (Open folder, Open recent, Close folder, Exit), Edit, View, Assistant
   (Connect an assistant) and Help.
 - **The bar at the top.** The window has no title bar of Windows. The top of the window is a bar in
-  the colours of the app: the menus on the left, then the name of the open folder, and the three
+  the colour of the page below it, as in an editor for code: the menus on the left, then the name of the open folder, and the three
   window buttons of Windows on the right. Move the window with the free part of the bar. A menu
-  opens as a panel in the style of the app. Alt with the letter of a menu (Alt+F), or F10, opens a
+  opens as a panel with square corners. Alt with the letter of a menu (Alt+F), or F10, opens a
   menu with the keys; the arrow keys move, Escape closes. In full screen (F11) the bar is not shown.
 - **The theme.** The menu View has "Theme": as the system (the default), light or dark. The app
   keeps the choice in `settings.json` (`theme`). The bar, the menus, the window buttons, the
@@ -143,11 +143,13 @@ settings are in `electron-builder.yml`.
 
 ## The files of the user
 
-The app keeps two files in the data folder of the user (`%APPDATA%\DMN Workbench`):
+The app keeps three files in the data folder of the user (`%APPDATA%\DMN Workbench`, that is
+`~\AppData\Roaming\DMN Workbench`):
 
 | File | Content |
 |---|---|
 | `settings.json` | The recent folders, the token and the port of the MCP server, if the token is asked for (`tokenRequired`), the place of the window. |
+| `view.json` | The view of the user: tiles or one view at a time, the layout of the tiles, the sizes of the panes, and the last model of each folder. The workbench page has a new address at each start, so the app gives these entries to the page when it loads, and the page sends back what changes (`view.js`, see `packages/host-core/src/view-store.ts`). The Copilot canvas keeps the same in `~/.dmn-workbench/view.json`. |
 | `connection.json` | Only while the app runs: the address, the token, the version, the process and the open folder. A program of the same user reads it to find the running app. The app removes it when it closes. |
 
 The token and the port stay the same between runs. So the settings that the user gave to an

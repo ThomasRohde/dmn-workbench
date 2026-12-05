@@ -198,11 +198,24 @@ try {
   const title = await until(async () => { const t = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()); return t.endsWith(`${basename(ws)} - DMN Workbench`) ? t : null; });
   check('the title of the window has the model and the folder', !!title && /\.dmn - /.test(title), String(title));
   await clean(page, 'in the workbench');
-  await page.click('.views button:has-text("Help")');
+  // the app starts with the tiles: Map, Focus and Tests. The layout menu of the top bar opens another view.
+  check('the workbench starts with the tiles', (await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).join(' ') === 'Map Focus Tests', (await page.locator('.tiles .dv-tab').allTextContents()).join(' '));
+  const layoutMenu = async open => { if (((await page.locator('.layout-list').count()) > 0) !== open) await page.click('[data-layout-menu]'); };
+  await layoutMenu(true);
+  await page.click('[data-tile-view="help"]');
   await page.waitForSelector('.hp .hp-section');
   await clean(page, 'in Help');
-  await page.click('.views button:has-text("Split")');
+  await layoutMenu(true);
+  await page.click('[data-tile-view="help"]');
+  await layoutMenu(false);
   await shot(page, 'workbench');
+  // one view at a time, with the names in the top bar
+  await layoutMenu(true);
+  await page.click('[data-layout="single"]');
+  await layoutMenu(false);
+  await page.click('.views button:has-text("Split")');
+  check('"One view at a time" shows the names of the views in the top bar', (await page.locator('.tiles').count()) === 0 && (await page.locator('.view-split').count()) === 1);
+  check('the app keeps the layout in a file of the user', !!(await until(async () => { try { return JSON.parse(await readFile(join(data, 'view.json'), 'utf8'))['dmn-workbench.tiles'] === '0'; } catch { return false; } })));
   check('the connection file names the open folder', (await until(async () => (await connection()).folder)) !== null);
 
   // ---- an assistant works on the open model ----
@@ -314,6 +327,7 @@ try {
   const again = await mainPage(app);
   await again.waitForSelector('.cases tbody tr', { timeout: 20000 });
   check('--folder opens the folder at the start', (await again.locator('.node').count()) > 3);
+  check('the layout of the last run is back after a new start', (await again.locator('.tiles').count()) === 0 && (await again.locator('.view-split').count()) === 1 && (await again.evaluate(() => localStorage.getItem('dmn-workbench.tiles'))) === '0');
   const second = await connection();
   check('the address and the token are the same after a new start', second.url === first.url && second.token === first.token, `${second.url} / ${first.url}`);
   client = await mcpClient(second);

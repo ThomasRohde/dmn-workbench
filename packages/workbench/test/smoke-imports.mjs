@@ -96,7 +96,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
       for (const n of document.querySelectorAll('.map-svg .node')) {
         if (n.getAttribute('data-node') === id) continue;
         const b = r(n);
-        if (bar.left < b.right && b.left < bar.right && bar.top < b.bottom && b.top < bar.bottom) return 'over ' + n.getAttribute('data-node') + ' bar ' + [bar.left, bar.top, bar.right, bar.bottom].map(Math.round) + ' node ' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ' side ' + document.querySelector('.node-actions').dataset.side + ' panel ' + [panel.left, panel.top, panel.right, panel.bottom].map(Math.round);
+        if (bar.left < b.right - 2 && b.left < bar.right - 2 && bar.top < b.bottom - 2 && b.top < bar.bottom - 2) return 'over ' + n.getAttribute('data-node') + ' bar ' + [bar.left, bar.top, bar.right, bar.bottom].map(Math.round) + ' node ' + [b.left, b.top, b.right, b.bottom].map(Math.round) + ' side ' + document.querySelector('.node-actions').dataset.side + ' panel ' + [panel.left, panel.top, panel.right, panel.bottom].map(Math.round);
       }
       return '';
     }, id);

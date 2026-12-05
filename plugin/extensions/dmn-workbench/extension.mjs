@@ -10,7 +10,8 @@
 
 // src/extension.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { dirname as dirname3, join as join4, resolve as resolve4 } from "node:path";
+import { homedir } from "node:os";
+import { dirname as dirname4, join as join4, resolve as resolve4 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // src/answer.ts
@@ -669,6 +670,83 @@ import { createServer } from "node:http";
 import { createHash as createHash3 } from "node:crypto";
 import { readFile as readFile3, stat as stat2, unlink as unlink2 } from "node:fs/promises";
 import { extname, join as join3, relative as relative4, resolve as resolve3, sep as sep5 } from "node:path";
+
+// ../host-core/src/view-store.ts
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname as dirname3 } from "node:path";
+var MAX_VIEW_BYTES = 512 * 1024;
+var MAX_VIEW_KEYS = 400;
+function parseView(text2) {
+  const view = {};
+  if (!text2 || text2.length > MAX_VIEW_BYTES) return view;
+  let raw;
+  try {
+    raw = JSON.parse(text2);
+  } catch {
+    return view;
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return view;
+  for (const [key, value] of Object.entries(raw).slice(0, MAX_VIEW_KEYS)) if (key.length <= 300 && typeof value === "string") view[key] = value;
+  return view;
+}
+function readView(file) {
+  try {
+    return parseView(readFileSync(file, "utf8"));
+  } catch {
+    return {};
+  }
+}
+function writeView(file, view) {
+  mkdirSync(dirname3(file), { recursive: true });
+  const part = `${file}.${process.pid}.part`;
+  writeFileSync(part, JSON.stringify(view, null, 2) + "\n", { mode: 384 });
+  renameSync(part, file);
+}
+function mergeView(view, set, remove) {
+  const merged = { ...view, ...parseView(JSON.stringify(set ?? null) ?? null) };
+  if (Array.isArray(remove)) {
+    for (const key of remove) if (typeof key === "string") delete merged[key];
+  }
+  return merged;
+}
+function viewScript(entries) {
+  if (!entries) return "/* this host does not keep the view: the store of the browser is enough */\n";
+  const saved = JSON.stringify(entries).replace(/[<>\u2028\u2029]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  return `(function () {
+  try {
+    var store = localStorage, saved = ${saved}, key;
+    // what the file has, as far as this page knows: only the entries that differ from it are sent
+    var known = Object.create(null);
+    for (key in saved) { store.setItem(key, saved[key]); known[key] = saved[key]; }
+    var read = function () { var all = Object.create(null); for (var i = 0; i < store.length; i++) { var k = store.key(i); if (k !== null) all[k] = store.getItem(k) || ''; } return all; };
+    var busy = false;
+    var send = function (leaving) {
+      try {
+        if (busy && leaving !== true) return;
+        var now = read(), set = {}, remove = [], changes = 0, k;
+        for (k in now) if (known[k] !== now[k]) { set[k] = now[k]; changes++; }
+        for (k in known) if (!(k in now)) { remove.push(k); changes++; }
+        if (!changes) return;
+        var body = JSON.stringify({ set: set, remove: remove });
+        busy = true;
+        // The entries count as kept only when the host says so. After a fault they are sent again at the next turn.
+        // "Too large" is final: the same entries would be too large again.
+        fetch('api/view', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: leaving === true && body.length < 60000 }).then(function (answer) {
+          busy = false;
+          if (!answer.ok && answer.status !== 413) return;
+          for (var k in set) known[k] = set[k];
+          for (var i = 0; i < remove.length; i++) delete known[remove[i]];
+        }, function () { busy = false; });
+      } catch (e) { busy = false; }
+    };
+    setInterval(send, 1500);
+    addEventListener('pagehide', function () { send(true); });
+  } catch (e) { /* a page without a store: nothing to keep */ }
+})();
+`;
+}
+
+// ../host-core/src/server.ts
 var RPC_TIMEOUT_MS = 2e4;
 var MAX_PROMPT = 6e4;
 var PAGE_WAIT_MS = 1e4;
@@ -700,7 +778,7 @@ function openWithSystem(fullPath) {
     });
   });
 }
-async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", hostTheme = false, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }) {
+async function startWorkbench({ root, uiDir: uiDir2, compilerPlaces: compilerPlaces2, port = 0, base = "/", assistant = null, assistantKind = "copilot", hostTheme = false, viewFile: viewFile2, watchMode = "auto", dev = false, pageWaitMs = PAGE_WAIT_MS, openUrl = openWithSystem, openFile = openWithSystem }) {
   const clients = /* @__PURE__ */ new Set();
   const pending = /* @__PURE__ */ new Map();
   const ownWrites = /* @__PURE__ */ new Map();
@@ -873,6 +951,18 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (!url.pathname.startsWith(base)) return json(404, { error: "Not found." });
       const resource = url.pathname.slice(base.length);
       if (req.method === "GET" && resource === "api/info") return json(200, { workspace: root, dev, version: HOST_VERSION, copilot: !!assistant, assistant: assistantKind, ...hostTheme ? { hostTheme: true } : {}, watching: watcher.mode(), wizardCompiler: !!wizard.compilerPath() });
+      if (req.method === "GET" && resource === "view.js") {
+        res.writeHead(200, { "Content-Type": "text/javascript; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+        return res.end(viewScript(viewFile2 ? readView(viewFile2) : null));
+      }
+      if (req.method === "POST" && resource === "api/view") {
+        if (!viewFile2) return json(404, { error: "Not found." });
+        const body = await readBody(req, MAX_VIEW_BYTES + 1024);
+        const view = mergeView(readView(viewFile2), body.set, body.remove);
+        if ((JSON.stringify(body.set ?? null) ?? "").length > MAX_VIEW_BYTES || JSON.stringify(view).length > MAX_VIEW_BYTES) throw fail(413, "The view is too large.");
+        writeView(viewFile2, view);
+        return json(200, { ok: true });
+      }
       if (req.method === "GET" && resource === "api/files") return json(200, { files: await listModels(root) });
       if (req.method === "GET" && resource === "api/models") return json(200, { models: await modelIndex(root) });
       if (req.method === "GET" && resource === "api/file") {
@@ -1081,10 +1171,11 @@ var canvasDeclaration = {
 };
 
 // src/extension.ts
-var here = dirname3(fileURLToPath(import.meta.url));
+var here = dirname4(fileURLToPath(import.meta.url));
 var uiDir = join4(here, "ui");
 var compilerPlaces = [join4(here, "wizard", "compile.mjs"), resolve4(here, "..", "..", "..", "packages", "wizard", "dist", "compile.mjs")];
 var argv = process.argv.slice(2);
+var viewFile = join4(homedir(), ".dmn-workbench", "view.json");
 var ASK_TIMEOUT_MS = 10 * 60 * 1e3;
 if (argv.includes("--dev")) {
   await startDevServer({ argv, uiDir, compilerPlaces });
@@ -1118,7 +1209,7 @@ if (argv.includes("--dev")) {
       if (!instances.has(instanceId)) {
         const root = cleanRoot(ctx.session?.workingDirectory ?? rootFromLocation);
         const base = "/" + randomBytes2(24).toString("hex") + "/";
-        instances.set(instanceId, startWorkbench({ root, uiDir, compilerPlaces, base, assistant }).catch((error) => {
+        instances.set(instanceId, startWorkbench({ root, uiDir, compilerPlaces, base, assistant, viewFile }).catch((error) => {
           instances.delete(instanceId);
           throw error;
         }));

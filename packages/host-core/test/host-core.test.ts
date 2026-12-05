@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ACTIONS, HOST_VERSION, cleanRoot, insideRoot, listModels, modelHead, startWorkbench, type Workbench } from '../src/index';
+import { ACTIONS, HOST_VERSION, MAX_VIEW_BYTES, cleanRoot, insideRoot, listModels, mergeView, modelHead, parseView, readView, startWorkbench, viewScript, writeView, type Workbench } from '../src/index';
 
 let workspace = '';
 let ui = '';
@@ -143,6 +143,63 @@ describe('a workbench with the options of a host', () => {
       const other = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], assistantKind: kind });
       try { expect(((await (await fetch(other.url + 'api/info')).json()) as { assistant: string }).assistant).toBe(kind); } finally { other.close(); }
     }
+  });
+  it('keeps the view of the user in the file that the host names, and gives it to the page', async () => {
+    // without a file: a script that does nothing, and nothing to write to
+    expect((await get('view.js')).text).not.toContain('localStorage');
+    expect((await fetch(bench.url + 'api/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"entries":{}}' })).status).toBe(404);
+    const dir = mkdtempSync(join(tmpdir(), 'dmnwb-view-'));
+    const file = join(dir, 'deep', 'view.json');
+    const own = await startWorkbench({ root: workspace, uiDir: ui, compilerPlaces: [], viewFile: file });
+    try {
+      const send = (body: unknown) => fetch(own.url + 'api/view', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      expect(await (await fetch(own.url + 'view.js')).text()).toContain('saved = {}');
+      expect((await send({ set: { 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', n: 7, text: '</script><b>' } })).status).toBe(200);
+      expect(readView(file)).toEqual({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', text: '</script><b>' });
+      const page = await fetch(own.url + 'view.js');
+      expect(page.headers.get('content-type')).toContain('text/javascript');
+      const script = await page.text();
+      expect(script).toContain('"dmn-workbench.tiles":"0"');
+      expect(script).not.toContain('</script>');
+
+      // The script in a page. It puts the entries into the store, and sends only what changed.
+      const store = new Map<string, string>();
+      const turns: (() => void)[] = [];
+      const sent: { set: Record<string, string>; remove: string[] }[] = [];
+      let answer: () => Promise<{ ok: boolean; status: number }> = () => Promise.resolve({ ok: true, status: 200 });
+      const local = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } };
+      new Function('localStorage', 'setInterval', 'addEventListener', 'fetch', script)(local, (run: () => void) => { turns.push(run); }, () => {}, (_url: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return answer(); });
+      const turn = async () => { turns[0](); await new Promise(done => setTimeout(done, 0)); };
+      expect(Object.fromEntries(store)).toEqual({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'split', text: '</script><b>' });
+      await turn();
+      expect(sent).toEqual([]);
+      store.set('dmnwb.view', 'map'); store.delete('text'); store.set('dmnwb.file:A', 'a.dmn');
+      // the host does not answer, and then answers with a fault: the same changes are sent again
+      answer = () => Promise.reject(new Error('no network'));
+      await turn();
+      answer = () => Promise.resolve({ ok: false, status: 500 });
+      await turn();
+      answer = () => Promise.resolve({ ok: true, status: 200 });
+      await turn();
+      await turn();
+      expect(sent).toHaveLength(3);
+      expect(sent[2]).toEqual({ set: { 'dmnwb.view': 'map', 'dmnwb.file:A': 'a.dmn' }, remove: ['text'] });
+
+      // two canvases with one file: each sends its own changes, and the entries of the other stay
+      expect((await send(sent[2])).status).toBe(200);
+      expect((await send({ set: { 'dmnwb.file:B': 'b.dmn' }, remove: [] })).status).toBe(200);
+      expect(readView(file)).toEqual({ 'dmn-workbench.tiles': '0', 'dmnwb.view': 'map', 'dmnwb.file:A': 'a.dmn', 'dmnwb.file:B': 'b.dmn' });
+      expect((await send({ set: 'no', remove: 'no' })).status).toBe(200);
+      expect(Object.keys(readView(file))).toHaveLength(4);
+      expect((await send({ set: { big: 'x'.repeat(MAX_VIEW_BYTES) } })).status).toBe(413);
+      expect(Object.keys(readView(file))).toHaveLength(4);
+    } finally { own.close(); rmSync(dir, { recursive: true, force: true }); }
+    expect(parseView(null)).toEqual({});
+    expect(parseView('not json')).toEqual({});
+    expect(parseView('[1]')).toEqual({});
+    expect(mergeView({ a: '1', b: '2' }, { b: '3', c: 4 }, ['a', 5])).toEqual({ b: '3' });
+    expect(viewScript(null)).not.toContain('fetch');
+    void writeView;
   });
   it('has no dev routes when the host does not ask for them', async () => {
     expect((await get('dev/asks')).status).toBe(404);
