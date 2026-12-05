@@ -255,7 +255,8 @@ export function renameFieldInFeel<T>(
         if (f.locals.has(node.name)) return f.locals.get(node.name);
         continue;
       }
-      if (node.name === 'item') return f.item;
+      // `item` is the whole item, unless the items have a field with that name
+      if (node.name === 'item' && !(f.item !== undefined && types.has?.(f.item, 'item'))) return f.item;
       if (f.item === undefined) {
         // a filter on a value of a type that is not known: the name can be a field of its items
         if (node.name === from && types.ofName(from) === undefined) { unsure++; return undefined; }

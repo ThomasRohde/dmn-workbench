@@ -11862,7 +11862,7 @@ function renameFieldInFeel(text, from, to, types, opts = {}) {
         if (f.locals.has(node.name)) return f.locals.get(node.name);
         continue;
       }
-      if (node.name === "item") return f.item;
+      if (node.name === "item" && !(f.item !== void 0 && types.has?.(f.item, "item"))) return f.item;
       if (f.item === void 0) {
         if (node.name === from && types.ofName(from) === void 0) {
           unsure++;

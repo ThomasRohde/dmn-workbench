@@ -67,6 +67,7 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     };
     let doubt = false;
     const maybe = new RegExp(`\\.\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\w])`);
+    const keyOfContext = new RegExp(`[{,]\\s*"?${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}"?\\s*:`);
     const change = (text: string, input?: ItemDefinition, always = false): { text: string; type?: ItemDefinition } => {
       if (!text || (!always && !text.includes(from.split(' ')[0]))) return { text };
       const r = renameFieldInFeel(text, from, to, types, input);
@@ -84,8 +85,11 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     // `expected` is the type of the value that the expression gives, when the model says it
     const walk = (e: Expression | undefined, expected?: ItemDefinition) => {
       if (!e) return;
-      if (e.kind === 'literal') e.text = change(e.text).text;
-      else if (e.kind === 'decisionTable') {
+      if (e.kind === 'literal') {
+        e.text = change(e.text).text;
+        // text that builds a value of the type with a key for the field (`{age: 40}`): the key is not changed here
+        if (expected === owner && keyOfContext.test(e.text)) doubt = true;
+      } else if (e.kind === 'decisionTable') {
         const inputTypes = e.inputs.map(i => { const r = change(i.expression.text, undefined, true); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
         for (const o of e.outputs) if (o.defaultOutputEntry) o.defaultOutputEntry.text = change(o.defaultOutputEntry.text).text;
         for (const r of e.rules) {
