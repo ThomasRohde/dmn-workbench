@@ -506,6 +506,7 @@ function formShape(d: Obj, c: Check) {
         if (input) seen.add(input);
         c.text(s, 'title', p, false);
         c.text(s, 'intro', p, false);
+        if (has(s, 'required') && typeof s.required !== 'boolean') c.error(`${p}.required`, `"required" must be true or false, but it is ${describe(s.required)}.`);
         const fields = c.map(s, 'fields', p, false);
         for (const f of Object.keys(fields ?? {})) {
           const fp = `${p}.fields.${f}`;
@@ -519,7 +520,7 @@ function formShape(d: Obj, c: Check) {
           c.textMap(copy, 'choices', fp, false);
           c.unknownKeys(copy, ['label', 'help', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
         }
-        c.unknownKeys(s, ['input', 'title', 'intro', 'fields'], p);
+        c.unknownKeys(s, ['input', 'title', 'intro', 'required', 'fields'], p);
       });
     }
   }

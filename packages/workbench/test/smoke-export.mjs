@@ -28,6 +28,8 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.waitForSelector('.export-dialog');
     const preview = await page.locator('[data-export-preview] img').evaluate(async img => { await img.decode(); return { w: img.naturalWidth, h: img.naturalHeight, src: decodeURIComponent(img.src.split(',')[1]) }; });
     check('the Export dialog shows the diagram as a picture', preview.w > 300 && preview.h > 150 && preview.src.startsWith('<svg') && preview.src.includes('>Pre-approval</tspan>') && !preview.src.includes('foreignObject'), JSON.stringify({ w: preview.w, h: preview.h }));
+    // the dialog takes the focus a moment after it shows
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-export') === 'copy-png', null, { timeout: 3000 }).catch(() => {});
     check('the focus is on "Copy as picture"', await page.evaluate(() => document.activeElement?.getAttribute('data-export')) === 'copy-png');
 
     // files next to the model
@@ -126,7 +128,19 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.keyboard.press('Enter');
     await page.waitForSelector('.export-dialog');
     check('"Go to" has the command "Export the diagram or the documentation"', (await page.locator('[data-export-preview] img').count()) === 1);
+    // at once, with no wait for the focus: Escape must close the dialog also when the focus is not inside it yet
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    check('Escape closes the dialog that "Go to" opened', (await page.locator('.export-dialog').count()) === 0, await page.evaluate(() => JSON.stringify({ open: window.__workbench.getState().exportOpen, goTo: window.__workbench.getState().goTo, focus: document.activeElement?.outerHTML.slice(0, 90), goto: !!document.querySelector('.goto') })));
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('export');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('.export-dialog');
+    await page.waitForTimeout(300);
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    check('Escape closes the dialog when the focus is on the page', (await page.locator('.export-dialog').count()) === 0);
     check('the Export dialog reports no errors', errors.length === 0, errors.join(' | '));
   } finally {
     await context.close();

@@ -200,6 +200,9 @@ export function App() {
         setState(s.confirm ? { confirm: null } : s.help ? { help: false } : s.ask ? { ask: null } : { goTo: false });
         return;
       }
+      // Export and Coverage close themselves when they have the focus. After "Go to" opens one, the focus can be outside it.
+      // A key from inside the window does not come here. So this key is from the page below, and what the page did with it does not count.
+      if (e.key === 'Escape' && (s.exportOpen || s.coverageOpen)) { e.preventDefault(); setState({ exportOpen: false, coverageOpen: false }); return; }
       // in the editor of a note, Ctrl K makes a link and Ctrl I makes italic text: the editor took the key already
       if (mod && key === 'k' && !e.defaultPrevented) { e.preventDefault(); setState({ goTo: !s.goTo, ask: null, help: false }); return; }
       if (mod && key === 's') { e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur?.(); setTimeout(save, 0); return; }

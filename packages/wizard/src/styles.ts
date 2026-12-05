@@ -1,7 +1,7 @@
 /**
  * The style of the wizard, as text. Style A "Nordic light" of the DMN Workbench.
  * Every rule starts with `.wz`, so the style can live inside the workbench without side effects.
- * "Danske Text" is used when it is installed on the machine; no font file is part of this package.
+ * The font is Inter when it is installed on the machine, else the font of the system. No font file is part of this package.
  */
 import { VALUE_VIEW_CSS } from './value-view';
 
@@ -13,7 +13,7 @@ const BASE_CSS = /* css */ `
   --wz-progress-light: #C3E0EB; --wz-sand: #F6F4F2; --wz-sand-2: #EEEAE5;
   --wz-n-100: #F3F4F6; --wz-n-200: #E5E7EB; --wz-n-300: #D1D5DB; --wz-n-500: #6B7280; --wz-n-600: #4B5563; --wz-ink: #222222;
   --wz-success: #2E7D4F; --wz-success-bg: #E8F3EC; --wz-warning: #8A5714; --wz-warning-bg: #FBF1E1; --wz-danger: #B3261E; --wz-danger-bg: #FBE9E8;
-  --wz-font: "Danske Text", "Inter", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --wz-font: "Inter", system-ui, -apple-system, "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
   --wz-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --wz-shadow: 0 1px 2px rgba(0, 55, 85, 0.06), 0 4px 16px rgba(0, 55, 85, 0.05);
   box-sizing: border-box; min-height: 100%; background: var(--wz-sand); color: var(--wz-ink);

@@ -8,12 +8,25 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Escape closes Export and Coverage** also when the focus is not inside the dialog, for example right after
+  "Go to" opened it.
+- **A dialog that closes does not take the focus from the next window.** When "Go to" opened right after a dialog
+  closed, the focus could go back to the page, and the typed text was lost.
+- **A tests file or a sidecar that ends in `.yml`** is now found as the tests or the sidecar of its model, and a
+  save writes that file. A new file gets the ending `.yaml`, as before.
 - **The rename of a field of a data type** now also changes the FEEL text, the output columns and the test
   cases that use the field. Before, the model broke with no message. When a use cannot be read for sure,
   the workbench names the element to check.
 
+### Changed
+
+- **The built wizard names no company font.** Its font list starts with Inter and then the font of the
+  system. Before, it started with "Danske Text", so each built wizard file had that name in it.
+
 ### Added
 
+- **Wizard: `required: true` on a step.** Each field of the step is then needed, and the step waits while
+  one is empty. A field with `required: false` stays optional. Lists and yes/no switches are not included.
 - `update_type` takes `renameFields` (each `{from, to}`), so that an assistant can rename a field in the
   same safe way.
 

@@ -153,6 +153,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
   for (const t of engine.importedTypes?.(model) ?? []) types.set(t.name, t);
   for (const t of model.itemDefinitions) types.set(t.name, t);
 
+  // `required: true` on a step: each of its fields is needed, unless the field says something else
+  let stepRequired = false;
   const field = (name: string, path: string, def: { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: EngineItemDefinition[]; label?: string; description?: string }, copies: Record<string, FormFieldCopy>, fallbackLabel: string, depth = 0): FormField => {
     // Follow type names (tEmployment -> string) and collect what they say on the way.
     let list = !!def.isCollection;
@@ -205,6 +207,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     const wanted = copy.widget;
     const fits = wanted && ((kind === 'choice' && (wanted === 'radio' || wanted === 'select')) || (kind === 'boolean' && (wanted === 'toggle' || wanted === 'radio')) || (kind !== 'choice' && kind !== 'boolean' && kind !== 'group' && ['textarea', 'text', 'number', 'date'].includes(wanted)));
     out.widget = fits ? wanted! : fallback;
+    // not a list (an empty list is often right) and not a switch (a switch that is off is an answer)
+    if (stepRequired && out.required === undefined && kind !== 'group' && !list && out.widget !== 'toggle') out.required = true;
     return out;
   };
 
@@ -220,6 +224,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     const copy = copies.find((c) => c.input === input.name);
     // an input of an imported model has the name "rates.Customer": its title is "Customer"
     const title = copy?.title ?? input.label ?? sentence((input as { localName?: string }).localName ?? input.name);
+    stepRequired = copy?.required === true;
     const root = field('', 'value', { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
     const paths: string[] = [];
     const walk = (f: FormField) => {

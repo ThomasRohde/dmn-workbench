@@ -297,6 +297,26 @@ describe('the sidecar keys that steer a large model', () => {
     expect([...w.problemsOf(1).byLabel.keys()]).toEqual(['Policy.start date', 'Policy.months']);
   });
 
+  it('"required: true" on a step makes each of its fields needed, but not a list, a switch or an optional field', () => {
+    const s = sidecar();
+    s.steps![2].required = true;
+    const w = createFormWizard(api, FLEET_DMN, s);
+    const [vehicles, drivers] = w.plan.steps[2].root.children;
+    expect(vehicles.required).toBeUndefined();
+    expect(vehicles.children.filter((c) => !c.list && c.widget !== 'toggle').every((c) => c.required === true)).toBe(true);
+    expect(vehicles.children.filter((c) => c.widget === 'toggle').every((c) => c.required === undefined)).toBe(true);
+    expect(drivers.children[4].required).toBe(false);
+    // a step without the key is as before
+    expect(w.plan.steps[0].root.children.filter((c) => c.required === true).map((c) => c.name)).toEqual(['name']);
+    w.setValue('Fleet', ['vehicles'], [{}]);
+    expect([...w.problemsOf(2).byLabel.keys()]).toContain('Fleet.vehicles[1].id');
+    const check = parse(FLEET_YAML);
+    check.steps[2].required = 'yes';
+    expect(validateWizard({ sidecarText: stringify(check), xml: FLEET_DMN, fileName: 'fleet-insurance.dmn' }, api).problems[0]).toMatchObject({ severity: 'error', path: 'steps[2].required' });
+    check.steps[2].required = true;
+    expect(validateWizard({ sidecarText: stringify(check), xml: FLEET_DMN, fileName: 'fleet-insurance.dmn' }, api)).toMatchObject({ ok: true });
+  });
+
   it('headline fields, the decisions under "Why" in the given order, tone by the answer field, number formats', () => {
     const w = filled(0, sidecar());
     const r = w.result();

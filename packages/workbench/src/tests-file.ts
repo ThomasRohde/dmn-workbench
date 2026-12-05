@@ -33,7 +33,7 @@ export interface TestsDoc {
   source?: string;
 }
 
-export const testsPathFor = (dmnPath: string) => dmnPath.replace(/\.dmn$/i, '') + '.tests.yaml';
+export { testsPathFor } from './companions';
 const isRecord = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 export function parseTests(text: string): { doc: TestsDoc; error?: string } {
