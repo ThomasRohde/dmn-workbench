@@ -10,6 +10,7 @@ import type { TestsDoc } from './tests-file';
 import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames } from './imports/registry';
 import { renameInFeel } from './engine';
 
+import { MARKDOWN, noteTitle } from './markdown';
 export type NodeKind = DrgElement['kind'] | 'textAnnotation';
 export type AnyNode = DrgElement | TextAnnotation;
 
@@ -44,7 +45,8 @@ export function findByName(model: DmnModel, nameOrId: string): DrgElement | unde
 export const findByNameOrImported = (model: DmnModel, nameOrId: string): DrgElement | undefined => findByName(model, nameOrId) ?? importedByName(model, String(nameOrId));
 /** True for an element of an imported model. It is shown, but it cannot be changed here. */
 export const isImported = (node: AnyNode | undefined): boolean => !!importedInfo(node);
-export const nodeLabel = (n: AnyNode) => (n.kind === 'textAnnotation' ? n.text : n.name);
+/** The name of a node. A note has no name: its first line stands for it. */
+export const nodeLabel = (n: AnyNode) => (n.kind === 'textAnnotation' ? noteTitle(n, 80) : n.name);
 export const decisionsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'decision') as Decision[];
 export const inputsOf = (model: DmnModel) => model.drgElements.filter(e => e.kind === 'inputData') as Extract<DrgElement, { kind: 'inputData' }>[];
 
@@ -222,7 +224,8 @@ export function uniqueName(model: DmnModel, base: string): string {
 export function createNode(model: DmnModel, kind: NodeKind, name?: string): AnyNode {
   const baseName: Record<string, string> = { decision: 'New decision', inputData: 'New input', bkm: 'New function', knowledgeSource: 'New source', decisionService: 'New service' };
   if (kind === 'textAnnotation') {
-    const note: TextAnnotation = { kind: 'textAnnotation', id: uid('note'), name: '', text: name ?? 'Note' };
+    // a note that the workbench makes is Markdown: the Map shows it as formatted text
+    const note: TextAnnotation = { kind: 'textAnnotation', id: uid('note'), name: '', text: name ?? 'Note', textFormat: MARKDOWN };
     model.artifacts.push(note);
     return note;
   }
@@ -288,6 +291,15 @@ export function eachFeelText(expr: Expression | undefined, fn: (text: string) =>
   else if (expr.kind === 'invocation') { eachFeelText(expr.callee, fn); for (const b of expr.bindings) eachFeelText(b.expression, fn); }
   // A boxed conditional, filter or loop is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
   else if (expr.kind === 'unsupported') eachXmlFeelText(expr.xml as XmlLike, fn);
+}
+
+/** Give a note a new text. The text is Markdown from then on. */
+export function setNoteText(model: DmnModel, id: string, text: string): string | null {
+  const note = findNode(model, id);
+  if (!note || note.kind !== 'textAnnotation') return 'This note is not in the model.';
+  note.text = text.replace(/\r\n?/g, '\n');
+  note.textFormat = MARKDOWN;
+  return null;
 }
 
 /** Rename a node. The name is also changed in the FEEL of the nodes that use it and in the test cases. */

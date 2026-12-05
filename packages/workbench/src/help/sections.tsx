@@ -172,7 +172,7 @@ const SECTIONS: HelpSection[] = [
   {
     id: 'map', title: 'The Map', about: 'Nodes, lines, adding, connecting, moving, selecting, bends, layout and decision services.',
     subs: [
-      { id: 'map-nodes', title: 'The kinds of nodes' }, { id: 'map-lines', title: 'The kinds of lines' }, { id: 'map-add', title: 'Add and connect' },
+      { id: 'map-nodes', title: 'The kinds of nodes' }, { id: 'map-lines', title: 'The kinds of lines' }, { id: 'map-add', title: 'Add and connect' }, { id: 'map-notes', title: 'Notes' },
       { id: 'map-select', title: 'Select and move' }, { id: 'map-bends', title: 'Bend a line' }, { id: 'map-layout', title: 'Layout and zoom' },
       { id: 'map-values', title: 'Values on the Map' }, { id: 'map-services', title: 'Decision services' }, { id: 'map-keys', title: 'Shortcuts on the Map' },
     ],
@@ -197,9 +197,20 @@ const SECTIONS: HelpSection[] = [
           <li><b>Make the next node.</b> Point at a node. A small circle with a plus shows at its top. Drag from the circle to empty space. A menu asks which node to make. The new node is connected at once.</li>
           <li><b>Connect two nodes.</b> Drag from the small circle of one node to the other node. Release when the other node lights up.</li>
           <li><b>Rename.</b> Select the node and press <Keys k="F2" />. A rename also changes the name in every expression and test case that uses it.</li>
-          <li><b>Open.</b> Double-click a node, or press <Keys k="Enter" />, to open it in Focus. A double-click on a note lets you change its text.</li>
+          <li><b>Open.</b> Double-click a node, or press <Keys k="Enter" />, to open it in Focus. A note opens in its editor.</li>
           <li><b>Delete.</b> Select a node or a line and press <Keys k="Del" />.</li>
         </ul>
+
+        <Sub id="map-notes">Notes</Sub>
+        <p>A note is free text for people. It changes no result. Attach it to a node with a line, so that a reader sees what it is about.</p>
+        <ul>
+          <li><b>Write.</b> Double-click the note, or select it and press <Keys k="Enter" />. Focus opens an editor. A new note opens there at once.</li>
+          <li><b>Markdown.</b> The text is Markdown. <Code># Heading</Code> is a heading. <Code>**bold**</Code> is bold and <Code>*italic*</Code> is italic. A line that starts with <Code>-</Code> or <Code>1.</Code> is a list. <Code>&gt;</Code> starts a quote. <Code>[words](address)</Code> is a link. Text between two <Code>`</Code> is code. The small toolbar above the editor writes these marks for you, and so do <Keys k="Ctrl|B" />, <Keys k="Ctrl|I" /> and <Keys k="Ctrl|K" />.</li>
+          <li><b>See the result.</b> <Ui>Side by side</Ui> shows the editor and the formatted text. <Ui>Write</Ui> shows the editor only, and <Ui>Read</Ui> the formatted text only.</li>
+          <li><b>On the Map.</b> The note shows the formatted text. When the text is longer than the note, the end fades out. Select the note and drag its lower right corner to change its size.</li>
+          <li><b>Links.</b> A link opens from Focus and from the side panel of the Map. On the Map itself a link is only shown, because a click there selects the note.</li>
+        </ul>
+        <Note>A note has no pictures and no HTML. Such text is shown as it is written. A note that came as plain text stays plain text until you change it in the editor. The file stays standard DMN: the note has the format <Code>text/markdown</Code>, and another tool shows the text with its marks.</Note>
 
         <Sub id="map-select">Select and move</Sub>
         <ul>

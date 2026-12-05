@@ -26,6 +26,7 @@ import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
+import { NoteFocus } from './NoteEditor';
 import { importedId, importedInfo, qualify } from '../imports/registry';
 import { homeOf, issueText } from '../imports/state';
 import { ImportedBanner, ImportedFacts } from '../imports/ImportsUI';
@@ -325,6 +326,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const viewModel = home ? home.model : proposed ? s.proposal!.model : model;
   const node = home ? home.node : proposed ?? liveNode;
   const readOnly = !!proposed || !!home;
+  if (node.kind === 'textAnnotation') return <NoteFocus model={viewModel} note={node} readOnly={readOnly} proposed={!!proposed} removed={removedByProposal} narrow={narrow} />;
   /** The id of the element inside the model that is shown. */
   const localId = node.id;
   /** The id that the results of a test case use for an element of the model that is shown. */
@@ -378,7 +380,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   const analysis = expr?.kind === 'decisionTable' ? tableCheck(viewModel, localId) : null;
   const flagged = s.flagged?.elementId === id && !readOnly ? new Set(s.flagged.rules) : undefined;
   // the rules that no test case reaches get a small mark
-  const untested = !readOnly && node.kind !== 'textAnnotation' && s.tests.cases.length ? rulesWithNoTest(model, s.tests, s.results, node.id) : undefined;
+  const untested = !readOnly && s.tests.cases.length ? rulesWithNoTest(model, s.tests, s.results, node.id) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
   const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
@@ -412,14 +414,14 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {removedByProposal && <span class="pill prop">The proposal removes this</span>}
           </div>
           <span class="cp-split">
-            {node.kind !== 'textAnnotation' && hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
+            {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
             {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
           </span>
           <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />
         </header>
 
         {analysis && showCheck && expr?.kind === 'decisionTable' && (
-          <CheckPanel s={s} id={id} name={node.kind === 'textAnnotation' ? '' : node.name} table={expr} check={analysis} readOnly={readOnly}
+          <CheckPanel s={s} id={id} name={node.name} table={expr} check={analysis} readOnly={readOnly}
             onAddRule={cells => mutateExpr<DecisionTable>('Add a rule for a gap', t => { const rule = newRule(t); cells.forEach((text, c) => { if (rule.inputEntries[c]) rule.inputEntries[c].text = text; }); if (t.annotations.length) rule.annotationEntries[0] = 'Added for a gap: give it a result'; t.rules.push(rule); })} />
         )}
 
@@ -444,7 +446,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         )}
 
         {expr?.kind === 'decisionTable' && (
-          <DecisionTableGrid model={viewModel} elementId={localId} name={node.kind === 'textAnnotation' ? undefined : node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} untested={untested} valueOf={valueOf}
+          <DecisionTableGrid model={viewModel} elementId={localId} name={node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} untested={untested} valueOf={valueOf}
             mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>{isStructured(result.value) ? 'Why this result?' : `Why ${lineText(result.value, 60)}?`}</b> {whyText(expr, result.table, result.value)}</p>}
@@ -486,7 +488,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             <div class="field"><label for="ks-uri">Location</label><input id="ks-uri" class="input" key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="A link or a document name" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
           </div>
         )}
-        {node.kind !== 'textAnnotation' && (
+        {(
           <details class="details">
             <summary>Description{node.kind === 'decision' ? ' and question' : ''}</summary>
             <div class="form-stack">

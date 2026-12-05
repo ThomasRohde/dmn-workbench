@@ -209,7 +209,7 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .kind-decision .node-label { font-size: 15px; font-weight: 500; }
 .kind-textAnnotation .node-label { align-items: flex-start; justify-content: safe center; text-align: left; font-size: 13px; color: var(--fg-2); padding-left: 16px; }
 /* a note shows all of its text that has room, not two lines only */
-.kind-textAnnotation .node-label span { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; }
+.kind-textAnnotation .node-label > span { display: block; -webkit-line-clamp: unset; white-space: pre-wrap; }
 .node-rename { width: calc(100% - 12px); height: calc(100% - 12px); margin: 6px; border: 1px solid var(--color-sky-500); border-radius: 3px; text-align: center; font: 14px var(--font-sans); color: var(--fg-brand); background: var(--bg-surface); outline: none; padding: 0 6px; }
 .chip rect { fill: var(--bg-surface); stroke: var(--color-navy-300); stroke-width: 1; }
 .chip text { font: 12px var(--font-mono); fill: var(--fg-brand); }
@@ -1009,3 +1009,50 @@ html .dockview-theme-light, html .dockview-theme-dark {
 .tile-act:hover { background: var(--bg-muted); color: var(--fg-1); }
 .tile-act:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .tile-act[aria-pressed="true"] { color: var(--fg-brand); }
+
+/* ---------------------------------------------------------------- notes with Markdown */
+/* the formatted text of a note: on the Map, in Focus and in the panel of the Map */
+.md { overflow-wrap: anywhere; }
+.md > * { margin: 0 0 6px; } .md > :last-child { margin-bottom: 0; }
+.md .md-h { font-weight: 700; color: var(--fg-brand); line-height: 1.35; }
+.md .md-h1 { font-size: 1.25em; } .md .md-h2 { font-size: 1.12em; } .md .md-h3, .md .md-h4 { font-size: 1em; }
+.md ul, .md ol { padding-left: 1.4em; } .md li { margin: 1px 0; } .md li > ul, .md li > ol, .md li > p { margin: 2px 0; }
+.md strong { font-weight: 700; color: var(--fg-1); }
+.md code { font: 0.92em var(--font-mono); background: var(--bg-muted); border: 1px solid var(--border-1); border-radius: 3px; padding: 0 4px; color: var(--fg-brand); }
+.md pre { background: var(--bg-muted); border: 1px solid var(--border-1); border-radius: var(--radius-sm); padding: 6px 8px; overflow: hidden; white-space: pre-wrap; }
+.md pre code { background: none; border: 0; padding: 0; }
+.md blockquote { padding-left: 10px; border-left: 3px solid var(--color-navy-100); color: var(--fg-3); } .md blockquote > * { margin: 0 0 6px; } .md blockquote > :last-child { margin-bottom: 0; }
+.md hr { border: 0; border-top: 1px solid var(--border-2); margin: 8px 0; }
+.md a, .md .md-link { color: var(--color-sky-700); text-decoration: underline; text-underline-offset: 2px; }
+/* on the Map: the text starts at the top of the shape, and fades out when it is longer than the shape */
+.kind-textAnnotation .node-label.note-md { display: block; padding: 7px 10px 7px 16px; }
+.kind-textAnnotation .node-label.note-md small { display: block; margin-top: 4px; }
+.note-text.clipped { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+.note-resize { cursor: nwse-resize; } .note-resize-hit { fill: transparent; } .note-resize path { fill: none; stroke: var(--color-sky-500); stroke-width: 1.5; stroke-linecap: round; }
+.inspector .note-inspect { font-size: 14px; line-height: 20px; color: var(--fg-2); } .inspector .note-plain { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* in Focus: the editor and the formatted text */
+.note-focus .focus-main { min-height: 100%; container-type: inline-size; }
+.note-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.note-mode { margin-left: auto; }
+.note-work { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.note-work.mode-both { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@container (max-width: 520px) { .note-work.mode-both { grid-template-columns: minmax(0, 1fr); } }
+.note-write { border: 1px solid var(--border-1); border-radius: var(--radius-sm); min-width: 0; }
+.note-write:focus-within { border-color: var(--color-sky-500); box-shadow: 0 0 0 1px var(--color-sky-500); }
+.note-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; border-bottom: 1px solid var(--border-1); background: var(--bg-subtle); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.note-tool { height: 28px; min-width: 30px; padding: 0 8px; color: var(--fg-brand); justify-content: center; }
+.note-tool.b { font-weight: 700; } .note-tool.i { font-style: italic; font-family: Georgia, serif; } .note-tool.mono { font-family: var(--font-mono); font-size: 12px; }
+.note-tool-sep { width: 1px; height: 18px; background: var(--border-2); margin: 0 4px; }
+.note-editor { font: 14px/24px var(--font-mono); }
+.note-editor .cm-content { padding: 10px 0; min-height: 240px; }
+.note-editor .cm-line { padding: 0 14px 0 0; }
+.note-editor .cm-gutters { background: transparent; border: 0; color: var(--fg-3); }
+.note-editor .cm-lineNumbers .cm-gutterElement { min-width: 40px; padding: 0 12px 0 6px; }
+.note-editor .cm-activeLine, .note-editor .cm-activeLineGutter { background: var(--color-sky-50); }
+.note-editor:not(:focus-within) .cm-activeLine, .note-editor:not(:focus-within) .cm-activeLineGutter { background: transparent; }
+.tok-md-heading { color: var(--fg-brand); font-weight: 700; } .tok-md-strong { font-weight: 700; color: var(--fg-1); } .tok-md-em { font-style: italic; } .tok-md-del { text-decoration: line-through; }
+.tok-md-link { color: var(--color-sky-700); } .tok-md-url { color: var(--color-sky-800); } .tok-md-code { color: var(--color-success); } .tok-md-quote { color: var(--fg-3); }
+.tok-md-mark { color: var(--color-neutral-400); font-weight: 400; }
+.note-read { border: 1px solid var(--border-1); border-radius: var(--radius-sm); padding: 14px 18px; min-height: 120px; display: flex; flex-direction: column; gap: 10px; min-width: 0; background: var(--bg-surface); }
+.note-read .md { font-size: 14px; line-height: 21px; color: var(--fg-2); } .note-read .md > * { margin-bottom: 9px; }
+.note-foot { font-size: 13px; } .note-foot code { font: 12px var(--font-mono); background: var(--bg-muted); border-radius: 3px; padding: 0 4px; white-space: nowrap; }

@@ -6,6 +6,23 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Notes with Markdown.** A note opens in Focus in a Markdown editor (CodeMirror), with a small toolbar for
+  bold, italic, heading, lists, quote, link and code. You can see the editor, the formatted text, or both
+  side by side.
+- **The Map shows a note as formatted text.** Headings, bold, italic, lists, quotes, links and code. Text
+  that is longer than the note fades out at the end.
+- **Change the size of a note.** Select the note on the Map and drag its lower right corner.
+
+### Changed
+
+- A double-click, Enter or F2 on a note opens the editor in Focus. The one-line edit on the Map is gone
+  for notes. A new note opens in the editor at once.
+- A new note is saved with the format `text/markdown`. A note that was plain text stays plain text until
+  you change it in the editor. A note has no pictures and no HTML: such text shows as it is written.
+- The exports (the picture of the diagram and the document) show a Markdown note without its marks.
+
 ## [0.8.4] - 2026-12-05
 
 ### Changed

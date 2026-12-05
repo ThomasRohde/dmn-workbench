@@ -11,6 +11,7 @@ import type { Bounds, DmnModel, Point } from '@dmn-workbench/engine';
 import { diagramBox, dividerY, edgeGeometry, shapeOf } from '../diagram';
 import { nodeLabel, type AnyNode, type LinkKind, type NodeKind } from '../model-ops';
 import { importedInfo, importedOnDiagram } from '../imports/registry';
+import { isMarkdown, markdownLines, parseMarkdown } from '../markdown';
 
 export interface DiagramSvg {
   svg: string;
@@ -127,6 +128,18 @@ function nodeSvg(model: DmnModel, n: AnyNode, b: Bounds, measure: (text: string,
     const font = { size: 13, weight: 500 };
     const [line = ''] = wrapText(nodeLabel(n) || 'No name', b.width - 32, 1, font, measure);
     parts.push(`<text x="16" y="21.5" ${family} font-size="13" font-weight="500" fill="${C.soft}">${esc(line)}</text>`);
+  } else if (n.kind === 'textAnnotation' && isMarkdown(n)) {
+    // a note with Markdown: its lines without the marks, a heading in bold, a list further in. Text that has no room is left out.
+    const max = Math.max(1, Math.floor((b.height - 8) / LINE));
+    const rows: { text: string; bold: boolean; x: number }[] = [];
+    for (const l of markdownLines(parseMarkdown(n.text))) {
+      if (rows.length > max) break;
+      const x = 16 + l.indent * 14;
+      for (const part of wrapText(l.text || ' ', Math.max(40, b.width - 12 - x), max + 1, { size: 13, weight: l.bold ? 700 : 400 }, measure)) rows.push({ text: part, bold: !!l.bold, x });
+    }
+    const shown = rows.slice(0, max);
+    if (rows.length > max) shown[max - 1] = { ...shown[max - 1], text: shown[max - 1].text.replace(/.{0,2}$/, '…') };
+    parts.push(`<text ${family} font-size="13" fill="${C.soft}">${shown.map((r, i) => `<tspan x="${num(r.x)}" y="${num(20 + i * LINE)}"${r.bold ? ` font-weight="700" fill="${C.text}"` : ''}>${esc(r.text)}</tspan>`).join('')}</text>`);
   } else if (n.kind === 'textAnnotation') {
     const font = { size: 13, weight: 400 };
     const lines = wrapText(n.text, b.width - 28, Math.max(1, Math.floor((b.height - 4) / LINE)), font, measure, true);
