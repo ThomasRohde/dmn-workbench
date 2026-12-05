@@ -254,9 +254,9 @@ both.
 
 ## Status
 
-The product is in development. Version 0.3.0 was the first release. Each release has the
-extension as a zip file on the Releases page of the repository, and from version 0.5.0 on the
-installer of the desktop app.
+Version 1.0.0 is the first stable version. [docs/stability.md](docs/stability.md) says what a
+version 1.x keeps. Each release has the extension as a zip file on the Releases page of the
+repository, and the installer of the desktop app.
 
 - **DMN TCK, compliance level 2:** 126 of 126 tests pass.
 - **DMN TCK, compliance level 3:** 3273 of 3397 tests pass (96 %). 18 more tests are skipped,

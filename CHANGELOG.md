@@ -6,6 +6,28 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-05
+
+Version 1.0.0 is the first stable version. It has no change of behaviour after version 0.10.0. For a new
+user, this is what DMN Workbench is:
+
+- **A workbench for decision models** in DMN 1.6, with FEEL and BKMs: the Map, the decision table in the
+  standard notation with all hit policies, a FEEL editor that knows the names of the model, and notes with
+  Markdown. The views are tiles that you place and size.
+- **Tests that run after every change.** The test cases are in a YAML file next to the model. Coverage shows
+  the test cases and the source of each rule.
+- **An assistant proposes, and you decide.** GitHub Copilot in the canvas, or an assistant of your choice
+  through MCP in the desktop app, reads the model and makes proposals. You see the change and its test
+  results before you accept it. It can build a model from a policy text, with a link from each rule to its
+  clause.
+- **Wizards.** A questionnaire made from the model, as one HTML file that runs alone.
+- **Two forms:** a canvas extension for the GitHub Copilot app, and a desktop app for Windows.
+- **Two worked examples**, from banking and from IT, in the folder `examples/` and on the web page.
+- **Its own engine**, which passes all 126 DMN TCK tests of compliance level 2 and 96 % of level 3.
+
+`docs/stability.md` says what a version 1.x promises to keep: the files, the marks for sources and
+assumptions, the actions for an assistant, the built wizard and the hosts.
+
 ## [0.10.0] - 2026-12-05
 
 ### Fixed
