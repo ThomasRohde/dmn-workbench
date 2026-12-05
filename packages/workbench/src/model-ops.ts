@@ -300,8 +300,26 @@ function eachXmlFeelText(node: XmlLike, fn: (text: string) => string) {
     else eachXmlFeelText(child, fn);
   }
 }
-export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
+/**
+ * Changes the FEEL text of every part of an expression.
+ * With `local` (the name of a loop item that gets a new name): a part that gives the same name again is left as
+ * it is, because the name means another thing there. That is the body of a nested loop with that item name, the
+ * body of a function with that parameter, the entries after a context entry of that name, and "Match" of a
+ * filter when the name is `item`.
+ */
+export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string, local?: string) {
   if (!expr) return;
+  if (local !== undefined) {
+    const each = (e: Expression | undefined) => eachFeelText(e, fn, local);
+    if (expr.kind === 'function') { if (!expr.parameters.some(p => p.name === local)) each(expr.body); return; }
+    if (expr.kind === 'context') { for (const e of expr.entries) { each(e.expression); if (e.variable?.name === local) break; } return; }
+    if (expr.kind === 'filter') { each(expr.in.expression); if (local !== 'item') each(expr.match.expression); return; }
+    if (expr.kind === 'for' || expr.kind === 'some' || expr.kind === 'every') { each(expr.in.expression); if ((expr.variable.trim() || 'item') !== local) each(expr.body.expression); return; }
+    if (expr.kind === 'list') { for (const e of expr.items) each(e); return; }
+    if (expr.kind === 'relation') { for (const r of expr.rows) for (const c of r.cells) each(c); return; }
+    if (expr.kind === 'invocation') { each(expr.callee); for (const b of expr.bindings) each(b.expression); return; }
+    if (expr.kind === 'conditional') { for (const p of [expr.if, expr.then, expr.else]) each(p.expression); return; }
+  }
   if (expr.kind === 'literal') expr.text = fn(expr.text);
   else if (expr.kind === 'decisionTable') {
     for (const i of expr.inputs) i.expression.text = fn(i.expression.text);

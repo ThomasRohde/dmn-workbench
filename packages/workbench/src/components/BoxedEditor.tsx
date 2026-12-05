@@ -252,7 +252,7 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
           <div class="params bx-item" role="group" aria-label="The name of one item">
             <span class="cap">One item has the name</span>
             <span class="param"><NameInput ctx={ctx} value={itemName(expr)} label="Name of one item of the list"
-              onName={v => edit<Loop>('Rename the item of the loop', l => { const old = itemName(l); if (old === v) return null; l.variable = v; eachFeelText(l.body.expression, t => replaceName(t, old, v)); })} /></span>
+              onName={v => edit<Loop>('Rename the item of the loop', l => { const old = itemName(l); if (old === v) return null; l.variable = v; eachFeelText(l.body.expression, t => replaceName(t, old, v), old); })} /></span>
             <span class="muted">Use this name in “{expr.kind === 'for' ? 'Return' : 'Satisfies'}”.</span>
           </div>
         )}
