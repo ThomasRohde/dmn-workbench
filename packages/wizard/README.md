@@ -220,6 +220,8 @@ export: {explicitActions: [print]}
 | `results.values` | Tone, title and message by result value. For a group of values the key is the value of the answer field (the first headline field). |
 | `results.why` | The decisions to show under "Why", by name, in this order. Default: all decisions behind the result. Each name must be a decision behind the result. |
 | `results.decisions` | A label for a decision, or `hide: true`. |
+| `results.fields` | A label for a field of a group result or a column of a list of groups, by field name (`amount`) or by decision name and field (`Payment schedule.amount`). Used on the page and in the record. |
+| `language` | The language of the built-in words: `en` (default), `da`, `sv`, `nb`, `de`. Words in `labels` still win. Dates and numbers follow the system. |
 | `results.format` | Number format (`decimals` 0 to 10, `unit`) by decision name, or by decision name and field (`Payment schedule.amount`, `Quote summary.company age`). Used on the page and in the record. |
 
 `examples/fleet-insurance.wizard.yaml` uses all of them.
@@ -241,9 +243,10 @@ The specification is the base. These are the places where this package does some
 
 | Topic | Specification | This package |
 |---|---|---|
-| Form mode | Not in the specification | Added: `mode: form`, `steps`, `results` (`values`, `why`, `headline`, `format`), `record` (see above) |
+| Form mode | Not in the specification | Added: `mode: form`, `steps`, `results` (`values`, `why`, `headline`, `format`, `fields`), `record` (see above) |
+| `language` | Not there | Optional. The language of the built-in words: `en`, `da`, `sv`, `nb` or `de`. One file for each language in `src/words` |
 | `mode` | Not there | Optional. Guided when `model.intakeDecision` is present, else form |
-| `labels` | Not there | Optional map to change the built-in words (Confirm, Copy record, ...). Keys: see `DEFAULT_LABELS` |
+| `labels` | Not there | Optional map to change the built-in words (Confirm, Copy record, ...). Keys: see `DEFAULT_LABELS`. In guided mode a heading or a note can be an empty text, and the page leaves it out |
 | Name rule | "Field and model entry names" are plain names | Applied to `bind.field`, the keys of `replay.initial` and `model.intakeInput`. Decision names can be any text |
 | Managed fields | Not said | `set` and `setConstant` cannot write `candidates`; `setCandidate` cannot write `candidateId`; `setCandidateMapValue` cannot write `candidateId` or `kind` |
 | `multiple-or-exclusive` | A list of dynamic options or one fixed choice | The same, and the question must have `choicesFrom` |
@@ -280,5 +283,5 @@ of values. The browser test builds it with and without the sidecar.
 - English words only for the built-in texts, unless `labels` replaces them.
 - Form mode: an engine message shows the label of its own field, but other names in the message stay as the model has them.
 - Form mode: a DMN model does not say which values are needed. Say it in the sidecar: `required: true` on a step for all its fields, or on one field.
-- Form mode: the row editor of a list has Duplicate and Remove buttons; rows are moved with Alt+ArrowUp and Alt+ArrowDown only. On a phone the Print button is left out of the bar on the result page.
+- Form mode: the row editor of a list has Duplicate and Remove buttons; rows are moved with Alt+ArrowUp and Alt+ArrowDown, or with a drag of the row number (mouse or finger). A list with 10 items or more has a search box. On a phone the Print button is left out of the bar on the result page.
 - The first screen is part of the state: `state()` has `started`. A state without it (from an older version) goes on at its step.

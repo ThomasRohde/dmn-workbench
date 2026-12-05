@@ -144,8 +144,8 @@ describe('writing DMN 1.6', () => {
     </definitions>`;
     const m = parseDmn(xml).model!;
     expect(m.sourceVersion).toBe('1.5');
-    expect((m.drgElements[0] as Decision).expression).toMatchObject({ kind: 'unsupported', elementName: 'conditional' });
-    // kept as XML in the model, and still evaluated
+    // since version 1.1 a conditional of the standard shape is a part of the model (see boxed.test.ts)
+    expect((m.drgElements[0] as Decision).expression).toMatchObject({ kind: 'conditional', id: 'c1' });
     expect(createEngine(m).evaluate({}).values.D).toBe(1);
     const out = serializeDmn(m);
     expect(out).toContain('<conditional id="c1">');

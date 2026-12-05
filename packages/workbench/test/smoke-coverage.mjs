@@ -104,6 +104,63 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
     await page.locator('[data-coverage-rows] tr:has([data-coverage-in-text]) button.link', { hasText: 'Applicant' }).click();
     await page.waitForFunction(() => !document.querySelector('.coverage-dialog'));
     check('a click on such a row opens the element', await page.evaluate(() => { const s = window.__workbench.getState(); return s.model.drgElements.find(e => e.id === s.selectedId)?.name === 'Applicant'; }));
+
+    // sources as data: a document, a link and a quote on a rule and on a decision
+    const sourced = await action('propose_change', { title: 'Sources with a link', operations: [
+      { op: 'add_element', kind: 'knowledgeSource', name: 'Credit policy', address: 'https://example.org/policy', version: 'March 2026' },
+      { op: 'set_source', decision: 'Credit risk category', rule: 1, source: { clause: 'Art. 4(1)', document: 'Credit policy', href: 'https://example.org/policy#art4', quote: 'a score above 720 is low risk' } },
+      { op: 'set_source', element: 'Affordability', source: { clause: 'Art. 5', document: 'Credit policy' } },
+    ] });
+    if (sourced.error) throw new Error('propose: ' + JSON.stringify(sourced).slice(0, 300));
+    check('the proposal says that the sources change', JSON.stringify(sourced).includes('the sources change'), JSON.stringify(sourced.changes ?? sourced).slice(0, 300));
+    await page.click('.proposal button:has-text("Accept")');
+    await page.waitForFunction(() => !window.__workbench.getState().proposal);
+    const cov3 = await action('get_coverage');
+    const rule1 = cov3.tables.find(t => t.element === 'Credit risk category').rules[0];
+    check('get_coverage gives the source data and the documents', rule1.sources?.[0]?.document === 'Credit policy' && rule1.sources[0].documentVersion === 'March 2026' && rule1.sources[0].href.endsWith('#art4') && /720/.test(rule1.sources[0].quote)
+      && cov3.documents?.some(d => d.name === 'Credit policy' && d.address === 'https://example.org/policy' && d.version === 'March 2026') && cov3.sources.find(x => x.source === 'Art. 5')?.href === 'https://example.org/policy', JSON.stringify({ rule1, documents: cov3.documents }).slice(0, 400));
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    check('the Coverage view shows the clause of the rule as a link', (await page.locator('[data-coverage-rows] a.clause[data-clause="Art. 4(1)"]').getAttribute('href')) === 'https://example.org/policy#art4');
+    await page.locator('[data-coverage-rows] tbody tr', { hasText: 'Art. 4(1)' }).locator('button.link').click();
+    await page.waitForFunction(() => !document.querySelector('.coverage-dialog'));
+    const chip = page.locator('.dt-row a.clause[data-clause="Art. 4(1)"]');
+    await chip.waitFor();
+    check('the rule shows its clause as a label with the link and the quote', (await chip.getAttribute('href')) === 'https://example.org/policy#art4' && /720/.test(await chip.getAttribute('title')) && /Credit policy, March 2026/.test(await chip.getAttribute('title')) && (await chip.getAttribute('target')) === '_blank');
+    await shot('coverage-5-clause-label');
+    // the editor: change the quote of the rule
+    await page.locator('.dt [data-r="0"][data-c="0"]').click({ button: 'right' });
+    await page.getByText('Sources of this rule…').click();
+    await page.waitForSelector('.sources-dialog');
+    check('the editor of the sources starts with the source of the rule', (await page.inputValue('#src-c0')) === 'Art. 4(1)' && (await page.inputValue('#src-h0')).endsWith('#art4') && (await page.locator('#src-d0 option:checked').textContent()) === 'Credit policy');
+    await shot('coverage-6-sources-editor');
+    await page.fill('#src-c0', 'Art. 4: too long');
+    await page.click('[data-sources-save]');
+    check('a clause with a colon is refused, with the reason', /colon/.test(await page.locator('[data-sources-error]').textContent()));
+    await page.fill('#src-c0', 'Art. 4(2)');
+    await page.fill('#src-q0', 'the new words');
+    await page.click('[data-sources-save]');
+    await page.waitForFunction(() => !document.querySelector('.sources-dialog'));
+    const chip2 = page.locator('.dt-row a.clause[data-clause="Art. 4(2)"]');
+    await chip2.waitFor();
+    const note1 = (await action('get_rule', { element: 'Credit risk category', rule: 1 })).note;
+    check('a save writes the clause to the note and keeps the text after it', /^Art\. 4\(2\): a high score/.test(note1 ?? '') && /new words/.test(await chip2.getAttribute('title')), String(note1));
+    // the element: its sources under the logic
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    await page.locator('[data-coverage-rows] tr.cov-element button.link', { hasText: 'Affordability' }).first().click();
+    await page.waitForFunction(() => !document.querySelector('.coverage-dialog'));
+    const own = page.locator('[data-element-sources] a.clause');
+    await own.waitFor();
+    check('a decision shows its sources, with the address of the document as the link', (await own.getAttribute('href')) === 'https://example.org/policy' && (await page.locator('[data-sources-edit]').count()) === 1);
+    // Coverage by document
+    await page.click('[data-coverage-open]');
+    await page.waitForSelector('.coverage-dialog');
+    await page.check('[data-coverage-by-document]');
+    const groups = await page.locator('[data-coverage-document]').allTextContents();
+    check('Coverage can group the sources by document', groups[0] === 'Credit policy' && (await page.locator('[data-coverage-sources] a.clause').count()) >= 2, JSON.stringify(groups));
+    await shot('coverage-7-by-document');
+    await page.click('.coverage-dialog button[aria-label="Close"]');
     check('the Coverage view reports no errors', errors.length === 0, errors.join(' | '));
   } finally {
     await context.close();

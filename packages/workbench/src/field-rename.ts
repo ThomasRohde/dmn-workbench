@@ -1,13 +1,15 @@
 /**
  * The rename of a field of a data type. The new name goes to each place that uses the field:
  *   - FEEL text where the value has the type of the field's owner (`Applicant.age`, `Applicants[age > 18]`),
+ *   - the boxes of a boxed filter or loop, where an item of the list has that type,
+ *   - a value that comes out of another value: the result of a decision with no declared type, an entry of a context,
  *   - the output column of a decision table that gives a value of that type,
  *   - the values of the test cases,
  *   - the wizard sidecar (the store does this from the difference between the two models).
  * A use that cannot be read for sure stays as it is, and the element is named in `unsure`.
  */
 import type { DmnModel, Expression, ItemDefinition } from './engine';
-import { createEngine, renameFieldInFeel } from './engine';
+import { createEngine, renameFieldInFeel, valueTypeNames } from './engine';
 import type { TestsDoc } from './tests-file';
 import { exprOf, findType } from './model-ops';
 
@@ -37,9 +39,11 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
 
   const globals = new Map<string, ItemDefinition | undefined>();
   const results = new Map<string, ItemDefinition | undefined>();
+  // A decision with no declared type: the static types of the engine say what its logic gives, when that is sure.
+  const valueType = valueTypeNames(model);
   for (const el of model.drgElements) {
     if (!('variable' in el) || !el.variable) continue;
-    const t = struct(el.variable.typeRef);
+    const t = struct(el.variable.typeRef) ?? (el.variable.typeRef ? undefined : struct(valueType(el.name)));
     if (el.kind === 'bkm' || el.kind === 'decisionService') results.set(el.name, t); else globals.set(el.name, t);
   }
 
@@ -54,9 +58,15 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
     type Names = Map<string, ItemDefinition | undefined>;
     let locals: Names = new Map();
     const within = (names: Names, fn: () => void) => { const outer = locals; locals = names; try { fn(); } finally { locals = outer; } };
+    // Inside the test of a boxed filter: the names that are given inside the test (an entry of a context, a parameter,
+    // the item of a loop). Such a name hides a field of the item of the filter, which hides the names from outside.
+    const insideOf = new WeakMap<Names, Names>();
+    /** The names of a place inside the place that is read now. */
+    const derive = (): Names => { const names: Names = new Map(locals); const inside = insideOf.get(locals); if (inside) insideOf.set(names, new Map(inside)); return names; };
+    const declare = (names: Names, name: string, type: ItemDefinition | undefined) => { names.set(name, type); insideOf.get(names)?.set(name, type); };
     const withParameters = (parameters: { name?: string; typeRef?: string }[] | undefined) => {
-      const names: Names = new Map(locals);
-      for (const p of parameters ?? []) if (p?.name) names.set(p.name, struct(p.typeRef));
+      const names = derive();
+      for (const p of parameters ?? []) if (p?.name) declare(names, p.name, struct(p.typeRef));
       return names;
     };
     const types = {
@@ -68,11 +78,13 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       isOwner,
     };
     let doubt = false;
+    /** Set in the test of a boxed filter: the type of one item of the list, when the model says it. */
+    let item: { type: ItemDefinition | undefined } | undefined;
     const maybe = new RegExp(`\\.\\s*${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}(?![\\w])`);
     const keyOfContext = new RegExp(`[{,]\\s*"?${from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')}"?\\s*:`);
     const change = (text: string, input?: ItemDefinition, always = false): { text: string; type?: ItemDefinition } => {
       if (!text || (!always && !text.includes(from.split(' ')[0]))) return { text };
-      const r = renameFieldInFeel(text, from, to, types, input);
+      const r = renameFieldInFeel(text, from, to, types, input, item, item ? insideOf.get(locals) : undefined);
       if (!r) { if (maybe.test(text)) doubt = true; return { text }; }
       if (r.unsure) doubt = true;
       return r;
@@ -85,12 +97,15 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       }
     };
     // `expected` is the type of the value that the expression gives, when the model says it
-    const walk = (e: Expression | undefined, expected?: ItemDefinition) => {
-      if (!e) return;
+    // It gives the type of the value of a FEEL text, when the text says it: an entry of a context then has that type.
+    const walk = (e: Expression | undefined, expected?: ItemDefinition): ItemDefinition | undefined => {
+      if (!e) return undefined;
       if (e.kind === 'literal') {
-        e.text = change(e.text).text;
+        const r = change(e.text, undefined, true);
+        e.text = r.text;
         // text that builds a value of the type with a key for the field (`{age: 40}`): the key is not changed here
         if (expected === owner && keyOfContext.test(e.text)) doubt = true;
+        return r.type;
       } else if (e.kind === 'decisionTable') {
         const inputTypes = e.inputs.map(i => { const r = change(i.expression.text, undefined, true); i.expression.text = r.text; return r.type ?? struct(i.expression.typeRef); });
         for (const o of e.outputs) {
@@ -114,8 +129,8 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
       } else if (e.kind === 'function') within(withParameters(e.parameters), () => walk(e.body, expected));
       else if (e.kind === 'context') {
         // an entry can use the entries before it
-        const names: Names = new Map(locals);
-        within(names, () => { for (const entry of e.entries) { walk(entry.expression, entry.variable?.name ? struct(entry.variable.typeRef) : expected); if (entry.variable?.name) names.set(entry.variable.name, struct(entry.variable.typeRef)); } });
+        const names = derive();
+        within(names, () => { for (const entry of e.entries) { const got = walk(entry.expression, entry.variable?.name ? struct(entry.variable.typeRef) : expected); if (entry.variable?.name) declare(names, entry.variable.name, struct(entry.variable.typeRef) ?? (entry.variable.typeRef ? undefined : got)); } });
         // a context that builds a value of the type has an entry for the field: its name is not changed here
         if (expected === owner && !e.entries.some(x => !x.variable?.name) && e.entries.some(x => x.variable?.name === from)) doubt = true;
       }
@@ -127,13 +142,36 @@ export function renameField(model: DmnModel, tests: TestsDoc | null, owner: Item
         if (expected === owner) for (const c of e.columns) if (c.name === from) c.name = to;
       }
       else if (e.kind === 'invocation') { walk(e.callee); for (const b of e.bindings) walk(b.expression); }
+      else if (e.kind === 'conditional') { walk(e.if.expression); walk(e.then.expression, expected); walk(e.else.expression, expected); }
+      else if (e.kind === 'filter' || e.kind === 'for' || e.kind === 'some' || e.kind === 'every') {
+        // the type of one item: the type of the box "in", or the type that its text has
+        let of = struct(e.in.typeRef);
+        const list = e.in.expression;
+        if (list?.kind === 'literal') { const r = change(list.text, undefined, true); list.text = r.text; of = r.type ?? of ?? struct(list.typeRef); }
+        else { walk(list); of ??= struct(list?.typeRef); }
+        if (e.kind === 'filter') {
+          // in the test, a field of the item is a name with nothing in front
+          const outer = item;
+          item = { type: of };
+          // from here, a new name is a name inside the test
+          const names: Names = new Map(locals);
+          insideOf.set(names, new Map());
+          try { within(names, () => walk(e.match.expression)); } finally { item = outer; }
+        } else {
+          const names = derive();
+          declare(names, e.variable.trim() || 'item', of);
+          within(names, () => walk(e.body.expression));
+        }
+      }
       else if (e.kind === 'unsupported') {
-        // A boxed loop gives a name to each item, and a boxed filter reads the fields of each item with no name
-        // in front. Their text is not changed: the element is named when the text has the field name in it.
+        // A boxed loop or filter with a shape that is not known is kept as XML. A loop gives a name to each item, and a
+        // filter reads the fields of each item with no name in front. Their text is not changed: the element is named
+        // when the text has the field name in it.
         const xml = JSON.stringify(e.xml);
         if (!/iteratorVariable|"(?:\w+:)?(?:filter|for|some|every)"/.test(xml)) walkXml(e.xml as XmlLike);
         else if (xml.includes(from)) doubt = true;
       }
+      return undefined;
     };
     // for a BKM, `exprOf` gives the body: its parameters are on the function around it
     within(withParameters(el.kind === 'bkm' ? el.encapsulatedLogic?.parameters : undefined), () => walk(expr, 'variable' in el ? struct(el.variable?.typeRef) : undefined));

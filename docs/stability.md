@@ -11,9 +11,9 @@ What is not in this document is not a promise. It can change in any version, wit
 
 | File | The promise |
 |---|---|
-| `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. |
+| `<name>.dmn` | The workbench reads DMN 1.1 to 1.6 and writes DMN 1.6. It keeps what it does not edit: the extension elements, the boxed expressions that it cannot edit, Java and PMML functions, and the diagram of other tools. The ids of elements stay the same on a save. Since version 1.1 it edits the boxed conditional, filter, for, some and every of the standard shape: a save of a model that has them, with no change, writes them as they were. |
 | `<name>.tests.yaml` | The format of [tests-file.md](tests-file.md): the keys `model`, `cases`, `name`, `description`, `inputs` and `expect`, and the rules for how a result is compared. A save keeps the comments and the layout of the file. |
-| `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. |
+| `<name>.wizard.yaml` | The format of [wizard-sidecar.md](wizard-sidecar.md) with `schemaVersion: 1`, in form mode and in guided mode. A new key can come in 1.x. A key of today keeps its meaning. New in 1.1: `language` and `results.fields`. |
 
 Files with the ending `.yml` are read and written as the files with the ending `.yaml`.
 
@@ -27,6 +27,23 @@ Files with the ending `.yml` are read and written as the files with the ending `
 
 The source of a rule stays a mark in text in 1.x. It does not move to other data in the file.
 
+### Source data (since version 1.1)
+
+A model file can also say more about a source than the mark can hold: the document, a web address and a
+quote. This data is an addition. The mark is still there, and it still decides.
+
+| What | Where in the file | The promise |
+|---|---|---|
+| The namespace | `https://thomasrohde.github.io/dmn-workbench/ns/1`, declared on the root element, with the prefix `dmnwb` when it is free | It does not change in 1.x. |
+| The sources of a decision or a BKM, and of the rules of its table | `<dmnwb:sources>` in the `extensionElements` of the decision or the BKM. Each `<dmnwb:source>` has `clause`, and can have `document` (`#` and the id of a knowledge source), `href` and a child `<dmnwb:quote>`. With `rule` (the id of the rule) it is a source of that rule. | These names keep their meaning. A new attribute can come in 1.x. |
+| The document of a knowledge source | The web address is the standard attribute `locationURI`. The version is `<dmnwb:document version="..."/>` in its `extensionElements`. | The same. |
+
+- A model with no source data is not changed by a save: the namespace is declared only when there is data.
+- When the mark of a rule and its data name different clauses, the mark wins. The data is not used, and
+  `get_coverage` says so with `sourceDataIgnored`.
+- Version 1.0 keeps this data when it saves a model, because it keeps the extension elements of an element.
+  It does not show it.
+
 ## The actions for an assistant
 
 The names of the actions, their fields and the names of the operations of `propose_change` are the list in
@@ -37,6 +54,11 @@ The names of the actions, their fields and the names of the operations of `propo
 - An answer can get new fields. A field of an answer of today keeps its name.
 - A change of the model, the tests or the sidecar by an assistant is always a proposal. The user accepts or
   rejects it. No action writes without that step.
+- Since version 1.1, the problems of `validate_model` and `get_state` cover the imported models too. Such a
+  problem has `importedModel` (the name of the import), and its message starts with "In the imported model".
+- Since version 1.1, `validate_model` has the list `typeWarnings`. A type warning stays a warning in 1.x: it
+  does not become an error, and it never stops a save, a test case or a proposal. The text of a warning,
+  and the places that get one, can change.
 
 The same list is what the MCP server of the desktop app offers as tools ([mcp-server.md](mcp-server.md)).
 
@@ -45,6 +67,8 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 - A built wizard is one HTML file. It makes no network request, and it runs from a file, from a web
   server and in a frame (for example in Microsoft Teams or SharePoint).
 - A wizard that was built with one version keeps working: the file has its own copy of the engine.
+- The codes of `language` (`en`, `da`, `sv`, `nb`, `de`) keep their meaning, and a word in `labels` always
+  wins. The exact words of a word list are not a promise: a later version can choose a better word.
 - The message of the Submit button is the one in [wizard-sidecar.md](wizard-sidecar.md), part "Submit":
   `type: 'dmn-wizard:submit'` with `version: 1`, and the answer `type: 'dmn-wizard:submitted'`. A new
   field can come. A field of today keeps its name. A change of the shape gets a new `version`.
@@ -55,7 +79,8 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 |---|---|
 | GitHub Copilot app, version 1.5 and later | The canvas extension, with all functions. |
 | GitHub Copilot app, version 1.1.30 | The canvas extension starts in a second way for this version. It stays until a 1.x version says in the change log that 1.5 is the oldest app. |
-| Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. |
+| Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. Since version 1.1 the app updates itself: each release has the update list `latest.yml` and the installer under the name `DMN-Workbench-Setup-<version>.exe`, so that an app of an older 1.x version finds it. |
+| Desktop app for Linux (x64), since version 1.1 | The AppImage and the deb package of each release. The AppImage updates itself, with the update list `latest-linux.yml`. Tests start the app on Linux, but the project has no Linux computer where a person looks at it. |
 | A browser, Microsoft Teams, SharePoint | The built wizard (see above). |
 
 ## What is not promised
@@ -72,18 +97,21 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 
 These are the limits that a new user meets first. The full list is in [TODO.md](../TODO.md), part "Later".
 
-- **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 124 results (the largest groups:
-  flags of regular expressions in `matches`, Java functions, some type conversions, the equality of time
-  zones). Java and PMML functions are kept in the file but not evaluated.
-- **Boxed expressions.** Conditional, filter, for, some and every are evaluated, but the workbench shows them
-  and cannot edit them.
-- **No static types for FEEL.** A type error shows when a test case runs, not while you type.
+- **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
+  functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
+  field fits its type (the field counts as null), where the standard asks for null.
+- **Static types for FEEL are warnings, and they are not complete.** The engine warns where the types surely
+  do not fit. It says nothing where it cannot know the type (an input with no type, the test of a boxed
+  filter), so a text with no warning can still have a type fault.
 - **The gap and overlap check** of a decision table answers "cannot be checked" for some tables (text that is
-  compared with `<`, very large numbers). For a table with the hit policy COLLECT, a gap can be a correct
-  answer: an empty list.
+  compared with `<`, very large numbers).
 - **Imported models** are read only in the model that imports them, and only files of the workspace load.
-- **The wizard** saves nothing between visits, and its built-in words are English (a sidecar can replace
-  them).
-- **One window.** A view cannot be moved to a window of its own yet.
+  An imported decision service is one box on the Map: its decisions are listed in Focus.
+- **The wizard** saves nothing between visits. Its built-in words are in English, Danish, Swedish,
+  Norwegian and German; the messages of the engine about a wrong value are in English.
+- **A view in a window of its own** (since version 1.1) works in the desktop app and in a browser. The
+  Copilot app can refuse a second window: then the view stays in the workbench and the button is not shown.
+  A window holds one view. It is not opened again at the next start, and a tab cannot be dragged from one
+  window to the other.
 - **Two copies of the extension** (for the computer and in the project folder): the Copilot app then does
   not open the canvas. Remove one copy.

@@ -173,6 +173,10 @@ function ImportRow({ s, imp }: { s: State; imp: DmnImport }) {
   const [name, setName] = useState(imp.name);
   const [choosing, setChoosing] = useState<ModelIndexEntry[] | null | false>(false);
   const [uses, setUses] = useState<ImportUse[] | null>(null);
+  /** A file that was chosen and that has another namespace than the import: the user says yes first. */
+  const [other, setOther] = useState<ModelIndexEntry | null>(null);
+  /** The problems that the imported model has itself. */
+  const own = s.issues.filter(i => i.modelNamespace === imp.namespace);
   // when the import gets another name (a rename, an undo), the box shows it; what the user types is not touched otherwise
   const shownFor = useRef(imp.name);
   useEffect(() => { if (shownFor.current !== imp.name) { shownFor.current = imp.name; setName(imp.name); } }, [imp.name]);
@@ -209,7 +213,30 @@ function ImportRow({ s, imp }: { s: State; imp: DmnImport }) {
       </div>
       {choosing !== false && (
         <FilePicker label={`The file of the import “${imp.name}”`} files={choosing} action="Use this file" onCancel={() => setChoosing(false)}
-          onPick={async path => { if (await chooseImportFile(key, path)) setChoosing(false); }} />
+          onPick={async path => {
+            const file = (choosing || []).find(f => f.path === path);
+            if (file?.namespace && file.namespace !== imp.namespace) { setOther(file); return; }
+            if (await chooseImportFile(key, path)) setChoosing(false);
+          }} />
+      )}
+      {other && (
+        <div class="imp-uses" role="alertdialog" aria-label={`The file ${other.path} has another namespace`} data-import-namespace>
+          <p><b>The file “{other.path}” has another namespace.</b></p>
+          <p class="muted small">The import “{imp.name}” has the namespace <span class="mono">{imp.namespace}</span>. The file is the model “{other.name || fileName(other.path)}” with the namespace <span class="mono">{other.namespace}</span>. If you use this file, the import takes its namespace. The lines and the nodes on the Map then point to the elements of this file that have the same ids. An element that this file does not have shows as “not found”. Undo brings the old namespace back.</p>
+          <div class="row">
+            <button class="btn sm primary" data-import-take onClick={async () => { const path = other.path; if (await chooseImportFile(key, path)) { setOther(null); setChoosing(false); } }}>Use this file and its namespace</button>
+            <button class="btn sm" data-import-keep onClick={() => setOther(null)}>Keep the namespace</button>
+          </div>
+        </div>
+      )}
+      {state === 'loaded' && own.length > 0 && (
+        <div class="imp-own" data-import-own-problems>
+          <p><b>This model has {own.length} {own.length === 1 ? 'problem' : 'problems'} of its own.</b> Open it to correct {own.length === 1 ? 'it' : 'them'}.</p>
+          <ul class="issues">
+            {own.slice(0, 4).map(i => <li class={i.severity}><IconWarn /><span>{i.elementName ? <b>{i.elementName}: </b> : null}{i.message}</span></li>)}
+            {own.length > 4 && <li class="muted">and {own.length - 4} more</li>}
+          </ul>
+        </div>
       )}
       {uses && (
         <div class="imp-uses" role="alertdialog" aria-label={`The import ${imp.name} is still used`} data-import-uses>
@@ -272,8 +299,9 @@ export function RailImportedMenu({ s, narrow }: { s: State; narrow?: boolean }) 
   useEffect(() => {
     if (!open) return;
     const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    window.addEventListener('mousedown', away);
-    return () => window.removeEventListener('mousedown', away);
+    const win = ref.current?.ownerDocument.defaultView ?? window;
+    win.addEventListener('mousedown', away);
+    return () => win.removeEventListener('mousedown', away);
   }, [open]);
   if (!list.length) return null;
   const on = list.filter(d => s.railImported.includes(d.id)).length;

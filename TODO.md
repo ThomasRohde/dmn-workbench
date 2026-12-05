@@ -14,6 +14,21 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 ## Now
 
+**Version 1.1.0** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan is at
+https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of
+it is in ONE pull request, from the branch `feat/release-1.1`: the gap check for tables that collect,
+sources as data, the TCK groups, the automatic update and Linux for the desktop app, the page "Code
+signing policy", the editors for the boxed if, filter, for, some and every, type warnings for FEEL, the
+five points for imported models, the wizard (drag, search, `language` with four more languages,
+`results.fields`), and a view in a window of its own. Left: the merge and the release 1.1.0.
+
+Checks by Thomas after 1.1.0, each one time: (1) the application to the SignPath Foundation, with
+`docs/code-signing-policy.md` and sign-in with two factors on GitHub; (2) the desktop app 1.1.0 finds the
+next version by itself; (3) a boxed "for" and a type warning in the Copilot app; (4) a Danish wizard in
+Teams; (5) a person who knows the language reads each word list of the wizard one time
+(`packages/wizard/src/words`); (6) a view in a window of its own on a second screen, in the desktop app
+and in the Copilot app; (7) a look at the Linux app.
+
 **Version 1.0.0** (Thomas, 5 December 2026: "Proceed to implement. When all done and lights are green
 cut 1.0.0"). The plan is at https://claude.ai/artifact/W7EnkuasxeafXHqrT77Ewu: about 20 small pull
 requests (faults, quality gates, documents, two worked examples in `examples/`, the part "Examples" of
@@ -46,22 +61,18 @@ the Copilot command line with the MCP server of the desktop app, on the PSD2 tex
 diagram, and the report came at the end. Two faults: the assistant did not show the clause list
 and did not wait, and it wrote all 11 decisions as FEEL expressions. Version 0.8.0 has firmer
 skill text for both. Left: the same check with version 0.8.0.
-- **7. Tiled window layout: a view in a window of its own.** The tiled layout is built and is the
-  default (the layout button of the top bar, `packages/workbench/src/components/TilesView.tsx`,
-  test part `ONLY=tiles`), with a maximize button on each group. The view is kept in a file of the
-  user (`packages/host-core/src/view-store.ts`). Not seen by a person yet: the new bar of the
-  desktop app, and that the canvas in the Copilot app gets its layout back after a new start. Left out on purpose: a view in a window of its own, for a second
-  screen (asked by Thomas). The trial showed that dockview can do it (`addPopoutGroup` with an
-  empty page of the same origin), but the review found that the workbench is not ready: it works on
-  the one page in about 40 places (`window` and `document`). Needed before the button comes back:
-  (a) the menus, the dialogs, the value viewer and the toasts must show in the window where the
-  user is (now they are all in `App.tsx`, on the main page); (b) the editors: draw the view again
-  in the new window, so that CodeMirror has the right document, and give `tooltips` the body of
-  that document (`feel-editor.ts`, `sidecar-editor.ts`); (c) the keys (Ctrl S, Ctrl K, Ctrl Z) and
-  the drags that listen on `window` (the Map, the dividers, the decision table); (d) the desktop
-  app: `guard` in `packages/host-desktop/src/main.ts` must allow that one page, and the canvas of
-  Copilot may stop `window.open`: then hide the button there. Also left: the web page (`site/`)
-  does not name the tiles.
+- **7. Tiled window layout.** The tiled layout is built and is the default (the layout button of the top
+  bar, `packages/workbench/src/components/TilesView.tsx`, test part `ONLY=tiles`), with a maximize button
+  on each group. The view is kept in a file of the user (`packages/host-core/src/view-store.ts`). Not seen
+  by a person yet: the new bar of the desktop app, and that the canvas in the Copilot app gets its layout
+  back after a new start.
+  A view in a window of its own is built too (version 1.1): `components/Popout.tsx` draws the view again
+  in the page `popout.html`, `windows.ts` knows the windows (the window where the user is, a listener on
+  each window), `components/Overlays.tsx` shows the menus, the dialogs and the messages in the window
+  where the user is, and `guard` in `packages/host-desktop/src/main.ts` allows that one page. Its limits:
+  a window holds one view; a window is not opened again at the next start; a tab cannot be dragged from
+  one window to the other; when the app gives no window (the Copilot app may do so: not seen yet), the
+  button hides after the first try, and the mark `dmnwb.popout` in the kept view holds that.
 
 - **The desktop app: checks by Thomas.** The desktop app is built
   (`packages/host-desktop`, `packages/host-mcp`, `docs/desktop-app.md`, `docs/mcp-server.md`; the
@@ -75,8 +86,11 @@ skill text for both. Left: the same check with version 0.8.0.
   `electron-builder` than 26.18.1 (looked on 5 December 2026). Take a newer one when it comes. CI checks the
   packages that run (`npm audit --omit=dev`): they have no warning. The warning "Unsupported engine" of `npm ci` comes from `vitest` on Node 25: it supports Node
   22, 24 and 26.
-- **The desktop app: later.** Sign the installer (Windows shows a warning now). Automatic update.
-  macOS and Linux.
+- **The desktop app: later.** Sign the installer (Windows shows a warning now): Thomas applies to
+  the SignPath Foundation with `docs/code-signing-policy.md`, and when it says yes, the release
+  workflow gets a signing step. macOS waits for the Apple Developer Program. A person must look at
+  the Linux app one time (CI starts it, no person has seen it). The key for the update list is made
+  (`scripts/update-key.mjs`; the secret `UPDATE_SIGNING_KEY`, the public part in `update-keys.json`).
 
 - **Copilot in the app: one check left** (Thomas). Confirmed in the Copilot app on 2 December
   2026: "Explain this decision", a proposal for "Add test cases for the limits", "Simplify the
@@ -127,9 +141,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Engine
 
-- DMN TCK, level 3: 124 results still fail (the largest groups: regular-expression flags in
-  `matches`, Java functions, some type conversions, time zone equality). 18 are skipped because
-  they call a BKM or decision service directly.
+- DMN TCK, level 3: 20 results still fail (14 need Java functions; 4 ask that a context with a
+  missing field does not fit its type, and the engine takes a missing field as null on purpose; 1
+  gives a value as input for an imported decision; 1 expects `exp(-1)` with 8 digits). 18 are
+  skipped because they call a BKM or decision service directly.
 - The gap and overlap check answers "cannot be checked" for: text compared with `<` or a range,
   numbers with more than 15 digits or beyond 2^53, a column that only tests for null, and tables with
   very many different limits. It could sample these cases.
@@ -140,37 +155,42 @@ Known limits and gaps, by part. None of them stops the use of the product.
   number that is too large or too small for a binary number (beyond about 1e308, or nearer to 0
   than about 1e-308) they give null with a clear problem. A decimal-aware version would give a result.
 - Java and PMML functions are kept in the file but not evaluated.
-- The boxed expressions conditional, filter, for, some and every are evaluated, but the model keeps
-  them as XML and the workbench cannot edit them. `get_element` shows their parts and their XML.
-- Static types for FEEL expressions (to show type errors while typing) do not exist.
+- A boxed conditional, filter, for, some or every with a shape that is not of the standard (two
+  expressions in one box, an attribute that is not known) is kept as XML and evaluated, but the workbench
+  cannot edit it. The test of a boxed filter is checked for its grammar only: a name that is not known
+  there can be a field of an item.
+- The static types for FEEL (version 1.1) say nothing where the type is not known: an input or a decision
+  with a type that is not declared and cannot be read from the logic, a list with values of more than one
+  type, the test of a boxed filter in an editor, an element of an imported model with an import of two
+  levels. A type written as `context<...>`, `function<...>` or `range<...>` counts as not known.
 
 ### Workbench
 
-- From the two worked examples (5 December 2026), not done: the labels of the fields of a group result
-  cannot be set in the sidecar (the names of the model show); the guided wizard takes no empty text for a
-  label (`labels.noChecks: ''`), and a guided question is a choice only; a Markdown note shows no table; the
+- From the two worked examples (5 December 2026), not done: a guided question is a choice only; the
   exports (documentation, diagram) have no command line and no action, only the Export dialog.
+- A table in a Markdown note has no cells that span, and the picture of the diagram and the documentation
+  show each row as one line of text.
 - Two copies of the extension (for the computer, in the project folder, or in the plugin): the app says that
   the canvas "dmn-workbench" is provided by multiple extensions, and the canvas does not open. The program
   cannot tell the user: the extension starts only when its canvas opens, and in this case it never opens. The
   README, the README of the extension and the web page say what to do (looked at on 5 December 2026).
 - The rename of a type field changes the uses that it can read for sure, and names the other elements. It does
   not see a value of the type that FEEL text builds inside another value (a context in a context, an argument
-  of a boxed invocation). Boxed loops and boxed filters are named, not changed. A full answer needs static
-  FEEL types.
+  of a boxed invocation). In the test of a boxed filter a field is changed when the model says the type of the
+  list; else the element is named. A full answer needs static FEEL types.
 - Imported models, what is missing or weak:
-  - Imported elements are read only, and lines between two imported elements are not drawn on the Map.
+  - Imported elements are read only. The Map shows the line between two imported elements (version 1.1), and
+    it cannot be changed here.
   - Only files of the workspace are loaded. A web address in `locationURI` is not.
-  - The list of problems covers the open model. An imported model shows its own problems only when it is opened.
   - Removing an import does not touch FEEL text; a rename of an import is a text replace with rules (as element renames).
-  - "Try it" and the list of calls do not show for an imported BKM in Focus; an imported decision service shows as a
-    plain box without its decisions.
-  - The wizard starter (`Create sidecar`) makes steps for the inputs of the model only; the wizard still asks for
-    imported inputs. A rename of an import updates input and decision names in the sidecar, not field paths.
-  - A model that is imported under two names shows its elements under the first name on the Map.
+  - An imported decision service is one box on the Map with the names of its output decisions. Its decisions are
+    listed in Focus. The Map does not draw the frame with the decisions inside it.
+  - A model that is imported under two names: its elements are in the lists under each name. On the Map an
+    element is one node with the first name, and the node says the other name under it.
   - Imported models are not part of undo: a change of an imported file on disk is loaded at once.
-  - When "Choose the file…" picks a file with another namespace, the import takes that namespace without asking.
-  - Columns for imported results in the test rail are kept in the browser (local storage), not in a file.
+  - Columns for imported results in the test rail are kept with the view of the user: in the view file in the
+    Copilot app and the desktop app, in the store of the browser for the dev server. They are not in the
+    workspace, so another user does not get them.
 - Decision table: the text of a merged cell sits at the top of the group, not in the middle. A split
   cell is forgotten when another table opens. No sticky header for large tables.
 - Decision service frames on the Map cannot be resized by hand; auto layout can put other nodes
@@ -192,12 +212,18 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ### Wizard
 
-- Lists: rows move with the keyboard only (Alt+Arrow); no drag and drop; no search in long lists.
+- Lists: a drag moves an item inside its own list only, and not while a search hides items. The search of
+  a long choice list is a box over the list; a choice list in a row of a table has none.
 - Without a sidecar the item line and the headline of the result are guesses from field names.
 - No saving between visits. The record carries the answer log, but there is no "paste a log" screen
   in the built HTML file.
 - In a sandboxed frame, Download shows the text instead, and Print is off.
-- Built-in words are English only (the sidecar can replace them).
+- Built-in words: English, Danish, Swedish, Norwegian and German (`language`). A person who knows the
+  language should read each word list once. What stays English in every language: the messages of the
+  engine about a wrong value, the names from the model, a few technical lines of the record (the lines with
+  the model and the versions), and the fallback texts of a guided wizard that the sidecar must give anyway.
+  The word for one item of a list comes from the English name of the list; in another language set
+  `itemName`. Dates and numbers follow the system of the user, not the language of the sidecar.
 - More export targets from the first plan: Microsoft Power Platform. A wizard in a frame can now send its
   result to the parent page (`export.submit`), and that page can save it to a SharePoint list.
 

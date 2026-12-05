@@ -145,7 +145,7 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
     autocompletion({ override: [source], activateOnTyping: true, icons: false, defaultKeymap: true, maxRenderedOptions: 60 }),
     hover,
     keymap.of([...closeBracketsKeymap, ...completionKeymap, ...defaultKeymap]),
-    tooltips({ parent: document.body }),
+    tooltips({ parent: opts.parent.ownerDocument.body }),
     EditorView.lineWrapping,
     EditorState.readOnly.of(!!opts.readOnly),
     EditorView.contentAttributes.of({ 'aria-label': 'Wizard sidecar, YAML', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),

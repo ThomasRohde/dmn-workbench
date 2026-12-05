@@ -6,10 +6,17 @@
  * ("Art. 16(b): ..."), and "Source: ..." in a description or in a note on the diagram. A note that starts with
  * "Assumption:" marks a rule that the text does not have. A line "Assumption: ..." in the description of a
  * decision, a function or an input, or in a note on the diagram, marks an assumption of that element.
+ *
+ * Since version 1.1 a source can also be data (see `sources.ts`): the document, a web address and a quote. The
+ * text mark still decides which clause a rule has. The data only adds to it.
  */
 import type { DecisionTable, DmnModel, EvaluationResult } from './engine';
 import { exprOf, linksOf, neighbours, nodeLabel, KIND_LABEL } from './model-ops';
 import { warningsOf, type CaseNotes } from './input-check';
+import { elementSources, isAssumption, readSources, ruleSources, sourceOfNote, sourcesInText, type SourceDetail } from './sources';
+
+export { isAssumption, sourceOfNote, sourcesInText };
+export type { SourceDetail };
 
 type Results = ({ evaluation: EvaluationResult | null; notes?: CaseNotes } | undefined)[];
 interface Tests { cases: { name: string; expect?: Record<string, unknown> }[] }
@@ -18,6 +25,10 @@ export interface RuleCoverage {
   rule: number;
   note?: string;
   source?: string;
+  /** Only when the rule has source data: each source with its document, its web address and its quote. */
+  sources?: SourceDetail[];
+  /** True when the rule has source data, but the mark in its note names another clause. The text wins, and the data is not used. */
+  sourceDataIgnored?: boolean;
   assumption: boolean;
   /** The count of the test cases that reach the rule: every input cell of the rule matches. */
   testCases: number;
@@ -31,12 +42,14 @@ export interface TableCoverage { element: string; elementId: string; kind: strin
 export interface ElementCoverage {
   element: string; elementId: string; kind: string; logic: string;
   description?: string; source?: string;
+  /** Only when the element has source data: each source with its document, its web address and its quote. */
+  sources?: SourceDetail[];
   /** For a decision: the test cases that expect a value for it. */
   expectedBy?: number;
   /** The test cases that evaluate it. For a function: the cases with a call of it. */
   evaluatedBy: number;
 }
-export interface SourceUse { source: string; rules: { element: string; rule: number }[]; elements: string[]; testCases: string[] }
+export interface SourceUse { source: string; /** From the source data, when there is some: the name of the knowledge source and the web address. */ document?: string; href?: string; rules: { element: string; rule: number }[]; elements: string[]; testCases: string[] }
 export interface Coverage {
   summary: {
     testCases: number; testCasesWithWarnings: number;
@@ -56,20 +69,6 @@ export interface Coverage {
 
 const MAX_NAMES = 8;
 const clean = (s: string | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
-export const isAssumption = (note: string) => /^assumption\b\s*:/i.test(note.trim());
-/** The reference at the start of a note: the text up to the first colon, when it is short enough to be a reference. */
-export function sourceOfNote(note: string): string | undefined {
-  const text = clean(note);
-  if (!text || isAssumption(text)) return undefined;
-  const m = /^([^:]{1,60}):(?!\/\/)/.exec(text);
-  return m ? m[1].trim() || undefined : undefined;
-}
-/** "Source: ..." in a description or a note: the text up to the end of the line. */
-export function sourcesInText(text: string | undefined): string[] {
-  const out: string[] = [];
-  for (const m of (text ?? '').matchAll(/\bsources?\s*:\s*([^\n]+)/gi)) { const s = clean(m[1]).replace(/[.;]$/, ''); if (s) out.push(s); }
-  return out;
-}
 
 /** "Assumption: ..." in a description or a note: each one up to the end of its line. */
 export function assumptionsInText(text: string | undefined): string[] {
@@ -84,12 +83,16 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
   const tables: TableCoverage[] = [];
   const elements: ElementCoverage[] = [];
   const sources = new Map<string, SourceUse>();
-  const use = (source: string) => {
-    const key = source.toLowerCase();
+  // One entry for a clause of a document: "Art. 1" of one policy and "Art. 1" of another policy are two entries.
+  // `detail`: the source data of this use, when there is some (the document and the web address).
+  const use = (source: string, detail?: SourceDetail) => {
+    const key = source.toLowerCase() + '\n' + (detail?.document ?? '').toLowerCase();
     let s = sources.get(key);
-    if (!s) sources.set(key, (s = { source, rules: [], elements: [], testCases: [] }));
+    if (!s) sources.set(key, (s = { source, ...(detail?.document ? { document: detail.document } : {}), rules: [], elements: [], testCases: [] }));
+    if (detail?.href && !s.href) s.href = detail.href;
     return s;
   };
+  const same = (a: string, b: string) => a.replace(/[.;]$/, '').toLowerCase() === b.replace(/[.;]$/, '').toLowerCase();
 
   for (const el of model.drgElements) {
     if (el.kind !== 'decision' && el.kind !== 'bkm') continue;
@@ -116,7 +119,9 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     const texts = [el.description, ...links.filter(l => l.kind === 'association' && (l.source === el.id || l.target === el.id))
       .map(l => model.artifacts.find(a => a.kind === 'textAnnotation' && (a.id === l.source || a.id === l.target))).map(a => (a as { text?: string } | undefined)?.text)];
     const found = [...texts.flatMap(sourcesInText), ...neighbours(model, el.id).authorities.map(nodeLabel)].filter(Boolean);
-    for (const s of new Set(found)) use(s).elements.push(name);
+    const data = readSources(model, el);
+    const ownSources = elementSources(model, el, data).sources.filter(d => d.document || d.href || d.quote);
+    for (const s of new Set(found)) use(s, ownSources.find(d => same(d.clause, s))).elements.push(name);
 
     const evaluatedBy = tests.cases.filter((_, i) => {
       const ev = results[i]?.evaluation;
@@ -126,6 +131,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
       element: name, elementId: el.id, kind: KIND_LABEL[el.kind] ?? el.kind,
       logic: !expr ? 'none' : expr.kind === 'decisionTable' ? 'decision table' : expr.kind === 'literal' ? 'FEEL expression' : expr.kind,
       description: clean(el.description) || undefined, source: found.length ? [...new Set(found)].join('; ') : undefined,
+      ...(ownSources.length ? { sources: ownSources } : {}),
       ...(el.kind === 'decision' ? { expectedBy: tests.cases.filter(c => c.expect && name in c.expect).length } : {}),
       evaluatedBy,
     });
@@ -146,9 +152,13 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
       rules: t.rules.map((rule, r): RuleCoverage => {
         const note = clean(rule.annotationEntries.filter(Boolean).join('; '));
         const source = sourceOfNote(note);
-        if (source) use(source).rules.push({ element: name, rule: r + 1 });
+        const own = ruleSources(model, el, rule, data);
+        const details = own.sources.filter(d => d.document || d.href || d.quote);
+        if (source) use(source, own.sources.length === 1 ? details[0] : undefined).rules.push({ element: name, rule: r + 1 });
+        // a rule with two clauses ("Art. 11, Art. 16") is listed under each clause too
+        if (own.sources.length > 1) for (const d of details) use(d.clause, d).rules.push({ element: name, rule: r + 1 });
         return {
-          rule: r + 1, ...(note ? { note } : {}), ...(source ? { source } : {}), assumption: isAssumption(note),
+          rule: r + 1, ...(note ? { note } : {}), ...(source ? { source } : {}), ...(details.length ? { sources: details } : {}), ...(own.ignored ? { sourceDataIgnored: true } : {}), assumption: isAssumption(note),
           testCases: reached[r].length, reachedBy: reached[r].slice(0, MAX_NAMES),
           ...(reached[r].length > MAX_NAMES ? { moreTestCases: reached[r].length - MAX_NAMES } : {}),
           givesTheResultIn: gives[r],
@@ -157,6 +167,18 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     });
   }
 
+  // A use with no source data (the clause as text only) goes to the entry of its document, when one document
+  // only has that clause in this model.
+  for (const [key, bare] of [...sources]) {
+    if (bare.document) continue;
+    const withDocument = [...sources.values()].filter(s => s.document && s.source.toLowerCase() === bare.source.toLowerCase());
+    if (withDocument.length !== 1) continue;
+    const to = withDocument[0];
+    to.rules.push(...bare.rules);
+    to.elements.push(...bare.elements);
+    if (!to.href && bare.href) to.href = bare.href;
+    sources.delete(key);
+  }
   // a test case carries a source by the reference at the start of its name: "Art. 16(b) at the limit"
   for (const s of sources.values()) s.testCases = tests.cases.map(c => c.name).filter(n => n.toLowerCase().startsWith(s.source.toLowerCase()));
 
@@ -178,7 +200,7 @@ export function coverage(model: DmnModel, tests: Tests, results: Results, onlyId
     rulesWithNoSource: rules.filter(r => !r.note).map(r => ({ element: r.element, rule: r.rule })),
     assumptions: [...rules.filter(r => r.assumption).map(r => ({ element: r.element, rule: r.rule, note: r.note! })), ...inTexts],
     elementsWithNoSource: elements.filter(e => e.logic !== 'none' && !e.source).map(e => e.element),
-    sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true })),
+    sources: [...sources.values()].sort((a, b) => a.source.localeCompare(b.source, 'en', { numeric: true }) || (a.document ?? '').localeCompare(b.document ?? '')),
   };
   out.summary.rulesWithNoTest = out.rulesWithNoTest.length;
   out.summary.rulesWithNoSource = out.rulesWithNoSource.length;

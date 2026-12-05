@@ -8,6 +8,7 @@ export const IconUndo = icon(<><path d="M5.5 3.5 2.5 6.5l3 3" /><path d="M2.5 6.
 export const IconRedo = icon(<><path d="m10.5 3.5 3 3-3 3" /><path d="M13.5 6.5h-7a4 4 0 0 0 0 8H9" /></>);
 export const IconSearch = icon(<><circle cx="7" cy="7" r="4.5" /><path d="m10.5 10.5 3.5 3.5" /></>);
 export const IconPlus = icon(<path d="M8 3v10M3 8h10" />);
+export const IconQuote = icon(<><path d="M3 3.5h10v7H8l-3 2.5v-2.5H3z" /><path d="M5.5 6h5M5.5 8h3" /></>);
 export const IconTrash = icon(<><path d="M2.5 4.5h11M6.5 4.5v-2h3v2M4 4.5l.7 9h6.6l.7-9" /></>);
 export const IconCopy = icon(<><rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M10.5 5.5v-3h-8v8h3" /></>);
 export const IconEdit = icon(<><path d="m10.5 2.5 3 3-8 8h-3v-3z" /></>);

@@ -174,7 +174,7 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(600);
     check('tiles: after a reload the same views and groups are there', JSON.stringify((await tabs()).sort()) === tabsBefore && (await groups()) === groupsAfter, JSON.stringify(await tabs()));
 
-    check('tiles: a group has one button, to maximize', (await page.locator('.tiles .tile-actions button').count()) === (await groups()));
+    check('tiles: a group has two buttons: a window of its own, and maximize', (await page.locator('.tiles .tile-actions [data-tile-max]').count()) === (await groups()) && (await page.locator('.tiles .tile-actions button').count()) === 2 * (await groups()));
 
     // Shift and a drag makes no group that floats over the others
     const groupsNow = await groups();
@@ -224,6 +224,137 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.keyboard.press('Alt+6');
     await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
     check('tiles: Alt 6 shows the tiles', true);
+
+    // ---- a view in a window of its own
+    await layoutMenu(true);
+    await page.click('[data-layout-reset]');
+    await layoutMenu(false);
+    await page.evaluate(() => window.__workbench.setTheme('light'));
+    const windowButton = '.dv-groupview:has(.tile-focus) [data-tile-window]';
+    await page.waitForSelector(windowButton);
+    const popOut = async () => {
+      const [pop] = await Promise.all([context.waitForEvent('page'), page.click(windowButton)]);
+      pop.on('pageerror', e => errors.push('window: ' + e.message));
+      pop.on('console', m => { if (m.type() === 'error') errors.push('window: ' + m.text()); });
+      await pop.waitForSelector('.app.popout[data-popout="focus"] .tile-focus');
+      return pop;
+    };
+    check('window: each group of tiles has a button for a window of its own', (await page.locator('[data-tile-window]').count()) === (await groups()) && /window of its own/.test(await page.getAttribute(windowButton, 'aria-label')));
+    let pop = await popOut();
+    await page.waitForFunction(() => ![...document.querySelectorAll('.tiles .dv-tab')].some(t => t.textContent.trim() === 'Focus'));
+    check('window: Focus has a window of its own, and has left the tiles', JSON.stringify(await tabs()) === JSON.stringify(['Map', 'Tests']) && /popout\.html$/.test(new URL(pop.url()).pathname) && /^Focus · loan-pre-approval\.dmn · DMN Workbench$/.test(await pop.title()), `${JSON.stringify(await tabs())} ${await pop.title()}`);
+    await layoutMenu(true);
+    check('window: the layout menu counts the view in its window as open', (await page.getAttribute('[data-tile-view="focus"]', 'aria-checked')) === 'true');
+    await layoutMenu(false);
+
+    // the Map of the main window and Focus of the second window work on the same model
+    await page.click('[data-node="d_affordability"] .shape');
+    await pop.waitForSelector('.feel-editor .cm-content');
+    const editorHome = await pop.evaluate(() => { const cm = document.querySelector('.feel-editor .cm-editor'); return { here: cm.ownerDocument === document, styled: getComputedStyle(cm.querySelector('.cm-content')).whiteSpace !== 'normal', theme: document.documentElement.dataset.theme }; });
+    check('window: the code editor is drawn in the new window, with its styles and the theme', editorHome.here && editorHome.styled && editorHome.theme === 'light', JSON.stringify(editorHome));
+    const textOf = () => page.evaluate(() => window.__workbench.getState().model.drgElements.find(e => e.id === 'd_affordability').expression.text);
+    const before = await textOf();
+    await pop.click('.feel-editor .cm-content');
+    await pop.keyboard.press('Control+End');
+    await pop.keyboard.type(' + 1');
+    await page.waitForFunction(t => window.__workbench.getState().model.drgElements.find(e => e.id === 'd_affordability').expression.text !== t, before);
+    check('window: typing in the second window changes the model of the main window', (await textOf()) === before + ' + 1' && (await pop.title()).startsWith('• ') && (await page.title()).startsWith('• '), `${await textOf()} | ${await pop.title()}`);
+    // completion: the list shows in the window of the editor
+    await pop.keyboard.type(' + Appl');
+    await pop.waitForSelector('.cm-tooltip-autocomplete');
+    check('window: the completion list of the editor shows in the second window', (await pop.locator('.cm-tooltip-autocomplete').count()) === 1 && (await page.locator('.cm-tooltip-autocomplete').count()) === 0);
+    await pop.keyboard.press('Escape');
+    await shot('tiles-window-focus', pop);
+
+    // the keys of the workbench work in the second window, and what they open shows there
+    await pop.click('.popout-title');
+    await pop.keyboard.press('Control+z');
+    await pop.keyboard.press('Control+z');
+    await page.waitForFunction(t => window.__workbench.getState().model.drgElements.find(e => e.id === 'd_affordability').expression.text === t, before).catch(() => {});
+    check('window: Ctrl Z in the second window takes the change back', (await textOf()) === before, await textOf());
+    await pop.keyboard.press('Control+k');
+    await pop.waitForSelector('.dialog.goto');
+    check('window: Ctrl K opens "Go to" in the window where the user is', (await pop.locator('.dialog.goto').count()) === 1 && (await page.locator('.dialog.goto').count()) === 0);
+    await shot('tiles-window-goto', pop);
+    await pop.keyboard.press('Escape');
+    await pop.waitForSelector('.dialog.goto', { state: 'detached' });
+    await page.keyboard.press('Control+k');
+    await page.waitForSelector('.dialog.goto');
+    check('window: and in the main window when the user is there', (await pop.locator('.dialog.goto').count()) === 0);
+    await page.keyboard.press('Escape');
+    // a context menu of the second window shows there
+    await page.click('[data-node="d_risk"] .shape');
+    await pop.waitForSelector('.dt [data-r="0"][data-c="0"]');
+    await pop.locator('.dt [data-r="0"][data-c="0"]').click({ button: 'right' });
+    await pop.getByText('Sources of this rule…').waitFor();
+    check('window: a right click in the second window opens its menu there', (await page.getByText('Sources of this rule…').count()) === 0);
+    await shot('tiles-window-menu', pop);
+    await pop.getByText('Sources of this rule…').click();
+    await pop.waitForSelector('.sources-dialog');
+    check('window: and the dialog of that menu shows there too', (await page.locator('.sources-dialog').count()) === 0);
+    // the dialog stays in its window, with what was typed, when the user goes to the other window and back
+    if (!(await pop.locator('#src-c0').count())) await pop.click('[data-source-add]');
+    const firstField = pop.locator('#src-c0');
+    await firstField.fill('Draft 9.9');
+    await page.keyboard.press('Shift');
+    const stays = { there: await pop.locator('.sources-dialog').count(), here: await page.locator('.sources-dialog').count(), text: await firstField.inputValue() };
+    check('window: an open dialog stays in its window, with its text, when the user goes to the other window', stays.there === 1 && stays.here === 0 && stays.text === 'Draft 9.9', JSON.stringify(stays));
+    await pop.keyboard.press('Shift');
+    await pop.keyboard.press('Escape');
+    await pop.waitForSelector('.sources-dialog', { state: 'detached' });
+    await page.click('[data-node="d_affordability"] .shape');
+    await pop.waitForSelector('.feel-editor .cm-content');
+    // a message of the workbench shows where the user is
+    await pop.click('.feel-editor .cm-content');
+    await pop.keyboard.type(' ');
+    await pop.keyboard.press('Control+s');
+    await page.waitForFunction(() => { const s = window.__workbench.getState(); return s.rev === s.savedRev && !s.saving; });
+    check('window: Ctrl S in the second window saves the model', !(await pop.title()).startsWith('• '), await pop.title());
+    // the theme and the choice "Readable or FEEL" reach the second window
+    await page.evaluate(() => window.__workbench.setTheme('dark'));
+    check('window: the theme of the second window follows', (await pop.evaluate(() => document.documentElement.dataset.theme)) === 'dark');
+    await shot('tiles-window-dark', pop);
+    await page.evaluate(() => window.__workbench.setTheme('light'));
+
+    // back to the tiles: the button of the window
+    await pop.click('[data-popout-dock]');
+    await pop.waitForEvent('close').catch(() => {});
+    await page.waitForFunction(() => [...document.querySelectorAll('.tiles .dv-tab')].some(t => t.textContent.trim() === 'Focus'));
+    check('window: "Back to the workbench" closes the window and the view is a tile again', pop.isClosed() && (await tabs()).includes('Focus') && (await page.locator('.tile-focus .feel-editor .cm-content').count()) === 1, JSON.stringify(await tabs()));
+    // back to the tiles: the user closes the window
+    pop = await popOut();
+    await page.waitForFunction(() => ![...document.querySelectorAll('.tiles .dv-tab')].some(t => t.textContent.trim() === 'Focus'));
+    await pop.close();
+    await page.waitForFunction(() => [...document.querySelectorAll('.tiles .dv-tab')].some(t => t.textContent.trim() === 'Focus'));
+    check('window: when the user closes the window, the view is a tile again', (await tabs()).includes('Focus'));
+    // "Go to" a decision brings the window of Focus to the front, and the layout menu closes the view
+    pop = await popOut();
+    await layoutMenu(true);
+    await page.click('[data-tile-view="focus"]');
+    await layoutMenu(false);
+    await pop.waitForEvent('close').catch(() => {});
+    check('window: the layout menu closes a view that has a window', pop.isClosed() && !(await tabs()).includes('Focus'), JSON.stringify(await tabs()));
+    await views('focus');
+    check('window: and opens it again as a tile', (await tabs()).includes('Focus'));
+    // one view at a time: the windows close
+    pop = await popOut();
+    await page.keyboard.press('Alt+3');
+    await page.waitForSelector('.workspace');
+    await pop.waitForEvent('close').catch(() => {});
+    check('window: with one view at a time there is no second window', pop.isClosed());
+    await page.keyboard.press('Alt+6');
+    await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
+    await layoutMenu(true);
+    await page.click('[data-layout-reset]');
+    await layoutMenu(false);
+    // a host that gives no window: a message, and the button goes away
+    await page.waitForSelector(windowButton);
+    await page.evaluate(() => { window.__open = window.open; window.open = () => null; });
+    await page.click(windowButton);
+    await page.waitForSelector('.toast.error');
+    const noWindow = { toast: await page.locator('.toast.error').innerText(), buttons: await page.locator('[data-tile-window]').count(), tabs: await tabs(), kept: await page.evaluate(() => localStorage.getItem('dmnwb.popout')) };
+    check('window: a host that gives no window: a message, the view stays, and the button goes away', /gave no second window/.test(noWindow.toast) && noWindow.buttons === 0 && noWindow.tabs.includes('Focus') && noWindow.kept === 'blocked', JSON.stringify(noWindow));
+    await page.evaluate(() => { window.open = window.__open; localStorage.removeItem('dmnwb.popout'); });
     await page.keyboard.press('Alt+3');
     await page.waitForSelector('.workspace');
     await page.evaluate(() => window.__workbench.setTheme('system'));

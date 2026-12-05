@@ -152,9 +152,12 @@ The words of a policy tell you the hit policy.
 | "how many of the conditions apply" | `COLLECT` with `"aggregation": "COUNT"` | The result is the number of rules that match. |
 | "one of the following combinations" (alternatives in a matrix) | `COLLECT` with one output column for each limit; each rule is one allowed combination | The result is a list of structures. Test it with `some l in Allowed limits satisfies Front ratio <= l.front and Back ratio <= l.back`. |
 
-For a `COLLECT` table, `analyze_table` can report gaps: input values with no rule. Read each one. When
-an empty list is right for those values, it is not a fault: say so to the user and do not add a rule
-only to remove the message.
+For a table that collects (`COLLECT` with no aggregation, `RULE ORDER`, `OUTPUT ORDER`), input values
+with no rule are not gaps: the table gives an empty list there. `analyze_table` reports them as
+`emptyResults` with the summary "No gaps that matter" (with `COUNT` the table gives 0, and the same is
+true). Read each one. When an empty list is right for those values, do nothing. Add a rule only when
+those values need an output. With `SUM`, `MIN` or `MAX` no match gives no value, and that is still a gap.
+A workbench before version 1.1 reports these places as gaps.
 
 A `COLLECT` table with no aggregation gives a list. The type of its decision must then be a list.
 `validate_model` and the answer of `propose_change` warn when the table and the type do not fit.

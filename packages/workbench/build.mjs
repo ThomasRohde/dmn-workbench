@@ -75,6 +75,7 @@ await mkdir(out, { recursive: true });
 await copyPreview();
 await copyFile(resolve(here, 'src/index.html'), resolve(out, 'index.html'));
 await copyFile(resolve(here, 'src/wizard-frame.html'), resolve(out, 'wizard-frame.html'));
+await copyFile(resolve(here, 'src/popout.html'), resolve(out, 'popout.html'));
 
 /** Build the wizard package and copy its compiler into the extension folder. */
 async function copyCompiler() {

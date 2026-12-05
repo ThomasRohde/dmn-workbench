@@ -12,7 +12,7 @@ export async function neutralChecks({ browser, startServer, samples, port, check
   for (const kind of ['mcp', 'none']) {
     const ws = await mkdtemp(join(tmpdir(), 'dmnwb-neutral-'));
     await cp(samples, join(ws, 'models'), { recursive: true });
-    for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
+    for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml', 'basket-check.dmn', 'basket-check.tests.yaml']) await rm(join(ws, 'models', name), { force: true });
     await writeFile(join(ws, 'models', 'zz-empty.dmn'), EMPTY_MODEL);
     const url = `http://127.0.0.1:${port}/`;
     const server = await startServer(port, ['--assistant', kind], ws);

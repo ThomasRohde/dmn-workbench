@@ -62,7 +62,11 @@ export interface DecisionResult {
   /** The value as plain JSON (dates and durations as ISO strings). */
   json: unknown;
   issues: Issue[];
-  /** Present when the decision logic is a boxed context: the value of each entry, in order. */
+  /**
+   * Present when the decision logic is a boxed context: the value of each entry, in order. Since version 1.1 also
+   * for a boxed conditional (the names `if`, and `then` or `else`: the branch that ran), and for a boxed filter or
+   * loop (the name `in`: the list).
+   */
   entries?: { name: string; value: FeelValue; json: unknown }[];
   /** Present when the decision logic is a decision table: why this result came out. */
   table?: TableTrace;
@@ -181,6 +185,14 @@ export interface TableAnalysis {
   computedColumns?: string[];
   /** Says in words what `computedColumns` means for the examples. */
   exampleNote?: string;
+  /**
+   * Input combinations that no rule covers in a table that collects: COLLECT with no aggregation, RULE ORDER and
+   * OUTPUT ORDER give an empty list there, and COLLECT with COUNT gives 0. They are remarks, not problems, and
+   * not in `gaps`. Left out when there are none.
+   */
+  emptyResults?: { description: string; example: Record<string, unknown>; cells: string[] }[];
+  /** A sentence about `emptyResults`: what the table gives there. */
+  emptyNote?: string;
   /** Input combinations that no rule covers. `example` has one value for each column, with the text of the column as its name. */
   gaps: { description: string; example: Record<string, unknown>; cells: string[] }[];
   /** Input combinations that more than one rule covers. `conflict` is true when those rules give different outputs. */

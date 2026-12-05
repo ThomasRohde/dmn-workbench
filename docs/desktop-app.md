@@ -1,6 +1,6 @@
 # The desktop app
 
-DMN Workbench also runs as a program of its own, for Windows. It is the same workbench as in the
+DMN Workbench also runs as a program of its own, for Windows and for Linux. It is the same workbench as in the
 Copilot canvas: the same page, the same engine, the same files. The package is
 `packages/host-desktop`. It uses Electron.
 
@@ -16,9 +16,61 @@ it with MCP (see [mcp-server.md](mcp-server.md)). The app does not name Copilot 
 3. The installer is not signed. So Windows shows "Windows protected your PC" at the first start.
    Choose "More info" and then "Run anyway".
 
-The app does not update itself. For a new version, get the new installer and run it: it replaces
-the old version and keeps your settings. To remove the app, use "Installed apps" in the Windows
-settings. Your settings stay in `%APPDATA%\DMN Workbench`.
+To remove the app, use "Installed apps" in the Windows settings. Your settings stay in
+`%APPDATA%\DMN Workbench`.
+
+### On Linux
+
+The release has two files for Linux, for x64:
+
+- `DMN-Workbench-<version>-x86_64.AppImage`: one file that runs as it is. Make it a program
+  (`chmod +x DMN-Workbench-*.AppImage`) and start it. This form updates itself.
+- `DMN-Workbench-<version>-amd64.deb`: a package for Debian, Ubuntu and systems like them. Install
+  it with `sudo apt install ./DMN-Workbench-<version>-amd64.deb`. This form does not update itself:
+  for a new version, install the new file.
+
+Your settings are in `~/.config/DMN Workbench`. CI starts the app on Linux and runs the same test
+as on Windows, on a screen that no person sees. No person has looked at the app on a Linux
+computer yet. Tell us what you see.
+
+## New versions
+
+The app looks for a new version when it starts, at most one time each day. It asks GitHub for the
+newest release of the repository. When there is one, it gets the file in the background, and then
+it says "Version <number> is ready", with two buttons:
+
+- **Restart now** closes the app, installs the new version and starts it again.
+- **Later** lets you go on. The app installs the new version when you close it.
+
+The app never installs while you work. Your settings and your models stay as they are.
+
+- **Help > Check for updates...** looks now, and tells you the result.
+- **Help > Check for updates at the start** turns the check at the start off, or on again. The app
+  keeps the choice in `settings.json` (`updateCheck`).
+- When the app cannot reach GitHub (no network, or a proxy of the company stops it), the check at
+  the start says nothing, and the app works as before. Then get the new installer from the
+  [release](https://github.com/ThomasRohde/dmn-workbench/releases/latest) and run it: it replaces
+  the old version and keeps your settings.
+- The installed app for Windows and the AppImage for Linux update themselves. The deb package and
+  the app from the repository do not.
+
+How the app knows that the file is the right one:
+
+1. Each release has an update list (`latest.yml` for Windows, `latest-linux.yml` for Linux). It
+   names the file of the release and its hash (SHA-512). The program that updates
+   (electron-updater) gets the list and the file from `github.com` over HTTPS, and it installs the
+   file only when its hash is the hash of the list.
+2. The release workflow signs the update list with a key of the repository (Ed25519). The private
+   key is a secret of the repository (`UPDATE_SIGNING_KEY`), and only the workflow can read it. The
+   app has the public key built in (`update-keys.json`). When it has a key, it reads the list and
+   its signature (`latest.yml.sig`) from the release itself, and it goes on only when the signature
+   is right and the hash that will be checked is in that list. So a file that another person adds
+   to a release is not installed.
+3. `node scripts/update-key.mjs` makes the key pair: the maintainer runs it one time. An app that
+   was built before the key was made has no key, and it uses step 1 only.
+
+Version 1.0.0 and older versions do not update themselves: install version 1.1.0 or newer by hand
+one time.
 
 ## Run it from the repository
 
@@ -37,8 +89,8 @@ program (about 130 MB).
   request buttons. A proposal of an assistant shows with "The assistant proposes", Accept and
   Reject.
 - **The menu.** File (Open folder, Open recent, Close folder, Exit), Edit, View, Assistant
-  (Connect an assistant) and Help.
-- **The bar at the top.** The window has no title bar of Windows. The top of the window is a bar in
+  (Connect an assistant) and Help (the web page, the check for updates, About).
+- **The bar at the top.** The window has no title bar of the system. The top of the window is a bar in
   the colour of the page below it, as in an editor for code: the menus on the left, then the name of the open folder, and the three
   window buttons of Windows on the right. Move the window with the free part of the bar. A menu
   opens as a panel with square corners. Alt with the letter of a menu (Alt+F), or F10, opens a
@@ -57,7 +109,10 @@ program (about 130 MB).
 - **Changes that are not saved.** When the user closes the folder, opens another one or closes the
   window, the app asks: "Stay" or "Go on without saving".
 
-The app has one window. A second start brings that window to the front.
+The app has one main window. A second start brings that window to the front. With the tiles, a view can
+have a window of its own, for a second screen (the button at the right of the tabs of a group). That
+window has the title bar of the system and no menus. It closes with the main window, and when the folder
+closes.
 
 ## Connect an assistant
 
@@ -108,7 +163,8 @@ window. So the user needs no Node.js of their own.
 |---|---|
 | `src/main.ts` | The main program of Electron: the window, the menu, the folders, the MCP server, the dialog. |
 | `pages/bar.html`, `pages/bar.js` | The bar at the top of the main window, with the menus. It is a page of its own in a small view (`WebContentsView`) at the top left. While a menu is open, the view is larger. The workbench page gets no bridge: the app adds a small style to it, which keeps the height of the bar free. |
-| `src/settings.ts` | The settings file: recent folders, the token, the port, the place of the window. |
+| `src/settings.ts` | The settings file: recent folders, the token, the port, the place of the window, the check for updates. |
+| `src/update.ts` | The automatic update: when to look, which copies can update, and the check of the signature of the update list. `main.ts` uses it with electron-updater. |
 | `src/source.ts` | The actions for the MCP server. A call goes to the folder that is open at that moment. |
 | `src/connect.ts` | The settings text for a client. |
 | `src/bridge.ts` | The bridge program for an assistant that starts a command. It is built to `dist/bridge.cjs`. |
@@ -137,18 +193,28 @@ settings are in `electron-builder.yml`.
 - The installer is an NSIS installer for one user, for x64. It is about 110 MB.
 - `npm run pack` makes only the unpacked app (`release/win-unpacked`), and `npm run test:installed`
   runs the app test on it. CI does both on Windows.
-- A release tag builds the installer on Windows, tests the packed app, and adds the installer to
-  the release (`.github/workflows/release.yml`).
+- A release tag builds the installer on Windows, tests the packed app, and adds the installer, its
+  block map and the update list `latest.yml` (with its signature) to the release
+  (`.github/workflows/release.yml`).
+- For Linux: `npm run dist:linux -w @dmn-workbench/host-desktop` makes the AppImage and the deb
+  package (on a Linux computer). `npm run pack:linux` makes the unpacked app
+  (`release/linux-unpacked`). A release tag builds the two on Ubuntu, tests the packed app, and adds
+  them with `latest-linux.yml` to the release.
+- The settings name the repository as the place of new versions (`publish`). The build writes that
+  into the app (`resources/app-update.yml`). The build itself publishes nothing (`--publish never`).
+- An AppImage has its files in a folder that is new at each start. So the app copies the bridge
+  file to the data folder of the user, and the settings text for an assistant names the AppImage
+  file and that copy.
 - The icon is `build/icon.svg`. `build/icon.png` is that drawing at 512 pixels.
 
 ## The files of the user
 
-The app keeps three files in the data folder of the user (`%APPDATA%\DMN Workbench`, that is
-`~\AppData\Roaming\DMN Workbench`):
+The app keeps three files in the data folder of the user (on Windows `%APPDATA%\DMN Workbench`, that is
+`~\AppData\Roaming\DMN Workbench`; on Linux `~/.config/DMN Workbench`):
 
 | File | Content |
 |---|---|
-| `settings.json` | The recent folders, the token and the port of the MCP server, if the token is asked for (`tokenRequired`), the place of the window. |
+| `settings.json` | The recent folders, the token and the port of the MCP server, if the token is asked for (`tokenRequired`), the place of the window, if the app looks for a new version at the start (`updateCheck`), and when it last looked (`lastUpdateCheck`). |
 | `view.json` | The view of the user: tiles or one view at a time, the layout of the tiles, the sizes of the panes, and the last model of each folder. The workbench page has a new address at each start, so the app gives these entries to the page when it loads, and the page sends back what changes (`view.js`, see `packages/host-core/src/view-store.ts`). The Copilot canvas keeps the same in `~/.dmn-workbench/view.json`. |
 | `connection.json` | Only while the app runs: the address, the token, the version, the process and the open folder. A program of the same user reads it to find the running app. The app removes it when it closes. |
 
@@ -163,8 +229,12 @@ user must copy the settings again.
   two pages of the app itself (files of the app) get the bridge, and the main program checks the
   sender of each call.
 - A page cannot open another window or go to another site. A link to the web opens in the browser
-  of the user.
+  of the user. One exception: the workbench page of the main window can open the page `popout.html` of
+  its own local server, for a view in a window of its own. That window runs in the same sandbox, gets no
+  bridge, and can open no window itself.
 - A page gets no permission but to write to the clipboard.
+- The app installs a new version only after it has asked, and only a file whose hash is in the
+  update list of the release (see "New versions").
 - The two pages of the app have a content security policy: only their own files, no inline script.
 - The MCP server: see "Security" in [mcp-server.md](mcp-server.md).
 
@@ -176,7 +246,12 @@ user must copy the settings again.
   folder, connects a real MCP client, makes and accepts a proposal, uses the dialog, answers the
   question about changes that are not saved, and starts the app a second time. It also takes the
   settings text from the dialog and starts the bridge with it, as an assistant does. It fails when the
-  word "Copilot" shows in a page or in the menu. CI runs it on Windows.
+  word "Copilot" shows in a page or in the menu. It opens a view in a window of its own, and checks that
+  no other address gets a window. CI runs it on Windows and on Linux.
+- The update: the test of the parts without a window checks when the app looks, which copies can
+  update, and the signature of the update list. The app test checks the setting in the menu. No test
+  installs a new version: that needs two releases.
 
 Arguments for tests and for a shortcut: `--folder <path>` opens that folder at the start, and
-`--data <path>` keeps the settings in that folder.
+`--data <path>` keeps the settings in that folder. With `--data` the app does not look for a new
+version.

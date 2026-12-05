@@ -1,7 +1,9 @@
 name: Release
 
-# A tag such as v0.3.0 makes a release with the built extension as a zip file,
-# and with the installer of the desktop app for Windows.
+# A tag such as v0.3.0 makes a release with the built extension as a zip file, with the installer of the
+# desktop app for Windows, and with the AppImage and the deb package for Linux. Each desktop build also adds
+# its update list (latest.yml, latest-linux.yml), which the app reads to find a new version. The list is
+# signed with the key of the secret UPDATE_SIGNING_KEY, when the repository has that secret.
 on:
   push:
     tags: ['v*.*.*']
@@ -56,8 +58,46 @@ jobs:
         run: npm run dist -w @dmn-workbench/host-desktop
       # The packed app must start and work before the installer goes out.
       - run: npm run test:installed -w @dmn-workbench/host-desktop
-      - name: Add the installer to the release
+      - name: Add the installer and its update list to the release
         shell: bash
+        working-directory: packages/host-desktop/release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "packages/host-desktop/release/DMN-Workbench-Setup-${GITHUB_REF_NAME#v}.exe"
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          node ../../../scripts/sign-update.mjs latest.yml
+          files=("DMN-Workbench-Setup-${GITHUB_REF_NAME#v}.exe" "DMN-Workbench-Setup-${GITHUB_REF_NAME#v}.exe.blockmap" latest.yml)
+          if [ -f latest.yml.sig ]; then files+=(latest.yml.sig); fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}"
+
+  linux:
+    name: Build and publish the packages for Linux
+    # after the release exists: this job adds files to it
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --global playwright@1.65.2
+      # The app runs in its sandbox. Ubuntu stops that for a program that is not installed, unless this is set.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the AppImage and the deb package
+        run: npm run dist:linux -w @dmn-workbench/host-desktop
+      # The packed app must start and work before the packages go out. The runner has no screen: xvfb gives one.
+      - run: xvfb-run -a npm run test:installed -w @dmn-workbench/host-desktop
+      - name: Add the packages and their update list to the release
+        working-directory: packages/host-desktop/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: |
+          node ../../../scripts/sign-update.mjs latest-linux.yml
+          files=("DMN-Workbench-${GITHUB_REF_NAME#v}-x86_64.AppImage" "DMN-Workbench-${GITHUB_REF_NAME#v}-amd64.deb" latest-linux.yml)
+          if [ -f latest-linux.yml.sig ]; then files+=(latest-linux.yml.sig); fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}"

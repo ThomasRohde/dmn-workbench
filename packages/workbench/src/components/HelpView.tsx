@@ -17,22 +17,24 @@ const titleOf = () => new Map<string, string>(helpSections().flatMap(s => [[s.id
 
 interface Found { counts: Record<string, number>; total: number }
 type HighlightApi = { highlights?: { set(name: string, value: unknown): void; delete(name: string): void } };
-const highlightApi = () => (typeof CSS !== 'undefined' ? (CSS as unknown as HighlightApi).highlights : undefined);
-const HighlightCtor = () => (globalThis as unknown as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+/** The marks of a search belong to a window: the help in a window of its own marks there. */
+const viewOf = (el: Element | null) => (el?.ownerDocument.defaultView ?? globalThis) as unknown as { CSS?: HighlightApi; Highlight?: new (...ranges: Range[]) => unknown };
+const highlightApi = (el: Element | null) => viewOf(el).CSS?.highlights;
+const HighlightCtor = (el: Element | null) => viewOf(el).Highlight;
 
 /** The matches of the search words inside one section: ranges in the text, and example boxes whose text has a word. */
 function findIn(section: HTMLElement, words: string[]): { ranges: Range[]; boxes: HTMLTextAreaElement[]; all: boolean } {
   const ranges: Range[] = [];
   const boxes: HTMLTextAreaElement[] = [];
   const seen = new Set<string>();
-  const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT, {
+  const walker = section.ownerDocument.createTreeWalker(section, NodeFilter.SHOW_TEXT, {
     acceptNode: node => (node.parentElement?.closest('svg, textarea, script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
   });
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = (node.nodeValue ?? '').toLowerCase();
     for (const word of words) {
       for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) {
-        const range = document.createRange();
+        const range = section.ownerDocument.createRange();
         range.setStart(node, at); range.setEnd(node, at + word.length);
         ranges.push(range);
         seen.add(word);
@@ -138,7 +140,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
   const words = useMemo(() => [...new Set(query.toLowerCase().split(/\s+/).filter(Boolean))], [query]);
   useEffect(() => {
     const box = scroller.current!;
-    const api = highlightApi(), Highlight = HighlightCtor();
+    const api = highlightApi(box), Highlight = HighlightCtor(box);
     for (const b of marks.current.boxes) b.classList.remove('hp-hit', 'hp-hit-current');
     const sections = [...box.querySelectorAll<HTMLElement>('[data-help-section]')];
     if (!words.length) {
@@ -173,7 +175,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
     if (!total || !box) return;
     const at = ((i % total) + total) % total;
     matchAt.current = at;
-    const api = highlightApi(), Highlight = HighlightCtor();
+    const api = highlightApi(box), Highlight = HighlightCtor(box);
     for (const b of boxes) b.classList.remove('hp-hit-current');
     let rect: DOMRect;
     if (at < ranges.length) { rect = ranges[at].getBoundingClientRect(); if (api && Highlight) api.set('hp-search-current', new Highlight(ranges[at])); }
@@ -236,7 +238,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
           {query && <button type="button" class="hp-search-clear" aria-label="Empty the search box" title="Empty the search box (Esc)" onClick={() => { setQuery(''); searchBox.current?.focus(); }}><IconClose /></button>}
         </div>
         <span class="grow" />
-        <button type="button" class="btn ghost sm hp-print" title="Print the help, or save it as a PDF file" onClick={() => { try { window.print(); } catch { /* printing can be blocked in a frame */ } }}>Print</button>
+        <button type="button" class="btn ghost sm hp-print" title="Print the help, or save it as a PDF file" onClick={e => { try { ((e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window).print(); } catch { /* printing can be blocked in a frame */ } }}>Print</button>
         <button type="button" class="btn sm hp-back" data-help-back onClick={leaveHelp} title={hasModel ? 'Leave the help' : 'Go to the start page'}>{back}</button>
       </header>
       {narrow && (

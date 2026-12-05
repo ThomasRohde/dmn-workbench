@@ -69,9 +69,9 @@ and keep the full list in your final answer.
 Follow the skill `dmn-modeling`. Three additions for a policy text:
 
 - **One knowledge source for each document.** Add it with `add_element` (`kind: knowledgeSource`),
-  with the full name of the document and its date or version in the name or the description. Link
-  it to each decision that takes rules from it: `add_requirement` with `element` the decision and
-  `requires` the knowledge source.
+  with the full name of the document, its `address` (of the official text, when you have it) and
+  its `version` (`consolidated text of 25 July 2023`). Link it to each decision that takes rules
+  from it: `add_requirement` with `element` the decision and `requires` the knowledge source.
 - **A decision for each step that has a name in the text.** "Compensating factor", "low-value
   exemption", "minimum decision credit score": each one is a decision, not a part of a long
   expression. Then each one has its own description, its own source and its own test results.
@@ -82,10 +82,12 @@ Follow the skill `dmn-modeling`. Three additions for a policy text:
 
 ## 4. The source of each rule
 
-- **A table rule:** the note of the rule starts with the reference. `Art. 16(a) to (c)`. Add words
-  only when they help: `Art. 19(4), second subparagraph: not where the cash limit is EUR 3 000 or less`.
-- **A decision with a FEEL expression:** put the references in its description (`set_description`),
-  one for each condition of the expression: `Source: Art. 11(a) amount, (b) total, (c) count`.
+- **A table rule:** give it a `source` (in `add_rule`, in a rule of `set_table`, or with
+  `set_source`): `{"clause": "Art. 16(a) to (c)", "document": "<name of the knowledge source>"}`.
+  Add `quote` for the few words that decide the rule, and `href` only when you have an address of
+  that clause. The clause goes to the start of the note. Add a note only when it helps: `"note": "second subparagraph: not where the cash limit is EUR 3 000 or less"`.
+- **A decision with a FEEL expression:** `set_source` with no `rule`, one source for each clause.
+  The workbench writes a line `Source: ...` for each in the description.
 - **A clause that explains a decision as a whole**, or a clause that is left out on purpose near
   it: a note on the diagram (`add_annotation` with `attachTo`). Use `position: "below"` or leave the
   position out when the element has neighbours on both sides.

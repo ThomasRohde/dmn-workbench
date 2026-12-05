@@ -168,6 +168,18 @@ export async function notesChecks({ browser, startServer, samples, port, check }
     await page.waitForSelector('.node[data-node="note_plain"] .note-md');
     check('notes: after a change in the editor the note is Markdown', (await notes()).find(n => n.id === 'note_plain').textFormat === 'text/markdown' && (await page.locator('.node[data-node="note_plain"] .md em').textContent()) === 'text');
 
+    // ---- a table in a note
+    const tableText = 'Limits\n\n| Score | Limit |\n|---|---:|\n| 620 | 10 000 |\n| 700 | 25 000 |';
+    await type(tableText);
+    await saved(tableText);
+    await page.waitForSelector('.node[data-node="note_plain"] .md-table');
+    const table = await page.locator('.note-read .md-table').evaluate(el => ({
+      head: [...el.querySelectorAll('thead th')].map(c => c.textContent), rows: el.querySelectorAll('tbody tr').length,
+      right: getComputedStyle(el.querySelector('tbody td:nth-child(2)')).textAlign, bars: /\|/.test(el.textContent),
+    }));
+    check('notes: a table of Markdown shows as a table, on the Map and in Focus', table.head.join(',') === 'Score,Limit' && table.rows === 2 && table.right === 'right' && !table.bars && (await page.locator('.node[data-node="note_plain"] .md-table tbody tr').count()) === 2, JSON.stringify(table));
+    await shot('notes-4-table');
+
     // ---- the dark theme, and no errors
     await shot('notes-3-plain');
     check('notes: no errors in the console', errors.length === 0, errors.slice(0, 3).join(' | '));

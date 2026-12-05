@@ -1,6 +1,6 @@
 /**
- * The editor for boxed expressions: context, invocation, list, relation and function, nested to
- * any depth. Every part is a FEEL editor or another boxed expression.
+ * The editor for boxed expressions: context, invocation, list, relation, function, conditional,
+ * filter and the loops (for, some, every), nested to any depth. Every part is a FEEL editor or another boxed expression.
  *
  * To stay readable when the logic is deep, a nested part is not drawn as a box inside a box:
  * it sits under its name with a thin line at the left, and it can be closed to one line of text.
@@ -8,9 +8,9 @@
 import { useMemo, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import type { DecisionTable, DmnModel, Expression, InformationItem } from '../engine';
-import { update, show } from '../store';
-import { findNode, typeNames, type AnyNode, type ScopeName } from '../model-ops';
-import { KINDS, blank, convert, kindLabel, localNames, pathKey, slotOf, summary, type BoxedKind, type Path, type Slot } from '../boxed';
+import { update, show, toast } from '../store';
+import { eachFeelText, findNode, givesName, replaceName, typeNames, type AnyNode, type ScopeName } from '../model-ops';
+import { KINDS, blank, boxesOf, convert, isLoop, itemName, kindLabel, localNames, pathKey, slotOf, summary, type BoxedKind, type Loop, type Path, type Slot } from '../boxed';
 import { uid } from '../model-ops';
 import { LiteralEditor } from './LiteralEditor';
 import { DecisionTableGrid } from './DecisionTableGrid';
@@ -56,11 +56,14 @@ function Tools({ ctx, label, onUp, onDown, onRemove }: { ctx: Ctx; label: string
   );
 }
 
+/** In the test of a boxed filter, a name can be a field of the item: the types of the names of the scope say nothing there. */
+const inFilterTest = (path: Path) => path.some(s => s.t === 'part' && s.name === 'match');
+
 function Feel({ ctx, path, expr, label }: { ctx: Ctx; path: Path; expr: Extract<Expression, { kind: 'literal' }> | undefined; label: string }) {
   const local = localNames(ctx.root, path);
   const scope = useMemo<ScopeName[]>(() => [...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))], [ctx.scope, local.map(n => n.name).join('\u0001')]);
   return (
-    <LiteralEditor compact label={label} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
+    <LiteralEditor compact label={label} untyped={inFilterTest(path)} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
       onChange={text => ctx.change('Edit expression', path, slot => { const e = slot.get(); if (e?.kind === 'literal') { if (e.text === text) return null; e.text = text; } else if (!e) slot.set({ kind: 'literal', id: uid('expr'), text }); }, `bx:${ctx.id}:${pathKey(path)}`)} />
   );
 }
@@ -126,6 +129,17 @@ function ParamChips({ ctx, params, onChange }: { ctx: Ctx; params: InformationIt
 
 const moveIn = <T,>(list: T[], from: number, to: number) => { list.splice(to, 0, list.splice(from, 1)[0]); };
 
+/** What each box of a conditional, a filter or a loop is for. The key is the name of the box in the file. */
+const BOX_HINT: Record<string, string> = {
+  if: 'The test. It gives true or false.',
+  then: 'The result when the test gives true.',
+  else: 'The result when the test gives false, or no value.',
+  in: 'The list.',
+  match: 'The test for one item. An item that passes stays in the result.',
+  return: 'The value for one item. The result is the list of these values.',
+  satisfies: 'The test for one item.',
+};
+
 /** The inside of one boxed expression. */
 function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; expr: Expression; live?: Live; depth: number }) {
   const edit = <E extends Expression>(label: string, fn: (e: E) => string | null | void, key?: string) => ctx.change(label, path, slot => { const e = slot.get(); return e && e.kind === expr.kind ? fn(e as E) : 'This part changed in the meantime.'; }, key);
@@ -135,13 +149,13 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
   if (expr.kind === 'literal') return <Feel ctx={ctx} path={path} expr={expr} label="FEEL expression" />;
 
   if (expr.kind === 'unsupported') {
-    return <div class="notice"><b>This part is a boxed {expr.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>;
+    return <div class="notice"><b>This part is a boxed {expr.elementName} with a shape that the workbench does not know.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>;
   }
 
   if (expr.kind === 'decisionTable') {
     const local = localNames(ctx.root, path);
     return (
-      <DecisionTableGrid nested model={ctx.model} elementId={`${ctx.id}:${pathKey(path)}`} table={expr} scope={[...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))]} issues={[]} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
+      <DecisionTableGrid nested untyped={inFilterTest(path)} model={ctx.model} elementId={`${ctx.id}:${pathKey(path)}`} table={expr} scope={[...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))]} issues={[]} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
         mutate={(label, fn, key) => edit<DecisionTable>(label, fn, key)} />
     );
   }
@@ -230,7 +244,28 @@ function Body({ ctx, path, expr, live = NONE, depth }: { ctx: Ctx; path: Path; e
     );
   }
 
-  // relation
+  if (expr.kind === 'conditional' || expr.kind === 'filter' || isLoop(expr)) {
+    const word = expr.kind === 'conditional' ? 'if' : expr.kind;
+    return (
+      <div class={`bx bx-parts bx-${expr.kind}`} role="group" aria-label={kindLabel(expr)}>
+        {isLoop(expr) && (
+          <div class="params bx-item" role="group" aria-label="The name of one item">
+            <span class="cap">One item has the name</span>
+            <span class="param"><NameInput ctx={ctx} value={itemName(expr)} label="Name of one item of the list"
+              onName={v => edit<Loop>('Rename the item of the loop', l => { const old = itemName(l); if (old === v) return null; if (givesName(l.body.expression, v)) { toast(`A part inside this loop gives the name “${v}” already. Choose another name, or the text would read the wrong value.`, 'error'); return null; } l.variable = v; eachFeelText(l.body.expression, t => replaceName(t, old, v), old); })} /></span>
+            <span class="muted">Use this name in “{expr.kind === 'for' ? 'Return' : 'Satisfies'}”.</span>
+          </div>
+        )}
+        {boxesOf(expr).map(b => (
+          <Row key={b.file} ctx={ctx} path={at(b.step)} expr={b.box.expression} depth={depth} label={`“${b.label}” of the ${word}`} live={field(live, b.file)}
+            name={<span class="bx-result" title={BOX_HINT[b.file]}>{b.label}</span>} />
+        ))}
+        {expr.kind === 'filter' && <p class="bx-hint">In “Match”, <code>item</code> is one item of the list. When an item has fields, the name of a field works too: <code>age &gt; 30</code>.</p>}
+      </div>
+    );
+  }
+
+  if (expr.kind !== 'relation') return null;
   const cols = expr.columns.length;
   return (
     <div class="bx bx-relation" role="group" aria-label="Relation">
@@ -280,7 +315,10 @@ export interface BoxedProps {
   scope: ScopeName[];
   readOnly?: boolean;
   valueOf?: (path: string[]) => string | undefined;
-  /** For a context at the top: the value of each entry in the selected test case, by entry name. */
+  /**
+   * For a context at the top: the value of each entry in the selected test case, by entry name. For a
+   * conditional, a filter or a loop at the top: the values of its boxes, by the name of the box in the file.
+   */
   entryValues?: Record<string, unknown> | null;
 }
 

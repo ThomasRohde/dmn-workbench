@@ -3,6 +3,7 @@
  * the engine API that the wizard needs. The engine is always passed in, never imported, so the
  * same code runs in the workbench, in Node and inside the single HTML file.
  */
+import { WORD_LISTS } from './words';
 
 // ------------------------------------------------------------------ problems
 
@@ -224,6 +225,8 @@ export interface GuidedSidecar {
     routeActions?: Record<string, string[]>;
   };
   formalHandoff?: unknown;
+  /** The language of the built-in words: `en` (default), `da`, `sv`, `nb` or `de`. */
+  language?: string;
   /** Addition to the spec: other words for the built-in buttons and headings (see DEFAULT_LABELS). */
   labels?: Record<string, string>;
 }
@@ -312,9 +315,17 @@ export interface FormSidecar {
     headline?: string[];
     /** Number format by decision name, or by decision name and field: `Gross premium`, `Payment schedule.amount`. */
     format?: Record<string, FormNumberFormat>;
+    /**
+     * Labels for the fields of a result that is a group of values or a list of groups, by the name of the field:
+     * `monthlyPayment: Monthly payment`. With the name of the decision first, the label is for that decision
+     * only: `Payment schedule.amount: Amount to pay`.
+     */
+    fields?: Record<string, string>;
   };
   record?: { title?: string; sections?: ('result' | 'reasons' | 'inputs' | 'problems')[]; note?: string };
   export?: { explicitActions?: string[]; submit?: { targetOrigin?: string; label?: string } };
+  /** The language of the built-in words: `en` (default), `da`, `sv`, `nb` or `de`. */
+  language?: string;
   labels?: Record<string, string>;
 }
 
@@ -448,15 +459,69 @@ export const DEFAULT_LABELS = {
   showFewer: 'Show fewer',
   recordActions: 'Record',
   anyHint: 'Write a number or a text.',
+  search: 'Search',
+  noMatch: 'Nothing matches.',
+  shownOf: '{count} of {total}',
+  dragToMove: 'Drag to move',
+  and: 'and',
+  more: '{count} more',
+  oneStep: 'one step',
+  steps: '{count} steps',
+  introNoInput: 'This gives a proposed answer for "{answer}". It needs no input.',
+  introQuestion: 'Answer {steps} and get a proposed answer, with the reasons behind it.',
+  introAnswer: 'Answer {steps} and get a proposed answer for "{answer}", with the reasons behind it.',
+  notNamed: 'not {name}',
+  hintFromTo: 'From {min} to {max}',
+  hintMoreLess: 'More than {min}, less than {max}',
+  hintMoreTo: 'More than {min} to {max}',
+  hintFromLess: 'From {min}, less than {max}',
+  hintOrMore: '{value} or more',
+  hintMoreThan: 'More than {value}',
+  hintOrLess: '{value} or less',
+  hintLessThan: 'Less than {value}',
 } as const;
 
 export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
 
+/**
+ * The labels that a guided sidecar can set to an empty text. They are headings and notes: with an empty
+ * text the page leaves the line out. A button always needs its word.
+ */
+export const LABELS_THAT_CAN_BE_EMPTY: readonly (keyof typeof DEFAULT_LABELS)[] = [
+  'noChecks', 'noAnswers', 'noPreferred', 'kept', 'selectHint', 'proposedNote', 'nextStep', 'reasons', 'openItems', 'designs', 'answers', 'findings',
+];
+
+/** The languages that have a word list, with their names. English is the default. */
+export const LANGUAGES: Record<string, string> = { en: 'English', da: 'Danish', sv: 'Swedish', nb: 'Norwegian', de: 'German' };
+
+/**
+ * The language of the built-in words: the key `language` of the sidecar. `da-DK` counts as `da`, and `no` and
+ * `nn` count as `nb`. A language with no word list gives English.
+ */
+export function languageOf(sidecar: Sidecar | null | undefined): string {
+  const raw = (sidecar as { language?: unknown } | null | undefined)?.language;
+  if (typeof raw !== 'string') return 'en';
+  const code = raw.trim().toLowerCase().split(/[-_]/)[0];
+  const known = code === 'no' || code === 'nn' ? 'nb' : code;
+  return Object.prototype.hasOwnProperty.call(LANGUAGES, known) ? known : 'en';
+}
+
+/**
+ * The built-in words for a wizard. First the word list of the language, then the texts of `presentation`
+ * for the main buttons, then `labels`: a label of the sidecar always wins.
+ */
 export function labelsOf(sidecar: Sidecar | null | undefined): Labels {
-  const out: Record<string, string> = { ...DEFAULT_LABELS };
+  const out: Record<string, string> = { ...DEFAULT_LABELS, ...(WORD_LISTS[languageOf(sidecar)] ?? {}) };
   const p = (sidecar?.presentation ?? {}) as Record<string, unknown>;
   for (const k of ['back', 'restart', 'next', 'showResult', 'start']) if (typeof p[k] === 'string' && p[k]) out[k] = p[k] as string;
   const own = sidecar?.labels;
-  if (own && typeof own === 'object') for (const k of Object.keys(own)) if (k in DEFAULT_LABELS && typeof own[k] === 'string' && own[k]) out[k] = own[k];
+  const guided = modeOf(sidecar) === 'guided';
+  if (own && typeof own === 'object') {
+    for (const k of Object.keys(own)) {
+      if (!(k in DEFAULT_LABELS) || typeof own[k] !== 'string') continue;
+      // an empty text: a guided wizard leaves the heading or the note out
+      if (own[k] || (guided && (LABELS_THAT_CAN_BE_EMPTY as readonly string[]).includes(k))) out[k] = own[k];
+    }
+  }
   return out as Labels;
 }

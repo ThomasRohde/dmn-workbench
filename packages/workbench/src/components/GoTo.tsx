@@ -30,7 +30,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       out.push({ key: 'types', kind: 'type', label: 'Data types', hint: `${m.itemDefinitions.length} types`, run: () => openTypes(narrow) });
       for (const d of m.itemDefinitions) out.push({ key: 'type:' + d.name, kind: 'type', label: d.name, hint: 'Data type', run: () => openTypes(narrow) });
       // the elements and types of imported models, by their qualified names
-      for (const imp of dmnImports(m)) for (const e of importedElements(m, imp)) out.push({ key: e.id, kind: e.kind, label: e.name, hint: 'Imported ' + KIND_LABEL[e.kind].toLowerCase(), run: () => openFocus(e.id, narrow) });
+      for (const imp of dmnImports(m)) for (const e of importedElements(m, imp)) out.push({ key: e.id + '\u0001' + e.imported.importName, kind: e.kind, label: e.name, hint: 'Imported ' + KIND_LABEL[e.kind].toLowerCase(), run: () => openFocus(e.id, narrow) });
       for (const name of importedTypeNames(m)) out.push({ key: 'type:' + name, kind: 'type', label: name, hint: 'Imported data type', run: () => openTypes(narrow) });
       out.push({ key: 'cmd:imports', kind: 'command', label: 'Imports…', hint: s.imports.length ? `${s.imports.length} imported ${s.imports.length === 1 ? 'model' : 'models'}` : 'Import another model', run: openImports });
       s.tests.cases.forEach((c, i) => out.push({ key: 'case:' + i, kind: 'case', label: c.name, hint: s.results[i]?.pass === false ? 'Test case, fails' : 'Test case', run: () => { selectCase(i); setState({ railOpen: true }); askTile('tests'); } }));

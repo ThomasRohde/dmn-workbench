@@ -4,6 +4,7 @@
  * intake decision: it has every block the format needs, with the names found in the model and
  * texts to replace.
  */
+import * as engine from '../engine';
 import type { DmnModel } from '../engine';
 import { decisionsOf, inputsOf, linksOf } from '../model-ops';
 import { fieldsOfType, modelFacts, resultValues } from './facts';
@@ -21,15 +22,21 @@ export function yamlText(value: string): string {
   return plain ? value : `'${value.replace(/'/g, "''")}'`;
 }
 
-/** The input data elements that a decision needs, directly or through other decisions, in model order. */
+/**
+ * The input data elements that a decision needs, directly or through other decisions, in model order.
+ * After them: the inputs of imported models that the decisions of the model need (`rates.Customer`). The
+ * wizard asks for them too, so they get a step of their own.
+ */
 export function inputsFor(model: DmnModel, decisionName: string | undefined) {
   const start = decisionsOf(model).find(d => d.name === decisionName);
-  if (!start) return inputsOf(model);
+  const own = new Set(inputsOf(model).map(i => i.id));
+  const imported = engine.inputsFor(model).filter(i => !own.has(i.id));
+  if (!start) return [...inputsOf(model), ...imported];
   const links = linksOf(model).filter(l => l.kind === 'information');
   const seen = new Set<string>();
   const walk = (id: string) => { if (seen.has(id)) return; seen.add(id); for (const l of links) if (l.target === id) walk(l.source); };
   walk(start.id);
-  return inputsOf(model).filter(i => seen.has(i.id));
+  return [...inputsOf(model).filter(i => seen.has(i.id)), ...imported];
 }
 
 export function formStarter(model: DmnModel, fileName: string): string {
@@ -38,7 +45,7 @@ export function formStarter(model: DmnModel, fileName: string): string {
   const title = sentence((model.name || fileName.replace(/\.dmn$/i, '')).replace(/-/g, ' '));
   const out: string[] = [
     `# Wizard sidecar for ${fileName} (form mode).`,
-    '# The model gives the steps (its input data), the fields (its data types) and the result.',
+    '# The model gives the steps (its input data, and the inputs of imported models that it needs), the fields (its data types) and the result.',
     '# This file only adds wording and look. Every key is optional: remove what you do not need.',
     'schemaVersion: 1',
     'mode: form',

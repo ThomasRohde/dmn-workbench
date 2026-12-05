@@ -55,6 +55,8 @@ export interface ShapeOptions {
   path?: string[];
   /** The number format for a place, for example from the sidecar of a wizard. */
   format?: (path: string[]) => NumberFormat | undefined;
+  /** The label of a field at a place, for example from the sidecar of a wizard. Without one the label comes from the name. */
+  label?: (path: string[]) => string | undefined;
 }
 
 /** The shape of a value. */
@@ -62,6 +64,7 @@ export function shapeOf(value: Json, words: ShapeWords = {}, options: ShapeOptio
   const path = options.path ?? [];
   const formatAt = (p: string[], numbers: number[]): NumberTextOptions => numberFormatFor(options.format?.(p), numbers);
   const text = (v: Json, format: NumberTextOptions = {}): TextShape => ({ kind: 'text', text: readable(v, words, format), tone: toneOf(v) });
+  const labelAt = (key: string) => options.label?.([...path, key]) ?? labelOf(key);
   if (isPlain(value)) return text(value, typeof value === 'number' ? formatAt(path, [value]) : {});
   if (depth > 6) return { kind: 'text', text: '…', tone: 'none' };
   // a value inside a list is at the place of the list, a value of a group or of a column is one name further
@@ -77,7 +80,7 @@ export function shapeOf(value: Json, words: ShapeWords = {}, options: ShapeOptio
         kind: 'table',
         columns: columns.map((c) => ({
           key: c,
-          label: labelOf(c),
+          label: labelAt(c),
           numeric: rows.some((r) => typeof r[c] === 'number') && rows.every((r) => typeof r[c] === 'number' || r[c] === null || r[c] === undefined),
         })),
         rows: rows.map((r) => columns.map((c) => (isPlain(r[c]) ? text(r[c], formats.get(c)) : inner(r[c], c)))),
@@ -98,7 +101,7 @@ export function shapeOf(value: Json, words: ShapeWords = {}, options: ShapeOptio
     kind: 'group',
     rows: keys.map((key) => {
       const v = group[key];
-      return { key, label: labelOf(key), wide: !isPlain(v) || (typeof v === 'string' && v.length > 48), value: isPlain(v) ? text(v, typeof v === 'number' ? formatAt([...path, key], [v]) : {}) : inner(v, key) };
+      return { key, label: labelAt(key), wide: !isPlain(v) || (typeof v === 'string' && v.length > 48), value: isPlain(v) ? text(v, typeof v === 'number' ? formatAt([...path, key], [v]) : {}) : inner(v, key) };
     }),
   };
 }

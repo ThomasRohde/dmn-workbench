@@ -849,7 +849,108 @@ try {
     await noOverflow(fleet, 1280);
     await shot(fleet, 'fleet-30-vehicles-1280');
   });
+
+  await step('fleet: a long list has a search box, and a row moves with the mouse', async () => {
+    const vehicles = list('vehicles');
+    const ids = () => fleet.evaluate(() => window.dmnWizard.wizard.getValue('Fleet', ['vehicles']).map((v) => v.id));
+    const search = vehicles.locator('[data-list-search]');
+    assert.equal(await search.count(), 1, 'a list with 30 rows has a search box');
+    assert.equal(await list('drivers').locator('[data-list-search]').count(), 0, 'a list with 3 items has no search box');
+    await search.fill('truck');
+    assert.equal(await vehicles.locator('.wz-row[data-item]:visible').count(), 10);
+    assert.equal(await vehicles.locator('.wz-search-status').innerText(), '10 of 30');
+    await shot(fleet, 'fleet-search-1280');
+    await search.fill('no such vehicle');
+    assert.equal(await vehicles.locator('.wz-row[data-item]:visible').count(), 0);
+    assert.equal(await vehicles.locator('.wz-search-status').innerText(), 'Nothing matches.');
+    await search.fill('');
+    assert.equal(await vehicles.locator('.wz-row[data-item]:visible').count(), 30);
+    assert.equal(await vehicles.locator('.wz-search-status').isVisible(), false);
+
+    // drag the number of row 1 to under row 3
+    const drag = async (handle, target, where) => {
+      await target.scrollIntoViewIfNeeded();
+      await handle.scrollIntoViewIfNeeded();
+      const a = await handle.boundingBox();
+      const b = await target.boundingBox();
+      await fleet.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await fleet.mouse.down();
+      await fleet.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 8, { steps: 2 });
+      await fleet.mouse.move(b.x + 20, b.y + b.height * where, { steps: 6 });
+    };
+    const rows = vehicles.locator('.wz-row[data-item]');
+    assert.equal(await rows.nth(0).locator('[data-drag]').getAttribute('title'), 'Drag to move');
+    await drag(rows.nth(0).locator('[data-drag]'), rows.nth(2), 0.8);
+    assert.equal(await vehicles.locator('.wz-dragging').count(), 1);
+    assert.equal(await rows.nth(2).evaluate((el) => el.classList.contains('wz-drop-after')), true, 'a line shows where the row lands');
+    await shot(fleet, 'fleet-drag-row-1280', false);
+    await fleet.mouse.up();
+    assert.deepEqual((await ids()).slice(0, 4), ['v2', 'v3', 'v1', 'v4']);
+    // and back up, to the first place
+    await drag(rows.nth(2).locator('[data-drag]'), rows.nth(0), 0.2);
+    await fleet.mouse.up();
+    assert.deepEqual((await ids()).slice(0, 4), ['v1', 'v2', 'v3', 'v4']);
+    // a click on the number moves nothing
+    await rows.nth(1).locator('[data-drag]').click();
+    assert.deepEqual((await ids()).slice(0, 3), ['v1', 'v2', 'v3']);
+    // Escape of the drag: a cancelled pointer moves nothing; the search turns the drag off
+    await search.fill('v1');
+    await drag(rows.nth(0).locator('[data-drag]'), rows.nth(9), 0.8);
+    await fleet.mouse.up();
+    assert.deepEqual((await ids()).slice(0, 3), ['v1', 'v2', 'v3'], 'no drag while the search hides rows');
+    await search.fill('');
+
+    // items as cards: the number is the handle too, and the drag does not open the item
+    const drivers = list('drivers');
+    const names = () => fleet.evaluate(() => window.dmnWizard.wizard.getValue('Fleet', ['drivers']).map((d) => d.name));
+    const before = await names();
+    const cards = drivers.locator(':scope > .wz-items > .wz-item');
+    await drag(cards.nth(0).locator('.wz-item-no'), cards.nth(2), 0.8);
+    await fleet.mouse.up();
+    assert.deepEqual(await names(), [before[1], before[2], before[0]]);
+    assert.equal(await drivers.locator('.wz-item.is-open').count(), 0, 'the drag did not open the item');
+    await cards.nth(0).locator('.wz-item-toggle').click();
+    assert.equal(await drivers.locator('.wz-item.is-open').count(), 1, 'a click opens the item as before');
+  });
   await fleetContext.close();
+
+  // ------------------------------------------------------------------ the built-in words in another language
+  for (const [language, words] of Object.entries({
+    da: { start: 'Brug eksempelværdier', next: 'Næste', add: /^Tilføj /, result: 'Vis resultat', proposed: 'Foreslået', search: 'Søg…' },
+    sv: { start: 'Använd exempelvärden', next: 'Nästa', add: /^Lägg till /, result: 'Visa resultat', proposed: 'Föreslaget', search: 'Sök…' },
+    nb: { start: 'Bruk eksempelverdier', next: 'Neste', add: /^Legg til /, result: 'Vis resultat', proposed: 'Foreslått', search: 'Søk…' },
+    de: { start: 'Beispielwerte verwenden', next: 'Weiter', add: / hinzufügen$/, result: 'Ergebnis anzeigen', proposed: 'Vorschlag', search: 'Suchen…' },
+  })) {
+    await step(`language ${language}: the built-in words of the wizard`, async () => {
+      mkdirSync(resolve(out, language), { recursive: true });
+      writeFileSync(resolve(out, language, 'fleet-insurance.dmn'), text('fleet-insurance.dmn'));
+      writeFileSync(resolve(out, language, 'fleet-insurance.wizard.yaml'), `${text('fleet-insurance.wizard.yaml').replace(/^  (start|showResult): .*\n/gm, '')}\nlanguage: ${language}\n`);
+      const url = await build({ sidecarPath: resolve(out, language, 'fleet-insurance.wizard.yaml') }, `fleet-${language}.html`);
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      const p = await ctx.newPage();
+      watch(p, `fleet-${language}`);
+      await p.goto(url);
+      assert.equal(await p.locator('.wz').getAttribute('lang'), language);
+      await p.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), fleetCases[0]);
+      assert.equal((await p.locator('.wz-start [data-action="example"]').innerText()).trim(), words.start);
+      await p.locator('.wz-start [data-action="example"]').click();
+      assert.equal((await p.locator('[data-action="next"]').innerText()).trim(), words.next);
+      await p.evaluate(() => {
+        const w = window.dmnWizard.wizard;
+        w.setValue('Fleet', ['vehicles'], Array.from({ length: 12 }, (_, i) => ({ id: `v${i + 1}`, kind: ['car', 'van', 'truck'][i % 3], value: 20000 + i * 1000, year: 2010 + i, mileage: i * 4000, garaged: i % 2 === 0 })));
+        w.goTo(2);
+      });
+      const vehicles = p.locator('[data-list="Fleet.vehicles"]');
+      assert.match((await vehicles.locator('[data-action="add"]').first().innerText()).trim(), words.add);
+      assert.equal(await vehicles.locator('[data-list-search]').getAttribute('placeholder'), words.search);
+      await shot(p, `fleet-${language}-step-1280`);
+      assert.equal((await p.locator('[data-action="next"]').innerText()).trim(), words.result);
+      await p.locator('[data-action="next"]').click();
+      assert.equal((await p.locator('.wz-proposed').textContent()).trim(), words.proposed);
+      await shot(p, `fleet-${language}-result-1280`);
+      await ctx.close();
+    });
+  }
 
   // ------------------------------------------------------------------ fleet with a sidecar, three widths
   for (const width of [1280, 768, 360]) {

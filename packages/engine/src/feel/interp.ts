@@ -126,6 +126,16 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
       if (v !== undefined) return v;
       const b = rt.builtin(node.name);
       if (b) return b;
+      // A name with a dot can be a name of the model in another place (a parameter "Person.Name" of a
+      // function). Where no value has that name, it is read as a field: `Name` of `Person`.
+      if (node.name.includes('.')) {
+        const parts = node.name.split('.').map((p) => p.trim());
+        for (let k = parts.length - 1; k >= 1; k--) {
+          const head = scope.lookup(parts.slice(0, k).join('.'));
+          if (head === undefined) continue;
+          return parts.slice(k).reduce<FeelValue>((at, p) => member(at, p, rt, node), head);
+        }
+      }
       return rt.warn('UNKNOWN_NAME', node.name === '?' ? "'?' can only be used in a test of an input value." : `The name "${node.name}" is not known here.`, node);
     }
     case 'temporal': {
@@ -137,7 +147,10 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
     case 'context': {
       const ctx: FeelContext = {};
       const inner = new Scope(ctx, scope);
-      for (const e of node.entries) ctx[e.key] = evaluate(e.value, inner, rt);
+      for (const e of node.entries) {
+        if (Object.prototype.hasOwnProperty.call(ctx, e.key)) return rt.warn('DUPLICATE_KEY', `The key "${e.key}" is in the context two times.`, node);
+        ctx[e.key] = evaluate(e.value, inner, rt);
+      }
       return ctx;
     }
     case 'range': {
@@ -145,7 +158,7 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
       const high = evaluate(node.high, scope, rt);
       if (low !== null && high !== null && feelCompare(low, high) === null)
         return rt.warn('BAD_RANGE', `The two ends of the range are of different kinds: ${describe(low)} and ${describe(high)}.`, node);
-      return new FeelRange(low, node.lowInclusive, high, node.highInclusive);
+      return new FeelRange(low, node.lowInclusive, high, node.highInclusive, low === null || high === null ? 'null' : '');
     }
     case 'unaryCmp': {
       const v = evaluate(node.expr, scope, rt);
@@ -159,7 +172,7 @@ export function evaluate(node: Node, scope: Scope, rt: Runtime): FeelValue {
         case '>=':
           return new FeelRange(v, true, null, false);
         default:
-          return node.op === '=' ? new FeelRange(v, true, v, true) : v;
+          return new FeelRange(v, true, v, true, node.op === '=' ? '=' : '!=');
       }
     }
     case 'neg': {
@@ -371,7 +384,12 @@ function arithmetic(op: BinaryOp, l: FeelValue, r: FeelValue): FeelValue | undef
   if (op === '-') {
     if (l instanceof FeelYMDuration && r instanceof FeelYMDuration) return new FeelYMDuration(l.months - r.months);
     if (l instanceof FeelDTDuration && r instanceof FeelDTDuration) return new FeelDTDuration(roundNumber(l.seconds - r.seconds));
-    if (isDate(l) && isDate(r)) return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    if (isDate(l) && isDate(r)) {
+      // A date counts as midnight in UTC. A value with a time zone and a value without one have no difference.
+      const zoned = (v: FeelDate | FeelDateTime) => !(v instanceof FeelDateTime) || v.offset !== null || v.zone !== null;
+      if (l instanceof FeelDateTime || r instanceof FeelDateTime) if (zoned(l) !== zoned(r)) return null;
+      return new FeelDTDuration(roundNumber(epochSeconds(l) - epochSeconds(r)));
+    }
     if (l instanceof FeelTime && r instanceof FeelTime) return new FeelDTDuration(roundNumber(timeSeconds(l) - offsetOf(l) - (timeSeconds(r) - offsetOf(r))));
     if (isDate(l) && r instanceof FeelYMDuration) return addMonths(l, -r.months);
     if ((isDate(l) || l instanceof FeelTime) && r instanceof FeelDTDuration) return addSeconds(l, -r.seconds);
@@ -514,12 +532,12 @@ function call(node: Node & { type: 'call' }, scope: Scope, rt: Runtime): FeelVal
       const known = signatures.map((s) => `(${s.join(', ')})`).join(' or ');
       return rt.warn('BAD_ARGUMENT', `"${fnName}" has no parameter with one of these names: ${names.join(', ')}. Its parameters are ${known}.`, node);
     }
-    positional = sig.map(() => null);
-    names.forEach((n, i) => {
-      const at = sig.indexOf(n);
-      if (at >= 0) positional[at] = args[i];
-      else positional[sig.indexOf(n + '...')] = args[i];
-    });
+    // A parameter at the end that the call does not name is left out, as in a call by position:
+    // `floor(n: 1.5)` is `floor(1.5)`, not `floor(1.5, null)`.
+    const places = names.map((n) => (sig.indexOf(n) >= 0 ? sig.indexOf(n) : sig.indexOf(n + '...')));
+    positional = Array.from({ length: Math.max(...places) + 1 }, () => null);
+    names.forEach((_n, i) => (positional[places[i]] = args[i]));
+    (positional as FeelValue[] & { names?: string[] }).names = names;
   }
   const before = rt.span;
   rt.span = node;
@@ -590,8 +608,15 @@ function iterate(
         rt.warn('BAD_ITERATION', 'The range in the loop is too large (more than 1,000,000 steps).', it.in);
         return false;
       }
+      if (first.low > first.high) {
+        rt.warn('BAD_ITERATION', `The range ${first} starts after its end, so a loop cannot go through it.`, it.in);
+        return false;
+      }
       values = [];
       for (let n = first.lowInclusive ? first.low : first.low + 1; first.highInclusive ? n <= first.high : n < first.high; n++) values.push(n);
+    } else if (first instanceof FeelRange) {
+      rt.warn('BAD_ITERATION', `A loop can go through a range of whole numbers only, but the range is ${first}.`, it.in);
+      return false;
     } else if (first === null) {
       rt.warn('BAD_ITERATION', `"${it.name}" cannot go through the list, because the list is null.`, it.in);
       return false;
@@ -647,6 +672,7 @@ export function conformsTo(v: FeelValue, t: TypeNode, rt: Runtime): boolean | nu
       if (!isContext(v)) return false;
       for (const f of t.fields) {
         if (!Object.prototype.hasOwnProperty.call(v, f.name)) return false;
+        if (v[f.name] === null) continue;
         const r = conformsTo(v[f.name], f.type, rt);
         if (r !== true) return r;
       }
@@ -703,7 +729,7 @@ function matchTest(test: Node, value: FeelValue, scope: Scope, rt: Runtime): boo
   }
   if (v instanceof FeelRange) {
     const r = rangeIncludes(v, value);
-    if (r === null && value !== null) rt.warn('BAD_COMPARE', `The range ${v} cannot be used on ${describe(value)}.`, test);
+    if (r === null && value !== null && v.form !== 'null') rt.warn('BAD_COMPARE', `The range ${v} cannot be used on ${describe(value)}.`, test);
     return r;
   }
   if (Array.isArray(v)) {

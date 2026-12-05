@@ -8,6 +8,7 @@ import { applyExtraOperation, boxedTarget, normalizeOperation } from './copilot/
 import { applyImportOperation } from './imports/ops';
 import { attachedTo, connect, createNode, exprOf, findByName, findByNameOrImported, findNote, insertRule, isImported, newRule, notesOf, removeNode, renameNode, setExprOf, uid, HIT_POLICIES, KIND_LABEL, type NodeKind } from './model-ops';
 import { growNote, placeNote, syncDiagram, NOTE_SIDES, type NoteSide } from './diagram';
+import { copyRuleSources, documentVersion, readSources, refsFrom, setDocumentVersion, setElementSources, setRuleSources } from './sources';
 
 export interface Change { kind: 'add' | 'change' | 'remove' | 'test'; text: string; elementId?: string; /** The change is in the wizard sidecar. */ sidecar?: boolean }
 
@@ -66,8 +67,8 @@ const TABLE = ['decision', 'element'];
  * silence makes a change that looks complete and is not (an aggregation that was never set, for example).
  */
 export const OPERATION_FIELDS: Record<string, string[]> = {
-  add_rule: [...TABLE, 'when', 'then', 'note', 'index'],
-  update_rule: [...TABLE, 'rule', 'when', 'then', 'note'],
+  add_rule: [...TABLE, 'when', 'then', 'note', 'source', 'index'],
+  update_rule: [...TABLE, 'rule', 'when', 'then', 'note', 'source'],
   remove_rule: [...TABLE, 'rule'],
   duplicate_rule: [...TABLE, 'rule'],
   move_rule: [...TABLE, 'rule', 'to'],
@@ -76,9 +77,12 @@ export const OPERATION_FIELDS: Record<string, string[]> = {
   set_hit_policy: [...TABLE, 'hitPolicy', 'aggregation'],
   set_table: [...TABLE, 'hitPolicy', 'aggregation', 'inputs', 'outputs', 'rules'],
   set_expression: [...TABLE, 'text', 'entry', 'path'],
+  set_boxed: [...TABLE, 'kind', 'path', 'variable', 'if', 'then', 'else', 'in', 'match', 'return', 'satisfies'],
   set_type: ['element', 'typeRef'],
   set_description: ['element', 'description', 'question'],
-  add_element: ['kind', 'name', 'typeRef', 'description', 'question', 'requires', 'usedBy', 'expression', 'parameters'],
+  set_source: [...TABLE, 'rule', 'source', 'sources'],
+  set_document: ['element', 'address', 'version'],
+  add_element: ['kind', 'name', 'typeRef', 'description', 'question', 'requires', 'usedBy', 'expression', 'parameters', 'source', 'address', 'version'],
   add_input: ['name', 'typeRef', 'description', 'usedBy'],
   add_decision: ['name', 'typeRef', 'description', 'question', 'requires', 'usedBy', 'expression'],
   add_requirement: [...TABLE, 'requires'],
@@ -100,7 +104,7 @@ export const OPERATION_FIELDS: Record<string, string[]> = {
   remove_sidecar: ['path'],
 };
 /** The fields of the parts of an operation: a rule, a column and a field of a type. */
-const PART_FIELDS = { rule: ['when', 'then', 'note'], input: ['expression', 'label', 'typeRef'], output: ['name', 'typeRef'], field: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields'], parameter: ['name', 'typeRef'] };
+const PART_FIELDS = { rule: ['when', 'then', 'note', 'source'], input: ['expression', 'label', 'typeRef'], output: ['name', 'typeRef'], field: ['name', 'typeRef', 'allowedValues', 'isCollection', 'fields'], parameter: ['name', 'typeRef'] };
 /** What the workbench adds to an operation itself, before it applies it. */
 const OWN_FIELDS = ['op', 'namespace', 'locationURI', 'problem'];
 
@@ -129,6 +133,17 @@ export function checkOperationFields(op: Operation): void {
   if (op.op === 'set_table') { parts(op.rules, 'rule', 'Rule'); parts(op.inputs, 'input', 'Input column'); parts(op.outputs, 'output', 'Output column'); }
   if (op.op === 'add_type' || op.op === 'update_type') parts(op.fields, 'field', 'Field');
   if (op.op === 'add_element') parts(op.parameters, 'parameter', 'Parameter');
+}
+
+/** The web address and the version of the document that a knowledge source stands for. */
+function setDocument(model: DmnModel, el: DrgElement, address: unknown, version: unknown) {
+  if (el.kind !== 'knowledgeSource') return;
+  if (address !== undefined) {
+    const a = String(address ?? '').trim();
+    if (a && !/^https?:\/\//i.test(a)) throw new Error(`The address "${a}" must start with http:// or https://.`);
+    if (a) el.locationURI = a; else delete el.locationURI;
+  }
+  if (version !== undefined) setDocumentVersion(model, el, String(version ?? ''));
 }
 
 const AGGREGATIONS = ['SUM', 'MIN', 'MAX', 'COUNT'] as const;
@@ -194,11 +209,40 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         const rule = newRule(t);
         fillRule(t, rule, op);
         t.rules.splice(at, 0, rule);
+        if (op.source !== undefined) setRuleSources(model, need(model, op.decision ?? op.element), at, refsFrom(model, op.source));
         break;
       }
-      case 'update_rule': { const t = tableOf(model, op.decision ?? op.element); fillRule(t, t.rules[ruleIndex(t, op.rule)], op); break; }
+      case 'update_rule': {
+        const t = tableOf(model, op.decision ?? op.element);
+        const i = ruleIndex(t, op.rule);
+        fillRule(t, t.rules[i], op);
+        if (op.source !== undefined) setRuleSources(model, need(model, op.decision ?? op.element), i, refsFrom(model, op.source));
+        break;
+      }
       case 'remove_rule': { const t = tableOf(model, op.decision ?? op.element); t.rules.splice(ruleIndex(t, op.rule), 1); break; }
-      case 'duplicate_rule': { const t = tableOf(model, op.decision ?? op.element); const i = ruleIndex(t, op.rule); insertRule(t, i + 1, i); break; }
+      case 'duplicate_rule': {
+        const t = tableOf(model, op.decision ?? op.element); const i = ruleIndex(t, op.rule); insertRule(t, i + 1, i);
+        copyRuleSources(model, need(model, op.decision ?? op.element), t.rules[i].id, t.rules[i + 1].id);
+        break;
+      }
+      case 'set_source': {
+        const el = need(model, op.element ?? op.decision);
+        const given = op.sources ?? op.source;
+        if (given === undefined) throw new Error('set_source needs "source" (one source) or "sources" (a list). An empty list removes the sources.');
+        const refs = refsFrom(model, given);
+        if (op.rule !== undefined) { setRuleSources(model, el, ruleIndex(tableOf(model, el.name), op.rule), refs); break; }
+        if (el.kind === 'knowledgeSource') throw new Error(`"${el.name}" is a knowledge source: it is a document, and it has no source of its own. Use set_document for its address and its version.`);
+        // an empty list removes every source, also one that is a line of text only
+        setElementSources(model, el, refs, refs.length === 0);
+        break;
+      }
+      case 'set_document': {
+        const el = need(model, op.element);
+        if (el.kind !== 'knowledgeSource') throw new Error(`set_document works on a knowledge source, but "${el.name}" is ${KIND_LABEL[el.kind].toLowerCase()}.`);
+        if (op.address === undefined && op.version === undefined) throw new Error('set_document needs "address", "version" or both. An empty text ("") removes it.');
+        setDocument(model, el, op.address, op.version);
+        break;
+      }
       case 'set_expression': {
         const el = need(model, op.element ?? op.decision);
         if (el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${el.name}" has no logic.`);
@@ -223,6 +267,9 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         setPolicy(t, el.name, op.hitPolicy ?? 'UNIQUE', op.aggregation);
         for (const r of Array.isArray(op.rules) ? op.rules : []) { const rule = newRule(t); fillRule(t, rule, r); t.rules.push(rule); }
         setExprOf(el, t);
+        // a new table has new rules: the source data of the old rules goes, the data of the element stays
+        (Array.isArray(op.rules) ? op.rules : []).forEach((r: any, i: number) => { if (r && typeof r === 'object' && r.source !== undefined) setRuleSources(model, el, i, refsFrom(model, r.source)); });
+        if (readSources(model, el).element.length || Object.keys(readSources(model, el).rules).length) setElementSources(model, el, readSources(model, el).element);
         break;
       }
       case 'set_type': {
@@ -274,6 +321,14 @@ function applyOperation(model: DmnModel, tests: TestsDoc, raw: Operation) {
         if (op.question && el.kind === 'decision') el.question = String(op.question);
         if (el.kind === 'bkm' && Array.isArray(op.parameters)) el.encapsulatedLogic!.parameters = op.parameters.map((p: any) => (typeof p === 'string' ? { name: p } : { name: String(p.name), typeRef: p.typeRef }));
         if (op.expression !== undefined && (el.kind === 'decision' || el.kind === 'bkm')) setExprOf(el, { kind: 'literal', id: uid('expr'), text: String(op.expression) });
+        if (op.address !== undefined || op.version !== undefined) {
+          if (el.kind !== 'knowledgeSource') throw new Error(`"address" and "version" are fields of a knowledge source, but "${op.name}" is ${KIND_LABEL[el.kind].toLowerCase()}.`);
+          setDocument(model, el, op.address, op.version);
+        }
+        if (op.source !== undefined) {
+          if (el.kind === 'knowledgeSource') throw new Error(`"${op.name}" is a knowledge source: it is a document, and it has no source of its own.`);
+          setElementSources(model, el, refsFrom(model, op.source));
+        }
         for (const r of Array.isArray(op.requires) ? op.requires : []) { const err = connect(model, needRequired(model, r).id, el.id); if (err) throw new Error(err); }
         for (const r of Array.isArray(op.usedBy) ? op.usedBy : []) { const err = connect(model, el.id, need(model, r).id); if (err) throw new Error(err); }
         break;
@@ -402,6 +457,11 @@ export function describeChanges(before: DmnModel, after: DmnModel, testsBefore: 
     const reqs = (e: DrgElement) => { const r = e as Partial<Record<'informationRequirements' | 'knowledgeRequirements' | 'authorityRequirements', unknown>>; return strip([r.informationRequirements, r.knowledgeRequirements, r.authorityRequirements]); };
     const facts = (e: DrgElement) => strip(['variable' in e ? e.variable.typeRef : '', e.description, e.kind === 'decision' ? e.question : '', e.kind === 'bkm' ? e.encapsulatedLogic?.parameters : '', e.kind === 'decisionService' ? [e.outputDecisions, e.encapsulatedDecisions] : '']);
     if (facts(prev) !== facts(el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the type, the description or the parameters change` });
+    // the source data: the document, the address or the quote of a source (the clause is in the note or the description)
+    const sourceData = (m: DmnModel, e: DrgElement) => { const d = readSources(m, e); const ids = exprOf(e)?.kind === 'decisionTable' ? (exprOf(e) as DecisionTable).rules.map(r => r.id) : []; return JSON.stringify([d.element, ids.map(id => (id && d.rules[id]) || [])]); };
+    if (sourceData(before, prev) !== sourceData(after, el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the sources change (document, address or quote)` });
+    const doc = (m: DmnModel, e: DrgElement) => (e.kind === 'knowledgeSource' ? JSON.stringify([e.locationURI ?? '', documentVersion(m, e) ?? '']) : '');
+    if (doc(before, prev) !== doc(after, el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the address or the version of the document changes` });
     if (reqs(prev) !== reqs(el)) out.push({ kind: 'change', elementId: el.id, text: `${el.name}: the connections change` });
   }
   const kept = new Set(after.drgElements.map(e => e.id));

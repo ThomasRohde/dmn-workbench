@@ -12,30 +12,33 @@ import { TextFileButton } from './TextFile';
 import { AskSource, CopilotSetting } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import { openHelp } from '../help/nav';
+import { clipboard } from '../windows';
 
 /** Keep the Tab key inside a dialog, and give the focus back to where it was when the dialog closes. */
 export function useDialogFocus() {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    // the window of the dialog: the page, or the window of a view that was moved out
+    const doc = ref.current?.ownerDocument ?? document;
+    const before = doc.activeElement as HTMLElement | null;
     const box = ref.current;
     if (!box) return;
     const items = () => [...box.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
-    if (!box.contains(document.activeElement)) (box.querySelector<HTMLElement>('[data-autofocus]') ?? items()[0])?.focus();
+    if (!box.contains(doc.activeElement)) (box.querySelector<HTMLElement>('[data-autofocus]') ?? items()[0])?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Tab') return;
       const list = items();
       if (!list.length) return;
       const first = list[0], last = list[list.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      if (e.shiftKey && doc.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && doc.activeElement === last) { e.preventDefault(); first.focus(); }
     };
     box.addEventListener('keydown', onKey);
     return () => {
       box.removeEventListener('keydown', onKey);
       // This can run a moment after the dialog went away. When the next window has the focus by then, it keeps it.
-      const now = document.activeElement;
-      if (before && document.contains(before) && (!now || now === document.body || box.contains(now))) before.focus?.();
+      const now = doc.activeElement;
+      if (before && doc.contains(before) && (!now || now === doc.body || box.contains(now))) before.focus?.();
     };
   }, []);
   return ref;
@@ -154,7 +157,7 @@ function AnswerText({ text }: { text: string }) {
 }
 
 function AnswerBody({ a, s }: { a: AskEntry; s: State }) {
-  const copy = () => navigator.clipboard?.writeText(a.prompt).then(() => toast('The text is on the clipboard.'), () => toast('The clipboard cannot be used here. Select the text and copy it.', 'error'));
+  const copy = () => clipboard()?.writeText(a.prompt).then(() => toast('The text is on the clipboard.'), () => toast('The clipboard cannot be used here. Select the text and copy it.', 'error'));
   if (a.status === 'waiting') return <p class="answer-wait" role="status"><span class="spinner" aria-hidden="true" />Copilot is working on this. The answer shows here. A change shows as a proposal at the top of the canvas. You can go on with your work.</p>;
   if (a.status === 'error') return <p class="expect-fail" role="alert"><b>Copilot could not answer.</b> {a.text}</p>;
   if (a.status === 'chat') return <p role="status"><b>The answer is in the chat.</b> Copilot gave no text to show here, or it is still working. Look at the Copilot chat next to this canvas.{s.proposal ? ' A proposal from Copilot is waiting at the top of the canvas.' : ''}</p>;

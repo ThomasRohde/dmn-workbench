@@ -128,6 +128,7 @@ const SECTIONS: HelpSection[] = [
         } />
         <dl class="hp-defs">
           <div><dt>Tiles</dt><dd>The workbench starts with tiles: the Map, Focus and the tests are views with a tab, and you place them yourself. Drag a tab to a side of a view to split it. Drag a tab onto another tab to put two views in one place. The button at the right of the tabs, or a double click on a tab, gives one view all the room, and gives the room back.</dd></div>
+          <div><dt>A window of its own</dt><dd>For a second screen: the button with the arrow, at the right of the tabs, opens the view in front in a window of its own. The view leaves the tiles while it has its window. Both windows show the same model: a change in one shows in the other, and the keys (<Keys k="Ctrl|S" />, <Keys k="Ctrl|K" />, <Keys k="Ctrl|Z" />) work in both. A menu, a dialog or a message shows in the window where you work. <Ui>Back to the workbench</Ui>, or closing the window, makes the view a tile again. A window is not opened again at the next start. Some apps give no second window: then the workbench says so one time, and the button is not shown.</dd></div>
           <div><dt>One view at a time</dt><dd>Choose it in the menu of the layout button. Then the top bar has the names Map, Focus, Split, Wizard and Help, and the test rail is at the bottom. Split shows the Map and Focus side by side, and the Map has the larger part. A narrow panel always has one view at a time, and no Split.</dd></div>
           <div><dt>The dividers</dt><dd>Drag the line between two views to give one of them more room. With one view at a time: between the Map and Focus in Split, beside the panel of the selected node in the Map, between the preview and the sidecar in the Wizard, and above the test cases. There, a double click takes the normal size back.</dd></div>
           <div><dt>What is remembered</dt><dd>The layout, the sizes and the theme are kept, also after a new start.</dd></div>
@@ -206,7 +207,7 @@ const SECTIONS: HelpSection[] = [
         <p>A note is free text for people. It changes no result. Attach it to a node with a line, so that a reader sees what it is about.</p>
         <ul>
           <li><b>Write.</b> Double-click the note, or select it and press <Keys k="Enter" />. Focus opens an editor. A new note opens there at once.</li>
-          <li><b>Markdown.</b> The text is Markdown. <Code># Heading</Code> is a heading. <Code>**bold**</Code> is bold and <Code>*italic*</Code> is italic. A line that starts with <Code>-</Code> or <Code>1.</Code> is a list. <Code>&gt;</Code> starts a quote. <Code>[words](address)</Code> is a link. Text between two <Code>`</Code> is code. The small toolbar above the editor writes these marks for you, and so do <Keys k="Ctrl|B" />, <Keys k="Ctrl|I" /> and <Keys k="Ctrl|K" />.</li>
+          <li><b>Markdown.</b> The text is Markdown. <Code># Heading</Code> is a heading. <Code>**bold**</Code> is bold and <Code>*italic*</Code> is italic. A line that starts with <Code>-</Code> or <Code>1.</Code> is a list. <Code>&gt;</Code> starts a quote. <Code>[words](address)</Code> is a link. A table has a row of cells between <Code>|</Code>, and under the first row a line such as <Code>|---|---|</Code>. Text between two <Code>`</Code> is code. The small toolbar above the editor writes these marks for you, and so do <Keys k="Ctrl|B" />, <Keys k="Ctrl|I" /> and <Keys k="Ctrl|K" />.</li>
           <li><b>See the result.</b> <Ui>Side by side</Ui> shows the editor and the formatted text. <Ui>Write</Ui> shows the editor only, and <Ui>Read</Ui> the formatted text only.</li>
           <li><b>On the Map.</b> The note shows the formatted text. When the text is longer than the note, the end fades out. Select the note and drag its lower right corner to change its size.</li>
           <li><b>Links.</b> A link opens from Focus and from the side panel of the Map. On the Map itself a link is only shown, because a click there selects the note.</li>
@@ -324,7 +325,7 @@ const SECTIONS: HelpSection[] = [
           <li>A <b>gap</b> is a set of input values that no rule covers.</li>
           <li>An <b>overlap</b> is a set of input values that more than one rule covers. With the hit policy Unique, an overlap is a mistake.</li>
         </ul>
-        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result.</p>
+        <p>The pill above the table gives the result: <span class="pill ok">No gaps or overlaps</span> or, for example, <span class="pill warn">1 gap, 1 overlap</span>. Press the pill to open the list. A table with a hit policy that lets more than one rule match, such as First or Priority, can say <span class="pill ok">No gaps. Overlaps are allowed</span>: rules match together, and the hit policy decides the result. A table that collects (Collect, Rule order, Output order) can say <span class="pill ok">No gaps that matter</span>: for some input values no rule matches, and the table gives an empty list there. Press the pill to see those values.</p>
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
@@ -347,6 +348,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>The editor</b> colours the text: names, numbers, text and words such as <Code>if</Code>. A line that starts with <Code>//</Code> is a comment.</li>
           <li><b>Completion.</b> Press <Keys k="Ctrl|Space" /> to see the names that you can use here: the inputs and decisions that this node reads, their fields, and the built-in functions. <Keys k="Tab" /> or <Keys k="Enter" /> takes the suggestion.</li>
           <li><b>Errors.</b> The engine checks the text while you type. A wrong place gets a red line. Point at the line to read the message. The problems are also listed under the editor.</li>
+          <li><b>Types.</b> The engine reads the type of each part of the text from the types of the model. Point at a name or a part to see its type, for example <Code>number</Code> or <Code>list of tApplicant</Code>. After a dot, the completion shows the fields that the value has, also for the result of a function: <Code>today().</Code> shows <Code>year</Code>, <Code>month</Code>, <Code>day</Code> and <Code>weekday</Code>. A place where the types surely do not fit gets a yellow line: see <a href="#help-problems-types" data-help-go="problems-types">Type warnings</a>.</li>
           <li><b>Live values.</b> Beside the editor, Focus lists the values that the expression reads in the selected test case, and the result. A list or a group shows as a summary such as “6 rows”; click it to see the full value. The result of the open decision shows in full.</li>
         </ul>
         <Note>An expression can only use the nodes that have a line to this node on the Map. If a name is “not known here”, draw the line first.</Note>
@@ -360,10 +362,21 @@ const SECTIONS: HelpSection[] = [
           <div><dt>Relation</dt><dd>A small table of values: rows and named columns. The result is a list of contexts, one for each row.</dd></div>
           <div><dt>Invocation</dt><dd>A call of a function with named parameters. You give the function and one expression for each parameter.</dd></div>
           <div><dt>Function</dt><dd>Parameters and a body. The result is a function that other logic can call.</dd></div>
+          <div><dt>If</dt><dd>Three boxes: <Ui>If</Ui> is a test, <Ui>Then</Ui> is the result when the test is true, and <Ui>Else</Ui> is the result when it is not. Good when a branch is long, or is a table.</dd></div>
+          <div><dt>Filter</dt><dd>Two boxes: <Ui>In</Ui> is a list, and <Ui>Match</Ui> is a test for one item. The result is the list of the items that pass. In <Ui>Match</Ui>, <Code>item</Code> is one item. When the items have fields, the name of a field works too: <Code>price &gt; 100</Code>.</dd></div>
+          <div><dt>For</dt><dd>You give one item a name. <Ui>In</Ui> is a list, and <Ui>Return</Ui> is the value for one item. The result is the list of these values.</dd></div>
+          <div><dt>Some, Every</dt><dd>You give one item a name. <Ui>In</Ui> is a list, and <Ui>Satisfies</Ui> is a test for one item. <Ui>Some</Ui> is true when at least one item passes. <Ui>Every</Ui> is true when each item passes.</dd></div>
         </dl>
         <TinyContext />
         <p>When you change the kind, the old logic moves into the new one where that makes sense. For example, a FEEL expression becomes the result of a new context.</p>
-        <Note tone="warn">Some kinds of boxed expressions are only kept: conditional, for, every, some and filter. The workbench shows a notice and writes them back to the file as they were. You can write the same logic as a FEEL expression.</Note>
+        <ul>
+          <li><b>Each box holds any expression</b>, as an entry of a context does: FEEL text, a table, or another boxed expression. Choose the kind at the right of the box.</li>
+          <li><b>The name of one item.</b> When you change the name of the item of a For, a Some or an Every, the name changes in the box below too.</li>
+          <li><b>Values.</b> For the selected test case, a box shows its value: the test of an If and the branch that ran, and the list of a Filter, a For, a Some or an Every.</li>
+          <li><b>From one kind to another.</b> A For, a Some and an Every keep the name of the item, the list and the other box when you change one to another. A Filter keeps its list.</li>
+        </ul>
+        <p>The sample <File>basket-check.dmn</File> has one decision of each of these kinds.</p>
+        <Note>In a file from another tool, a boxed if, filter or loop can have a shape that the workbench does not know (two expressions in one box, for example). The workbench then keeps that part as it is in the file, evaluates it, and shows a notice in its place.</Note>
 
         <Sub id="focus-bkm">BKMs and “Try it”</Sub>
         <p>A BKM (business knowledge) is a function. It has <b>parameters</b> and logic. In the loan sample, “Monthly instalment” has the parameters amount, rate and months.</p>
@@ -437,6 +450,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>What differs.</b> When a case expects a list or a group and the result is not the same, the red cell says “what differs?”. Click it to see the result beside the expected value, with a mark on each value that differs.</li>
           <li>The small blocks at the top show all cases at a glance: green passed, red failed. Click a block to select that case.</li>
           <li><b>Coverage.</b> The button <Ui>Coverage</Ui> opens a list of each rule and each decision, with its source and the count of the test cases that reach it. It marks a rule with no test case, a rule with no note, a rule whose note starts with “Assumption:”, and a decision with no expected result. Click a rule to open its table. In a decision table, a small orange dot beside the number of a rule says the same: no test case reaches this rule.</li>
+          <li data-help-sources><b>Sources with a link.</b> A source can say more than its clause: the document (a knowledge source of the model), a web address and a quote. Right-click a rule and choose <Ui>Sources of this rule</Ui>, or use <Ui>Add a source</Ui> under the logic of a decision. The clause then shows as a small label: point at it to read the quote, and click it to open the text. A knowledge source has fields for the address and the version of its document. In <Ui>Coverage</Ui>, <Ui>Group by document</Ui> lists the clauses under their document. The documentation export has a table of the sources with the links.</li>
           <li><b>Warnings.</b> A case can pass for a wrong reason. When an input value does not fit the model, the model reads “no value”, and a rule for “no value” can still give the expected result. So the workbench checks the input of each case: a wrong kind of value, a list in a wrong form, a field or an input that the model does not have, a value that is not allowed, and an input with no value. Such a case has a small <Ui>!</Ui> beside its result and an orange block, and the top says for example “39 passed · 20 with warnings”. Open the case to read the warning. A warning does not make a case fail.</li>
           <li><b>BKM columns.</b> A function has a column too, just before the first decision that calls it. It shows the result of its first call in each case. “×2” means two calls.</li>
           <li>Click a column head to open that decision or function in Focus.</li>
@@ -500,7 +514,7 @@ cases:
           <li><b>The first screen</b> has the name of the model, one sentence that says what is answered and in how many steps, what each step needs, and the button <Ui>Start</Ui>.</li>
           <li><b>The steps</b> are the input data nodes that the decision needs. One step for each input. The names of the steps stand in a line at the top. A step that you visited is a link. Under the step, one line for each earlier step says what was entered, with <Ui>Change</Ui>.</li>
           <li><b>The fields</b> come from the data types: number, text, date, time, and Yes or No for true and false. Permitted values become choices: cards for up to five values, a list for more. A structure is a group.</li>
-          <li><b>Lists.</b> A list type starts empty, with a button such as <Ui>Add a vehicle</Ui>. Each item is one line that opens for editing, with <Ui>Done</Ui>, <Ui>Move up</Ui>, <Ui>Move down</Ui>, <Ui>Duplicate</Ui> and <Ui>Remove</Ui>. <Keys k="Alt|↑" /> and <Keys k="Alt|↓" /> move the item. A small item is edited as a row of a table when the screen is wide enough.</li>
+          <li><b>Lists.</b> A list type starts empty, with a button such as <Ui>Add a vehicle</Ui>. Each item is one line that opens for editing, with <Ui>Done</Ui>, <Ui>Move up</Ui>, <Ui>Move down</Ui>, <Ui>Duplicate</Ui> and <Ui>Remove</Ui>. <Keys k="Alt|↑" /> and <Keys k="Alt|↓" /> move the item. So does a drag of its number, with the mouse or a finger. A list with 10 items or more has a search box, and so has a choice list with 10 choices or more. A small item is edited as a row of a table when the screen is wide enough.</li>
           <li><b>Use example values.</b> In the workbench, the wizard has this button on the first screen and on each step. It fills in the values of the selected test case.</li>
           <li><b>The checks</b> are those of the engine. Each message shows at its field. A step with an input problem does not go on.</li>
           <li><b>The result page</b> shows the answer first. Under <Ui>Why</Ui> there is one line for each decision behind the answer, with its value. Click a line to see the rules that matched. <Ui>Your inputs</Ui> lists what was entered, with <Ui>Change</Ui> for each step.</li>
@@ -541,10 +555,11 @@ results:
           <div><dt><Code>presentation</Code></dt><dd>The words around the questions: <Code>title</Code>, <Code>intro</Code> (the text on the first screen), <Code>disclaimer</Code>, and the button texts <Code>start</Code>, <Code>back</Code>, <Code>restart</Code>, <Code>next</Code> and <Code>showResult</Code>.</dd></div>
           <div><dt><Code>steps</Code></dt><dd>The order and the wording of the steps. Each step names an <Code>input</Code> and can have a <Code>title</Code>, an <Code>intro</Code> and <Code>fields</Code>. Inputs that are not listed follow in the order of the model.</dd></div>
           <div><dt><Code>fields</Code></dt><dd>By field name, with dots for a field inside a field (<Code>address.city</Code>). Each field can have a <Code>label</Code>, a <Code>unit</Code>, a <Code>help</Code> text, a <Code>placeholder</Code>, a <Code>widget</Code> and <Code>choices</Code> (a label for each permitted value). <Code>required: true</Code> makes the step wait while the field is empty. For a list: <Code>itemName</Code> is the word for one item (vehicle), and <Code>item</Code> is the label of one item, with field names in braces.</dd></div>
-          <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it. <Code>why</Code> lists the decisions to show under “Why”, in order. <Code>headline</Code> names the fields to show large when the result is a group of values. <Code>format</Code> sets the decimals and the unit of a number.</dd></div>
+          <div><dt><Code>results</Code></dt><dd><Code>title</Code>, <Code>reasonsTitle</Code>, and <Code>values</Code>: for each result value a <Code>tone</Code> (positive, caution, negative or neutral), a <Code>title</Code> and a <Code>message</Code>. <Code>default</Code> is for the other values. <Code>decisions</Code> gives a decision another <Code>label</Code> or hides it. <Code>why</Code> lists the decisions to show under “Why”, in order. <Code>headline</Code> names the fields to show large when the result is a group of values. <Code>format</Code> sets the decimals and the unit of a number. <Code>fields</Code> gives a field of a group result, or a column of a list of groups, another label.</dd></div>
           <div><dt><Code>record</Code></dt><dd>The decision record: its <Code>title</Code>, its <Code>sections</Code> (result, reasons, inputs, problems) and a <Code>note</Code>.</dd></div>
           <div><dt><Code>export</Code></dt><dd><Code>explicitActions</Code>: the extra buttons of the result page, such as print. With <Code>submit</Code> and the key <Code>submit</Code>, a wizard inside another page sends its result to that page.</dd></div>
-          <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record.</dd></div>
+          <div><dt><Code>language</Code></dt><dd>The language of the built-in words: <Code>en</Code> (the default), <Code>da</Code>, <Code>sv</Code>, <Code>nb</Code> or <Code>de</Code>. Dates and numbers follow the system of the user.</dd></div>
+          <div><dt><Code>labels</Code></dt><dd>Other words for the built-in texts of the wizard, such as Confirm and Copy record. They win over the words of the language. In a guided wizard a heading or a note can be an empty text: then the page leaves it out.</dd></div>
         </dl>
         <p>The editor helps you write the file.</p>
         <KeyList titles={['Wizard sidecar']} />
@@ -729,10 +744,10 @@ results:
           <div><dt>Add an import</dt><dd>Choose a <File>.dmn</File> file of the workspace and press <Ui>Add import</Ui>. The name comes from the name of that model, made safe for FEEL. The file and the namespace are filled in.</dd></div>
           <div><dt>Rename</dt><dd>Type a new name and press <Keys k="Enter" />. The names in FEEL, in types, in the test cases and in the wizard sidecar change with it, in one undo step.</dd></div>
           <div><dt>Open</dt><dd>Opens the imported model in the workbench. With unsaved changes, the workbench asks first.</dd></div>
-          <div><dt>Choose the file…</dt><dd>Points the import at another file of the workspace. The import takes the namespace of that file.</dd></div>
+          <div><dt>Choose the file…</dt><dd>Points the import at another file of the workspace. When that file has another namespace than the import, the panel asks first: with <Ui>Use this file and its namespace</Ui> the import takes the namespace of the file, and the lines and the nodes on the Map then point to the elements of that file with the same ids.</dd></div>
           <div><dt>Remove</dt><dd>An import that is still used is not removed. The panel lists where it is used. <Ui>Remove the uses too</Ui> takes away the lines, the nodes, the types and the values in the test cases. FEEL text is never changed for you.</dd></div>
         </dl>
-        <p>The panel shows for each import its file, the name of its model, its namespace, and if it is loaded.</p>
+        <p>The panel shows for each import its file, the name of its model, its namespace, and if it is loaded. When the imported model has problems of its own, the panel lists them at the import: a fault in its FEEL, a type warning, a broken line. Open the model to correct them.</p>
 
         <Sub id="imports-map">Imported nodes on the Map</Sub>
         <p><Ui>Imports</Ui> in the toolbar of the Map opens the list of imported elements. Click one to put it on the Map, or drag it there. Then drag from its small circle to a decision of your model: that makes the line.</p>
@@ -740,7 +755,10 @@ results:
           <li>An imported node has a lighter fill, a dotted outline and the small mark “imported”. Its name starts with the name of the import.</li>
           <li>It cannot be renamed or changed. <Keys k="Del" /> takes it off the Map, with the lines to it. The element stays in its own model.</li>
           <li>Double-click it to see it in Focus, read only, with its own table or FEEL and with the result for the selected test case.</li>
-          <li>A line always ends at an element of your model. Lines between two imported elements are not drawn.</li>
+          <li>A line that you draw always ends at an element of your model. When two imported elements are on the Map and one needs the other in its own model, the Map shows that line too, in a lighter tone. It belongs to the imported model, so you cannot select or change it.</li>
+          <li>An imported function shows in Focus its calls in the selected test case, and <Ui>Try it</Ui> calls it with your own values.</li>
+          <li>An imported decision service is one box. The box names the decisions that give its result. In Focus you see its output decisions, the hidden steps inside it and what it needs from outside.</li>
+          <li>A model can be imported two times, under two names. The list of imported elements then shows its elements under each name. An element is still one node on the Map: the node has the first name, and it says the other name under it.</li>
         </ul>
 
         <Sub id="imports-names">Names in FEEL and in types</Sub>
@@ -757,7 +775,8 @@ results:
         <ul>
           <li>An input of an imported model is an input of your test cases, under its qualified name: <Code>rates.Customer</Code>. The case editor shows its fields.</li>
           <li><Ui>Imported results</Ui> in the test rail adds the result of an imported decision as a column. A case can then check it too.</li>
-          <li>The wizard asks for the imported inputs as its own steps. <Ui>Build HTML file</Ui> puts the imported models into the HTML file.</li>
+          <li>The wizard asks for the imported inputs as its own steps. <Ui>Create sidecar</Ui> writes a step for each of them, with the fields of its type. <Ui>Build HTML file</Ui> puts the imported models into the HTML file.</li>
+          <li>The columns that you choose with <Ui>Imported results</Ui> are kept for the model file, with the rest of your view.</li>
         </ul>
 
         <Sub id="imports-problems">When an import is not loaded</Sub>
@@ -767,20 +786,21 @@ results:
           <div><dt>Wrong namespace</dt><dd>The file is another model than the import asks for. Choose the right file, or choose this file again to take its namespace.</dd></div>
         </dl>
         <p>The workbench watches the files of the imported models. When one changes on disk, it is loaded again and all test cases run again.</p>
+        <p>The list of problems covers the imported models too. A problem of an imported model starts with “In the imported model”, with the name of the import and the file. It shows at the import in the Imports panel, and in Focus when you open the imported element.</p>
       </>
     ),
   },
   // ------------------------------------------------------------------ 10
   {
     id: 'problems', title: 'Problems and their meaning', about: 'The most common messages of the engine and what to do.',
-    subs: [{ id: 'problems-where', title: 'Where problems show' }, { id: 'problems-feel', title: 'Problems in FEEL' }, { id: 'problems-model', title: 'Problems in the model' }, { id: 'problems-tests', title: 'Problems with inputs and tests' }],
+    subs: [{ id: 'problems-where', title: 'Where problems show' }, { id: 'problems-feel', title: 'Problems in FEEL' }, { id: 'problems-types', title: 'Type warnings' }, { id: 'problems-model', title: 'Problems in the model' }, { id: 'problems-tests', title: 'Problems with inputs and tests' }],
     body: () => (
       <>
         <Sub id="problems-where">Where problems show</Sub>
         <p>The engine never stops on a problem. It gives the best result that it can, often null, and a message in plain English.</p>
         <ul>
-          <li><b>In a table cell:</b> a red line under the cell. Select the cell to read the message under the table.</li>
-          <li><b>In a FEEL editor:</b> a red line at the wrong place, and the message under the editor.</li>
+          <li><b>In a table cell:</b> a red line under the cell, or a yellow line for a warning. Select the cell to read the message under the table.</li>
+          <li><b>In a FEEL editor:</b> a red line at the wrong place (yellow for a warning), and the message under the editor.</li>
           <li><b>In the head of Focus:</b> a red pill with the number of errors.</li>
           {hasChat() && <li><b>Beside a message:</b> <Ui>Ask Copilot to fix this</Ui>.</li>}
         </ul>
@@ -797,6 +817,18 @@ results:
             </section>
           ))}
         </div>
+
+        <Sub id="problems-types">Type warnings</Sub>
+        <p>The engine knows the type of a value before a test case runs: from the type of an input, of a parameter, of a column, and from the text itself. Where two types surely do not fit, it gives a warning: a yellow line in the editor, a yellow line under a table cell, and a line in the list under the logic.</p>
+        <dl class="hp-defs msgs">
+          <div><dt>"+" cannot add a number and a string. The result is null.</dt><dd>One side has the wrong type. Change it, or convert it: <Code>string(Applicant.age) + " years"</Code>.</dd></div>
+          <div><dt>A number is compared with a string. The result is null, so the comparison is never true.</dt><dd>Compare values of the same type: <Code>Applicant.age &gt; 18</Code>, not <Code>Applicant.age &gt; "18"</Code>.</dd></div>
+          <div><dt>The value is a number, and it is compared with a string. This test never matches.</dt><dd>A cell of a decision table tests a value of another type than its column has. The rule can never match because of this cell.</dd></div>
+          <div><dt>The type tApplicant has no field “agee”. Its fields are: …</dt><dd>The name of the field is wrong. Type the dot again and choose the field from the list.</dd></div>
+          <div><dt>Parameter 1 of “substring” must be a string, but it gets a number.</dt><dd>A built-in function gets a value of a type that it does not take. A BKM says the same about its parameters.</dd></div>
+          <div><dt>The value is a string, but the type of “…” is number. A value that does not fit its type becomes null.</dt><dd>The logic gives another kind of value than the declared type says. Change the logic or the type.</dd></div>
+        </dl>
+        <p>A type warning is a warning only. It never stops a save, a test case or a proposal. The engine says nothing where it cannot know the type: an input with no type, a list with values of different types, the test of a boxed filter. So a text with no warning can still have a type fault, and a test case then shows it.</p>
 
         <Sub id="problems-model">Problems in the model</Sub>
         <dl class="hp-defs msgs">
@@ -848,15 +880,14 @@ results:
         <dl class="hp-defs">
           <div><dt>Imported models</dt><dd>Imported elements are read only: open the imported model to change them. The files must be in the workspace: a web address is not loaded. A type of an imported model is written <Code>rates.tCustomer</Code>; the older way with an XML prefix is kept in the file but not understood. A model that is imported under two names has one set of input values. Lines between two imported elements are not drawn. The list of problems covers the open model: open an imported model to see its own problems.</dd></div>
           <div><dt>Java and PMML functions</dt><dd>They are kept in the file. A call gives null and a message.</dd></div>
-          <div><dt>Some boxed expressions</dt><dd>Boxed conditional, for, every, some and filter are kept in the file and shown as read only. Write them as FEEL expressions to change them.</dd></div>
           <div><dt>Numbers</dt><dd>Numbers have 34 digits. The functions <Code>sqrt</Code>, <Code>log</Code>, <Code>exp</Code>, <Code>stddev</Code> and <Code>median</Code>, and powers that are not whole numbers, work with 15 digits.</dd></div>
           <div><dt>Names with spaces</dt><dd>A name with spaces is read correctly when it is known: a node, a field of a type, a parameter, or a name that the expression defines itself.</dd></div>
           <div><dt>The standard test suite</dt><dd>The engine passes all tests of DMN compliance level 2, and about 96 % of level 3. What still fails: flags of regular expressions in <Code>matches</Code>, some type conversions and time zone equality.</dd></div>
           <div><dt>The gap and overlap check</dt><dd>It works on cells that compare with fixed values. A table with other cells cannot be checked.</dd></div>
           <div><dt>Wizards</dt><dd>The built-in texts are English, unless <Code>labels</Code> in the sidecar replaces them. A wizard saves nothing between visits. The build checks only the first question of a guided wizard: walk the routes yourself.</dd></div>
           <div><dt>Required fields in a wizard</dt><dd>A DMN model does not say which values are needed. So the sidecar says it: <Code>required: true</Code> on a step makes each of its fields needed, and <Code>required: true</Code> or <Code>required: false</Code> on a field is for that field only.</dd></div>
-          <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. Boxed loops and boxed filters are named, not changed.</dd></div>
-          <div><dt>A gap in a table that collects</dt><dd>For a table with the hit policy Collect, a gap can be right: no rule matches, and the result is an empty list.</dd></div>
+          <div><dt>The rename of a field of a type</dt><dd>The workbench changes the name in FEEL text, in tables and in test cases where it can read the use for sure. It names the other elements, so that you can check them. In the test of a boxed filter, a field is changed when the model says the type of the list. When it does not, the element is named.</dd></div>
+          <div><dt>A sum with no rule</dt><dd>A table with the hit policy Collect and a sum, a minimum or a maximum gives no value when no rule matches. The check shows that as a gap. Add a first rule with the value 0 when 0 is right.</dd></div>
           <div><dt>One diagram</dt><dd>The Map shows the first diagram of the file.</dd></div>
         </dl>
       </>

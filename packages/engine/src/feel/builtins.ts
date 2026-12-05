@@ -127,23 +127,26 @@ const rounding = (name: string, mode: RoundingMode, scaleOptional: boolean): Bui
     const n = a[0] ?? null;
     const scale = a[1] ?? null;
     if (n === null || (scale === null && !scaleOptional)) return a.length < (scaleOptional ? 1 : 2) ? bad(rt, name, `needs ${scaleOptional ? 1 : 2} argument${scaleOptional ? '' : 's'}, but got ${a.length}.`) : null;
+    // A scale that is given and is null gives null. A scale that is left out is 0.
+    if (a.length >= 2 && scale === null) return null;
     if (!isNumber(n)) return bad(rt, name, `argument 1 must be of type number, but it is ${show(n)}.`);
-    if (scale !== null && (!isNumber(scale) || Math.abs(numToNumber(scale)) > 6111)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6111, but it is ${show(scale)}.`);
+    if (scale !== null && (!isNumber(scale) || numToNumber(scale) < -6111 || numToNumber(scale) > 6176)) return bad(rt, name, `argument 2 must be a whole number between -6111 and 6176, but it is ${show(scale)}.`);
     return numRound(n, scale === null ? 0 : Math.trunc(numToNumber(scale)), mode);
   },
 });
 
 function toRegExp(rt: Runtime, name: string, pattern: string, flags: FeelValue, global: boolean): RegExp | null {
   let f = global ? 'gu' : 'u';
-  let p = pattern;
+  let free = false;
   if (isStr(flags)) {
     for (const c of flags) {
       if (c === 'i' || c === 's' || c === 'm') f += c;
-      else if (c === 'x') p = p.replace(/\s+/g, '');
+      else if (c === 'x') free = true;
       else if (c !== 'q') return bad(rt, name, `the flag "${c}" is not known. Use i, s, m or x.`);
     }
-    if (flags.includes('q')) p = pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
+  const p = isStr(flags) && flags.includes('q') ? pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : fromXPath(pattern, free);
+  if (p === null) return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
   try {
     return new RegExp(p, f);
   } catch {
@@ -153,6 +156,138 @@ function toRegExp(rt: Runtime, name: string, pattern: string, flags: FeelValue, 
       return bad(rt, name, `the pattern "${pattern}" is not a valid regular expression.`);
     }
   }
+}
+
+/** The Unicode blocks that a pattern can name with \p{IsName}. JavaScript does not know blocks. */
+const BLOCKS: Record<string, string> = {
+  BasicLatin: '\\u0000-\\u007F',
+  'Latin-1Supplement': '\\u0080-\\u00FF',
+  'LatinExtended-A': '\\u0100-\\u017F',
+  'LatinExtended-B': '\\u0180-\\u024F',
+  IPAExtensions: '\\u0250-\\u02AF',
+  Greek: '\\u0370-\\u03FF',
+  GreekandCoptic: '\\u0370-\\u03FF',
+  Cyrillic: '\\u0400-\\u04FF',
+  Armenian: '\\u0530-\\u058F',
+  Hebrew: '\\u0590-\\u05FF',
+  Arabic: '\\u0600-\\u06FF',
+  Devanagari: '\\u0900-\\u097F',
+  Thai: '\\u0E00-\\u0E7F',
+  GeneralPunctuation: '\\u2000-\\u206F',
+  CurrencySymbols: '\\u20A0-\\u20CF',
+  Hiragana: '\\u3040-\\u309F',
+  Katakana: '\\u30A0-\\u30FF',
+  CJKUnifiedIdeographs: '\\u4E00-\\u9FFF',
+};
+
+/**
+ * Turns a pattern in the XPath dialect (the one FEEL uses) into a JavaScript pattern. Null when the
+ * pattern is not valid. The differences that matter: with the flag x, spaces count inside [ ] only;
+ * a class can take a class away (`[A-Z-[OI]]`); `\p{IsBasicLatin}` names a block; and a reference
+ * such as `\2` must point to a group that is closed, and cannot be used inside [ ].
+ */
+function fromXPath(pattern: string, free: boolean): string | null {
+  const s = Array.from(pattern);
+  let i = 0;
+  let out = '';
+  const open: number[] = [];
+  let groups = 0;
+  const closed = new Set<number>();
+  const digit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
+  // An escape, from the '\' at position i. Leaves i after it. `inClass` tells if it is inside [ ].
+  const escape = (inClass: boolean): string | null => {
+    if (free && !inClass) while (s[i + 1] !== undefined && /\s/.test(s[i + 1])) s.splice(i + 1, 1);
+    const c = s[i + 1];
+    if (c === undefined) return null;
+    if (digit(c)) {
+      if (inClass || c === '0') return null;
+      let n = Number(c);
+      i += 2;
+      while (digit(s[i]) && closed.has(n * 10 + Number(s[i]))) n = n * 10 + Number(s[i++]);
+      return closed.has(n) ? `(?:\\${n})` : null;
+    }
+    if (c === 'p' || c === 'P') {
+      if (s[i + 2] !== '{') return null;
+      const end = s.indexOf('}', i);
+      if (end < 0) return null;
+      let prop = s.slice(i + 3, end).join('');
+      if (free) prop = prop.replace(/\s+/g, '');
+      if (/\s/.test(prop)) return null;
+      i = end + 1;
+      if (prop.startsWith('Is')) {
+        const block = BLOCKS[prop.slice(2)];
+        if (!block) return null;
+        if (inClass) return c === 'p' ? block : null;
+        return `[${c === 'P' ? '^' : ''}${block}]`;
+      }
+      return `\\${c}{${prop}}`;
+    }
+    i += 2;
+    const nameChars = c === 'i' || c === 'I' ? '\\p{L}_:' : '\\p{L}\\p{N}._:\\-';
+    if (c === 'i' || c === 'c') return inClass ? nameChars : `[${nameChars}]`;
+    if (c === 'I' || c === 'C') return inClass ? null : `[^${nameChars}]`;
+    if (c === '-') return inClass ? '\\-' : '-';
+    return '\\' + c;
+  };
+  // A class, from the '[' at position i. Leaves i after the ']'.
+  const charClass = (): string | null => {
+    i++;
+    let body = '';
+    if (s[i] === '^') {
+      body = '^';
+      i++;
+    }
+    for (;;) {
+      const c = s[i];
+      if (c === undefined) return null;
+      if (c === ']') {
+        i++;
+        return `[${body}]`;
+      }
+      if (c === '-' && s[i + 1] === '[') {
+        i++;
+        const away = charClass();
+        if (away === null || s[i] !== ']') return null;
+        i++;
+        return `(?:(?!${away})[${body}])`;
+      }
+      if (c === '\\') {
+        const e = escape(true);
+        if (e === null) return null;
+        body += e;
+      } else {
+        body += c === '[' ? '\\[' : c;
+        i++;
+      }
+    }
+  };
+  while (i < s.length) {
+    const c = s[i];
+    if (c === '\\') {
+      const e = escape(false);
+      if (e === null) return null;
+      out += e;
+    } else if (c === '[') {
+      const k = charClass();
+      if (k === null) return null;
+      out += k;
+    } else if (c === '(') {
+      open.push(s[i + 1] === '?' ? 0 : ++groups);
+      out += c;
+      i++;
+    } else if (c === ')') {
+      const g = open.pop();
+      if (g) closed.add(g);
+      out += c;
+      i++;
+    } else if (free && /\s/.test(c)) {
+      i++;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
 }
 
 const chars = (s: string) => Array.from(s);
@@ -249,7 +384,7 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       if (a.length >= 3) {
         if (a[0] === null || a[1] === null || a[2] === null) return null;
-        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]))
+        if (!isInt(a[0]) || !isInt(a[1]) || !isInt(a[2]) || !isValidDate(a[0], a[1], a[2]) || Math.abs(a[0]) > 999999999)
           return bad(rt, 'date', `${a.map((x) => formatValue(x)).join(', ')} is not a valid year, month and day.`);
         return new FeelDate(a[0], a[1], a[2]);
       }
@@ -311,9 +446,9 @@ const B: Record<string, Builtin> = {
     fn: typed('years and months duration', ['date', 'date'], (a) => {
       const from = a[0] as FeelDate;
       const to = a[1] as FeelDate;
+      // Only the dates count: the time of day of a date and time is not used.
       let months = (to.year - from.year) * 12 + (to.month - from.month);
-      const rest = (v: FeelValue) => (v instanceof FeelDateTime ? v.hour * 3600 + v.minute * 60 + v.second : 0);
-      const cmp = to.day - from.day || rest(to) - rest(from);
+      const cmp = to.day - from.day;
       if (months > 0 && cmp < 0) months--;
       else if (months < 0 && cmp > 0) months++;
       return new FeelYMDuration(months);
@@ -324,11 +459,14 @@ const B: Record<string, Builtin> = {
     fn: (a, rt) => {
       const v = a[0] ?? null;
       if (v === null) return null;
+      const group = a[1] ?? null;
+      const dec = a[2] ?? null;
+      if (group !== null && (!isStr(group) || !['', ' ', ',', '.'].includes(group))) return bad(rt, 'number', `the grouping separator must be a space, a comma or a period, but it is ${show(group)}.`);
+      if (dec !== null && (!isStr(dec) || !['.', ','].includes(dec))) return bad(rt, 'number', `the decimal separator must be a period or a comma, but it is ${show(dec)}.`);
+      if (group !== null && group === dec) return bad(rt, 'number', 'the grouping separator and the decimal separator must be different.');
       if (isNumber(v)) return v;
       if (!isStr(v)) return bad(rt, 'number', `cannot make a number from ${show(v)}.`);
       let s = v.trim();
-      const group = a[1] ?? null;
-      const dec = a[2] ?? null;
       if (isStr(group) && group !== '') s = s.split(group).join('');
       if (isStr(dec) && dec !== '.') s = s.replace(dec, '.');
       if (!/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(s)) return bad(rt, 'number', `"${v}" is not a number.`);
@@ -344,6 +482,7 @@ const B: Record<string, Builtin> = {
       const out: FeelContext = {};
       for (const e of Array.isArray(list) ? list : [list]) {
         if (!isContext(e) || !isStr(e.key) || !('value' in e)) return bad(rt, 'context', 'each entry must be a context with "key" and "value".');
+        if (Object.prototype.hasOwnProperty.call(out, e.key)) return bad(rt, 'context', `the key "${e.key}" is there two times.`);
         out[e.key] = e.value;
       }
       return out;
@@ -514,6 +653,7 @@ const B: Record<string, Builtin> = {
   mode: {
     params: [['list'], ['n1', 'ns...']],
     fn: (a, rt) => {
+      if (a.length === 0) return bad(rt, 'mode', 'needs a list or one or more numbers.');
       const exact = numbers('mode', a, rt);
       if (exact === null) return null;
       // Counted on the exact values: two numbers that differ only after the 16th digit are two numbers.
@@ -528,8 +668,8 @@ const B: Record<string, Builtin> = {
       return groups.filter((g) => g.count === top).map((g) => g.value);
     },
   },
-  all: { params: [['list'], ['b1', 'bs...']], fn: (a) => allAny(listArg(a), true) },
-  any: { params: [['list'], ['b1', 'bs...']], fn: (a) => allAny(listArg(a), false) },
+  all: { params: [['list'], ['b1', 'bs...']], fn: (a, rt) => (a.length === 0 ? bad(rt, 'all', 'needs a list or one or more values.') : allAny(listArg(a), true)) },
+  any: { params: [['list'], ['b1', 'bs...']], fn: (a, rt) => (a.length === 0 ? bad(rt, 'any', 'needs a list or one or more values.') : allAny(listArg(a), false)) },
   sublist: {
     params: [['list', 'start position', 'length']],
     fn: typed(
@@ -582,10 +722,21 @@ const B: Record<string, Builtin> = {
   'list replace': {
     params: [['list', 'position', 'newItem'], ['list', 'match', 'newItem']],
     fn: (a, rt) => {
-      const list = a[0];
+      const first = a[0] ?? null;
       const where = a[1] ?? null;
-      if (!Array.isArray(list) || where === null) return list === null || where === null ? null : bad(rt, 'list replace', 'the first argument must be a list.');
-      if (where instanceof FeelFunction) return list.map((item) => (where.invoke([item, a[2] ?? null]) === true ? a[2] ?? null : item));
+      if (first === null || where === null) return null;
+      // One item counts as a list of one.
+      const list = Array.isArray(first) ? first : [first];
+      if (where instanceof FeelFunction) {
+        if (where.parameters.length !== 2) return bad(rt, 'list replace', `the match function must have 2 parameters (the item and the new item), but it has ${where.parameters.length}.`);
+        const out: FeelValue[] = [];
+        for (const item of list) {
+          const hit = where.invoke([item, a[2] ?? null]);
+          if (typeof hit !== 'boolean') return bad(rt, 'list replace', `the match function must give true or false, but it gave ${show(hit)}.`);
+          out.push(hit ? a[2] ?? null : item);
+        }
+        return out;
+      }
       if (!isNumber(where)) return bad(rt, 'list replace', `the position must be a number or a function, but it is ${show(where)}.`);
       const at = Math.trunc(numToNumber(where));
       if (at === 0 || Math.abs(at) > list.length) return bad(rt, 'list replace', `the position ${formatValue(where)} is outside the list (${list.length} items).`);
@@ -713,7 +864,10 @@ const B: Record<string, Builtin> = {
       const text = a[0] ?? null;
       if (text === null) return null;
       if (!isStr(text)) return bad(rt, 'range', `needs a text such as "[1..5)", but got ${show(text)}.`);
-      return rt.parseRange(text) ?? bad(rt, 'range', `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+      const made = /^\s*[[(\]]/.test(text) ? rt.parseRange(text) : null;
+      if (!R(made)) return bad(rt, 'range', `"${text}" is not a valid range. Write it as "[1..5)" with fixed values.`);
+      if (made.low !== null && made.high !== null && (feelCompare(made.low, made.high) ?? 0) > 0) return bad(rt, 'range', `"${text}" starts after its end.`);
+      return made;
     },
   },
   before: rangeFn('before', before),
@@ -761,6 +915,9 @@ const B: Record<string, Builtin> = {
       const ctx = a[0] ?? null;
       const key = a[1] ?? null;
       if (ctx === null || key === null) return null;
+      if (a.length < 3) return bad(rt, 'context put', `needs 3 arguments (the context, the key and the value), but got ${a.length}.`);
+      const named = (a as FeelValue[] & { names?: string[] }).names;
+      if (named?.includes('key') && Array.isArray(key)) return bad(rt, 'context put', 'the argument "key" must be one text. Use "keys" for a list of keys.');
       if (!isContext(ctx)) return bad(rt, 'context put', `the first argument must be a context, but it is ${show(ctx)}.`);
       const put = (c: FeelContext, keys: FeelValue[]): FeelValue => {
         const k = keys[0];

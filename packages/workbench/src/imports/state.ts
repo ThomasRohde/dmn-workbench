@@ -129,10 +129,14 @@ export async function addImportFromFile(path: string, name?: string): Promise<bo
 export function renameImportTo(id: string, name: string): boolean {
   return update('Rename import', (m, tests, side) => {
     const imp = findImport(m, id);
+    const from = imp?.name.trim() ?? '';
     const renames = imp ? qualifiedRenames(m, imp, name) : null;
     const error = renameImport(m, tests, id, name);
     if (error) return error;
-    if (renames && side.text !== null) side.text = renameInSidecar(side.text, { ...renames, fields: [] });
+    // the names of the elements of the import, and every other name that starts with the name of the import
+    // (an input of a model that the imported model imports: `rates.inner.Customer`). The field paths of a
+    // step do not have the name of the import in them, so they stay as they are under the step with the new name.
+    if (renames && imp && side.text !== null) side.text = renameInSidecar(side.text, { ...renames, fields: [], prefixes: from ? [[from, imp.name.trim()]] : [] });
   });
 }
 
@@ -145,7 +149,10 @@ export function removeImportNow(id: string, removeUses: boolean): boolean {
   return update('Remove import', (m, tests) => removeImport(m, tests, id, removeUses));
 }
 
-/** "Choose the file…": point an import at a .dmn file of the workspace. The import takes the namespace of that file. */
+/**
+ * "Choose the file…": point an import at a .dmn file of the workspace. The import takes the namespace of that file.
+ * The Imports panel asks the user first when that namespace is another one than the import has.
+ */
 export async function chooseImportFile(id: string, path: string): Promise<boolean> {
   const s = getState();
   if (!s.model || !s.filePath) return false;

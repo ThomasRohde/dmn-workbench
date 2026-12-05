@@ -8,6 +8,7 @@ import * as engine from '@dmn-workbench/engine';
 import type { DecisionTable, DmnModel } from '../src/engine';
 import { exprOf, findByName } from '../src/model-ops';
 import { renameField } from '../src/field-rename';
+import { setImportedModels } from '../src/imports/registry';
 import { applyOperations } from '../src/proposals';
 import { parseTests } from '../src/tests-file';
 
@@ -169,6 +170,67 @@ describe('the rename of a field in a model', () => {
     expect(text).toContain('"text":"Applicant.years"');
     expect(text).toContain('"text":"Applicant.age"');
     expect(result.unsure).toEqual(['Pre-approval']);
+  });
+
+  // version 1.1: the static types say what a decision with no declared type gives
+  it('finds a value that comes out of another value: a decision with no type, and an entry of a context', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'v' + text.length, text });
+    const decision = (id: string, name: string, needs: Record<string, string>[], expression: unknown) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: needs, knowledgeRequirements: [], authorityRequirements: [], expression });
+    (model.drgElements as unknown[]).push(
+      decision('d_who', 'Who', [{ requiredInput: applicant.id }], literal('Applicant')),
+      decision('d_adult', 'Adult', [{ requiredDecision: 'd_who' }], literal('Who.age >= 18')),
+      decision('d_ctx', 'In a context', [{ requiredInput: applicant.id }], { kind: 'context', id: 'c', entries: [{ variable: { name: 'person' }, expression: literal('Applicant') }, { expression: literal('person.age + 1') }] }),
+    );
+    expect(engine.validateModel(model as never).filter(i => i.severity === 'error')).toEqual([]);
+    const owner = model.itemDefinitions.find(d => d.name === (applicant as { variable: { typeRef?: string } }).variable.typeRef)!;
+    const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+    expect(result.unsure).toEqual([]);
+    expect(JSON.stringify(exprOf(findByName(model, 'Adult')!))).toContain('Who.years >= 18');
+    expect(JSON.stringify(exprOf(findByName(model, 'In a context')!))).toContain('person.years + 1');
+    expect(engine.validateModel(model as never).filter(i => i.severity === 'error')).toEqual([]);
+  });
+
+  it('a decision with no type that gives a value of one of two types with the same fields is not sure', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const typeName = (applicant as { variable: { typeRef?: string } }).variable.typeRef!;
+    const owner = model.itemDefinitions.find(d => d.name === typeName)!;
+    // a second type with the same fields, and an input of it
+    model.itemDefinitions.push({ ...JSON.parse(JSON.stringify(owner)), name: 'tTwin', id: 'twin' });
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'x' + text.length, text });
+    const decision = (id: string, name: string, needs: Record<string, string>[], expression: unknown) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: needs, knowledgeRequirements: [], authorityRequirements: [], expression });
+    (model.drgElements as unknown[]).push(
+      { kind: 'inputData', id: 'i_twin', name: 'Twin', variable: { name: 'Twin', typeRef: 'tTwin' } },
+      decision('d_sel', 'Selected', [{ requiredInput: applicant.id }, { requiredInput: 'i_twin' }], literal('if false then Applicant else Twin')),
+      decision('d_old', 'Old', [{ requiredDecision: 'd_sel' }], literal('Selected.age >= 18')),
+    );
+    const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+    expect(result.unsure).toContain('Old');
+    expect(JSON.stringify(exprOf(findByName(model, 'Old')!))).toContain('Selected.age >= 18');
+  });
+
+  it('does not trust the type of a decision with no type when an imported model has a type with the same name', () => {
+    const model = loan();
+    const applicant = findByName(model, 'Applicant')!;
+    const typeName = (applicant as { variable: { typeRef?: string } }).variable.typeRef!;
+    const literal = (text: string) => ({ kind: 'literal' as const, id: 'w' + text.length, text });
+    const decision = (id: string, name: string, needs: Record<string, string>[], expression: unknown) => ({ kind: 'decision', id, name, variable: { name }, informationRequirements: needs, knowledgeRequirements: [], authorityRequirements: [], expression });
+    (model.drgElements as unknown[]).push(
+      decision('d_who', 'Who', [{ requiredInput: applicant.id }], literal('Applicant')),
+      decision('d_adult', 'Adult', [{ requiredDecision: 'd_who' }], literal('Who.age >= 18')),
+    );
+    const other = engine.createModel('Other');
+    other.namespace = 'urn:other';
+    other.itemDefinitions.push({ name: typeName, components: [{ name: 'age', typeRef: 'number', components: [] }] } as never);
+    setImportedModels({ 'urn:other': other });
+    try {
+      const owner = model.itemDefinitions.find(d => d.name === typeName)!;
+      const result = renameField(model, null, owner, owner.components.findIndex(c => c.name === 'age'), 'years');
+      expect(result.unsure).toContain('Adult');
+      expect(JSON.stringify(exprOf(findByName(model, 'Adult')!))).toContain('Who.age >= 18');
+    } finally { setImportedModels({}); }
   });
 
   it('renames the output column of a table inside a context entry with the type', () => {

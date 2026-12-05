@@ -13,6 +13,7 @@ import { TextFileButton } from '../components/TextFile';
 import { actionById, actionPrompt, actionsFor, actionsForAll, answerNote, labelOf, requestOf, targetLabel, tipOf, type CopilotAction, type Expects, type Target } from './actions';
 import { closeDraft, closeMenu, getUi, openMenu, runAction, sendAction, setCopilotHidden, useUi } from './ui';
 import { Who } from '../assistant';
+import { activeDoc, eachWindow, useWin } from '../windows';
 
 const svg = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
 /** "Show the text": lines of text in a frame. */
@@ -92,6 +93,8 @@ function Menu() {
   const [more, setMore] = useState(false);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const m = menu!;
+  // the menu is drawn in the window where the user is: it keeps inside that window and listens there
+  const win = useWin();
   const actions = actionsForAll(s, m.targets);
   const top = actions.slice(0, actions.length <= TOP + 1 ? TOP + 1 : TOP), rest = actions.slice(top.length);
   const items = () => [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled):not(.cp-peek)') ?? [])];
@@ -101,7 +104,7 @@ function Menu() {
     const box = ref.current;
     if (!box) return;
     const r = box.getBoundingClientRect();
-    setPos({ left: Math.max(8, Math.min(m.x, window.innerWidth - r.width - 8)), top: Math.max(8, m.y + r.height > window.innerHeight - 8 ? Math.max(8, window.innerHeight - r.height - 8) : m.y) });
+    setPos({ left: Math.max(8, Math.min(m.x, win.innerWidth - r.width - 8)), top: Math.max(8, m.y + r.height > win.innerHeight - 8 ? Math.max(8, win.innerHeight - r.height - 8) : m.y) });
   }, [m]);
   // the menu is hidden until it has its place, and a hidden entry cannot take the focus
   useLayoutEffect(() => { if (pos) items()[0]?.focus({ preventScroll: true }); }, [!!pos]);
@@ -109,7 +112,7 @@ function Menu() {
     if (!more) return;
     const box = ref.current!;
     const r = box.getBoundingClientRect();
-    if (r.bottom > window.innerHeight - 8) setPos(p => (p ? { ...p, top: Math.max(8, window.innerHeight - r.height - 8) } : p));
+    if (r.bottom > win.innerHeight - 8) setPos(p => (p ? { ...p, top: Math.max(8, win.innerHeight - r.height - 8) } : p));
     box.querySelector<HTMLButtonElement>('[data-rest] .cp-item')?.focus({ preventScroll: true });
   }, [more]);
   useEffect(() => {
@@ -119,17 +122,18 @@ function Menu() {
       if (!ref.current?.contains(e.target as Node)) closeMenu(false);
     };
     const gone = () => closeMenu(false);
-    document.addEventListener('mousedown', away, true);
-    document.addEventListener('contextmenu', away, true);
-    document.addEventListener('wheel', away, { capture: true, passive: true });
-    window.addEventListener('resize', gone);
-    window.addEventListener('blur', gone);
-    return () => { document.removeEventListener('mousedown', away, true); document.removeEventListener('contextmenu', away, true); document.removeEventListener('wheel', away, true); window.removeEventListener('resize', gone); window.removeEventListener('blur', gone); };
+    const doc = win.document;
+    doc.addEventListener('mousedown', away, true);
+    doc.addEventListener('contextmenu', away, true);
+    doc.addEventListener('wheel', away, { capture: true, passive: true });
+    win.addEventListener('resize', gone);
+    win.addEventListener('blur', gone);
+    return () => { doc.removeEventListener('mousedown', away, true); doc.removeEventListener('contextmenu', away, true); doc.removeEventListener('wheel', away, true); win.removeEventListener('resize', gone); win.removeEventListener('blur', gone); };
   }, []);
 
   const onKey = (e: KeyboardEvent) => {
     const all = items();
-    const active = document.activeElement as HTMLButtonElement | null;
+    const active = win.document.activeElement as HTMLButtonElement | null;
     const onPeek = !!active?.classList.contains('cp-peek');
     const at = all.indexOf((onPeek ? active!.previousElementSibling : active) as HTMLButtonElement);
     const to = e.key === 'ArrowDown' ? (at + 1) % all.length : e.key === 'ArrowUp' ? (at + all.length - 1) % all.length : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1;
@@ -177,7 +181,7 @@ function Draft() {
   const connected = s.info?.copilot === true;
   const label = labelOf(s, action, d.target);
   // the focus goes to the first field at once, so that the user can type without a wait
-  useLayoutEffect(() => { document.querySelector<HTMLElement>('.cp-dialog [data-autofocus]')?.focus(); }, []);
+  useLayoutEffect(() => { activeDoc().querySelector<HTMLElement>('.cp-dialog [data-autofocus]')?.focus(); }, []);
   const canSend = request.trim().length > 0 && (!action.input || action.input.optional || typed.trim().length > 0) && !sending;
   const send = async () => {
     if (!canSend) return;
@@ -233,8 +237,7 @@ export function CopilotHost() {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (getUi().menu) { e.preventDefault(); closeMenu(); } else if (getUi().draft) { e.preventDefault(); closeDraft(); }
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return eachWindow(win => { win.addEventListener('keydown', onKey); return () => win.removeEventListener('keydown', onKey); });
   }, []);
   return <>{menu && <Menu key={`${menu.x}:${menu.y}:${menu.label}`} />}{draft && <Draft key={draft.actionId + JSON.stringify(draft.target)} />}</>;
 }

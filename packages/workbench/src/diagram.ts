@@ -5,7 +5,7 @@
 import { isMarkdown, markdownLines, parseMarkdown } from './markdown';
 import dagre from '@dagrejs/dagre';
 import type { DmnModel, Diagram, Bounds, Point, DiagramShape, DecisionService, XmlElement } from './engine';
-import { ensureRequirementIds, linksOf, uid, type NodeKind, type Link } from './model-ops';
+import { ensureRequirementIds, importedLinks, linksOf, uid, type NodeKind, type Link } from './model-ops';
 import { importedOnDiagram } from './imports/registry';
 
 export const DEFAULT_SIZE: Record<NodeKind, { width: number; height: number }> = {
@@ -93,7 +93,8 @@ export function edgeGeometry(model: DmnModel, override?: Map<string, Bounds>): E
   };
   const stored = new Map((model.diagrams[0]?.edges ?? []).map(e => [e.dmnElementRef, e]));
   const out: EdgeGeometry[] = [];
-  for (const link of linksOf(model)) {
+  // the lines of the model, and the lines between two imported elements (shown only: they have no stored bends)
+  for (const link of [...linksOf(model), ...importedLinks(model)]) {
     const sb = bounds(link.source), tb = bounds(link.target);
     if (!sb || !tb) continue;
     const mid = bendsOf(stored.get(link.id)?.waypoints, delta(link.source), delta(link.target));
@@ -342,7 +343,7 @@ export function autoLayout(model: DmnModel) {
     const size = s && (n.kind !== 'decisionService' || n.id.includes('#')) ? { width: s.bounds.width, height: s.bounds.height } : sizeOf(n);
     g.setNode(n.id, { ...size });
   }
-  for (const l of linksOf(model)) if (g.hasNode(l.source) && g.hasNode(l.target)) g.setEdge(l.source, l.target);
+  for (const l of [...linksOf(model), ...importedLinks(model)]) if (g.hasNode(l.source) && g.hasNode(l.target)) g.setEdge(l.source, l.target);
   dagre.layout(g);
   for (const id of g.nodes()) {
     const n = g.node(id);

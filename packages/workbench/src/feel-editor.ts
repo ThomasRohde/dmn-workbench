@@ -2,7 +2,7 @@
  * FEEL as code: one CodeMirror 6 setup for table cells and for full expressions.
  * lezer-feel gives the grammar (colour and structure only). Errors and results come from the engine.
  */
-import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, placeholder as placeholderExt, tooltips } from '@codemirror/view';
+import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, hoverTooltip, placeholder as placeholderExt, tooltips } from '@codemirror/view';
 import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { LRLanguage, LanguageSupport, syntaxHighlighting, bracketMatching } from '@codemirror/language';
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
@@ -13,7 +13,7 @@ import {
 import { linter, type Diagnostic } from '@codemirror/lint';
 import { tags as t, tagHighlighter, highlightTree } from '@lezer/highlight';
 import { parser, trackVariables } from 'lezer-feel';
-import { BUILTIN_NAMES, type Issue } from './engine';
+import { BUILTIN_NAMES, feelTypes, type Issue, type TextTypes } from './engine';
 import { rangeBracketFix } from './range-brackets';
 import type { ScopeName } from './model-ops';
 
@@ -107,6 +107,12 @@ export interface FeelEditorOptions {
   /** Literal values that fit this cell, for example the permitted values of the column type. */
   literals?: () => string[];
   lint: (text: string) => Issue[];
+  /**
+   * The static types: a warning line where the types surely do not fit, the type on hover, and the fields after a dot.
+   * `inputText`: for unary tests, the FEEL text of the value that is tested. `false`: no types here (in the test
+   * of a boxed filter a name can be a field of the item, so the names of the scope say nothing).
+   */
+  types?: false | { inputText?: () => string | undefined };
   onChange?: (text: string) => void;
   onCommit?: (text: string, how: 'enter' | 'tab' | 'shift-tab' | 'blur') => void;
   onCancel?: () => void;
@@ -157,6 +163,32 @@ function qualifiedCompletion(ctx: CompletionContext, scope: ScopeName[], head: s
   };
 }
 
+/** The types of a text in this editor, with the names of its scope. */
+function textTypes(opts: FeelEditorOptions, text: string, mode: FeelMode = opts.mode): TextTypes | null {
+  if (opts.types === false || !text.trim()) return null;
+  const names = opts.scope().filter(s => s.kind !== 'field' && !s.name.includes('.'))
+    .map(s => (s.kind === 'parameter' || s.kind === 'entry' ? { name: s.name, typeRef: s.typeRef } : { name: s.name, element: true, typeRef: s.kind === 'function' ? undefined : s.typeRef }));
+  try { return feelTypes(text, { mode, names, inputText: mode === 'unaryTests' && opts.types ? opts.types.inputText?.() : undefined }); } catch { return null; }
+}
+
+const BEFORE_VALUE = /(^|[^\w])(and|or|then|else|in|return|satisfies|if|not|between)$/;
+/**
+ * The fields of the value that the text ends with (`Fee(1).` or `Applicant.home address.`), from the static types.
+ * The value is the shortest end of the text that is a whole value and has fields.
+ */
+function fieldsBefore(opts: FeelEditorOptions, head: string): { name: string; type: string }[] {
+  const text = head.slice(-300);
+  const starts = [...text.matchAll(/(?<![\w.])[\w("[{@]/g)].map(m => m.index!).reverse().slice(0, 40);
+  for (const at of starts) {
+    const prev = text.slice(0, at).trimEnd();
+    // a word, a dot or a closing bracket before it: the value starts further to the left
+    if (/[\w.)\]"]$/.test(prev) && !BEFORE_VALUE.test(prev)) continue;
+    const t = textTypes(opts, text.slice(at), 'expression');
+    if (t?.fields.length) return t.fields;
+  }
+  return [];
+}
+
 function completionSource(opts: FeelEditorOptions) {
   return (ctx: CompletionContext): CompletionResult | null => {
     const scope = opts.scope();
@@ -166,9 +198,13 @@ function completionSource(opts: FeelEditorOptions) {
       const head = before.slice(0, dot.index).trimEnd();
       const owner = scope.filter(s => s.kind !== 'function').sort((a, b) => b.name.length - a.name.length)
         .find(s => head.endsWith(s.name) && !/[\w]/.test(head[head.length - s.name.length - 1] ?? ''));
-      if (!owner) return qualifiedCompletion(ctx, scope, head, dot[1]);
+      const typed = (): CompletionResult | null => {
+        const fields = fieldsBefore(opts, head);
+        return fields.length ? { from: ctx.pos - dot[1].length, validFor: /^[\w ]*$/, options: fields.map(f => ({ label: f.name, type: 'property', detail: f.type === 'not known' ? '' : f.type })) } : null;
+      };
+      if (!owner) return qualifiedCompletion(ctx, scope, head, dot[1]) ?? typed();
       const kids = scope.filter(s => s.name.startsWith(owner.name + '.') && !s.name.slice(owner.name.length + 1).includes('.'));
-      if (!kids.length) return null;
+      if (!kids.length) return typed();
       return {
         from: ctx.pos - dot[1].length, validFor: /^\w*$/,
         options: kids.map(s => {
@@ -250,8 +286,22 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
     syntaxHighlighting(feelClasses),
     autocompletion({ override: [completionSource(opts)], activateOnTyping: true, icons: false, defaultKeymap: true, maxRenderedOptions: 40 }),
     linter(view => toDiagnostics(view.state.doc.toString(), safeLint(opts, view.state.doc.toString())), { delay: 250 }),
+    hoverTooltip((view, pos) => {
+      const hit = textTypes(opts, view.state.doc.toString())?.at(pos);
+      if (!hit || hit.from > pos || hit.to < pos) return null;
+      return {
+        pos: hit.from, end: hit.to, above: true,
+        create() {
+          const dom = document.createElement('div');
+          dom.className = 'feel-type';
+          dom.textContent = hit.type;
+          return { dom };
+        },
+      };
+    }, { hoverTime: 400 }),
     keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, ...defaultKeymap]),
-    tooltips({ parent: document.body }),
+    // the tooltips go to the page of the editor: that is another page for a view in a window of its own
+    tooltips({ parent: opts.parent.ownerDocument.body }),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': opts.ariaLabel ?? 'FEEL expression', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorView.updateListener.of(u => { if (u.docChanged) opts.onChange?.(u.state.doc.toString()); }),
@@ -272,5 +322,9 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
   return view;
 }
 function safeLint(opts: FeelEditorOptions, text: string): Issue[] {
-  try { return opts.lint(text); } catch { return []; }
+  let issues: Issue[] = [];
+  try { issues = opts.lint(text); } catch { return []; }
+  // text that cannot be read has no types. `-` is "any value".
+  if (issues.some(i => i.severity === 'error') || (opts.mode === 'unaryTests' && text.trim() === '-')) return issues;
+  return [...issues, ...(textTypes(opts, text)?.warnings ?? [])];
 }

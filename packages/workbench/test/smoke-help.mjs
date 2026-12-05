@@ -82,7 +82,7 @@ export async function helpChecks({ page, check, action, shot, count, text }) {
   await page.fill('.hp-search-input', 'satisfies');
   await page.waitForTimeout(250);
   shown = await visibleSections();
-  check('the search also finds text inside the example boxes', shown.join() === 'feel' && (await count('.hp-ex-input.hp-hit')) >= 2, shown.join());
+  check('the search also finds text inside the example boxes', shown.join() === 'focus,feel' && (await count('.hp-ex-input.hp-hit')) >= 2, shown.join());
   await page.fill('.hp-search-input', 'hit policy unique');
   await page.waitForTimeout(250);
   shown = await visibleSections();

@@ -25,6 +25,7 @@ import { Runtime, Scope, Warning, evaluate, evaluateTests } from './feel/interp'
 import { findUnknownNames } from './feel/names';
 import { Num, isNum, numAdd, parseNum } from './feel/decimal';
 import { parseDmn } from './dmn-read';
+import { boxedParts } from './model';
 import { DMN16 } from './dmn-write';
 import { XmlElement, el, isElement, writeXml } from './xml';
 import { normalizeName } from './feel/parser';
@@ -55,6 +56,11 @@ type Where = Pick<Issue, 'elementId' | 'elementName' | 'cell' | 'importName' | '
 type Ref<T extends DrgElement = DrgElement> = { unit: EngineImpl; e: T };
 const own = (o: unknown, key: string): o is Record<string, unknown> => typeof o === 'object' && o !== null && !Array.isArray(o) && Object.prototype.hasOwnProperty.call(o, key);
 type StampedWarning = Warning & { where?: Where; source?: string };
+
+/** A date where a date and time is asked for becomes midnight in UTC on that date (the DMN standard says so). */
+function dateAsDateTime(value: FeelValue, typeRef: string): FeelValue {
+  return value instanceof FeelDate && SIMPLE_TYPES[typeRef] === 'date and time' ? new FeelDateTime(value.year, value.month, value.day, 0, 0, 0, 0) : value;
+}
 
 const SIMPLE_TYPES: Record<string, string> = {
   number: 'number',
@@ -125,6 +131,26 @@ export function modelNames(model: DmnModel, options: EngineOptions = {}): string
 
 export function validateModel(model: DmnModel, options: EngineOptions = {}): Issue[] {
   return new EngineImpl(model, options).validate();
+}
+
+/**
+ * The places in the logic of a model where the types surely do not fit: a number that is compared with a
+ * string, a field that the type does not have, a text in a column of numbers. Each is a warning with the code
+ * `TYPE`. The list is apart from `validateModel`: a type warning never stops anything. Where FEEL does not let
+ * the type be known, nothing is said.
+ */
+export function typeWarnings(model: DmnModel, options: EngineOptions = {}): Issue[] {
+  return modelTypes(model, options).warnings();
+}
+
+/** The types of one FEEL text of a model: the type of the whole text and of each part, and the type warnings. */
+export function feelTypes(model: DmnModel, text: string, opts: FeelTypesOptions = {}, options: EngineOptions = {}): FeelTypes {
+  return modelTypes(model, options).feel(text, opts);
+}
+
+/** The types of a model, for many questions about the same model (an editor asks on each key). */
+export function modelTypes(model: DmnModel, options: EngineOptions = {}): ModelTypes {
+  return modelTypesOf(new EngineImpl(model, options), cellLabel);
 }
 
 export class EngineImpl implements Engine {
@@ -663,20 +689,24 @@ export class EngineImpl implements Engine {
   }
 
   /** Says why a value does not fit a type, or returns undefined when it fits. */
-  mismatch(value: FeelValue, typeRef: string | undefined, rt: Runtime, depth = 0): string | undefined {
+  /**
+   * `exact` is the check of `instance of`: the question there is the shape of the value, so a structure
+   * must have each field, and the allowed values of the type are not looked at.
+   */
+  mismatch(value: FeelValue, typeRef: string | undefined, rt: Runtime, depth = 0, exact = false): string | undefined {
     if (value === null || !typeRef || typeRef === 'Any' || depth > 20) return undefined;
     const simple = SIMPLE_TYPES[typeRef];
     if (simple) return typeOf(value) === simple ? undefined : `${formatValue(value)} is of type ${typeOf(value)}, not ${simple}`;
     const t = this.lookupType(typeRef);
-    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false) : undefined;
+    return t ? t.unit.itemMismatch(value, t.item, rt, depth, false, exact) : undefined;
   }
 
-  private itemMismatch(value: FeelValue, item: ItemDefinition, rt: Runtime, depth: number, element: boolean): string | undefined {
+  private itemMismatch(value: FeelValue, item: ItemDefinition, rt: Runtime, depth: number, element: boolean, exact = false): string | undefined {
     if (value === null) return undefined;
     if (item.isCollection && !element) {
       if (!Array.isArray(value)) return `${formatValue(value)} is not a list`;
       for (const x of value) {
-        const m = this.itemMismatch(x, item, rt, depth + 1, true);
+        const m = this.itemMismatch(x, item, rt, depth + 1, true, exact);
         if (m) return m;
       }
       return undefined;
@@ -684,14 +714,16 @@ export class EngineImpl implements Engine {
     if (item.components.length) {
       if (!isContext(value)) return `${formatValue(value)} does not have the fields of ${item.name}`;
       for (const c of item.components) {
-        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false);
+        if (exact && !Object.prototype.hasOwnProperty.call(value, c.name)) return `the field "${c.name}" is missing`;
+        const m = this.itemMismatch(value[c.name] ?? null, c, rt, depth + 1, false, exact);
         if (m) return `field "${c.name}": ${m}`;
       }
       // no return here: a structure can have allowed values of its own (for example `?.age >= 18`)
     } else {
-      const m = this.mismatch(value, item.typeRef, rt, depth + 1);
+      const m = this.mismatch(value, item.typeRef, rt, depth + 1, exact);
       if (m) return m;
     }
+    if (exact) return undefined;
     for (const tests of [item.allowedValues, item.typeConstraint]) {
       if (!tests || !tests.text.trim()) continue;
       const c = this.compile(tests.text, 'unaryTests');
@@ -876,6 +908,7 @@ export class EngineImpl implements Engine {
         if (this.byName.has(base) || !this.links.some((l) => l.name === base && l.name !== '')) return true;
         return imports.open.has(base) || !!imports.members.get(base)?.has(member);
       };
+      if (open) return;
       for (const u of findUnknownNames(c.node!, (n) => names.has(n) || isBuiltinName(n), memberKnown)) {
         const target = this.byName.get(u.name);
         let hint = target ? ` Draw a requirement line from "${u.name}" to "${e.name}".` : '';
@@ -894,6 +927,8 @@ export class EngineImpl implements Engine {
         });
       }
     };
+    /** More than 0 in the test of a boxed filter, where a name that is not known can be a field of the item. */
+    let open = 0;
     const visit = (x: Expression, names: Set<string>) => {
       switch (x.kind) {
         case 'literal':
@@ -955,6 +990,29 @@ export class EngineImpl implements Engine {
         case 'relation':
           x.rows.forEach((r) => r.cells.forEach((c) => visit(c, names)));
           break;
+        case 'conditional':
+          for (const p of [x.if, x.then, x.else]) if (p.expression) visit(p.expression, names);
+          break;
+        case 'filter': {
+          if (x.in.expression) visit(x.in.expression, names);
+          // In the test, the fields of an item are names too. Which fields an item has is not known here, so
+          // the test is read for its grammar only.
+          const inner = new Set(names);
+          inner.add('item');
+          open++;
+          if (x.match.expression) visit(x.match.expression, inner);
+          open--;
+          break;
+        }
+        case 'for':
+        case 'some':
+        case 'every': {
+          if (x.in.expression) visit(x.in.expression, names);
+          const inner = new Set(names);
+          inner.add(normalizeName(x.variable || 'item'));
+          if (x.body.expression) visit(x.body.expression, inner);
+          break;
+        }
         case 'unsupported':
           if (!BOXED_KINDS.includes(x.elementName))
             issues.push({ severity: 'warning', code: 'UNSUPPORTED', message: `"${e.name}" uses a boxed "${x.elementName}" expression. It is kept in the file, but it cannot be evaluated yet.`, ...where });
@@ -966,6 +1024,7 @@ export class EngineImpl implements Engine {
 }
 
 import { BUILTINS } from './feel/builtins';
+import { modelTypesOf, type FeelTypes, type FeelTypesOptions, type ModelTypes } from './type-check';
 const isBuiltinName = (n: string) => Object.prototype.hasOwnProperty.call(BUILTINS, n);
 
 const BOXED_KINDS = ['conditional', 'filter', 'for', 'some', 'every'];
@@ -1052,6 +1111,14 @@ function collectExpressionNames(x: Expression, into: Set<string>) {
       x.inputs.forEach((i) => collectContextKeys(i.expression.text, into));
       x.rules.forEach((r) => [...r.inputEntries, ...r.outputEntries].forEach((c) => collectContextKeys(c.text, into)));
       break;
+    case 'conditional':
+    case 'filter':
+    case 'for':
+    case 'some':
+    case 'every':
+      if (x.kind !== 'conditional' && x.kind !== 'filter' && x.variable) into.add(x.variable);
+      for (const p of boxedParts(x)) if (p.part.expression) collectExpressionNames(p.part.expression, into);
+      break;
     case 'unsupported': {
       const walk = (n: XmlElement) => {
         if (n.attributes.iteratorVariable) into.add(n.attributes.iteratorVariable);
@@ -1103,7 +1170,7 @@ class Run {
     if (parent) this.current = parent.current;
     else {
       const current = (this.current = { engine });
-      rt.resolveType = (name) => (current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt) === undefined : undefined);
+      rt.resolveType = (name) => (current.engine.lookupType(name) ? (v) => current.engine.mismatch(v, name, rt, 0, true) === undefined : undefined);
     }
   }
 
@@ -1328,6 +1395,7 @@ class Run {
 
   private fitType(value: FeelValue, typeRef: string | undefined, what: string, where: Where): FeelValue {
     if (value === null || !typeRef) return value;
+    value = dateAsDateTime(value, typeRef);
     // A list with one item counts as that item when the type is not a list.
     if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && (SIMPLE_TYPES[typeRef] || this.engine.lookupType(typeRef))) {
       if (this.engine.mismatch(value[0], typeRef, this.rt) === undefined) return value[0];
@@ -1410,7 +1478,8 @@ class Run {
         return self;
       }
     } else {
-      const ids = [...e.inputDecisions, ...e.inputData];
+      // The DMN standard gives the order of the parameters: the input data first, then the input decisions.
+      const ids = [...e.inputData, ...e.inputDecisions];
       const targets = ids.map((ref) => unit.resolve(ref));
       const params = ids.map((ref, i) => normalizeName(targets[i]?.e.name ?? ref));
       fn = this.recorded(unit, e, params, (args) =>
@@ -1421,6 +1490,11 @@ class Run {
           inner.functionRules = this.functionRules;
           inner.decisionRules = this.decisionRules;
           inner.caller = this.caller;
+          const byName = (args as FeelValue[] & { names?: string[] }).names !== undefined;
+          if (args.length > ids.length || (args.length < ids.length && !byName))
+            return this.at(where, undefined, () =>
+              this.rt.warn('BAD_ARGUMENT', `"${e.name}" takes ${ids.length} value${ids.length === 1 ? '' : 's'} (${params.join(', ') || 'none'}), but the call gives ${args.length}. So the call gives null.`, undefined),
+            );
           for (let i = 0; i < ids.length; i++) {
             let value = args[i] ?? null;
             const target = targets[i];
@@ -1481,6 +1555,7 @@ class Run {
           // The same conversions as for a result: one item for a list of one, and a list of one for one item.
           if (Array.isArray(value) && value.length === 1 && !this.engine.isCollectionType(typeRef) && this.engine.mismatch(value[0], typeRef, this.rt) === undefined) value = value[0];
           else if (!Array.isArray(value) && this.engine.isCollectionType(typeRef) && this.engine.mismatch([value], typeRef, this.rt) === undefined) value = [value];
+          value = dateAsDateTime(value, typeRef);
           const m = this.engine.mismatch(value, typeRef, this.rt);
           // The DMN standard says: a call with an argument that does not fit its parameter type gives null.
           if (m)
@@ -1552,13 +1627,17 @@ class Run {
         const names = x.bindings.map((b) => normalizeName(b.parameter.name));
         const parameters = signatures.find((s) => names.every((n) => s.includes(n))) ?? fn.parameters;
         const args = parameters.map(() => null as FeelValue);
+        let last = -1;
         for (const b of x.bindings) {
           const at = parameters.indexOf(normalizeName(b.parameter.name));
           const v = b.expression ? this.expression(b.expression, scope, where, {}) : null;
           if (at < 0)
             this.at(where, undefined, () => this.rt.warn('BAD_ARGUMENT', `"${fn.name}" has no parameter "${b.parameter.name}". Its parameters are: ${signatures.map((s) => s.join(', ') || '(none)').join(' or ')}.`, undefined));
-          else args[at] = v;
+          else { args[at] = v; last = Math.max(last, at); }
         }
+        // A built-in function knows a parameter at the end that is left out from one that is null (the scale of
+        // `floor`), as in a FEEL call with names: a parameter at the end with no binding is left out.
+        if ((fn as FeelFunction & { signatures?: string[][] }).signatures) args.length = last + 1;
         return fn.invoke(args);
       }
       case 'list':
@@ -1572,38 +1651,81 @@ class Run {
           });
           return row;
         });
-      case 'unsupported': {
-        const part = (name: string) => boxedPart(x.xml, name);
-        const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
-        const variable = normalizeName(x.xml.attributes.iteratorVariable ?? 'item');
-        const items = (): FeelValue[] | null => {
-          const v = run(part('in'), scope);
-          return v === null ? null : Array.isArray(v) ? v : [v];
-        };
-        switch (x.elementName) {
-          case 'conditional':
-            return run(run(part('if'), scope) === true ? part('then') : part('else'), scope);
-          case 'filter': {
-            const list = items();
-            return list && list.filter((item) => run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope)) === true);
-          }
-          case 'for': {
-            const list = items();
-            return list && list.map((item) => run(part('return'), new Scope({ [variable]: item }, scope)));
-          }
-          case 'some':
-          case 'every': {
-            const list = items();
-            if (!list) return null;
-            const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
-            const want = x.elementName === 'every';
-            if (results.some((r) => r === !want)) return !want;
-            return results.every((r) => r === want) ? want : null;
-          }
+      case 'conditional':
+      case 'filter':
+      case 'for':
+      case 'some':
+      case 'every': {
+        const parts = boxedParts(x);
+        const variable = x.kind === 'conditional' || x.kind === 'filter' ? '' : x.variable;
+        return this.boxed(x.kind, variable, (name) => parts.find((p) => p.name === (name === 'return' || name === 'satisfies' ? 'body' : name))?.part.expression, scope, where, trace);
+      }
+      case 'unsupported':
+        return this.boxed(x.elementName, x.xml.attributes.iteratorVariable ?? '', (name) => boxedPart(x.xml, name), scope, where, {});
+    }
+  }
+
+  /**
+   * A boxed conditional, filter or loop. `part` gives the expression of a box by its name in the file
+   * (if, then, else, in, match, return, satisfies). The trace gets the values of the boxes that give one value:
+   * the test of an `if` and the branch that ran, and the list of a filter or a loop.
+   */
+  private boxed(
+    kind: string,
+    iterator: string,
+    part: (name: string) => Expression | undefined,
+    scope: Scope,
+    where: Where,
+    trace: { entries?: { name: string; value: FeelValue; json: unknown }[] },
+  ): FeelValue {
+    const entries: { name: string; value: FeelValue; json: unknown }[] = (trace.entries = []);
+    const seen = (name: string, v: FeelValue) => {
+      entries.push({ name, value: v, json: toJson(v) });
+      return v;
+    };
+    const x = { elementName: kind };
+    const run = (e: Expression | undefined, s: Scope) => (e ? this.expression(e, s, where, {}) : null);
+    const variable = normalizeName(iterator || 'item');
+    const notBoolean = (what: string, v: FeelValue) =>
+      this.at(where, undefined, () => this.rt.warn('BAD_CONDITION', `${what} must give true or false, but it gave ${formatValue(v)}. So the result is null.`, undefined));
+    const items = (): FeelValue[] | null => {
+      const v = seen('in', run(part('in'), scope));
+      return v === null ? null : Array.isArray(v) ? v : [v];
+    };
+    switch (x.elementName) {
+      case 'conditional': {
+        const c = seen('if', run(part('if'), scope));
+        if (c !== null && typeof c !== 'boolean') return notBoolean('The condition of the boxed "if"', c);
+        return seen(c === true ? 'then' : 'else', run(c === true ? part('then') : part('else'), scope));
+      }
+      case 'filter': {
+        const list = items();
+        if (!list) return null;
+        const kept: FeelValue[] = [];
+        for (const item of list) {
+          const m = run(part('match'), new Scope(isContext(item) ? { item, ...item } : { item }, scope));
+          if (m !== null && typeof m !== 'boolean') return notBoolean('The test of the boxed filter', m);
+          if (m === true) kept.push(item);
         }
-        return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, undefined));
+        return kept;
+      }
+      case 'for': {
+        const list = items();
+        return list && list.map((item) => run(part('return'), new Scope({ [variable]: item }, scope)));
+      }
+      case 'some':
+      case 'every': {
+        const list = items();
+        if (!list) return null;
+        const results = list.map((item) => run(part('satisfies'), new Scope({ [variable]: item }, scope)));
+        const odd = results.find((r) => r !== null && typeof r !== 'boolean');
+        if (odd !== undefined) return notBoolean(`The test of the boxed "${x.elementName}"`, odd);
+        const want = x.elementName === 'every';
+        if (results.some((r) => r === !want)) return !want;
+        return results.every((r) => r === want) ? want : null;
       }
     }
+    return this.at(where, undefined, () => this.rt.warn('UNSUPPORTED', `"${where.elementName}" uses a boxed "${x.elementName}" expression. It cannot be evaluated yet.`, undefined));
   }
 
   // ------------------------------------------------------------ decision tables
@@ -1657,7 +1779,8 @@ class Run {
         return this.fitType(this.expr(o.defaultOutputEntry.text, scope, w), o.typeRef, 'The default output', w);
       });
       const hasDefault = t.outputs.some((o) => o.defaultOutputEntry?.text.trim());
-      if (multi) return t.aggregation ? null : hasDefault ? [this.combine(t.outputs, defaults)] : [];
+      // With an aggregation (SUM, MIN, MAX) the default output is the result when no rule matches.
+      if (multi) return t.aggregation ? (hasDefault ? this.combine(t.outputs, defaults) : null) : hasDefault ? [this.combine(t.outputs, defaults)] : [];
       if (hasDefault) return this.combine(t.outputs, defaults);
       this.at(where, undefined, () =>
         rt.warn(

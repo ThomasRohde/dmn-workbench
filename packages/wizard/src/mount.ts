@@ -10,7 +10,7 @@ import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './
 import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
 import { engineWithImports, type WizardImports } from './imports';
 import { useSystemFormats } from './format';
-import { modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
+import { languageOf, modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
   /** The checked sidecar. Null or missing gives a form wizard with the names from the model. */
@@ -59,6 +59,8 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   const now = options.now ?? (() => new Date());
   const root = container.ownerDocument.createElement('div');
   root.className = `wz wz-mode-${mode}`;
+  // the language of the built-in words, for screen readers and for hyphens
+  root.lang = languageOf(options.sidecar);
   container.appendChild(root);
   let stop: () => void;
   let wizard: GuidedWizard | FormWizard;

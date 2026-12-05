@@ -7,6 +7,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { getState, sendPrompt, selectCase, type State } from '../store';
 import { hasChat } from '../assistant';
+import { activeDoc, eachRoot } from '../windows';
 import { actionPrompt, actionsForAll, labelOf, newRef, selectionTargets, targetLabel, type CopilotAction, type Target } from './actions';
 
 /** A plain entry of a context menu, for example Rename or Delete. */
@@ -29,7 +30,7 @@ function readHidden(): boolean { try { return localStorage.getItem(KEY) === 'off
 
 let ui: Ui = { menu: null, draft: null, hidden: typeof localStorage === 'undefined' ? false : readHidden() };
 const listeners = new Set<() => void>();
-const markRoot = () => { if (typeof document !== 'undefined') document.documentElement.classList.toggle('copilot-off', ui.hidden); };
+const markRoot = () => { if (typeof document !== 'undefined') eachRoot(root => root.classList.toggle('copilot-off', ui.hidden)); };
 markRoot();
 
 /** A host where the page cannot send requests has no Copilot actions at all: they count as hidden. */
@@ -60,7 +61,7 @@ export function openMenu(at: { x: number; y: number } | Element, opts: { label: 
   if (!items.length && !actionsForAll(getState(), targets).length) return false;
   let x: number, y: number;
   if ('getBoundingClientRect' in at) { const r = at.getBoundingClientRect(); x = r.left; y = r.bottom + 4; } else ({ x, y } = at);
-  const active = typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  const active = typeof document !== 'undefined' ? (activeDoc().activeElement as HTMLElement | null) : null;
   setUi({ menu: { x, y, label: opts.label, title: opts.title, items, targets, returnTo: opts.returnTo === undefined ? active : opts.returnTo } });
   return true;
 }
@@ -74,7 +75,7 @@ export function closeDraft() {
   const d = ui.draft;
   if (!d) return;
   setUi({ draft: null });
-  setTimeout(() => { try { if (typeof document !== 'undefined' && (!document.activeElement || document.activeElement === document.body)) d.returnTo?.focus?.({ preventScroll: true }); } catch { /* the element is gone */ } }, 0);
+  setTimeout(() => { try { if (typeof document !== 'undefined' && (!activeDoc().activeElement || activeDoc().activeElement === activeDoc().body)) d.returnTo?.focus?.({ preventScroll: true }); } catch { /* the element is gone */ } }, 0);
 }
 
 /** True for the keys that open a context menu: the menu key and Shift F10. */
@@ -93,7 +94,7 @@ export function sendAction(action: CopilotAction, target: Target, typed = '', re
  * So does `peek`: the box then shows the text for Copilot before anything is sent. Everything else is sent at once.
  */
 export function runAction(action: CopilotAction, target: Target, peek = false) {
-  const returnTo = ui.menu ? ui.menu.returnTo : typeof document !== 'undefined' ? (document.activeElement as HTMLElement | null) : null;
+  const returnTo = ui.menu ? ui.menu.returnTo : typeof document !== 'undefined' ? (activeDoc().activeElement as HTMLElement | null) : null;
   closeMenu(false);
   if (action.input || peek) setUi({ draft: { actionId: action.id, target, peek, returnTo } });
   else sendAction(action, target);

@@ -25,9 +25,11 @@ interface Props {
   placeholder?: string;
   /** Show the Copilot actions for this expression: the element it belongs to, and where the expression is in its logic. */
   copilot?: { elementId: string; where: string; entry?: string; path?: string };
+  /** No type warnings here: the test of a boxed filter, where a name can be a field of the item. */
+  untyped?: boolean;
 }
 
-export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder, copilot }: Props) {
+export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder, copilot, untyped }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const live = useRef({ scope, valueOf, onChange, text });
@@ -55,6 +57,7 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
       parent: host.current!, doc: text, mode: 'expression', multiline: true, gutter: !compact, ariaLabel: label ?? 'FEEL expression',
       scope: () => live.current.scope, valueOf: p => live.current.valueOf?.(p),
       lint: t => checkFeel(t, { mode: 'expression', names: scopeNamesOnly(live.current.scope) }),
+      types: untyped ? false : undefined,
       placeholder: placeholder ?? (compact ? 'FEEL' : 'Type a FEEL expression. Ctrl Space shows the names you can use.'),
       onChange: t => { if (readOnly || external.current) return; pending.current = t; clearTimeout(timer.current); timer.current = setTimeout(flush, 350); },
     });

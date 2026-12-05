@@ -179,6 +179,7 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
   );
   const words: MdWords = { none: `_${L.noResult}_`, yes: L.yes, no: L.no, row: L.row, rows: L.rows, value: L.value, values: L.values };
   const format = (path: string[]) => wizard.formatOf(path);
+  const label = (path: string[]) => wizard.labelAt(path);
   for (const section of sections) {
     if (section === 'result') {
       line(`## ${L.result}`, '');
@@ -187,7 +188,7 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
         // A list or a group of values: the title, then the values as a list or a table.
         line(`**${md(r.title)}**${r.title !== r.decision ? ` (${md(r.decision)})` : ''}`, '');
         if (r.message) line(md(r.message), '');
-        line(...mdValue(r.value, { path: [r.decision], format, words }), '');
+        line(...mdValue(r.value, { path: [r.decision], format, label, words }), '');
       } else {
         line(`**${md(r.title)}**${r.title !== r.valueText ? ` (${md(r.decision)}: ${code(r.valueText)})` : ` (${md(r.decision)})`}`, '');
         if (r.message) line(md(r.message), '');
@@ -212,7 +213,7 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
       }
       line('');
       for (const reason of big) {
-        line(`### ${md(reason.label)}`, '', ...mdValue(reason.json, { path: [reason.name], format, words }), '');
+        line(`### ${md(reason.label)}`, '', ...mdValue(reason.json, { path: [reason.name], format, label, words }), '');
         if (reason.rules || reason.problems.length) {
           line(`- ${L.rule}:`);
           rules(reason);
@@ -255,6 +256,8 @@ interface MdContext {
   /** Where the value is in the result: the decision name first, then field names. */
   path: string[];
   format: (path: string[]) => NumberFormat | undefined;
+  /** The label of a field at a place, from the sidecar. */
+  label?: (path: string[]) => string | undefined;
   words: MdWords;
   /** Keys are labels already: do not change them. */
   keepKeys?: boolean;
@@ -283,7 +286,7 @@ function formatFor(ctx: MdContext, path: string[], numbers: number[]): NumberTex
  */
 export function mdValue(value: unknown, ctx: MdContext, title = ''): string[] {
   const { words } = ctx;
-  const key = (k: string) => md(ctx.keepKeys ? k : labelOf(k));
+  const key = (k: string) => md(ctx.keepKeys ? k : ctx.label?.([...ctx.path, k]) ?? labelOf(k));
   const short = (v: unknown) => (Array.isArray(v) ? (v.length && v.every(isGroup) ? countOf(v.length, words.row, words.rows) : countOf(v.length, words.value, words.values)) : countOf(Object.keys(v as object).length, words.value, words.values));
   const under = (name: string) => (title ? `${title}, ${name}` : name);
 

@@ -14,7 +14,8 @@ These documents describe the code as it is. They are written from the source.
 | [wizard-sidecar.md](wizard-sidecar.md) | The format of the wizard sidecar file, `<model>.wizard.yaml`. |
 | [tests-file.md](tests-file.md) | The format of the tests file, `<model>.tests.yaml`, and how results are compared. |
 | [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |
-| [desktop-app.md](desktop-app.md) | The desktop app for Windows: what the user sees, how it is built, its files and its security. |
+| [desktop-app.md](desktop-app.md) | The desktop app for Windows and Linux: what the user sees, new versions, how it is built, its files and its security. |
+| [code-signing-policy.md](code-signing-policy.md) | The code signing policy: where the release files come from, who can change them, what is signed, and what the app sends. |
 | [mcp-server.md](mcp-server.md) | The MCP server for a host without Copilot (the desktop app): the protocol version, what it uses from MCP and why, and its security. |
 
 Each package also has its own README:

@@ -249,28 +249,45 @@ export function fillTemplate(template: string, value: (field: string) => string)
     .trim();
 }
 
+const RANGE_WORDS = {
+  hintFromTo: 'From {min} to {max}',
+  hintMoreLess: 'More than {min}, less than {max}',
+  hintMoreTo: 'More than {min} to {max}',
+  hintFromLess: 'From {min}, less than {max}',
+  hintOrMore: '{value} or more',
+  hintMoreThan: 'More than {value}',
+  hintOrLess: '{value} or less',
+  hintLessThan: 'Less than {value}',
+};
+type RangeWord = keyof typeof RANGE_WORDS;
+
 /**
  * A hint from simple allowed values of a number: `[0..12]` gives "From 0 to 12", `>= 0` gives
  * "0 or more". Null for anything else.
  */
-export function rangeHint(allowed: string | undefined): string | null {
+export function rangeHint(allowed: string | undefined, words: Partial<Record<RangeWord, string>> = {}): string | null {
   const t = allowed?.trim();
   if (!t) return null;
+  const say = (key: RangeWord, values: Record<string, string>) => fillWords(words[key] ?? RANGE_WORDS[key], values);
   const num = '(-?\\d+(?:\\.\\d+)?)';
   let m = new RegExp(`^([\\[(\\]])\\s*${num}\\s*\\.\\.\\s*${num}\\s*([\\])\\[])$`).exec(t);
   if (m) {
     const open = m[1] !== '[';
     const close = m[4] !== ']';
-    if (!open && !close) return `From ${m[2]} to ${m[3]}`;
-    return `${open ? 'More than' : 'From'} ${m[2]}${close ? `, less than ${m[3]}` : ` to ${m[3]}`}`;
+    return say(open ? (close ? 'hintMoreLess' : 'hintMoreTo') : close ? 'hintFromLess' : 'hintFromTo', { min: m[2], max: m[3] });
   }
   m = new RegExp(`^(>=|>|<=|<)\\s*${num}$`).exec(t);
-  if (m) return m[1] === '>=' ? `${m[2]} or more` : m[1] === '>' ? `More than ${m[2]}` : m[1] === '<=' ? `${m[2]} or less` : `Less than ${m[2]}`;
+  if (m) return say(m[1] === '>=' ? 'hintOrMore' : m[1] === '>' ? 'hintMoreThan' : m[1] === '<=' ? 'hintOrLess' : 'hintLessThan', { value: m[2] });
   return null;
 }
 
 /** Joins words as a list in a sentence: "a, b and c". */
-export function sentenceList(items: string[]): string {
+export function sentenceList(items: string[], and = 'and'): string {
   if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+  return `${items.slice(0, -1).join(', ')} ${and} ${items[items.length - 1]}`;
+}
+
+/** Puts values in a text of the word list: `{count} more` with count 3 gives "3 more". A name with no value stays. */
+export function fillWords(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{([a-zA-Z]+)\}/g, (all, name: string) => (Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : all));
 }

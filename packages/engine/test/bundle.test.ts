@@ -29,7 +29,9 @@ describe('the single-file bundle', () => {
 
   it('stays small', () => {
     // raised from 160 000 when the table check learned the domain of a count (issue 59)
-    expect(code.length).toBeLessThan(170_000);
+    // raised from 170 000 for version 1.1: patterns in the XPath dialect, and the types of FEEL expressions
+    // raised from 200 000 for the static types of version 1.1: the reader of types and the warnings of a model
+    expect(code.length).toBeLessThan(215_000);
   });
 
   it('runs in an empty sandbox and evaluates a model', () => {

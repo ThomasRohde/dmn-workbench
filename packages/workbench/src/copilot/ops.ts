@@ -7,7 +7,7 @@ import { renameField } from '../field-rename';
 import type { TestsDoc } from '../tests-file';
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from '../engine';
 import { exprOf, findByName, moveItem, uid } from '../model-ops';
-import { slotOf, type Path, type Step } from '../boxed';
+import { PART_NAMES, blank, isLoop, slotOf, type Path, type PartName, type Step } from '../boxed';
 
 interface Op { op: string; [key: string]: any }
 
@@ -48,14 +48,19 @@ export function findColumn(t: DecisionTable, column: unknown, part?: unknown): {
   throw new Error(`The table has no column "${column}". Input columns: ${heads.input.map(h => h[0]).join(', ') || 'none'}. Output columns: ${heads.output.map(h => h[0] ?? h[2]).join(', ')}.`);
 }
 
-/** "entry0/body/item2/cell1.2/callee/binding0" as a path into a boxed expression. */
+/**
+ * "entry0/body/item2/cell1.2/callee/binding0" as a path into a boxed expression. The boxes of a conditional, a
+ * filter or a loop have their names of the file: if, then, else, in, match, return, satisfies.
+ */
 export function parsePath(key: string): Path {
   return key.split('/').filter(Boolean).map((part): Step => {
     let m;
     if (part === 'callee' || part === 'body') return { t: part };
+    if (part === 'return' || part === 'satisfies') return { t: 'body' };
+    if ((PART_NAMES as string[]).includes(part)) return { t: 'part', name: part as PartName };
     if ((m = /^(entry|binding|item)(\d+)$/.exec(part))) return { t: m[1] as 'entry' | 'binding' | 'item', i: Number(m[2]) };
     if ((m = /^cell(\d+)\.(\d+)$/.exec(part))) return { t: 'cell', r: Number(m[1]), c: Number(m[2]) };
-    throw new Error(`The path "${key}" is not valid at "${part}". A path looks like entry0/body or item2.`);
+    throw new Error(`The path "${key}" is not valid at "${part}". A path looks like entry0/body, item2 or then/else.`);
   });
 }
 
@@ -65,6 +70,46 @@ function typeOfName(model: DmnModel, name: unknown): ItemDefinition {
   return def;
 }
 const values = (v: unknown, old?: { text: string }) => (v === undefined ? old : String(v).trim() ? { ...(old ?? {}), text: String(v).trim() } : undefined);
+
+/** The FEEL text of the boxes that a set_boxed operation can give, by the kind of the expression. */
+const BOXED_FIELDS: Record<string, string[]> = {
+  conditional: ['if', 'then', 'else'],
+  filter: ['in', 'match'],
+  for: ['in', 'return'],
+  some: ['in', 'satisfies'],
+  every: ['in', 'satisfies'],
+};
+
+/**
+ * set_boxed: makes a boxed conditional, filter or loop the logic of an element, or the part at "path" of its
+ * boxed logic. Each box gets FEEL text. A box that the operation does not name stays as it is when the place
+ * has an expression of that kind already; else it is empty.
+ */
+export function setBoxed(model: DmnModel, op: Op) {
+  const el = findByName(model, String(op.element ?? op.decision));
+  if (!el) throw new Error(`There is no element with the name "${op.element ?? op.decision}" in the model.`);
+  if (el.kind !== 'decision' && el.kind !== 'bkm') throw new Error(`"${el.name}" has no logic.`);
+  const kind = String(op.kind ?? '').toLowerCase().replace(/^if$/, 'conditional');
+  const fields = BOXED_FIELDS[kind];
+  if (!fields) throw new Error(`set_boxed needs "kind": conditional, filter, for, some or every. It got "${op.kind}".`);
+  for (const other of ['if', 'then', 'else', 'in', 'match', 'return', 'satisfies']) if (op[other] !== undefined && !fields.includes(other)) throw new Error(`A boxed ${kind} has no box "${other}". Its boxes are: ${fields.join(', ')}.`);
+  const loop = kind === 'for' || kind === 'some' || kind === 'every';
+  if (op.variable !== undefined && !loop) throw new Error(`A boxed ${kind} has no "variable". Only for, some and every give a name to one item.`);
+  const slot = slotOf(el, op.path === undefined ? [] : parsePath(String(op.path)));
+  if (!slot) throw new Error(`"${el.name}" has no expression at the path "${op.path}".`);
+  const old = slot.get();
+  const x = old?.kind === kind ? old : blank(kind as 'conditional');
+  if (isLoop(x)) x.variable = op.variable !== undefined ? String(op.variable).trim() || 'item' : x.variable;
+  const boxes = x as unknown as Record<string, { expression?: Expression }>;
+  for (const f of fields) {
+    if (op[f] === undefined) continue;
+    const box = boxes[f === 'return' || f === 'satisfies' ? 'body' : f];
+    const now = box.expression;
+    if (now?.kind === 'literal') now.text = String(op[f]);
+    else box.expression = { kind: 'literal', id: uid('expr'), text: String(op[f]) };
+  }
+  if (x !== old) slot.set(x);
+}
 
 /** Other names for operations that exist already. */
 export function normalizeOperation(op: Op): Op {
@@ -76,6 +121,7 @@ export function normalizeOperation(op: Op): Op {
 /** Apply one of the extra operations. Gives false when the operation is not one of them. */
 export function applyExtraOperation(model: DmnModel, op: Op, tests: TestsDoc | null = null): boolean {
   switch (op.op) {
+    case 'set_boxed': setBoxed(model, op); return true;
     case 'set_cell': {
       const t = tableOf(model, op.decision ?? op.element);
       const r = ruleIndex(t, op.rule);

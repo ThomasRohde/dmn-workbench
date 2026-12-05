@@ -18,7 +18,7 @@ const appDir = resolve(here, '..');
 const require = createRequire(import.meta.url);
 // --installed [path of the program] tests the packed app (npm run pack) and not the app from the source.
 const at = process.argv.indexOf('--installed');
-const installed = at < 0 ? null : resolve(process.argv[at + 1] ?? join(appDir, 'release', 'win-unpacked', 'DMN Workbench.exe'));
+const installed = at < 0 ? null : resolve(process.argv[at + 1] ?? (process.platform === 'win32' ? join(appDir, 'release', 'win-unpacked', 'DMN Workbench.exe') : join(appDir, 'release', 'linux-unpacked', 'dmn-workbench')));
 const electronPath = installed ?? require('electron');
 let electron;
 try { ({ _electron: electron } = await import('playwright')); } catch {
@@ -151,8 +151,23 @@ await clean(page, 'on the start page');
   const labels = await menuLabels(app);
   check(installed ? 'the packed app has no developer tools in the menu' : 'the app from the source has the developer tools in the menu', labels.includes('View > Developer tools') === !installed);
   if (installed) check('the packed app says that it is packed', await app.evaluate(({ app }) => app.isPackaged));
-  for (const wanted of ['File > Open folder...', 'File > Open recent', 'File > Close folder', 'File > Exit', 'Assistant > Connect an assistant...', 'Help > About DMN Workbench']) check(`the menu has "${wanted}"`, labels.includes(wanted), labels.join(' | '));
+  for (const wanted of ['File > Open folder...', 'File > Open recent', 'File > Close folder', 'File > Exit', 'Assistant > Connect an assistant...', 'Help > Check for updates...', 'Help > Check for updates at the start', 'Help > About DMN Workbench']) check(`the menu has "${wanted}"`, labels.includes(wanted), labels.join(' | '));
   check('no menu entry names Copilot', !labels.some(label => /copilot/i.test(label)), labels.filter(label => /copilot/i.test(label)).join(' | '));
+
+  // ---- the automatic update: the setting, and no check in a test ----
+  const settingsNow = async () => JSON.parse(await readFile(join(data, 'settings.json'), 'utf8'));
+  check('the app looks for a new version at the start, unless the user says no', (await settingsNow()).updateCheck === true);
+  check('a test run does not look for a new version', (await settingsNow()).lastUpdateCheck === undefined);
+  await barPage.click('#menus button:has-text("Help")');
+  await barPage.waitForSelector('#drop button:has-text("Check for updates at the start")', { state: 'visible' });
+  check('the menu Help has the setting, switched on', (await barPage.getAttribute('#drop button:has-text("Check for updates at the start")', 'aria-checked')) === 'true' && (await barPage.getAttribute('#drop button:has-text("Check for updates at the start")', 'role')) === 'menuitemcheckbox');
+  await barPage.click('#drop button:has-text("Check for updates at the start")');
+  check('a click turns the check at the start off, and the app keeps that', !!(await until(async () => (await settingsNow()).updateCheck === false)));
+  await clickMenu(app, 'Help', 'Check for updates at the start');
+  check('a second click turns it on again', !!(await until(async () => (await settingsNow()).updateCheck === true)));
+  await app.evaluate(({ dialog }) => { globalThis.__said = []; dialog.showMessageBox = async (...args) => { globalThis.__said.push(args[args.length - 1].message); return { response: 0 }; }; });
+  await clickMenu(app, 'Help', 'Check for updates...');
+  check('"Check for updates" in a test run says that this copy does not update itself', (await until(() => app.evaluate(() => globalThis.__said[0]))) === 'This copy of the app does not update itself.');
 
   // ---- the MCP server runs before a folder is open ----
   const first = await connection();
@@ -210,6 +225,34 @@ await clean(page, 'on the start page');
   await page.click('[data-tile-view="help"]');
   await layoutMenu(false);
   await shot(page, 'workbench');
+
+  // ---- a view in a window of its own ----
+  {
+    const windowButton = '.dv-groupview:has(.tile-focus) [data-tile-window]';
+    await page.waitForSelector(windowButton);
+    const [view] = await Promise.all([app.waitForEvent('window'), page.click(windowButton)]);
+    await view.waitForSelector('.app.popout[data-popout="focus"] .tile-focus');
+    check('a view of the tiles opens in a window of its own', /\/popout\.html$/.test(new URL(view.url()).pathname) && pagesOf(app).length === 2 && !(await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).includes('Focus'), view.url());
+    check('the window of the view has no bridge to the main program', (await view.evaluate(() => typeof window.desktop)) === 'undefined');
+    const viewTitle = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().map(window => window.getTitle()).find(title => title.startsWith('Focus')) ?? null);
+    check('the window of the view has the name of the view', /^Focus · .*\.dmn · DMN Workbench$/.test(String(viewTitle)), String(viewTitle));
+    await view.keyboard.press('Control+k');
+    await view.waitForSelector('.dialog.goto');
+    check('the keys of the workbench work in the window of the view', (await page.locator('.dialog.goto').count()) === 0);
+    await view.keyboard.press('Escape');
+    await shot(view, 'view-window');
+    // the window of a view opens no window, and goes to no other page
+    await view.evaluate(() => { window.open('popout.html'); window.open('api/info'); });
+    await sleep(300);
+    check('the window of a view opens no window itself', pagesOf(app).length === 2);
+    await clean(view, 'in the window of a view');
+    await Promise.all([view.waitForEvent('close'), view.click('[data-popout-dock]')]);
+    check('"Back to the workbench" closes the window, and the view is a tile again', !!(await until(async () => (await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).includes('Focus'))) && pagesOf(app).length === 1);
+    // any other address gets no window
+    await page.evaluate(() => { window.open('popout.html?x=1'); window.open('index.html'); });
+    await sleep(300);
+    check('only the page for a view gets a window', pagesOf(app).length === 1);
+  }
   // one view at a time, with the names in the top bar
   await layoutMenu(true);
   await page.click('[data-layout="single"]');

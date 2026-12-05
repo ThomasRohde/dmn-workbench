@@ -7,20 +7,23 @@
  * browser, one size for each divider.
  */
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { eachRoot } from '../windows';
 
 export type Pane = 'split' | 'inspector' | 'wizard' | 'rail';
 
 const key = (pane: Pane) => 'dmnwb.pane:' + pane;
 
+/** The size of a pane is on the root of the page, and on the root of each window of a view. */
 function show(pane: Pane, size: number | null) {
-  const root = document.documentElement;
-  if (size === null) {
-    root.style.removeProperty('--pane-' + pane);
-    root.removeAttribute('data-pane-' + pane);
-  } else {
-    root.style.setProperty('--pane-' + pane, Math.round(size) + 'px');
-    root.setAttribute('data-pane-' + pane, '');
-  }
+  eachRoot(root => {
+    if (size === null) {
+      root.style.removeProperty('--pane-' + pane);
+      root.removeAttribute('data-pane-' + pane);
+    } else {
+      root.style.setProperty('--pane-' + pane, Math.round(size) + 'px');
+      root.setAttribute('data-pane-' + pane, '');
+    }
+  });
 }
 
 function keep(pane: Pane, size: number | null) {
@@ -105,7 +108,7 @@ export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
     const grip = sizes === 'before' ? at - (r.start + sizeNow()) : (r.end - sizeNow()) - at;
     let last = sizeNow();
     setDragging(true);
-    document.documentElement.classList.add(axis === 'x' ? 'sash-drag-x' : 'sash-drag-y');
+    el.ownerDocument.documentElement.classList.add(axis === 'x' ? 'sash-drag-x' : 'sash-drag-y');
     const move = (ev: PointerEvent) => {
       const rr = room();
       const p = axis === 'x' ? ev.clientX : ev.clientY;
@@ -116,7 +119,7 @@ export function Sash({ pane, axis = 'x', sizes, min, rest, label }: Props) {
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', end);
       el.removeEventListener('pointercancel', end);
-      document.documentElement.classList.remove('sash-drag-x', 'sash-drag-y');
+      el.ownerDocument.documentElement.classList.remove('sash-drag-x', 'sash-drag-y');
       stopDrag.current = null;
     };
     const end = () => {

@@ -18,6 +18,7 @@ import {
 import { RESERVED_NAMES, checkAsk, createGuidedEvaluator, readGuidedResult, terminalActions } from './runtime';
 import { buildFormPlan, type FormField } from './form';
 import { templateFields } from './format';
+import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
 import { isTargetOrigin } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -35,9 +36,9 @@ const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'gover
 const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
-  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels',
+  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language',
 ];
-const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels'];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
 const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
@@ -306,7 +307,24 @@ function guidedShape(d: Obj, c: Check) {
       c.textList(route!, a, 'adr.routeActions');
     }
   }
-  c.textMap(d, 'labels', '', false);
+  wordsShape(d, c, true);
+}
+
+/** The keys `language` and `labels`: the built-in words of the wizard. */
+function wordsShape(d: Obj, c: Check, guided: boolean) {
+  const language = c.text(d, 'language', '', false);
+  if (language) {
+    const code = language.trim().toLowerCase().split(/[-_]/)[0];
+    if (code !== 'en' && languageOf({ language } as never) === 'en') {
+      c.warn('language', `There is no word list for the language "${language}", so the built-in words are English. The languages are: ${Object.keys(LANGUAGES).join(', ')}. Use "labels" for words in another language.`);
+    }
+  }
+  const labels = c.map(d, 'labels', '', false);
+  for (const k of Object.keys(labels ?? {})) {
+    // a guided wizard leaves a heading or a note out when its label is an empty text
+    if (guided && labels![k] === '' && (LABELS_THAT_CAN_BE_EMPTY as readonly string[]).includes(k)) continue;
+    c.text(labels!, k, 'labels');
+  }
 }
 
 function exportShape(exp: Obj, c: Check, required: boolean) {
@@ -572,7 +590,8 @@ function formShape(d: Obj, c: Check) {
       if (!has(f, 'decimals') && !has(f, 'unit')) c.error(fp, 'A number format needs "decimals" or "unit".');
       c.unknownKeys(f, ['decimals', 'unit'], fp);
     }
-    c.unknownKeys(results, ['title', 'values', 'default', 'reasonsTitle', 'decisions', 'why', 'headline', 'format'], 'results');
+    c.textMap(results, 'fields', 'results', false);
+    c.unknownKeys(results, ['title', 'values', 'default', 'reasonsTitle', 'decisions', 'why', 'headline', 'format', 'fields'], 'results');
   }
   const record = c.map(d, 'record', '', false);
   if (record) {
@@ -589,7 +608,7 @@ function formShape(d: Obj, c: Check) {
   }
   const exp = c.map(d, 'export', '', false);
   if (exp) exportShape(exp, c, false);
-  c.textMap(d, 'labels', '', false);
+  wordsShape(d, c, false);
 }
 
 // ------------------------------------------------------------------ against the model

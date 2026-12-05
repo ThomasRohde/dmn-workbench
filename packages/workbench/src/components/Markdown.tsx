@@ -26,6 +26,17 @@ function blocks(list: MdBlock[], links: boolean): ComponentChildren {
     if (b.t === 'code') return <pre><code>{b.text}</code></pre>;
     if (b.t === 'hr') return <hr />;
     if (b.t === 'quote') return <blockquote>{blocks(b.c, links)}</blockquote>;
+    if (b.t === 'table') {
+      const side = (k: number) => (b.align[k] ? `md-${b.align[k]}` : undefined);
+      return (
+        <div class="md-table-wrap">
+          <table class="md-table">
+            <thead><tr>{b.head.map((c, k) => <th scope="col" class={side(k)}>{inline(c, links)}</th>)}</tr></thead>
+            <tbody>{b.rows.map(r => <tr>{r.map((c, k) => <td class={side(k)}>{inline(c, links)}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      );
+    }
     const items = b.items.map(item => <li>{item.length === 1 && item[0].t === 'p' ? inline(item[0].c, links) : blocks(item, links)}</li>);
     return b.ordered ? <ol start={b.start}>{items}</ol> : <ul>{items}</ul>;
   });

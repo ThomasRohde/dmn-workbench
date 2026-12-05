@@ -137,6 +137,11 @@ workspace is the folder that the user opens. These points are added:
   start the bridge and have no token. "Make a new token" in the dialog makes the old token
   invalid.
 - The installer is not signed. Get it only from the Releases page of the repository.
+- The app looks for a new version on `github.com`, at most one time each day, and the user can turn
+  that off. It installs a new version only after it has asked, and only a file whose hash is in the
+  update list of the release. When the app has a public key built in, the list must have the
+  signature of the release workflow too. See "New versions" in
+  [docs/desktop-app.md](docs/desktop-app.md).
 
 ### What the extension does not control
 

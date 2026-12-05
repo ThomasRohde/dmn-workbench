@@ -7,9 +7,11 @@
 import { isMarkdown, markdownLines, parseMarkdown } from '../markdown';
 import type { DecisionTable, DmnModel, Expression, ItemDefinition } from '@dmn-workbench/engine';
 import { exprText, policyLabel, toFeel } from '../describe';
+import { KINDS, boxesOf, isLoop, itemName } from '../boxed';
 import { HIT_POLICIES, KIND_LABEL, exprOf, neighbours, type AnyNode } from '../model-ops';
 import { dmnImports } from '../imports/registry';
 import type { TestsDoc } from '../tests-file';
+import { documentVersion, elementSources, readSources, ruleSources, type SourceDetail } from '../sources';
 
 export interface Cell {
   text: string;
@@ -21,11 +23,13 @@ export interface Cell {
   span?: number;
   /** The part of a decision table that the column belongs to. */
   part?: 'when' | 'then' | 'note';
+  /** A web address (http or https): the text is a link to it. */
+  href?: string;
 }
 export type Block =
   | { kind: 'heading'; level: 1 | 2 | 3 | 4; text: string }
   | { kind: 'para'; text: string; soft?: boolean }
-  | { kind: 'facts'; rows: { label: string; value: string; code?: boolean }[] }
+  | { kind: 'facts'; rows: { label: string; value: string; code?: boolean; href?: string }[] }
   /** `head`: one row with the columns, or two rows: the groups (with `span`) and the columns. */
   | { kind: 'table'; head: Cell[][]; rows: Cell[][] }
   | { kind: 'code'; text: string }
@@ -120,6 +124,7 @@ export function logicText(e: Expression | undefined, pad = ''): string {
       : pad + '(empty relation)';
     case 'invocation': return [part('Call', e.callee), ...e.bindings.map(b => logicText({ kind: 'context', entries: [{ variable: { name: b.parameter.name }, expression: b.expression }] } as unknown as Expression, inner))].join('\n');
     case 'function': return [`${pad}Function (${e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ')}):`, logicText(e.body, inner)].join('\n');
+    case 'conditional': case 'filter': case 'for': case 'some': case 'every': return boxesOf(e).map(b => part(b.label, b.box.expression)).join('\n');
     default: return lines(exprText(e), pad);
   }
 }
@@ -153,11 +158,35 @@ function logicBlocks(e: Expression | undefined): Block[] {
       { kind: 'facts', rows: [{ label: 'Parameters', value: e.parameters.map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ') || 'none' }] },
       ...exprBlocks(e.body),
     ];
+    case 'conditional': case 'filter': case 'for': case 'some': case 'every': return [
+      ...(isLoop(e) ? [{ kind: 'facts', rows: [{ label: 'Name of one item', value: itemName(e), code: true }] } as Block] : []),
+      { kind: 'table', head: [[plain(KINDS.find(k => k.value === e.kind)?.label ?? e.kind), plain('Expression')]], rows: boxesOf(e).map(b => [plain(b.label), inCell(b.box.expression)]) },
+    ];
     default: return [{ kind: 'code', text: logicText(e) }];
   }
 }
 
 // ---------------------------------------------------------------- one element
+
+const isWeb = (s: string | undefined): s is string => /^https?:\/\//i.test(s ?? '');
+
+/** The sources of an element and of the rules of its table, when the model has source data: the clause as a link, the document and the quote. */
+export function sourceBlocks(model: DmnModel, el: AnyNode): Block[] {
+  if (el.kind !== 'decision' && el.kind !== 'bkm') return [];
+  const data = readSources(model, el);
+  const rows: Cell[][] = [];
+  const add = (where: string, list: SourceDetail[]) => {
+    for (const d of list) {
+      if (!d.document && !d.href && !d.quote) continue;
+      rows.push([plain(where), { text: d.clause, ...(isWeb(d.href) ? { href: d.href } : {}) }, plain([d.document, d.documentVersion].filter(Boolean).join(', ')), plain(d.quote ? `“${d.quote}”` : '')]);
+    }
+  };
+  add(el.kind === 'bkm' ? 'The function' : 'The decision', elementSources(model, el, data).sources);
+  const t = exprOf(el);
+  if (t?.kind === 'decisionTable') t.rules.forEach((rule, i) => add(`Rule ${i + 1}`, ruleSources(model, el, rule, data).sources));
+  if (!rows.length) return [];
+  return [h(4, 'Sources'), { kind: 'table', head: [[plain('Where'), plain('Source'), plain('Document'), plain('Quote')]], rows }];
+}
 
 /** Everything about one element: what it is, what it reads and its logic. Without a heading. */
 export function elementBlocks(model: DmnModel, el: AnyNode): Block[] {
@@ -169,12 +198,16 @@ export function elementBlocks(model: DmnModel, el: AnyNode): Block[] {
       : markdownLines([b]).map(l => p('\u00a0\u00a0'.repeat(l.indent) + l.text))));
   }
   const n = neighbours(model, el.id);
-  const facts: { label: string; value: string; code?: boolean }[] = [];
+  const facts: { label: string; value: string; code?: boolean; href?: string }[] = [];
   const add = (label: string, value: string | undefined, isCode = false) => { if (clean(value)) facts.push({ label, value: clean(value), ...(isCode ? { code: true } : {}) }); };
   if (el.kind === 'decision') { add('Question', el.question); add('Allowed answers', el.allowedAnswers); }
   if ('variable' in el) add(el.kind === 'inputData' ? 'Type' : 'Result type', el.variable.typeRef);
   if (el.kind === 'bkm') add('Parameters', (el.encapsulatedLogic?.parameters ?? []).map(x => x.name + (x.typeRef ? `: ${x.typeRef}` : '')).join(', ') || 'none');
-  if (el.kind === 'knowledgeSource') { add('Kind of source', el.type); add('Where', el.locationURI); }
+  if (el.kind === 'knowledgeSource') {
+    add('Kind of source', el.type);
+    if (clean(el.locationURI)) facts.push({ label: 'Where', value: clean(el.locationURI), ...(isWeb(clean(el.locationURI)) ? { href: clean(el.locationURI) } : {}) });
+    add('Version', documentVersion(model, el));
+  }
   if (el.kind !== 'inputData') { add('Reads', names(n.reads)); add('Calls', names(n.calls)); add('Follows', names(n.authorities)); }
   if (el.kind === 'decisionService') {
     const name = (id: string) => model.drgElements.find(e => e.id === id)?.name ?? id;
@@ -188,6 +221,7 @@ export function elementBlocks(model: DmnModel, el: AnyNode): Block[] {
   if (clean(el.description)) out.push(p(clean(el.description)));
   if (facts.length) out.push({ kind: 'facts', rows: facts });
   if (el.kind === 'decision' || el.kind === 'bkm') out.push(...exprBlocks(el.kind === 'bkm' ? el.encapsulatedLogic?.body : exprOf(el), el.kind === 'decision' ? el.variable.typeRef : undefined));
+  out.push(...sourceBlocks(model, el));
   return out;
 }
 

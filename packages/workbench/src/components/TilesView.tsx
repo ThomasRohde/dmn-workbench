@@ -3,8 +3,9 @@
  * dragged to a side of another panel, it can be closed and opened again from "Views", and it can take all
  * the room (maximize). The layout is remembered.
  *
- * A view in a window of its own is not here yet (see TODO.md): the menus, the dialogs, the editors and the keys
- * of the workbench all work on the one page, and they must first learn to work in a second window.
+ * A view can also have a window of its own, for a second screen: the button at the right of the tabs opens
+ * one for the view in front (see Popout.tsx). The view leaves the tiles while it has its window, and comes
+ * back when the window closes. A layout never opens a window by itself.
  */
 import { render, type ComponentChild } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
@@ -14,7 +15,9 @@ import { FocusView } from './FocusView';
 import { TestRail } from './TestRail';
 import { WizardView } from './WizardView';
 import { HelpView } from './HelpView';
-import { IconFit, IconRestore } from './icons';
+import { IconFit, IconRestore, IconOpen } from './icons';
+import { closeAllPopouts, closePopout, focusPopout, isPoppedOut, onPopoutChange, openPopout, popoutAllowed, poppedOut } from './Popout';
+import { toast } from '../store';
 import { onThemeChange, theme } from '../theme';
 import { LAYOUT_KEY, onTileAsk, setActiveTile, setTileControl } from '../tiles';
 
@@ -60,20 +63,30 @@ class ViewPanel implements IContentRenderer {
 class GroupActions implements IHeaderActionsRenderer {
   readonly element = document.createElement('div');
   private subs: { dispose(): void }[] = [];
-  constructor(private group: DockviewGroupPanel, private dock: () => DockviewApi | null) { this.element.className = 'tile-actions'; }
+  constructor(private group: DockviewGroupPanel, private dock: () => DockviewApi | null, private pop: (id: string) => void) { this.element.className = 'tile-actions'; }
   private draw = () => {
     const { group } = this;
     const inGrid = group.api.location.type === 'grid';
     const max = inGrid && group.api.isMaximized();
+    const front = group.activePanel;
     render(inGrid ? (
-      <button class="tile-act" data-tile-max aria-pressed={max} aria-label={max ? 'Restore the size of this view' : 'Maximize this view'} title={max ? 'Restore: show the other views again' : 'Maximize: this view takes all the room'}
-        onClick={() => (group.api.isMaximized() ? group.api.exitMaximized() : group.api.maximize())}>{max ? <IconRestore /> : <IconFit />}</button>
+      <>
+        {popoutAllowed() && front && (
+          <button class="tile-act" data-tile-window aria-label={`Open ${front.title ?? 'this view'} in a window of its own`} title="Open this view in a window of its own, for a second screen"
+            onClick={() => { const now = group.activePanel; if (now) this.pop(now.id); }}><IconOpen /></button>
+        )}
+        <button class="tile-act" data-tile-max aria-pressed={max} aria-label={max ? 'Restore the size of this view' : 'Maximize this view'} title={max ? 'Restore: show the other views again' : 'Maximize: this view takes all the room'}
+          onClick={() => (group.api.isMaximized() ? group.api.exitMaximized() : group.api.maximize())}>{max ? <IconRestore /> : <IconFit />}</button>
+      </>
     ) : null, this.element);
   };
   init() {
     const dock = this.dock();
     this.subs.push(this.group.api.onDidLocationChange(this.draw));
+    this.subs.push(this.group.api.onDidActivePanelChange(this.draw));
     if (dock) this.subs.push(dock.onDidMaximizedGroupChange(this.draw));
+    // a host gave no second window: the button goes away
+    this.subs.push({ dispose: onPopoutChange(this.draw) });
     this.draw();
   }
   dispose() { this.subs.forEach(s => s.dispose()); render(null, this.element); }
@@ -105,13 +118,14 @@ export function TilesView() {
   const host = useRef<HTMLDivElement>(null);
   const apiRef = useRef<DockviewApi | null>(null);
   const toggleRef = useRef<(id: PanelId) => void>(() => {});
+  const popRef = useRef<(id: string) => void>(() => {});
 
   useEffect(() => {
     let api: DockviewApi | null = null;
     api = createDockview(host.current!, {
       theme: theme() === 'dark' ? themeDark : themeLight,
       createComponent: options => new ViewPanel(options.name as PanelId),
-      createRightHeaderActionComponent: group => new GroupActions(group, () => api),
+      createRightHeaderActionComponent: group => new GroupActions(group, () => api, id => popRef.current(id)),
       // only tiles in the grid: no group that floats over the others (Shift and drag), which the layout would not keep
       disableFloatingGroups: true,
     });
@@ -120,10 +134,12 @@ export function TilesView() {
     const dock = api;
     // the layout menu of the top bar shows the open views, and opens, closes and resets them
     const sync = () => setTileControl({
-      all: IDS.map(id => ({ id, title: PANELS[id].title })), open: dock.panels.map(p => p.id),
-      toggle: id => { if (isPanel(id)) toggleRef.current(id); }, reset: () => defaultLayout(dock),
+      // a view in a window of its own counts as open
+      all: IDS.map(id => ({ id, title: PANELS[id].title })), open: [...dock.panels.map(p => p.id), ...poppedOut()],
+      toggle: id => { if (isPanel(id)) toggleRef.current(id); }, reset: () => { closeAllPopouts(false); defaultLayout(dock); },
     });
     sync();
+    const offPopouts = onPopoutChange(sync);
     // the tile in use: the requests for Copilot are about the Wizard only while its tile is the active one
     const active = () => setActiveTile(dock.activePanel?.id ?? 'none');
     active();
@@ -144,13 +160,15 @@ export function TilesView() {
     };
     const el = host.current!;
     el.addEventListener('dblclick', onDouble);
-    return () => { el.removeEventListener('dblclick', onDouble); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; setActiveTile(null); setTileControl(null); };
+    return () => { el.removeEventListener('dblclick', onDouble); offPopouts(); offTheme(); subs.forEach(sub => sub.dispose()); dock.dispose(); apiRef.current = null; closeAllPopouts(false); setActiveTile(null); setTileControl(null); };
   }, []);
 
   /** Show a view: open it when it is closed, and bring it to the front. */
   const show = (id: PanelId) => {
     const api = apiRef.current;
     if (!api) return;
+    // the view has a window of its own: that window comes to the front
+    if (focusPopout(id)) return;
     const panel = api.getPanel(id);
     if (panel) {
       if (api.hasMaximizedGroup() && !panel.api.isMaximized() && panel.api.location.type === 'grid') api.exitMaximizedGroup();
@@ -164,10 +182,22 @@ export function TilesView() {
   const toggle = (id: PanelId) => {
     const api = apiRef.current;
     if (!api) return;
+    if (isPoppedOut(id)) { closePopout(id, false); return; }
     const panel = api.getPanel(id);
     if (panel) api.removePanel(panel); else show(id);
   };
   toggleRef.current = toggle;
+
+  /** Give a view a window of its own. The view leaves the tiles, and comes back when the window closes. */
+  popRef.current = (id: string) => {
+    if (!isPanel(id)) return;
+    void openPopout(id, PANELS[id].title, PANELS[id].view, dock => { if (dock && apiRef.current) showRef.current(id); }).then(opened => {
+      if (!opened) { toast('This app gave no second window, so the view stays here. The button is not shown again.', 'error'); return; }
+      const api = apiRef.current;
+      const panel = api?.getPanel(id);
+      if (api && panel) api.removePanel(panel);
+    });
+  };
 
   return (
     <main class="tiles">

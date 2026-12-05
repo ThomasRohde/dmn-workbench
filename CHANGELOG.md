@@ -6,6 +6,158 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Sources with a link.** A source of a rule or of a decision can now say more than its clause: the
+  document (a knowledge source of the model), a web address and a quote. The clause shows as a small label
+  in the decision table and under the logic of a decision. Point at it to read the quote, and click it to
+  open the text. A small editor changes the sources: right-click a rule and choose "Sources of this rule",
+  or use "Add a source" in Focus. A knowledge source has a field for the version of its document.
+  Coverage can group the clauses by document, and the documentation export has a table of the sources
+  with the links.
+- For an assistant: the operations `set_source` and `set_document` of `propose_change`, the optional field
+  `source` in `add_rule`, `update_rule`, the rules of `set_table` and `add_element`, and the fields
+  `address` and `version` in `add_element` for a knowledge source. `get_coverage` and `get_rule` give the
+  source data, and `get_coverage` lists the documents. The skill `policy-to-dmn` writes this data.
+- The two worked examples have this data: each rule and each decision names its document, and the link
+  opens the official text.
+
+- **The desktop app updates itself.** It looks at the releases on GitHub when it starts, at most one
+  time each day. When a new version is there, it gets the file and says "Version ... is ready", with
+  "Restart now" and "Later". It never installs while you work. The menu Help has "Check for updates..."
+  and the setting "Check for updates at the start". When a proxy stops the check, the app says nothing
+  and works as before. The release signs its update list with a key of the repository, and the app
+  checks the signature and the hash of the file. Version 1.0.0 does not update itself: install 1.1.0
+  by hand one time.
+- **The desktop app for Linux.** Each release has an AppImage and a deb package for x64. The AppImage
+  updates itself. The deb package does not. CI starts the app on Linux and runs the same test as on
+  Windows. No person has looked at the app on a Linux computer yet.
+- A page "Code signing policy" (`docs/code-signing-policy.md`): where the release files come from, who
+  can change them, what is signed, and what the app sends. The installer for Windows is not signed
+  yet. The page is what the SignPath Foundation asks for before it signs for an open source project.
+- **Imported models show more.** The Map draws the line between two imported elements when one needs the
+  other in its own model. An imported function has its calls and "Try it" in Focus. An imported decision
+  service names its output decisions on the Map, and Focus lists its output decisions, its hidden steps and
+  what it needs. A model that is imported under two names gives its elements under each name. The list of
+  problems, `validate_model` and the Imports panel now cover the problems that an imported model has itself,
+  each with the name of its model and its file.
+- "Create sidecar" writes a step for each input of an imported model that the model needs, with the fields
+  of its type. A rename of an import changes every qualified name in the sidecar, also the name of an input
+  of a model that the imported model imports.
+- **Type warnings for FEEL.** The engine now reads the type of each part of an expression from the types of
+  the model, before a test case runs. Where the types surely do not fit, the editor shows a yellow line: a
+  number plus a string, a number that is compared with a string, a field that the type does not have, a
+  text in a column of numbers, a wrong type for a parameter of a function or a BKM, a result that does not
+  fit its declared type. Point at a name to see its type. After a dot, the completion shows the fields of
+  the value, also for the result of a function. A type warning is a warning only: it never stops a save, a
+  test or a proposal, and the engine says nothing where it cannot know the type. The two worked examples
+  and the samples have no warning. On the models of the DMN TCK there are 387 warnings: 383 are on a
+  decision for which the suite expects null, 3 say a true thing about a result that is not null (a test
+  that never matches, a field that a context does not have), and 1 is on a function with no test.
+- For an assistant: `validate_model` has the new list `typeWarnings`. The answer of `propose_change` has the
+  type warnings of the proposal in `issues`, as warnings.
+- The rename of a field of a type uses the static types: it now finds a value that comes out of another
+  value, such as the result of a decision with no declared type, or an entry of a context.
+- The engine has `typeWarnings(model)`, `feelTypes(model, text, options)` and `modelTypes(model)`, with
+  `typeText` and `fieldsOfType` for a type. `validateModel` does not have the type warnings.
+- **Editors for the boxed if, filter, for, some and every.** Before, the workbench kept these five kinds as
+  they were in the file, and showed a notice. Now Focus has an editor for each: three boxes for an if (If,
+  Then, Else), two for a filter (In, Match), and a name for one item with two boxes for a for (In, Return),
+  a some and an every (In, Satisfies). Each box holds any expression, as an entry of a context does. The
+  menu of the kinds has them, and a change from one kind to another keeps what makes sense. For the
+  selected test case, a box shows its value. The documentation export, the description for an assistant
+  and the rename of a name know the boxes. The new sample `basket-check.dmn` has one decision of each kind.
+- The operation `set_boxed` for `propose_change`: an assistant makes a boxed if, filter or loop, with the
+  FEEL text of each box. `set_expression` with `path` changes one box (`if`, `then`, `else`, `in`, `match`,
+  `return`, `satisfies`). `get_element` gives each part with its `path`.
+- The engine model has the boxed conditional, filter and loops as typed parts (`ConditionalExpression`,
+  `FilterExpression`, `IteratorExpression`, `boxedParts`). `validate_model` and the list of problems now
+  read the FEEL text in their boxes: a name that is not known, or a syntax error, shows before a test
+  case runs. A decision result has `entries` for these kinds too: the values of the boxes.
+- **The wizard in Danish, Swedish, Norwegian and German.** The new key `language` of the sidecar (`da`,
+  `sv`, `nb`, `de`; `en` is the default) sets the built-in words: the buttons, the headings, the hints and
+  the sentences of the first screen. A word in `labels` still wins. Dates and numbers follow the system of
+  the user, as before. Each language is one small file in `packages/wizard/src/words`, so one more language
+  is a small change. The check warns for a language that has no word list.
+- **Lists in the wizard: drag and search.** The number of a row or an item is a handle: drag it with the
+  mouse or a finger to move the row. The keys (Alt and the arrow keys) and the buttons stay. A list with 10
+  items or more has a search box, and so has a choice list with 10 choices or more.
+- **Labels for the fields of a result.** `results.fields` in the sidecar gives a field of a group result, or
+  a column of a list of groups, another label: by field name (`amount`) or by decision name and field
+  (`Payment schedule.amount`). The page and the record use it.
+- **A view in a window of its own.** With the tiles, each group of views has a new button at the right of
+  its tabs. It opens the view in front in a second window, for a second screen. The view leaves the tiles
+  while it has its window. Both windows work on the same model, with the same undo history: a change in
+  one shows in the other. The keys (Ctrl S, Ctrl K, Ctrl Z) work in each window, and a menu, a dialog, the
+  value viewer or a message shows in the window where you work. "Back to the workbench", or closing the
+  window, makes the view a tile again. The desktop app allows this one window and still no other. An app
+  that gives no second window says so one time, and the button is then not shown.
+- **A heading or a note of a guided wizard can be left out.** An empty text in `labels` (for example
+  `noChecks: ''`) leaves that line out. It works for the headings and the notes, not for the buttons.
+- **A table in a Markdown note.** A note on the Map reads the table of Markdown (`| A | B |` with a line of
+  `---` under the head, and `:` for the side of a column).
+
+### Changed
+
+- "Choose the file…" in the Imports panel asks before an import takes another namespace. Before, the
+  import took the namespace of the chosen file at once.
+- A boxed conditional, filter, for, some or every of the standard shape is not `kind: 'unsupported'` in the
+  engine model any more. It has its own kind (`conditional`, `filter`, `for`, `some`, `every`). A program
+  that reads the model and looks for `unsupported` with one of these element names must look for the new
+  kinds. A shape that is not of the standard stays `unsupported`, with its XML, and is evaluated as before.
+  The file that is written is the same as before. The answer of `get_element` has `boxed` and `xml`
+  as before, and each part now has a `path`. The text of an element says "boxed filter" and the parts, as
+  before, without the words "has no editor for it".
+- The rename of a field of a type now changes the boxes of a boxed filter and of a boxed loop, when the
+  model says the type of the list. Before, it only named the element.
+- The mark in text stays the truth for a source, as "What is stable" promises: the clause at the start of
+  the note of a rule, and a line "Source:" in a description. The new data is an addition in the model file
+  (in the extension elements of the decision or the BKM). A model with no such data is not changed by a
+  save. Version 1.0 keeps the data when it saves the file, but it does not show it.
+- The gap check knows the tables that collect. With the hit policy Collect (with no aggregation, or with
+  a count), Rule order or Output order, input values with no rule are not gaps: the table gives an empty
+  list (or 0) there. The check lists them as remarks, and the summary is "No gaps that matter".
+  `analyze_table` gives them in `emptyResults`.
+
+- **FEEL follows the DMN test suite more closely.** 3377 of the 3397 tests of level 3 pass now (3273
+  before). 14 of the 20 that fail need Java functions. Some expressions give another result than in
+  version 1.0. A model that uses one of these should be checked:
+  - A table with the hit policy Collect and Sum, Min or Max gives its default output when no rule
+    matches. Before, it gave null.
+  - A call of a decision service by position takes the input data first and then the input decisions.
+    Before, the input decisions were first. A call with too many or too few values gives null.
+  - A date where the type asks for a date and time (a typed expression, a context entry, a parameter)
+    becomes midnight in UTC on that date. Before, the result was null.
+  - A date and time with a time zone minus one with no time zone gives null, and so does a date (which
+    counts as midnight in UTC) minus a date and time with no time zone. Before, both gave a duration.
+  - `years and months duration` of two values with a time of day uses the dates only.
+  - A time and a date and time are equal when they are the same to the millisecond.
+  - `matches`, `replace` and `split` read the pattern in the XPath dialect: with the flag `x` a space
+    counts inside `[ ]` only, `[A-Z-[OI]]` takes letters away, `\p{IsBasicLatin}` names a block, and a
+    pattern with a wrong reference to a group (`(.)\2`) gives null.
+  - These give null now: a rounding function with a scale that is null (`floor(1.5, null)`; a scale
+    that is left out is still 0), `number` with a wrong separator or two equal separators, `all()`,
+    `any()` and `mode()` with no value, `range` with a text such as `">= 10"` or with a start after the
+    end, a context with the same key two times, `context put` with two values, `list replace` with a
+    function that has not two parameters or does not give true or false, a year with a zero in front
+    of five digits (`date("01211-12-31")`), a loop over a range that is not of whole numbers or that
+    goes down (`for i in [2..1]`), and a boxed "if", filter, "some" or "every" with a test that is not
+    true or false.
+  - A range that is written with null as an end (`[1..null]`) has an end that is not known: `5 in
+    [1..null]` is null, and the range is not equal to `>= 1`.
+  - `instance of` with a type of the model looks at the shape only: a structure must have each field
+    of the type, and the allowed values are not checked. `{a: null} instance of context<a: string>`
+    is true.
+  - The scale of the rounding functions can go up to 6176, `list replace(1, 1, 5)` gives `[5]`, and
+    `(!= 10)` can be used as a value.
+  - A name with a dot that is the name of a parameter in another place of the model (a BKM with the
+    parameter `Person.Name`) is read as a field where no value has that name.
+
+### Fixed
+
+- The example "Disaster recovery plan": the links to the AWS best practices in the note of the model gave
+  "page not found". They now go to the pages of the Reliability pillar.
+
 ## [1.0.0] - 2026-12-05
 
 Version 1.0.0 is the first stable version. It has no change of behaviour after version 0.10.0. For a new

@@ -6,12 +6,14 @@ import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
+import { copyRuleSources, documentVersion, elementSources, setDocumentVersion } from '../sources';
+import { SourceChips } from './SourcesDialog';
 import { useStore, update, select, openFocus, openTypes, currentCase, currentResult, setState, openAsk, type State } from '../store';
 import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
   KIND_LABEL, type AnyNode, type ScopeName,
 } from '../model-ops';
-import { KINDS, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
+import { KINDS, boxesOf, convert, kindLabel, hasUnsupported, type BoxedKind } from '../boxed';
 import { whyText, toFeel } from '../describe';
 import { ValueCell, ValueInline, differenceText, feelOf, isStructured, jsonOf, lineText, testDifferences } from './ValueView';
 import { openViewer } from '../value-viewer';
@@ -27,7 +29,7 @@ import { hasChat } from '../assistant';
 import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
 import { NoteFocus } from './NoteEditor';
-import { importedId, importedInfo, qualify } from '../imports/registry';
+import { idSeenFrom, importedId, importedInfo, qualify } from '../imports/registry';
 import { homeOf, issueText } from '../imports/state';
 import { ImportedBanner, ImportedFacts } from '../imports/ImportsUI';
 
@@ -118,6 +120,12 @@ function IssueList({ issues, elementId }: { issues: Issue[]; elementId: string }
 
 function CheckPill({ check, open, onToggle }: { check: TableAnalysis; open: boolean; onToggle: () => void }) {
   const label = checkLabel(check);
+  // with remarks ("no rule matches, the table gives an empty list") the pill opens the list of them
+  if (check.status === 'complete' && check.emptyResults?.length) return (
+    <button class="pill ok pill-btn" data-check="complete" data-check-remarks aria-expanded={open} aria-controls="check-panel" onClick={onToggle} title={open ? 'Hide the remarks' : check.emptyNote}>
+      <IconCheck />{label}{open ? <IconDown /> : <IconRight />}
+    </button>
+  );
   if (check.status === 'complete') return <span class="pill ok" data-check="complete" title={check.note ?? 'Every combination of input values matches exactly the rules that the hit policy allows.'}><IconCheck />{label}</span>;
   return (
     <button class={`pill ${check.status === 'problems' ? 'warn' : 'plain'} pill-btn`} data-check={check.status} aria-expanded={open} aria-controls="check-panel" onClick={onToggle}
@@ -149,6 +157,20 @@ function CheckPanel({ s, id, name, table, check, readOnly, onAddRule }: { s: Sta
                 <span class="check-text">{g.description}</span>
                 {!readOnly && <button class="btn sm" title={`Add a rule with ${gapCells(table, g).join(' | ')} and an empty result`} onClick={() => onAddRule(gapCells(table, g))}><IconPlus />Add a rule for this gap</button>}
                 {!readOnly && <CopilotInline actionId="rules-for-gap" target={{ place: 'gap', elementId: id, gap: i }} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {(check.emptyResults?.length ?? 0) > 0 && (
+        <div class="check-group" data-check-empty>
+          <h3>{check.emptyResults!.length === 1 ? 'Remark' : 'Remarks'} <span class="muted">Input values that no rule covers. This is not a gap</span></h3>
+          <p class="muted small">{check.emptyNote}</p>
+          <ul>
+            {check.emptyResults!.map((g, i) => (
+              <li key={'e' + i} data-empty-result={i}>
+                <span class="check-text">{g.description}</span>
+                {!readOnly && <button class="btn sm" title={`Add a rule with ${gapCells(table, g).join(' | ')} and an empty result`} onClick={() => onAddRule(gapCells(table, g))}><IconPlus />Add a rule</button>}
               </li>
             ))}
           </ul>
@@ -195,7 +217,8 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
   const ready = values.some(v => v.trim() !== '');
   const trial = useMemo(() => (ready ? tryCall(model, node.id, values) : null), [model, node.id, values.join('\u0001'), ready]);
   const setArg = (i: number, v: string) => { const next = [...values]; next[i] = v; setArgs(next); setTouched(true); };
-  const caller = (id?: string) => model.drgElements.find(e => e.id === id)?.name;
+  // the caller can be an element of an imported model (its id is namespace#id)
+  const caller = (id?: string) => { const x = findNode(model, id); return x && 'name' in x ? x.name : undefined; };
   return (
     <>
       <section class="calls" aria-label="Calls in this case">
@@ -238,6 +261,24 @@ function FunctionCalls({ s, model, node }: { s: State; model: DmnModel; node: Ex
 }
 
 // ------------------------------------------------------------------ decision service
+
+/** An imported decision service: what it gives, what is inside it and what it needs. It is read only. */
+function ImportedService({ model, live, node, narrow }: { model: DmnModel; live: AnyNode; node: Extract<AnyNode, { kind: 'decisionService' }>; narrow: boolean }) {
+  const part = (ids: string[]) => [...new Set(ids)].map(x => findNode(model, idSeenFrom(live, x))).filter((x): x is AnyNode => !!x);
+  const list = (title: string, nodes: AnyNode[], none: string) => (
+    <><dt>{title}</dt><dd class="links">{nodes.length ? nodes.map(x => <button class="link" data-service-member onClick={() => openFocus(x.id, narrow)}>{'name' in x ? x.name : ''}</button>) : <span class="muted">{none}</span>}</dd></>
+  );
+  return (
+    <div class="service-panel imported" data-imported-service>
+      <p class="muted">This decision service belongs to the imported model. Call it in FEEL with its qualified name, for example <span class="mono">{'name' in live ? live.name : ''}(…)</span>. Its output decisions give the result. The other decisions inside it are hidden steps.</p>
+      <dl class="facts">
+        {list('Output decisions', part(node.outputDecisions), 'None')}
+        {list('Inside (hidden steps)', part(node.encapsulatedDecisions.filter(x => !node.outputDecisions.includes(x))), 'None')}
+        {list('Needs from outside', part([...node.inputData, ...node.inputDecisions]), 'Nothing')}
+      </dl>
+    </div>
+  );
+}
 
 function ServicePanel({ model, node, readOnly, mutateNode }: { model: DmnModel; node: Extract<AnyNode, { kind: 'decisionService' }>; readOnly: boolean; mutateNode: Mutate }) {
   const decisions = decisionsOf(model);
@@ -382,9 +423,9 @@ export function FocusView({ narrow }: { narrow: boolean }) {
   // the rules that no test case reaches get a small mark
   const untested = !readOnly && s.tests.cases.length ? rulesWithNoTest(model, s.tests, s.results, node.id) : undefined;
   const boxed = expr && expr.kind !== 'decisionTable' && expr.kind !== 'literal' ? expr : null;
-  const entries = boxed?.kind === 'context' && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
+  const entries = boxed && (boxed.kind === 'context' || boxesOf(boxed).length > 0) && node.kind === 'decision' && testCase ? entryValues(results[s.caseIndex]?.evaluation, id) : null;
   const errors = elementIssues.filter(i => i.severity === 'error').length;
-  const showCheck = !!analysis && analysis.status !== 'complete' && checkOpen;
+  const showCheck = !!analysis && (analysis.status !== 'complete' || !!analysis.emptyResults?.length) && checkOpen;
 
   return (
     <section class={`focus${proposed ? ' proposed' : ''}${home ? ' imported' : ''}`} aria-label="Focus">
@@ -441,13 +482,21 @@ export function FocusView({ narrow }: { narrow: boolean }) {
                 <b>Context</b><span>Named steps, one after the other, and a result. Good for a long calculation.</span>
               </button>
             </div>
-            <p class="muted small">Other kinds: {(['list', 'relation', 'invocation', 'function'] as BoxedKind[]).map((k, i) => <>{i > 0 && ', '}<button class="link" disabled={readOnly} onClick={() => mutateNode('Add logic', el => { setExprOf(el, convert(undefined, k)); })}>{KINDS.find(x => x.value === k)!.label.toLowerCase()}</button></>)}.</p>
+            <p class="muted small">Other kinds: {(['list', 'relation', 'invocation', 'function', 'conditional', 'filter', 'for', 'some', 'every'] as BoxedKind[]).map((k, i) => <>{i > 0 && ', '}<button class="link" disabled={readOnly} onClick={() => mutateNode('Add logic', el => { setExprOf(el, convert(undefined, k)); })}>{KINDS.find(x => x.value === k)!.label.toLowerCase()}</button></>)}.</p>
           </div>
         )}
 
         {expr?.kind === 'decisionTable' && (
           <DecisionTableGrid model={viewModel} elementId={localId} name={node.name} table={expr} scope={scope} issues={elementIssues} trace={result?.table} readOnly={readOnly} marks={marks} removed={removed} flagged={flagged} untested={untested} valueOf={valueOf}
-            mutate={(label, fn, key) => mutateExpr<DecisionTable>(label, fn, key)} />
+            mutate={(label, fn, key) => mutateNode(label, (el, m) => {
+              const t = exprOf(el) as DecisionTable | undefined;
+              if (!t) return null;
+              const before = t.rules.map(r => r.id);
+              const out = fn(t);
+              // a copy of a rule gets the source data of the rule too (the data is on the element, not on the rule)
+              if (t.rules.length === before.length + 1) { const i = t.rules.findIndex((r, k) => r.id !== before[k]); if (i > 0 && label === 'Copy rule') copyRuleSources(m, el, t.rules[i - 1].id, t.rules[i].id); }
+              return out;
+            }, key)} />
         )}
         {expr?.kind === 'decisionTable' && result?.table && <p class="why" role="status"><b>{isStructured(result.value) ? 'Why this result?' : `Why ${lineText(result.value, 60)}?`}</b> {whyText(expr, result.table, result.value)}</p>}
 
@@ -456,11 +505,11 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             onChange={text => update('Edit expression', m => { const e = exprOf(findNode(m, id)); if (e?.kind !== 'literal' || e.text === text) return; e.text = text; }, { key: 'expr:' + id })} />
         )}
         {boxed && boxed.kind === 'unsupported' && (
-          <div class="notice"><b>This logic is a boxed {boxed.elementName}.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>
+          <div class="notice"><b>This logic is a boxed {boxed.elementName} with a shape that the workbench does not know.</b> The workbench keeps it as it is in the file, but it cannot show or change it. You can write the same logic as a FEEL expression.</div>
         )}
         {boxed && boxed.kind !== 'unsupported' && (
           <>
-            {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a kind of boxed expression that the workbench only keeps (conditional, for, every, some or filter).</div>}
+            {hasUnsupported(boxed) && <div class="notice"><b>One part of this logic cannot be changed here.</b> It is a boxed expression with a shape that the workbench does not know. The workbench keeps it as it is in the file.</div>}
             <BoxedEditor model={viewModel} node={node} expr={boxed} scope={scope} readOnly={readOnly} valueOf={valueOf} entryValues={entries} />
             {result && node.kind === 'decision' && <div class="why" role="status"><b>Result for the selected test case:</b> <div class="why-value"><ValueInline value={result.value} title={node.name} caption={testCase ? `Test case “${testCase.name}”` : undefined} max={120} maxRows={8} /></div></div>}
           </>
@@ -480,14 +529,27 @@ export function FocusView({ narrow }: { narrow: boolean }) {
         <IssueList issues={[...elementIssues.filter(i => !i.cell), ...runIssues]} elementId={id} />
 
         {node.kind === 'bkm' && !readOnly && <FunctionCalls s={s} model={model} node={node} />}
+        {/* a function of an imported model: the calls of the open model, and a trial call through the open model */}
+        {home && liveNode.kind === 'bkm' && <FunctionCalls s={s} model={model} node={liveNode} />}
         {node.kind === 'decisionService' && !home && <ServicePanel model={viewModel} node={node} readOnly={readOnly} mutateNode={mutateNode} />}
-        {node.kind === 'decisionService' && home && <p class="muted">This decision service belongs to the imported model. Call it in FEEL with its qualified name, for example <span class="mono">{'name' in liveNode ? liveNode.name : ''}(…)</span>.</p>}
+        {node.kind === 'decisionService' && home && <ImportedService model={model} live={liveNode} node={node} narrow={narrow} />}
         {node.kind === 'inputData' && liveNode.kind === 'inputData' && <InputPanel s={s} model={model} node={home ? liveNode : node as typeof liveNode} />}
         {node.kind === 'knowledgeSource' && (
           <div class="form-stack">
-            <div class="field"><label for="ks-uri">Location</label><input id="ks-uri" class="input" key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="A link or a document name" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
+            <div class="field"><label for="ks-uri">Location {/^https?:\/\//i.test(node.locationURI ?? '') && <a class="link small" data-ks-open href={node.locationURI} target="_blank" rel="noopener noreferrer">Open</a>}</label><input id="ks-uri" class="input" disabled={readOnly} key={id + 'uri'} defaultValue={node.locationURI ?? ''} placeholder="The web address of the document, or its name" onChange={e => { const v = (e.target as HTMLInputElement).value.trim(); mutateNode('Edit location', el => { el.locationURI = v || undefined; }); }} /></div>
+            <div class="field"><label for="ks-version">Version <span class="muted small">which version of the document the model follows</span></label><input id="ks-version" class="input" disabled={readOnly} key={id + 'version'} defaultValue={documentVersion(viewModel, node) ?? ''} placeholder="For example: consolidated text of 25 July 2023" onChange={e => { const v = (e.target as HTMLInputElement).value; mutateNode('Edit the version of the document', (el, m) => { setDocumentVersion(m, el, v); }); }} /></div>
           </div>
         )}
+        {(node.kind === 'decision' || node.kind === 'bkm') && (() => {
+          const own = elementSources(viewModel, node).sources;
+          if (!own.length && readOnly) return null;
+          return (
+            <p class="sources-line" data-element-sources>
+              {own.length > 0 && <><span>{own.length === 1 ? 'Source' : 'Sources'}:</span><span><SourceChips sources={own} /></span></>}
+              {!readOnly && <button class="link small" data-sources-edit title="Say where this element comes from: the clause, the document, a web address and a quote" onClick={() => setState({ sourcesEdit: { elementId: id } })}>{own.length ? 'Edit the sources' : 'Add a source'}</button>}
+            </p>
+          );
+        })()}
         {(
           <details class="details">
             <summary>Description{node.kind === 'decision' ? ' and question' : ''}</summary>

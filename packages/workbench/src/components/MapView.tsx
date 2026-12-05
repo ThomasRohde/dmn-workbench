@@ -21,13 +21,20 @@ import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
 import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
 import { HelpLink } from '../help/nav';
-import { importedInfo, importedOnDiagram } from '../imports/registry';
+import { idSeenFrom, importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
 import { ImportedPalette, ImportedMark, ImportedFacts, IconImport, IMPORT_DRAG_TYPE } from '../imports/ImportsUI';
 import { placeToolbar, withDecorations } from '../toolbar-place';
+
+/** The names of the output decisions of an imported decision service, for its box on the Map. */
+function gives(model: DmnModel, n: AnyNode): string {
+  if (n.kind !== 'decisionService') return '';
+  return n.outputDecisions.map(id => { const x = findNode(model, idSeenFrom(n, id)); return x ? importedInfo(x)?.localName ?? nodeLabel(x) : ''; }).filter(Boolean).join(', ');
+}
 import { ValueInline, lineText } from './ValueView';
 import { Markdown, NoteBody } from './Markdown';
 import { isMarkdown } from '../markdown';
+import { eachWindow } from '../windows';
 
 interface T { x: number; y: number; k: number }
 const snapHalf = (v: number) => Math.round(v / 5) * 5;
@@ -189,7 +196,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   }, []);
   // fit again when another file is opened or a proposal adds nodes
   useLayoutEffect(() => { autoFit.current = true; fit(); }, [s.filePath, model.id, !!ghost?.nodes.length]);
-  useEffect(() => { const up = () => setTimeout(() => { byPointer.current = false; }, 0); window.addEventListener('pointerup', up); return () => window.removeEventListener('pointerup', up); }, []);
+  useEffect(() => { const up = () => setTimeout(() => { byPointer.current = false; }, 0); return eachWindow(win => { win.addEventListener('pointerup', up); return () => win.removeEventListener('pointerup', up); }); }, []);
 
   const zoomBy = (f: number) => { const svg = svgRef.current; if (svg && zoomRef.current) { d3select(svg).call(zoomRef.current.scaleBy, f); autoFit.current = false; } };
 
@@ -534,14 +541,19 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
         {shapePath(n.kind, b.width, b.height, shape ? dividerY(shape) - shape.bounds.y : undefined)}
         <foreignObject x="0" y="0" width={b.width} height={isService ? 34 : n.kind === 'knowledgeSource' ? b.height - 8 : b.height}>
           {renaming === n.id
-            ? <input class="node-rename" value={label} aria-label="Name" ref={el => { if (el && document.activeElement !== el) { el.focus(); el.select(); } }}
+            ? <input class="node-rename" value={label} aria-label="Name" ref={el => { if (el && el.ownerDocument.activeElement !== el) { el.focus(); el.select(); } }}
                 onPointerDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commitRename(n.id, (e.target as HTMLInputElement).value); if (e.key === 'Escape') setRenaming(null); }}
                 onBlur={e => { if (renaming === n.id) commitRename(n.id, (e.target as HTMLInputElement).value); }} />
             : n.kind === 'textAnnotation'
               ? <NoteBody text={n.text} markdown={isMarkdown(n)} size={`${b.width}x${b.height}`}>{isGhost && <small>{proposalFrom()}</small>}</NoteBody>
             : imported
-              ? <div class="node-label"><span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>{isGhost && <small>{proposalFrom()}</small>}</div>
+              ? <div class="node-label" title={imported.alsoAs ? `${label}. Also: ${imported.alsoAs.join(', ')}` : undefined}>
+                  <span>{imported.importName && <i class="imp-prefix">{imported.importName}.</i>}{imported.localName}</span>
+                  {n.kind === 'decisionService' && gives(m, n) && <small class="imp-gives" data-service-gives>gives {gives(m, n)}</small>}
+                  {imported.alsoAs && <small class="imp-also" data-also-as>also {imported.alsoAs.join(', ')}</small>}
+                  {isGhost && <small>{proposalFrom()}</small>}
+                </div>
               : <div class="node-label"><span>{label || 'No name'}</span>{isGhost && <small>{proposalFrom()}</small>}</div>}
         </foreignObject>
         {imported && <ImportedMark missing={!!imported.missing} />}
@@ -632,6 +644,13 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
                 {edges.map(e => {
                   const tone = s.selectedLink === e.link.id ? 'sel' : hot.has(e.link.id) ? 'hot' : 'base';
                   const d = pathOf(e.points);
+                  // a line of an imported model: it shows how the imported elements depend on each other, and it cannot be changed
+                  if (e.link.imported) return (
+                    <g key={e.link.id} class={`edge ${e.link.kind} imported ${hot.has(e.link.id) ? 'hot' : 'base'}`} data-edge={e.link.id} role="img"
+                      aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}, in the imported model`}>
+                      <path class="edge-line" d={d} marker-end={marker(e.link.kind, hot.has(e.link.id) ? 'hot' : 'base')} />
+                    </g>
+                  );
                   return (
                     <g key={e.link.id} class={`edge ${e.link.kind} ${tone}`} data-nozoom data-edge={e.link.id} tabindex={0} role="button" aria-pressed={tone === 'sel'}
                       aria-label={`Connection from ${nameOf(e.link.source)} to ${nameOf(e.link.target)}`}
@@ -726,7 +745,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             const kinds = nextKindsFor(from.kind);
             return (
               <div class="menu" style={{ left: `${pos.left}px`, top: `${pos.top}px` }} role="menu" aria-label="Make the next node"
-                onKeyDown={e => { if (e.key === 'Escape') setMenu(null); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...(e.currentTarget as Element).querySelectorAll('button')]; const i = items.indexOf(document.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } }}>
+                onKeyDown={e => { if (e.key === 'Escape') setMenu(null); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const items = [...(e.currentTarget as Element).querySelectorAll('button')]; const i = items.indexOf((e.currentTarget as Element).ownerDocument.activeElement as HTMLButtonElement); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus(); } }}>
                 <div class="menu-title">Uses “{nodeLabel(from)}”</div>
                 {kinds.map((k, i) => (
                   <button key={k} role="menuitem" ref={el => { const b = el as (HTMLButtonElement & { _f?: number }) | null; if (b && i === 0 && !b._f) { b._f = 1; b.focus(); } }} onClick={() => addConnected(menu.from, k, { x: snap(menu.at.x), y: snap(menu.at.y) })}>
@@ -774,7 +793,8 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
   const calls = node.kind === 'bkm' ? callsOf(currentResult(s)?.evaluation, node.id) : null;
   const shownCase = currentCase(s);
   const caseCaption = shownCase ? `Test case “${shownCase.name}”` : undefined;
-  const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => select(x.id)}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
+  // an imported element that is not on the Map has no node to select: its link opens it in Focus
+  const links = (list: AnyNode[]) => (list.length ? list.map(x => <button class="link" onClick={() => (shapeOf(model, x.id) ? select(x.id) : openFocus(x.id))}>{nodeLabel(x)}</button>) : <span class="muted">None</span>);
   return (
     <aside class="inspector" aria-label="Selected node">
       <div class="stack-4"><span class="cap">{importedInfo(node) ? 'Imported ' + KIND_LABEL[node.kind].toLowerCase() : KIND_LABEL[node.kind]}</span><h2>{node.name}</h2></div>
@@ -787,7 +807,7 @@ function Inspector({ s, narrow }: { s: State; narrow: boolean }) {
         {e?.kind === 'decisionTable' && <><dt>Hit policy</dt><dd>{HIT_POLICIES.find(h => h.value === e.hitPolicy)?.label}</dd><dt>Check</dt><dd>{checkLabel(tableCheck(homeOf(model, node).model, homeOf(model, node).id))}</dd></>}
         {node.kind !== 'inputData' && node.kind !== 'decisionService' && <><dt>Reads</dt><dd class="links">{links(n.reads)}</dd></>}
         {n.calls.length > 0 && <><dt>Calls</dt><dd class="links">{links(n.calls)}</dd></>}
-        {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, id)).filter((x): x is AnyNode => !!x))}</dd></>}
+        {node.kind === 'decisionService' && <><dt>Outputs</dt><dd class="links">{links(node.outputDecisions.map(id => findNode(model, idSeenFrom(node, id))).filter((x): x is AnyNode => !!x))}</dd><dt>Inside</dt><dd class="links">{links(node.encapsulatedDecisions.map(id => findNode(model, idSeenFrom(node, id))).filter((x): x is AnyNode => !!x))}</dd></>}
         <dt>Used by</dt><dd class="links">{links(n.usedBy)}</dd>
         {n.authorities.length > 0 && <><dt>Authority</dt><dd class="links">{links(n.authorities)}</dd></>}
       </dl>

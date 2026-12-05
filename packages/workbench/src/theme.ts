@@ -8,6 +8,7 @@
  * A host that has its own theme setting (the desktop app) says so in `api/info`. Then the page shows no
  * selector and follows the system: the host makes "the system" what its user chose.
  */
+import { eachRoot } from './windows';
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
 
@@ -27,7 +28,7 @@ export const theme = (): Theme => (choice === 'system' || byHost ? (dark?.matche
 export const hasThemeSelector = () => !byHost;
 
 function apply() {
-  if (typeof document !== 'undefined') document.documentElement.dataset.theme = theme();
+  if (typeof document !== 'undefined') eachRoot(root => { root.dataset.theme = theme(); });
   for (const listener of listeners) listener();
 }
 

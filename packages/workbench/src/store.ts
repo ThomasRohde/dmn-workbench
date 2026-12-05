@@ -13,7 +13,7 @@ import type { DmnModel, Issue, EvaluationResult } from './engine';
 import { parseTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
 import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
 import { evaluateBatch } from './batch';
-import { elementText, keptView, keptXml, show, whyText } from './describe';
+import { boxedView, elementText, keptXml, show, whyText } from './describe';
 import { tableCheck, checkLabel, looseEnds } from './insight';
 import { buildPrompt, type AskContext } from './ask';
 import { findNode, decisionsOf, exprOf, neighbours, describeLogic, attachedTo, notesOf, notesOn, fieldsOf, baseType, allowedList, type AnyNode } from './model-ops';
@@ -127,6 +127,8 @@ export interface State {
   exportOpen: boolean;
   /** The Coverage view is open. */
   coverageOpen: boolean;
+  /** The editor for the sources of a rule (with `rule`, from 0) or of an element is open. */
+  sourcesEdit: { elementId: string; rule?: number } | null;
   editCase: number | null;
   railOpen: boolean;
   toast: { text: string; kind: 'info' | 'error'; at: number } | null;
@@ -158,7 +160,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, editCase: null, railOpen: true, toast: null,
+  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
@@ -196,6 +198,8 @@ export function toast(text: string, kind: 'info' | 'error' = 'info') {
 
 // ------------------------------------------------------------------ evaluation
 
+const issueKey = (i: Issue) => [i.modelNamespace ?? '', i.code, i.elementId ?? '', i.message].join('\u0001');
+
 /** Run every test case on the engine. All results in the workbench come from here. */
 export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseResult[]; issues: Issue[] } {
   let issues: Issue[] = [];
@@ -220,8 +224,13 @@ export function evaluateAll(model: DmnModel, tests: TestsDoc): { results: CaseRe
       return { evaluation: null, error: String(e.message ?? e), checks: {}, pass: false };
     }
   });
-  // the problems with loading the imports come first; the check does not say the same thing again
-  return { results, issues: mergeImportIssues(state.importIssues, issues) };
+  // the problems with loading the imports come first; the check does not say the same thing again.
+  // The type warnings come last: they are warnings only, and they never stop anything.
+  // Then the problems that the imported models have themselves, each with the name of its model.
+  const own = mergeImportIssues(state.importIssues, issues);
+  const said = new Set(own.map(issueKey));
+  const imported = engine.importedModelIssues(model).filter(i => !said.has(issueKey(i)));
+  return { results, issues: [...own, ...imported.filter(i => i.code !== 'TYPE'), ...engine.typeWarnings(model), ...imported.filter(i => i.code === 'TYPE')] };
 }
 
 let evalTimer: ReturnType<typeof setTimeout> | undefined;
@@ -824,6 +833,8 @@ function describeCheck(model: DmnModel, el: AnyNode) {
     // so the answer does not call the example "inputs" and says which columns are computed.
     ...(a.computedColumns ? { computedColumns: a.computedColumns, exampleNote: a.exampleNote } : {}),
     gaps: a.gaps.map(g => ({ description: g.description, [exampleKey(a)]: g.example })),
+    // a table that collects gives an empty list (or 0) where no rule matches: remarks, not gaps
+    ...(a.emptyResults?.length ? { emptyResults: a.emptyResults.map(g => ({ description: g.description, [exampleKey(a)]: g.example })), emptyNote: a.emptyNote } : {}),
     overlaps: a.overlaps.map(o => ({ rules: o.rules.map(r => r + 1), outputsDiffer: o.conflict, description: o.description, [exampleKey(a)]: o.example })),
   };
 }
@@ -841,9 +852,14 @@ function describeElement(model: DmnModel, el: AnyNode, full: boolean) {
   if (notes.length) out.notes = notes.map(x => ({ id: x.id, text: x.text }));
   if (el.kind === 'bkm') out.parameters = (el.encapsulatedLogic?.parameters ?? []).map(p => ({ name: p.name, typeRef: p.typeRef }));
   if (full && e?.kind === 'literal') out.expression = e.text;
-  // A boxed conditional, filter, for, some or every: its parts with their FEEL, and its XML.
+  // A boxed conditional, filter or loop: the kind, the name of one item, and each box with its path and its FEEL.
+  if (full && e && e.kind !== 'unsupported') {
+    const view = boxedView(e);
+    if (view) { out.boxed = view; const xml = engine.expressionElement(e); if (xml) out.xml = keptXml(xml as Parameters<typeof keptXml>[0]); }
+  }
+  // The same with a shape that the workbench does not know: its parts with their FEEL, and its XML.
   if (full && e?.kind === 'unsupported') {
-    const view = keptView(e);
+    const view = boxedView(e);
     if (view) out.boxed = view;
     out.xml = keptXml(e.xml as Parameters<typeof keptXml>[0]);
   }
@@ -877,6 +893,8 @@ function describeTests(s: State) {
     }),
   };
 }
+/** A type warning has a list of its own in an answer. */
+const notType = (i: Issue) => i.code !== 'TYPE';
 const issueLine = (i: Issue) => ({ severity: i.severity, message: issueText(i), element: i.elementName, importedModel: i.importName, cell: i.cell ? { ...i.cell, rule: i.cell.rule === undefined ? undefined : i.cell.rule + 1, column: i.cell.column === undefined ? undefined : i.cell.column + 1 } : undefined });
 
 /** Evaluate one set of inputs and say why each decision gave its value. */
@@ -916,7 +934,7 @@ export function buildSnapshot(s: State = state) {
       imports: describeImports(s),
       elements: [...model.drgElements, ...model.artifacts.filter(a => a.kind === 'textAnnotation')].map(el => describeElement(model, el as AnyNode, false)),
       dataTypes: model.itemDefinitions.map(d => ({ name: d.name, typeRef: d.typeRef, isCollection: d.isCollection || undefined, allowedValues: d.allowedValues?.text, fields: d.components.length ? d.components.map(f => ({ name: f.name, typeRef: f.typeRef, allowedValues: f.allowedValues?.text })) : undefined })),
-      issues: s.issues.map(issueLine),
+      issues: s.issues.filter(notType).map(issueLine),
       tests: { total: s.results.length, passed: testCounts(s.results).passed, failed: testCounts(s.results).failed },
     } : null,
     selection: model ? {
@@ -1031,7 +1049,8 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
       const ends = looseEnds(model);
       const covered = coverage(model, state.tests, state.results);
       return {
-        problems: state.issues.map(issueLine),
+        problems: state.issues.filter(notType).map(issueLine),
+        typeWarnings: state.issues.filter(i => !notType(i)).map(issueLine),
         tables: model.drgElements.filter(hasTable).map(el => describeCheck(model, el)),
         inputsThatNoDecisionReads: ends.unusedInputs, elementsWithoutLogic: ends.noLogic,
         tests: testCounts(state.results),

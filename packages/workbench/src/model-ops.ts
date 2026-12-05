@@ -7,7 +7,7 @@ import type {
   TextAnnotation, Artifact, TableRule,
 } from './engine';
 import type { TestsDoc } from './tests-file';
-import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames } from './imports/registry';
+import { importedNode, importedByName, importedInfo, findImportedType, importedTypeNames, importedOnDiagram, idSeenFrom, type ImportedNode } from './imports/registry';
 import { renameInFeel } from './engine';
 
 import { MARKDOWN, noteTitle } from './markdown';
@@ -74,6 +74,8 @@ export interface Link {
   source: string;
   /** The element that has the requirement (the arrowhead points here). */
   target: string;
+  /** A line of an imported model, between two of its elements. It is shown, and it cannot be changed here. */
+  imported?: boolean;
 }
 
 /** Give every requirement an id, so that diagram edges and selection can refer to it. */
@@ -105,8 +107,29 @@ export function linksOf(model: DmnModel): Link[] {
   return links;
 }
 
+/**
+ * The requirement lines between two elements of imported models that are both on the Map. They belong to
+ * the imported model: the Map shows them, the file of the open model does not have them.
+ */
+export function importedLinks(model: DmnModel): Link[] {
+  const nodes = importedOnDiagram(model).filter(n => !n.imported.missing);
+  if (nodes.length < 2) return [];
+  const on = new Set(nodes.map(n => n.id));
+  const links: Link[] = [];
+  const add = (kind: LinkKind, required: string | undefined, n: ImportedNode) => {
+    const source = required ? idSeenFrom(n, required) : '';
+    if (source && source !== n.id && on.has(source)) links.push({ id: `imported:${kind}:${source}>${n.id}`, kind, source, target: n.id, imported: true });
+  };
+  for (const n of nodes) {
+    if (n.kind === 'decision') for (const r of n.informationRequirements) add('information', r.requiredInput ?? r.requiredDecision, n);
+    if (n.kind === 'decision' || n.kind === 'bkm') for (const r of n.knowledgeRequirements) add('knowledge', r.requiredKnowledge, n);
+    if (n.kind === 'decision' || n.kind === 'bkm' || n.kind === 'knowledgeSource') for (const r of n.authorityRequirements) add('authority', r.requiredAuthority ?? r.requiredDecision ?? r.requiredInput, n);
+  }
+  return links;
+}
+
 export function neighbours(model: DmnModel, id: string) {
-  const links = linksOf(model);
+  const links = [...linksOf(model), ...importedLinks(model)];
   const get = (ids: string[]) => ids.map(i => model.drgElements.find(e => e.id === i) ?? importedNode(model, i)).filter(Boolean) as DrgElement[];
   return {
     reads: get(links.filter(l => l.target === id && l.kind === 'information').map(l => l.source)),
@@ -277,8 +300,43 @@ function eachXmlFeelText(node: XmlLike, fn: (text: string) => string) {
     else eachXmlFeelText(child, fn);
   }
 }
-export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string) {
+/** True when a part inside the expression gives this name: the item of a loop, a parameter of a function, an entry of a context, or `item` in a filter. */
+export function givesName(expr: Expression | undefined, name: string): boolean {
+  if (!expr) return false;
+  const any = (list: (Expression | undefined)[]) => list.some(e => givesName(e, name));
+  switch (expr.kind) {
+    case 'function': return expr.parameters.some(p => p.name === name) || givesName(expr.body, name);
+    case 'context': return expr.entries.some(e => e.variable?.name === name) || any(expr.entries.map(e => e.expression));
+    case 'filter': return name === 'item' || any([expr.in.expression, expr.match.expression]);
+    case 'for': case 'some': case 'every': return (expr.variable.trim() || 'item') === name || any([expr.in.expression, expr.body.expression]);
+    case 'list': return any(expr.items);
+    case 'relation': return any(expr.rows.flatMap(r => r.cells));
+    case 'invocation': return any([expr.callee, ...expr.bindings.map(b => b.expression)]);
+    case 'conditional': return any([expr.if.expression, expr.then.expression, expr.else.expression]);
+    default: return false;
+  }
+}
+
+/**
+ * Changes the FEEL text of every part of an expression.
+ * With `local` (the name of a loop item that gets a new name): a part that gives the same name again is left as
+ * it is, because the name means another thing there. That is the body of a nested loop with that item name, the
+ * body of a function with that parameter, the entries after a context entry of that name, and "Match" of a
+ * filter when the name is `item`.
+ */
+export function eachFeelText(expr: Expression | undefined, fn: (text: string) => string, local?: string) {
   if (!expr) return;
+  if (local !== undefined) {
+    const each = (e: Expression | undefined) => eachFeelText(e, fn, local);
+    if (expr.kind === 'function') { if (!expr.parameters.some(p => p.name === local)) each(expr.body); return; }
+    if (expr.kind === 'context') { for (const e of expr.entries) { each(e.expression); if (e.variable?.name === local) break; } return; }
+    if (expr.kind === 'filter') { each(expr.in.expression); if (local !== 'item') each(expr.match.expression); return; }
+    if (expr.kind === 'for' || expr.kind === 'some' || expr.kind === 'every') { each(expr.in.expression); if ((expr.variable.trim() || 'item') !== local) each(expr.body.expression); return; }
+    if (expr.kind === 'list') { for (const e of expr.items) each(e); return; }
+    if (expr.kind === 'relation') { for (const r of expr.rows) for (const c of r.cells) each(c); return; }
+    if (expr.kind === 'invocation') { each(expr.callee); for (const b of expr.bindings) each(b.expression); return; }
+    if (expr.kind === 'conditional') { for (const p of [expr.if, expr.then, expr.else]) each(p.expression); return; }
+  }
   if (expr.kind === 'literal') expr.text = fn(expr.text);
   else if (expr.kind === 'decisionTable') {
     for (const i of expr.inputs) i.expression.text = fn(i.expression.text);
@@ -289,7 +347,10 @@ export function eachFeelText(expr: Expression | undefined, fn: (text: string) =>
   else if (expr.kind === 'list') for (const e of expr.items) eachFeelText(e, fn);
   else if (expr.kind === 'relation') for (const r of expr.rows) for (const c of r.cells) eachFeelText(c, fn);
   else if (expr.kind === 'invocation') { eachFeelText(expr.callee, fn); for (const b of expr.bindings) eachFeelText(b.expression, fn); }
-  // A boxed conditional, filter or loop is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
+  else if (expr.kind === 'conditional') for (const p of [expr.if, expr.then, expr.else]) eachFeelText(p.expression, fn);
+  else if (expr.kind === 'filter') for (const p of [expr.in, expr.match]) eachFeelText(p.expression, fn);
+  else if (expr.kind === 'for' || expr.kind === 'some' || expr.kind === 'every') for (const p of [expr.in, expr.body]) eachFeelText(p.expression, fn);
+  // A boxed conditional, filter or loop with a shape that is not known is kept as XML, and the engine evaluates it: its FEEL is in the <text> elements.
   else if (expr.kind === 'unsupported') eachXmlFeelText(expr.xml as XmlLike, fn);
 }
 
