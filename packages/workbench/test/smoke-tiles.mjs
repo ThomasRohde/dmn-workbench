@@ -186,6 +186,15 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     await page.waitForTimeout(300);
     check('tiles: Shift and a drag makes no floating group', (await page.locator('.tiles .dv-resize-container, .tiles .dv-floating-overlay-host > *').count()) === 0 && (await groups()) === groupsNow, `${groupsNow} to ${await groups()}`);
 
+    // ---- "Show Split" of "Go to" is a normal view: it leaves the tiles, as "Split" in the top bar does
+    await page.keyboard.press('Control+k');
+    await page.locator('.goto-input').fill('Show Split');
+    await page.locator('.goto-input').press('Enter');
+    await page.waitForSelector('.workspace', { timeout: 5000 }).catch(() => {});
+    check('tiles: "Show Split" of "Go to" shows the normal Split view', (await page.locator('.tiles').count()) === 0 && (await page.locator('.workspace .map').count()) === 1 && (await page.evaluate(() => window.__workbench.getState().view)) === 'split');
+    await page.keyboard.press('Alt+6');
+    await page.waitForSelector('.tiles .dv-dockview', { timeout: 10000 });
+
     // ---- back to the normal views, and the choice is remembered
     await page.locator('nav.views button', { hasText: 'Split' }).click();
     await page.waitForSelector('.workspace');
