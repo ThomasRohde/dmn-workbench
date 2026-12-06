@@ -78,7 +78,7 @@ export const RESOURCES = [
 export const DEFAULT_INSTRUCTIONS = [
   'DMN Workbench is a desktop program for DMN decision models. These tools work on the model that the user has open there, with the changes that are not saved.',
   'Read first: call get_model_summary before anything else, then get_element or get_rule for the part that you work on.',
-  'You never change the model directly. Use the available proposal tools. The user sees it in DMN Workbench and accepts or rejects it there. Only one proposal waits at a time, so wait for the user (get_proposal_status) before the next one.',
+  'You never change the model directly. Use the proposal tools the server offers. The user sees each proposal in DMN Workbench and accepts or rejects it there. Only one proposal waits at a time, so wait for the user (get_proposal_status) before the next one.',
   'Do not edit the .dmn, .tests.yaml or .wizard.yaml file of the open model on disk.',
   'Check your work: the answer of a proposal lists the problems and the test results of the proposed model. Use analyze_table for a table that you wrote.',
 ].join('\n');

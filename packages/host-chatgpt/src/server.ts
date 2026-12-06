@@ -85,8 +85,8 @@ function extend(server: McpServer) {
   });
   server.registerTool('attach_loan', {
     description: 'Attach a workbench page to the saved loan practice copy.', inputSchema: z.object({}), _meta: privateUI,
-  }, () => {
-    const loan = readLoan();
+  }, async () => {
+    const loan = await readLoan();
     return attachmentResult({ ...loan, ...sessions.open('loan', loan.destination) });
   });
   server.registerTool('save_loan', {

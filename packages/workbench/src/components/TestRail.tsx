@@ -2,7 +2,7 @@
  * The test rail: always at the bottom. Cases are rows, decisions are columns.
  * The selected case drives the value chips on the Map and the highlight in Focus.
  */
-import { chatName } from '../chat-name';
+import { chatHost, chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
@@ -19,7 +19,7 @@ import { CopilotButton } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu } from '../copilot/ui';
-import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconAssistant } from './icons';
+import { IconOpen, IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconAssistant } from './icons';
 import { HelpLink } from '../help/nav';
 import { summarize } from '@dmn-workbench/wizard';
 import { ValueCell, ValueInline, differenceText, feelOf, lineText, testDifferences, valueText } from './ValueView';
@@ -104,9 +104,11 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
     return openMenu(at, {
       label: `Menu for the test case ${cases[i]?.name ?? ''}`, title: cases[i]?.name, returnTo, targets: [{ place: 'case', caseIndex: i }],
       items: [
-        { key: 'edit', label: 'Edit', icon: <IconEdit />, kbd: 'Enter', run: () => setState({ editCase: i }) },
-        { key: 'copy', label: 'Copy', icon: <IconCopy />, run: () => addCase(i) },
-        { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => deleteCase(i) },
+        { key: 'edit', label: chatHost.readOnlyCompanions ? 'View' : 'Edit', icon: chatHost.readOnlyCompanions ? <IconOpen /> : <IconEdit />, kbd: 'Enter', run: () => setState({ editCase: i }) },
+        ...(chatHost.readOnlyCompanions ? [] : [
+          { key: 'copy', label: 'Copy', icon: <IconCopy />, run: () => addCase(i) },
+          { key: 'delete', label: 'Delete', icon: <IconTrash />, kbd: 'Del', danger: true, run: () => deleteCase(i) },
+        ]),
       ],
     });
   };
@@ -123,12 +125,13 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
       selectCase(i);
       (bodyRef.current?.querySelector(`[data-case="${i}"]`) as HTMLElement | null)?.focus();
     } else if (e.key === 'Enter') { e.preventDefault(); setState({ editCase: s.caseIndex }); }
-    else if (e.key === 'Delete') { e.preventDefault(); if (cases[s.caseIndex]) deleteCase(s.caseIndex); }
+    else if (e.key === 'Delete' && !chatHost.readOnlyCompanions) { e.preventDefault(); if (cases[s.caseIndex]) deleteCase(s.caseIndex); }
   };
 
   const head = (
     <div class="rail-head">
       <h2>Test cases</h2>
+      {chatHost.readOnlyCompanions && <span class="muted small">Read-only</span>}
       <HelpLink section="tests" about="tests" />
       <Segments results={s.results} onPick={selectCase} current={s.caseIndex} />
       {cases.length > 0 && (
@@ -141,7 +144,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
       <CopilotButton label={narrow ? undefined : chatName} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
       {!narrow && <button class="btn ghost sm" data-coverage-open title="Coverage: which test cases reach each rule, and where each rule comes from" onClick={() => setState({ coverageOpen: true })}>Coverage</button>}
       <RailImportedMenu s={s} narrow={narrow} />
-      <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
+      {!chatHost.readOnlyCompanions && <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>}
       {!tile && <button class="btn ghost sm" aria-expanded={s.railOpen} onClick={() => setState({ railOpen: !s.railOpen })}>{s.railOpen ? <IconDown /> : <IconUp />}{s.railOpen ? 'Hide' : cases.length ? `Show all ${cases.length} cases` : 'Show'}</button>}
     </div>
   );
@@ -170,7 +173,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
       {!cases.length ? (
         <div class="rail-empty">
           <p>No test cases yet. A test case gives values to the inputs and says which results you expect. Every change of the model runs all cases again.</p>
-          <button class="btn primary" onClick={() => addCase()}>Add the first case</button>
+          {!chatHost.readOnlyCompanions && <button class="btn primary" onClick={() => addCase()}>Add the first case</button>}
         </div>
       ) : (
         <div class="rail-scroll" ref={bodyRef} onKeyDown={onKey}>
@@ -220,9 +223,9 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
                     <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}{warningsOf(r).length > 0 && <span class="warn-mark" data-case-warning role="img" aria-label={`Warning: ${warningsOf(r).join(' ')}`} title={warningsOf(r).join('\n')}>!</span>}</td>
                     <td class="c-actions">
                       <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? `${chatName}: why did this case fail, fix the model, or fix the expectation` : `${chatName}: why this result, and cases near this one`} />
-                      <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
-                      <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>
-                      <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>
+                      <button class="btn ghost sm icon" aria-label={`${chatHost.readOnlyCompanions ? 'View' : 'Edit'} case ${c.name}`} title={chatHost.readOnlyCompanions ? 'View (Enter)' : 'Edit (Enter)'} onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}>{chatHost.readOnlyCompanions ? <IconOpen /> : <IconEdit />}</button>
+                      {!chatHost.readOnlyCompanions && <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>}
+                      {!chatHost.readOnlyCompanions && <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>}
                     </td>
                   </tr>
                 );
@@ -323,35 +326,44 @@ export function CaseDialog() {
               </ul>
             </div>
           )}
-          <div class="field">
-            <label for="case-name">Name</label>
-            <DraftInput id="case-name" class="input" value={c.name} autoSelect onText={(v: string) => change('Rename test case', tc => { tc.name = v; }, 'name')} />
-          </div>
-          <div class="dialog-cols">
-            <div class="stack-12">
-              <h3>Inputs</h3>
-              {inputs.map(inp => (
-                <ValueField key={inp.id} model={model} typeRef={inp.variable.typeRef} label={inp.name} value={c.inputs?.[inp.name]}
-                  onChange={v => change('Edit test input', tc => { tc.inputs[inp.name] = v; }, 'in:' + inp.name)} />
-              ))}
-              {!inputs.length && <p class="muted">The model has no input data yet.</p>}
+          {chatHost.readOnlyCompanions ? <>
+            <h3>{c.name}</h3>
+            {c.description && <p>{c.description}</p>}
+            <div class="dialog-cols">
+              <div><h3>Inputs</h3><ValueInline value={c.inputs} title="Inputs" caption={c.name} /></div>
+              <div><h3>Expected results</h3><ValueInline value={c.expect} title="Expected results" caption={c.name} /></div>
             </div>
-            <div class="stack-12">
-              <h3>Expected results</h3>
-              <p class="muted small">Leave a field empty when the case does not check that decision. For a list or a group, press “Use the result” and then “Edit”.</p>
-              {[...decisions, ...importedResults].map(d => (
-                <ExpectField key={d.id} model={model} decision={d} type={decisions.find(x => x.id === d.id)?.variable?.typeRef} caseName={c.name} has={!!c.expect && d.name in c.expect} expected={c.expect?.[d.name]}
-                  actual={r?.evaluation?.decisions[d.id]} check={r?.checks[d.name]}
-                  onSet={(v, key) => change(key === 'use' ? 'Set expected result' : 'Edit expected result', tc => { tc.expect[d.name] = v; }, (key === 'use' ? 'use:' + Date.now() : 'ex:') + d.name)}
-                  onClear={() => change('Edit expected result', tc => { delete tc.expect[d.name]; }, 'ex:' + d.name)} />
-              ))}
+          </> : <>
+            <div class="field">
+              <label for="case-name">Name</label>
+              <DraftInput id="case-name" class="input" value={c.name} autoSelect onText={(v: string) => change('Rename test case', tc => { tc.name = v; }, 'name')} />
             </div>
-          </div>
+            <div class="dialog-cols">
+              <div class="stack-12">
+                <h3>Inputs</h3>
+                {inputs.map(inp => (
+                  <ValueField key={inp.id} model={model} typeRef={inp.variable.typeRef} label={inp.name} value={c.inputs?.[inp.name]}
+                    onChange={v => change('Edit test input', tc => { tc.inputs[inp.name] = v; }, 'in:' + inp.name)} />
+                ))}
+                {!inputs.length && <p class="muted">The model has no input data yet.</p>}
+              </div>
+              <div class="stack-12">
+                <h3>Expected results</h3>
+                <p class="muted small">Leave a field empty when the case does not check that decision. For a list or a group, press “Use the result” and then “Edit”.</p>
+                {[...decisions, ...importedResults].map(d => (
+                  <ExpectField key={d.id} model={model} decision={d} type={decisions.find(x => x.id === d.id)?.variable?.typeRef} caseName={c.name} has={!!c.expect && d.name in c.expect} expected={c.expect?.[d.name]}
+                    actual={r?.evaluation?.decisions[d.id]} check={r?.checks[d.name]}
+                    onSet={(v, key) => change(key === 'use' ? 'Set expected result' : 'Edit expected result', tc => { tc.expect[d.name] = v; }, (key === 'use' ? 'use:' + Date.now() : 'ex:') + d.name)}
+                    onClear={() => change('Edit expected result', tc => { delete tc.expect[d.name]; }, 'ex:' + d.name)} />
+                ))}
+              </div>
+            </div>
+          </>}
         </div>
         <footer class="dialog-foot">
-          <button class="btn danger-text" onClick={() => deleteCase(i)}><IconTrash />Delete case</button>
+          {!chatHost.readOnlyCompanions && <button class="btn danger-text" onClick={() => deleteCase(i)}><IconTrash />Delete case</button>}
           <span class="grow" />
-          <span class="muted small">Changes apply at once. Undo with Ctrl Z after you close.</span>
+          <span class="muted small">{chatHost.readOnlyCompanions ? 'This test case is read-only.' : 'Changes apply at once. Undo with Ctrl Z after you close.'}</span>
           <button class="btn primary" onClick={close}>Done</button>
         </footer>
       </div>

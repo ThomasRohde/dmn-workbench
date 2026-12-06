@@ -1,6 +1,7 @@
-import { linkSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, openSync, unlinkSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { readModel } from './local-models';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { writeReplacing } from '@dmn-workbench/host-core';
@@ -28,12 +29,28 @@ export function rememberModel(path: string) {
   return write;
 }
 
-/** Publish a complete initial copy exactly once even if two windows open the example together. */
-export function initializePractice(path: string, content: string) {
+/** Create the example on first open. Existing practice edits always take precedence. */
+export async function openPractice(path: string, initial: string) {
   mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-  const temp = join(dataDir, randomUUID() + '.tmp');
-  writeFileSync(temp, content, { flag: 'wx', mode: 0o600 });
-  try { linkSync(temp, path); } catch (error) {
+  let fd: number | undefined;
+  try { fd = openSync(path, 'wx', 0o600); } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-  } finally { unlinkSync(temp); }
+  }
+  if (fd !== undefined) {
+    try {
+      try { writeFileSync(fd, initial); } finally { closeSync(fd); }
+    } catch (error) {
+      unlinkSync(path);
+      throw error;
+    }
+  }
+  let file = readModel(path);
+  // A second server can open the same path between exclusive creation and the first write.
+  const partialSeed = (text: string) => text.length < initial.trimEnd().length && initial.startsWith(text);
+  if (fd === undefined && partialSeed(file.local.content)) {
+    await delay(50);
+    file = readModel(path);
+    if (partialSeed(file.local.content)) throw new Error('The loan practice file is incomplete. Reopen the example or check ' + path);
+  }
+  return file;
 }

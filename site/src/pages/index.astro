@@ -480,7 +480,8 @@ const hitPolicies = [
 codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
         </div>
-        <p>For project models, <strong>Save</strong> writes to the full file path shown above the editor. For the loan example it writes to a private practice copy in <code>~/.dmn-workbench/chatgpt/loan-pre-approval.dmn</code>. Test and wizard companions are read-only in this host.</p>
+        <p>For project models, <strong>Save</strong> writes to the full file path shown above the editor. For the loan example it writes to a private practice copy in <code>~/.dmn-workbench/chatgpt/loan-pre-approval.dmn</code>.</p>
+        <p>You can inspect test cases and wizard YAML in ChatGPT. If a model rename also needs to update one of those files, the editor explains why and keeps your draft. Open the model in the standalone workbench to make that rename.</p>
         <h3 class="way-head">Try an unsaved edit in the loan example</h3>
         <ol class="mini-steps">
           <li>In the first rule of <strong>Credit risk category</strong>, change the score threshold from 720 to 721. Leave the edit unsaved and ask ChatGPT to explain the selected rule.</li>

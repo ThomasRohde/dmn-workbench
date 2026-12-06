@@ -205,6 +205,39 @@ try {
   }
   const baseline = { total, passed, failed };
   assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
+  if (!live) {
+    const snapshot = () => frame.evaluate(() => {
+      const { rev, undo, tests, sidecar } = window.__workbench.getState();
+      return { rev, undo: undo.length, tests, sidecar };
+    });
+    const before = await snapshot();
+    await frame.locator('[data-node="in_applicant"] .node-label').click();
+    await page.keyboard.press('F2');
+    await frame.locator('input.node-rename').fill('Borrower');
+    await page.keyboard.press('Enter');
+    await frame.getByText('This edit would change the read-only tests', { exact: false }).waitFor();
+    assert.match(await frame.locator('[data-node="in_applicant"] .node-label').textContent(), /Applicant/);
+    assert.equal((await action('get_model_summary')).unsavedChanges, false);
+    assert.equal(await frame.locator('.rail').getByRole('button', { name: /^(Add case|Case|Copy case .*|Delete case .*)$/ }).count(), 0);
+    await frame.getByRole('button', { name: /^View case / }).first().click();
+    const dialog = frame.locator('.case-dialog');
+    await dialog.getByText('Expected results', { exact: true }).first().waitFor();
+    assert.equal(await dialog.locator('input, textarea, [contenteditable=true]').count(), 0);
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    const toggleWizard = async () => {
+      await frame.locator('[data-layout-menu]').click();
+      await frame.locator('[data-tile-view="wizard"]').click();
+      if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
+    };
+    await toggleWizard();
+    const yaml = frame.locator('[aria-label="Wizard sidecar, YAML"]');
+    await yaml.waitFor();
+    assert.equal(await frame.locator('.wv-frame, [data-build]').count(), 0);
+    assert.equal(await yaml.getAttribute('contenteditable'), 'false');
+    await yaml.press('x');
+    assert.deepEqual(await snapshot(), before);
+    await toggleWizard();
+  }
   await frame.locator('[data-node="d_risk"] .shape').click();
   const cell = frame.locator('.cell[data-r="0"][data-c="0"]').first();
   await cell.click();

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -27,9 +27,18 @@ it('remembers the last ten distinct models and survives a server restart', async
 });
 
 it('keeps the existing practice document on the next launch', async () => {
-  const { initializePractice } = await import('../src/storage');
+  const { openPractice } = await import('../src/storage');
   const path = join(folder, 'loan-pre-approval.dmn');
-  initializePractice(path, 'saved loan');
-  initializePractice(path, 'bundled example');
+  await openPractice(path, 'saved loan');
+  await openPractice(path, 'bundled example');
   expect(await readFile(path, 'utf8')).toBe('saved loan');
+});
+
+it('retries a partially written first copy without replacing it', async () => {
+  const { openPractice } = await import('../src/storage');
+  const path = join(folder, 'loan-pre-approval.dmn');
+  await writeFile(path, 'bundled');
+  const opening = openPractice(path, 'bundled example');
+  await writeFile(path, 'bundled example');
+  expect((await opening).local.content).toBe('bundled example');
 });

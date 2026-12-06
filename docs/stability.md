@@ -101,6 +101,7 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 These are the limits that a new user meets first. The full list is in [TODO.md](../TODO.md), part "Later".
 
 - **ChatGPT desktop preview.** Save writes the selected DMN file. Test and wizard companions are read-only.
+  The editor refuses a rename that would also change either companion. Use the standalone workbench for that rename.
   The preview reads import declarations but cannot resolve workspace imports, build or preview a wizard, or export.
   It omits `list_models`, `open_file`, `create_model`, `propose_test_cases`, `build_wizard` and `preview_wizard`.
   See the [host guide](../packages/host-chatgpt/README.md#assistant-actions-in-the-preview) for the reason for each.

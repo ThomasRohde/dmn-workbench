@@ -11,7 +11,7 @@ codex plugin marketplace add .
 codex plugin add dmn-workbench@dmn-workbench
 ```
 
-Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update, extract the newer archive in the same marketplace location and upgrade the installed plugin. For a first installation from the prototype, save any open edits, disable the old development plugin and pin the release entry. Before opening the example in the new version, copy any saved prototype data by running `python packages/host-chatgpt/migrate-practice.py` from the checkout. The one-time utility reads the old database and creates only missing files. Keep the database as a backup.
+Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update, extract the newer archive in the same marketplace location and upgrade the installed plugin. For a first installation from the prototype, save any open edits, disable the old development plugin and pin the release entry.
 
 ## Opening and saving
 
@@ -23,7 +23,7 @@ Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update,
 
 The bar above the editor shows the full save destination. **Models** brings back the chooser. When switching with unsaved edits, choose to save, discard or stay. A conflicting save keeps the draft open. Opening a local file through ChatGPT’s DMN file viewer also supports saving through its versioned file handle. If the desktop client opens a file link as plain text, use **Open model** from the sidebar.
 
-The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). These are read-only here. Use the standalone workbench for resolving model imports, wizard previews and exports. When a client offers an inline card, **Open fullscreen** expands it.
+The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, wizard previews and exports. When a client offers an inline card, **Open fullscreen** expands it.
 
 ## Assistant actions in the preview
 

@@ -16,7 +16,7 @@ const browser = await build({
   loader: { '.otf': 'dataurl' },
   define: {
     __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true,
+      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, wizardSidecarOnly: true,
       howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
     }),
   },
