@@ -273,20 +273,20 @@
 Assumption: a test that was never done is given as an empty value, not as 0.</description>
     <variable name="Current plan" typeRef="tCurrentPlan"/>
   </inputData>
-  <knowledgeSource id="ks_rel13" name="AWS Well-Architected: REL 13, disaster recovery" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-13.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 13 "How do you plan for disaster recovery (DR)?", best practices REL13-BP01 to REL13-BP05. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-13.html. The model gives the content in its own words.</description>
+  <knowledgeSource id="ks_rel13" name="AWS Well-Architected: REL 13, disaster recovery" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 13 "How do you plan for disaster recovery (DR)?", best practices REL13-BP01 to REL13-BP05. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13.html. The model gives the content in its own words.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>
   </knowledgeSource>
-  <knowledgeSource id="ks_rel10" name="AWS Well-Architected: REL 10, fault isolation" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-10.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 10 "How do you use fault isolation to protect your workload?", best practices REL10-BP01 and REL10-BP02. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-10.html. REL10-BP03 (bulkheads) is not in the model.</description>
+  <knowledgeSource id="ks_rel10" name="AWS Well-Architected: REL 10, fault isolation" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 10 "How do you use fault isolation to protect your workload?", best practices REL10-BP01 and REL10-BP02. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10.html. REL10-BP03 (bulkheads) is not in the model.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>
   </knowledgeSource>
-  <knowledgeSource id="ks_rel09" name="AWS Well-Architected: REL 9, back up data" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-09.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 9 "How do you back up data?", best practices REL09-BP01 to REL09-BP04. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel-09.html. The model gives the content in its own words.</description>
+  <knowledgeSource id="ks_rel09" name="AWS Well-Architected: REL 9, back up data" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 9 "How do you back up data?", best practices REL09-BP01 to REL09-BP04. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09.html. The model gives the content in its own words.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>

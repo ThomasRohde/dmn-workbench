@@ -26,13 +26,3 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/check-links.mjs
-      - name: probe
-        if: always()
-        run: |
-          B=https://docs.aws.amazon.com/wellarchitected/latest
-          for p in framework/reliability.html framework/a-failure-management.html framework/rel-failmgmt.html framework/rel13-bp01.html framework/rel13.html reliability-pillar/plan-for-disaster-recovery-dr.html; do
-            echo "== $p $(curl -s -L -o b.html -w '%{http_code} %{url_effective}' $B/$p)"
-            grep -oiE '(href|content|location)[^>]{0,12}="[^"]*(rel|fail|toc)[^"]*"' b.html | sort -u | head -60
-            grep -oiE '<meta[^>]*(refresh|canonical)[^>]*>|<link[^>]*canonical[^>]*>|window\.location[^;]{0,120}' b.html | head
-          done
-          curl -s $B/framework/toc-contents.json | grep -oE '"(title|href)":"[^"]*"' | grep -iE -B1 'rel-?(09|10|13)|REL (9|10|13)\.|failure' | head -60

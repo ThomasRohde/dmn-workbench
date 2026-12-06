@@ -4,6 +4,9 @@
 // This check needs the network, so it is not a part of `npm test`. The workflow "Links" runs it when
 // an example changes, and one time each week, because a web site can move its pages.
 //
+// The server of EUR-Lex does not always give its pages to a program. Such an address is shown as
+// "not checked", and it is not a fault.
+//
 // An address is good when the server answers 200 and the page is not an error page. When an address
 // is the link of a best practice ID (for example REL13-BP02), the title of the page must have that ID.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -66,6 +69,8 @@ const check = async (url, ids) => {
         headers: { 'user-agent': 'Mozilla/5.0 (compatible; link-check)', accept: 'text/html,*/*' },
       });
       if (response.status >= 500 && attempt < 3) throw new Error(`status ${response.status}`);
+      // 202 with no page: the server of EUR-Lex gives this answer to a program, and the page to a person.
+      if (response.status === 202) return 'not checked: the server gives the page only to a browser';
       if (response.status !== 200) return `status ${response.status}`;
       const body = await response.text();
       if (ERROR_TEXT.some(p => p.test(body))) return 'the page is an error page';
@@ -88,10 +93,12 @@ for (let i = 0; i < urls.length; i += 6) {
 }
 
 let bad = 0;
+let notChecked = 0;
 for (const [url, fault] of results) {
   if (!fault) { console.log(`ok    ${url}`); continue; }
+  if (fault.startsWith('not checked')) { notChecked++; console.log(`?     ${url}\n      ${fault}`); continue; }
   bad++;
   console.log(`FAULT ${url}\n      ${fault}\n      in: ${[...links.get(url).files].join(', ')}`);
 }
-console.log(`\n${urls.length} addresses, ${bad} with a fault.`);
+console.log(`\n${urls.length} addresses, ${bad} with a fault, ${notChecked} not checked.`);
 process.exit(bad ? 1 : 0);
