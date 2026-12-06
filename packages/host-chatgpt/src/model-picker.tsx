@@ -44,17 +44,20 @@ function ModelPicker<T>({ recent, browse, open, cancel, done }: Picker<T> & { do
     setFolder(listing); setPath(listing.path);
   });
   const select = (target?: string) => run(async () => done(await open(target)));
+  const go = () => { const target = path.trim(); if (/\.dmn$/i.test(target)) void select(target); else void visit(target || undefined); };
   return <dialog ref={dialog} class="host-picker" aria-labelledby="picker-title"
     onCancel={e => { e.preventDefault(); if (cancel && !busy) done(null); }}>
     <header><h1 id="picker-title">{folder ? 'Open model' : 'DMN Workbench'}</h1>
       {cancel && <button class="btn sm" disabled={busy} onClick={() => done(null)}>Cancel</button>}</header>
     <fieldset disabled={busy}>
       {folder ? <>
-        <form onSubmit={e => { e.preventDefault(); if (/\.dmn$/i.test(path.trim())) void select(path.trim()); else void visit(path.trim()); }}>
+        {/* Not a form: a host can show this page in a sandboxed frame without allow-forms, and then a submit does nothing. */}
+        <div>
           <label for="model-path">Folder or .dmn file</label>
-          <div class="picker-path"><input id="model-path" value={path} onInput={e => setPath(e.currentTarget.value)} />
-            <button type="submit" class="btn sm">Open</button></div>
-        </form>
+          <div class="picker-path"><input id="model-path" value={path} onInput={e => setPath(e.currentTarget.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go(); } }} />
+            <button type="button" class="btn sm" onClick={go}>Open</button></div>
+        </div>
         <div class="picker-nav"><button class="btn sm" onClick={() => setFolder(null)}>Back to models</button>
           <button class="btn sm" disabled={folder.parent === folder.path} onClick={() => visit(folder.parent)}>Parent folder</button></div>
         <ul aria-label="Folders and DMN files">{folder.items.map(item => <li key={item.path}>

@@ -123,6 +123,8 @@ try {
     await page.evaluate(({ html, args, sidebar }) => {
       document.querySelector('iframe')?.remove();
       const frame = document.createElement('iframe');
+      // As a chat host shows the page: scripts only. A form submit is blocked in such a frame.
+      frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
       frame.style.cssText = sidebar ? 'width:100%;height:93vh;border:0' : 'width:720px;height:150px;border:0';
       window.onmessage = async e => {
         if (e.source !== frame.contentWindow || !e.data?.method) return;
@@ -152,6 +154,11 @@ try {
         await chooser.getByRole('button', { name: 'Open model', exact: true }).click();
         await frame.getByLabel('Folder or .dmn file').fill(dir);
         await frame.getByRole('button', { name: 'Open', exact: true }).click();
+        await frame.getByRole('button', { name: name + ' DMN', exact: true }).waitFor();
+        // the Enter key does the same as the button
+        await frame.getByRole('button', { name: 'Parent folder', exact: true }).click();
+        await frame.getByLabel('Folder or .dmn file').fill(dir);
+        await frame.getByLabel('Folder or .dmn file').press('Enter');
         await frame.getByRole('button', { name: name + ' DMN', exact: true }).click();
       } else if (entry === 'sidebar-recent') {
         await chooser.getByRole('list', { name: 'Recent models' }).getByRole('button', { name: path, exact: true }).click();
