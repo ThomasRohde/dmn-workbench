@@ -16,7 +16,7 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 - Extract common queue, timeout, file-size and conflict-checked replacement rules into host-core where both transports can reuse them.
 - Evaluate writing test and wizard companions, workspace imports and exports. Keep acceptance and save explicit.
-- The live wizard of the Wizard view (1.2.2) is a frame in the page, and the page reads the window of that frame. Not checked in the real ChatGPT app. If the app shows the page without `allow-same-origin`, the read fails and the view says that the preview could not load; then the frame needs messages (`postMessage`) in place of direct calls.
+- The live wizard of the Wizard view (1.2.2) is a frame in the page, and the page reads the window of that frame. It works in the real ChatGPT app on Windows (checked on 6 December 2026 with a build of pull request 124: the wizard shows and goes to step 1). If a later app version or another chat host shows the page without `allow-same-origin`, the read fails and the view says that the preview could not load; then the frame needs messages (`postMessage`) in place of direct calls.
 - Check app-only tool visibility in desktop and CLI, and pinned page restoration when tool input is delayed or absent.
 - Review the launcher name and existing pins, newer MCP Apps SDK dependencies, and a startup diagnostic for unsupported Node versions.
 - Keep the neutral chat icon pending a decision on the OpenAI mark. Verify the pinned icon and the updated chooser on future desktop versions.
