@@ -19,15 +19,17 @@ import { createServer, type IncomingMessage, type Server as HttpServer, type Ser
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { localhostHostValidation, localhostOriginValidation, toNodeHandler } from '@modelcontextprotocol/node';
-import { createMcpHandler, fromJsonSchema, McpServer, type CallToolResult } from '@modelcontextprotocol/server';
+import { createMcpHandler, fromJsonSchema, McpServer, ResourceTemplate, type CallToolResult } from '@modelcontextprotocol/server';
 import type { Action } from '@dmn-workbench/host-core';
 import { ANNOTATIONS, titleOf } from './annotations';
-import { PROMPTS } from './prompts';
+import { PROMPTS, type PromptInfo } from './prompts';
 import { attachSkills, skillInstructions, type LoadedSkills } from './skills';
 
 /** The part of a running workbench that the MCP server needs. */
 export interface ActionSource {
   actionList: Action[];
+  /** Multi-editor hosts address file resources by editorId. */
+  scopedResources?: boolean;
   onPageState?(listener: () => void): () => void;
 }
 
@@ -35,6 +37,7 @@ export interface McpOptions {
   workbench: ActionSource;
   /** The version of the host, shown to the client. */
   version: string;
+  icons?: { src: string; mimeType?: string; sizes?: string[] }[];
   /** The secret that a client must send: `Authorization: Bearer <token>`. */
   token: string;
   /**
@@ -47,6 +50,7 @@ export interface McpOptions {
   port?: number;
   /** The rules for an assistant. A client gets them with the description of the server. */
   instructions?: string;
+  prompts?: PromptInfo[];
   /** The skills (see skills.ts): the server gives them to the client, and its rules name them. */
   skills?: LoadedSkills;
   /** Add more to each new server. */
@@ -74,7 +78,7 @@ export const RESOURCES = [
 export const DEFAULT_INSTRUCTIONS = [
   'DMN Workbench is a desktop program for DMN decision models. These tools work on the model that the user has open there, with the changes that are not saved.',
   'Read first: call get_model_summary before anything else, then get_element or get_rule for the part that you work on.',
-  'You never change the model directly. propose_change and propose_test_cases make a proposal. The user sees it in DMN Workbench and accepts or rejects it there. Only one proposal waits at a time, so wait for the user (get_proposal_status) before the next one.',
+  'You never change the model directly. Use the available proposal tools. The user sees it in DMN Workbench and accepts or rejects it there. Only one proposal waits at a time, so wait for the user (get_proposal_status) before the next one.',
   'Do not edit the .dmn, .tests.yaml or .wizard.yaml file of the open model on disk.',
   'Check your work: the answer of a proposal lists the problems and the test results of the proposed model. Use analyze_table for a table that you wrote.',
 ].join('\n');
@@ -92,11 +96,11 @@ export function toolResult(value: unknown): CallToolResult {
 }
 
 /** A new MCP server with the tools, the resources and the prompts. The library asks for one for each request. */
-export async function buildServer({ workbench, version, instructions = DEFAULT_INSTRUCTIONS, skills, extend }: Pick<McpOptions, 'workbench' | 'version' | 'instructions' | 'skills' | 'extend'>, era: 'legacy' | 'modern' = 'modern'): Promise<McpServer> {
+export async function buildServer({ workbench, version, instructions = DEFAULT_INSTRUCTIONS, skills, extend, icons, prompts = PROMPTS }: Pick<McpOptions, 'workbench' | 'version' | 'instructions' | 'skills' | 'extend' | 'icons' | 'prompts'>, era: 'legacy' | 'modern' = 'modern'): Promise<McpServer> {
   // Change notes for a resource go over `subscriptions/listen` of the 2026 revision. A client of a 2025 revision is
   // served one request at a time, with nothing that stays open, so it is not told that it can subscribe.
   const rules = skills?.skills.length ? instructions + '\n\n' + skillInstructions(skills.skills) : instructions;
-  const server = new McpServer({ name: SERVER_NAME, title: 'DMN Workbench', version }, { instructions: rules, capabilities: era === 'modern' ? { resources: { subscribe: true } } : {} });
+  const server = new McpServer({ name: SERVER_NAME, title: 'DMN Workbench', version, icons }, { instructions: rules, capabilities: era === 'modern' && !workbench.scopedResources ? { resources: { subscribe: true } } : {} });
   const byName = new Map(workbench.actionList.map(action => [action.name, action]));
 
   for (const action of workbench.actionList) {
@@ -110,13 +114,18 @@ export async function buildServer({ workbench, version, instructions = DEFAULT_I
 
   const files = byName.get('get_model_xml');
   if (files) for (const resource of RESOURCES) {
-    server.registerResource(resource.name, resource.uri, { title: resource.title, description: resource.description, mimeType: resource.mimeType }, async uri => {
-      const all = await files.run({}) as Record<string, unknown>;
+    const metadata = { title: resource.title, description: resource.description, mimeType: resource.mimeType };
+    const read = async (uri: URL, input: Record<string, unknown>) => {
+      const all = await files.run(input) as Record<string, unknown>;
       return { contents: [{ uri: uri.href, mimeType: resource.mimeType, text: typeof all[resource.field] === 'string' ? all[resource.field] as string : '' }] };
-    });
+    };
+    if (workbench.scopedResources) {
+      const template = new ResourceTemplate(resource.uri.replace('/open/', '/open/{editorId}/'), { list: undefined });
+      server.registerResource(resource.name, template, metadata, (uri, { editorId }) => read(uri, { editorId }));
+    } else server.registerResource(resource.name, resource.uri, metadata, uri => read(uri, {}));
   }
 
-  for (const prompt of PROMPTS) {
+  for (const prompt of prompts) {
     const messages = (args: Record<string, string>) => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text: prompt.text(args) } }] });
     if (!prompt.args.length) { server.registerPrompt(prompt.name, { title: prompt.title, description: prompt.description }, () => messages({})); continue; }
     const argsSchema = fromJsonSchema<Record<string, string>>({

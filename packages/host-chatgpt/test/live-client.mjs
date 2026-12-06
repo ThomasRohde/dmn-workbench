@@ -1,4 +1,5 @@
 /** Opt-in test against a signed-in local Codex runtime. The browser bridge and the model share one ephemeral chat's MCP connection. */
+import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
@@ -42,7 +43,7 @@ export async function connectLive(cwd, releaseServer) {
     send({ method: 'initialized' });
     const server = releaseServer ? 'dmn-release-check' : 'dmn-workbench';
     const started = await rpc('thread/start', { cwd, ephemeral: true, approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: 'read-only',
-      ...(releaseServer && { config: { ['mcp_servers.' + server]: { command: process.execPath, args: [releaseServer], env: { DMN_WORKBENCH_SAMPLE_DIR: cwd } } } }),
+      ...(releaseServer && { config: { ['mcp_servers.' + server]: { command: process.execPath, args: [releaseServer], env: { DMN_WORKBENCH_SAMPLE_DIR: join(cwd, 'practice') } } } }),
       developerInstructions: 'Use only the ' + server + ' MCP server for this loan model. Answer the workbench panel when asked. Leave all file writes and proposal acceptance to the person in the editor.' });
     threadId = started.thread.id;
     const inventory = await rpc('mcpServerStatus/list', { threadId, serverName: server, detail: 'toolsAndAuthOnly' });

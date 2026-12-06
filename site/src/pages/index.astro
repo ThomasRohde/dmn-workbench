@@ -467,20 +467,20 @@ const hitPolicies = [
 
     <section class="examples" id="chatgpt" aria-labelledby="chatgpt-title">
       <div class="wrap">
-        <p class="kicker">ChatGPT desktop</p>
+        <p class="kicker">ChatGPT desktop preview</p>
         <h2 id="chatgpt-title">Open your DMN models in ChatGPT</h2>
         <p class="section-lead">Select <strong>DMN Workbench</strong> in the sidebar. Choose <strong>Open model</strong> to browse your folders or enter a full path. <strong>Recent models</strong> reopens a file you’ve worked on. Choose <strong>Loan pre-approval</strong> to practise with the bundled example.</p>
         <div class="way">
           <div class="way-text">
             <h3>Install the desktop plugin</h3>
-            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chatgpt#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.13 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
+            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chatgpt#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
           </div>
           <div class="way-code">
             <pre aria-label="Install the ChatGPT plugin"><code>{`codex plugin marketplace add .
 codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
         </div>
-        <p>For project models, <strong>Save</strong> writes to the full file path shown above the editor. For the loan example it writes to a private practice copy in <code>~/.dmn-workbench/chatgpt/loan.sqlite</code>. Test and wizard companions are read-only in this host.</p>
+        <p>For project models, <strong>Save</strong> writes to the full file path shown above the editor. For the loan example it writes to a private practice copy in <code>~/.dmn-workbench/chatgpt/loan-pre-approval.dmn</code>. Test and wizard companions are read-only in this host.</p>
         <h3 class="way-head">Try an unsaved edit in the loan example</h3>
         <ol class="mini-steps">
           <li>In the first rule of <strong>Credit risk category</strong>, change the score threshold from 720 to 721. Leave the edit unsaved and ask ChatGPT to explain the selected rule.</li>

@@ -1,3 +1,4 @@
+import { chatHost } from './chat-name';
 /**
  * The one place that holds the workbench state: the open file, the model, the tests, the selection,
  * undo and redo, and the test results. Components read it with `useStore()` and change it with the
@@ -601,6 +602,10 @@ function makeProposal(input: ProposalInput, id: string) {
     withoutEffect = withoutEffect.map(t => t.replace(/^Operation (\d+) /, (_m, n) => `Operation ${place.get(modelOps[Number(n) - 1])! + 1} `));
     const sidecarOps = input.operations.filter(isSidecarOperation);
     if (sidecarOps.length) sidecar = applySidecarOperations(sidecar, sidecarOps);
+  }
+  if (chatHost.readOnlyCompanions && (sidecar !== state.sidecar ||
+    stringifyTests(tests, state.filePath ?? '') !== stringifyTests(state.tests, state.filePath ?? ''))) {
+    throw new Error('Tests and wizard companions are read-only in this host. Propose DMN edits and describe companion changes in the chat.');
   }
   syncDiagram(model);
   // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text

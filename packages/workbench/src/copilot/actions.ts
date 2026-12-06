@@ -4,7 +4,7 @@
  * The request text is built here too: the request, what it is about (the rule, the cell, the gap, the case),
  * the context from the canvas, and how to answer. No UI here.
  */
-import { chatName } from '../chat-name';
+import { chatHost, chatName } from '../chat-name';
 import { parse as parseYaml } from 'yaml';
 import type { State } from '../store';
 import { viewInUse } from '../tiles';
@@ -114,7 +114,7 @@ export const ACTIONS: CopilotAction[] = [
   {
     id: 'write-logic', label: 'Write the logic from a description', hint: `You describe what it must decide. ${chatName} writes the table or the FEEL.`, places: ['node'], expects: 'proposal', when: canHaveLogic,
     input: { label: 'What must it decide?', placeholder: 'For example: Refer the application when the score is below 620 or the applicant is under 21. Otherwise approve it.', long: true },
-    request: c => `Write the logic of ${c.q} from the description below. Use a decision table when the description gives rules for ranges or lists of values, and a FEEL expression for a calculation. Use the names of the model. When the description needs an input or a data type that the model does not have, add it in the same proposal. Add or change test cases so that the new logic is tested.`,
+    request: c => `Write the logic of ${c.q} from the description below. Use a decision table when the description gives rules for ranges or lists of values, and a FEEL expression for a calculation. Use the names of the model. When the description needs an input or a data type that the model does not have, add it in the same proposal. ${chatHost.readOnlyCompanions ? "Run the existing tests and describe any missing cases." : "Add or change test cases so that the new logic is tested."}`,
   },
   {
     id: 'tests-limits', label: c => (c.t.place === 'railColumn' ? 'Add edge cases for this decision' : 'Add test cases for the limits'), hint: 'One case at each limit, one just below and one just above.', places: ['node', 'table', 'railColumn'], expects: 'proposal', when: hasLogic,
@@ -172,7 +172,7 @@ export const ACTIONS: CopilotAction[] = [
   {
     id: 'build-model', label: 'Build a model from a policy text', hint: `Paste the text of a policy. ${chatName} proposes the decisions, tables and tests.`, places: ['canvas'], expects: 'proposal',
     input: { label: 'Policy text', placeholder: 'Paste the policy text here, or choose a file. For example: “A loan is approved when the credit score is 620 or more and the monthly instalment is at most 35% of the income …”', long: true },
-    request: c => `Build a DMN model from the policy text that I give you${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
+    request: c => `Build a DMN model from the policy text that I give you${c.model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use allowed values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", ${chatHost.readOnlyCompanions ? 'describe a test case for each clause and limit' : 'add a test case for each clause and for each limit'}, and end with the coverage report. Propose the map and the data types first, then the logic${chatHost.readOnlyCompanions ? '. Run the existing tests.' : ' with its test cases.'}`,
   },
   {
     id: 'check-coverage', label: 'Check the coverage of the policy', hint: 'Rules with no test, rules with no source, assumptions, and where each clause is in the model.', places: ['canvas', 'rail'], expects: 'explanation', when: c => !!c.model && decisionsOf(c.model).length > 0,
@@ -324,12 +324,14 @@ export const ACTIONS: CopilotAction[] = [
 export const actionById = (id: string) => ACTIONS.find(a => a.id === id);
 export const labelOf = (s: State, a: CopilotAction, t: Target) => (typeof a.label === 'string' ? a.label : a.label(ctxOf(s, t)));
 
+const companionEditActions = new Set(['tests-limits', 'write-examples', 'fix-expectation', 'cases-near', 'missing-cases', 'fix-sidecar-problem', 'improve-wording', 'improve-all-wording', 'first-sidecar']);
+
 /** The actions that fit a target, in the order of the menu. */
 export function actionsFor(s: State, t: Target): CopilotAction[] {
   const c = ctxOf(s, t);
   if (!s.model && t.place !== 'canvas') return [];
   if (t.elementId && !c.el) return [];
-  return ACTIONS.filter(a => a.places.includes(t.place) && (!a.when || a.when(c)));
+  return ACTIONS.filter(a => !(chatHost.readOnlyCompanions && companionEditActions.has(a.id)) && a.places.includes(t.place) && (!a.when || a.when(c)));
 }
 
 // ------------------------------------------------------------------ what a request is about, as text
@@ -608,7 +610,7 @@ function howToAnswer(expects: Expects, ref: string): string {
   const withRef = `Pass requestRef "${ref}" in the call, so that the canvas can show which request the proposal answers.`;
   const lines = ['How to answer this request:'];
   if (expects === 'explanation') lines.push('- Answer with an explanation in a few short sentences or a short list. Do not propose a change for this request.');
-  if (expects === 'proposal') lines.push('- Answer with one change: call propose_change (or propose_test_cases for test cases). Keep the change as small as the request asks. ' + withRef, '- Then say in one or two sentences what the proposal does.');
+  if (expects === 'proposal') lines.push('- Answer with one change: call propose_change' + (chatHost.readOnlyCompanions ? '' : ' (or propose_test_cases for test cases)') + '. Keep the change as small as the request asks. ' + withRef, '- Then say in one or two sentences what the proposal does.');
   if (expects === 'choices') lines.push('- When there is more than one good way, give two or three in ONE propose_change call: put them in "alternatives", each with a title, a description that says what it means for the user, and its own operations. The user sees them as choices and accepts one. With only one good way, propose that one. ' + withRef, '- Then say in one or two sentences how the choices differ.');
   if (expects === 'either') lines.push('- First say what you found, in a few short sentences or a short list.', '- Propose a change with propose_change only when something is wrong. ' + withRef);
   return lines.join('\n');

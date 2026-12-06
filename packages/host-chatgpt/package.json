@@ -8,10 +8,12 @@
     "build": "node build.mjs",
     "pack:release": "node build.mjs --pack",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "test:browser": "node test/loan.mjs"
   },
   "dependencies": {
     "@dmn-workbench/host-core": "*",
+    "@dmn-workbench/host-mcp": "*",
     "@dmn-workbench/workbench": "*",
     "@modelcontextprotocol/ext-apps": "^1.7.5",
     "@modelcontextprotocol/server": "^2.4.0",

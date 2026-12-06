@@ -1,6 +1,6 @@
 /** Small inline icons (stroke SVG, 16px). Decorative: the button around them has the label. */
 import type { ComponentChildren } from 'preact';
-import { chatIcon, chatName } from '../chat-name';
+import { chatHost, chatName } from '../chat-name';
 import { hasChat } from '../assistant';
 
 const base = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
@@ -32,8 +32,7 @@ export function IconAssistant({ palette = false }: { palette?: boolean }) {
   const size = palette ? { width: 20, height: 14, class: 'glyph' } : {};
   const name = hasChat() ? chatName : undefined;
   return <svg {...base} {...size} data-assistant-icon={name ?? 'neutral'}>
-    {name && chatIcon ? <image href={chatIcon} width="16" height="16" />
-      : name === 'Copilot' ? <><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>
+    {name && chatHost.icon === 'copilot' ? <><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>
       : <path d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z" />}
   </svg>;
 }

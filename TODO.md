@@ -8,9 +8,17 @@ bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
-State: everything is merged into `main`. No pull request and no other branch is open. All packages
+PR #120 adds the ChatGPT desktop preview. All packages
 have version 1.1.1. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
 have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0 and 1.1.1 have their tags, each with the installer of the desktop app in the release.
+
+## ChatGPT desktop preview
+
+- Extract common queue, timeout, file-size and conflict-checked replacement rules into host-core where both transports can reuse them.
+- Evaluate writing test and wizard companions, workspace imports and exports. Keep acceptance and save explicit.
+- Check app-only tool visibility in desktop and CLI, and pinned page restoration when tool input is delayed or absent.
+- Review the launcher name and existing pins, newer MCP Apps SDK dependencies, and a startup diagnostic for unsupported Node versions.
+- Keep the neutral chat icon pending a decision on the OpenAI mark. Verify the pinned icon and the updated chooser on future desktop versions.
 
 ## Now
 

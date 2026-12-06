@@ -1,11 +1,9 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import type { AgentRequest, FileEntry, ServerEvents, ServerInfo } from '../../workbench/src/api';
-import { setCompanions } from '../../workbench/src/companions';
-import { buildSnapshot, getState, leaveModel, openFile, setState, toast } from '../../workbench/src/store';
-import { parseDmn } from '../../workbench/src/engine';
-import { stringifyTests } from '../../workbench/src/tests-file';
+import { buildSnapshot, companionsChanged, editorLoaded, hasAsk, leaveModel, normalizedTests, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+  type AgentRequest, type FileEntry, type HostApi, type ServerEvents, type ServerInfo } from '@dmn-workbench/workbench/host';
+import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
 import { fitEditor } from './display';
 import { chooseModel } from './model-picker';
@@ -28,7 +26,7 @@ interface Attachment {
   editorId: string; key: string; model: string; tests: Companion | null; wizard: Companion | null;
   destination: string;
   local?: { content: string; etag: string };
-  loan?: { content: string; revision: number };
+  loan?: { content: string; etag: string };
 }
 let attachment: Attachment;
 let uri: string, etag: string | undefined, writable = false;
@@ -58,8 +56,8 @@ async function attach() {
     const models = document.querySelector<HTMLButtonElement>('#host-models')!;
     models.hidden = false;
     models.onclick = async () => {
-      if (getState().saving) { toast('Wait for Save to finish.'); return; }
-      if (getState().proposal) { toast('Accept or reject the current proposal before switching models.'); return; }
+      if (saving()) { toast('Wait for Save to finish.'); return; }
+      if (waitingProposal()) { toast('Accept or reject the current proposal before switching models.'); return; }
       models.disabled = true;
       try {
         const next = await pick(true);
@@ -72,7 +70,7 @@ async function attach() {
 }
 let switching = false;
 async function switchModel(next: Attachment) {
-  if (switching || getState().saving) return;
+  if (switching || saving()) return;
   switching = true;
   const root = document.getElementById('app')!;
   root.inert = true;
@@ -82,11 +80,8 @@ async function switchModel(next: Attachment) {
     const previous = attachment;
     attachment = next;
     void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
-    const info = getState().info;
-    setState({ asks: [], ask: null, answerOpen: false, decided: [], proposalOptions: [], wizardBuild: null,
-      info: info && { ...info, workspace: next.model } });
     showDestination();
-    await openFile(next.model);
+    await switchEditorDocument(next.model);
     await rememberOpenModel();
     await publishEditor();
   } catch (error) { toast((error as Error).message, 'error'); }
@@ -106,7 +101,7 @@ function pick(cancel: boolean) {
   });
 }
 async function rememberOpenModel() {
-  if (attachment.loan || !getState().model || getState().loadError) return;
+  if (attachment.loan || !editorLoaded()) return;
   const { editorId, key } = attachment;
   await tool('remember_open_model', { editorId, key }).catch(() => toast('Could not update Recent models.', 'error'));
 }
@@ -125,7 +120,7 @@ let connection: Promise<void> | undefined;
 const ready = () => connection ??= attach();
 export async function getInfo(): Promise<ServerInfo> {
   await ready();
-  return { workspace: attachment.model, version, dev: false, assistant: canMessage() ? 'chatgpt' : 'mcp', copilot: canMessage(), wizardCompiler: false };
+  return { workspace: attachment.model, version, dev: false, assistant: canMessage() ? 'chat' : 'mcp', copilot: canMessage(), wizardCompiler: false };
 }
 export async function listFiles(): Promise<FileEntry[]> {
   await ready();
@@ -138,7 +133,7 @@ export async function listModelIndex() { return []; }
 export async function readFileOrNull(path: string) {
   if (path === attachment.model) {
     if (attachment.local) return { path, content: attachment.local.content, mtime: 0 };
-    if (attachment.loan) return { path, content: attachment.loan.content, mtime: attachment.loan.revision };
+    if (attachment.loan) return { path, content: attachment.loan.content, mtime: 0 };
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
     const data = reply.contents.find(c => c.uri === uri);
     if (!data || !('text' in data)) throw new Error('ChatGPT could not read this DMN as text.');
@@ -156,14 +151,13 @@ export async function readFile(path: string) {
   return file;
 }
 export async function writeFile(path: string, content: string) {
+  const baseline = normalizedTests(attachment.tests?.content ?? '', attachment.model);
   if (path !== attachment.model) {
-    if (path === attachment.tests?.path && content === attachment.tests.content) return { path, mtime: 0 };
+    if (path === attachment.tests?.path && content === baseline) return { path, mtime: 0 };
     throw new Error('This host saves edits to the open DMN file only.');
   }
   // The shared save writes XML first. Check all companions before committing any part of the save.
-  const state = getState();
-  if (state.sidecar !== state.sidecarSaved || (!state.testsError && (state.tests.cases.length || attachment.tests) &&
-    stringifyTests(state.tests, attachment.model) !== attachment.tests?.content)) {
+  if (companionsChanged(attachment.model, baseline)) {
     throw new Error('This editor can save DMN only. Undo changes to tests or the wizard sidecar before saving.');
   }
   if (attachment.local) {
@@ -174,9 +168,9 @@ export async function writeFile(path: string, content: string) {
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
-    const { revision } = await tool<{ revision: number }>('save_loan', { editorId, key, content, revision: loan.revision });
-    attachment.loan = { content, revision };
-    return { path, mtime: revision };
+    const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: loan.etag });
+    attachment.loan = { content, etag };
+    return { path, mtime: 0 };
   }
   if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
   const saved = await (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch: etag } }, writeResult);
@@ -200,18 +194,15 @@ export async function askCopilot(prompt: string) {
 }
 
 async function action(request: AgentRequest) {
-  const s = getState();
-  if (!s.model) throw new Error('The model is still loading.');
+  if (!editorLoaded()) throw new Error('The model is still loading.');
   if (request.action === 'answer_workbench') {
     const { requestId, text } = request.input;
-    if (!s.asks.some(a => a.id === requestId)) throw new Error('This Ask request is no longer open.');
+    if (!hasAsk(requestId)) throw new Error('This Ask request is no longer open.');
     handlers!.onAskUpdate({ id: requestId, status: 'answered', text });
     return { delivered: true };
   }
-  if (request.action === 'get_model_summary') return buildSnapshot();
-  if (request.action === 'get_selection') return buildSnapshot().selection;
-  if (request.action === 'get_proposal_status') return { waiting: buildSnapshot().proposal, decided: s.decided };
-  if (request.action.startsWith('propose_') && s.proposal) throw new Error('Review the current proposal first.');
+  if (['get_model_summary', 'get_selection', 'get_proposal_status'].includes(request.action)) return snapshotAnswer(request.action, buildSnapshot());
+  if (request.action.startsWith('propose_') && waitingProposal()) throw new Error('Review the current proposal first.');
   return handlers!.onRequest(request);
 }
 
@@ -258,3 +249,7 @@ const unavailable = async (): Promise<never> => { throw new Error('This action r
 export const createFile = unavailable, removeSidecarFile = unavailable, buildWizard = unavailable;
 export const openWizardHtml = unavailable, openWizardPreview = unavailable, exportFile = unavailable, openExport = unavailable;
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
+
+({ getInfo, listFiles, listModelIndex, readFile, readFileOrNull, hasVersion, writeFile, createFile, removeSidecarFile,
+  pushState, askCopilot, buildWizard, wizardHtmlUrl, wizardPreviewUrl, openWizardPreview, openWizardHtml,
+  connectEvents, exportFile, openExport }) satisfies HostApi;

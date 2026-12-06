@@ -38,8 +38,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          npm run pack:release -w @dmn-workbench/host-chatgpt
-          gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" "packages/host-chatgpt/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
+          gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
+
+  chatgpt:
+    name: Test and upload the ChatGPT preview
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Pack the ChatGPT plugin
+        run: npm run pack:release -w @dmn-workbench/host-chatgpt
+      - run: npm install --global playwright@1.65.2
+      - run: playwright install --with-deps chromium
+      - name: Test the extracted archive
+        run: npm run test:browser -w @dmn-workbench/host-chatgpt -- --release
+      - name: Upload the tested preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "packages/host-chatgpt/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip"
 
   installer:
     name: Build and publish the Windows installer

@@ -472,6 +472,28 @@ function createWizardBuilder(places) {
   return { compilerPath, build };
 }
 
+// ../host-core/src/snapshot.ts
+function snapshotAnswer(action, state) {
+  switch (action) {
+    case "get_model_summary":
+      return {
+        file: state.file,
+        unsavedChanges: state.unsavedChanges,
+        engine: state.engine,
+        ...state.summary,
+        tests: state.tests,
+        proposal: state.proposal,
+        decidedProposals: state.decidedProposals
+      };
+    case "get_selection":
+      return { file: state.file, view: state.view, ...state.selection };
+    case "get_proposal_status":
+      return { waiting: state.proposal, decided: state.decidedProposals };
+    default:
+      throw new Error("Unknown snapshot action: " + action);
+  }
+}
+
 // ../host-core/src/export-files.ts
 import { createHash as createHash2 } from "node:crypto";
 import { relative as relative3, sep as sep4 } from "node:path";
@@ -875,16 +897,13 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
   };
   const actions = {
     async get_model_summary() {
-      const s = await needState();
-      return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals };
+      return snapshotAnswer("get_model_summary", await needState());
     },
     async get_selection() {
-      const s = await needState();
-      return { file: s.file, view: s.view, ...s.selection };
+      return snapshotAnswer("get_selection", await needState());
     },
     async get_proposal_status() {
-      const s = await needState();
-      return { waiting: s.proposal, decided: s.decidedProposals };
+      return snapshotAnswer("get_proposal_status", await needState());
     },
     async list_models() {
       return { workspace: root, models: await listModels(root) };

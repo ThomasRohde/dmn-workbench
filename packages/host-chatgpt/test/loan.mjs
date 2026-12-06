@@ -17,6 +17,7 @@ try { ({ chromium } = await import('playwright')); }
 catch { ({ chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'loader.cjs'))('playwright')); }
 const dir = await mkdtemp(join(tmpdir(), 'dmn-chatgpt-'));
 const stem = 'loan-pre-approval', name = stem + '.dmn', path = join(dir, name);
+const sampleDir = join(dir, 'practice');
 const file = { name, resourceUri: 'host-resource://loan' };
 const live = process.argv.includes('--live');
 const release = process.argv.includes('--release');
@@ -25,6 +26,9 @@ try {
   for (const suffix of ['.dmn', '.tests.yaml', '.wizard.yaml']) {
     await copyFile(resolve(root, '../workbench/samples', stem + suffix), join(dir, stem + suffix));
   }
+  const companionPath = join(dir, stem + '.tests.yaml');
+  const companion = (await readFile(companionPath, 'utf8')).replace(/^model:[^\n]*\n/m, '');
+  await writeFile(companionPath, companion);
   let server = join(root, 'dist/server.mjs');
   if (release) {
     const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
@@ -45,9 +49,11 @@ try {
   }
   client = live ? await connectLive(dir, release ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
   if (!live) {
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: dir } }));
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: sampleDir } }));
   }
   const { tools } = await client.listTools();
+  const skill = await client.callTool({ name: 'read_skill', arguments: { name: 'policy-to-dmn' } });
+  assert.ok(!skill.isError && skill.content[0].text.includes('clause'));
   const opener = tools.find(t => t.name === 'open_dmn');
   const launcher = tools.find(t => t.name === 'open_loan_workbench');
   assert.ok(launcher._meta['openai/ui'].entrypoints.some(e => e.type === 'global'));
@@ -166,17 +172,29 @@ try {
   };
   let frame = await open(live && !release ? 'file' : 'sidebar-file');
   assert.equal(await frame.locator('#host-source').textContent(), 'Save writes to ' + path);
-  const mark = frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator('[data-assistant-icon="ChatGPT"] image');
-  const markUrl = await mark.getAttribute('href');
-  const expectedMark = await readFile(join(root, 'src/chatgpt.svg'));
-  assert.equal(markUrl, 'data:image/svg+xml;base64,' + expectedMark.toString('base64'));
-  assert.equal(await frame.locator('.rail-head .cp-btn image').getAttribute('href'), markUrl);
+  const mark = '[data-assistant-icon="ChatGPT"]';
+  await frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator(mark + ' path').waitFor();
+  assert.equal(await frame.locator(mark + ' image').count(), 0);
+  await frame.locator('.rail-head .cp-btn ' + mark + ' path').waitFor();
   await frame.getByRole('button', { name: 'Go to', exact: true }).click();
   await frame.locator('.goto-input').fill('ChatGPT');
-  assert.equal(await frame.locator('.goto-list [data-assistant-icon] image').first().getAttribute('href'), markUrl);
+  await frame.locator('.goto-list ' + mark + ' path').first().waitFor();
   await page.keyboard.press('Escape');
   const original = await readFile(path, 'utf8');
-  const baseline = (await action('get_model_summary')).summary.tests;
+  const summary = await action('get_model_summary');
+  assert.ok(summary.name && summary.elements && !summary.summary);
+  assert.ok((await action('get_selection')).view);
+  if (!live) {
+    const prompts = await client.listPrompts();
+    assert.ok(prompts.prompts.some(p => p.name === 'explain_decision'));
+    assert.ok(!prompts.prompts.some(p => p.name === 'add_limit_tests'));
+    const imported = await action('list_imports');
+    assert.equal(imported.file, name);
+    const uri = 'dmn-workbench://open/' + editorId + '/model.dmn';
+    assert.match((await client.readResource({ uri })).contents[0].text, /definitions/);
+  }
+  const { total, passed, failed } = summary.tests;
+  const baseline = { total, passed, failed };
   assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
   await frame.locator('[data-node="d_risk"] .shape').click();
   const cell = frame.locator('.cell[data-r="0"][data-c="0"]').first();
@@ -216,15 +234,22 @@ try {
   assert.match(await review.locator('.proposal-list').innerText(), /Credit risk category: rule 1/);
   assert.match(await frame.locator('.focus.proposed').innerText(), /Manual underwriting review/);
   assert.match(await review.innerText(), /Tests with this change/);
-  if (process.env.SHOTS) await page.locator('iframe').screenshot({ path: join(process.env.SHOTS, 'chatgpt-loan.png') });
+  if (process.env.SHOTS) await frame.locator('#app').screenshot({ path: join(process.env.SHOTS, 'chatgpt-loan.png') });
   assert.equal(await readFile(path, 'utf8'), original);
   await review.getByRole('button', { name: 'Accept', exact: true }).click();
   assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');
   assert.equal(await readFile(path, 'utf8'), original);
+  assert.ok(!tools.some(t => t.name === 'propose_test_cases'));
+  const unsupported = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Read-only tests',
+    alternatives: [{ title: 'Add a case', operations: [{ op: 'add_test_case', name: 'New case', inputs: {}, expect: {} }] }, proposal] } });
+  assert.ok(unsupported.isError);
+  assert.match(unsupported.content[0].text, /read-only/);
+  assert.equal((await action('get_proposal_status')).waiting, null);
   const acceptedTests = await action('run_tests');
   await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
   await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.rev === s.savedRev || s.toast?.kind === 'error'; });
   const xml = await readFile(path, 'utf8');
+  assert.equal(await readFile(companionPath, 'utf8'), companion);
   assert.match(xml, /&gt;= 721/);
   assert.match(xml, /Manual underwriting review/);
   frame = await open(live && !release ? 'file' : 'sidebar-recent');
@@ -259,12 +284,12 @@ try {
     await frame.getByRole('button', { name: 'Models', exact: true }).click();
     await frame.getByRole('button', { name: 'Loan pre-approval' }).click();
     await frame.getByRole('button', { name: 'Go on without saving' }).click();
-    await frame.waitForFunction(() => document.getElementById('host-source').textContent.includes('loan.sqlite') && !document.getElementById('app').inert);
+    await frame.waitForFunction(() => document.getElementById('host-source').textContent.includes('Save writes the loan practice copy') && !document.getElementById('app').inert);
     assert.notEqual(editorId, previousEditor);
     const closed = await client.callTool({ name: 'get_model_summary', arguments: { editorId: previousEditor } });
     assert.ok(closed.isError);
     assert.equal((await action('get_model_summary')).unsavedChanges, false);
-    assert.equal(await frame.locator('#host-source').textContent(), 'Save writes the loan practice copy to ' + join(dir, 'loan.sqlite'));
+    assert.equal(await frame.locator('#host-source').textContent(), 'Save writes the loan practice copy to ' + join(sampleDir, name));
     await action('propose_change', proposal);
     await frame.getByRole('button', { name: 'Accept', exact: true }).click();
     await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
@@ -274,8 +299,16 @@ try {
     await open('example');
     assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
     assert.equal(await readFile(path, 'utf8'), external);
-    await open('file');
+    const renamedTests = 'model: previous-filename.dmn\n' + companion;
+    await writeFile(companionPath, renamedTests);
+    frame = await open('file');
     assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
+    await action('propose_change', { ...proposal, operations: [{ ...proposal.operations[0], text: 'Renamed project' }] });
+    await frame.getByRole('button', { name: 'Accept', exact: true }).click();
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
+    assert.match(await readFile(path, 'utf8'), /Renamed project/);
+    assert.equal(await readFile(companionPath, 'utf8'), renamedTests);
     console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
   }
 } finally {
