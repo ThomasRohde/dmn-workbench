@@ -201,36 +201,12 @@ try {
     assert.match((await client.readResource({ uri })).contents[0].text, /definitions/);
   }
   const { total, passed, failed } = summary.tests;
-  if (!live) {
-    const { dmn } = await action('get_model_xml');
-    const renamed = dmn.replaceAll('name="Applicant"', 'name="Borrower"');
-    assert.notEqual(renamed, dmn);
-    const response = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Rename Applicant', dmn: renamed } });
-    assert.ok(response.isError);
-    assert.match(response.content[0].text, /wizard companions are read-only/);
-    assert.equal((await action('get_proposal_status')).waiting, null);
-  }
   const baseline = { total, passed, failed };
   assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
   if (!live) {
-    const snapshot = () => frame.evaluate(() => {
-      const { rev, undo, tests, sidecar } = window.__workbench.getState();
-      return { rev, undo: undo.length, tests, sidecar };
-    });
-    const before = await snapshot();
-    await frame.locator('[data-node="in_applicant"] .node-label').click();
-    await page.keyboard.press('F2');
-    await frame.locator('input.node-rename').fill('Borrower');
-    await page.keyboard.press('Enter');
-    await frame.getByText('This edit would change the read-only tests', { exact: false }).waitFor();
-    assert.match(await frame.locator('[data-node="in_applicant"] .node-label').textContent(), /Applicant/);
-    assert.equal((await action('get_model_summary')).unsavedChanges, false);
-    assert.equal(await frame.locator('.rail').getByRole('button', { name: /^(Add case|Case|Copy case .*|Delete case .*)$/ }).count(), 0);
-    await frame.getByRole('button', { name: /^View case / }).first().click();
-    const dialog = frame.locator('.case-dialog');
-    await dialog.getByText('Expected results', { exact: true }).first().waitFor();
-    assert.equal(await dialog.locator('input, textarea, [contenteditable=true]').count(), 0);
-    await dialog.getByRole('button', { name: 'Done' }).click();
+    // Tests and the wizard sidecar are files of the folder of the model: the user can change them here.
+    assert.ok(await frame.locator('.rail').getByRole('button', { name: /^(Add case|Case)$/ }).count() > 0);
+    assert.ok(await frame.getByRole('button', { name: /^Edit case / }).count() > 0);
     const toggleWizard = async () => {
       await frame.locator('[data-layout-menu]').click();
       await frame.locator('[data-tile-view="wizard"]').click();
@@ -245,9 +221,7 @@ try {
     assert.equal(await frame.locator('.wv-preview .expect-fail').count(), 0);
     await wizard.locator('[data-action="start"], [data-action="next"]').first().click();
     await wizard.locator('.wz-step, .wz-card').first().waitFor();
-    assert.equal(await yaml.getAttribute('contenteditable'), 'false');
-    await yaml.press('x');
-    assert.deepEqual(await snapshot(), before);
+    assert.equal(await yaml.getAttribute('contenteditable'), 'true');
     // "Build HTML file": the server writes <name>.wizard.html next to the saved model. No stand-in host preview here.
     await frame.locator('button[data-build]').click();
     await frame.locator('[data-build="ok"]').waitFor();
@@ -258,6 +232,13 @@ try {
     assert.match(builtHtml, /id="wizard-data"/);
     assert.match(builtHtml, /Loan pre-approval/i);
     await toggleWizard();
+    // Export: the server writes the file next to the model.
+    await frame.locator('[data-export-open]').click();
+    await frame.locator('[data-export="save-svg"]').click();
+    await frame.locator('[data-export-saved]').getByText('.diagram.svg', { exact: false }).first().waitFor();
+    assert.match(await readFile(join(dir, stem + '.diagram.svg'), 'utf8'), /^<svg/);
+    await page.keyboard.press('Escape');
+    await frame.locator('.export-dialog').waitFor({ state: 'detached' });
   }
   await frame.locator('[data-node="d_risk"] .shape').click();
   const cell = frame.locator('.cell[data-r="0"][data-c="0"]').first();
@@ -302,17 +283,19 @@ try {
   await review.getByRole('button', { name: 'Accept', exact: true }).click();
   assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');
   assert.equal(await readFile(path, 'utf8'), original);
-  assert.ok(!tools.some(t => t.name === 'propose_test_cases'));
-  const unsupported = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Read-only tests',
-    alternatives: [{ title: 'Add a case', operations: [{ op: 'add_test_case', name: 'New case', inputs: {}, expect: {} }] }, proposal] } });
-  assert.ok(unsupported.isError);
-  assert.match(unsupported.content[0].text, /read-only/);
-  assert.equal((await action('get_proposal_status')).waiting, null);
+  // A proposal can change the test cases too. The file changes only when the user saves.
+  assert.ok(tools.some(t => t.name === 'propose_test_cases'));
+  if (!live) {
+    await action('propose_change', { title: 'A case from the chat', operations: [{ op: 'add_test_case', name: 'Case from the chat', inputs: {}, expect: {} }] });
+    await review.getByRole('button', { name: 'Accept', exact: true }).click();
+    assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');
+    assert.equal(await readFile(companionPath, 'utf8'), companion);
+  }
   const acceptedTests = await action('run_tests');
   await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
   await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.rev === s.savedRev || s.toast?.kind === 'error'; });
   const xml = await readFile(path, 'utf8');
-  assert.equal(await readFile(companionPath, 'utf8'), companion);
+  if (!live) assert.match(await readFile(companionPath, 'utf8'), /Case from the chat/);
   assert.match(xml, /&gt;= 721/);
   assert.match(xml, /Manual underwriting review/);
   frame = await open(live && !release ? 'file' : 'sidebar-recent');
@@ -371,7 +354,8 @@ try {
     await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
     await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
     assert.match(await readFile(path, 'utf8'), /Renamed project/);
-    assert.equal(await readFile(companionPath, 'utf8'), renamedTests);
+    // Save writes the tests file with the name of the model that it is for now.
+    assert.match(await readFile(companionPath, 'utf8'), /^model: loan-pre-approval\.dmn$/m);
     console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
   }
 } finally {

@@ -1,8 +1,8 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, companionsChanged, editorLoaded, hasAsk, leaveModel, normalizedTests, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
-  type AgentRequest, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
+import { buildSnapshot, editorLoaded, hasAsk, leaveModel, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+  type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
 import { fitEditor } from './display';
@@ -21,9 +21,8 @@ type FileProtocol = {
   request(request: { method: 'openai/resources/write'; params: { uri: string; text: string; ifMatch: string } },
     schema: typeof writeResult): Promise<z.infer<typeof writeResult>>;
 };
-interface Companion { path: string; content: string }
 interface Attachment {
-  editorId: string; key: string; model: string; tests: Companion | null; wizard: Companion | null;
+  editorId: string; key: string; model: string;
   destination: string;
   local?: { content: string; etag: string };
   loan?: { content: string; etag: string };
@@ -31,6 +30,8 @@ interface Attachment {
 let attachment: Attachment;
 let uri: string, etag: string | undefined, writable = false;
 let handlers: ServerEvents | undefined;
+/** The files next to the model that this page read or wrote, with the tag of their content. A write gives the tag back: the server replaces a file only when it still has that content. */
+const tags = new Map<string, string>();
 const tool = async <T>(name: string, args: Record<string, unknown> = {}) => {
   const reply = await app.callServerTool({ name, arguments: args });
   if (!reply.isError && reply._meta?.['dmn-workbench/attachment']) return reply._meta['dmn-workbench/attachment'] as T;
@@ -79,6 +80,7 @@ async function switchModel(next: Attachment) {
     if (next.destination === attachment.destination) next = await openSelection(next.local ? next.destination : undefined);
     const previous = attachment;
     attachment = next;
+    tags.clear();
     void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
     showDestination();
     await switchEditorDocument(next.model);
@@ -122,14 +124,20 @@ export async function getInfo(): Promise<ServerInfo> {
   await ready();
   return { workspace: attachment.model, version, dev: false, assistant: canMessage() ? 'chat' : 'mcp', copilot: canMessage(), wizardCompiler: true };
 }
+/** A tool for the files in the folder of the open model (see folder.ts of the server). */
+const folder = <T>(name: string, args: Record<string, unknown> = {}) => tool<T>(name, { editorId: attachment.editorId, key: attachment.key, ...args });
+interface FolderIndex { files: FileEntry[]; models: { path: string; namespace: string; name: string }[] }
+/** This host shows one model at a time: the list is the open model, with what the folder has for it. */
 export async function listFiles(): Promise<FileEntry[]> {
   await ready();
-  const { model, tests, wizard } = attachment;
-  const files = [{ path: model, hasTests: !!tests, hasSidecar: !!wizard, testsFile: tests?.path, sidecarFile: wizard?.path }];
+  const { model } = attachment;
+  const found = (await folder<FolderIndex>('folder_index')).files.find(f => f.path === model);
+  const files = [found ?? { path: model, hasTests: false, hasSidecar: false }];
   setCompanions(files);
   return files;
 }
-export async function listModelIndex() { return []; }
+/** The models in the folder of the open model: an imported model must be there. */
+export const listModelIndex = async () => (await folder<FolderIndex>('folder_index')).models;
 export async function readFileOrNull(path: string) {
   if (path === attachment.model) {
     if (attachment.local) return { path, content: attachment.local.content, mtime: 0 };
@@ -142,23 +150,22 @@ export async function readFileOrNull(path: string) {
     writable = meta.writable === true;
     return { path, content: data.text, mtime: 0 };
   }
-  const companion = [attachment.tests, attachment.wizard].find(c => c?.path === path);
-  return companion ? { ...companion, mtime: 0 } : null;
+  const { file } = await folder<{ file: { path: string; content: string; etag: string } | null }>('folder_read', { path });
+  if (!file) { tags.delete(path); return null; }
+  tags.set(path, file.etag);
+  return { path, content: file.content, mtime: 0 };
 }
 export async function readFile(path: string) {
   const file = await readFileOrNull(path);
-  if (!file) throw new Error('Open the related file separately: ' + path);
+  if (!file) throw Object.assign(new Error('The file is not in the folder of the model: ' + path), { status: 404 });
   return file;
 }
 export async function writeFile(path: string, content: string) {
-  const baseline = normalizedTests(attachment.tests?.content ?? '', attachment.model);
   if (path !== attachment.model) {
-    if (path === attachment.tests?.path && content === baseline) return { path, mtime: 0 };
-    throw new Error('This host saves edits to the open DMN file only.');
-  }
-  // The shared save writes XML first. Check all companions before committing any part of the save.
-  if (companionsChanged(attachment.model, baseline)) {
-    throw new Error('This editor can save DMN only. Undo changes to tests or the wizard sidecar before saving.');
+    // A file that this page did not read is new: the server refuses when the name is taken.
+    const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: tags.get(path) ?? null });
+    tags.set(path, etag);
+    return { path, mtime: 0 };
   }
   if (attachment.local) {
     const { editorId, key, local } = attachment;
@@ -246,12 +253,20 @@ export function connectEvents(events: ServerEvents) {
 export const pushState = async () => {};
 export const hasVersion = () => false;
 const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
-export const createFile = unavailable, removeSidecarFile = unavailable;
+export const createFile = unavailable;
+export async function removeSidecarFile(path: string) {
+  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path });
+  tags.delete(path);
+  return reply;
+}
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
 export const buildWizard = (_path: string) => { const { editorId, key } = attachment; return tool<WizardBuild>('build_wizard_file', { editorId, key }); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
 export const openWizardHtml = (_path: string) => { const { editorId, key } = attachment; return tool<{ ok: boolean }>('open_wizard_file', { editorId, key }); };
-export const openWizardPreview = unavailable, exportFile = unavailable, openExport = unavailable;
+export const openWizardPreview = unavailable;
+/** The server writes the export file next to the model, with a fixed name for each kind. */
+export const exportFile = (_path: string, kind: ExportKind, content: string) => folder<ExportResult>('folder_export', { kind, content });
+export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
 
 ({ getInfo, listFiles, listModelIndex, readFile, readFileOrNull, hasVersion, writeFile, createFile, removeSidecarFile,

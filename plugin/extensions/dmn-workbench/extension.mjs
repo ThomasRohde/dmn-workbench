@@ -301,8 +301,8 @@ async function writeNew(full, content) {
     throw error;
   }
 }
-async function walkFiles(root, dir = root, found = [], depth = 0) {
-  if (depth > 8) return found;
+async function walkFiles(root, dir = root, found = [], depth = 0, deepest = 8) {
+  if (depth > deepest) return found;
   let entries = [];
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -313,7 +313,7 @@ async function walkFiles(root, dir = root, found = [], depth = 0) {
     if (entry.isSymbolicLink()) continue;
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1);
+      if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1, deepest);
     } else if (isTextFile(entry.name)) {
       const mtime = await stat(full).then((s) => s.mtimeMs, () => 0);
       found.push({ path: relative(root, full).split(sep).join("/"), mtime });
@@ -321,8 +321,8 @@ async function walkFiles(root, dir = root, found = [], depth = 0) {
   }
   return found;
 }
-async function listModels(root) {
-  const all = await walkFiles(root);
+async function listModels(root, { shallow = false } = {}) {
+  const all = await walkFiles(root, root, [], 0, shallow ? 0 : 8);
   const paths = new Set(all.map((f) => f.path));
   return all.filter((f) => isModelFile(f.path)).map((f) => {
     const base = f.path.replace(/\.dmn$/i, "");
@@ -340,164 +340,18 @@ function modelHead(xml) {
   };
   return { namespace: attr("namespace"), name: attr("name") };
 }
-async function modelIndex(root) {
+async function modelIndex(root, { shallow = false } = {}) {
   const out = [];
-  for (const f of (await walkFiles(root)).filter((x) => isModelFile(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const f of (await walkFiles(root, root, [], 0, shallow ? 0 : 8)).filter((x) => isModelFile(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
     const xml = await readFile(join(root, f.path), "utf8").catch(() => "");
     out.push({ path: f.path, ...modelHead(xml) });
   }
   return out;
 }
 
-// ../host-core/src/watch.ts
-import { watch } from "node:fs";
-import { sep as sep2 } from "node:path";
-var POLL_MS = 1500;
-function watchFiles(root, mode, onChange) {
-  const timers = /* @__PURE__ */ new Map();
-  const later = (rel) => {
-    clearTimeout(timers.get(rel));
-    timers.set(rel, setTimeout(() => {
-      timers.delete(rel);
-      onChange(rel);
-    }, 150));
-  };
-  let watcher = null, poll = null, closed = false;
-  const startPolling = () => {
-    if (poll || closed) return;
-    let known = null, busy = false;
-    const scan = async () => {
-      if (busy) return;
-      busy = true;
-      try {
-        const now = new Map((await walkFiles(root)).map((f) => [f.path, f.mtime]));
-        if (known) {
-          for (const [rel, mtime] of now) if (known.get(rel) !== mtime) onChange(rel);
-          for (const rel of known.keys()) if (!now.has(rel)) onChange(rel);
-        }
-        known = now;
-      } finally {
-        busy = false;
-      }
-    };
-    scan();
-    poll = setInterval(scan, POLL_MS);
-    poll.unref?.();
-  };
-  if (mode === "poll" || mode !== "watch" && process.platform === "linux") startPolling();
-  else {
-    try {
-      watcher = watch(root, { recursive: true }, (_type, name) => {
-        if (!name) return;
-        const rel = String(name).split(sep2).join("/");
-        if (!isTextFile(rel) || rel.split("/").some((part) => SKIP_DIRS.has(part))) return;
-        later(rel);
-      });
-      watcher.on("error", () => {
-        try {
-          watcher?.close();
-        } catch {
-        }
-        watcher = null;
-        startPolling();
-      });
-    } catch {
-      startPolling();
-    }
-  }
-  return {
-    mode: () => poll ? "poll" : watcher ? "watch" : "off",
-    close() {
-      closed = true;
-      try {
-        watcher?.close();
-      } catch {
-      }
-      if (poll) clearInterval(poll);
-      for (const t of timers.values()) clearTimeout(t);
-    }
-  };
-}
-
-// ../host-core/src/wizard-build.ts
-import { createHash } from "node:crypto";
-import { readFile as readFile2, readdir as readdir2, realpath as realpath2 } from "node:fs/promises";
-import { existsSync, realpathSync, statSync } from "node:fs";
-import { dirname as dirname2, join as join2, relative as relative2, resolve as resolve2, sep as sep3 } from "node:path";
-import { pathToFileURL } from "node:url";
-function createWizardBuilder(places) {
-  let compiler = null;
-  const compilerPath = () => places.filter((p) => existsSync(p) && existsSync(join2(dirname2(p), "assets.json"))).map((p) => ({ p, at: statSync(p).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.p;
-  async function loadCompiler() {
-    const found = compilerPath();
-    if (!found) throw fail(503, 'The wizard compiler is not built. Run "npm run build -w @dmn-workbench/workbench" in the repository. It builds the wizard package and copies the compiler into the extension folder.');
-    const at = statSync(found).mtimeMs;
-    if (compiler?.path !== found || compiler.at !== at) compiler = { path: found, at, module: await import(pathToFileURL(found).href + "?t=" + at) };
-    return compiler.module;
-  }
-  async function build(root, relativeModel, built, { shallow = false } = {}) {
-    const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
-    const base = model.replace(/\.dmn$/i, "");
-    const rel = (p) => relative2(root, p).split(sep3).join("/");
-    const sidecar = [base + ".wizard.yaml", base + ".wizard.yml"].find((p) => existsSync(p));
-    if (sidecar) await insideRoot(root, rel(sidecar), { mustExist: true, allow: (p) => /\.wizard\.ya?ml$/i.test(p), kinds: ".wizard.yaml" });
-    const out = await insideRoot(root, rel(base + ".wizard.html"), { allow: isWizardHtml, kinds: ".wizard.html" });
-    const { compileWizard, findImportedModels } = await loadCompiler();
-    const found = shallow ? (await readdir2(root, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => ({ path: e.name })) : await walkFiles(root);
-    const others = found.filter((f) => isModelFile(f.path)).map((f) => join2(root, f.path));
-    const realRoot = await realpath2(root);
-    const inWorkspace = (path) => {
-      try {
-        const full = resolve2(path);
-        if (!full.startsWith(root + sep3) || !isModelFile(full)) return false;
-        if (relative2(root, full).split(sep3).some((part) => SKIP_DIRS.has(part))) return false;
-        return realpathSync(full).startsWith(realRoot + sep3);
-      } catch {
-        return false;
-      }
-    };
-    const imports = typeof findImportedModels === "function" ? findImportedModels(await readFile2(model, "utf8"), model, others, inWorkspace) : [];
-    const result = await compileWizard({ dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {} });
-    if (result.ok && result.html) await writeReplacing(out, result.html);
-    if (result.ok && result.html) built.set(rel(out), createHash("sha256").update(result.html, "utf8").digest("hex"));
-    return {
-      ok: result.ok,
-      mode: result.mode,
-      problems: result.problems,
-      model: rel(model),
-      sidecar: sidecar ? rel(sidecar) : null,
-      importedModels: imports?.length ?? 0,
-      ...result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? "", "utf8") } : {}
-    };
-  }
-  return { compilerPath, build };
-}
-
-// ../host-core/src/snapshot.ts
-function snapshotAnswer(action, state) {
-  switch (action) {
-    case "get_model_summary":
-      return {
-        file: state.file,
-        unsavedChanges: state.unsavedChanges,
-        engine: state.engine,
-        ...state.summary,
-        tests: state.tests,
-        proposal: state.proposal,
-        decidedProposals: state.decidedProposals
-      };
-    case "get_selection":
-      return { file: state.file, view: state.view, ...state.selection };
-    case "get_proposal_status":
-      return { waiting: state.proposal, decided: state.decidedProposals };
-    default:
-      throw new Error("Unknown snapshot action: " + action);
-  }
-}
-
 // ../host-core/src/export-files.ts
-import { createHash as createHash2 } from "node:crypto";
-import { relative as relative3, sep as sep4 } from "node:path";
+import { createHash } from "node:crypto";
+import { relative as relative2, sep as sep2 } from "node:path";
 
 // ../host-core/src/export-markup.ts
 var ELEMENTS = /* @__PURE__ */ new Set([
@@ -649,12 +503,158 @@ async function writeExport(root, relativeModel, kind, content, written) {
   if (!isExportKind(kind)) throw fail(400, `The kind of the export must be one of: ${Object.keys(EXPORT_KINDS).join(", ")}.`);
   const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
   const { suffix } = EXPORT_KINDS[kind];
-  const rel = (p) => relative3(root, p).split(sep4).join("/");
+  const rel = (p) => relative2(root, p).split(sep2).join("/");
   const out = await insideRoot(root, rel(model.replace(/\.dmn$/i, "") + suffix), { allow: (p) => p.toLowerCase().endsWith(suffix), kinds: suffix });
   const bytes = exportBytes(kind, content);
   await writeReplacing(out, bytes);
-  written.set(rel(out), createHash2("sha256").update(bytes).digest("hex"));
+  written.set(rel(out), createHash("sha256").update(bytes).digest("hex"));
   return { ok: true, kind, path: rel(out), fullPath: out, bytes: bytes.length };
+}
+
+// ../host-core/src/watch.ts
+import { watch } from "node:fs";
+import { sep as sep3 } from "node:path";
+var POLL_MS = 1500;
+function watchFiles(root, mode, onChange) {
+  const timers = /* @__PURE__ */ new Map();
+  const later = (rel) => {
+    clearTimeout(timers.get(rel));
+    timers.set(rel, setTimeout(() => {
+      timers.delete(rel);
+      onChange(rel);
+    }, 150));
+  };
+  let watcher = null, poll = null, closed = false;
+  const startPolling = () => {
+    if (poll || closed) return;
+    let known = null, busy = false;
+    const scan = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const now = new Map((await walkFiles(root)).map((f) => [f.path, f.mtime]));
+        if (known) {
+          for (const [rel, mtime] of now) if (known.get(rel) !== mtime) onChange(rel);
+          for (const rel of known.keys()) if (!now.has(rel)) onChange(rel);
+        }
+        known = now;
+      } finally {
+        busy = false;
+      }
+    };
+    scan();
+    poll = setInterval(scan, POLL_MS);
+    poll.unref?.();
+  };
+  if (mode === "poll" || mode !== "watch" && process.platform === "linux") startPolling();
+  else {
+    try {
+      watcher = watch(root, { recursive: true }, (_type, name) => {
+        if (!name) return;
+        const rel = String(name).split(sep3).join("/");
+        if (!isTextFile(rel) || rel.split("/").some((part) => SKIP_DIRS.has(part))) return;
+        later(rel);
+      });
+      watcher.on("error", () => {
+        try {
+          watcher?.close();
+        } catch {
+        }
+        watcher = null;
+        startPolling();
+      });
+    } catch {
+      startPolling();
+    }
+  }
+  return {
+    mode: () => poll ? "poll" : watcher ? "watch" : "off",
+    close() {
+      closed = true;
+      try {
+        watcher?.close();
+      } catch {
+      }
+      if (poll) clearInterval(poll);
+      for (const t of timers.values()) clearTimeout(t);
+    }
+  };
+}
+
+// ../host-core/src/wizard-build.ts
+import { createHash as createHash2 } from "node:crypto";
+import { readFile as readFile2, readdir as readdir2, realpath as realpath2 } from "node:fs/promises";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { dirname as dirname2, join as join2, relative as relative3, resolve as resolve2, sep as sep4 } from "node:path";
+import { pathToFileURL } from "node:url";
+function createWizardBuilder(places) {
+  let compiler = null;
+  const compilerPath = () => places.filter((p) => existsSync(p) && existsSync(join2(dirname2(p), "assets.json"))).map((p) => ({ p, at: statSync(p).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.p;
+  async function loadCompiler() {
+    const found = compilerPath();
+    if (!found) throw fail(503, 'The wizard compiler is not built. Run "npm run build -w @dmn-workbench/workbench" in the repository. It builds the wizard package and copies the compiler into the extension folder.');
+    const at = statSync(found).mtimeMs;
+    if (compiler?.path !== found || compiler.at !== at) compiler = { path: found, at, module: await import(pathToFileURL(found).href + "?t=" + at) };
+    return compiler.module;
+  }
+  async function build(root, relativeModel, built, { shallow = false } = {}) {
+    const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
+    const base = model.replace(/\.dmn$/i, "");
+    const rel = (p) => relative3(root, p).split(sep4).join("/");
+    const sidecar = [base + ".wizard.yaml", base + ".wizard.yml"].find((p) => existsSync(p));
+    if (sidecar) await insideRoot(root, rel(sidecar), { mustExist: true, allow: (p) => /\.wizard\.ya?ml$/i.test(p), kinds: ".wizard.yaml" });
+    const out = await insideRoot(root, rel(base + ".wizard.html"), { allow: isWizardHtml, kinds: ".wizard.html" });
+    const { compileWizard, findImportedModels } = await loadCompiler();
+    const found = shallow ? (await readdir2(root, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => ({ path: e.name })) : await walkFiles(root);
+    const others = found.filter((f) => isModelFile(f.path)).map((f) => join2(root, f.path));
+    const realRoot = await realpath2(root);
+    const inWorkspace = (path) => {
+      try {
+        const full = resolve2(path);
+        if (!full.startsWith(root + sep4) || !isModelFile(full)) return false;
+        if (relative3(root, full).split(sep4).some((part) => SKIP_DIRS.has(part))) return false;
+        return realpathSync(full).startsWith(realRoot + sep4);
+      } catch {
+        return false;
+      }
+    };
+    const imports = typeof findImportedModels === "function" ? findImportedModels(await readFile2(model, "utf8"), model, others, inWorkspace) : [];
+    const result = await compileWizard({ dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {} });
+    if (result.ok && result.html) await writeReplacing(out, result.html);
+    if (result.ok && result.html) built.set(rel(out), createHash2("sha256").update(result.html, "utf8").digest("hex"));
+    return {
+      ok: result.ok,
+      mode: result.mode,
+      problems: result.problems,
+      model: rel(model),
+      sidecar: sidecar ? rel(sidecar) : null,
+      importedModels: imports?.length ?? 0,
+      ...result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? "", "utf8") } : {}
+    };
+  }
+  return { compilerPath, build };
+}
+
+// ../host-core/src/snapshot.ts
+function snapshotAnswer(action, state) {
+  switch (action) {
+    case "get_model_summary":
+      return {
+        file: state.file,
+        unsavedChanges: state.unsavedChanges,
+        engine: state.engine,
+        ...state.summary,
+        tests: state.tests,
+        proposal: state.proposal,
+        decidedProposals: state.decidedProposals
+      };
+    case "get_selection":
+      return { file: state.file, view: state.view, ...state.selection };
+    case "get_proposal_status":
+      return { waiting: state.proposal, decided: state.decidedProposals };
+    default:
+      throw new Error("Unknown snapshot action: " + action);
+  }
 }
 
 // ../host-core/src/wizard-preview.ts

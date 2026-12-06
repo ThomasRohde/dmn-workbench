@@ -93,15 +93,15 @@ export async function writeNew(full: string, content: string): Promise<void> {
 
 export interface FoundFile { /** From the workspace root, with `/`. */ path: string; mtime: number }
 
-/** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. */
-export async function walkFiles(root: string, dir = root, found: FoundFile[] = [], depth = 0): Promise<FoundFile[]> {
-  if (depth > 8) return found;
+/** Every .dmn, .tests.yaml and .wizard.yaml file of the workspace, with its change time. `deepest` 0: the files of the root folder only. */
+export async function walkFiles(root: string, dir = root, found: FoundFile[] = [], depth = 0, deepest = 8): Promise<FoundFile[]> {
+  if (depth > deepest) return found;
   let entries = [];
   try { entries = await readdir(dir, { withFileTypes: true }); } catch { return found; }
   for (const entry of entries) {
     if (entry.isSymbolicLink()) continue;
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1); }
+    if (entry.isDirectory()) { if (!SKIP_DIRS.has(entry.name)) await walkFiles(root, full, found, depth + 1, deepest); }
     else if (isTextFile(entry.name)) {
       const mtime = await stat(full).then(s => s.mtimeMs, () => 0);
       found.push({ path: relative(root, full).split(sep).join('/'), mtime });
@@ -113,10 +113,10 @@ export async function walkFiles(root: string, dir = root, found: FoundFile[] = [
 /**
  * The models of the workspace. The tests file of a model is <name>.tests.yaml, and its sidecar is
  * <name>.wizard.yaml. A file that ends in .yml is taken too, when the .yaml file is not there: `testsFile` and
- * `sidecarFile` then give its path, and the page reads and writes that file.
+ * `sidecarFile` then give its path, and the page reads and writes that file. `shallow`: the root folder only.
  */
-export async function listModels(root: string) {
-  const all = await walkFiles(root);
+export async function listModels(root: string, { shallow = false } = {}) {
+  const all = await walkFiles(root, root, [], 0, shallow ? 0 : 8);
   const paths = new Set(all.map(f => f.path));
   return all.filter(f => isModelFile(f.path))
     .map(f => {
@@ -138,9 +138,9 @@ export function modelHead(xml: string): { namespace: string; name: string } {
 }
 
 /** Every .dmn file of the workspace with the namespace and the name of its model. The page uses it to find imported models. */
-export async function modelIndex(root: string) {
+export async function modelIndex(root: string, { shallow = false } = {}) {
   const out = [];
-  for (const f of (await walkFiles(root)).filter(x => isModelFile(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
+  for (const f of (await walkFiles(root, root, [], 0, shallow ? 0 : 8)).filter(x => isModelFile(x.path)).sort((a, b) => a.path.localeCompare(b.path))) {
     const xml = await readFile(join(root, f.path), 'utf8').catch(() => '');
     out.push({ path: f.path, ...modelHead(xml) });
   }
