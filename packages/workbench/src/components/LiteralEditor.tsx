@@ -6,7 +6,7 @@ import { chatName } from '../chat-name';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { EditorView } from '@codemirror/view';
 import { checkFeel } from '../engine';
-import { createFeelEditor } from '../feel-editor';
+import { checkAgain, createFeelEditor } from '../feel-editor';
 import { scopeNamesOnly, type ScopeName } from '../model-ops';
 import { CopilotButton } from '../copilot/CopilotUI';
 import type { Target } from '../copilot/actions';
@@ -28,9 +28,11 @@ interface Props {
   copilot?: { elementId: string; where: string; entry?: string; path?: string };
   /** No type warnings here: the test of a boxed filter, where a name can be a field of the item. */
   untyped?: boolean;
+  /** Changes when the type of a name of the scope can have changed: the editor then checks its text again. */
+  typesKey?: string;
 }
 
-export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder, copilot, untyped }: Props) {
+export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onChange, compact, label, placeholder, copilot, untyped, typesKey }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const live = useRef({ scope, valueOf, onChange, text });
@@ -71,6 +73,9 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     if (readOnly) v.contentDOM.setAttribute('contenteditable', 'false');
     return () => { flush(); v.contentDOM.removeEventListener('blur', blur); v.contentDOM.removeEventListener('keydown', menuKey, true); v.destroy(); view.current = null; };
   }, [editorKey, readOnly]);
+
+  // another box changed the type of a name: the warning lines of this text can be other ones now
+  useEffect(() => { if (view.current) checkAgain(view.current); }, [typesKey]);
 
   // the model changed from outside (undo, a proposal, a rename): show the new text
   useEffect(() => {

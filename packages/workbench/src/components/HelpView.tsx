@@ -62,6 +62,8 @@ export function HelpView({ narrow }: { narrow: boolean }) {
   const [here, setHere] = useState<{ section: string; sub: string | null }>({ section: sectionOf().get(place.section) ?? 'introduction', sub: null });
   const marks = useRef<{ ranges: Range[]; boxes: HTMLTextAreaElement[] }>({ ranges: [], boxes: [] });
   const jumping = useRef(0);
+  /** The place of the page while it shows. A tab that is behind another tab has no place of its own. */
+  const lastTop = useRef(0);
   const hereRef = useRef(here);
   hereRef.current = here;
 
@@ -117,7 +119,7 @@ export function HelpView({ narrow }: { narrow: boolean }) {
       setHere(h => (h.section === section && h.sub === sub ? h : { section, sub }));
       rememberSection(sub ?? section);
     };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(read); };
+    const onScroll = () => { if (box.clientWidth > 0) lastTop.current = box.scrollTop; if (!frame) frame = requestAnimationFrame(read); };
     box.addEventListener('scroll', onScroll, { passive: true });
     return () => { box.removeEventListener('scroll', onScroll); cancelAnimationFrame(frame); };
   }, []);
@@ -128,7 +130,11 @@ export function HelpView({ narrow }: { narrow: boolean }) {
     let width = box.clientWidth;
     const ro = new ResizeObserver(() => {
       if (Math.abs(box.clientWidth - width) < 2) return;
+      const back = width === 0;
       width = box.clientWidth;
+      if (width === 0) return;
+      // the tab was behind another tab: the page forgot its place, so put it back
+      if (back && box.scrollTop === 0 && lastTop.current > 0) { jumping.current = Date.now(); box.scrollTop = lastTop.current; return; }
       const h = hereRef.current;
       if (box.scrollTop > 0) scrollTo(h.sub ?? h.section, false);
     });

@@ -256,7 +256,7 @@ export function valueTypeNames(model: DmnModel): (element: string) => string | u
 }
 
 /** A name for the types of a text: an element of the model (its type comes from the model), or a name with a type of its own. */
-export interface TypedName { name: string; typeRef?: string; element?: boolean }
+export interface TypedName { name: string; typeRef?: string; element?: boolean; valueText?: string; itemOf?: string }
 export interface TextTypes {
   warnings: Issue[];
   /** The type of the whole text, as words. */

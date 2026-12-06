@@ -44,6 +44,26 @@ describe('boxed conditional, filter and loops in the workbench (version 1.1)', (
     if (isLoop(loop)) { loop.variable = 'person'; loop.body.expression = { kind: 'literal', text: 'person.age' }; }
     expect(convert(loop, 'some')).toMatchObject({ kind: 'some', variable: 'person', body: { expression: { text: 'person.age' } } });
     expect(convert({ kind: 'literal', text: '1' }, 'conditional')).toMatchObject({ kind: 'conditional', then: { expression: { text: '1' } } });
+    // back to FEEL: the boxes become one text
+    const lit = (t: string) => ({ expression: { kind: 'literal' as const, id: 'x', text: t } });
+    expect(convert({ kind: 'some', id: 's', variable: 'p', in: lit('[1, 2, 3]'), body: lit('p > 2') }, 'literal')).toMatchObject({ kind: 'literal', text: 'some p in [1, 2, 3] satisfies p > 2' });
+    expect(convert({ kind: 'for', id: 'f', variable: '', in: lit('Lines'), body: lit('item.price * 2') }, 'literal')).toMatchObject({ kind: 'literal', text: 'for item in Lines return item.price * 2' });
+    expect(convert({ kind: 'conditional', id: 'c', if: lit('a > 1'), then: lit('"yes"'), else: lit('"no"') }, 'literal')).toMatchObject({ kind: 'literal', text: 'if a > 1 then "yes" else "no"' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Order lines'), match: lit('price > 100') }, 'literal')).toMatchObject({ kind: 'literal', text: 'Order lines[price > 100]' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('a + b'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '(a + b)[item > 1]' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('if true then xs else ys'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '(if true then xs else ys)[item > 1]' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('[1, 2, 3]'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '([1, 2, 3])[item > 1]' });
+    // a range as the list of a loop: FEEL text would go through its numbers, a boxed loop does not
+    expect(convert({ kind: 'for', id: 'f', variable: 'x', in: lit('[1..3]'), body: lit('x') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    // a test of a filter that is only a name can be a number: in FEEL text that is a position
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('active') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('2') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('active = true') }, 'literal')).toMatchObject({ kind: 'literal', text: 'Lines[active = true]' });
+    // the name `partial` means another thing inside a FEEL `for`
+    expect(convert({ kind: 'for', id: 'f', variable: 'x', in: lit('partial'), body: lit('x') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    expect(convert({ kind: 'some', id: 'f', variable: 'x', in: lit('partial'), body: lit('x > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: 'some x in partial satisfies x > 1' });
+    // a box that is empty, or is not FEEL text: no text can say the same, so the result is an empty expression as before
+    expect(convert({ kind: 'conditional', id: 'c', if: lit('a'), then: lit(''), else: lit('1') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
     expect(summary(loop)).toBe('For person in People');
     expect(hasUnsupported(loop)).toBe(false);
   });

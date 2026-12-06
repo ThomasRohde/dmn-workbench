@@ -143,8 +143,33 @@ export function convert(old: Expression | undefined, kind: BoxedKind): Expressio
     // going back to FEEL: take the one expression inside, when there is exactly one
     const inner = old.kind === 'list' && old.items.length === 1 ? old.items[0] : old.kind === 'function' ? old.body : old.kind === 'context' && old.entries.length === 1 ? old.entries[0].expression : undefined;
     if (inner?.kind === 'literal') return inner;
+    const text = feelOf(old);
+    if (text !== null) return { ...fresh, text };
   }
   return fresh;
+}
+
+const FEEL_WORD = /(^|[ .])(if|then|else|for|in|return|some|every|satisfies|and|or|not|between|instance|of|function|true|false|null)($|[ .])/;
+/** A boxed if, filter or loop as one FEEL text. Null when a box holds something that is not FEEL text, or is empty. */
+function feelOf(e: Expression): string | null {
+  if (e.kind !== 'conditional' && e.kind !== 'filter' && !isLoop(e)) return null;
+  const parts = boxesOf(e).map(b => (b.box.expression?.kind === 'literal' ? b.box.expression.text.trim() : ''));
+  if (parts.some(p => !p)) return null;
+  // a part with a line comment must end its line
+  const [a, b, c] = parts.map(p => (/\/\/[^\n]*$/.test(p) ? p + '\n' : p));
+  if (e.kind === 'conditional') return `if ${a} then ${b} else ${c}`;
+  // a name can have the test right after it: all other texts get brackets. A text with a word of FEEL in it
+  // (`if a then b else c`) is not a name here.
+  // a test that can give a number is a position in FEEL text, and never in a boxed filter: only a test that
+  // compares, or uses a word that gives true or false, gets a text
+  if (e.kind === 'filter' && !/[<>=]|(^|[^\p{L}\p{N}_])(and|or|not|in|between|some|every|instance of|true|false)($|[^\p{L}\p{N}_])/u.test(b)) return null;
+  if (e.kind === 'filter') return `${/^[\p{L}_][\p{L}\p{N}_ .]*$/u.test(a) && !FEEL_WORD.test(a) ? a : `(${a})`}[${b}]`;
+  // a range as the list: a boxed loop takes the range as one item, and FEEL text goes through its numbers.
+  // The two do not say the same, so there is no text for it.
+  if (a.includes('..')) return null;
+  // `partial` is a name of its own inside a FEEL `for` (the results so far), and not inside a boxed one
+  if (e.kind === 'for' && (itemName(e) === 'partial' || /(^|[^\p{L}\p{N}_])partial($|[^\p{L}\p{N}_])/u.test(`${a} ${b}`))) return null;
+  return `${e.kind} ${itemName(e)} in ${a} ${e.kind === 'for' ? 'return' : 'satisfies'} ${b}`;
 }
 
 /** One line that says what is inside, for a collapsed part. */
@@ -166,18 +191,22 @@ export function summary(e: Expression | undefined): string {
   }
 }
 
+/** A name inside a boxed expression. `valueText`: the FEEL text of its value. `itemOf`: the FEEL text of the list that it is one item of. */
+export interface LocalName { name: string; kind: 'entry' | 'parameter'; typeRef?: string; valueText?: string; itemOf?: string }
+
 /**
  * The names that a nested expression can use, on top of the names of the element: earlier context entries,
  * function parameters, the item of a loop, and `item` in the test of a filter.
  */
-export function localNames(root: Expression | undefined, path: Path): { name: string; kind: 'entry' | 'parameter'; typeRef?: string }[] {
-  const names: { name: string; kind: 'entry' | 'parameter'; typeRef?: string }[] = [];
+export function localNames(root: Expression | undefined, path: Path): LocalName[] {
+  const names: LocalName[] = [];
+  const textOf = (e: Expression | undefined) => (e?.kind === 'literal' && e.text.trim() ? e.text : undefined);
   let cur = root;
   for (const s of path) {
     if (!cur) break;
-    if (cur.kind === 'context' && s.t === 'entry') for (const e of cur.entries.slice(0, s.i)) if (e.variable?.name) names.push({ name: e.variable.name, kind: 'entry', typeRef: e.variable.typeRef });
+    if (cur.kind === 'context' && s.t === 'entry') for (const e of cur.entries.slice(0, s.i)) if (e.variable?.name) names.push({ name: e.variable.name, kind: 'entry', typeRef: e.variable.typeRef, valueText: e.variable.typeRef ? undefined : textOf(e.expression) });
     if (cur.kind === 'function' && s.t === 'body') for (const p of cur.parameters) names.push({ name: p.name, kind: 'parameter', typeRef: p.typeRef });
-    if (isLoop(cur) && s.t === 'body') names.push({ name: itemName(cur), kind: 'parameter' });
+    if (isLoop(cur) && s.t === 'body') names.push({ name: itemName(cur), kind: 'parameter', itemOf: textOf(cur.in.expression) });
     if (cur.kind === 'filter' && s.t === 'part' && s.name === 'match') names.push({ name: 'item', kind: 'parameter' });
     cur = step(cur, s)?.get();
   }
