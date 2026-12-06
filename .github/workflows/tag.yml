@@ -37,10 +37,20 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           # only a plain version gets a tag: 1.3.0, not 1.3.0-test.1
           if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "$tag is not a release version."; exit 0; fi
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --silent 2>/dev/null; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "$tag exists already."; exit 0; fi
+          if at=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha 2>/dev/null); then
+            echo "new=no" >> "$GITHUB_OUTPUT"
+            # The tag is there, on this commit, but an earlier run could not start the release: start it now.
+            # A tag that has a release, or a release run, is left alone.
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?branch=$tag" --jq .total_count)
+            if [ "$at" = "$HEAD_SHA" ] && [ "$runs" = "0" ] && ! gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --silent 2>/dev/null; then
+              echo "start=yes" >> "$GITHUB_OUTPUT"; echo "$tag exists and has no release run."
+            else echo "$tag exists already."; fi
+            exit 0
+          fi
           # the commit must still be the newest of main: an older commit does not get the tag
           if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$HEAD_SHA" ]; then echo "new=no" >> "$GITHUB_OUTPUT"; echo "main has a newer commit."; exit 0; fi
           echo "new=yes" >> "$GITHUB_OUTPUT"
+          echo "start=yes" >> "$GITHUB_OUTPUT"
         shell: bash
       - name: The version is the version of every part
         if: steps.version.outputs.new == 'yes'
@@ -50,13 +60,15 @@ jobs:
         run: |
           version="${{ steps.version.outputs.tag }}"
           grep -q "^## \[${version#v}\]" CHANGELOG.md
-      - name: Make the tag and start the release
+      - name: Make the tag
         if: steps.version.outputs.new == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="${{ steps.version.outputs.tag }}"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$HEAD_SHA"
-          gh workflow run release.yml --ref "$tag"
+        run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/${{ steps.version.outputs.tag }}" -f sha="$HEAD_SHA"
+      - name: Start the release
+        if: steps.version.outputs.start == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run release.yml --ref "${{ steps.version.outputs.tag }}"
     env:
       HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
