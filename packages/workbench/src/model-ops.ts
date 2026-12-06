@@ -467,6 +467,10 @@ export interface ScopeName {
   /** Path of the value in the test case inputs, for example ['Applicant', 'creditScore']. */
   path?: string[];
   params?: string[];
+  /** For a name with no declared type: the FEEL text of its value (an entry of a context). */
+  valueText?: string;
+  /** For a name with no declared type: the FEEL text of the list that it is one item of (the item of a loop). */
+  itemOf?: string;
 }
 
 function addWithFields(model: DmnModel, out: ScopeName[], name: string, kind: ScopeName['kind'], typeRef: string | undefined, path: string[], depth = 0) {

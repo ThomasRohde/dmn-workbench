@@ -294,6 +294,14 @@ describe('type warnings of a model (version 1.1)', () => {
     ]);
     // text that cannot be read has no types and no warnings: the syntax check says what is wrong
     expect(feelTypes(m, '1 +', { element: 'D' })).toMatchObject({ type: { kind: 'any' }, warnings: [] });
+    // a name with no declared type: the item of a list, and the value of an earlier name
+    const messages = (text: string, names: { name: string; typeRef?: string; valueText?: string; itemOf?: string }[]) => feelTypes(m, text, { names }).warnings.map((w) => w.message);
+    expect(messages('p * "a"', [{ name: 'p', itemOf: '[1, 2, 3]' }])).toEqual(['"*" cannot multiply a number and a string. The result is null.']);
+    expect(messages('p * 2', [{ name: 'p', itemOf: '[1, 2, 3]' }])).toEqual([]);
+    expect(messages('p * 2', [{ name: 'p', itemOf: '"abc"' }]).length).toBe(1);
+    expect(messages('Tax + "a"', [{ name: 'Net', valueText: '100' }, { name: 'Tax', valueText: 'Net * 0.25' }])).toEqual(['"+" cannot add a number and a string. The result is null.']);
+    expect(messages('p + "a"', [{ name: 'p', typeRef: 'string', itemOf: '[1, 2]' }])).toEqual([]);
+    expect(messages('p + "a"', [{ name: 'p', itemOf: '1 +' }])).toEqual([]);
   });
 
   // The gate of the plan: no type warning on the worked examples and the samples.

@@ -36,6 +36,10 @@ export interface TypedName {
   parameters?: { name: string; typeRef?: string }[];
   /** The name is the name of an element of the model: its type is read from the model. `typeRef` is then for a name that the model does not have. */
   element?: boolean;
+  /** For a name with no `typeRef`: the FEEL text of its value (an entry of a context). It can use the names before it. */
+  valueText?: string;
+  /** For a name with no `typeRef`: the FEEL text of the list that the name is one item of (the item of a loop). */
+  itemOf?: string;
 }
 
 export interface FeelTypesOptions {
@@ -419,7 +423,12 @@ function feelTypesOf(unit: EngineImpl, checker: TypeChecker, text: string, opts:
   for (const n of [...named.filter((x) => x.element), ...named.filter((x) => !x.element)]) {
     const name = normalizeName(n.name);
     const e = n.element ? unit.byName.get(name) : undefined;
-    const t = e ? checker.elementType(unit, e) : checker.ofRef(unit, n.typeRef);
+    let t = e ? checker.elementType(unit, e) : checker.ofRef(unit, n.typeRef);
+    const from = n.itemOf ?? n.valueText;
+    if (!e && !n.element && !known(t) && from?.trim()) {
+      const base = checker.text(unit, from, 'expression', (x) => scope.get(x))?.type ?? ANY;
+      t = n.itemOf === undefined ? base : base.kind === 'list' || base.kind === 'range' ? base.of : base.kind === 'null' ? ANY : base;
+    }
     if (e || !n.element) scope.set(name, n.parameters && !e ? { kind: 'function', params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name } : t);
     else if (n.parameters) scope.set(name, { kind: 'function', params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name });
     else if (known(t) || !scope.has(name)) scope.set(name, t);

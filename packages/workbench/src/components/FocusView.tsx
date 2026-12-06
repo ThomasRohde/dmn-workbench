@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Expression, Issue, TableAnalysis, TableRule } from '../engine';
 import { copyRuleSources, documentVersion, elementSources, setDocumentVersion } from '../sources';
 import { SourceChips } from './SourcesDialog';
-import { useStore, update, select, openFocus, openTypes, currentCase, currentResult, setState, openAsk, type State } from '../store';
+import { useStore, getState, update, select, openFocus, openTypes, currentCase, currentResult, setState, openAsk, type State } from '../store';
 import {
   findNode, exprOf, setExprOf, neighbours, scopeFor, renameNode, newTable, typeNames, fieldsOf, uid, newRule, decisionsOf,
   KIND_LABEL, type AnyNode, type ScopeName,
@@ -52,7 +52,9 @@ function EditableTitle({ node, readOnly }: { node: AnyNode; readOnly: boolean })
   const [editing, setEditing] = useState(false);
   const name = node.kind === 'textAnnotation' ? node.text : node.name;
   if (editing && !readOnly) {
-    const commit = (v: string) => { setEditing(false); if (v.trim() && v.trim() !== name) update('Rename', (m, tests) => renameNode(m, tests, node.id, v)); };
+    // the name as it is now: after Enter, the box also loses the focus, and that must not be a second step
+    const nameNow = () => { const n = findNode(getState().model, node.id); return !n ? name : n.kind === 'textAnnotation' ? n.text : n.name; };
+    const commit = (v: string) => { setEditing(false); if (v.trim() && v.trim() !== nameNow()) update('Rename', (m, tests) => renameNode(m, tests, node.id, v)); };
     return <input class="title-input" aria-label="Name" defaultValue={name} ref={el => { const input = el as (HTMLInputElement & { _f?: number }) | null; if (input && !input._f) { input._f = 1; input.focus(); input.select(); } }}
       onKeyDown={e => { if (e.key === 'Enter') commit((e.target as HTMLInputElement).value); if (e.key === 'Escape') setEditing(false); }} onBlur={e => commit((e.target as HTMLInputElement).value)} />;
   }
