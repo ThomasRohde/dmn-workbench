@@ -164,6 +164,8 @@ function feelOf(e: Expression): string | null {
   // a range as the list: a boxed loop takes the range as one item, and FEEL text goes through its numbers.
   // The two do not say the same, so there is no text for it.
   if (a.includes('..')) return null;
+  // `partial` is a name of its own inside a FEEL `for` (the results so far), and not inside a boxed one
+  if (e.kind === 'for' && (itemName(e) === 'partial' || /(^|[^\p{L}\p{N}_])partial($|[^\p{L}\p{N}_])/u.test(`${a} ${b}`))) return null;
   return `${e.kind} ${itemName(e)} in ${a} ${e.kind === 'for' ? 'return' : 'satisfies'} ${b}`;
 }
 
