@@ -196,9 +196,14 @@ const serverActions: Record<string, (editorId: string, input: Record<string, unk
     return sessions.call(editorId, 'create_model', { path, name: typeof input.name === 'string' ? input.name.trim() : '', open: input.open !== false });
   },
   async build_wizard(editorId) {
-    const summary = await sessions.call(editorId, 'get_model_summary', {}) as { unsavedChanges?: boolean };
+    const summary = await sessions.call(editorId, 'get_model_summary', {}) as { unsavedChanges?: boolean; file?: string | null };
+    const path = sessions.pathOf(editorId);
+    // The page answers after its editor follows the model that shows. If the two still differ, nothing is built.
+    if (summary.file && basename(summary.file) !== basename(path)) throw new Error(`The workbench shows "${basename(summary.file)}", and the editor is still at "${basename(path)}". Nothing was built. Call build_wizard again.`);
     if (summary.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
-    const built = await buildWizardFile(sessions.pathOf(editorId));
+    const built = await buildWizardFile(path);
+    // The user opened another model during the build: the result is not for the Wizard view that shows now.
+    if (sessions.pathOf(editorId) !== path) return built;
     // The Wizard view shows the result, with "Open the file".
     await sessions.call(editorId, 'wizard_built', built as unknown as Record<string, unknown>).catch(() => {});
     return built;

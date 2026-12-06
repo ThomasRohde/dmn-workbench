@@ -279,7 +279,12 @@ async function action(request: AgentRequest) {
     handlers!.onAskUpdate({ id: requestId, status: 'answered', text });
     return { delivered: true };
   }
-  if (['get_model_summary', 'get_selection', 'get_proposal_status'].includes(request.action)) return snapshotAnswer(request.action, buildSnapshot());
+  if (['get_model_summary', 'get_selection', 'get_proposal_status'].includes(request.action)) {
+    // The user can open another model a moment before the assistant asks: the editor follows first, so that the
+    // answer and the next action of the assistant (a wizard build, for example) are for the model that shows.
+    await follow();
+    return snapshotAnswer(request.action, buildSnapshot());
+  }
   if (request.action === 'file_changed') {
     // The page has this version already (its own save, or a read after the change): nothing to do.
     const { path, etag } = request.input as { path: string; etag: string | null };
