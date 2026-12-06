@@ -6,6 +6,7 @@
   "license": "MIT",
   "scripts": {
     "build": "node build.mjs",
+    "pack:release": "node build.mjs --pack",
     "typecheck": "tsc --noEmit",
     "test:browser": "node test/loan.mjs"
   },

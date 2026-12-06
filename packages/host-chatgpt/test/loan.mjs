@@ -1,10 +1,10 @@
 /** A browser plus the packaged stdio MCP server. The parent iframe host implements ChatGPT's file and active-chat methods. */
 import assert from 'node:assert/strict';
-import { mkdtemp, copyFile, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, copyFile, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { createHash } from 'node:crypto';
 import { Client } from '@modelcontextprotocol/client';
@@ -19,13 +19,34 @@ const dir = await mkdtemp(join(tmpdir(), 'dmn-chatgpt-'));
 const stem = 'loan-pre-approval', name = stem + '.dmn', path = join(dir, name);
 const file = { name, resourceUri: 'host-resource://loan' };
 const live = process.argv.includes('--live');
-const client = live ? await connectLive(dir) : new Client({ name: 'chatgpt-host-check', version: '1' });
-let browser;
+const release = process.argv.includes('--release');
+let browser, client;
 try {
   for (const suffix of ['.dmn', '.tests.yaml', '.wizard.yaml']) {
     await copyFile(resolve(root, '../workbench/samples', stem + suffix), join(dir, stem + suffix));
   }
-  if (!live) await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(root, 'dist/server.mjs')], env: { DMN_WORKBENCH_SAMPLE_DIR: dir } }));
+  let server = join(root, 'dist/server.mjs');
+  if (release) {
+    const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const archive = join(root, 'dist', 'dmn-workbench-chatgpt-v' + version + '.zip');
+    const extracted = join(dir, 'release');
+    await mkdir(extracted);
+    if (process.platform === 'win32') execFileSync('tar.exe', ['-xf', archive, '-C', extracted]);
+    else execFileSync('unzip', ['-q', archive, '-d', extracted]);
+    const catalog = JSON.parse(await readFile(join(extracted, '.agents/plugins/marketplace.json'), 'utf8'));
+    assert.equal(catalog.name, 'dmn-workbench');
+    const plugin = resolve(extracted, catalog.plugins[0].source.path);
+    const manifest = JSON.parse(await readFile(join(plugin, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.version, version);
+    const legacy = JSON.parse(await readFile(join(plugin, '.codex-plugin/plugin.json'), 'utf8'));
+    assert.equal(legacy.version, version);
+    const config = JSON.parse(await readFile(join(plugin, legacy.mcpServers), 'utf8'));
+    server = resolve(plugin, config.mcpServers['dmn-workbench'].args[0]);
+  }
+  client = live ? await connectLive(dir, release ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
+  if (!live) {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: dir } }));
+  }
   const { tools } = await client.listTools();
   const opener = tools.find(t => t.name === 'open_dmn');
   const launcher = tools.find(t => t.name === 'open_loan_workbench');
@@ -79,8 +100,8 @@ try {
   // A secure browser origin for crypto.randomUUID and normal iframe storage.
   await page.route('https://workbench.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Host</title>' }));
   await page.goto('https://workbench.test/');
-  async function open(practice = false, fromSidebar = false) {
-    sidebar = fromSidebar;
+  async function open(entry = 'file') {
+    sidebar = entry.startsWith('sidebar');
     let pageHtml = html;
     if (sidebar) {
       // URI retained by the desktop sidebar from a previous installation.
@@ -90,8 +111,8 @@ try {
       assert.equal(cached.contents[0].text, html);
       pageHtml = cached.contents[0].text;
     }
-    const args = practice ? {} : { file };
-    const opened = await client.callTool({ name: practice ? 'open_loan_workbench' : 'open_dmn', arguments: args });
+    const args = entry === 'file' ? { file } : entry === 'example' ? { example: 'loan' } : {};
+    const opened = await client.callTool({ name: entry === 'file' ? 'open_dmn' : 'open_loan_workbench', arguments: args });
     assert.ok(!opened.isError, opened.content[0]?.text);
     await page.evaluate(({ html, args, sidebar }) => {
       document.querySelector('iframe')?.remove();
@@ -118,6 +139,18 @@ try {
       document.body.append(frame);
     }, { html: pageHtml, args, sidebar });
     const frame = page.frames().find(f => f.parentFrame());
+    if (sidebar) {
+      const chooser = frame.getByRole('dialog', { name: 'DMN Workbench' });
+      await chooser.waitFor();
+      if (entry === 'sidebar-file') {
+        await chooser.getByRole('button', { name: 'Open model', exact: true }).click();
+        await frame.getByLabel('Folder or .dmn file').fill(dir);
+        await frame.getByRole('button', { name: 'Open', exact: true }).click();
+        await frame.getByRole('button', { name: name + ' DMN', exact: true }).click();
+      } else if (entry === 'sidebar-recent') {
+        await chooser.getByRole('list', { name: 'Recent models' }).getByRole('button', { name: path, exact: true }).click();
+      } else await chooser.getByRole('button', { name: 'Loan pre-approval' }).click();
+    }
     await frame.waitForFunction(() => window.__workbench?.getState().model || window.__workbench?.getState().loadError);
     assert.equal(await frame.evaluate(() => window.__workbench.getState().loadError), null);
     await frame.waitForFunction(() => window.innerHeight >= 560);
@@ -131,7 +164,8 @@ try {
     assert.ok(!reply.isError, reply.content[0].text);
     return JSON.parse(reply.content[0].text);
   };
-  let frame = await open();
+  let frame = await open(live && !release ? 'file' : 'sidebar-file');
+  assert.equal(await frame.locator('#host-source').textContent(), 'Save writes to ' + path);
   const mark = frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator('[data-assistant-icon="ChatGPT"] image');
   const markUrl = await mark.getAttribute('href');
   const expectedMark = await readFile(join(root, 'src/chatgpt.svg'));
@@ -193,7 +227,7 @@ try {
   const xml = await readFile(path, 'utf8');
   assert.match(xml, /&gt;= 721/);
   assert.match(xml, /Manual underwriting review/);
-  frame = await open();
+  frame = await open(live && !release ? 'file' : 'sidebar-recent');
   assert.equal((await action('get_model_summary')).unsavedChanges, false);
   assert.match(JSON.stringify(await action('get_rule', rule)), /Manual underwriting review/);
   assert.deepEqual(await action('run_tests'), acceptedTests);
@@ -216,18 +250,36 @@ try {
   assert.equal((await action('get_model_summary')).unsavedChanges, true);
   console.log('Loan round trip passed: ' + baseline.total + ' baseline cases, unsaved threshold, contextual Ask, proposed note, review, accept, save and reopen.');
   if (!live) {
-    frame = await open(true);
+    // Choosing another model leaves an unsaved draft intact when the user cancels the switch.
+    await frame.getByRole('button', { name: 'Models', exact: true }).click();
+    await frame.getByRole('button', { name: 'Loan pre-approval' }).click();
+    await frame.getByRole('button', { name: 'Stay here' }).click();
+    assert.equal((await action('get_model_summary')).unsavedChanges, true);
+    const previousEditor = editorId;
+    await frame.getByRole('button', { name: 'Models', exact: true }).click();
+    await frame.getByRole('button', { name: 'Loan pre-approval' }).click();
+    await frame.getByRole('button', { name: 'Go on without saving' }).click();
+    await frame.waitForFunction(() => document.getElementById('host-source').textContent.includes('loan.sqlite') && !document.getElementById('app').inert);
+    assert.notEqual(editorId, previousEditor);
+    const closed = await client.callTool({ name: 'get_model_summary', arguments: { editorId: previousEditor } });
+    assert.ok(closed.isError);
+    assert.equal((await action('get_model_summary')).unsavedChanges, false);
+    assert.equal(await frame.locator('#host-source').textContent(), 'Save writes the loan practice copy to ' + join(dir, 'loan.sqlite'));
     await action('propose_change', proposal);
     await frame.getByRole('button', { name: 'Accept', exact: true }).click();
     await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
     await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
-    await open(true, true);
+    await open('sidebar-loan');
+    assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
+    await open('example');
     assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
     assert.equal(await readFile(path, 'utf8'), external);
+    await open('file');
+    assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
     console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
   }
 } finally {
   await browser?.close();
-  await client.close();
+  await client?.close();
   await rm(dir, { recursive: true, force: true });
 }

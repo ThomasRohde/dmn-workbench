@@ -8,7 +8,8 @@ interface Pending {
 }
 interface Editor {
   key: string;
-  source: 'file' | 'loan';
+  source: 'file' | 'loan' | 'local';
+  path?: string;
   lastSeen: number;
   pending: Pending[];
   wake?: () => void;
@@ -18,21 +19,27 @@ interface Editor {
 export class Sessions {
   private editors = new Map<string, Editor>();
 
-  open(source: Editor['source']) {
+  open(source: Editor['source'], path?: string) {
     this.expire();
     const id = randomUUID(), key = randomUUID();
-    this.editors.set(id, { key, source, lastSeen: Date.now(), pending: [] });
+    this.editors.set(id, { key, source, path, lastSeen: Date.now(), pending: [] });
     return { editorId: id, key };
   }
 
   private expire() {
     for (const [id, editor] of this.editors) {
       if (Date.now() - editor.lastSeen < 60_000) continue;
-      for (const job of [...editor.pending]) job.finish(null, 'The editor disconnected.');
-      editor.wake?.();
-      this.editors.delete(id);
+      this.remove(id, editor);
     }
   }
+
+  private remove(id: string, editor: Editor) {
+    for (const job of [...editor.pending]) job.finish(null, 'The editor disconnected.');
+    editor.wake?.();
+    this.editors.delete(id);
+  }
+
+  close(id: string, key: string) { this.remove(id, this.authenticate(id, key)); }
 
   private editor(id: string) {
     this.expire();

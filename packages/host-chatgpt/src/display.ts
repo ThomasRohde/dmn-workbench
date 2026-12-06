@@ -30,8 +30,8 @@ export function fitEditor(app: App, source: string) {
     try {
       const result = await app.requestDisplayMode({ mode: 'fullscreen' });
       fit(result.mode);
-      if (result.mode !== 'fullscreen') label.textContent = 'Use the expand control next to the workbench title.';
-    } catch { label.textContent = 'Use the expand control next to the workbench title.'; }
+      if (result.mode !== 'fullscreen') button.title = 'Use the expand control next to the workbench title.';
+    } catch { button.title = 'Use the expand control next to the workbench title.'; }
   };
   app.addEventListener('hostcontextchanged', () => fit());
   fit();

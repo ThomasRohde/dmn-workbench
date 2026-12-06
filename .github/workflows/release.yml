@@ -37,7 +37,9 @@ jobs:
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          npm run pack:release -w @dmn-workbench/host-chatgpt
+          gh release create "$GITHUB_REF_NAME" "dmn-workbench-$GITHUB_REF_NAME.zip" "packages/host-chatgpt/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip" --title "DMN Workbench $GITHUB_REF_NAME" --generate-notes --verify-tag
 
   installer:
     name: Build and publish the Windows installer

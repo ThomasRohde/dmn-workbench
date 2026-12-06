@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 
-export async function connectLive(cwd) {
+export async function connectLive(cwd, releaseServer) {
   const child = process.platform === 'win32'
     ? spawn('cmd.exe', ['/d', '/c', 'codex app-server'], { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] })
     : spawn('codex', ['app-server'], { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
@@ -40,10 +40,11 @@ export async function connectLive(cwd) {
   try {
     await rpc('initialize', { clientInfo: { name: 'dmn-workbench-live-test', version: '1' }, capabilities: { experimentalApi: true } });
     send({ method: 'initialized' });
+    const server = releaseServer ? 'dmn-release-check' : 'dmn-workbench';
     const started = await rpc('thread/start', { cwd, ephemeral: true, approvalPolicy: 'on-request', approvalsReviewer: 'auto_review', sandbox: 'read-only',
-      developerInstructions: 'Exercise the installed DMN Workbench plugin using its MCP tools. Only use this plugin for the loan model. Answer the workbench panel when asked. Leave all file writes and proposal acceptance to the person in the editor.' });
+      ...(releaseServer && { config: { ['mcp_servers.' + server]: { command: process.execPath, args: [releaseServer], env: { DMN_WORKBENCH_SAMPLE_DIR: cwd } } } }),
+      developerInstructions: 'Use only the ' + server + ' MCP server for this loan model. Answer the workbench panel when asked. Leave all file writes and proposal acceptance to the person in the editor.' });
     threadId = started.thread.id;
-    const server = 'dmn-workbench';
     const inventory = await rpc('mcpServerStatus/list', { threadId, serverName: server, detail: 'toolsAndAuthOnly' });
     const found = inventory.data.find(s => s.name === server);
     if (!found?.tools.open_dmn) throw new Error('Install the built plugin in the local marketplace before running the live test.');

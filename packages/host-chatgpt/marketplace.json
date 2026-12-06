@@ -1,6 +1,6 @@
 {
-  "name": "dmn-workbench-prototype",
-  "interface": { "displayName": "DMN Workbench prototype" },
+  "name": "dmn-workbench",
+  "interface": { "displayName": "DMN Workbench" },
   "plugins": [{
     "name": "dmn-workbench",
     "source": { "source": "local", "path": "./plugins/dmn-workbench" },

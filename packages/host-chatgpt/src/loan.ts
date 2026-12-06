@@ -7,16 +7,18 @@ import tests from '../../workbench/samples/loan-pre-approval.tests.yaml';
 import wizard from '../../workbench/samples/loan-pre-approval.wizard.yaml';
 
 const name = 'loan-pre-approval.dmn';
+export const dataDir = process.env.DMN_WORKBENCH_SAMPLE_DIR ?? join(homedir(), '.dmn-workbench', 'chatgpt');
+export const practicePath = join(dataDir, 'loan.sqlite');
 let database: DatabaseSync | undefined;
-async function store() {
+export async function store() {
   const { DatabaseSync } = await import('node:sqlite');
   if (database) return database;
-  const dir = process.env.DMN_WORKBENCH_SAMPLE_DIR ?? join(homedir(), '.dmn-workbench', 'chatgpt');
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const db = new DatabaseSync(join(dir, 'loan.sqlite'));
+  mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(practicePath);
   try {
     db.exec('PRAGMA busy_timeout = 3000');
     db.exec('CREATE TABLE IF NOT EXISTS sample (id INTEGER PRIMARY KEY, xml TEXT NOT NULL, revision INTEGER NOT NULL)');
+    db.exec('CREATE TABLE IF NOT EXISTS recent (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE)');
     db.prepare('INSERT OR IGNORE INTO sample VALUES (1, ?, 1)').run(model);
     database = db;
     return db;
@@ -27,7 +29,7 @@ export async function readLoan() {
   const db = await store();
   const saved = db.prepare('SELECT xml, revision FROM sample WHERE id = 1').get()!;
   return {
-    model: name, loan: { content: String(saved.xml), revision: Number(saved.revision) },
+    model: name, destination: practicePath, loan: { content: String(saved.xml), revision: Number(saved.revision) },
     tests: { path: 'loan-pre-approval.tests.yaml', content: tests },
     wizard: { path: 'loan-pre-approval.wizard.yaml', content: wizard },
   };

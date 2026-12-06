@@ -1,6 +1,7 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,13 +41,17 @@ await build({
 });
 
 // Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
-const catalogue = resolve(dist, 'marketplace/.agents/plugins');
-const plugin = resolve(dist, 'marketplace/plugins/dmn-workbench');
+const preview = process.argv.includes('--preview');
+const stage = resolve(dist, preview ? 'marketplace' : 'release-marketplace');
+const catalogue = resolve(stage, '.agents/plugins');
+const plugin = resolve(stage, 'plugins/dmn-workbench');
 await mkdir(catalogue, { recursive: true });
 await mkdir(resolve(plugin, 'dist'), { recursive: true });
 await mkdir(resolve(plugin, 'assets'), { recursive: true });
 await copyFile(resolve(here, '../../plugin/extensions/dmn-workbench/icon.png'), resolve(plugin, 'assets/icon.png'));
-await copyFile(resolve(here, 'marketplace.json'), resolve(catalogue, 'marketplace.json'));
+const marketplace = JSON.parse(await readFile(resolve(here, 'marketplace.json'), 'utf8'));
+if (preview) marketplace.name = 'dmn-workbench-prototype'; // Preserve existing local review installations and pins.
+await writeFile(resolve(catalogue, 'marketplace.json'), JSON.stringify(marketplace, null, 2));
 await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
 for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
 
@@ -54,11 +59,13 @@ for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, n
 const manifestPath = resolve(plugin, 'plugin.json');
 const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
 // Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
-const previous = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
-const stamp = digest(digest(html) + digest(await readFile(resolve(dist, 'server.mjs'))));
-const prefix = manifest.version + '+prototype.';
-manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
-  ? previous.version : prefix + Date.now() + '.h' + stamp;
+if (preview) {
+  const previous = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
+  const stamp = digest(digest(html) + digest(await readFile(resolve(dist, 'server.mjs'))));
+  const prefix = manifest.version + '+prototype.';
+  manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
+    ? previous.version : prefix + Date.now() + '.h' + stamp;
+}
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 const { name, version, description } = manifest;
 await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
@@ -68,3 +75,19 @@ await writeFile(resolve(plugin, '.codex-plugin/plugin.json'), JSON.stringify({
 await writeFile(resolve(plugin, '.mcp.json'), JSON.stringify({
   mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
 }, null, 2));
+
+if (process.argv.includes('--pack')) {
+  if (preview) throw new Error('Release archives require the release marketplace.');
+  const zip = resolve(dist, 'dmn-workbench-chatgpt-v' + version + '.zip');
+  const temp = zip + '.new.zip';
+  await rm(temp, { force: true });
+  const files = ['.agents/plugins/marketplace.json', ...[
+    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html',
+  ].map(file => 'plugins/dmn-workbench/' + file)];
+  try {
+    if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', temp, ...files], { cwd: stage });
+    else execFileSync('zip', ['-q', '-X', temp, ...files], { cwd: stage });
+    await rename(temp, zip);
+  } finally { await rm(temp, { force: true }); }
+  console.log(zip);
+}

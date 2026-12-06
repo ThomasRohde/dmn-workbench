@@ -7,6 +7,7 @@ import { ACTIONS } from '@dmn-workbench/host-core';
 import { ANNOTATIONS } from '../../host-mcp/src/annotations';
 import { Sessions } from './sessions';
 import { readLoan, saveLoan } from './loan';
+import { browseModels, readModel, recentModels, rememberModel, saveModel } from './local-models';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
@@ -57,11 +58,32 @@ serveStdio(() => {
     _meta: { ui: { resourceUri: uri, visibility: ['app'] }, 'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.dmn'] }] } },
   }, ({ file }) => result({ file: file.name }));
   server.registerTool('open_loan_workbench', {
-    title: 'DMN Workbench · Loan pre-approval', icons,
-    description: 'Open the interactive DMN Workbench inside ChatGPT with your local practice copy of Loan pre-approval. Reopening loads its last save.',
-    inputSchema: z.object({}), annotations: ANNOTATIONS.get_model_summary,
+    title: 'DMN Workbench', icons,
+    description: 'Open the model chooser. When the user requests the Loan pre-approval example, set example to loan to open their saved practice copy.',
+    inputSchema: z.object({ example: z.literal('loan').optional() }), annotations: ANNOTATIONS.get_model_summary,
     _meta: { ui: { resourceUri: uri }, 'openai/outputTemplate': uri, 'openai/ui': { entrypoints: [{ type: 'thread' }, { type: 'global' }] } },
-  }, () => result({ model: 'Loan pre-approval', source: 'Local practice copy' }));
+  }, ({ example }) => result(example ? { model: 'Loan pre-approval', source: 'Local practice copy' } : { view: 'Model chooser' }));
+  server.registerTool('recent_models', { inputSchema: z.object({}), _meta: privateUI },
+    async () => attachmentResult(await recentModels()));
+  server.registerTool('browse_models', { inputSchema: z.object({ folder: z.string().optional() }), _meta: privateUI },
+    async ({ folder }) => attachmentResult(await browseModels(folder)));
+  server.registerTool('attach_local_model', { inputSchema: z.object({ path: z.string() }), _meta: privateUI }, async ({ path }) => {
+    const file = readModel(path);
+    const [tests, wizard] = await Promise.all([companion(file.destination, 'tests'), companion(file.destination, 'wizard')]);
+    return attachmentResult({ ...file, tests, wizard, ...sessions.open('local', file.destination) });
+  });
+  server.registerTool('remember_open_model', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
+    const editor = sessions.authenticate(editorId, key);
+    if (editor.path) await rememberModel(editor.path);
+    return result(true);
+  });
+  server.registerTool('save_local_model', {
+    inputSchema: z.object({ ...credentials, content: z.string().max(4_000_000), etag: z.string() }), _meta: privateUI,
+  }, async ({ editorId, key, content, etag }) => {
+    const editor = sessions.authenticate(editorId, key);
+    if (editor.source !== 'local' || !editor.path) throw new Error('Choose a local model before saving.');
+    return result(await saveModel(editor.path, content, etag));
+  });
   server.registerTool('attach_loan', {
     description: 'Attach a workbench page to the saved loan practice copy.', inputSchema: z.object({}), _meta: privateUI,
   }, async () => attachmentResult({ ...await readLoan(), ...sessions.open('loan') }));
@@ -81,8 +103,10 @@ serveStdio(() => {
     const path = meta.success ? meta.data.path : undefined;
     if (!path || !isAbsolute(path) || !path.toLowerCase().endsWith('.dmn')) throw new Error('Open a local .dmn file in the ChatGPT desktop file viewer.');
     const [tests, wizard] = await Promise.all([companion(path, 'tests'), companion(path, 'wizard')]);
-    return attachmentResult({ ...sessions.open('file'), model: basename(path), tests, wizard });
+    return attachmentResult({ ...sessions.open('file', path), destination: path, model: basename(path), tests, wizard });
   });
+  server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
+    ({ editorId, key }) => { sessions.close(editorId, key); return result(true); });
   server.registerTool('next_request', { description: 'Wait for an action addressed to this editor.', inputSchema: z.object(credentials), _meta: privateUI },
     async ({ editorId, key }) => result(await sessions.next(editorId, key)));
   server.registerTool('answer_request', {

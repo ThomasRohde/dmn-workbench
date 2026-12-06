@@ -3,10 +3,12 @@ import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
 import type { AgentRequest, FileEntry, ServerEvents, ServerInfo } from '../../workbench/src/api';
 import { setCompanions } from '../../workbench/src/companions';
-import { buildSnapshot, getState } from '../../workbench/src/store';
+import { buildSnapshot, getState, leaveModel, openFile, setState, toast } from '../../workbench/src/store';
+import { parseDmn } from '../../workbench/src/engine';
 import { stringifyTests } from '../../workbench/src/tests-file';
 import { version } from '../package.json';
 import { fitEditor } from './display';
+import { chooseModel } from './model-picker';
 
 const app = new App({ name: 'DMN Workbench', version }, { availableDisplayModes: ['inline', 'fullscreen'] }, { autoResize: false });
 const extendedMessages = () => app.getHostCapabilities()?.experimental?.['openai/message'] != null;
@@ -24,6 +26,8 @@ type FileProtocol = {
 interface Companion { path: string; content: string }
 interface Attachment {
   editorId: string; key: string; model: string; tests: Companion | null; wizard: Companion | null;
+  destination: string;
+  local?: { content: string; etag: string };
   loan?: { content: string; revision: number };
 }
 let attachment: Attachment;
@@ -42,18 +46,74 @@ async function attach() {
   const input = new Promise<unknown>(resolve => { receive = resolve; });
   app.ontoolinput = params => receive(params.arguments);
   await app.connect();
-  const { file } = z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }).optional() }).parse(await input);
-  fitEditor(app, file ? 'Local DMN file' : 'Loan pre-approval · Local practice copy');
+  const { file, example } = z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }).optional(), example: z.literal('loan').optional() }).parse(await input);
+  fitEditor(app, 'Choose a model');
   if (file) {
     if (!app.getHostCapabilities()?.experimental?.['openai/resource']) throw new Error('This client does not support local file editors.');
     uri = file.resourceUri;
     attachment = await tool<Attachment>('attach_editor');
     if (attachment.model !== file.name) throw new Error('The active file changed. Reopen the editor.');
   } else {
-    attachment = await tool<Attachment>('attach_loan');
-    document.title = 'Loan pre-approval · Local practice copy';
+    attachment = example ? await tool<Attachment>('attach_loan') : (await pick(false))!;
+    const models = document.querySelector<HTMLButtonElement>('#host-models')!;
+    models.hidden = false;
+    models.onclick = async () => {
+      if (getState().saving) { toast('Wait for Save to finish.'); return; }
+      if (getState().proposal) { toast('Accept or reject the current proposal before switching models.'); return; }
+      models.disabled = true;
+      try {
+        const next = await pick(true);
+        if (next) leaveModel('switch models', () => switchModel(next));
+      } finally { models.disabled = false; }
+    };
   }
+  showDestination();
   await publishEditor();
+}
+let switching = false;
+async function switchModel(next: Attachment) {
+  if (switching || getState().saving) return;
+  switching = true;
+  const root = document.getElementById('app')!;
+  root.inert = true;
+  try {
+    // Saving in the confirmation dialog can change the very document being reopened.
+    if (next.destination === attachment.destination) next = await openSelection(next.local ? next.destination : undefined);
+    const previous = attachment;
+    attachment = next;
+    void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
+    const info = getState().info;
+    setState({ asks: [], ask: null, answerOpen: false, decided: [], proposalOptions: [], wizardBuild: null,
+      info: info && { ...info, workspace: next.model } });
+    showDestination();
+    await openFile(next.model);
+    await rememberOpenModel();
+    await publishEditor();
+  } catch (error) { toast((error as Error).message, 'error'); }
+  finally { root.inert = false; switching = false; }
+}
+async function openSelection(path?: string) {
+  if (!path) return tool<Attachment>('attach_loan');
+  const selected = await tool<Attachment>('attach_local_model', { path });
+  const parsed = parseDmn(selected.local!.content);
+  if (!parsed.model) throw new Error(parsed.issues[0]?.message ?? 'This file could not be opened as DMN.');
+  return selected;
+}
+function pick(cancel: boolean) {
+  return chooseModel<Attachment>({
+    cancel, recent: () => tool('recent_models'), browse: folder => tool('browse_models', { folder }),
+    open: openSelection,
+  });
+}
+async function rememberOpenModel() {
+  if (attachment.loan || !getState().model || getState().loadError) return;
+  const { editorId, key } = attachment;
+  await tool('remember_open_model', { editorId, key }).catch(() => toast('Could not update Recent models.', 'error'));
+}
+function showDestination() {
+  document.title = attachment.model + ' · DMN Workbench';
+  document.getElementById('host-source')!.textContent =
+    (attachment.loan ? 'Save writes the loan practice copy to ' : 'Save writes to ') + attachment.destination;
 }
 async function publishEditor() {
   if (app.getHostCapabilities()?.updateModelContext) await app.updateModelContext({
@@ -77,6 +137,7 @@ export async function listFiles(): Promise<FileEntry[]> {
 export async function listModelIndex() { return []; }
 export async function readFileOrNull(path: string) {
   if (path === attachment.model) {
+    if (attachment.local) return { path, content: attachment.local.content, mtime: 0 };
     if (attachment.loan) return { path, content: attachment.loan.content, mtime: attachment.loan.revision };
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
     const data = reply.contents.find(c => c.uri === uri);
@@ -97,13 +158,19 @@ export async function readFile(path: string) {
 export async function writeFile(path: string, content: string) {
   if (path !== attachment.model) {
     if (path === attachment.tests?.path && content === attachment.tests.content) return { path, mtime: 0 };
-    throw new Error('This prototype saves edits to the open DMN file only.');
+    throw new Error('This host saves edits to the open DMN file only.');
   }
   // The shared save writes XML first. Check all companions before committing any part of the save.
   const state = getState();
   if (state.sidecar !== state.sidecarSaved || (!state.testsError && (state.tests.cases.length || attachment.tests) &&
     stringifyTests(state.tests, attachment.model) !== attachment.tests?.content)) {
     throw new Error('This editor can save DMN only. Undo changes to tests or the wizard sidecar before saving.');
+  }
+  if (attachment.local) {
+    const { editorId, key, local } = attachment;
+    const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: local.etag });
+    attachment.local = { content, etag: saved.etag };
+    return { path, mtime: 0 };
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
@@ -153,20 +220,26 @@ export function connectEvents(events: ServerEvents) {
   let active = true;
   async function listen() {
     await ready();
+    await rememberOpenModel();
     while (active) {
       const auth = { editorId: attachment.editorId, key: attachment.key };
       try {
         const request = await tool<AgentRequest | null>('next_request', auth);
-        if (!request || !active) continue;
+        if (!request || !active || auth.editorId !== attachment.editorId) continue;
+        if (switching) {
+          await tool('answer_request', { ...auth, id: request.id, error: 'The editor is switching models. Ask again once it opens.' });
+          continue;
+        }
         let response;
         try { response = { value: await action(request) }; }
         catch (error) { response = { error: (error as Error).message }; }
         await tool('answer_request', { ...auth, id: request.id, ...response });
       } catch (error) {
         // A sleeping window can outlive its stdio server. Rebind the page, preserving its draft and save revision.
-        if (String(error).includes('This editor is closed')) {
-          const renewed = await tool<Attachment>(attachment.loan ? 'attach_loan' : 'attach_editor').catch(() => null);
-          if (renewed?.model === attachment.model) {
+        if (auth.editorId === attachment.editorId && String(error).includes('This editor is closed')) {
+          const renewed = await (attachment.local ? tool<Attachment>('attach_local_model', { path: attachment.destination }) :
+            tool<Attachment>(attachment.loan ? 'attach_loan' : 'attach_editor')).catch(() => null);
+          if (auth.editorId === attachment.editorId && renewed?.destination === attachment.destination) {
             attachment.editorId = renewed.editorId;
             attachment.key = renewed.key;
             await publishEditor();
