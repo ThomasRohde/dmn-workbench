@@ -1,4 +1,4 @@
-import { readFile, lstat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
@@ -11,6 +11,7 @@ import { readLoan } from './loan';
 import { recentModels, rememberModel } from './storage';
 import { browseModels, readModel, saveModel } from './local-models';
 import { buildWizardFile, openWizardFile } from './wizard-file';
+import { exportFolderFile, folderIndex, openFolderExport, readFolderFile, removeFolderSidecar, writeFolderFile } from './folder';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
@@ -26,23 +27,9 @@ const readEditor = (requested: URL) => ({
 });
 const privateUI = { ui: { visibility: ['app'] } };
 const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value ?? null) }] });
-// Companions and the private page key are for the iframe. Keep them out of model-visible tool content.
+// File content and the private page key are for the iframe. Keep them out of model-visible tool content.
 const attachmentResult = (value: unknown) => ({ content: [], _meta: { 'dmn-workbench/attachment': value } });
 const credentials = { editorId: z.string().uuid(), key: z.string().uuid() };
-
-async function companion(modelPath: string, kind: 'tests' | 'wizard') {
-  for (const ending of ['yaml', 'yml']) {
-    const path = modelPath.slice(0, -4) + '.' + kind + '.' + ending;
-    try {
-      const stat = await lstat(path);
-      if (!stat.isFile() || stat.size > 4_000_000) throw new Error('Companion must be a regular file under 4 MB.');
-      return { path: basename(path), content: await readFile(path, 'utf8') };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
-  }
-  return null;
-}
 
 function extend(server: McpServer) {
   server.registerResource('editor', uri, { mimeType }, readEditor);
@@ -69,8 +56,7 @@ function extend(server: McpServer) {
     async ({ folder }) => attachmentResult(await browseModels(folder)));
   server.registerTool('attach_local_model', { inputSchema: z.object({ path: z.string() }), _meta: privateUI }, async ({ path }) => {
     const file = readModel(path);
-    const [tests, wizard] = await Promise.all([companion(file.destination, 'tests'), companion(file.destination, 'wizard')]);
-    return attachmentResult({ ...file, tests, wizard, ...sessions.open('local', file.destination) });
+    return attachmentResult({ ...file, ...sessions.open('local', file.destination) });
   });
   server.registerTool('remember_open_model', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
     const editor = sessions.authenticate(editorId, key);
@@ -100,26 +86,46 @@ function extend(server: McpServer) {
   });
 
   server.registerTool('attach_editor', {
-    description: 'Attach one workbench page to its local DMN file and read its companions.',
+    description: 'Attach one workbench page to its local DMN file.',
     inputSchema: z.object({}), _meta: privateUI,
   }, async (_args, ctx) => {
     const meta = z.object({ path: z.string() }).safeParse(ctx.mcpReq._meta?.['openai/resource']);
     const path = meta.success ? meta.data.path : undefined;
     if (!path || !isAbsolute(path) || !path.toLowerCase().endsWith('.dmn')) throw new Error('Open a local .dmn file in the ChatGPT desktop file viewer.');
-    const [tests, wizard] = await Promise.all([companion(path, 'tests'), companion(path, 'wizard')]);
-    return attachmentResult({ ...sessions.open('file', path), destination: path, model: basename(path), tests, wizard });
+    return attachmentResult({ ...sessions.open('file', path), destination: path, model: basename(path) });
   });
   // The user builds the HTML file with the button of the Wizard view. The file comes from the saved model and sidecar.
   server.registerTool('build_wizard_file', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
     const editor = sessions.authenticate(editorId, key);
     if (!editor.path) throw new Error('Choose a model before the build.');
-    return result(await buildWizardFile(editor.path, editor.source === 'loan' ? (await readLoan()).wizard : undefined));
+    return result(await buildWizardFile(editor.path));
   });
   server.registerTool('open_wizard_file', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
     const editor = sessions.authenticate(editorId, key);
     if (!editor.path) throw new Error('Choose a model first.');
     return result(await openWizardFile(editor.path));
   });
+  // The files next to the open model: tests, wizard sidecar, imported models and export files (see folder.ts).
+  const open = (editorId: string, key: string) => {
+    const { path } = sessions.authenticate(editorId, key);
+    if (!path) throw new Error('Choose a model first.');
+    return path;
+  };
+  const name = z.string().min(1).max(260);
+  server.registerTool('folder_index', { inputSchema: z.object(credentials), _meta: privateUI },
+    async ({ editorId, key }) => attachmentResult(await folderIndex(open(editorId, key))));
+  server.registerTool('folder_read', { inputSchema: z.object({ ...credentials, path: name }), _meta: privateUI },
+    async ({ editorId, key, path }) => attachmentResult({ file: await readFolderFile(open(editorId, key), path) }));
+  server.registerTool('folder_write', {
+    inputSchema: z.object({ ...credentials, path: name, content: z.string().max(4_000_000), etag: z.string().nullable() }), _meta: privateUI,
+  }, async ({ editorId, key, path, content, etag }) => result(await writeFolderFile(open(editorId, key), path, content, etag)));
+  server.registerTool('folder_remove_sidecar', { inputSchema: z.object({ ...credentials, path: name, etag: z.string().nullable() }), _meta: privateUI },
+    async ({ editorId, key, path, etag }) => result(await removeFolderSidecar(open(editorId, key), path, etag)));
+  server.registerTool('folder_export', {
+    inputSchema: z.object({ ...credentials, kind: z.string(), content: z.string().max(24_000_000) }), _meta: privateUI,
+  }, async ({ editorId, key, kind, content }) => result(await exportFolderFile(open(editorId, key), kind, content)));
+  server.registerTool('folder_open_export', { inputSchema: z.object({ ...credentials, path: name }), _meta: privateUI },
+    async ({ editorId, key, path }) => result(await openFolderExport(open(editorId, key), path)));
   server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
     ({ editorId, key }) => { sessions.close(editorId, key); return result(true); });
   server.registerTool('next_request', { description: 'Wait for an action addressed to this editor.', inputSchema: z.object(credentials), _meta: privateUI },
@@ -138,49 +144,17 @@ function extend(server: McpServer) {
   }, async ({ editorId, requestId, text }) => result(await sessions.call(editorId, 'answer_workbench', { requestId, text })));
 
 }
-const unsupported = new Set(['open_file', 'list_models', 'create_model', 'build_wizard', 'preview_wizard', 'propose_test_cases']);
-const companionOperations = new Set(['add_test_case', 'update_test_case', 'remove_test_case', 'set_sidecar', 'remove_sidecar']);
-// Keep the shared DMN operation fields but advertise only operations this editor can save.
-function modelOnlySchema(schema: Record<string, unknown>) {
-  const copy = structuredClone(schema);
-  type Node = { description?: string; properties?: Record<string, Node>; items?: Node; enum?: string[] };
-  const fields = copy.properties as Record<string, Node>;
-  delete fields.tests;
-  delete fields.sidecar;
-  const alternative = fields.alternatives.items!.properties!;
-  delete alternative.tests;
-  delete alternative.sidecar;
-  fields.alternatives.description = 'Two to four DMN-only alternatives with a title and operations or DMN XML.';
-  const op = fields.operations.items!.properties!.op;
-  const supported = op.enum!.filter(name => !companionOperations.has(name));
-  // Keep the readable rejection from checkModelProposal for a client sending an older operation.
-  delete op.enum;
-  op.description = 'DMN operation. Supported names: ' + supported.join(', ');
-  fields.operations.description = 'Ordered edits to the selected DMN model.';
-  return copy;
-}
-
-function checkModelProposal(input: Record<string, unknown>) {
-  for (const draft of [input, ...(Array.isArray(input.alternatives) ? input.alternatives : [])]) {
-    if (draft && ('tests' in draft || 'sidecar' in draft ||
-      (Array.isArray(draft.operations) && draft.operations.some((op: { op?: string }) => companionOperations.has(op?.op ?? ''))))) {
-      throw new Error('Tests and wizard companions are read-only. Propose DMN edits and describe companion changes in the chat.');
-    }
-  }
-}
-
+const unsupported = new Set(['open_file', 'list_models', 'create_model', 'build_wizard', 'preview_wizard']);
 const workbench: ActionSource = {
   scopedResources: true,
   actionList: ACTIONS.filter(a => !unsupported.has(a.name)).map(action => {
-    const schema = action.name === 'propose_change' ? modelOnlySchema(action.inputSchema!) : action.inputSchema ?? {};
+    const schema = action.inputSchema ?? {};
     return { ...action,
-      ...(action.name === 'propose_change' && { description: 'Propose DMN model edits for review. Use operations or DMN XML, including alternatives. Tests and wizard companions are read-only.' }),
       inputSchema: { ...schema, type: 'object',
         properties: { ...schema.properties as object, editorId: { type: 'string', description: 'The editorId supplied by the open workbench.' } },
         required: [...(schema.required as string[] ?? []), 'editorId'] },
       run: async input => {
         const { editorId, ...args } = input as Record<string, unknown>;
-        if (action.name === 'propose_change') checkModelProposal(args);
         return sessions.call(String(editorId), action.name, args);
       },
     };
@@ -189,5 +163,5 @@ const workbench: ActionSource = {
 const skills = await loadSkills([fileURLToPath(new URL('./skills/', import.meta.url))]);
 const prompts = PROMPTS.filter(prompt => ['explain_decision', 'why_failed', 'check_coverage'].includes(prompt.name));
 const instructions = DEFAULT_INSTRUCTIONS
-  + '\nUse the editorId supplied by the active workbench. Tests and wizard companions are read-only here. Suggest companion changes as text. Only the user saves.';
+  + '\nUse the editorId supplied by the active workbench. A proposal can change the model, its test cases and its wizard sidecar. The user accepts or rejects it, and only the user saves.';
 serveStdio(context => buildServer({ workbench, version, instructions, skills, extend, icons, prompts }, context.era));

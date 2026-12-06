@@ -14,8 +14,16 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 ## ChatGPT desktop preview
 
-- Extract common queue, timeout, file-size and conflict-checked replacement rules into host-core where both transports can reuse them.
-- Evaluate writing test and wizard companions, workspace imports and exports. Keep acceptance and save explicit.
+Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app, as
+version 1.3.0. It stays a preview in `docs/stability.md`. Done: the folder of the model is the workspace (tests and
+sidecar are saved, imports from the folder, Export). Each part is checked in the real ChatGPT app.
+
+- Next: a new model from the page, and the assistant actions `list_models`, `open_file`, `create_model`,
+  `build_wizard` and `preview_wizard`.
+- Then: the page follows changes of the files on disk; no host sets `readOnlyCompanions` any more, so remove the flag
+  from the page; the web page and the skills say what the plugin can do.
+- Models in the folders below the folder of the model are not found as imports (the other hosts search the whole workspace).
+- The model file still has its own save rules in `local-models.ts`. Use the tagged write of host-core (`folder-files.ts`) there too, and extract the queue and timeout rules where both transports can reuse them.
 - The ChatGPT app keeps the page of a plugin for each version number, also after a restart. A test build must have a version number of its own (for example `1.2.4-test.1`: change it in `plugin.json` and `.codex-plugin/plugin.json` of the marketplace folder before `codex plugin add`), and the release after a test must have a higher number. A page address with a hash of the content would make this safe.
 - The live wizard of the Wizard view (1.2.3) is a frame in the page, and the page reads the window of that frame. It works in the real ChatGPT app on Windows (checked on 6 December 2026 with a build of pull request 124: the wizard shows and goes to step 1). If a later app version or another chat host shows the page without `allow-same-origin`, the read fails and the view says that the preview could not load; then the frame needs messages (`postMessage`) in place of direct calls.
 - Check app-only tool visibility in desktop and CLI, and pinned page restoration when tool input is delayed or absent.

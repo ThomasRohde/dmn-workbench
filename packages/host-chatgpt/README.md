@@ -23,18 +23,21 @@ Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update,
 
 The bar above the editor shows the full save destination. **Models** brings back the chooser. When switching with unsaved edits, choose to save, discard or stay. A conflicting save keeps the draft open. Opening a local file through ChatGPT’s DMN file viewer also supports saving through its versioned file handle. If the desktop client opens a file link as plain text, use **Open model** from the sidebar.
 
-The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. The Wizard view shows the live wizard next to the read-only sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. **Build HTML file** writes `<name>.wizard.html` next to the model, from the saved model and sidecar, and **Open the file** opens it in your browser. An imported model must be in the folder of the model. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, the host preview of a built wizard, and exports. When a client offers an inline card, **Open fullscreen** expands it.
+The folder of the model is its workspace. The plugin reads and saves the tests file and the wizard sidecar of the model there (`<name>.tests.yaml` and `<name>.wizard.yaml`, also with `.yml`). You can add, change and remove test cases, save the values of a wizard run as a test case, and edit, make or remove the sidecar. **Save** writes the model, the tests and the sidecar. A file that another program changed since the editor read it is not replaced: Save tells you, and your changes stay open. For the loan example, the tests and the sidecar are written one time next to the practice copy.
+
+A model can import the models that are in its folder. The plugin does not go into the folders below it. **Export** writes the diagram (PNG or SVG) and the documentation (HTML or Markdown) next to the model.
+
+The Wizard view shows the live wizard next to the sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. **Build HTML file** writes `<name>.wizard.html` next to the model, from the saved model and sidecar, and **Open the file** opens it in your browser. The host preview of a built wizard requires the standalone workbench. When a client offers an inline card, **Open fullscreen** expands it.
 
 ## Assistant actions in the preview
 
-The MCP server exposes the shared guides through the Skills extension and `read_skill`. Each editor supplies its own ID for tools and model resources. `list_imports` describes declarations in the open model. Resolving imports requires a workspace.
+The MCP server exposes the shared guides through the Skills extension and `read_skill`. Each editor supplies its own ID for tools and model resources. `list_imports` gives the imports of the open model and the models of its folder. A proposal (`propose_change`, `propose_test_cases`) can change the model, its test cases and its wizard sidecar. The user accepts or rejects it, and only the user saves.
 
 | Omitted action | Reason |
 |---|---|
 | `list_models` | The chooser browses local files for the user. The assistant has access to the selected editor. |
 | `open_file` | The user selects a file through the chooser or file viewer. |
 | `create_model` | The preview edits existing project files or the bundled practice copy. |
-| `propose_test_cases` | Save writes DMN XML. Tests and wizard companions can be read and validated. Proposals that change them are refused before review. |
 | `build_wizard` | The user builds the HTML file with the button of the Wizard view. The assistant cannot start a build that writes a file. |
 | `preview_wizard` | The stand-in host page for a built wizard requires the standalone workbench. The Wizard view shows the live wizard. |
 

@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- ChatGPT desktop preview: the tests and the wizard sidecar of a model can be changed and are saved, as in the
+  Copilot canvas and the desktop app. This includes "Save as test case" in the Wizard view, a new or removed
+  sidecar, and proposals of the assistant that change test cases or the sidecar (`propose_test_cases`, and
+  `propose_change` with test or sidecar operations). A file that another program changed is not replaced.
+- ChatGPT desktop preview: a model can import the models that are in its folder.
+- ChatGPT desktop preview: Export writes the diagram and the documentation next to the model.
+
 ## [1.2.3] - 2026-12-06
 
 Version 1.2.2 was not released. A test build had that number, and the ChatGPT app keeps the page of a
