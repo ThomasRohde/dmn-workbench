@@ -7,7 +7,9 @@
     "com.openai": {
       "interface": {
         "displayName": "DMN Workbench",
-        "shortDescription": "Edit and test DMN decision models"
+        "shortDescription": "Edit and test DMN decision models",
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png"
       }
     }
   }

@@ -8,8 +8,10 @@ import { ANNOTATIONS } from '../../host-mcp/src/annotations';
 import { Sessions } from './sessions';
 import { readLoan, saveLoan } from './loan';
 import { version } from '../package.json';
+import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
 const sessions = new Sessions();
+const icons = [{ src: workbenchIcon, mimeType: 'image/png', sizes: ['64x64'] }];
 const uri = 'ui://dmn-workbench/editor.html';
 const mimeType = 'text/html;profile=mcp-app';
 // An open server can outlive its installation directory when Desktop updates the plugin.
@@ -39,7 +41,7 @@ async function companion(modelPath: string, kind: 'tests' | 'wizard') {
 }
 
 serveStdio(() => {
-  const server = new McpServer({ name: 'dmn-workbench', version }, {
+  const server = new McpServer({ name: 'dmn-workbench', version, icons }, {
     instructions: 'Use the editorId supplied by the active workbench. Read its current model before proposing. Only the user accepts or rejects proposals and saves. Never edit the open files directly.',
   });
   server.registerResource('editor', uri, { mimeType }, readEditor);
@@ -50,12 +52,12 @@ serveStdio(() => {
       return readEditor(requested);
     });
   server.registerTool('open_dmn', {
-    title: 'DMN Workbench', description: 'Open the DMN file selected by the user in its workbench.',
+    title: 'DMN Workbench', icons, description: 'Open the DMN file selected by the user in its workbench.',
     inputSchema: z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }) }),
     _meta: { ui: { resourceUri: uri, visibility: ['app'] }, 'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.dmn'] }] } },
   }, ({ file }) => result({ file: file.name }));
   server.registerTool('open_loan_workbench', {
-    title: 'DMN Workbench · Loan pre-approval',
+    title: 'DMN Workbench · Loan pre-approval', icons,
     description: 'Open the interactive DMN Workbench inside ChatGPT with your local practice copy of Loan pre-approval. Reopening loads its last save.',
     inputSchema: z.object({}), annotations: ANNOTATIONS.get_model_summary,
     _meta: { ui: { resourceUri: uri }, 'openai/outputTemplate': uri, 'openai/ui': { entrypoints: [{ type: 'thread' }, { type: 'global' }] } },

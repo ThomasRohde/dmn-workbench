@@ -31,6 +31,10 @@ try {
   const launcher = tools.find(t => t.name === 'open_loan_workbench');
   assert.ok(launcher._meta['openai/ui'].entrypoints.some(e => e.type === 'global'));
   assert.equal(launcher._meta.ui.resourceUri, 'ui://dmn-workbench/editor.html');
+  const workbenchIcon = await readFile(resolve(root, '../../plugin/extensions/dmn-workbench/icon.png'));
+  const expectedIcons = [{ src: 'data:image/png;base64,' + workbenchIcon.toString('base64'), mimeType: 'image/png', sizes: ['64x64'] }];
+  assert.deepEqual(launcher.icons, expectedIcons);
+  assert.deepEqual(opener.icons, expectedIcons);
   assert.deepEqual(opener._meta['openai/ui'].entrypoints, [{ type: 'file', extensions: ['.dmn'] }]);
   assert.deepEqual(tools.find(t => t.name === 'attach_editor')._meta.ui.visibility, ['app']);
   const resource = await client.readResource({ uri: opener._meta.ui.resourceUri });

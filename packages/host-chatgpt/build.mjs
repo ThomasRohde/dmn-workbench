@@ -35,7 +35,7 @@ const digest = value => createHash('sha256').update(value).digest('hex').slice(0
 await writeFile(resolve(dist, 'editor.html'), html);
 await build({
   ...shared, entryPoints: ['src/server.ts'], outfile: 'dist/server.mjs', platform: 'node', target: 'node22', format: 'esm',
-  loader: { '.dmn': 'text', '.yaml': 'text' },
+  loader: { '.dmn': 'text', '.yaml': 'text', '.png': 'dataurl' },
   banner: { js: 'import {createRequire} from "node:module";const require=createRequire(import.meta.url);' },
 });
 
@@ -44,6 +44,8 @@ const catalogue = resolve(dist, 'marketplace/.agents/plugins');
 const plugin = resolve(dist, 'marketplace/plugins/dmn-workbench');
 await mkdir(catalogue, { recursive: true });
 await mkdir(resolve(plugin, 'dist'), { recursive: true });
+await mkdir(resolve(plugin, 'assets'), { recursive: true });
+await copyFile(resolve(here, '../../plugin/extensions/dmn-workbench/icon.png'), resolve(plugin, 'assets/icon.png'));
 await copyFile(resolve(here, 'marketplace.json'), resolve(catalogue, 'marketplace.json'));
 await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
 for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
