@@ -46,6 +46,8 @@ quote. This data is an addition. The mark is still there, and it still decides.
 
 ## The actions for an assistant
 
+The ChatGPT desktop preview exposes a subset of these actions for a single selected model.
+
 The names of the actions, their fields and the names of the operations of `propose_change` are the list in
 [copilot-actions.md](copilot-actions.md). The promise:
 
@@ -81,6 +83,7 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 | GitHub Copilot app, version 1.1.30 | The canvas extension starts in a second way for this version. It stays until a 1.x version says in the change log that 1.5 is the oldest app. |
 | Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. Since version 1.1 the app updates itself: each release has the update list `latest.yml` and the installer under the name `DMN-Workbench-Setup-<version>.exe`, so that an app of an older 1.x version finds it. |
 | Desktop app for Linux (x64), since version 1.1 | The AppImage and the deb package of each release. The AppImage updates itself, with the update list `latest-linux.yml`. Tests start the app on Linux, but the project has no Linux computer where a person looks at it. |
+| ChatGPT desktop plugin, starting with the release that first includes its ZIP | Preview outside the 1.x stability promise. Any version may change or remove this host with an entry in the changelog. |
 | A browser, Microsoft Teams, SharePoint | The built wizard (see above). |
 
 ## What is not promised
@@ -97,6 +100,11 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 
 These are the limits that a new user meets first. The full list is in [TODO.md](../TODO.md), part "Later".
 
+- **ChatGPT desktop preview.** Save writes the selected DMN file. Test and wizard companions are read-only.
+  The editor refuses a rename that would also change either companion. Use the standalone workbench for that rename.
+  The preview reads import declarations but cannot resolve workspace imports, build or preview a wizard, or export.
+  It omits `list_models`, `open_file`, `create_model`, `propose_test_cases`, `build_wizard` and `preview_wizard`.
+  See the [host guide](../packages/host-chatgpt/README.md#assistant-actions-in-the-preview) for the reason for each.
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
   functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
   field fits its type (the field counts as null), where the standard asks for null.

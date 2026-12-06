@@ -120,7 +120,7 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
   }, { hoverTime: 350 });
 
   const extensions: Extension[] = [
-    Prec.highest(keymap.of([
+    opts.readOnly ? EditorState.transactionFilter.of(tr => tr.docChanged && !tr.annotation(external) ? [] : tr) : Prec.highest(keymap.of([
       { key: 'Mod-z', run: () => { opts.onUndo(); return true; }, preventDefault: true },
       { key: 'Mod-y', run: () => { opts.onRedo(); return true; }, preventDefault: true },
       { key: 'Mod-Shift-z', run: () => { opts.onRedo(); return true; }, preventDefault: true },
@@ -148,7 +148,8 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
     tooltips({ parent: opts.parent.ownerDocument.body }),
     EditorView.lineWrapping,
     EditorState.readOnly.of(!!opts.readOnly),
-    EditorView.contentAttributes.of({ 'aria-label': 'Wizard sidecar, YAML', spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
+    EditorView.editable.of(!opts.readOnly),
+    EditorView.contentAttributes.of({ 'aria-label': 'Wizard sidecar, YAML', ...(opts.readOnly && { 'aria-readonly': 'true', tabindex: '0' }), spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' }),
     EditorView.updateListener.of(u => {
       if (u.docChanged && !u.transactions.some(tr => tr.annotation(external))) opts.onChange(u.state.doc.toString());
       if (u.selectionSet || u.docChanged || u.focusChanged) opts.onCursor?.(u.state.selection.main.head);

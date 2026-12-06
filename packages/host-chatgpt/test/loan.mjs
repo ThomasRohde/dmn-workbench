@@ -1,0 +1,360 @@
+/** A browser plus the packaged stdio MCP server. The parent iframe host implements ChatGPT's file and active-chat methods. */
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, copyFile, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync, execSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { createHash } from 'node:crypto';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { connectLive } from './live-client.mjs';
+
+const root = fileURLToPath(new URL('../', import.meta.url));
+let chromium;
+try { ({ chromium } = await import('playwright')); }
+catch { ({ chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'loader.cjs'))('playwright')); }
+const dir = await mkdtemp(join(tmpdir(), 'dmn-chatgpt-'));
+const stem = 'loan-pre-approval', name = stem + '.dmn', path = join(dir, name);
+const sampleDir = join(dir, 'practice');
+const file = { name, resourceUri: 'host-resource://loan' };
+const live = process.argv.includes('--live');
+const release = process.argv.includes('--release');
+let browser, client;
+try {
+  for (const suffix of ['.dmn', '.tests.yaml', '.wizard.yaml']) {
+    await copyFile(resolve(root, '../workbench/samples', stem + suffix), join(dir, stem + suffix));
+  }
+  const companionPath = join(dir, stem + '.tests.yaml');
+  const companion = (await readFile(companionPath, 'utf8')).replace(/^model:[^\n]*\n/m, '');
+  await writeFile(companionPath, companion);
+  let server = join(root, 'dist/server.mjs');
+  if (release) {
+    const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const archive = join(root, 'dist', 'dmn-workbench-chatgpt-v' + version + '.zip');
+    const extracted = join(dir, 'release');
+    await mkdir(extracted);
+    if (process.platform === 'win32') execFileSync('tar.exe', ['-xf', archive, '-C', extracted]);
+    else execFileSync('unzip', ['-q', archive, '-d', extracted]);
+    const catalog = JSON.parse(await readFile(join(extracted, '.agents/plugins/marketplace.json'), 'utf8'));
+    assert.equal(catalog.name, 'dmn-workbench');
+    const plugin = resolve(extracted, catalog.plugins[0].source.path);
+    const manifest = JSON.parse(await readFile(join(plugin, 'plugin.json'), 'utf8'));
+    assert.equal(manifest.version, version);
+    const legacy = JSON.parse(await readFile(join(plugin, '.codex-plugin/plugin.json'), 'utf8'));
+    assert.equal(legacy.version, version);
+    const config = JSON.parse(await readFile(join(plugin, legacy.mcpServers), 'utf8'));
+    server = resolve(plugin, config.mcpServers['dmn-workbench'].args[0]);
+  }
+  client = live ? await connectLive(dir, release ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
+  if (!live) {
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: sampleDir } }));
+  }
+  const { tools } = await client.listTools();
+  const skill = await client.callTool({ name: 'read_skill', arguments: { name: 'policy-to-dmn' } });
+  assert.ok(!skill.isError && skill.content[0].text.includes('clause'));
+  const opener = tools.find(t => t.name === 'open_dmn');
+  const launcher = tools.find(t => t.name === 'open_loan_workbench');
+  assert.ok(launcher._meta['openai/ui'].entrypoints.some(e => e.type === 'global'));
+  assert.equal(launcher._meta.ui.resourceUri, 'ui://dmn-workbench/editor.html');
+  const workbenchIcon = await readFile(resolve(root, '../../plugin/extensions/dmn-workbench/icon.png'));
+  const expectedIcons = [{ src: 'data:image/png;base64,' + workbenchIcon.toString('base64'), mimeType: 'image/png', sizes: ['64x64'] }];
+  assert.deepEqual(launcher.icons, expectedIcons);
+  assert.deepEqual(opener.icons, expectedIcons);
+  assert.deepEqual(opener._meta['openai/ui'].entrypoints, [{ type: 'file', extensions: ['.dmn'] }]);
+  assert.deepEqual(tools.find(t => t.name === 'attach_editor')._meta.ui.visibility, ['app']);
+  const resource = await client.readResource({ uri: opener._meta.ui.resourceUri });
+  assert.equal(resource.contents[0].mimeType, 'text/html;profile=mcp-app');
+  const html = resource.contents[0].text;
+  browser = await chromium.launch({ ...(process.platform === 'win32' ? { channel: 'msedge' } : {}), headless: true });
+  const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
+  page.on('pageerror', err => console.error(err.message));
+  let editorId, sent, turn, sidebar = false;
+  const tag = text => createHash('sha256').update(text).digest('hex');
+  async function host(method, params) {
+    if (method === 'ui/initialize') return {
+      protocolVersion: params.protocolVersion, hostInfo: { name: 'ChatGPT host fixture', version: '1' },
+      hostCapabilities: { serverTools: {}, serverResources: {}, message: {}, updateModelContext: {}, experimental: { 'openai/resource': {}, 'openai/message': {} } },
+      hostContext: { displayMode: sidebar ? 'fullscreen' : 'inline', availableDisplayModes: sidebar ? ['fullscreen'] : ['inline', 'fullscreen'], theme: 'light', platform: 'desktop' },
+    };
+    if (method === 'resources/read') {
+      assert.equal(params.uri, file.resourceUri);
+      const text = await readFile(path, 'utf8');
+      return { contents: [{ uri: params.uri, text, _meta: { 'openai/resource': { writable: true, etag: tag(text) } } }] };
+    }
+    if (method === 'openai/resources/write') {
+      assert.equal(params.uri, file.resourceUri);
+      const actual = tag(await readFile(path, 'utf8'));
+      if (params.ifMatch !== actual) return { outcome: 'conflict', etag: actual };
+      await writeFile(path, params.text);
+      return { outcome: 'saved', etag: tag(params.text) };
+    }
+    if (method === 'tools/call') return client.callTool({ ...params, _meta: { 'openai/resource': { path } } });
+    if (method === 'ui/update-model-context') {
+      editorId = params.content[0].text.match(/editorId ([\w-]+)/)[1];
+      return {};
+    }
+    if (method === 'ui/message') {
+      sent = params;
+      if (live) turn = await client.sendMessage(params.content[0].text);
+      return {};
+    }
+    throw new Error('Unsupported host method ' + method);
+  }
+  await page.exposeFunction('hostRequest', host);
+  // A secure browser origin for crypto.randomUUID and normal iframe storage.
+  await page.route('https://workbench.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Host</title>' }));
+  await page.goto('https://workbench.test/');
+  async function open(entry = 'file') {
+    sidebar = entry.startsWith('sidebar');
+    let pageHtml = html;
+    if (sidebar) {
+      // URI retained by the desktop sidebar from a previous installation.
+      const savedUri = 'ui://dmn-workbench/editor-cd829ef934f8.html';
+      const cached = await client.readResource({ uri: savedUri });
+      assert.equal(cached.contents[0].uri, savedUri);
+      assert.equal(cached.contents[0].text, html);
+      pageHtml = cached.contents[0].text;
+    }
+    const args = entry === 'file' ? { file } : entry === 'example' ? { example: 'loan' } : {};
+    const opened = await client.callTool({ name: entry === 'file' ? 'open_dmn' : 'open_loan_workbench', arguments: args });
+    assert.ok(!opened.isError, opened.content[0]?.text);
+    await page.evaluate(({ html, args, sidebar }) => {
+      document.querySelector('iframe')?.remove();
+      const frame = document.createElement('iframe');
+      frame.style.cssText = sidebar ? 'width:100%;height:93vh;border:0' : 'width:720px;height:150px;border:0';
+      window.onmessage = async e => {
+        if (e.source !== frame.contentWindow || !e.data?.method) return;
+        const { method, params, id } = e.data;
+        const send = msg => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...msg }, '*');
+        if (method === 'ui/notifications/initialized') {
+          send({ method: 'ui/notifications/tool-input', params: { arguments: args } });
+        } else if (method === 'ui/notifications/size-changed') {
+          if (params.height) frame.style.height = params.height + 'px';
+        } else if (method === 'ui/request-display-mode') {
+          frame.style.cssText = 'width:100%;height:93vh;border:0';
+          send({ id, result: { mode: params.mode } });
+          send({ method: 'ui/notifications/host-context-changed', params: { displayMode: params.mode } });
+        } else if (id !== undefined) {
+          try { send({ id, result: await window.hostRequest(method, params) }); }
+          catch (error) { send({ id, error: { code: -32000, message: error.message } }); }
+        }
+      };
+      frame.srcdoc = html;
+      document.body.append(frame);
+    }, { html: pageHtml, args, sidebar });
+    const frame = page.frames().find(f => f.parentFrame());
+    if (sidebar) {
+      const chooser = frame.getByRole('dialog', { name: 'DMN Workbench' });
+      await chooser.waitFor();
+      if (entry === 'sidebar-file') {
+        await chooser.getByRole('button', { name: 'Open model', exact: true }).click();
+        await frame.getByLabel('Folder or .dmn file').fill(dir);
+        await frame.getByRole('button', { name: 'Open', exact: true }).click();
+        await frame.getByRole('button', { name: name + ' DMN', exact: true }).click();
+      } else if (entry === 'sidebar-recent') {
+        await chooser.getByRole('list', { name: 'Recent models' }).getByRole('button', { name: path, exact: true }).click();
+      } else await chooser.getByRole('button', { name: 'Loan pre-approval' }).click();
+    }
+    await frame.waitForFunction(() => window.__workbench?.getState().model || window.__workbench?.getState().loadError);
+    assert.equal(await frame.evaluate(() => window.__workbench.getState().loadError), null);
+    await frame.waitForFunction(() => window.innerHeight >= 560);
+    if (sidebar) assert.equal(await frame.locator('#host-expand').isHidden(), true);
+    else await frame.getByRole('button', { name: 'Open fullscreen' }).click();
+    await frame.waitForFunction(() => window.innerWidth > 1000 && window.innerHeight > 800);
+    return frame;
+  }
+  const action = async (name, args = {}) => {
+    const reply = await client.callTool({ name, arguments: { editorId, ...args } });
+    assert.ok(!reply.isError, reply.content[0].text);
+    return JSON.parse(reply.content[0].text);
+  };
+  let frame = await open(live && !release ? 'file' : 'sidebar-file');
+  assert.equal(await frame.locator('#host-source').textContent(), 'Save writes to ' + path);
+  const mark = '[data-assistant-icon="ChatGPT"]';
+  await frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator(mark + ' path').waitFor();
+  assert.equal(await frame.locator(mark + ' image').count(), 0);
+  await frame.locator('.rail-head .cp-btn ' + mark + ' path').waitFor();
+  await frame.getByRole('button', { name: 'Go to', exact: true }).click();
+  await frame.locator('.goto-input').fill('ChatGPT');
+  await frame.locator('.goto-list ' + mark + ' path').first().waitFor();
+  await page.keyboard.press('Escape');
+  const original = await readFile(path, 'utf8');
+  const summary = await action('get_model_summary');
+  assert.ok(summary.name && summary.elements && !summary.summary);
+  assert.ok((await action('get_selection')).view);
+  if (!live) {
+    const prompts = await client.listPrompts();
+    assert.ok(prompts.prompts.some(p => p.name === 'explain_decision'));
+    assert.ok(!prompts.prompts.some(p => p.name === 'add_limit_tests'));
+    const imported = await action('list_imports');
+    assert.equal(imported.file, name);
+    const uri = 'dmn-workbench://open/' + editorId + '/model.dmn';
+    assert.match((await client.readResource({ uri })).contents[0].text, /definitions/);
+  }
+  const { total, passed, failed } = summary.tests;
+  if (!live) {
+    const { dmn } = await action('get_model_xml');
+    const renamed = dmn.replaceAll('name="Applicant"', 'name="Borrower"');
+    assert.notEqual(renamed, dmn);
+    const response = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Rename Applicant', dmn: renamed } });
+    assert.ok(response.isError);
+    assert.match(response.content[0].text, /wizard companions are read-only/);
+    assert.equal((await action('get_proposal_status')).waiting, null);
+  }
+  const baseline = { total, passed, failed };
+  assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
+  if (!live) {
+    const snapshot = () => frame.evaluate(() => {
+      const { rev, undo, tests, sidecar } = window.__workbench.getState();
+      return { rev, undo: undo.length, tests, sidecar };
+    });
+    const before = await snapshot();
+    await frame.locator('[data-node="in_applicant"] .node-label').click();
+    await page.keyboard.press('F2');
+    await frame.locator('input.node-rename').fill('Borrower');
+    await page.keyboard.press('Enter');
+    await frame.getByText('This edit would change the read-only tests', { exact: false }).waitFor();
+    assert.match(await frame.locator('[data-node="in_applicant"] .node-label').textContent(), /Applicant/);
+    assert.equal((await action('get_model_summary')).unsavedChanges, false);
+    assert.equal(await frame.locator('.rail').getByRole('button', { name: /^(Add case|Case|Copy case .*|Delete case .*)$/ }).count(), 0);
+    await frame.getByRole('button', { name: /^View case / }).first().click();
+    const dialog = frame.locator('.case-dialog');
+    await dialog.getByText('Expected results', { exact: true }).first().waitFor();
+    assert.equal(await dialog.locator('input, textarea, [contenteditable=true]').count(), 0);
+    await dialog.getByRole('button', { name: 'Done' }).click();
+    const toggleWizard = async () => {
+      await frame.locator('[data-layout-menu]').click();
+      await frame.locator('[data-tile-view="wizard"]').click();
+      if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
+    };
+    await toggleWizard();
+    const yaml = frame.locator('[aria-label="Wizard sidecar, YAML"]');
+    await yaml.waitFor();
+    assert.equal(await frame.locator('.wv-frame, [data-build]').count(), 0);
+    assert.equal(await yaml.getAttribute('contenteditable'), 'false');
+    await yaml.press('x');
+    assert.deepEqual(await snapshot(), before);
+    await toggleWizard();
+  }
+  await frame.locator('[data-node="d_risk"] .shape').click();
+  const cell = frame.locator('.cell[data-r="0"][data-c="0"]').first();
+  await cell.click();
+  await page.keyboard.press('Enter');
+  await frame.locator('.cell.editing .cm-content').waitFor();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('>= 721');
+  await page.keyboard.press('Enter');
+  const rule = { element: 'Credit risk category', rule: 1 };
+  assert.match(JSON.stringify(await action('get_rule', rule)), />= 721/);
+  assert.equal((await action('get_model_summary')).unsavedChanges, true);
+  await cell.click();
+  await page.keyboard.press('Shift+F10');
+  await frame.locator('.cp-menu [data-action="explain-rule"]').click();
+  await frame.waitForFunction(() => ['chat', 'answered'].includes(window.__workbench.getState().asks.at(-1)?.status));
+  assert.deepEqual(sent._meta['openai/message'], { target: 'active', send: true });
+  assert.ok(sent.content[0].text.includes(editorId) && sent.content[0].text.includes('>= 721'));
+  assert.doesNotMatch(sent.content[0].text, /invoke_canvas_action/);
+  const requestId = sent.content[0].text.match(/requestId ([\w-]+)/)[1];
+  if (live) await client.waitTurn(turn);
+  else await action('answer_workbench', { requestId, text: 'The current unsaved threshold is 721.' });
+  assert.equal(await frame.evaluate(() => window.__workbench.getState().asks.at(-1).status), 'answered');
+  assert.match(await frame.locator('.answer').innerText(), /721/);
+  await frame.locator('.answer button[aria-label^="Close"]').first().click();
+  await frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().click();
+  await frame.locator('[data-preset="free"]').click();
+  await frame.locator('#ask-text').fill('Keep my threshold. Propose setting the annotation of rule 1 of Credit risk category to exactly "Manual underwriting review".');
+  await frame.getByRole('button', { name: 'Send to ChatGPT' }).click();
+  await frame.waitForFunction(() => window.__workbench.getState().asks.length === 2);
+  assert.match(sent.content[0].text, /Manual underwriting review/);
+  const proposal = { title: 'Document underwriting review', operations: [{ op: 'set_cell', decision: rule.element, rule: 1, column: 1, part: 'annotation', text: 'Manual underwriting review' }] };
+  if (live) await client.waitTurn(turn);
+  else await action('propose_change', proposal);
+  const review = frame.locator('section.proposal');
+  await review.locator('.proposal-facts button').click();
+  assert.match(await review.locator('.proposal-list').innerText(), /Credit risk category: rule 1/);
+  assert.match(await frame.locator('.focus.proposed').innerText(), /Manual underwriting review/);
+  assert.match(await review.innerText(), /Tests with this change/);
+  if (process.env.SHOTS) await frame.locator('#app').screenshot({ path: join(process.env.SHOTS, 'chatgpt-loan.png') });
+  assert.equal(await readFile(path, 'utf8'), original);
+  await review.getByRole('button', { name: 'Accept', exact: true }).click();
+  assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');
+  assert.equal(await readFile(path, 'utf8'), original);
+  assert.ok(!tools.some(t => t.name === 'propose_test_cases'));
+  const unsupported = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Read-only tests',
+    alternatives: [{ title: 'Add a case', operations: [{ op: 'add_test_case', name: 'New case', inputs: {}, expect: {} }] }, proposal] } });
+  assert.ok(unsupported.isError);
+  assert.match(unsupported.content[0].text, /read-only/);
+  assert.equal((await action('get_proposal_status')).waiting, null);
+  const acceptedTests = await action('run_tests');
+  await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.rev === s.savedRev || s.toast?.kind === 'error'; });
+  const xml = await readFile(path, 'utf8');
+  assert.equal(await readFile(companionPath, 'utf8'), companion);
+  assert.match(xml, /&gt;= 721/);
+  assert.match(xml, /Manual underwriting review/);
+  frame = await open(live && !release ? 'file' : 'sidebar-recent');
+  assert.equal((await action('get_model_summary')).unsavedChanges, false);
+  assert.match(JSON.stringify(await action('get_rule', rule)), /Manual underwriting review/);
+  assert.deepEqual(await action('run_tests'), acceptedTests);
+  // A proposal can also be declined. An intervening disk edit must survive a later Save.
+  await action('propose_change', { ...proposal, operations: [{ ...proposal.operations[0], text: 'Declined change' }] });
+  await frame.getByRole('button', { name: 'Reject', exact: true }).click();
+  assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'rejected');
+  await frame.locator('[data-node="d_risk"] .shape').click();
+  await frame.locator('.cell[data-r="0"][data-c="0"]').first().click();
+  await page.keyboard.press('Enter');
+  await frame.locator('.cell.editing .cm-content').waitFor();
+  await page.keyboard.press('Control+a');
+  await page.keyboard.type('>= 722');
+  await page.keyboard.press('Enter');
+  const external = xml + '\n<!-- concurrent save -->\n';
+  await writeFile(path, external);
+  await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await frame.waitForFunction(() => window.__workbench.getState().toast?.text.includes('changed on disk'));
+  assert.equal(await readFile(path, 'utf8'), external);
+  assert.equal((await action('get_model_summary')).unsavedChanges, true);
+  console.log('Loan round trip passed: ' + baseline.total + ' baseline cases, unsaved threshold, contextual Ask, proposed note, review, accept, save and reopen.');
+  if (!live) {
+    // Choosing another model leaves an unsaved draft intact when the user cancels the switch.
+    await frame.getByRole('button', { name: 'Models', exact: true }).click();
+    await frame.getByRole('button', { name: 'Loan pre-approval' }).click();
+    await frame.getByRole('button', { name: 'Stay here' }).click();
+    assert.equal((await action('get_model_summary')).unsavedChanges, true);
+    const previousEditor = editorId;
+    await frame.getByRole('button', { name: 'Models', exact: true }).click();
+    await frame.getByRole('button', { name: 'Loan pre-approval' }).click();
+    await frame.getByRole('button', { name: 'Go on without saving' }).click();
+    await frame.waitForFunction(() => document.getElementById('host-source').textContent.includes('Save writes the loan practice copy') && !document.getElementById('app').inert);
+    assert.notEqual(editorId, previousEditor);
+    const closed = await client.callTool({ name: 'get_model_summary', arguments: { editorId: previousEditor } });
+    assert.ok(closed.isError);
+    assert.equal((await action('get_model_summary')).unsavedChanges, false);
+    assert.equal(await frame.locator('#host-source').textContent(), 'Save writes the loan practice copy to ' + join(sampleDir, name));
+    await action('propose_change', proposal);
+    await frame.getByRole('button', { name: 'Accept', exact: true }).click();
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
+    await open('sidebar-loan');
+    assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
+    await open('example');
+    assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
+    assert.equal(await readFile(path, 'utf8'), external);
+    const renamedTests = 'model: previous-filename.dmn\n' + companion;
+    await writeFile(companionPath, renamedTests);
+    frame = await open('file');
+    assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
+    await action('propose_change', { ...proposal, operations: [{ ...proposal.operations[0], text: 'Renamed project' }] });
+    await frame.getByRole('button', { name: 'Accept', exact: true }).click();
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
+    assert.match(await readFile(path, 'utf8'), /Renamed project/);
+    assert.equal(await readFile(companionPath, 'utf8'), renamedTests);
+    console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
+  }
+} finally {
+  await browser?.close();
+  await client?.close();
+  await rm(dir, { recursive: true, force: true });
+}

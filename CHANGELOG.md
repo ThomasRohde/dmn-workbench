@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+- Added a ChatGPT desktop preview for opening local DMN files, asking about unsaved edits and reviewing proposals before saving.
+
 ## [1.1.1] - 2026-12-06
 
 ### Fixed

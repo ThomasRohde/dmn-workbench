@@ -1,3 +1,4 @@
+import { snapshotAnswer } from './snapshot';
 /**
  * One open workbench: a small HTTP server on 127.0.0.1 that
  *   - serves the built workbench UI,
@@ -206,9 +207,9 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     return pageState;
   };
   const actions: Workbench['actions'] = {
-    async get_model_summary() { const s = await needState(); return { file: s.file, unsavedChanges: s.unsavedChanges, engine: s.engine, ...s.summary, tests: s.tests, proposal: s.proposal, decidedProposals: s.decidedProposals }; },
-    async get_selection() { const s = await needState(); return { file: s.file, view: s.view, ...s.selection }; },
-    async get_proposal_status() { const s = await needState(); return { waiting: s.proposal, decided: s.decidedProposals }; },
+    async get_model_summary() { return snapshotAnswer('get_model_summary', await needState()); },
+    async get_selection() { return snapshotAnswer('get_selection', await needState()); },
+    async get_proposal_status() { return snapshotAnswer('get_proposal_status', await needState()); },
     async list_models() { return { workspace: root, models: await listModels(root) }; },
     async build_wizard() {
       const s = await needState();

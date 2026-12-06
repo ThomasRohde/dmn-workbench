@@ -3,12 +3,13 @@
  * context menu of the Map, the table and the test rail), the request box, and the small parts of the proposal bar
  * and the answer panel. Every place uses these parts, so that Copilot looks and works the same everywhere.
  */
+import { chatName } from '../chat-name';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import './copilot.css';
 import { useStore, getState, openAsk, pickProposal, testCounts, type AskEntry, type State } from '../store';
 import { Dialog } from '../components/Dialogs';
-import { IconClose, IconSpark } from '../components/icons';
+import { IconClose, IconAssistant } from '../components/icons';
 import { TextFileButton } from '../components/TextFile';
 import { actionById, actionPrompt, actionsFor, actionsForAll, answerNote, labelOf, requestOf, targetLabel, tipOf, type CopilotAction, type Expects, type Target } from './actions';
 import { closeDraft, closeMenu, getUi, openMenu, runAction, sendAction, setCopilotHidden, useUi } from './ui';
@@ -20,7 +21,7 @@ const svg = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke:
 const IconText = () => <svg {...svg}><rect x="2.5" y="2.5" width="11" height="11" rx="1.5" /><path d="M5 6h6M5 8.500h6M5 11h3.500" /></svg>;
 const IconCaret = () => <svg {...svg} width="12" height="12"><path d="m4 6 4 4 4-4" /></svg>;
 
-const PEEK = 'Show the text for Copilot before it is sent';
+const PEEK = `Show the text for ${chatName} before it is sent`;
 type Targets = Target[] | (() => Target[]);
 const list = (t: Targets) => (typeof t === 'function' ? t() : t);
 
@@ -30,7 +31,7 @@ export function CopilotItem({ action, target, onDone }: { action: CopilotAction;
   return (
     <div class="cp-row" role="none">
       <button role="menuitem" class="cp-item" data-action={action.id} title={tipOf(action, target)} onClick={e => { e.stopPropagation(); onDone?.(); runAction(action, target, e.shiftKey); }}>
-        <IconSpark /><span>{label}</span>
+        <IconAssistant /><span>{label}</span>
       </button>
       <button role="menuitem" class="cp-peek" tabIndex={-1} data-peek={action.id} aria-label={`${PEEK}: ${label}`} title={PEEK + ' (Shift Enter)'} onClick={e => { e.stopPropagation(); onDone?.(); runAction(action, target, true); }}><IconText /></button>
     </div>
@@ -51,7 +52,7 @@ export function CopilotInline({ actionId, target, variant = 'btn', label }: { ac
     <span class={`cp-inline cp-${variant}`}>
       <button class={variant === 'link' ? 'link cp-go' : variant === 'icon' ? 'btn ghost sm icon cp-go' : 'btn sm cp-go'} data-action={action.id} aria-label={variant === 'icon' ? text : undefined} title={tipOf(action, target)}
         onClick={e => { e.stopPropagation(); runAction(action, target, e.shiftKey); }}>
-        <IconSpark />{variant !== 'icon' && <span>{text}</span>}
+        <IconAssistant />{variant !== 'icon' && <span>{text}</span>}
       </button>
       {variant !== 'icon' && <button class="cp-peek" data-peek={action.id} aria-label={`${PEEK}: ${text}`} title={PEEK} onClick={e => { e.stopPropagation(); runAction(action, target, true); }}><IconText /></button>}
     </span>
@@ -66,12 +67,12 @@ export function CopilotButton({ targets, label, cls = 'btn ghost sm', about, tit
   const now = list(targets);
   if (!actionsForAll(s, now).length) return null;
   const what = about ?? (now[0] ? targetLabel(s, now[0]) : 'this');
-  const name = `Copilot actions for ${what}`;
+  const name = `${chatName} actions for ${what}`;
   return (
     <button class={`${cls}${label ? '' : ' icon'} cp-btn`} aria-haspopup="menu" aria-label={name} title={title ?? `${name}. Each one sends a ready-made request.`}
       onMouseDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
       onClick={e => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; openMenu(el, { label: name, targets: list(targets), returnTo: el }); }}>
-      <IconSpark />{label && <span>{label}</span>}{label && <IconCaret />}
+      <IconAssistant />{label && <span>{label}</span>}{label && <IconCaret />}
     </button>
   );
 }
@@ -155,12 +156,12 @@ function Menu() {
         </button>
       ))}
       {actions.length > 0 && (
-        <div class={`cp-section${m.items.length ? ' sep' : ''}`} role="group" aria-label="Copilot">
-          <div class="cp-section-head"><IconSpark /><b>Copilot</b><span class="cp-about" title={about}>{about}</span></div>
+        <div class={`cp-section${m.items.length ? ' sep' : ''}`} role="group" aria-label={chatName}>
+          <div class="cp-section-head"><IconAssistant /><b>{chatName}</b><span class="cp-about" title={about}>{about}</span></div>
           {top.map(x => <CopilotItem key={x.action.id} action={x.action} target={x.target} />)}
           {rest.length > 0 && !more && <button role="menuitem" class="cp-plain cp-more" aria-expanded="false" onClick={e => { e.stopPropagation(); setMore(true); }}><span class="cp-noicon" /><span>More…</span><small>{rest.length}</small></button>}
           {more && <div data-rest role="none">{rest.map(x => <CopilotItem key={x.action.id} action={x.action} target={x.target} />)}</div>}
-          <button role="menuitem" class="cp-plain cp-other" title="Open Ask Copilot and write your own request about this (Ctrl I)" onClick={() => { closeMenu(false); openAsk(askContextOf(m.targets[0])); }}><span class="cp-noicon" /><span>Ask something else…</span></button>
+          <button role="menuitem" class="cp-plain cp-other" title={`Open Ask ${chatName} and write your own request about this (Ctrl I)`} onClick={() => { closeMenu(false); openAsk(askContextOf(m.targets[0])); }}><span class="cp-noicon" /><span>Ask something else…</span></button>
         </div>
       )}
     </div>
@@ -190,9 +191,9 @@ function Draft() {
     await sendAction(action, d.target, typed, request);
   };
   return (
-    <Dialog label={`Copilot: ${label}`} cls="ask-dialog cp-dialog" onClose={closeDraft}>
+    <Dialog label={`${chatName}: ${label}`} cls="ask-dialog cp-dialog" onClose={closeDraft}>
       <header class="dialog-head">
-        <IconSpark /><h2>{label}</h2>
+        <IconAssistant /><h2>{label}</h2>
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label="Close" title="Close (Esc)" onClick={closeDraft}><IconClose /></button>
       </header>
@@ -213,16 +214,16 @@ function Draft() {
         </div>
         <div class="ask-context">
           <span class="muted small">{answerNote(action.expects)}</span>
-          <button class="link small" aria-expanded={show} onClick={() => setShow(!show)}>{show ? 'Hide the text for Copilot' : 'Show the text for Copilot'}</button>
+          <button class="link small" aria-expanded={show} onClick={() => setShow(!show)}>{show ? `Hide the text for ${chatName}` : `Show the text for ${chatName}`}</button>
         </div>
-        {show && <pre class="ask-pre" tabIndex={0} aria-label="The text that goes to Copilot">{actionPrompt(s, action, d.target, typed, 'r…', request || '(your request)')}</pre>}
-        {!connected && <p class="banner warn inline" role="status"><b>Not connected to Copilot.</b> This is the workbench on its own (the dev server). You can make the request and see its text, but it is not sent.</p>}
+        {show && <pre class="ask-pre" tabIndex={0} aria-label={`The text that goes to ${chatName}`}>{actionPrompt(s, action, d.target, typed, 'r…', request || '(your request)')}</pre>}
+        {!connected && <p class="banner warn inline" role="status"><b>Not connected to {chatName}.</b> This is the workbench on its own (the dev server). You can make the request and see its text, but it is not sent.</p>}
       </div>
       <footer class="dialog-foot">
         <span class="muted small">Ctrl Enter sends.</span>
         <span class="grow" />
         <button class="btn" onClick={closeDraft}>Cancel</button>
-        <button class="btn primary" disabled={!canSend} onClick={send}>{sending ? 'Sending' : connected ? 'Send to Copilot' : 'Make the request'}</button>
+        <button class="btn primary" disabled={!canSend} onClick={send}>{sending ? 'Sending' : connected ? `Send to ${chatName}` : 'Make the request'}</button>
       </footer>
     </Dialog>
   );
@@ -248,7 +249,7 @@ export function CopilotHost() {
 export function ProposalSource({ s }: { s: State }) {
   const src = s.proposal?.source;
   if (!src) return null;
-  return <span class="cp-source" data-source={src.actionId ?? ''}><IconSpark />Answer to your request: {src.title}</span>;
+  return <span class="cp-source" data-source={src.actionId ?? ''}><IconAssistant />Answer to your request: {src.title}</span>;
 }
 
 /** When Copilot gave several ways: the choices. The one that is picked shows in the model, and Accept takes that one. */
@@ -292,11 +293,11 @@ export function AskSource({ a }: { a: AskEntry }) {
   if (!a.about && a.status === 'offline') return null;
   return (
     <div class="cp-ask-source">
-      {a.about && <p class="muted small" data-about><IconSpark />About {a.about}. {a.expects ? answerNote(a.expects as Expects) : ''}</p>}
+      {a.about && <p class="muted small" data-about><IconAssistant />About {a.about}. {a.expects ? answerNote(a.expects as Expects) : ''}</p>}
       {a.status !== 'offline' && (
         <>
-          <button class="link small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the text for Copilot' : 'Show the text for Copilot'}</button>
-          {open && <pre class="ask-pre" tabIndex={0} aria-label="The text that went to Copilot">{a.prompt}</pre>}
+          <button class="link small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? `Hide the text for ${chatName}` : `Show the text for ${chatName}`}</button>
+          {open && <pre class="ask-pre" tabIndex={0} aria-label={`The text that went to ${chatName}`}>{a.prompt}</pre>}
         </>
       )}
     </div>
@@ -307,8 +308,8 @@ export function AskSource({ a }: { a: AskEntry }) {
 export function CopilotSetting(): ComponentChildren {
   const { hidden } = useUi();
   return (
-    <label class="check cp-setting" title="Without the mark, the menus, the toolbars and the editors show no Copilot actions. The Ask Copilot button at the top stays.">
-      <input type="checkbox" checked={!hidden} onChange={e => setCopilotHidden(!(e.target as HTMLInputElement).checked)} />Show Copilot actions in menus
+    <label class="check cp-setting" title={`Without the mark, the menus, the toolbars and the editors show no ${chatName} actions. The Ask ${chatName} button at the top stays.`}>
+      <input type="checkbox" checked={!hidden} onChange={e => setCopilotHidden(!(e.target as HTMLInputElement).checked)} />Show {chatName} actions in menus
     </label>
   );
 }

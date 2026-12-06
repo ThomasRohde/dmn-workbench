@@ -3,6 +3,7 @@
  * the Copilot actions in menus. It also has the one function that sends an action (`sendAction`), so that every
  * entry point gives the same kind of request and the same result handling.
  */
+import { chatName } from '../chat-name';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { getState, sendPrompt, selectCase, type State } from '../store';
@@ -102,12 +103,12 @@ export function runAction(action: CopilotAction, target: Target, peek = false) {
 
 /** The Copilot entries of the Go to palette: every action for what is selected now. */
 export function paletteItems(s: State): { key: string; kind: string; label: string; hint: string; run: () => void }[] {
-  const toggle = { key: 'copilot:setting', kind: 'copilot', label: ui.hidden ? 'Copilot: show the Copilot actions in menus' : 'Copilot: hide the Copilot actions in menus', hint: 'Setting', run: () => setCopilotHidden(!ui.hidden) };
+  const toggle = { key: 'copilot:setting', kind: 'copilot', label: ui.hidden ? `${chatName}: show the ${chatName} actions in menus` : `${chatName}: hide the ${chatName} actions in menus`, hint: 'Setting', run: () => setCopilotHidden(!ui.hidden) };
   if (!s.model || !hasChat()) return [];
   if (ui.hidden) return [toggle];
   const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
   return [
-    ...actionsForAll(s, selectionTargets(s)).map(({ action, target }) => ({ key: 'copilot:' + action.id, kind: 'copilot', label: 'Copilot: ' + labelOf(s, action, target), hint: cap(targetLabel(s, target)), run: () => runAction(action, target) })),
+    ...actionsForAll(s, selectionTargets(s)).map(({ action, target }) => ({ key: 'copilot:' + action.id, kind: 'copilot', label: `${chatName}: ` + labelOf(s, action, target), hint: cap(targetLabel(s, target)), run: () => runAction(action, target) })),
     toggle,
   ];
 }

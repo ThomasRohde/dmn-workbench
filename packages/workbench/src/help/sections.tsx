@@ -2,6 +2,7 @@
  * The text of the Help view, section by section. Plain English: short sentences, one idea in each,
  * the same word for the same thing. Describe only what the workbench does.
  */
+import { chatName } from '../chat-name';
 import { hasThemeSelector } from '../theme';
 import type { ComponentChildren } from 'preact';
 import { BUILTIN_NAMES } from '../engine';
@@ -113,7 +114,7 @@ const SECTIONS: HelpSection[] = [
         <p>The workbench opens a DMN file (<File>.dmn</File>) of your workspace. You change the model on the screen. The decision engine runs all test cases again after every change. So you see at once what a change does.</p>
         <p>Next to the model there can be two more files. The tests file has the test cases. The wizard sidecar has the wording of a questionnaire that is made from the model. <a href="#help-files" data-help-go="files">Files and saving</a> says more.</p>
         {hasChat()
-          ? <p>Copilot can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-copilot" data-help-go="copilot">Copilot</a> says more.</p>
+          ? <p>{chatName} can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-copilot" data-help-go="copilot">{chatName}</a> says more.</p>
           : <p>An assistant that you connect can read the model, check it and propose changes. You accept or reject each proposal. <a href="#help-assistant" data-help-go="assistant">Assistants</a> says more.</p>}
 
         <Sub id="intro-screen">The screen</Sub>
@@ -123,7 +124,7 @@ const SECTIONS: HelpSection[] = [
             <li><b>The Map.</b> The decisions, the inputs and the lines between them. Here you build the structure.</li>
             <li><b>Focus.</b> The editor for the node that is selected: its table or its formula, and why the result came out.</li>
             <li><b>The test rail.</b> The test cases, in the view Tests. The selected case gives the values that you see on the Map and in Focus.</li>
-            <li><b>The top bar.</b> The file name, and then buttons with an icon: Undo, Redo, Save, Export, the layout, the keyboard shortcuts, Go to{hasChat() ? ', Ask Copilot' : ''} and Run tests. Hold the mouse over a button to read its name.</li>
+            <li><b>The top bar.</b> The file name, and then buttons with an icon: Undo, Redo, Save, Export, the layout, the keyboard shortcuts, Go to{hasChat() ? `, Ask ${chatName}` : ''} and Run tests. Hold the mouse over a button to read its name.</li>
           </ol>
         } />
         <dl class="hp-defs">
@@ -166,7 +167,7 @@ const SECTIONS: HelpSection[] = [
         <TinyTable policy="U" inputs={['Applicant.credit score', 'Applicant.age']} outputs={['Credit risk category']} hit={1}
           rules={[['>= 720', '-', '"Low"'], ['[620..720)', '>= 25', '"Medium"'], ['[620..720)', '< 25', '"High"'], ['< 620', '-', '"High"']]}
           caption="The table of “Credit risk category” in the loan sample. For the credit score 668 and the age 34, rule 2 gives the result. A dash means: any value." />
-        {hasChat() && <Note>You can also start from a text. Press <Ui>Ask Copilot</Ui> and choose <Ui>Build a model from a policy text</Ui>. Copilot proposes the inputs, the decisions, the tables and the test cases.</Note>}
+        {hasChat() && <Note>You can also start from a text. Press <Ui>Ask {chatName}</Ui> and choose <Ui>Build a model from a policy text</Ui>. {chatName} proposes the inputs, the decisions, the tables and the test cases.</Note>}
       </>
     ),
   },
@@ -329,7 +330,7 @@ const SECTIONS: HelpSection[] = [
         <ul>
           <li>Each gap is said in plain English. <Ui>Add a rule for this gap</Ui> makes a rule with the input cells filled in. You give it a result.</li>
           <li>Each overlap names its rules. <Ui>Show rules …</Ui> marks them in the table.</li>
-          {hasChat() && <li><Ui>Ask Copilot to fix the table</Ui> sends the list to Copilot.</li>}
+          {hasChat() && <li><Ui>Ask {chatName} to fix the table</Ui> sends the list to {chatName}.</li>}
         </ul>
         <Note tone="warn">The check works when the input cells compare with fixed values, such as <Code>&gt;= 620</Code> or <Code>"High"</Code>. When a cell uses another name or a function, the pill says that the table cannot be checked, and why.</Note>
 
@@ -338,7 +339,7 @@ const SECTIONS: HelpSection[] = [
         <ul>
           <li>The rule that gives the result is green and has a check mark in place of its number. Other rules that match are light green.</li>
           <li>The line under the table says it in words: “Why "Medium"? Rule 2 matched. …” with the input values that made the rule match.</li>
-          <li>When the test case expects another result, a red line says what it expects and what came out.{hasChat() && <> <Ui>Ask Copilot why</Ui> starts a request about it.</>}</li>
+          <li>When the test case expects another result, a red line says what it expects and what came out.{hasChat() && <> <Ui>Ask {chatName} why</Ui> starts a request about it.</>}</li>
         </ul>
 
         <Sub id="focus-feel">FEEL expressions</Sub>
@@ -469,7 +470,7 @@ const SECTIONS: HelpSection[] = [
           <li><b>An expected list or group</b> shows as people read it. <Ui>Use the result</Ui> takes the result of the model. <Ui>Edit</Ui> opens the value as a table or as fields. <Ui>Do not check</Ui> removes the expected value. When the check fails, <Ui>What differs?</Ui> opens the result beside the expected value.</li>
           <li>Changes apply at once. <Keys k="Ctrl|Z" /> takes them back.</li>
         </ul>
-        {hasChat() && <p>A failed case has a button with the Copilot icon: <Ui>Ask Copilot why this case fails</Ui>. Copilot finds out if the model or the case is wrong.</p>}
+        {hasChat() && <p>A failed case has a button with the {chatName} icon: <Ui>Ask {chatName} why this case fails</Ui>. {chatName} finds out if the model or the case is wrong.</p>}
 
         <Sub id="tests-file">The tests file</Sub>
         <p>The cases are saved in a YAML file next to the model. For <File>loan-pre-approval.dmn</File> it is <File>loan-pre-approval.tests.yaml</File>.</p>
@@ -595,31 +596,31 @@ results:
   },
   // ------------------------------------------------------------------ 8
   {
-    id: 'copilot', title: 'Copilot', about: 'Ask Copilot, the ready-made requests, proposals, and what the agent can do.',
-    subs: [{ id: 'copilot-ask', title: 'Ask Copilot' }, { id: 'copilot-menus', title: 'Copilot where you work' }, { id: 'copilot-requests', title: 'The ready-made requests' }, { id: 'copilot-proposals', title: 'Proposals' }, { id: 'copilot-actions', title: 'What Copilot can do' }],
+    id: 'copilot', title: chatName, about: `Ask ${chatName}, the ready-made requests, proposals, and what the agent can do.`,
+    subs: [{ id: 'copilot-ask', title: `Ask ${chatName}` }, { id: 'copilot-menus', title: `${chatName} where you work` }, { id: 'copilot-requests', title: 'The ready-made requests' }, { id: 'copilot-proposals', title: 'Proposals' }, { id: 'copilot-actions', title: `What ${chatName} can do` }],
     body: () => (
       <>
-        <Sub id="copilot-ask">Ask Copilot</Sub>
-        <p>Press <Ui>Ask Copilot</Ui>, the button with the Copilot icon in the top bar, or <Keys k="Ctrl|I" />. A window opens with requests that fit what is selected. Choose one, change the text if you want, and send it. <Keys k="Ctrl|Enter" /> sends.</p>
-        <p>The request goes to Copilot with the context that it needs: the file, the selected node as text, the gap and overlap check, the selected test case with its results, and the problems. You do not have to explain where you are.</p>
+        <Sub id="copilot-ask">Ask {chatName}</Sub>
+        <p>Press <Ui>Ask {chatName}</Ui>, the button with the {chatName} icon in the top bar, or <Keys k="Ctrl|I" />. A window opens with requests that fit what is selected. Choose one, change the text if you want, and send it. <Keys k="Ctrl|Enter" /> sends.</p>
+        <p>The request goes to {chatName} with the context that it needs: the file, the selected node as text, the gap and overlap check, the selected test case with its results, and the problems. You do not have to explain where you are.</p>
         <p>The answer comes in a panel at the side. The chat button in the top bar shows the panel again.</p>
-        <p>There are more doors to the same window: <Ui>Ask Copilot</Ui> in the head of Focus, <Ui>Ask Copilot to fix this</Ui> beside a problem, and <Ui>Ask Copilot why</Ui> on a failed test case.</p>
+        <p>There are more doors to the same window: <Ui>Ask {chatName}</Ui> in the head of Focus, <Ui>Ask {chatName} to fix this</Ui> beside a problem, and <Ui>Ask {chatName} why</Ui> on a failed test case.</p>
 
-        <Sub id="copilot-menus">Copilot where you work</Sub>
-        <p>You do not have to open the window first. Most things on the screen have their own Copilot menu, with the requests that fit that thing. A button with the Copilot icon opens it. A right-click opens it too, and so does <Keys k="Shift|F10" /> with the keyboard.</p>
+        <Sub id="copilot-menus">{chatName} where you work</Sub>
+        <p>You do not have to open the window first. Most things on the screen have their own {chatName} menu, with the requests that fit that thing. A button with the {chatName} icon opens it. A right-click opens it too, and so does <Keys k="Shift|F10" /> with the keyboard.</p>
         <dl class="hp-defs">
-          <div><dt>A node on the Map</dt><dd><Ui>Copilot</Ui> in the small bar under the selected node. Explain it, say why it has this result, write its logic from a description, add test cases for the limits, find gaps and overlaps, simplify the table, split it into smaller decisions, convert a table to FEEL or back, write the description. For an input: suggest a type and allowed values. For a function: write examples.</dd></div>
+          <div><dt>A node on the Map</dt><dd><Ui>{chatName}</Ui> in the small bar under the selected node. Explain it, say why it has this result, write its logic from a description, add test cases for the limits, find gaps and overlaps, simplify the table, split it into smaller decisions, convert a table to FEEL or back, write the description. For an input: suggest a type and allowed values. For a function: write examples.</dd></div>
           <div><dt>Several nodes</dt><dd>Explain how they work together. Tidy the names.</dd></div>
           <div><dt>A line between nodes</dt><dd>Why is this requirement needed?</dd></div>
           <div><dt>The empty Map</dt><dd>Build a model from a policy text. Check the whole model.</dd></div>
-          <div><dt>An imported node</dt><dd>Explain it, and say why it has this result. Copilot cannot change an imported model from here.</dd></div>
+          <div><dt>An imported node</dt><dd>Explain it, and say why it has this result. {chatName} cannot change an imported model from here.</dd></div>
           <div><dt>A rule of a table</dt><dd>Explain this rule. Add a rule like this for another case. Find a rule that conflicts.</dd></div>
           <div><dt>A cell</dt><dd><Ui>Fix this cell</Ui> when the cell has an error. Turn a description in your own words into FEEL.</dd></div>
           <div><dt>A column, or the whole table</dt><dd>Suggest allowed values. Rename columns for clarity. Reorder the rules for readability. Check that the hit policy fits.</dd></div>
-          <div><dt>A gap or an overlap in the check</dt><dd>Propose rules for this gap. Resolve this overlap: Copilot gives two or three ways, and you choose one.</dd></div>
+          <div><dt>A gap or an overlap in the check</dt><dd>Propose rules for this gap. Resolve this overlap: {chatName} gives two or three ways, and you choose one.</dd></div>
           <div><dt>A FEEL expression</dt><dd>Explain it, or only the part that you selected. Rewrite it more simply. Fix an error. Turn a description into FEEL.</dd></div>
           <div><dt>A test case</dt><dd>Why did it fail? Why this result? Fix the model so that the case passes, or fix the expectation instead. Add cases near this one.</dd></div>
-          <div><dt>The test rail</dt><dd><Ui>Copilot</Ui> in the head of the rail: find missing cases, write a test plan. A right-click on a result column adds edge cases for that decision.</dd></div>
+          <div><dt>The test rail</dt><dd><Ui>{chatName}</Ui> in the head of the rail: find missing cases, write a test plan. A right-click on a result column adds edge cases for that decision.</dd></div>
           <div><dt>Data types</dt><dd>Suggest types from the inputs and tests. Add allowed values.</dd></div>
           <div><dt>The Wizard view</dt><dd>Write a first sidecar. Improve the wording of one text or of the whole wizard. Fix or explain a problem of the sidecar.</dd></div>
         </dl>
@@ -631,17 +632,17 @@ results:
         <dl class="hp-defs">
           <div><dt>Explain this decision</dt><dd>What it decides, what it reads, and how its rules work.</dd></div>
           <div><dt>Why this result?</dt><dd>The result of the decision for the selected test case, step by step.</dd></div>
-          <div><dt>Find gaps and overlaps</dt><dd>For a decision table. Copilot proposes rules that close the gaps.</dd></div>
+          <div><dt>Find gaps and overlaps</dt><dd>For a decision table. {chatName} proposes rules that close the gaps.</dd></div>
           <div><dt>Write test cases for the limits</dt><dd>One case at each limit, one just below and one just above.</dd></div>
-          <div><dt>Why did this case fail?</dt><dd>For a failed test case. Copilot finds out if the model or the case is wrong.</dd></div>
+          <div><dt>Why did this case fail?</dt><dd>For a failed test case. {chatName} finds out if the model or the case is wrong.</dd></div>
           <div><dt>Fix this problem</dt><dd>For a problem that the engine found.</dd></div>
           <div><dt>Check the whole model</dt><dd>Problems, gaps, overlaps, inputs that nothing reads, and missing tests.</dd></div>
-          <div><dt>Build a model from a policy text</dt><dd>Paste a policy text. Copilot proposes the inputs, the decisions, the tables and the test cases.</dd></div>
+          <div><dt>Build a model from a policy text</dt><dd>Paste a policy text. {chatName} proposes the inputs, the decisions, the tables and the test cases.</dd></div>
           <div><dt>In the Wizard view</dt><dd>Write a first sidecar from the model and a policy text. Improve the wording. Explain a validation problem.</dd></div>
         </dl>
 
         <Sub id="copilot-proposals">Proposals</Sub>
-        <p>Copilot does not change your model. It makes a <b>proposal</b>. A bar at the top says what it proposes.</p>
+        <p>{chatName} does not change your model. It makes a <b>proposal</b>. A bar at the top says what it proposes.</p>
         <ProposalPicture />
         <ul>
           <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
@@ -651,16 +652,16 @@ results:
           <li>A new proposal replaces one that is waiting. If you changed the model after the proposal was made, it cannot be accepted. Ask for the change again.</li>
         </ul>
 
-        <Sub id="copilot-actions">What Copilot can do</Sub>
-        <p>Copilot works on the model through actions of the workbench. It sees the model as it is on your screen, with the changes that are not saved.</p>
+        <Sub id="copilot-actions">What {chatName} can do</Sub>
+        <p>{chatName} works on the model through actions of the workbench. It sees the model as it is on your screen, with the changes that are not saved.</p>
         <dl class="hp-defs">
           <div><dt>Explain</dt><dd>Read the model: a summary, one element in full (also an imported one), what you selected, the imports, the DMN text, and the wizard sidecar. It can also select a node or a test case, so that you see what it talks about.</dd></div>
           <div><dt>Check</dt><dd>Check the whole model, check one table for gaps and overlaps, and check the wizard.</dd></div>
           <div><dt>Test</dt><dd>Run all test cases, evaluate one case or new input values with the reasons, and propose new test cases.</dd></div>
           <div><dt>Build</dt><dd>Propose a change of the model, the tests or the sidecar. A proposal can add, rename or remove an import and make lines to imported elements. List and open the models of the workspace. Build the HTML file of the wizard.</dd></div>
         </dl>
-        <Note>Copilot cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
-        <Note tone="warn">Without a connection to Copilot, the window says “Not connected to Copilot”. The request is then not sent. The panel shows the text that Copilot would get. You can copy it into a chat.</Note>
+        <Note>{chatName} cannot change the model without your <Ui>Accept</Ui>. It cannot open another model or build the HTML file while you have changes that are not saved.</Note>
+        <Note tone="warn">Without a connection to {chatName}, the window says “Not connected to {chatName}”. The request is then not sent. The panel shows the text that {chatName} would get. You can copy it into a chat.</Note>
       </>
     ),
   },
@@ -695,7 +696,7 @@ results:
         </ul>
 
         <Sub id="files-disk">Changes on disk</Sub>
-        <p>The workbench watches the files. Another program{hasChat() ? ', or Copilot,' : ''} may change a file on disk.</p>
+        <p>The workbench watches the files. Another program{hasChat() ? `, or ${chatName},` : ''} may change a file on disk.</p>
         <ul>
           <li>When you have no unsaved changes, the new file loads at once. Your place in the model is kept.</li>
           <li>When you have unsaved changes, a yellow bar asks: <Ui>Load the file from disk</Ui> or <Ui>Keep my version</Ui>.</li>
@@ -802,7 +803,7 @@ results:
           <li><b>In a table cell:</b> a red line under the cell, or a yellow line for a warning. Select the cell to read the message under the table.</li>
           <li><b>In a FEEL editor:</b> a red line at the wrong place (yellow for a warning), and the message under the editor.</li>
           <li><b>In the head of Focus:</b> a red pill with the number of errors.</li>
-          {hasChat() && <li><b>Beside a message:</b> <Ui>Ask Copilot to fix this</Ui>.</li>}
+          {hasChat() && <li><b>Beside a message:</b> <Ui>Ask {chatName} to fix this</Ui>.</li>}
         </ul>
         <p>An <b>error</b> means that there is no result. A <b>warning</b> means that there is a result, often null, but something is not right.</p>
 
@@ -847,7 +848,7 @@ results:
         <dl class="hp-defs msgs">
           <div><dt>The input “Applicant.age” must be of type number, but the value is "old".</dt><dd>The test case, or the person who fills in the wizard, gave a value of the wrong kind. Change the value.</dd></div>
           <div><dt>The value "Pilot" is not allowed for “Applicant.employment”. Allowed values: "Employed", "Self-employed", "Student", "Retired".</dt><dd>The data type has permitted values, and this value is not one of them. Change the value, or add it to the permitted values of the type.</dd></div>
-          <div><dt>A red cell in the test rail: expected "High"</dt><dd>The model gives another result than the case expects. Either the model or the case is wrong. Open the decision to see why the result came out.{hasChat() && <> Or press <Ui>Ask Copilot why</Ui>.</>}</dd></div>
+          <div><dt>A red cell in the test rail: expected "High"</dt><dd>The model gives another result than the case expects. Either the model or the case is wrong. Open the decision to see why the result came out.{hasChat() && <> Or press <Ui>Ask {chatName} why</Ui>.</>}</dd></div>
           <div><dt>The tests file has an error</dt><dd>The YAML of the tests file cannot be read. The workbench does not write to a tests file that it cannot read. Fix the file by hand, then open the model again.</dd></div>
         </dl>
       </>

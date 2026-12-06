@@ -12,7 +12,7 @@ export interface PromptInfo {
   text(args: Record<string, string>): string;
 }
 
-const RULE = 'A change of the model is always a proposal (propose_change or propose_test_cases). The user accepts or rejects it in DMN Workbench. After a proposal, say in one line what you proposed, and wait.';
+const RULE = 'A change of the model is always a proposal. The user accepts or rejects it in DMN Workbench. After a proposal, say in one line what you proposed, and wait.';
 const named = (value: string | undefined, fallback: string) => (value?.trim() ? `"${value.trim()}"` : fallback);
 
 export const PROMPTS: PromptInfo[] = [

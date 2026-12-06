@@ -45,7 +45,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # A repository without a release gives no tag. Then the build uses the newest tag of the clone.
         run: |
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name || true)
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" || true)
+          tag=$(jq -r '.tag_name // empty' <<< "$release")
+          if [[ -n "$tag" ]]; then
+            asset=$(jq -r --arg name "dmn-workbench-chatgpt-$tag.zip" '.assets[] | select(.name == $name) | .name' <<< "$release")
+            echo "CHATGPT_RELEASE_ASSET=$asset" >> "$GITHUB_ENV"
+          fi
           case "$tag" in v[0-9]*.[0-9]*.[0-9]*) echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV" ;; esac
           echo "Newest release: ${tag:-none}"
       # the root packages build the wizards of the examples

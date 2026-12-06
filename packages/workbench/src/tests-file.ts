@@ -152,6 +152,12 @@ export function stringifyTests(doc: TestsDoc, modelFile?: string): string {
 /** A value as text, to compare two values. Unlike JSON it keeps infinity and "not a number" apart from null. */
 const asText = (value: unknown): string => JSON.stringify(value, (_key, v) => (typeof v === 'number' && !Number.isFinite(v) ? { '(number)': String(v) } : v));
 
+export function sameTests(a: TestsDoc, b: TestsDoc, modelFile: string) {
+  // Most edits touch only the DMN. Avoid parsing the original YAML again in that case.
+  if (a.source === b.source && a.model === b.model && asText(a.cases) === asText(b.cases) && asText(a.extra) === asText(b.extra)) return true;
+  return stringifyTests(a, modelFile) === stringifyTests(b, modelFile);
+}
+
 /** The text of a tests file, cut at its cases: what is before the first case, each case with the lines before it, and the rest. */
 function cutAtCases(text: string): { head: string; cases: string[]; tail: string; column: number } | null {
   let ydoc: Document;

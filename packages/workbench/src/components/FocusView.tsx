@@ -2,6 +2,7 @@
  * Focus: the full-size editor for the selected decision, BKM or input.
  * Top line: what it reads and where it is used. Then the logic. Then why the result came out.
  */
+import { chatName } from '../chat-name';
 import { rulesWithNoTest } from '../coverage';
 import { matchRules } from '../proposals';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -26,7 +27,7 @@ import { TypesEditor } from './TypesEditor';
 import { ValueField, DraftInput } from './InputFields';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
-import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
+import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconAssistant, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
 import { NoteFocus } from './NoteEditor';
 import { idSeenFrom, importedId, importedInfo, qualify } from '../imports/registry';
@@ -110,7 +111,7 @@ function IssueList({ issues, elementId }: { issues: Issue[]; elementId: string }
     <ul class="issues" role="status">
       {issues.slice(0, 6).map(i => (
         <li class={i.severity}><IconWarn /><span>{issueText(i)}</span>
-          {i.severity === 'error' && hasChat() && <button class="link" onClick={() => openAsk({ elementId, issue: i.message, preset: 'fix' })}>Ask Copilot to fix this</button>}
+          {i.severity === 'error' && hasChat() && <button class="link" onClick={() => openAsk({ elementId, issue: i.message, preset: 'fix' })}>Ask {chatName} to fix this</button>}
         </li>
       ))}
       {issues.length > 6 && <li class="muted">and {issues.length - 6} more</li>}
@@ -198,7 +199,7 @@ function CheckPanel({ s, id, name, table, check, readOnly, onAddRule }: { s: Sta
       )}
       <div class="check-foot">
         <span class="muted small">The check runs again after every change.</span>
-        {hasChat() && <button class="link" onClick={() => openAsk({ elementId: id, preset: 'gaps' })}>Ask Copilot to fix the table of {name}</button>}
+        {hasChat() && <button class="link" onClick={() => openAsk({ elementId: id, preset: 'gaps' })}>Ask {chatName} to fix the table of {name}</button>}
       </div>
     </section>
   );
@@ -342,13 +343,13 @@ export function FocusView({ narrow }: { narrow: boolean }) {
       <section class="focus" aria-label="Focus">
         <div class="focus-empty">
           <h1 class="title">Nothing is open</h1>
-          <p class="muted">{model.drgElements.length ? 'Select a node on the Map, or open one here.' : hasChat() ? 'The model has no nodes yet. Add the first one on the Map, or ask Copilot to build the model from a policy text.' : 'The model has no nodes yet. Add the first one on the Map.'}</p>
+          <p class="muted">{model.drgElements.length ? 'Select a node on the Map, or open one here.' : hasChat() ? `The model has no nodes yet. Add the first one on the Map, or ask ${chatName} to build the model from a policy text.` : 'The model has no nodes yet. Add the first one on the Map.'}</p>
           {model.drgElements.length > 0 && (
             <div class="pick-list">
               {model.drgElements.map(e => <button class="pick" onClick={() => select(e.id)}><KindGlyph kind={e.kind} /><span>{e.name}</span><small>{KIND_LABEL[e.kind]}</small></button>)}
             </div>
           )}
-          {!model.drgElements.length && hasChat() && <div class="row"><button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconSpark />Ask Copilot to build a model</button></div>}
+          {!model.drgElements.length && hasChat() && <div class="row"><button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconAssistant />Ask {chatName} to build a model</button></div>}
         </div>
       </section>
     );
@@ -457,7 +458,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {removedByProposal && <span class="pill prop">The proposal removes this</span>}
           </div>
           <span class="cp-split">
-            {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title="Ask Copilot about this (Ctrl I)"><IconSpark />Ask Copilot</button>}
+            {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title={`Ask ${chatName} about this (Ctrl I)`}><IconAssistant />Ask {chatName}</button>}
             {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
           </span>
           <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />
@@ -525,7 +526,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
                   {check.actual !== undefined && <button class="link" onClick={e => openViewer({ title: node.name, caption: testCase ? `Test case “${testCase.name}”` : undefined, json: jsonOf(check.actual), feel: feelOf(check.actual), expected: { json: check.expected, feel: feelOf(check.expected) }, returnTo: e.currentTarget as HTMLElement })}>Show what differs</button>}
                 </>
               : <span><b>The selected test case expects {lineText(check.expected, 60)}.</b> The result is {check.actual === undefined ? 'missing' : lineText(check.actual, 60)}.</span>}
-            {hasChat() && <button class="link" onClick={() => openAsk({ elementId: id, preset: 'why-fail' })}>Ask Copilot why</button>}
+            {hasChat() && <button class="link" onClick={() => openAsk({ elementId: id, preset: 'why-fail' })}>Ask {chatName} why</button>}
           </p>
         )}
         <IssueList issues={[...elementIssues.filter(i => !i.cell), ...runIssues]} elementId={id} />

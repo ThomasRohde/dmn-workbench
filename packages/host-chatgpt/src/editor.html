@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DMN Workbench</title>
+  <style>/* WORKBENCH_CSS */</style>
+  <style>
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    #app { min-height: 0; }
+    #host-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 3px 12px; background: var(--bg-subtle); color: var(--fg-2); font-size: 12px; }
+    #host-bar[hidden] { display: none; }
+    #host-bar button { font: inherit; color: var(--fg-brand); background: var(--bg-canvas); padding: 3px 10px; border: 1px solid var(--border-2); border-radius: 4px; cursor: pointer; }
+    #host-source { flex: 1; overflow-wrap: anywhere; }
+    #host-bar button { flex: none; }
+    #host-picker { display: contents; }
+    .host-picker { width: min(36rem, 94vw); max-height: 85vh; margin: auto; padding: 24px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--bg-canvas); color: var(--fg-1); }
+    .host-picker::backdrop { background: rgb(20 30 42 / .32); }
+    .host-picker header, .picker-path, .picker-nav { display: flex; align-items: center; gap: 8px; }
+    .host-picker header { justify-content: space-between; margin-bottom: 20px; }
+    .host-picker h1 { margin: 0; font-size: 22px; }
+    .host-picker h2 { margin: 24px 0 8px; font-size: 16px; }
+    .host-picker p, .host-picker small { color: var(--fg-2); }
+    .host-picker fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .picker-path input { min-width: 0; flex: 1; padding: 7px; color: inherit; background: var(--bg-canvas); border: 1px solid var(--border-2); }
+    .picker-nav, .picker-path { margin: 8px 0; }
+    .host-picker ul { margin: 0; padding: 0; list-style: none; max-height: 40vh; overflow: auto; }
+    .host-picker li button { width: 100%; padding: 8px 4px; display: flex; justify-content: space-between; gap: 8px; text-align: left; overflow-wrap: anywhere; border: 0; border-bottom: 1px solid var(--border-2); color: inherit; background: transparent; cursor: pointer; }
+    .host-picker li button:hover { background: var(--bg-subtle); }
+  </style>
+</head>
+<body>
+  <div id="host-bar" hidden><button type="button" id="host-models" hidden>Models</button><span id="host-source"></span><button type="button" id="host-expand">Open fullscreen</button></div>
+  <div id="app"></div>
+  <div id="host-picker"></div>
+  <script type="module">/* WORKBENCH_JS */</script>
+</body>
+</html>

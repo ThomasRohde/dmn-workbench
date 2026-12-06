@@ -25,6 +25,8 @@ const found = {
   'packages/host-core/package.json': json('packages/host-core/package.json'),
   'packages/host-canvas/package.json': json('packages/host-canvas/package.json'),
   'packages/host-mcp/package.json': json('packages/host-mcp/package.json'),
+  'packages/host-chatgpt/package.json': json('packages/host-chatgpt/package.json'),
+  'packages/host-chatgpt/plugin.json': json('packages/host-chatgpt/plugin.json'),
   'packages/host-desktop/package.json': json('packages/host-desktop/package.json'),
   'packages/host-core/src/version.ts (HOST_VERSION)': inSource('packages/host-core/src/version.ts', 'HOST_VERSION'),
   // the built file: it must be the build of this source

@@ -1,0 +1,10 @@
+{
+  "name": "dmn-workbench",
+  "interface": { "displayName": "DMN Workbench" },
+  "plugins": [{
+    "name": "dmn-workbench",
+    "source": { "source": "local", "path": "./plugins/dmn-workbench" },
+    "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+    "category": "Productivity"
+  }]
+}

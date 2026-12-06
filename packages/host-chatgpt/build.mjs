@@ -1,0 +1,115 @@
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dist = resolve(here, 'dist');
+const shared = { absWorkingDir: here, bundle: true, legalComments: 'none', minify: true };
+await mkdir(dist, { recursive: true });
+const browser = await build({
+  ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
+  target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
+  alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
+  loader: { '.otf': 'dataurl' },
+  define: {
+    __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
+      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, wizardSidecarOnly: true,
+      howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
+    }),
+  },
+  plugins: [{
+    name: 'chatgpt-host-api',
+    setup(builder) {
+      // Only replace the workbench API module. The engine has its own api.ts.
+      const api = resolve(here, '../workbench/src/api');
+      builder.onResolve({ filter: /\/api$/ }, args =>
+        resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
+    },
+  }],
+});
+const js = browser.outputFiles.find(f => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
+const css = browser.outputFiles.find(f => f.path.endsWith('.css')).text;
+const template = await readFile(resolve(here, 'src/editor.html'), 'utf8');
+const html = template.replace('/* WORKBENCH_CSS */', () => css).replace('/* WORKBENCH_JS */', () => js);
+const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
+await writeFile(resolve(dist, 'editor.html'), html);
+await build({
+  ...shared, entryPoints: ['src/server.ts'], outfile: 'dist/server.mjs', platform: 'node', target: 'node22', format: 'esm',
+  loader: { '.dmn': 'text', '.yaml': 'text', '.png': 'dataurl' },
+  banner: { js: 'import {createRequire} from "node:module";const require=createRequire(import.meta.url);' },
+});
+
+// Stage the shared skill guides, using the MCP edition of the workbench guide.
+const skillFiles = new Map();
+for (const place of ['../../plugin/skills', '../host-mcp/skills']) {
+  const root = resolve(here, place);
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const source = resolve(entry.parentPath, entry.name);
+    skillFiles.set(relative(root, source).split(sep).join('/'), source);
+  }
+}
+async function copySkills(runtime) {
+  for (const [file, source] of skillFiles) {
+    const target = resolve(runtime, 'skills', file);
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(source, target);
+  }
+}
+await copySkills(dist);
+
+// Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
+const preview = process.argv.includes('--preview');
+const stage = resolve(dist, preview ? 'marketplace' : 'release-marketplace');
+const catalogue = resolve(stage, '.agents/plugins');
+const plugin = resolve(stage, 'plugins/dmn-workbench');
+await mkdir(catalogue, { recursive: true });
+await mkdir(resolve(plugin, 'dist'), { recursive: true });
+await mkdir(resolve(plugin, 'assets'), { recursive: true });
+await copyFile(resolve(here, '../../plugin/extensions/dmn-workbench/icon.png'), resolve(plugin, 'assets/icon.png'));
+const marketplace = JSON.parse(await readFile(resolve(here, 'marketplace.json'), 'utf8'));
+if (preview) marketplace.name = 'dmn-workbench-prototype'; // Preserve existing local review installations and pins.
+await writeFile(resolve(catalogue, 'marketplace.json'), JSON.stringify(marketplace, null, 2));
+await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
+for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
+
+// Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
+await copySkills(resolve(plugin, 'dist'));
+const manifestPath = resolve(plugin, 'plugin.json');
+const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
+// Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
+if (preview) {
+  const previous = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
+  const stamp = digest(digest(html) + digest(await readFile(resolve(dist, 'server.mjs'))));
+  const prefix = manifest.version + '+prototype.';
+  manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
+    ? previous.version : prefix + Date.now() + '.h' + stamp;
+}
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+const { name, version, description } = manifest;
+await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
+await writeFile(resolve(plugin, '.codex-plugin/plugin.json'), JSON.stringify({
+  name, version, description, interface: manifest.extensions['com.openai'].interface, mcpServers: './.mcp.json',
+}, null, 2));
+await writeFile(resolve(plugin, '.mcp.json'), JSON.stringify({
+  mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
+}, null, 2));
+
+if (process.argv.includes('--pack')) {
+  if (preview) throw new Error('Release archives require the release marketplace.');
+  const zip = resolve(dist, 'dmn-workbench-chatgpt-v' + version + '.zip');
+  const temp = zip + '.new.zip';
+  await rm(temp, { force: true });
+  const files = ['.agents/plugins/marketplace.json', ...[
+    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
+  ].map(file => 'plugins/dmn-workbench/' + file)];
+  try {
+    if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', temp, ...files], { cwd: stage });
+    else execFileSync('zip', ['-q', '-X', temp, ...files], { cwd: stage });
+    await rename(temp, zip);
+  } finally { await rm(temp, { force: true }); }
+  console.log(zip);
+}

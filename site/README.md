@@ -55,11 +55,11 @@ On a pull request it only builds the page.
 
 ## Screenshots
 
-The screenshots in `src/assets/shots` are 1440 by 900 pixels at scale 2. They show the sample models
+The canvas screenshots in `src/assets/shots` are 1440 by 900 pixels at scale 2. They show the sample models
 of `packages/workbench/samples` in the development server, with the font Inter. Do not use a
 screenshot that shows a font or a logo that is not free to use, or a path of your computer.
 
-`scripts/shots.mjs` makes all of them again. It starts the development server of the extension for
+`scripts/shots.mjs` makes the canvas and standalone desktop pictures. It starts the development server of the extension for
 each picture, opens a sample model, and sets the font Inter of this folder in the page, so that a
 font of your computer does not show. It needs Playwright and the built extension:
 
@@ -73,6 +73,8 @@ node scripts/shots.mjs
 The picture `desktop.png` is put together from two real pages: the page of the title bar of the
 desktop app, and the workbench page as the desktop app shows it. The three window buttons at the
 right are drawn. Look at each picture before you commit it.
+
+`chatgpt-loan.png` shows the installed ChatGPT host reviewing a real proposal in the loan workflow's browser fixture. To refresh it, set `SHOTS` to the absolute path of `site/src/assets/shots` and run the [live loan check](../packages/host-chatgpt/README.md#verify-the-loan-workflow).
 
 ## Icons
 

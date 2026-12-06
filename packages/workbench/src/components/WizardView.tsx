@@ -6,6 +6,7 @@
  * when they are not saved. A model without a sidecar gives a form wizard with the names from the
  * model. Wide panel: preview and sidecar side by side. Narrow panel: one of them and a switch.
  */
+import { chatHost, chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState } from '@dmn-workbench/wizard';
@@ -23,7 +24,7 @@ import { lineDiff } from '../wizard/sidecar-edit';
 import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizard/sources';
 import type { WizardFrameApi } from '../wizard-frame';
 import { Dialog } from './Dialogs';
-import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn } from './icons';
+import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconAssistant, IconWarn } from './icons';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat, who, Who } from '../assistant';
 import { HelpLink } from '../help/nav';
@@ -115,7 +116,7 @@ function Editor({ text, problems, links, positions, onCursor }: { text: string; 
   useEffect(() => {
     const model = () => getState().model!;
     const e = createSidecarEditor({
-      parent: host.current!, doc: text,
+      parent: host.current!, doc: text, readOnly: chatHost.readOnlyCompanions,
       onChange: value => editSidecar(value),
       onCursor,
       suggest: (doc, pos) => suggestionsAt(doc, pos, model()),
@@ -175,7 +176,7 @@ function ProblemList({ problems, jump }: { problems: Problem[]; jump: (p: Proble
             <span class="wv-problem-text">{p.message}</span>
             <span class="wv-where">{p.line ? `Line ${p.line}` : 'Model'}{p.path ? ` · ${p.path}` : ''}</span>
           </button>
-          {hasChat() && <button class="btn ghost sm icon" aria-label="Ask Copilot to explain this problem" title="Ask Copilot to explain this problem" onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>}
+          {hasChat() && <button class="btn ghost sm icon" aria-label={`Ask ${chatName} to explain this problem`} title={`Ask ${chatName} to explain this problem`} onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconAssistant /></button>}
           <CopilotInline variant="link" actionId="fix-sidecar-problem" target={{ place: 'wizardProblem', issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, line: p.line }} />
         </li>
       ))}
@@ -452,10 +453,11 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   );
 
   const sidecarPane = (
-    <section class={`wv-side${wide ? ' with-info' : ''}`} aria-label="Sidecar" hidden={narrow && pane !== 'sidecar'}>
+    <section class={`wv-side${wide ? ' with-info' : ''}`} aria-label="Sidecar" hidden={!chatHost.wizardSidecarOnly && narrow && pane !== 'sidecar'}>
       <div class="wv-side-main">
         <header class="wv-side-head">
           <h2>Sidecar</h2>
+          {chatHost.readOnlyCompanions && <span class="muted small">Read-only</span>}
           <span class="mono muted wv-file" title={sidecarPathFor(filePath)}>{sidecarFile}</span>
           {s.sidecar !== null && s.sidecar !== s.sidecarSaved && <span class="dirty" aria-label="Changes not saved" title="The sidecar has changes that are not saved (Ctrl S)" />}
           <span class="grow" />
@@ -471,12 +473,14 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <h3>This model has no sidecar</h3>
             <p>The wizard works without one: the steps, the fields and the labels come from the names in the model. A sidecar ({sidecarFile}, next to the model) adds titles, labels, help texts, units and a text for each result.</p>
             {facts.intake && <p class="banner prop">The decision “{facts.intake.decision}” looks like an intake decision: it returns an action and the next question. A guided sidecar lets that decision drive the questions.</p>}
-            <div class="row">
-              {facts.intake && <button class="btn primary" data-create="guided" onClick={() => createSidecar('guided')}><IconPlus />Create guided sidecar</button>}
-              <button class={`btn${facts.intake ? '' : ' primary'}`} data-create="form" onClick={() => createSidecar('form')}><IconPlus />{facts.intake ? 'Create form sidecar' : 'Create sidecar'}</button>
-              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask Copilot to write it</button>}
-            </div>
-            <p class="muted small">The starter has a step for each input and a label for each field, with hints as comments. Nothing is written to disk until you save.</p>
+            {!chatHost.readOnlyCompanions && <>
+              <div class="row">
+                {facts.intake && <button class="btn primary" data-create="guided" onClick={() => createSidecar('guided')}><IconPlus />Create guided sidecar</button>}
+                <button class={`btn${facts.intake ? '' : ' primary'}`} data-create="form" onClick={() => createSidecar('form')}><IconPlus />{facts.intake ? 'Create form sidecar' : 'Create sidecar'}</button>
+                {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconAssistant />Ask {chatName} to write it</button>}
+              </div>
+              <p class="muted small">The starter has a step for each input and a label for each field, with hints as comments. Nothing is written to disk until you save.</p>
+            </>}
           </div>
         ) : (
           <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions} onCursor={setCursor} />
@@ -498,6 +502,18 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     </section>
   );
 
+  if (chatHost.wizardSidecarOnly) return (
+    <section class="wv" aria-label="Wizard">
+      <header class="wv-bar">
+        <h1>Wizard</h1>
+        <HelpLink section="wizards" about="wizards" />
+        <span class="muted small">Open the standalone workbench to preview or build this wizard.</span>
+        <span class="grow" />
+        <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
+      </header>
+      <div class="wv-cols narrow">{sidecarPane}</div>
+    </section>
+  );
   return (
     <section class="wv" aria-label="Wizard">
       <header class="wv-bar">
@@ -514,7 +530,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         <span class="grow" />
         {check.mode === 'form' ? (
           <>
-            <button class="btn" data-save-run disabled={!canSaveRun} title={canSaveRun ? 'Make a test case from the values and the results of this run' : 'Go to the result page of the wizard first. Then the run can become a test case.'} onClick={saveRun}>Save as test case</button>
+            {!chatHost.readOnlyCompanions && <button class="btn" data-save-run disabled={!canSaveRun} title={canSaveRun ? 'Make a test case from the values and the results of this run' : 'Go to the result page of the wizard first. Then the run can become a test case.'} onClick={saveRun}>Save as test case</button>}
           </>
         ) : (
           <>
@@ -522,7 +538,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <button class="btn" disabled={!guided} title="Play a route again from a copied answer log" onClick={() => setLogOpen(true)}>Load answer log</button>
           </>
         )}
-        <CopilotButton cls="btn" label={narrow ? undefined : 'Copilot'} targets={[{ place: 'wizard' }]} />
+        <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
         <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>
       </header>
       <BuildResult s={s} />

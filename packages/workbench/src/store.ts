@@ -1,3 +1,4 @@
+import { chatHost } from './chat-name';
 /**
  * The one place that holds the workbench state: the open file, the model, the tests, the selection,
  * undo and redo, and the test results. Components read it with `useStore()` and change it with the
@@ -10,7 +11,7 @@ import { useEffect, useState } from 'preact/hooks';
 import * as api from './api';
 import * as engine from './engine';
 import type { DmnModel, Issue, EvaluationResult } from './engine';
-import { parseTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
+import { parseTests, sameTests, stringifyTests, testsPathFor, matchesExpected, detachCase, type TestsDoc, type TestCase } from './tests-file';
 import { syncDiagram, autoLayout, type SyncOptions } from './diagram';
 import { evaluateBatch } from './batch';
 import { boxedView, elementText, keptXml, show, whyText } from './describe';
@@ -251,6 +252,11 @@ export { show };
 
 // ------------------------------------------------------------------ changing the model
 
+function changesReadOnlyCompanions(tests: TestsDoc, sidecar: string | null) {
+  return chatHost.readOnlyCompanions && (sidecar !== state.sidecar ||
+    !sameTests(tests, state.tests, state.filePath ?? ''));
+}
+
 interface UpdateOptions extends SyncOptions { key?: string; /** Keep the selected line selected (for changes of its bends). */ keepLink?: boolean }
 
 /**
@@ -269,6 +275,10 @@ export function update(label: string, fn: (model: DmnModel, tests: TestsDoc, sid
     const renames = nameChanges(state.model, model);
     if (renames) side.text = renameInSidecar(side.text, renames);
   }
+  if (changesReadOnlyCompanions(tests, side.text)) {
+    toast('This edit would change the read-only tests or wizard sidecar. Use the standalone workbench to make it.', 'error');
+    return false;
+  }
   const last = state.undo[state.undo.length - 1];
   const now = Date.now();
   const merge = !!opts.key && last?.key === opts.key && now - last.at < 1500 && state.rev !== state.savedRev; // never across a save: undo must be able to stop at the saved state
@@ -284,6 +294,7 @@ export function update(label: string, fn: (model: DmnModel, tests: TestsDoc, sid
 /** A text edit of the sidecar, as an undo step. Edits that follow each other closely are one step. */
 export function editSidecar(text: string | null, label = 'Edit the sidecar', key: string | undefined = 'sidecar-text') {
   if (!state.model || text === state.sidecar) return;
+  if (chatHost.readOnlyCompanions) { toast('The wizard sidecar is read-only in this host.', 'error'); return; }
   const last = state.undo[state.undo.length - 1];
   const now = Date.now();
   const merge = !!key && last?.key === key && now - last.at < 1500 && state.rev !== state.savedRev;
@@ -540,7 +551,7 @@ export function blankValue(model: DmnModel, typeRef: string | undefined, depth =
 }
 export function addCase(copyFrom?: number) {
   let index = 0;
-  update(copyFrom === undefined ? 'Add test case' : 'Copy test case', (model, tests) => {
+  const added = update(copyFrom === undefined ? 'Add test case' : 'Copy test case', (model, tests) => {
     const src = copyFrom === undefined ? undefined : tests.cases[copyFrom];
     const names = new Set(tests.cases.map(c => c.name));
     let name = src ? src.name + ' (copy)' : `Case ${tests.cases.length + 1}`;
@@ -549,6 +560,7 @@ export function addCase(copyFrom?: number) {
     index = src ? copyFrom! + 1 : tests.cases.length;
     tests.cases.splice(index, 0, c);
   });
+  if (!added) return;
   setState({ caseIndex: index, editCase: index, railOpen: true });
   askTile('tests');
 }
@@ -605,6 +617,9 @@ function makeProposal(input: ProposalInput, id: string) {
   syncDiagram(model);
   // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text
   if (!givenSidecar && sidecar !== null) { const renames = nameChanges(state.model, model); if (renames) sidecar = renameInSidecar(sidecar, renames); }
+  if (changesReadOnlyCompanions(tests, sidecar)) {
+    throw new Error('Tests and wizard companions are read-only in this host. Propose DMN edits and describe companion changes in the chat.');
+  }
   const changes: Change[] = [...describeImportChanges(state.model, model), ...describeChanges(state.model, model, state.tests, tests)];
   if (sidecar !== state.sidecar) {
     const d = diffCounts(lineDiff(state.sidecar ?? '', sidecar ?? ''));

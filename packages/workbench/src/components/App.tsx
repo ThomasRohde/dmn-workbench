@@ -2,6 +2,7 @@
  * The app shell (Studio layout): top bar, Map and Focus, and the test rail at the bottom.
  * Wide panel: Map and Focus side by side (Split). Narrow panel: one view and a switch.
  */
+import { chatName } from '../chat-name';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
   useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
@@ -23,7 +24,7 @@ import { setTiles, tilesOn, useTileControl, useTiles } from '../tiles';
 import { useValues } from '../value-viewer';
 import { ProposalChoices, ProposalSource } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom, Who } from '../assistant';
-import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconPlay, IconRedo, IconSave, IconSearch, IconSpark, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
+import { IconChat, IconCheck, IconExport, IconKeyboard, IconMoon, IconPlay, IconRedo, IconSave, IconSearch, IconAssistant, IconSun, IconThemeAuto, IconTiles, IconUndo, KindGlyph } from './icons';
 import { hasThemeSelector, nextThemeChoice, setThemeChoice, themeChoice, themeLabel } from '../theme';
 
 const NARROW = 900;
@@ -117,8 +118,8 @@ function TopBar({ s, narrow, view, tiles }: { s: State; narrow: boolean; view: V
         )}
         {!narrow && <button class="btn ghost icon" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setState({ help: true })}><IconKeyboard /></button>}
         <button class="btn ghost tb" aria-label="Go to" title="Go to a decision, a type, a test case, a model or a command (Ctrl K)" onClick={() => setState({ goTo: true })}><IconSearch /><span class="tb-label">Go to<kbd>Ctrl K</kbd></span></button>
-        {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label="Show the answers from Copilot" title={waiting ? 'Copilot is working. Show the panel.' : 'Show the answers from Copilot'} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
-        {hasChat() && <button class="btn outline ask-btn tb" aria-label="Ask Copilot" title="Ask Copilot about the selection (Ctrl I)" onClick={() => openAsk()}><IconSpark /><span class="tb-label">Ask Copilot</span></button>}
+        {s.asks.length > 0 && !s.answerOpen && <button class={`btn ghost icon${waiting ? ' busy' : ''}`} aria-label={`Show the answers from ${chatName}`} title={waiting ? `${chatName} is working. Show the panel.` : `Show the answers from ${chatName}`} onClick={() => setState({ answerOpen: true })}><IconChat /></button>}
+        {hasChat() && <button class="btn outline ask-btn tb" aria-label={`Ask ${chatName}`} title={`Ask ${chatName} about the selection (Ctrl I)`} onClick={() => openAsk()}><IconAssistant /><span class="tb-label">Ask {chatName}</span></button>}
         {s.model && <button class="btn primary tb" aria-label="Run tests" title="Run tests: run all test cases again" onClick={() => { runNow(); const c = testCounts(); toast(c.total ? `${c.passed} passed, ${c.failed} failed${c.withWarnings ? `, ${c.withWarnings} with warnings` : ''}.` : 'There are no test cases yet.', c.failed ? 'error' : 'info'); }}><IconPlay /><span class="tb-label">Run tests</span></button>}
       </header>
       {narrow && nav}

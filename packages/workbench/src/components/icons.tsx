@@ -1,5 +1,7 @@
 /** Small inline icons (stroke SVG, 16px). Decorative: the button around them has the label. */
 import type { ComponentChildren } from 'preact';
+import { chatHost, chatName } from '../chat-name';
+import { hasChat } from '../assistant';
 
 const base = { width: 16, height: 16, viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' } as const;
 const icon = (children: ComponentChildren) => () => <svg {...base}>{children}</svg>;
@@ -25,8 +27,15 @@ export const IconSave = icon(<><path d="M2.5 2.5h8.5l2.5 2.5v8.5h-11z" /><path d
 export const IconExport = icon(<><path d="M8 10V2.500M5 5.500l3-3 3 3" /><path d="M2.500 9.500v4h11v-4" /></>);
 export const IconOpen = icon(<><path d="M6.5 3.5h-4v9h9v-4" /><path d="M9 2.5h4.5V7M13.5 2.5 7.5 8.5" /></>);
 export const IconWarn = icon(<><path d="M8 2 1.5 13.5h13z" /><path d="M8 6.5v3.5M8 12v.2" /></>);
-/** The mark of Copilot: a head with two glasses. One colour, so it reads in the light and in the dark theme. */
-export const IconSpark = icon(<><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>);
+/** The active host supplies a monochrome mark alongside its accessible assistant name. */
+export function IconAssistant({ palette = false }: { palette?: boolean }) {
+  const size = palette ? { width: 20, height: 14, class: 'glyph' } : {};
+  const name = hasChat() ? chatName : undefined;
+  return <svg {...base} {...size} data-assistant-icon={name ?? 'neutral'}>
+    {name && chatHost.icon === 'copilot' ? <><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200" /><path d="M6.200 8.700v2M9.800 8.700v2" /></>
+      : <path d="M2.5 3.5h11v7.5h-6l-3 2.5v-2.5h-2z" />}
+  </svg>;
+}
 /** The tiled layout: panes side by side and one below. */
 export const IconTiles = icon(<><rect x="2" y="2.500" width="12" height="11" rx="1" /><path d="M2 9h12M9 2.500V9" /></>);
 /** Run: for "Run tests". */
@@ -42,6 +51,7 @@ export const IconChat = icon(<><path d="M2.500 3.500h11v7.500h-6l-3 2.500v-2.500
 
 /** The DMN shape of each node kind, as a tiny glyph for buttons and lists. */
 export function KindGlyph({ kind }: { kind: string }) {
+  if (kind === 'copilot') return <IconAssistant palette />;
   const p = { fill: 'none', stroke: 'currentColor', 'stroke-width': 1.4, 'stroke-linejoin': 'round' } as const;
   return (
     <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true" class="glyph">
@@ -54,7 +64,6 @@ export function KindGlyph({ kind }: { kind: string }) {
       {kind === 'type' && <path d="M3 3.5h14M3 7h14M3 10.5h8" {...p} />}
       {kind === 'case' && <path d="m4 7 3.500 3.500 8-8" {...p} />}
       {kind === 'file' && <path d="M5 1.500h7l3.500 3.500v7.500h-10.500z" {...p} />}
-      {kind === 'copilot' && <g transform="translate(1 -1)"><rect x="1.800" y="5.700" width="12.400" height="7.800" rx="3.400" {...p} /><path d="M3.900 5.900V4.700a2.100 2.100 0 0 1 2.100-2.100h.200A1.800 1.800 0 0 1 8 4.400v1.300M8 5.700V4.400a1.800 1.800 0 0 1 1.800-1.800h.200a2.100 2.100 0 0 1 2.100 2.100v1.200M6.200 8.700v2M9.800 8.700v2" {...p} /></g>}
       {kind === 'command' && <path d="m6 3.500 4 3.500-4 3.500M11.500 11h4" {...p} />}
     </svg>
   );

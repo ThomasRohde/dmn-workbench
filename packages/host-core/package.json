@@ -6,7 +6,8 @@
   "type": "module",
   "description": "The part of a DMN Workbench host that does not depend on the program around it: file rules, file watch, the wizard build, the local server and the actions for an assistant.",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./snapshot": "./src/snapshot.ts"
   },
   "types": "./src/index.ts",
   "scripts": {
