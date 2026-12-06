@@ -255,7 +255,7 @@ export const hasVersion = () => false;
 const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
 export const createFile = unavailable;
 export async function removeSidecarFile(path: string) {
-  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path });
+  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: tags.get(path) ?? null });
   tags.delete(path);
   return reply;
 }

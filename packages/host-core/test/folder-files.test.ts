@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fileTag, listModels, modelIndex, readTagged, writeTagged } from '../src/index';
+import { fileTag, listModels, modelIndex, readTagged, removeTagged, writeTagged } from '../src/index';
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'dmnwb-folder-')); });
@@ -30,6 +30,22 @@ describe('the files of the folder of a model', () => {
     expect(await readFile(join(dir, 'new.tests.yaml'), 'utf8')).toBe('x');
     // a file that was removed in the meantime is not made again by a write that expects it
     await expect(writeTagged(dir, 'gone.tests.yaml', 'y', fileTag('x'))).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('lets only one of two writes with the same tag pass', async () => {
+    await writeFile(join(dir, 'a.tests.yaml'), 'start');
+    const done = await Promise.allSettled([writeTagged(dir, 'a.tests.yaml', 'first', fileTag('start')), writeTagged(dir, 'a.tests.yaml', 'second', fileTag('start'))]);
+    expect(done.map(d => d.status)).toEqual(['fulfilled', 'rejected']);
+    expect(await readFile(join(dir, 'a.tests.yaml'), 'utf8')).toBe('first');
+  });
+
+  it('removes a file only when it still has the content that the caller knows', async () => {
+    await writeFile(join(dir, 'a.wizard.yaml'), 'newer, from another program');
+    await expect(removeTagged(dir, 'a.wizard.yaml', fileTag('older'))).rejects.toMatchObject({ status: 409 });
+    await expect(removeTagged(dir, 'a.wizard.yaml', null)).rejects.toMatchObject({ status: 409 });
+    expect(await readFile(join(dir, 'a.wizard.yaml'), 'utf8')).toBe('newer, from another program');
+    expect(await removeTagged(dir, 'a.wizard.yaml', fileTag('newer, from another program'))).toEqual({ path: 'a.wizard.yaml', removed: true });
+    expect(await removeTagged(dir, 'a.wizard.yaml', null)).toEqual({ path: 'a.wizard.yaml', removed: false });
   });
 
   it('refuses other folders, other kinds of files and links', async () => {
