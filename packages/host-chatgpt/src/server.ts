@@ -22,9 +22,20 @@ const sessions = new Sessions();
 // A file of an open folder changed on disk: each page with a model of that folder gets the name and the tag of the
 // content now (null: the file is gone). The page knows the tags of what it read and wrote, and reads again when it differs.
 const inFolder = (root: string) => sessions.open_editors().filter(editor => dirname(editor.path) === root);
-const watch = new FolderWatch(async (root, path) => {
+/**
+ * Tell one page. The queue of an editor has a limit, and a full queue throws at once (many files changed in one go):
+ * the page is then told a moment later, with the tag that the file has at that time.
+ */
+async function tell(root: string, path: string, id: string, tries = 0): Promise<void> {
+  if (!inFolder(root).some(editor => editor.id === id)) return;
   const etag = await readFile(join(root, path)).then(fileTag, () => null);
-  for (const { id } of inFolder(root)) void sessions.call(id, 'file_changed', { path, etag }).catch(() => {});
+  try { await sessions.call(id, 'file_changed', { path, etag }); }
+  catch (error) {
+    if (tries < 20 && String(error).includes('The editor is busy')) setTimeout(() => void tell(root, path, id, tries + 1).catch(() => {}), 1000);
+  }
+}
+const watch = new FolderWatch(async (root, path) => {
+  for (const { id } of inFolder(root)) void tell(root, path, id).catch(() => {});
 }, root => inFolder(root).length > 0);
 /** Call when an editor has a model open: the path is the real path of the model. */
 const watchFolderOf = async (path: string) => watch.add(await folderPath(path));

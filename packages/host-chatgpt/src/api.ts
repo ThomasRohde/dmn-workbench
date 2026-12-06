@@ -343,7 +343,12 @@ async function action(request: AgentRequest) {
     if (etag ? tags.get(path) === etag : !tags.has(path)) return true;
     onDisk.set(path, etag);
     accepted.delete(path);
+    // A file next to the model is gone, and the page has no changes: the page opens the model again, and it does
+    // not ask for a file that the list does not have. So the port notes here that the file is gone. If the page
+    // drops that reload, `readsDropped` brings the older tag back.
+    const reload = etag === null && path !== attachment.model && !saving() && !buildSnapshot().unsavedChanges;
     tellPage(path);
+    if (reload) wasRead(path, null);
     return true;
   }
   if (request.action === 'wizard_built') { handlers!.onWizardBuilt?.(request.input as WizardBuild); return true; }
