@@ -175,10 +175,14 @@ function follow() {
  * Before a save, a wizard build or an export: the editor must be at the model that shows. A follow that failed is
  * tried one more time, and the operation stops when the editor is still at another model.
  */
-async function atOpenModel() {
+async function atOpenModel(wanted?: string) {
   await follow();
   const path = openModelPath();
-  if (switching || !path || path === attachment.model) return;
+  if (!switching && path && path !== attachment.model) await again();
+  // The caller made its content from one model. Another model can be open now (the assistant opened it meanwhile).
+  if (wanted && wanted !== attachment.model) throw new Error(`"${wanted}" is not the open model any more. Nothing was done. Open it again, then do this again.`);
+}
+async function again() {
   refused = null;
   await follow();
   if (!switching && openModelPath() !== attachment.model) throw new Error(`The editor is still at "${attachment.model}", not at the model that shows. Nothing was done. Open the model again with Go to.`);
@@ -325,12 +329,12 @@ export async function removeSidecarFile(path: string) {
   return reply;
 }
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
-export const buildWizard = async (_path: string) => { await atOpenModel(); return folder<WizardBuild>('build_wizard_file'); };
+export const buildWizard = async (path: string) => { await atOpenModel(path); return folder<WizardBuild>('build_wizard_file'); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
 export const openWizardHtml = (_path: string) => folder<{ ok: boolean }>('open_wizard_file');
 export const openWizardPreview = unavailable;
 /** The server writes the export file next to the model, with a fixed name for each kind. */
-export const exportFile = async (_path: string, kind: ExportKind, content: string) => { await atOpenModel(); return folder<ExportResult>('folder_export', { kind, content }); };
+export const exportFile = async (path: string, kind: ExportKind, content: string) => { await atOpenModel(path); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
 
