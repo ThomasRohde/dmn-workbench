@@ -10,7 +10,9 @@ assumptions in descriptions and notes in `get_coverage` and the Coverage view, a
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
 have version 1.3.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0 and 1.2.1 have their tags, each with the installer of the desktop app in the release. Version 1.2.3 got no release of its own: its changes come out with 1.3.0.
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0, 1.2.1 and 1.3.0 have their tags, each with the installer of the desktop app in the release. Version 1.2.3 got no release of its own: its changes came out with 1.3.0.
+
+Release from 1.3.0 on: merge a version pull request. When the checks of `main` pass, the workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
 
 ## ChatGPT desktop preview
 

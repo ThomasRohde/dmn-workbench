@@ -4,9 +4,13 @@ name: Release
 # desktop app for Windows, and with the AppImage and the deb package for Linux. Each desktop build also adds
 # its update list (latest.yml, latest-linux.yml), which the app reads to find a new version. The list is
 # signed with the key of the secret UPDATE_SIGNING_KEY, when the repository has that secret.
+#
+# The workflow "Tag a new version" starts this workflow for the tag that it made (a tag that a workflow makes
+# does not start a workflow by itself). A person can also push the tag by hand, as before.
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
 
 permissions:
   contents: write
