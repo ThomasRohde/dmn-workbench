@@ -635,28 +635,6 @@ function createWizardBuilder(places) {
   return { compilerPath, build };
 }
 
-// ../host-core/src/snapshot.ts
-function snapshotAnswer(action, state) {
-  switch (action) {
-    case "get_model_summary":
-      return {
-        file: state.file,
-        unsavedChanges: state.unsavedChanges,
-        engine: state.engine,
-        ...state.summary,
-        tests: state.tests,
-        proposal: state.proposal,
-        decidedProposals: state.decidedProposals
-      };
-    case "get_selection":
-      return { file: state.file, view: state.view, ...state.selection };
-    case "get_proposal_status":
-      return { waiting: state.proposal, decided: state.decidedProposals };
-    default:
-      throw new Error("Unknown snapshot action: " + action);
-  }
-}
-
 // ../host-core/src/wizard-preview.ts
 var DATA = /(<script type="application\/json" id="wizard-data">)([\s\S]*?)(<\/script>)/;
 var isObj = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -699,6 +677,28 @@ function previewCopy(html) {
   submit.targetOrigin = "*";
   const text2 = JSON.stringify(data).replace(/</g, "\\u003c");
   return html.replace(DATA, (_all, open, _old, close) => open + text2 + close);
+}
+
+// ../host-core/src/snapshot.ts
+function snapshotAnswer(action, state) {
+  switch (action) {
+    case "get_model_summary":
+      return {
+        file: state.file,
+        unsavedChanges: state.unsavedChanges,
+        engine: state.engine,
+        ...state.summary,
+        tests: state.tests,
+        proposal: state.proposal,
+        decidedProposals: state.decidedProposals
+      };
+    case "get_selection":
+      return { file: state.file, view: state.view, ...state.selection };
+    case "get_proposal_status":
+      return { waiting: state.proposal, decided: state.decidedProposals };
+    default:
+      throw new Error("Unknown snapshot action: " + action);
+  }
 }
 
 // ../host-core/src/server.ts

@@ -49,6 +49,12 @@ export class Sessions {
     return editor;
   }
 
+  /** Every open editor with the model that it has open. */
+  open_editors() {
+    this.expire();
+    return [...this.editors].flatMap(([id, editor]) => editor.path ? [{ id, path: editor.path }] : []);
+  }
+
   /** The model that an editor has open, for an action of the assistant (it has the id only). */
   pathOf(id: string) {
     const { path } = this.editor(id);

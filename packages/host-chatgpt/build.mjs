@@ -23,7 +23,7 @@ const browser = await build({
   loader: { '.otf': 'dataurl' },
   define: {
     __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: false, noWizardHostPreview: true,
+      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: false,
       howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
     }),
   },
@@ -82,6 +82,15 @@ async function copyCompiler(runtime) {
   for (const name of compilerFiles) await copyFile(resolve(here, '../wizard/dist', name), resolve(runtime, 'wizard', name));
 }
 await copyCompiler(dist);
+// The preview of a built wizard in a stand-in host page (packages/preview). The server gives it to the browser of the user.
+const previewDir = resolve(here, '../preview/src');
+const previewFiles = ['preview.html', 'preview.css', 'preview.js'];
+await build({ ...shared, entryPoints: [resolve(previewDir, 'preview.ts')], outfile: resolve(dist, 'preview/preview.js'), target: 'es2022', format: 'iife' });
+for (const name of ['preview.html', 'preview.css']) await copyFile(resolve(previewDir, name), resolve(dist, 'preview', name));
+async function copyPreview(runtime) {
+  await mkdir(resolve(runtime, 'preview'), { recursive: true });
+  for (const name of previewFiles) await copyFile(resolve(dist, 'preview', name), resolve(runtime, 'preview', name));
+}
 
 // Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
 const preview = process.argv.includes('--preview');
@@ -101,6 +110,7 @@ for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, n
 // Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
 await copySkills(resolve(plugin, 'dist'));
 await copyCompiler(resolve(plugin, 'dist'));
+await copyPreview(resolve(plugin, 'dist'));
 const manifestPath = resolve(plugin, 'plugin.json');
 const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
 // Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
@@ -127,7 +137,7 @@ if (process.argv.includes('--pack')) {
   const temp = zip + '.new.zip';
   await rm(temp, { force: true });
   const files = ['.agents/plugins/marketplace.json', ...[
-    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...compilerFiles.map(name => 'dist/wizard/' + name), ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
+    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...compilerFiles.map(name => 'dist/wizard/' + name), ...previewFiles.map(name => 'dist/preview/' + name), ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
   ].map(file => 'plugins/dmn-workbench/' + file)];
   try {
     if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', temp, ...files], { cwd: stage });

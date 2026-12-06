@@ -1,5 +1,5 @@
-import { readFile, stat } from 'node:fs/promises';
-import { basename, isAbsolute } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
@@ -11,11 +11,34 @@ import { readLoan } from './loan';
 import { recentModels, rememberModel } from './storage';
 import { browseModels, readModel, saveModel } from './local-models';
 import { buildWizardFile, openWizardFile } from './wizard-file';
+import { openWizardPreview } from './wizard-preview';
+import { fileTag } from '@dmn-workbench/host-core';
+import { FolderWatch } from './watch';
 import { exportFolderFile, folderIndex, folderModel, folderPath, openFolderExport, readFolderFile, removeFolderSidecar, writeFolderFile } from './folder';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
 const sessions = new Sessions();
+// A file of an open folder changed on disk: each page with a model of that folder gets the name and the tag of the
+// content now (null: the file is gone). The page knows the tags of what it read and wrote, and reads again when it differs.
+const inFolder = (root: string) => sessions.open_editors().filter(editor => dirname(editor.path) === root);
+/**
+ * Tell one page. The queue of an editor has a limit, and a full queue throws at once (many files changed in one go):
+ * the page is then told a moment later, with the tag that the file has at that time.
+ */
+async function tell(root: string, path: string, id: string, tries = 0): Promise<void> {
+  if (!inFolder(root).some(editor => editor.id === id)) return;
+  const etag = await readFile(join(root, path)).then(fileTag, () => null);
+  try { await sessions.call(id, 'file_changed', { path, etag }); }
+  catch (error) {
+    if (tries < 20 && String(error).includes('The editor is busy')) setTimeout(() => void tell(root, path, id, tries + 1).catch(() => {}), 1000);
+  }
+}
+const watch = new FolderWatch(async (root, path) => {
+  for (const { id } of inFolder(root)) void tell(root, path, id).catch(() => {});
+}, root => inFolder(root).length > 0);
+/** Call when an editor has a model open: the path is the real path of the model. */
+const watchFolderOf = async (path: string) => watch.add(await folderPath(path));
 const icons = [{ src: workbenchIcon, mimeType: 'image/png', sizes: ['64x64'] }];
 const uri = 'ui://dmn-workbench/editor.html';
 const mimeType = 'text/html;profile=mcp-app';
@@ -56,7 +79,9 @@ function extend(server: McpServer) {
     async ({ folder }) => attachmentResult(await browseModels(folder)));
   server.registerTool('attach_local_model', { inputSchema: z.object({ path: z.string() }), _meta: privateUI }, async ({ path }) => {
     const file = readModel(path);
-    return attachmentResult({ ...file, ...sessions.open('local', file.destination) });
+    const attached = { ...file, ...sessions.open('local', file.destination) };
+    await watchFolderOf(file.destination);
+    return attachmentResult(attached);
   });
   server.registerTool('remember_open_model', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
     const editor = sessions.authenticate(editorId, key);
@@ -74,7 +99,9 @@ function extend(server: McpServer) {
     description: 'Attach a workbench page to the saved loan practice copy.', inputSchema: z.object({}), _meta: privateUI,
   }, async () => {
     const loan = await readLoan();
-    return attachmentResult({ ...loan, ...sessions.open('loan', loan.destination) });
+    const attached = { ...loan, ...sessions.open('loan', loan.destination) };
+    await watchFolderOf(loan.destination);
+    return attachmentResult(attached);
   });
   server.registerTool('save_loan', {
     description: 'Save the practice model when the user chooses Save.', _meta: privateUI,
@@ -92,7 +119,11 @@ function extend(server: McpServer) {
     const meta = z.object({ path: z.string() }).safeParse(ctx.mcpReq._meta?.['openai/resource']);
     const path = meta.success ? meta.data.path : undefined;
     if (!path || !isAbsolute(path) || !path.toLowerCase().endsWith('.dmn')) throw new Error('Open a local .dmn file in the ChatGPT desktop file viewer.');
-    return attachmentResult({ ...sessions.open('file', path), destination: path, model: basename(path) });
+    // the real path: the folder of the model is found by it, also for the watch of that folder
+    const destination = await realpath(path);
+    const attached = { ...sessions.open('file', destination), destination: path, model: basename(destination) };
+    await watchFolderOf(destination);
+    return attachmentResult(attached);
   });
   // The user builds the HTML file with the button of the Wizard view. The file comes from the saved model and sidecar.
   server.registerTool('build_wizard_file', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
@@ -132,8 +163,11 @@ function extend(server: McpServer) {
     const file = readModel(await folderModel(open(editorId, key), path));
     editor.source = 'local';
     editor.path = file.destination;
+    await watchFolderOf(file.destination);
     return attachmentResult(file);
   });
+  server.registerTool('open_wizard_preview', { inputSchema: z.object(credentials), _meta: privateUI },
+    async ({ editorId, key }) => result(await openWizardPreview(open(editorId, key))));
   server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
     ({ editorId, key }) => { sessions.close(editorId, key); return result(true); });
   server.registerTool('next_request', { description: 'Wait for an action addressed to this editor.', inputSchema: z.object(credentials), _meta: privateUI },
@@ -152,7 +186,6 @@ function extend(server: McpServer) {
   }, async ({ editorId, requestId, text }) => result(await sessions.call(editorId, 'answer_workbench', { requestId, text })));
 
 }
-const unsupported = new Set(['preview_wizard']);
 /** The actions that the server answers, or checks before the page gets them. The folder of the open model is the workspace. */
 const serverActions: Record<string, (editorId: string, input: Record<string, unknown>) => Promise<unknown>> = {
   async list_models(editorId) {
@@ -186,11 +219,18 @@ const serverActions: Record<string, (editorId: string, input: Record<string, unk
     await sessions.call(editorId, 'wizard_built', built as unknown as Record<string, unknown>).catch(() => {});
     return built;
   },
+  async preview_wizard(editorId) {
+    const path = sessions.pathOf(editorId);
+    let opened: Awaited<ReturnType<typeof openWizardPreview>>;
+    try { opened = await openWizardPreview(path); }
+    catch (error) { throw new Error(`The preview of "${basename(path)}" could not open. ${(error as Error).message} Call build_wizard first.`); }
+    return { ...opened, opened: true, note: opened.submit ? 'The preview page is open in the browser of the user. It shows the message that the wizard sends on Submit, and the user chooses what the host answers.' : 'The preview page is open in the browser of the user. This wizard has no Submit button, so it sends nothing to a host page. To add one, put "submit" in export.explicitActions of the sidecar, with export.submit.targetOrigin.' };
+  },
 };
 
 const workbench: ActionSource = {
   scopedResources: true,
-  actionList: ACTIONS.filter(a => !unsupported.has(a.name)).map(action => {
+  actionList: ACTIONS.map(action => {
     const schema = action.inputSchema ?? {};
     return { ...action,
       inputSchema: { ...schema, type: 'object',

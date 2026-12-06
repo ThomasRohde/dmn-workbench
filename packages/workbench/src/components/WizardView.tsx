@@ -316,7 +316,7 @@ function BuildResult({ s }: { s: State }) {
         {stale && <span class="small muted">You changed the model or the sidecar after this build. Build again to get the changes into the file.</span>}
       </div>
       <span class="grow" />
-      {!chatHost.noWizardHostPreview && <a class="btn sm primary" href={api.wizardPreviewUrl(b.path)} target="_blank" rel="noopener" data-preview-built title="Try the built wizard in a stand-in host page: see what it sends, and answer as the host" onClick={e => { e.preventDefault(); void openBuilt(b.path!, true); }}>Preview</a>}
+      <a class="btn sm primary" href={api.wizardPreviewUrl(b.path)} target="_blank" rel="noopener" data-preview-built title="Try the built wizard in a stand-in host page: see what it sends, and answer as the host" onClick={e => { e.preventDefault(); void openBuilt(b.path!, true); }}>Preview</a>
       <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built title="Open the HTML file in your browser" onClick={e => { e.preventDefault(); void openBuilt(b.path!); }}><IconOpen />Open the file</a>
       <button class="btn sm" onClick={async () => { if (!(await copyText(b.fullPath ?? b.path!, 'The path is on the clipboard.'))) toast('The clipboard cannot be used here. Select the path and copy it.', 'error'); }}><IconCopy />Copy path</button>
       {close}

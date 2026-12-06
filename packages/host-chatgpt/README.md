@@ -27,7 +27,9 @@ The folder of the model is its workspace. The plugin reads and saves the tests f
 
 **Go to** (Ctrl K) lists the other models of the folder and has **New model**. A model can import the models that are in its folder. The plugin does not go into the folders below it. **Export** writes the diagram (PNG or SVG) and the documentation (HTML or Markdown) next to the model.
 
-The Wizard view shows the live wizard next to the sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. **Build HTML file** writes `<name>.wizard.html` next to the model, from the saved model and sidecar, and **Open the file** opens it in your browser. The host preview of a built wizard requires the standalone workbench. When a client offers an inline card, **Open fullscreen** expands it.
+The Wizard view shows the live wizard next to the sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. **Build HTML file** writes `<name>.wizard.html` next to the model, from the saved model and sidecar, and **Open the file** opens it in your browser. **Preview** opens the built wizard in a stand-in host page in your browser: you see the message that the wizard sends on Submit, and you answer as the host. A small server of the plugin gives that page to the browser. It listens on this computer only (127.0.0.1), at an address with a random part, and it serves only the preview page and wizard files that the plugin built.
+
+When another program changes the model, the tests or the sidecar, the editor reads the file again. If you have changes of your own, it asks first: **Load the file from disk** takes the file, **Keep my version** lets the next Save replace it. Only the folder of the model is watched. When a client offers an inline card, **Open fullscreen** expands it.
 
 ## Assistant actions in the preview
 
@@ -35,9 +37,7 @@ The MCP server exposes the shared guides through the Skills extension and `read_
 
 The assistant works in the folder of the open model: `list_models` gives its models, `open_file` opens one of them, and `create_model` makes a new model there (it never replaces a file). The editor keeps its ID when it changes to another model of the folder. `build_wizard` builds the HTML file from the saved files, and the Wizard view shows the result.
 
-| Omitted action | Reason |
-|---|---|
-| `preview_wizard` | The stand-in host page for a built wizard requires the standalone workbench. The Wizard view shows the live wizard. |
+`preview_wizard` opens the built wizard in a stand-in host page, in the browser of the user. No action of the shared list is left out.
 
 ## Build and package from source
 

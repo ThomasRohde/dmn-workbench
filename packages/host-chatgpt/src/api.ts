@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -32,6 +32,53 @@ let uri: string, etag: string | undefined, writable = false;
 let handlers: ServerEvents | undefined;
 /** The files next to the model that this page read or wrote, with the tag of their content. A write gives the tag back: the server replaces a file only when it still has that content. */
 const tags = new Map<string, string>();
+/** The tag of a file as the server saw it on disk last, after a change by another program. `null`: the file is gone. */
+const onDisk = new Map<string, string | null>();
+/** The files for which the user saw "the file changed on disk" and chose to keep the version of the page. */
+const accepted = new Set<string>();
+/** For each read: the tag that the page had before it. A reload that the page drops goes back to that tag. */
+const beforeRead = new Map<string, { tag: string | undefined; read: string | null }>();
+/** A read gives the page the text that is on disk now: that is its version from here on. */
+function wasRead(path: string, tag: string | null) {
+  beforeRead.set(path, { tag: tags.get(path), read: tag });
+  if (tag) tags.set(path, tag); else tags.delete(path);
+  onDisk.delete(path);
+  accepted.delete(path);
+}
+/** A write gives the page and the disk the same text. */
+function wasWritten(path: string, tag: string) {
+  tags.set(path, tag);
+  onDisk.delete(path);
+  accepted.delete(path);
+  beforeRead.delete(path);
+}
+/**
+ * The page read these files for a reload and then did not use them (the user made a change in the meantime). The
+ * page still shows the older text, so a save must be checked against the older tag, not against the one of the read.
+ */
+export function readsDropped(paths: string[]) {
+  for (const path of paths) {
+    const before = beforeRead.get(path);
+    beforeRead.delete(path);
+    if (!before || (tags.get(path) ?? null) !== before.read || before.tag === (before.read ?? undefined)) continue;
+    if (before.tag) tags.set(path, before.tag); else tags.delete(path);
+    onDisk.set(path, before.read);
+  }
+}
+/**
+ * The tag that a write gives the server. Normally the one of the last read or write. After the user saw "the file
+ * changed on disk" and chose to keep the version of the page, it is the tag of the file on disk: the save then
+ * replaces that file (or makes it again, when it is gone). Without that choice, a save is refused by the old tag.
+ */
+const expected = (path: string) => (accepted.has(path) && onDisk.has(path) ? onDisk.get(path)! : tags.get(path) ?? null);
+/** The warning went away while the page still has changes: the user chose "Keep my version". */
+let warningShown = false;
+function noteWarning() {
+  const shown = diskChangedShown();
+  if (warningShown && !shown && buildSnapshot().unsavedChanges) for (const path of onDisk.keys()) accepted.add(path);
+  warningShown = shown;
+}
+const sha256 = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const tool = async <T>(name: string, args: Record<string, unknown> = {}) => {
   const reply = await app.callServerTool({ name, arguments: args });
   if (!reply.isError && reply._meta?.['dmn-workbench/attachment']) return reply._meta['dmn-workbench/attachment'] as T;
@@ -81,6 +128,9 @@ async function switchModel(next: Attachment) {
     const previous = attachment;
     attachment = next;
     tags.clear();
+    onDisk.clear();
+    accepted.clear();
+    beforeRead.clear();
     void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
     showDestination();
     await switchEditorDocument(next.model);
@@ -191,19 +241,26 @@ async function again() {
 export const listModelIndex = async () => (await folder<FolderIndex>('folder_index')).models;
 export async function readFileOrNull(path: string) {
   if (path === attachment.model) {
-    if (attachment.local) return { path, content: attachment.local.content, mtime: 0 };
-    if (attachment.loan) return { path, content: attachment.loan.content, mtime: 0 };
+    if (attachment.local || attachment.loan) {
+      // The text on disk now, not the one from the moment when the model was chosen: the page reads again after a change.
+      const { file } = await folder<{ file: { content: string; etag: string } | null }>('folder_read', { path });
+      if (!file) throw new Error('The model is no longer at this path. Use Models to locate it.');
+      attachment[attachment.local ? 'local' : 'loan'] = { content: file.content, etag: file.etag };
+      wasRead(path, file.etag);
+      return { path, content: file.content, mtime: 0 };
+    }
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
     const data = reply.contents.find(c => c.uri === uri);
     if (!data || !('text' in data)) throw new Error('ChatGPT could not read this DMN as text.');
     const meta = z.object({ etag: z.string().optional(), writable: z.boolean().optional() }).parse(data._meta?.['openai/resource'] ?? {});
     etag = meta.etag;
     writable = meta.writable === true;
+    wasRead(path, await sha256(data.text));
     return { path, content: data.text, mtime: 0 };
   }
   const { file } = await folder<{ file: { path: string; content: string; etag: string } | null }>('folder_read', { path });
-  if (!file) { tags.delete(path); return null; }
-  tags.set(path, file.etag);
+  wasRead(path, file?.etag ?? null);
+  if (!file) return null;
   return { path, content: file.content, mtime: 0 };
 }
 export async function readFile(path: string) {
@@ -212,34 +269,46 @@ export async function readFile(path: string) {
   return file;
 }
 export async function writeFile(path: string, content: string) {
+  noteWarning();
   // A save of a model that the page opened a moment ago waits until the editor follows that model.
   await atOpenModel();
   if (path !== attachment.model) {
     // A file that this page did not read is new: the server refuses when the name is taken.
-    const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: tags.get(path) ?? null });
-    tags.set(path, etag);
+    const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: expected(path) });
+    wasWritten(path, etag);
     return { path, mtime: 0 };
   }
   if (attachment.local) {
     const { editorId, key, local } = attachment;
-    const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: local.etag });
+    const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: expected(path) ?? local.etag });
     // The user can open another model while the save runs: the answer is for the model that was saved, not for
     // the one that is open now. The tag is kept for the next time that the saved model opens.
-    tags.set(path, saved.etag);
+    wasWritten(path, saved.etag);
     if (attachment.editorId === editorId && attachment.model === path && attachment.local) attachment.local = { content, etag: saved.etag };
     return { path, mtime: 0 };
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
-    const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: loan.etag });
+    const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: expected(path) ?? loan.etag });
+    wasWritten(path, etag);
     if (attachment.editorId === editorId && attachment.model === path && attachment.loan) attachment.loan = { content, etag };
     return { path, mtime: 0 };
   }
   if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
-  const saved = await (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch: etag } }, writeResult);
+  const write = (ifMatch: string) => (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch } }, writeResult);
+  let saved = await write(etag);
+  // The user saw that the file changed on disk and chose to keep the version of the page. Only that version is
+  // replaced: the file is read again, and when its text is not the one that the user accepted, the save is refused.
+  if (saved.outcome === 'conflict' && accepted.has(path)) {
+    const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
+    const data = reply.contents.find(c => c.uri === uri);
+    const now = data && 'text' in data ? z.object({ etag: z.string().optional() }).parse(data._meta?.['openai/resource'] ?? {}).etag : undefined;
+    if (data && 'text' in data && now && await sha256(data.text) === onDisk.get(path)) saved = await write(now);
+  }
   if (saved.outcome === 'conflict') throw new Error('The file changed on disk. Your edits are still open. Reconcile them before reopening.');
   if (saved.outcome === 'too-large') throw new Error('The file exceeds the ChatGPT write limit.');
   etag = saved.etag;
+  wasWritten(path, await sha256(content));
   return { path, mtime: 0 };
 }
 
@@ -250,7 +319,11 @@ export async function askCopilot(prompt: string) {
     role: 'user' as const, content: [{ type: 'text' as const, text: prompt + '\n\nUse the DMN Workbench tools with editorId ' + attachment.editorId + '. Return your explanation to the open Ask panel using answer_workbench with requestId ' + id + '.' }],
     ...(extendedMessages() ? { _meta: { 'openai/message': { target: 'active', send: true } } } : {}),
   };
-  const reply = await app.sendMessage(message);
+  // A workbench that was opened from the plugin page (not from a chat) has no chat to send to. Found in the ChatGPT app, 6 December 2026.
+  const reply = await app.sendMessage(message).catch(error => {
+    if (/composer/i.test(String((error as Error)?.message))) throw new Error('This window has no chat. Open DMN Workbench from a chat (ask ChatGPT to open it), then send the request again.');
+    throw error;
+  });
   if (reply.isError) throw new Error('ChatGPT declined the message.');
   setTimeout(() => handlers?.onAskUpdate({ id, status: 'chat', text: '' }), 0);
   return { id, connected: true };
@@ -269,6 +342,20 @@ async function action(request: AgentRequest) {
     // answer and the next action of the assistant (a wizard build, for example) are for the model that shows.
     await follow();
     return snapshotAnswer(request.action, buildSnapshot());
+  }
+  if (request.action === 'file_changed') {
+    // The page has this version already (its own save, or a read after the change): nothing to do.
+    const { path, etag } = request.input as { path: string; etag: string | null };
+    if (etag ? tags.get(path) === etag : !tags.has(path)) return true;
+    onDisk.set(path, etag);
+    accepted.delete(path);
+    // A file next to the model is gone, and the page has no changes: the page opens the model again, and it does
+    // not ask for a file that the list does not have. So the port notes here that the file is gone. If the page
+    // drops that reload, `readsDropped` brings the older tag back.
+    const reload = etag === null && path !== attachment.model && !saving() && !buildSnapshot().unsavedChanges;
+    tellPage(path);
+    if (reload) wasRead(path, null);
+    return true;
   }
   if (request.action === 'wizard_built') { handlers!.onWizardBuilt?.(request.input as WizardBuild); return true; }
   if (request.action.startsWith('propose_') && waitingProposal()) throw new Error('Review the current proposal first.');
@@ -313,13 +400,22 @@ export function connectEvents(events: ServerEvents) {
   return () => { active = false; };
 }
 /** The page tells its state after each change. This host needs one fact from it: which model is open. */
+/**
+ * Tell the page that a file changed on disk. The page does not listen while it saves, so a change that comes in
+ * that time is told after the save, unless the save wrote the file or the page read it in the meantime.
+ */
+function tellPage(path: string) {
+  if (!onDisk.has(path)) return;
+  if (saving()) { setTimeout(() => tellPage(path), 300); return; }
+  handlers?.onFileChanged(path, 0);
+}
 export const pushState = async () => {
+  noteWarning();
   // The first list had only the model that the user chose. Now that it is open, the page gets the whole folder.
   if (!listedFolder && openModelPath()) { listedFolder = true; void refreshFiles(); }
   await follow();
 };
 export const hasVersion = () => false;
-const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
 /** A new model in the folder of the open model. The server never replaces a file here. */
 export async function createFile(path: string, content: string) {
   const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: null });
@@ -327,15 +423,20 @@ export async function createFile(path: string, content: string) {
   return { path, mtime: 0 };
 }
 export async function removeSidecarFile(path: string) {
-  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: tags.get(path) ?? null });
+  noteWarning();
+  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: expected(path) });
   tags.delete(path);
+  onDisk.delete(path);
+  accepted.delete(path);
+  beforeRead.delete(path);
   return reply;
 }
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
 export const buildWizard = async (path: string) => { await atOpenModel(path); return folder<WizardBuild>('build_wizard_file'); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
 export const openWizardHtml = (_path: string) => folder<{ ok: boolean }>('open_wizard_file');
-export const openWizardPreview = unavailable;
+/** The server opens the preview page (the built wizard in a stand-in host page) in the browser of the user. */
+export const openWizardPreview = (_path: string) => folder<{ ok: boolean; url: string }>('open_wizard_preview');
 /** The server writes the export file next to the model, with a fixed name for each kind. */
 export const exportFile = async (path: string, kind: ExportKind, content: string) => { await atOpenModel(path); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });

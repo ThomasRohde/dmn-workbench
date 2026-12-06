@@ -49,7 +49,7 @@ try {
   }
   client = live ? await connectLive(dir, release ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
   if (!live) {
-    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: sampleDir } }));
+    await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: sampleDir, DMN_WORKBENCH_TEST_NO_BROWSER: '1' } }));
   }
   const { tools } = await client.listTools();
   const skill = await client.callTool({ name: 'read_skill', arguments: { name: 'policy-to-dmn' } });
@@ -129,7 +129,7 @@ try {
       window.onmessage = async e => {
         if (e.source !== frame.contentWindow || !e.data?.method) return;
         const { method, params, id } = e.data;
-        const send = msg => frame.contentWindow.postMessage({ jsonrpc: '2.0', ...msg }, '*');
+        const send = msg => frame.contentWindow?.postMessage({ jsonrpc: '2.0', ...msg }, '*');
         if (method === 'ui/notifications/initialized') {
           send({ method: 'ui/notifications/tool-input', params: { arguments: args } });
         } else if (method === 'ui/notifications/size-changed') {
@@ -222,15 +222,29 @@ try {
     await wizard.locator('[data-action="start"], [data-action="next"]').first().click();
     await wizard.locator('.wz-step, .wz-card').first().waitFor();
     assert.equal(await yaml.getAttribute('contenteditable'), 'true');
-    // "Build HTML file": the server writes <name>.wizard.html next to the saved model. No stand-in host preview here.
+    // "Build HTML file": the server writes <name>.wizard.html next to the saved model.
     await frame.locator('button[data-build]').click();
     await frame.locator('[data-build="ok"]').waitFor();
-    assert.equal(await frame.locator('[data-preview-built]').count(), 0);
+    assert.equal(await frame.locator('[data-preview-built]').count(), 1);
     const builtPath = (await frame.locator('.wv-build-path').textContent()).trim();
     assert.match(builtPath, /\.wizard\.html$/);
     const builtHtml = await readFile(builtPath, 'utf8');
     assert.match(builtHtml, /id="wizard-data"/);
     assert.match(builtHtml, /Loan pre-approval/i);
+    // The preview in a stand-in host page: a small server on this computer gives it to the browser of the user.
+    const shown = await action('preview_wizard');
+    assert.match(shown.url, /^http:\/\/127\.0\.0\.1:\d+\/[0-9a-f]{32}\/0\/preview\.html\?path=loan-pre-approval\.wizard\.html$/);
+    const at = rest => fetch(new URL(rest, shown.url));
+    assert.match(await (await at(shown.url)).text(), /preview\.js/);
+    assert.equal((await at('preview.js')).status, 200);
+    const facts = await (await at('api/wizard/preview-info?path=loan-pre-approval.wizard.html')).json();
+    assert.equal(facts.path, 'loan-pre-approval.wizard.html');
+    const copy = await at('api/wizard/preview-frame?path=loan-pre-approval.wizard.html');
+    assert.match(copy.headers.get('content-security-policy'), /^sandbox /);
+    assert.match(await copy.text(), /id="wizard-data"/);
+    assert.equal((await at('api/wizard/preview-frame?path=other.wizard.html')).status, 404);
+    assert.equal((await at('../1/preview.html')).status, 404);
+    assert.equal((await fetch(shown.url.replace(/\/[0-9a-f]{32}\//, '/' + '0'.repeat(32) + '/'))).status, 404);
     await toggleWizard();
     // Export: the server writes the file next to the model.
     await frame.locator('[data-export-open]').click();
@@ -397,10 +411,27 @@ try {
     await frame.locator('#new-path').press('Enter');
     await frame.waitForFunction(text => document.getElementById('host-source').textContent === text, 'Save writes to ' + join(dir, 'third.dmn'));
     assert.match(await readFile(join(dir, 'third.dmn'), 'utf8'), /definitions/);
+    console.log('The assistant listed, made and opened models of the folder, and built a wizard. The page made a new model.');
+    // The page follows a change of the open model on disk. With changes of its own it asks, and Save does not replace the file before the user chose.
+    const third = join(dir, 'third.dmn');
+    await writeFile(third, (await readFile(third, 'utf8')).replace(/(<definitions[^>]* name=")[^"]*"/, '$1Changed outside"'));
+    await frame.waitForFunction(() => window.__workbench.getState().model?.name === 'Changed outside');
+    await action('propose_change', { title: 'An input', operations: [{ op: 'add_input', name: 'Kept input', typeRef: 'number' }] });
+    await frame.getByRole('button', { name: 'Accept', exact: true }).click();
+    const outside = (await readFile(third, 'utf8')) + '\n<!-- from another program -->\n';
+    await writeFile(third, outside);
+    await frame.waitForFunction(() => window.__workbench.getState().diskChanged);
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => window.__workbench.getState().toast?.text.includes('changed on disk'));
+    assert.equal(await readFile(third, 'utf8'), outside);
+    await frame.getByRole('button', { name: 'Keep my version', exact: true }).click();
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
+    assert.match(await readFile(third, 'utf8'), /Kept input/);
+    console.log('The page read a model again after a change on disk, and kept its own version when the user chose that.');
     // A page that opens a model gets the list of the whole folder, so that "Go to" has the other models at once.
     frame = await open('file');
     await frame.waitForFunction(() => window.__workbench.getState().files.length >= 3);
-    console.log('The assistant listed, made and opened models of the folder, and built a wizard. The page made a new model.');
   }
 } finally {
   await browser?.close();
