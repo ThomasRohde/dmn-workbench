@@ -316,7 +316,7 @@ function BuildResult({ s }: { s: State }) {
         {stale && <span class="small muted">You changed the model or the sidecar after this build. Build again to get the changes into the file.</span>}
       </div>
       <span class="grow" />
-      <a class="btn sm primary" href={api.wizardPreviewUrl(b.path)} target="_blank" rel="noopener" data-preview-built title="Try the built wizard in a stand-in host page: see what it sends, and answer as the host" onClick={e => { e.preventDefault(); void openBuilt(b.path!, true); }}>Preview</a>
+      {!chatHost.noWizardHostPreview && <a class="btn sm primary" href={api.wizardPreviewUrl(b.path)} target="_blank" rel="noopener" data-preview-built title="Try the built wizard in a stand-in host page: see what it sends, and answer as the host" onClick={e => { e.preventDefault(); void openBuilt(b.path!, true); }}>Preview</a>}
       <a class="btn sm" href={api.wizardHtmlUrl(b.path)} target="_blank" rel="noopener" data-open-built title="Open the HTML file in your browser" onClick={e => { e.preventDefault(); void openBuilt(b.path!); }}><IconOpen />Open the file</a>
       <button class="btn sm" onClick={async () => { if (!(await copyText(b.fullPath ?? b.path!, 'The path is on the clipboard.'))) toast('The clipboard cannot be used here. Select the path and copy it.', 'error'); }}><IconCopy />Copy path</button>
       {close}
@@ -441,7 +441,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const previewPane = (
     <section class="wv-preview" aria-label="Wizard preview" hidden={narrow && pane !== 'preview'}>
       <div class="wv-preview-head">
-        <span class="muted small">Preview. This is what the user sees in the HTML file.{chatHost.noWizardBuild ? ' Build the HTML file in the standalone workbench.' : ''} It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
+        <span class="muted small">Preview. This is what the user sees in the HTML file. It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
       </div>
       {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
       {!check.ok && current && (
@@ -532,9 +532,9 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           </>
         )}
         <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
-        {!chatHost.noWizardBuild && <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>}
+        <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>
       </header>
-      {!chatHost.noWizardBuild && <BuildResult s={s} />}
+      <BuildResult s={s} />
       <div class={`wv-cols${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}`}>
         {previewPane}
         {!narrow && <Sash pane="wizard" sizes="before" min={280} rest={320} label="Width of the wizard preview" />}

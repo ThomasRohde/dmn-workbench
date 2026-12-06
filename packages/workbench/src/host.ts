@@ -4,7 +4,7 @@ import { parseTests, stringifyTests } from './tests-file';
 export { buildSnapshot, leaveModel, toast } from './store';
 export { setCompanions } from './companions';
 export { parseDmn } from './engine';
-export type { AgentRequest, FileEntry, ServerEvents, ServerInfo } from './api';
+export type { AgentRequest, FileEntry, ServerEvents, ServerInfo, WizardBuild } from './api';
 export type HostApi = typeof import('./api');
 
 export const editorLoaded = () => !!getState().model && !getState().loadError;

@@ -239,8 +239,7 @@ try {
     await toggleWizard();
     const yaml = frame.locator('[aria-label="Wizard sidecar, YAML"]');
     await yaml.waitFor();
-    // The live wizard runs in a frame inside the page, from the one HTML file. This host cannot build the HTML file.
-    assert.equal(await frame.locator('[data-build]').count(), 0);
+    // The live wizard runs in a frame inside the page, from the one HTML file.
     const wizard = frame.frameLocator('.wv-frame');
     await wizard.locator('.wz').first().waitFor();
     assert.equal(await frame.locator('.wv-preview .expect-fail').count(), 0);
@@ -249,6 +248,15 @@ try {
     assert.equal(await yaml.getAttribute('contenteditable'), 'false');
     await yaml.press('x');
     assert.deepEqual(await snapshot(), before);
+    // "Build HTML file": the server writes <name>.wizard.html next to the saved model. No stand-in host preview here.
+    await frame.locator('button[data-build]').click();
+    await frame.locator('[data-build="ok"]').waitFor();
+    assert.equal(await frame.locator('[data-preview-built]').count(), 0);
+    const builtPath = (await frame.locator('.wv-build-path').textContent()).trim();
+    assert.match(builtPath, /\.wizard\.html$/);
+    const builtHtml = await readFile(builtPath, 'utf8');
+    assert.match(builtHtml, /id="wizard-data"/);
+    assert.match(builtHtml, /Loan pre-approval/i);
     await toggleWizard();
   }
   await frame.locator('[data-node="d_risk"] .shape').click();

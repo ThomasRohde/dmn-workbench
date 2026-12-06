@@ -10,6 +10,7 @@ import { Sessions } from './sessions';
 import { readLoan } from './loan';
 import { recentModels, rememberModel } from './storage';
 import { browseModels, readModel, saveModel } from './local-models';
+import { buildWizardFile, openWizardFile } from './wizard-file';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
@@ -107,6 +108,17 @@ function extend(server: McpServer) {
     if (!path || !isAbsolute(path) || !path.toLowerCase().endsWith('.dmn')) throw new Error('Open a local .dmn file in the ChatGPT desktop file viewer.');
     const [tests, wizard] = await Promise.all([companion(path, 'tests'), companion(path, 'wizard')]);
     return attachmentResult({ ...sessions.open('file', path), destination: path, model: basename(path), tests, wizard });
+  });
+  // The user builds the HTML file with the button of the Wizard view. The file comes from the saved model and sidecar.
+  server.registerTool('build_wizard_file', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
+    const editor = sessions.authenticate(editorId, key);
+    if (!editor.path) throw new Error('Choose a model before the build.');
+    return result(await buildWizardFile(editor.path, editor.source === 'loan' ? (await readLoan()).wizard : undefined));
+  });
+  server.registerTool('open_wizard_file', { inputSchema: z.object(credentials), _meta: privateUI }, async ({ editorId, key }) => {
+    const editor = sessions.authenticate(editorId, key);
+    if (!editor.path) throw new Error('Choose a model first.');
+    return result(await openWizardFile(editor.path));
   });
   server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
     ({ editorId, key }) => { sessions.close(editorId, key); return result(true); });

@@ -8,6 +8,6 @@ export { ACTIONS, text, type Action, type ActionInfo } from './actions';
 export { cleanRoot, fail, insideRoot, isModelFile, isSidecarFile, isTestsFile, isTextFile, isWizardHtml, listModels, modelHead, modelIndex, walkFiles, writeReplacing, type FoundFile, type HttpError, type InsideRootOptions } from './files';
 export { watchFiles, type FileWatcher } from './watch';
 export { createWizardBuilder, type WizardBuilder } from './wizard-build';
-export { startWorkbench, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
+export { startWorkbench, openWithSystem, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
 export { startDevServer, type DevOptions } from './dev';
 export { MAX_VIEW_BYTES, mergeView, parseView, readView, viewScript, writeView, type ViewStore } from './view-store';
