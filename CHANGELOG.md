@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-06
+
+### Fixed
+
+- ChatGPT desktop preview: the button "Open" of "Open model" did nothing in the ChatGPT app, so a folder or a
+  file that you typed could not be opened. The app shows the page in a frame that does not permit a form.
+  The button and the Enter key work there now.
+
 ## [1.2.0] - 2026-12-06
 
 ### Added
