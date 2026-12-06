@@ -3,7 +3,7 @@
  */
 import { chatName } from '../chat-name';
 import { askTile, setTiles, tilesOn } from '../tiles';
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { useStore, setState, openFocus, openTypes, selectCase, save, undo, redo, layoutNow, setView, requestOpen, requestNew, toast, runNow, openAsk, buildWizardFile, createSidecar } from '../store';
 import { KIND_LABEL } from '../model-ops';
 import { dmnImports, importedElements, importedTypeNames } from '../imports/registry';
@@ -76,11 +76,13 @@ export function GoTo({ narrow }: { narrow: boolean }) {
       return { it, score };
     }).filter(Boolean).sort((a, b) => a!.score - b!.score).map(x => x!.it).slice(0, 60);
   }, [items, q]);
+  const newPath = useRef<HTMLInputElement | null>(null);
   const cur = Math.min(index, shown.length - 1);
   const pick = (it: Item | undefined) => { if (!it) return; if (it.key !== 'cmd:new') close(); it.run(); };
 
   if (naming) {
-    const make = () => { const v = (document.getElementById('new-path') as HTMLInputElement | null)?.value.trim(); if (!v) return; close(); requestNew(v); };
+    // The input itself, not a search in `document`: in a view in a window of its own, the dialog is in another document.
+    const make = () => { const v = newPath.current?.value.trim(); if (!v) return; close(); requestNew(v); };
     return (
       <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
         <div class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
@@ -89,7 +91,7 @@ export function GoTo({ narrow }: { narrow: boolean }) {
           <div class="dialog-body">
             <div class="field">
               <label for="new-path">File name of the new model, in this workspace</label>
-              <input id="new-path" name="path" class="input mono" placeholder="models/my-decision.dmn" autocomplete="off" ref={el => el?.focus()} onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); make(); } }} />
+              <input id="new-path" name="path" class="input mono" placeholder="models/my-decision.dmn" autocomplete="off" ref={el => { newPath.current = el; el?.focus(); }} onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); make(); } }} />
             </div>
           </div>
           <footer class="dialog-foot"><span class="grow" /><button type="button" class="btn" onClick={close}>Cancel</button><button class="btn primary" type="button" onClick={make}>Make model</button></footer>
