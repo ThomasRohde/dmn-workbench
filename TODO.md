@@ -20,6 +20,7 @@ sidecar are saved, imports from the folder, Export), a new model from the page, 
 `list_models`, `open_file`, `create_model`, `build_wizard` and `preview_wizard` work, "Preview" opens the stand-in
 host page from a small server of the plugin, and the page follows changes of the files on disk.
 
+- Checked in the real ChatGPT app on Windows (6 December 2026, test build of 1.3.0): add a test case and Save, Export (HTML; PNG needed a data address), Build HTML file, Preview in the browser, New model in "Go to". Not checked there: the assistant actions in a real chat. "Ask ChatGPT" from a workbench that was opened on the plugin page fails, because that window has no chat (the app says "MCP app messages require an available composer"): the page says to open the workbench from a chat.
 - No bundled host sets `readOnlyCompanions` any more. It stays as an option for a host that can save the model only.
 - Models in the folders below the folder of the model are not found as imports (the other hosts search the whole workspace).
 - The model file still has its own save rules in `local-models.ts`. Use the tagged write of host-core (`folder-files.ts`) there too, and extract the queue and timeout rules where both transports can reuse them.

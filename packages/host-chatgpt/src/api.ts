@@ -256,7 +256,11 @@ export async function askCopilot(prompt: string) {
     role: 'user' as const, content: [{ type: 'text' as const, text: prompt + '\n\nUse the DMN Workbench tools with editorId ' + attachment.editorId + '. Return your explanation to the open Ask panel using answer_workbench with requestId ' + id + '.' }],
     ...(extendedMessages() ? { _meta: { 'openai/message': { target: 'active', send: true } } } : {}),
   };
-  const reply = await app.sendMessage(message);
+  // A workbench that was opened from the plugin page (not from a chat) has no chat to send to. Found in the ChatGPT app, 6 December 2026.
+  const reply = await app.sendMessage(message).catch(error => {
+    if (/composer/i.test(String((error as Error)?.message))) throw new Error('This window has no chat. Open DMN Workbench from a chat (ask ChatGPT to open it), then send the request again.');
+    throw error;
+  });
   if (reply.isError) throw new Error('ChatGPT declined the message.');
   setTimeout(() => handlers?.onAskUpdate({ id, status: 'chat', text: '' }), 0);
   return { id, connected: true };
