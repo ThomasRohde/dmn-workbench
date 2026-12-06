@@ -83,7 +83,7 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 | GitHub Copilot app, version 1.1.30 | The canvas extension starts in a second way for this version. It stays until a 1.x version says in the change log that 1.5 is the oldest app. |
 | Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. Since version 1.1 the app updates itself: each release has the update list `latest.yml` and the installer under the name `DMN-Workbench-Setup-<version>.exe`, so that an app of an older 1.x version finds it. |
 | Desktop app for Linux (x64), since version 1.1 | The AppImage and the deb package of each release. The AppImage updates itself, with the update list `latest-linux.yml`. Tests start the app on Linux, but the project has no Linux computer where a person looks at it. |
-| ChatGPT desktop plugin, starting with the release that first includes its ZIP | Preview outside the 1.x stability promise. Any version may change or remove this host with an entry in the changelog. |
+| ChatGPT desktop plugin, since version 1.2 | Preview outside the 1.x stability promise. Any version may change or remove this host with an entry in the changelog. |
 | A browser, Microsoft Teams, SharePoint | The built wizard (see above). |
 
 ## What is not promised
