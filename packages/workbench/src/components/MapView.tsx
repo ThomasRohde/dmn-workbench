@@ -3,6 +3,7 @@
  * Nodes can be selected (one or many), moved, renamed, connected and deleted. Lines can get bends.
  * Positions and bends go to the model's diagram, so they are saved with the file.
  */
+import { chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
@@ -692,11 +693,11 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
           {!nodes.length && !ghost?.nodes.length && (
             <div class="map-empty">
               <h2>This model is empty</h2>
-              <p>Add the first node. Then drag from the small circle on a node to make the next one.{hasChat() && ' Or let Copilot build the model from a policy text.'}</p>
+              <p>Add the first node. Then drag from the small circle on a node to make the next one.{hasChat() && ` Or let ${chatName} build the model from a policy text.`}</p>
               <div class="row">
                 <button class="btn primary" onClick={() => addFree('decision')}>Add a decision</button>
                 <button class="btn" onClick={() => addFree('inputData')}>Add input data</button>
-                {hasChat() && <button class="btn outline" data-action="build-model" title="Paste the text of a policy. Copilot proposes the decisions, the tables and the tests." onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>}
+                {hasChat() && <button class="btn outline" data-action="build-model" title={`Paste the text of a policy. ${chatName} proposes the decisions, the tables and the tests.`} onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>}
               </div>
             </div>
           )}
@@ -708,7 +709,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
             return (
               <div class="node-actions" ref={measureBar} data-side={place.side} style={place.style} role="toolbar" aria-label="Actions for the selected nodes">
                 <span class="node-actions-text">{s.selectedIds.length} selected</span>
-                <CopilotButton cls="btn sm" label="Copilot" targets={[{ place: 'nodes', elementIds: s.selectedIds }]} />
+                <CopilotButton cls="btn sm" label={chatName} targets={[{ place: 'nodes', elementIds: s.selectedIds }]} />
                 <button class="btn sm" onClick={() => removeMany(s.selectedIds)} title="Delete the selected nodes (Del)"><IconTrash />Delete</button>
               </div>
             );
@@ -720,7 +721,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               {!importedInfo(selected) && selected.kind !== 'textAnnotation' && <button class="btn sm" onClick={() => setRenaming(selected.id)} title="Rename (F2)"><IconEdit />Rename</button>}
               {importedInfo(selected) && s.importPaths[importedInfo(selected)!.namespace] && <button class="btn sm" data-open-own onClick={() => openImportedModel(importedInfo(selected)!.namespace)} title="Open the model that this element belongs to"><IconImport />Its own model</button>}
               {selected.kind === 'decisionService' && <button class="btn sm" onClick={() => update('Fit the decision service', m => fitService(m, selected.id))} title="Make the frame fit around its decisions"><IconFit />Fit</button>}
-              {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : 'Copilot'} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
+              {!importedInfo(selected)?.missing && <CopilotButton cls="btn sm" label={narrow ? undefined : chatName} targets={[{ place: importedInfo(selected) ? 'importedNode' : 'node', elementId: selected.id }]} />}
               <button class="btn sm icon" onClick={() => removeMany([selected.id])} aria-label={importedInfo(selected) ? 'Remove from the Map' : 'Delete'} title={importedInfo(selected) ? 'Remove from the Map (Del). The element stays in its own model.' : 'Delete (Del)'}><IconTrash /></button>
             </div>
           ))(barPlace(selB))}

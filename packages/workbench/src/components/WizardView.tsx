@@ -6,6 +6,7 @@
  * when they are not saved. A model without a sidecar gives a form wizard with the names from the
  * model. Wide panel: preview and sidecar side by side. Narrow panel: one of them and a switch.
  */
+import { chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState } from '@dmn-workbench/wizard';
@@ -175,7 +176,7 @@ function ProblemList({ problems, jump }: { problems: Problem[]; jump: (p: Proble
             <span class="wv-problem-text">{p.message}</span>
             <span class="wv-where">{p.line ? `Line ${p.line}` : 'Model'}{p.path ? ` · ${p.path}` : ''}</span>
           </button>
-          {hasChat() && <button class="btn ghost sm icon" aria-label="Ask Copilot to explain this problem" title="Ask Copilot to explain this problem" onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>}
+          {hasChat() && <button class="btn ghost sm icon" aria-label={`Ask ${chatName} to explain this problem`} title={`Ask ${chatName} to explain this problem`} onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>}
           <CopilotInline variant="link" actionId="fix-sidecar-problem" target={{ place: 'wizardProblem', issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, line: p.line }} />
         </li>
       ))}
@@ -474,7 +475,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <div class="row">
               {facts.intake && <button class="btn primary" data-create="guided" onClick={() => createSidecar('guided')}><IconPlus />Create guided sidecar</button>}
               <button class={`btn${facts.intake ? '' : ' primary'}`} data-create="form" onClick={() => createSidecar('form')}><IconPlus />{facts.intake ? 'Create form sidecar' : 'Create sidecar'}</button>
-              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask Copilot to write it</button>}
+              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask {chatName} to write it</button>}
             </div>
             <p class="muted small">The starter has a step for each input and a label for each field, with hints as comments. Nothing is written to disk until you save.</p>
           </div>
@@ -522,7 +523,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <button class="btn" disabled={!guided} title="Play a route again from a copied answer log" onClick={() => setLogOpen(true)}>Load answer log</button>
           </>
         )}
-        <CopilotButton cls="btn" label={narrow ? undefined : 'Copilot'} targets={[{ place: 'wizard' }]} />
+        <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
         <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>
       </header>
       <BuildResult s={s} />

@@ -2,6 +2,7 @@
  * The test rail: always at the bottom. Cases are rows, decisions are columns.
  * The selected case drives the value chips on the Map and the highlight in Focus.
  */
+import { chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import type { BusinessKnowledgeModel, Decision, DmnModel } from '../engine';
@@ -113,7 +114,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
   const selectedColumn = columns.find(d => d.id === s.selectedId && d.kind === 'decision');
 
   const onKey = (e: KeyboardEvent) => {
-    if (isMenuKey(e) && (e.target as Element).closest('th')) { const th = (e.target as Element).closest('th') as HTMLElement; const id = th.dataset.col; if (id && openMenu(th, { label: 'Copilot actions for this column', targets: columnTarget(id), returnTo: e.target as HTMLElement })) e.preventDefault(); return; }
+    if (isMenuKey(e) && (e.target as Element).closest('th')) { const th = (e.target as Element).closest('th') as HTMLElement; const id = th.dataset.col; if (id && openMenu(th, { label: `${chatName} actions for this column`, targets: columnTarget(id), returnTo: e.target as HTMLElement })) e.preventDefault(); return; }
     if ((e.target as Element).closest('button, input')) return;
     if (isMenuKey(e)) { const row = bodyRef.current?.querySelector(`[data-case="${s.caseIndex}"]`) as HTMLElement | null; if (row && cases[s.caseIndex]) { e.preventDefault(); caseMenu(row.querySelector('th') ?? row, s.caseIndex, row); } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -137,7 +138,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
       )}
       {!tile && !s.railOpen && selected && !narrow && <span class="muted ellipsis">Selected case: <b class="strong">{selected.name}</b></span>}
       <span class="grow" />
-      <CopilotButton label={narrow ? undefined : 'Copilot'} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
+      <CopilotButton label={narrow ? undefined : chatName} about="the test cases" targets={[{ place: 'rail' }, ...(selectedColumn ? columnTarget(selectedColumn.id) : [])]} />
       {!narrow && <button class="btn ghost sm" data-coverage-open title="Coverage: which test cases reach each rule, and where each rule comes from" onClick={() => setState({ coverageOpen: true })}>Coverage</button>}
       <RailImportedMenu s={s} narrow={narrow} />
       <button class="btn ghost sm" onClick={() => addCase()}><IconPlus />{narrow ? 'Case' : 'Add case'}</button>
@@ -152,7 +153,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
         {fail && (
           <div class="rail-fail">
             <span><b>{fail.name}.</b> {fail.text}</span>
-            {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask Copilot why</button>}
+            {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask {chatName} why</button>}
             <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
           </div>
         )}
@@ -177,7 +178,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
             <thead>
               <tr>
                 <th class="c-name" scope="col">Case</th>
-                {columns.map(d => <th scope="col" data-col={d.id} class={`${s.selectedId === d.id ? 'cur' : ''}${d.kind === 'bkm' ? ' fn' : ''}`} onContextMenu={e => { if (openMenu({ x: e.clientX, y: e.clientY }, { label: `Copilot actions for the column ${d.name}`, title: d.name, targets: columnTarget(d.id), items: [{ key: 'open', label: 'Open in Focus', run: () => openFocus(d.id, narrow) }] })) e.preventDefault(); }}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={d.kind === 'bkm' ? `Function "${d.name}": the result of its first call in each case. Click to open.` : `Open "${d.name}"`}>{d.name}</button></th>)}
+                {columns.map(d => <th scope="col" data-col={d.id} class={`${s.selectedId === d.id ? 'cur' : ''}${d.kind === 'bkm' ? ' fn' : ''}`} onContextMenu={e => { if (openMenu({ x: e.clientX, y: e.clientY }, { label: `${chatName} actions for the column ${d.name}`, title: d.name, targets: columnTarget(d.id), items: [{ key: 'open', label: 'Open in Focus', run: () => openFocus(d.id, narrow) }] })) e.preventDefault(); }}><button class="th-link" onClick={() => openFocus(d.id, narrow)} title={d.kind === 'bkm' ? `Function "${d.name}": the result of its first call in each case. Click to open.` : `Open "${d.name}"`}>{d.name}</button></th>)}
                 <th scope="col" class="c-result">Result</th>
                 <th class="c-actions"><span class="sr-only">Actions</span></th>
               </tr>
@@ -218,7 +219,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
                     })}
                     <td class={`c-result ${r?.pass === true ? 'ok-text' : r?.pass === false ? 'bad-text' : 'muted'}`} title={r?.error}>{r?.pass === true ? 'Pass' : r?.pass === false ? 'Fail' : '–'}{warningsOf(r).length > 0 && <span class="warn-mark" data-case-warning role="img" aria-label={`Warning: ${warningsOf(r).join(' ')}`} title={warningsOf(r).join('\n')}>!</span>}</td>
                     <td class="c-actions">
-                      <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? 'Copilot: why did this case fail, fix the model, or fix the expectation' : 'Copilot: why this result, and cases near this one'} />
+                      <CopilotButton cls="btn ghost sm" about={`the test case ${c.name}`} targets={[{ place: 'case', caseIndex: i }]} title={r?.pass === false ? `${chatName}: why did this case fail, fix the model, or fix the expectation` : `${chatName}: why this result, and cases near this one`} />
                       <button class="btn ghost sm icon" aria-label={`Edit case ${c.name}`} title="Edit (Enter)" onClick={e => { e.stopPropagation(); selectCase(i); setState({ editCase: i }); }}><IconEdit /></button>
                       <button class="btn ghost sm icon" aria-label={`Copy case ${c.name}`} title="Copy" onClick={e => { e.stopPropagation(); addCase(i); }}><IconCopy /></button>
                       <button class="btn ghost sm icon" aria-label={`Delete case ${c.name}`} title="Delete (Del)" onClick={e => { e.stopPropagation(); deleteCase(i); }}><IconTrash /></button>

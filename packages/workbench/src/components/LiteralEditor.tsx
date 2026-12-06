@@ -2,6 +2,7 @@
  * Full-size FEEL editor for a literal expression: colour, completion for the names in scope,
  * and errors from the engine while you type. The text goes to the model after a short pause.
  */
+import { chatName } from '../chat-name';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import type { EditorView } from '@codemirror/view';
 import { checkFeel } from '../engine';
@@ -65,7 +66,7 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
     const blur = () => flush();
     v.contentDOM.addEventListener('blur', blur);
     // the menu key and Shift F10 open the Copilot actions for this expression
-    const menuKey = (e: KeyboardEvent) => { if (!isMenuKey(e) || readOnly) return; const at = v.coordsAtPos(v.state.selection.main.head); flush(); if (openMenu(at ? { x: at.left, y: at.bottom + 4 } : host.current!, { label: 'Copilot actions for this expression', targets: targetRef.current(), returnTo: v.contentDOM })) { e.preventDefault(); e.stopPropagation(); } };
+    const menuKey = (e: KeyboardEvent) => { if (!isMenuKey(e) || readOnly) return; const at = v.coordsAtPos(v.state.selection.main.head); flush(); if (openMenu(at ? { x: at.left, y: at.bottom + 4 } : host.current!, { label: `${chatName} actions for this expression`, targets: targetRef.current(), returnTo: v.contentDOM })) { e.preventDefault(); e.stopPropagation(); } };
     v.contentDOM.addEventListener('keydown', menuKey, true);
     if (readOnly) v.contentDOM.setAttribute('contenteditable', 'false');
     return () => { flush(); v.contentDOM.removeEventListener('blur', blur); v.contentDOM.removeEventListener('keydown', menuKey, true); v.destroy(); view.current = null; };
@@ -81,7 +82,7 @@ export function LiteralEditor({ editorKey, text, scope, readOnly, valueOf, onCha
 
   return (
     <div class={`feel-editor${compact ? ' compact' : ''}${readOnly ? ' read-only' : ''}`} ref={host}>
-      {copilot && !readOnly && <CopilotButton cls="btn ghost sm" targets={() => copilotTarget()} about={`${copilot.where}`} title="Copilot actions for this expression, or for the part that you selected (Shift F10)" />}
+      {copilot && !readOnly && <CopilotButton cls="btn ghost sm" targets={() => copilotTarget()} about={`${copilot.where}`} title={`${chatName} actions for this expression, or for the part that you selected (Shift F10)`} />}
     </div>
   );
 }

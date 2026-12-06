@@ -2,6 +2,7 @@
  * The small windows of the workbench: Ask Copilot and its answers, the question about unsaved
  * changes, and the sheet with the keyboard shortcuts.
  */
+import { chatName } from '../chat-name';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
 import { useStore, setState, sendAsk, toast, type AskEntry, type State } from '../store';
@@ -64,7 +65,7 @@ function aboutLine(s: State): string {
   const parts: string[] = [];
   if (el && el.kind !== 'textAnnotation') parts.push(`${KIND_LABEL[el.kind].toLowerCase()} “${el.name}”`);
   if (c) parts.push(`test case “${c.name}”`);
-  return parts.length ? `Copilot gets the ${parts.join(' and the ')} as context.` : s.model ? 'Copilot gets the open model as context.' : 'No model is open. Copilot can build one.';
+  return parts.length ? `${chatName} gets the ${parts.join(' and the ')} as context.` : s.model ? `${chatName} gets the open model as context.` : `No model is open. ${chatName} can build one.`;
 }
 
 export function AskDialog() {
@@ -89,9 +90,9 @@ export function AskDialog() {
     await sendAsk(preset.id === 'free' ? text.trim().split('\n')[0].slice(0, 80) : preset.label, text, ctx, preset.paste ? pasted : '');
   };
   return (
-    <Dialog label="Ask Copilot" cls="ask-dialog" onClose={close}>
+    <Dialog label={`Ask ${chatName}`} cls="ask-dialog" onClose={close}>
       <header class="dialog-head">
-        <IconSpark /><h2>Ask Copilot</h2>
+        <IconSpark /><h2>Ask {chatName}</h2>
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label="Close" title="Close (Esc)" onClick={close}><IconClose /></button>
       </header>
@@ -105,7 +106,7 @@ export function AskDialog() {
         </div>
         <div class="field">
           <label for="ask-text">Your request</label>
-          <textarea id="ask-text" class="input" rows={4} data-autofocus value={text} placeholder="Say what you want Copilot to do, in your own words." onInput={e => setText((e.target as HTMLTextAreaElement).value)} />
+          <textarea id="ask-text" class="input" rows={4} data-autofocus value={text} placeholder={`Say what you want ${chatName} to do, in your own words.`} onInput={e => setText((e.target as HTMLTextAreaElement).value)} />
         </div>
         {preset.paste && (
           <div class="field">
@@ -116,16 +117,16 @@ export function AskDialog() {
         )}
         <div class="ask-context">
           <span class="muted small">{aboutLine(s)} Changes come back as a proposal that you accept or reject.</span>
-          <button class="link small" aria-expanded={showContext} onClick={() => setShowContext(!showContext)}>{showContext ? 'Hide the text for Copilot' : 'Show the text for Copilot'}</button>
+          <button class="link small" aria-expanded={showContext} onClick={() => setShowContext(!showContext)}>{showContext ? `Hide the text for ${chatName}` : `Show the text for ${chatName}`}</button>
         </div>
-        {showContext && <pre class="ask-pre" tabIndex={0} aria-label="The text that goes to Copilot">{buildPrompt(s, text || '(your request)', ctx, preset.paste ? pasted : '')}</pre>}
-        {!connected && <p class="banner warn inline" role="status"><b>Not connected to Copilot.</b> This is the workbench on its own (the dev server). You can make the request and see its text, but it is not sent.</p>}
+        {showContext && <pre class="ask-pre" tabIndex={0} aria-label={`The text that goes to ${chatName}`}>{buildPrompt(s, text || '(your request)', ctx, preset.paste ? pasted : '')}</pre>}
+        {!connected && <p class="banner warn inline" role="status"><b>Not connected to {chatName}.</b> This is the workbench on its own (the dev server). You can make the request and see its text, but it is not sent.</p>}
       </div>
       <footer class="dialog-foot">
         <CopilotSetting />
         <span class="muted small">Ctrl Enter sends.</span>
         <button class="btn" onClick={close}>Cancel</button>
-        <button class="btn primary" disabled={!canSend} onClick={send}>{sending ? 'Sending' : connected ? 'Send to Copilot' : 'Make the request'}</button>
+        <button class="btn primary" disabled={!canSend} onClick={send}>{sending ? 'Sending' : connected ? `Send to ${chatName}` : 'Make the request'}</button>
       </footer>
     </Dialog>
   );
@@ -158,13 +159,13 @@ function AnswerText({ text }: { text: string }) {
 
 function AnswerBody({ a, s }: { a: AskEntry; s: State }) {
   const copy = () => clipboard()?.writeText(a.prompt).then(() => toast('The text is on the clipboard.'), () => toast('The clipboard cannot be used here. Select the text and copy it.', 'error'));
-  if (a.status === 'waiting') return <p class="answer-wait" role="status"><span class="spinner" aria-hidden="true" />Copilot is working on this. The answer shows here. A change shows as a proposal at the top of the canvas. You can go on with your work.</p>;
-  if (a.status === 'error') return <p class="expect-fail" role="alert"><b>Copilot could not answer.</b> {a.text}</p>;
-  if (a.status === 'chat') return <p role="status"><b>The answer is in the chat.</b> Copilot gave no text to show here, or it is still working. Look at the Copilot chat next to this canvas.{s.proposal ? ' A proposal from Copilot is waiting at the top of the canvas.' : ''}</p>;
+  if (a.status === 'waiting') return <p class="answer-wait" role="status"><span class="spinner" aria-hidden="true" />{chatName} is working on this. The answer shows here. A change shows as a proposal at the top of the canvas. You can go on with your work.</p>;
+  if (a.status === 'error') return <p class="expect-fail" role="alert"><b>{chatName} could not answer.</b> {a.text}</p>;
+  if (a.status === 'chat') return <p role="status"><b>The answer is in the chat.</b> {chatName} gave no text to show here, or it is still working. Look at the {chatName} chat next to this canvas.{s.proposal ? ` A proposal from ${chatName} is waiting at the top of the canvas.` : ''}</p>;
   if (a.status === 'offline') {
     return (
       <>
-        <p class="banner warn inline" role="status"><b>Not connected to Copilot.</b> The request was not sent. This is the text that Copilot would get. You can copy it into a chat.</p>
+        <p class="banner warn inline" role="status"><b>Not connected to {chatName}.</b> The request was not sent. This is the text that {chatName} would get. You can copy it into a chat.</p>
         <pre class="ask-pre" tabIndex={0}>{a.prompt}</pre>
         <div class="row"><button class="btn sm" onClick={copy}>Copy the text</button></div>
       </>
@@ -173,7 +174,7 @@ function AnswerBody({ a, s }: { a: AskEntry; s: State }) {
   return (
     <>
       <AnswerText text={a.text} />
-      {s.proposal && <p class="muted small">A proposal from Copilot is waiting at the top of the canvas.</p>}
+      {s.proposal && <p class="muted small">A proposal from {chatName} is waiting at the top of the canvas.</p>}
     </>
   );
 }
@@ -188,11 +189,11 @@ export function AnswerPanel() {
   const a = list[Math.min(index ?? list.length - 1, list.length - 1)];
   const statusText = { waiting: 'Working', answered: 'Answer', chat: 'See the chat', error: 'Error', offline: 'Not sent' }[a.status];
   return (
-    <aside class="answer" aria-label="Copilot" data-status={a.status} onKeyDown={e => { if (e.key === 'Escape') setState({ answerOpen: false }); }}>
+    <aside class="answer" aria-label={chatName} data-status={a.status} onKeyDown={e => { if (e.key === 'Escape') setState({ answerOpen: false }); }}>
       <header class="answer-head">
-        <IconSpark /><h2>Copilot</h2><span class={`pill ${a.status === 'answered' ? 'ok' : a.status === 'error' ? 'bad' : ''}`}>{statusText}</span>
+        <IconSpark /><h2>{chatName}</h2><span class={`pill ${a.status === 'answered' ? 'ok' : a.status === 'error' ? 'bad' : ''}`}>{statusText}</span>
         <span class="grow" />
-        <button class="btn ghost sm icon" aria-label="Close the Copilot panel" title="Close (Esc)" onClick={() => setState({ answerOpen: false })}><IconClose /></button>
+        <button class="btn ghost sm icon" aria-label={`Close the ${chatName} panel`} title="Close (Esc)" onClick={() => setState({ answerOpen: false })}><IconClose /></button>
       </header>
       <div class="answer-body">
         <p class="answer-title">{a.title}</p>
@@ -238,7 +239,7 @@ export function ConfirmDialog() {
 
 /** The one list of the keyboard shortcuts: this sheet and the Help view both show it. */
 const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
-  { title: 'Everywhere', keys: [['Ctrl|K', 'Go to a decision, a type, a test case, a model or a command'], ['Ctrl|I', 'Ask Copilot'], ['Shift|F10', 'Open the menu of a node, a line, a rule, an expression or a test case, with its Copilot actions'], ['Ctrl|S', 'Save the model, the tests and the wizard sidecar'], ['Ctrl|Z', 'Undo'], ['Ctrl|Y', 'Redo'], ['Alt|1|2|3|4|5', 'Show Map, Focus, Split, Wizard or Help alone (one view at a time)'], ['Alt|6', 'Show the views as tiles'], ['?', 'Show this sheet'], ['Esc', 'Close a window or a menu']] },
+  { title: 'Everywhere', keys: [['Ctrl|K', 'Go to a decision, a type, a test case, a model or a command'], ['Ctrl|I', `Ask ${chatName}`], ['Shift|F10', `Open the menu of a node, a line, a rule, an expression or a test case, with its ${chatName} actions`], ['Ctrl|S', 'Save the model, the tests and the wizard sidecar'], ['Ctrl|Z', 'Undo'], ['Ctrl|Y', 'Redo'], ['Alt|1|2|3|4|5', 'Show Map, Focus, Split, Wizard or Help alone (one view at a time)'], ['Alt|6', 'Show the views as tiles'], ['?', 'Show this sheet'], ['Esc', 'Close a window or a menu']] },
   { title: 'Map', keys: [['Tab', 'Go to the next node or line'], ['Enter', 'Open the node in Focus'], ['F2', 'Rename the node'], ['Arrow keys', 'Move the selected nodes (Shift: larger steps)'], ['Shift click', 'Add a node to the selection'], ['Shift drag', 'Select the nodes in a box'], ['Ctrl|A', 'Select all nodes'], ['Del', 'Delete the selected nodes or line'], ['Double-click a line', 'Add a bend. Double-click a bend to remove it.']] },
   { title: 'Decision table', keys: [['Arrow keys', 'Move from cell to cell'], ['Enter or F2', 'Edit the cell. Typing starts the edit too.'], ['Tab', 'Save the cell and go to the next one'], ['Esc', 'Stop the edit without a change'], ['Ctrl|Enter', 'Add a rule below (with Shift: above)'], ['Ctrl|D', 'Copy the rule'], ['Alt|↑|↓', 'Move the rule'], ['Alt|←|→', 'Move the column'], ['Alt|Del', 'Delete the rule'], ['Ctrl|C, X, V', 'Copy, cut and paste a cell'], ['Home, End', 'First and last cell of the rule'], ['↑ or ← at the top left', 'Go to the hit policy in the corner. Enter opens its menu.'], ['Alt|M', 'Split a merged cell, or merge the cells again'], ['Page Up, Page Down', 'First and last rule']] },
   { title: 'FEEL editor', keys: [['Ctrl|Space', 'Show the names and functions you can use'], ['Tab or Enter', 'Take the suggestion'], ['Esc', 'Close the list, then leave the editor']] },
@@ -247,7 +248,7 @@ const SHORTCUTS: { title: string; keys: [string, string][] }[] = [
   { title: 'Test cases', keys: [['↑|↓', 'Select a case'], ['Enter', 'Edit the case'], ['Del', 'Delete the case']] },
 ];
 /** The shortcuts of this host. A host where the page cannot send requests has no request key. */
-export const shortcuts = (): typeof SHORTCUTS => (hasChat() ? SHORTCUTS : SHORTCUTS.map(group => ({ ...group, keys: group.keys.filter(([key]) => key !== 'Ctrl|I').map(([key, text]): [string, string] => [key, text.replace(', with its Copilot actions', '')]) })));
+export const shortcuts = (): typeof SHORTCUTS => (hasChat() ? SHORTCUTS : SHORTCUTS.map(group => ({ ...group, keys: group.keys.filter(([key]) => key !== 'Ctrl|I').map(([key, text]): [string, string] => [key, text.replace(`, with its ${chatName} actions`, '')]) })));
 
 export function HelpSheet() {
   const close = () => setState({ help: false });

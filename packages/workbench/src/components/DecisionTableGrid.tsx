@@ -9,6 +9,7 @@
  * table only. Every rule keeps its own cell in the grid (so the row marks and the large-table mode stay as
  * they are); the cells of one group have no line between them and act as one cell for the keyboard and for edits.
  */
+import { chatName } from '../chat-name';
 import { Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DecisionTable, DmnModel, Issue, TableRule, TableTrace } from '../engine';
@@ -598,7 +599,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           {activeGroup && <button class="btn ghost sm" data-split onClick={splitCell} title={`Give ${range(activeGroup.s, activeGroup.e).toLowerCase()} their own cells again, so that you can change one of them (Alt M)`}>Split cell</button>}
           {!activeGroup && splits.size > 0 && <button class="btn ghost sm" data-merge-again onClick={mergeAgain} title="Merge the cells that you split, where they are still equal (Alt M)">Merge again</button>}
           </span>
-          {!nested && <span class="tb-group"><CopilotButton label="Copilot" targets={() => copilotTargets()} about={a.r >= 0 ? `rule ${a.r + 1} and the table` : 'the table'} title="Copilot actions for the selected rule, cell or column, and for the whole table (Shift F10)" /></span>}
+          {!nested && <span class="tb-group"><CopilotButton label={chatName} targets={() => copilotTargets()} about={a.r >= 0 ? `rule ${a.r + 1} and the table` : 'the table'} title={`${chatName} actions for the selected rule, cell or column, and for the whole table (Shift F10)`} /></span>}
         </div>
       )}
       <div class="dt-box">
@@ -651,7 +652,7 @@ export function DecisionTableGrid({ model, elementId, table, scope, issues, trac
           <span><b>{labelFor(a.r, cols[a.c])}.</b> {activeIssue.message}</span>
           {!nested && !readOnly && (a.r >= 0
             ? <CopilotInline variant="link" actionId="fix-cell" target={copilotTargets()[0]} />
-            : hasChat() && <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask Copilot to fix this</button>)}
+            : hasChat() && <button class="link" onClick={() => openAsk({ elementId, issue: `${labelFor(a.r, cols[a.c])}: ${activeIssue.message}`, preset: 'fix' })}>Ask {chatName} to fix this</button>)}
         </p>
       )}
     </div>

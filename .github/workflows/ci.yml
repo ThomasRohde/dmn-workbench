@@ -55,6 +55,7 @@ jobs:
       - run: npm install --global playwright@1.65.2
       - run: playwright install --with-deps chromium
       - run: npm run check
+      - run: npm run test:browser -w @dmn-workbench/host-chatgpt
       # The built wizard files in a browser: narrow and wide screens, keyboard and mouse, the record.
       - run: npm run test:browser -w @dmn-workbench/wizard
 

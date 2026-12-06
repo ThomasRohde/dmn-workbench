@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DMN Workbench</title>
+  <style>/* WORKBENCH_CSS */</style>
+  <style>
+    body { display: grid; grid-template-rows: auto minmax(0, 1fr); }
+    #app { min-height: 0; }
+    #host-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 3px 12px; background: var(--bg-subtle); color: var(--fg-2); font-size: 12px; }
+    #host-bar[hidden] { display: none; }
+    #host-bar button { font: inherit; color: var(--fg-brand); background: var(--bg-canvas); padding: 3px 10px; border: 1px solid var(--border-2); border-radius: 4px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="host-bar" hidden><span id="host-source"></span><button type="button" id="host-expand">Open fullscreen</button></div>
+  <div id="app"></div>
+  <script type="module">/* WORKBENCH_JS */</script>
+</body>
+</html>

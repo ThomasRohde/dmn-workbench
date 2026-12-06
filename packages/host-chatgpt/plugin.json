@@ -1,0 +1,14 @@
+{
+  "name": "dmn-workbench",
+  "version": "1.1.0",
+  "description": "Open a local DMN file, edit decision rules and review proposed changes alongside the conversation.",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "DMN Workbench",
+        "shortDescription": "Edit and test DMN decision models"
+      }
+    }
+  }
+}

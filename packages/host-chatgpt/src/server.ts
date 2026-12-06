@@ -1,0 +1,103 @@
+import { readFile, lstat } from 'node:fs/promises';
+import { basename, isAbsolute } from 'node:path';
+import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import { z } from 'zod';
+import { ACTIONS } from '@dmn-workbench/host-core';
+import { ANNOTATIONS } from '../../host-mcp/src/annotations';
+import { Sessions } from './sessions';
+import { readLoan, saveLoan } from './loan';
+import { version } from '../package.json';
+
+const sessions = new Sessions();
+declare const __EDITOR_URI__: string;
+const uri = __EDITOR_URI__;
+const mimeType = 'text/html;profile=mcp-app';
+const privateUI = { ui: { visibility: ['app'] } };
+const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value ?? null) }] });
+// Companions and the private page key are for the iframe. Keep them out of model-visible tool content.
+const attachmentResult = (value: unknown) => ({ content: [], _meta: { 'dmn-workbench/attachment': value } });
+const credentials = { editorId: z.string().uuid(), key: z.string().uuid() };
+
+async function companion(modelPath: string, kind: 'tests' | 'wizard') {
+  for (const ending of ['yaml', 'yml']) {
+    const path = modelPath.slice(0, -4) + '.' + kind + '.' + ending;
+    try {
+      const stat = await lstat(path);
+      if (!stat.isFile() || stat.size > 4_000_000) throw new Error('Companion must be a regular file under 4 MB.');
+      return { path: basename(path), content: await readFile(path, 'utf8') };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  return null;
+}
+
+serveStdio(() => {
+  const server = new McpServer({ name: 'dmn-workbench', version }, {
+    instructions: 'Use the editorId supplied by the active workbench. Read its current model before proposing. Only the user accepts or rejects proposals and saves. Never edit the open files directly.',
+  });
+  server.registerResource('editor', uri, { mimeType }, async () => ({
+    contents: [{ uri, mimeType, text: await readFile(new URL('./editor.html', import.meta.url), 'utf8'),
+      _meta: { 'openai/ui': { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] } } }],
+  }));
+  server.registerTool('open_dmn', {
+    title: 'DMN Workbench', description: 'Open the DMN file selected by the user in its workbench.',
+    inputSchema: z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }) }),
+    _meta: { ui: { resourceUri: uri, visibility: ['app'] }, 'openai/ui': { entrypoints: [{ type: 'file', extensions: ['.dmn'] }] } },
+  }, ({ file }) => result({ file: file.name }));
+  server.registerTool('open_loan_workbench', {
+    title: 'DMN Workbench · Loan pre-approval',
+    description: 'Open the interactive DMN Workbench inside ChatGPT with your local practice copy of Loan pre-approval. Reopening loads its last save.',
+    inputSchema: z.object({}), annotations: ANNOTATIONS.get_model_summary,
+    _meta: { ui: { resourceUri: uri }, 'openai/outputTemplate': uri, 'openai/ui': { entrypoints: [{ type: 'thread' }, { type: 'global' }] } },
+  }, () => result({ model: 'Loan pre-approval', source: 'Local practice copy' }));
+  server.registerTool('attach_loan', {
+    description: 'Attach a workbench page to the saved loan practice copy.', inputSchema: z.object({}), _meta: privateUI,
+  }, async () => attachmentResult({ ...await readLoan(), ...sessions.open('loan') }));
+  server.registerTool('save_loan', {
+    description: 'Save the practice model when the user chooses Save.', _meta: privateUI,
+    inputSchema: z.object({ ...credentials, content: z.string().max(4_000_000), revision: z.number().int().positive() }),
+  }, async ({ editorId, key, content, revision }) => {
+    if (sessions.authenticate(editorId, key).source !== 'loan') throw new Error('This editor is attached to a different document.');
+    return result(await saveLoan(content, revision));
+  });
+
+  server.registerTool('attach_editor', {
+    description: 'Attach one workbench page to its local DMN file and read its companions.',
+    inputSchema: z.object({}), _meta: privateUI,
+  }, async (_args, ctx) => {
+    const meta = z.object({ path: z.string() }).safeParse(ctx.mcpReq._meta?.['openai/resource']);
+    const path = meta.success ? meta.data.path : undefined;
+    if (!path || !isAbsolute(path) || !path.toLowerCase().endsWith('.dmn')) throw new Error('Open a local .dmn file in the ChatGPT desktop file viewer.');
+    const [tests, wizard] = await Promise.all([companion(path, 'tests'), companion(path, 'wizard')]);
+    return attachmentResult({ ...sessions.open('file'), model: basename(path), tests, wizard });
+  });
+  server.registerTool('next_request', { description: 'Wait for an action addressed to this editor.', inputSchema: z.object(credentials), _meta: privateUI },
+    async ({ editorId, key }) => result(await sessions.next(editorId, key)));
+  server.registerTool('answer_request', {
+    description: 'Complete an action from this editor.', _meta: privateUI,
+    inputSchema: z.object({ ...credentials, id: z.string(), value: z.unknown().optional(), error: z.string().optional() }),
+  }, ({ editorId, key, id, value, error }) => {
+    sessions.reply(editorId, key, id, value, error);
+    return result(true);
+  });
+  server.registerTool('answer_workbench', {
+    description: 'Return a short explanatory answer to the workbench Ask panel. Use the editorId and requestId from the Ask message.',
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false, idempotentHint: true },
+    inputSchema: z.object({ editorId: z.string().uuid(), requestId: z.string().uuid(), text: z.string().min(1) }),
+  }, async ({ editorId, requestId, text }) => result(await sessions.call(editorId, 'answer_workbench', { requestId, text })));
+
+  const unsupported = new Set(['open_file', 'list_models', 'create_model', 'build_wizard', 'preview_wizard', 'list_imports']);
+  for (const action of ACTIONS.filter(a => !unsupported.has(a.name))) {
+    const schema = action.inputSchema ?? {};
+    const inputSchema = fromJsonSchema<Record<string, unknown>>({
+      ...schema, type: 'object',
+      properties: { ...schema.properties as object, editorId: { type: 'string', description: 'The editorId from the workbench request or model context.' } },
+      required: [...(schema.required as string[] ?? []), 'editorId'],
+    });
+    server.registerTool(action.name, { description: action.description, inputSchema, annotations: ANNOTATIONS[action.name] }, async ({ editorId, ...input }) =>
+      result(await sessions.call(String(editorId), action.name, input)));
+  }
+  return server;
+});

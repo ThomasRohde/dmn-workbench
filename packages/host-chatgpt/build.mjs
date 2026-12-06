@@ -1,0 +1,61 @@
+import { build } from 'esbuild';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const dist = resolve(here, 'dist');
+const shared = { absWorkingDir: here, bundle: true, legalComments: 'none', minify: true };
+await mkdir(dist, { recursive: true });
+const browser = await build({
+  ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
+  target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
+  alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
+  loader: { '.otf': 'dataurl' },
+  define: { __ENGINE__: '"real"', __WORKBENCH_CHAT_NAME__: '"ChatGPT"' },
+  plugins: [{
+    name: 'chatgpt-host-api',
+    setup(builder) {
+      // Only replace the workbench API module. The engine has its own api.ts.
+      const api = resolve(here, '../workbench/src/api');
+      builder.onResolve({ filter: /\/api$/ }, args =>
+        resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
+    },
+  }],
+});
+const js = browser.outputFiles.find(f => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
+const css = browser.outputFiles.find(f => f.path.endsWith('.css')).text;
+const template = await readFile(resolve(here, 'src/editor.html'), 'utf8');
+const html = template.replace('/* WORKBENCH_CSS */', () => css).replace('/* WORKBENCH_JS */', () => js);
+const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
+await writeFile(resolve(dist, 'editor.html'), html);
+await build({
+  ...shared, entryPoints: ['src/server.ts'], outfile: 'dist/server.mjs', platform: 'node', target: 'node22', format: 'esm',
+  loader: { '.dmn': 'text', '.yaml': 'text' },
+  define: { __EDITOR_URI__: JSON.stringify('ui://dmn-workbench/editor-' + digest(html) + '.html') },
+  banner: { js: 'import {createRequire} from "node:module";const require=createRequire(import.meta.url);' },
+});
+
+// Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
+const catalogue = resolve(dist, 'marketplace/.agents/plugins');
+const plugin = resolve(dist, 'marketplace/plugins/dmn-workbench');
+await mkdir(catalogue, { recursive: true });
+await mkdir(resolve(plugin, 'dist'), { recursive: true });
+await copyFile(resolve(here, 'marketplace.json'), resolve(catalogue, 'marketplace.json'));
+for (const name of ['plugin.json', 'mcp.json']) await copyFile(resolve(here, name), resolve(plugin, name));
+for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
+
+// Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
+const manifest = JSON.parse(await readFile(resolve(plugin, 'plugin.json'), 'utf8'));
+// Loaded desktop plugins can keep their cache directory open. Install a changed build side by side.
+manifest.version += '+local.' + digest(await readFile(resolve(dist, 'server.mjs')));
+await writeFile(resolve(plugin, 'plugin.json'), JSON.stringify(manifest, null, 2));
+const { name, version, description } = manifest;
+await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
+await writeFile(resolve(plugin, '.codex-plugin/plugin.json'), JSON.stringify({
+  name, version, description, interface: manifest.extensions['com.openai'].interface, mcpServers: './.mcp.json',
+}, null, 2));
+await writeFile(resolve(plugin, '.mcp.json'), JSON.stringify({
+  mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
+}, null, 2));

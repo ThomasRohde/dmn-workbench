@@ -2,6 +2,7 @@
  * Data types (DMN item definitions): a simple editor. A type is a base type with optional
  * permitted values, or a structure with fields. Reached from Go to and from the type pickers.
  */
+import { chatName } from '../chat-name';
 import type { DmnModel, ItemDefinition } from '../engine';
 import { useStore, update, toast } from '../store';
 import { renameField, unsureText } from '../field-rename';
@@ -51,7 +52,7 @@ export function TypesEditor() {
       <header class="focus-head">
         <h1 class="title">Data types</h1>
         <div class="pills"><span class="pill">{defs.length} {defs.length === 1 ? 'type' : 'types'}</span></div>
-        <CopilotButton cls="btn outline sm" label="Copilot" targets={[{ place: 'types' }]} />
+        <CopilotButton cls="btn outline sm" label={chatName} targets={[{ place: 'types' }]} />
       </header>
       <p class="muted">A type says what an input or a result can be. Fields and permitted values become form fields in test cases and in the wizard.</p>
       <div class="type-list">

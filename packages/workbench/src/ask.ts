@@ -3,6 +3,7 @@
  * agent. The text has the request and the context the agent needs to start: the file, the selected
  * element as text, the table check, the selected test case and the problems. No UI here.
  */
+import { chatName } from './chat-name';
 import type { State } from './store';
 import { exprOf, findNode } from './model-ops';
 import { elementText, show, whyText } from './describe';
@@ -37,7 +38,9 @@ export interface Preset {
 
 export const HOW = [
   'How to work on this:',
-  '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, get_coverage, evaluate_case, analyze_table, validate_model, run_tests.',
+  chatName === 'ChatGPT'
+    ? '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.'
+    : '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, get_coverage, evaluate_case, analyze_table, validate_model, run_tests.',
   '- To change the model or the tests, call propose_change or propose_test_cases. For a small change use the small operations: set_cell for one cell, set_expression for one expression, update_rule for one rule. Do not edit the .dmn or .tests.yaml file yourself: the canvas has changes that are not in the file. The user accepts or rejects your proposal in the canvas.',
   '- Check a proposal before you answer: its result says what the engine finds and how the tests go with the change.',
   '- Answer in a few short sentences of plain English. Do not repeat this context.',
@@ -86,7 +89,7 @@ export function presetsFor(s: State, ctx: AskContext = {}): Preset[] {
   }
   if (model) out.push({ id: 'check', label: 'Check the whole model', hint: 'Problems, gaps, overlaps, inputs that nothing reads, and missing tests.', request: 'Check the whole model with validate_model and run_tests. List what is wrong or missing, the most important first, and propose fixes.' });
   out.push({
-    id: 'build', label: 'Build a model from a policy text', hint: 'Paste the text of a policy or a rule. Copilot proposes the decisions, tables and tests.',
+    id: 'build', label: 'Build a model from a policy text', hint: `Paste the text of a policy or a rule. ${chatName} proposes the decisions, tables and tests.`,
     request: `Build a DMN model from the policy text that I give you${model?.drgElements.length ? ' and add it to the open model' : ''}. Make input data with data types (use permitted values where the text gives them), decisions with decision tables where the text gives rules, and FEEL expressions for calculations. Follow the skill policy-to-dmn: show the list of the clauses and the scope first, give each rule a note with its source, start the note of a rule of your own with "Assumption:", add a test case for each clause and for each limit, and end with the coverage report. Propose the map and the data types first, then the logic with its test cases.`,
     paste: { label: 'Policy text', placeholder: 'Paste the policy text here, or choose a file. For example: “A loan is approved when the credit score is 620 or more and the monthly instalment is at most 35% of the income …”' },
   });

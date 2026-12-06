@@ -8,6 +8,8 @@ Notation), with FEEL expressions and BKMs (business knowledge models). It comes 
 
 The two forms have the same workbench, the same decision engine and the same files.
 
+A [ChatGPT desktop host prototype](packages/host-chatgpt/README.md) also embeds the editor in a local chat, with contextual Ask actions and proposal review.
+
 It is for people who write business decisions as DMN models: business analysts, rule authors and
 developers. You change the model on the screen. The decision engine runs all test cases again after
 every change. An AI assistant can read the model, check it and propose changes.
