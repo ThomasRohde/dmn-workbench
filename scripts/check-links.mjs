@@ -16,6 +16,8 @@ const root = join(repo, 'examples');
 // Addresses that are names (XML namespaces) or placeholders, not pages to open.
 const NOT_A_PAGE = [
   /^https?:\/\/www\.omg\.org\/spec\//,
+  /^http:\/\/www\.w3\.org\/\d{4}\//,
+  /^http:\/\/c2pa\.org\/manifest/,
   /^https:\/\/example\.(org|com)\b/,
   /^https:\/\/example\.sharepoint\.com\b/,
   /^https:\/\/thomasrohde\.github\.io\/dmn-workbench\/ns\//,

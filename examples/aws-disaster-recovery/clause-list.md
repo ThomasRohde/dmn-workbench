@@ -1,6 +1,6 @@
 # Clause list: AWS Well-Architected Framework, Reliability pillar, REL 9, REL 10 and REL 13
 
-Read on 5 December 2026 at <https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/>.
+Read on 5 December 2026 at <https://docs.aws.amazon.com/wellarchitected/latest/framework/reliability.html>.
 The column "In a few words" gives the content in the words of this example, not in the words of AWS.
 The level of risk is the level that the framework gives for a best practice that is not in place.
 
