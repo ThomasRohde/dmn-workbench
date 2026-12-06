@@ -2,7 +2,7 @@
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
 import { buildSnapshot, companionsChanged, editorLoaded, hasAsk, leaveModel, normalizedTests, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
-  type AgentRequest, type FileEntry, type HostApi, type ServerEvents, type ServerInfo } from '@dmn-workbench/workbench/host';
+  type AgentRequest, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
 import { fitEditor } from './display';
@@ -120,7 +120,7 @@ let connection: Promise<void> | undefined;
 const ready = () => connection ??= attach();
 export async function getInfo(): Promise<ServerInfo> {
   await ready();
-  return { workspace: attachment.model, version, dev: false, assistant: canMessage() ? 'chat' : 'mcp', copilot: canMessage(), wizardCompiler: false };
+  return { workspace: attachment.model, version, dev: false, assistant: canMessage() ? 'chat' : 'mcp', copilot: canMessage(), wizardCompiler: true };
 }
 export async function listFiles(): Promise<FileEntry[]> {
   await ready();
@@ -246,8 +246,12 @@ export function connectEvents(events: ServerEvents) {
 export const pushState = async () => {};
 export const hasVersion = () => false;
 const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
-export const createFile = unavailable, removeSidecarFile = unavailable, buildWizard = unavailable;
-export const openWizardHtml = unavailable, openWizardPreview = unavailable, exportFile = unavailable, openExport = unavailable;
+export const createFile = unavailable, removeSidecarFile = unavailable;
+/** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
+export const buildWizard = (_path: string) => { const { editorId, key } = attachment; return tool<WizardBuild>('build_wizard_file', { editorId, key }); };
+/** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
+export const openWizardHtml = (_path: string) => { const { editorId, key } = attachment; return tool<{ ok: boolean }>('open_wizard_file', { editorId, key }); };
+export const openWizardPreview = unavailable, exportFile = unavailable, openExport = unavailable;
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
 
 ({ getInfo, listFiles, listModelIndex, readFile, readFileOrNull, hasVersion, writeFile, createFile, removeSidecarFile,

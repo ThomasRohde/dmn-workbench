@@ -41,7 +41,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "1.2.1";
+var HOST_VERSION = "1.2.3";
 
 // ../host-core/src/actions.ts
 var text = { type: "string" };
@@ -421,7 +421,7 @@ function watchFiles(root, mode, onChange) {
 
 // ../host-core/src/wizard-build.ts
 import { createHash } from "node:crypto";
-import { readFile as readFile2, realpath as realpath2 } from "node:fs/promises";
+import { readFile as readFile2, readdir as readdir2, realpath as realpath2 } from "node:fs/promises";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname as dirname2, join as join2, relative as relative2, resolve as resolve2, sep as sep3 } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -435,7 +435,7 @@ function createWizardBuilder(places) {
     if (compiler?.path !== found || compiler.at !== at) compiler = { path: found, at, module: await import(pathToFileURL(found).href + "?t=" + at) };
     return compiler.module;
   }
-  async function build(root, relativeModel, built) {
+  async function build(root, relativeModel, built, { shallow = false } = {}) {
     const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
     const base = model.replace(/\.dmn$/i, "");
     const rel = (p) => relative2(root, p).split(sep3).join("/");
@@ -443,7 +443,8 @@ function createWizardBuilder(places) {
     if (sidecar) await insideRoot(root, rel(sidecar), { mustExist: true, allow: (p) => /\.wizard\.ya?ml$/i.test(p), kinds: ".wizard.yaml" });
     const out = await insideRoot(root, rel(base + ".wizard.html"), { allow: isWizardHtml, kinds: ".wizard.html" });
     const { compileWizard, findImportedModels } = await loadCompiler();
-    const others = (await walkFiles(root)).filter((f) => isModelFile(f.path)).map((f) => join2(root, f.path));
+    const found = shallow ? (await readdir2(root, { withFileTypes: true })).filter((e) => e.isFile()).map((e) => ({ path: e.name })) : await walkFiles(root);
+    const others = found.filter((f) => isModelFile(f.path)).map((f) => join2(root, f.path));
     const realRoot = await realpath2(root);
     const inWorkspace = (path) => {
       try {

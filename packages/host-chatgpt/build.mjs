@@ -3,12 +3,19 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, 'dist');
 const shared = { absWorkingDir: here, bundle: true, legalComments: 'none', minify: true };
 await mkdir(dist, { recursive: true });
+// The preview frame of the Wizard view. This host is one HTML file, so the page of the frame goes into it as text.
+const frame = await build({
+  ...shared, entryPoints: ['../workbench/src/wizard-frame.ts'], write: false, target: 'es2022', format: 'iife',
+});
+const frameDoc = (await readFile(resolve(here, '../workbench/src/wizard-frame.html'), 'utf8'))
+  .replace('<script src="wizard-frame.js"></script>', () => '<script>' + frame.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+if (!frameDoc.includes('DmnWizardFrame')) throw new Error('The script of the wizard preview frame is not in its page.');
 const browser = await build({
   ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
   target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
@@ -16,7 +23,7 @@ const browser = await build({
   loader: { '.otf': 'dataurl' },
   define: {
     __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, wizardSidecarOnly: true,
+      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, noWizardHostPreview: true,
       howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
     }),
   },
@@ -27,6 +34,11 @@ const browser = await build({
       const api = resolve(here, '../workbench/src/api');
       builder.onResolve({ filter: /\/api$/ }, args =>
         resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
+      const doc = resolve(here, '../workbench/src/wizard-frame-doc');
+      builder.onResolve({ filter: /\/wizard-frame-doc$/ }, args =>
+        resolve(args.resolveDir, args.path) === doc ? { path: doc, namespace: 'wizard-frame-doc' } : undefined);
+      builder.onLoad({ filter: /.*/, namespace: 'wizard-frame-doc' }, () =>
+        ({ contents: 'export const wizardFrameDoc = ' + JSON.stringify(frameDoc) + ';', loader: 'js' }));
     },
   }],
 });
@@ -60,6 +72,16 @@ async function copySkills(runtime) {
   }
 }
 await copySkills(dist);
+// The wizard compiler that "Build HTML file" runs in the server: the built files of the wizard package.
+// The wizard package is built here, as the workbench build does: this build can run before that one, or alone.
+const compilerFiles = ['compile.mjs', 'assets.json'];
+const { buildWizardPackage } = await import(pathToFileURL(resolve(here, '../wizard/scripts/build.mjs')).href);
+await buildWizardPackage({ quiet: true });
+async function copyCompiler(runtime) {
+  await mkdir(resolve(runtime, 'wizard'), { recursive: true });
+  for (const name of compilerFiles) await copyFile(resolve(here, '../wizard/dist', name), resolve(runtime, 'wizard', name));
+}
+await copyCompiler(dist);
 
 // Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
 const preview = process.argv.includes('--preview');
@@ -78,6 +100,7 @@ for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, n
 
 // Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
 await copySkills(resolve(plugin, 'dist'));
+await copyCompiler(resolve(plugin, 'dist'));
 const manifestPath = resolve(plugin, 'plugin.json');
 const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
 // Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
@@ -104,7 +127,7 @@ if (process.argv.includes('--pack')) {
   const temp = zip + '.new.zip';
   await rm(temp, { force: true });
   const files = ['.agents/plugins/marketplace.json', ...[
-    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
+    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...compilerFiles.map(name => 'dist/wizard/' + name), ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
   ].map(file => 'plugins/dmn-workbench/' + file)];
   try {
     if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', temp, ...files], { cwd: stage });

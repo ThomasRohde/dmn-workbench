@@ -6,6 +6,22 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-06
+
+Version 1.2.2 was not released. A test build had that number, and the ChatGPT app keeps the page of a
+plugin for each version number, so the release got the next number.
+
+### Added
+
+- ChatGPT desktop preview: the Wizard view shows the live wizard next to the sidecar, as the Copilot canvas
+  and the desktop app do. Before, it showed only the YAML of the sidecar, because the plugin is one HTML
+  file and the wizard needs a page of its own. That page is now inside the one file. The sidecar stays
+  read-only there. If the app does not permit the frame of the wizard, the view says so.
+- ChatGPT desktop preview: "Build HTML file" in the Wizard view. The plugin writes `<name>.wizard.html`
+  next to the model, from the saved model and sidecar, and "Open the file" opens it in your browser. A
+  model that the model imports must be in the same folder. The plugin has no "Preview" in a stand-in
+  host page: use the Copilot canvas or the desktop app for that.
+
 ### Fixed
 
 - The AWS disaster recovery example: AWS changed the addresses of the pages of its framework, so links to
