@@ -32,14 +32,52 @@ let uri: string, etag: string | undefined, writable = false;
 let handlers: ServerEvents | undefined;
 /** The files next to the model that this page read or wrote, with the tag of their content. A write gives the tag back: the server replaces a file only when it still has that content. */
 const tags = new Map<string, string>();
-/** The tag of a file as the server saw it on disk last, after a change by another program. */
-const onDisk = new Map<string, string>();
+/** The tag of a file as the server saw it on disk last, after a change by another program. `null`: the file is gone. */
+const onDisk = new Map<string, string | null>();
+/** The files for which the user saw "the file changed on disk" and chose to keep the version of the page. */
+const accepted = new Set<string>();
+/** For each read: the tag that the page had before it. A reload that the page drops goes back to that tag. */
+const beforeRead = new Map<string, { tag: string | undefined; read: string | null }>();
+/** A read gives the page the text that is on disk now: that is its version from here on. */
+function wasRead(path: string, tag: string | null) {
+  beforeRead.set(path, { tag: tags.get(path), read: tag });
+  if (tag) tags.set(path, tag); else tags.delete(path);
+  onDisk.delete(path);
+  accepted.delete(path);
+}
+/** A write gives the page and the disk the same text. */
+function wasWritten(path: string, tag: string) {
+  tags.set(path, tag);
+  onDisk.delete(path);
+  accepted.delete(path);
+  beforeRead.delete(path);
+}
+/**
+ * The page read these files for a reload and then did not use them (the user made a change in the meantime). The
+ * page still shows the older text, so a save must be checked against the older tag, not against the one of the read.
+ */
+export function readsDropped(paths: string[]) {
+  for (const path of paths) {
+    const before = beforeRead.get(path);
+    beforeRead.delete(path);
+    if (!before || (tags.get(path) ?? null) !== before.read || before.tag === (before.read ?? undefined)) continue;
+    if (before.tag) tags.set(path, before.tag); else tags.delete(path);
+    onDisk.set(path, before.read);
+  }
+}
 /**
  * The tag that a write gives the server. Normally the one of the last read or write. After the user saw "the file
  * changed on disk" and chose to keep the version of the page, it is the tag of the file on disk: the save then
- * replaces that file. While the warning still shows, a save is refused by the old tag.
+ * replaces that file (or makes it again, when it is gone). Without that choice, a save is refused by the old tag.
  */
-const expected = (path: string) => (!diskChangedShown() && onDisk.get(path)) || tags.get(path) || null;
+const expected = (path: string) => (accepted.has(path) && onDisk.has(path) ? onDisk.get(path)! : tags.get(path) ?? null);
+/** The warning went away while the page still has changes: the user chose "Keep my version". */
+let warningShown = false;
+function noteWarning() {
+  const shown = diskChangedShown();
+  if (warningShown && !shown && buildSnapshot().unsavedChanges) for (const path of onDisk.keys()) accepted.add(path);
+  warningShown = shown;
+}
 const sha256 = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const tool = async <T>(name: string, args: Record<string, unknown> = {}) => {
   const reply = await app.callServerTool({ name, arguments: args });
@@ -91,6 +129,8 @@ async function switchModel(next: Attachment) {
     attachment = next;
     tags.clear();
     onDisk.clear();
+    accepted.clear();
+    beforeRead.clear();
     void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
     showDestination();
     await switchEditorDocument(next.model);
@@ -206,8 +246,7 @@ export async function readFileOrNull(path: string) {
       const { file } = await folder<{ file: { content: string; etag: string } | null }>('folder_read', { path });
       if (!file) throw new Error('The model is no longer at this path. Use Models to locate it.');
       attachment[attachment.local ? 'local' : 'loan'] = { content: file.content, etag: file.etag };
-      tags.set(path, file.etag);
-      onDisk.delete(path);
+      wasRead(path, file.etag);
       return { path, content: file.content, mtime: 0 };
     }
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
@@ -216,14 +255,12 @@ export async function readFileOrNull(path: string) {
     const meta = z.object({ etag: z.string().optional(), writable: z.boolean().optional() }).parse(data._meta?.['openai/resource'] ?? {});
     etag = meta.etag;
     writable = meta.writable === true;
-    tags.set(path, await sha256(data.text));
-    onDisk.delete(path);
+    wasRead(path, await sha256(data.text));
     return { path, content: data.text, mtime: 0 };
   }
   const { file } = await folder<{ file: { path: string; content: string; etag: string } | null }>('folder_read', { path });
-  onDisk.delete(path);
-  if (!file) { tags.delete(path); return null; }
-  tags.set(path, file.etag);
+  wasRead(path, file?.etag ?? null);
+  if (!file) return null;
   return { path, content: file.content, mtime: 0 };
 }
 export async function readFile(path: string) {
@@ -232,13 +269,13 @@ export async function readFile(path: string) {
   return file;
 }
 export async function writeFile(path: string, content: string) {
+  noteWarning();
   // A save of a model that the page opened a moment ago waits until the editor follows that model.
   await atOpenModel();
   if (path !== attachment.model) {
     // A file that this page did not read is new: the server refuses when the name is taken.
     const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: expected(path) });
-    tags.set(path, etag);
-    onDisk.delete(path);
+    wasWritten(path, etag);
     return { path, mtime: 0 };
   }
   if (attachment.local) {
@@ -246,16 +283,14 @@ export async function writeFile(path: string, content: string) {
     const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: expected(path) ?? local.etag });
     // The user can open another model while the save runs: the answer is for the model that was saved, not for
     // the one that is open now. The tag is kept for the next time that the saved model opens.
-    tags.set(path, saved.etag);
-    onDisk.delete(path);
+    wasWritten(path, saved.etag);
     if (attachment.editorId === editorId && attachment.model === path && attachment.local) attachment.local = { content, etag: saved.etag };
     return { path, mtime: 0 };
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
     const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: expected(path) ?? loan.etag });
-    tags.set(path, etag);
-    onDisk.delete(path);
+    wasWritten(path, etag);
     if (attachment.editorId === editorId && attachment.model === path && attachment.loan) attachment.loan = { content, etag };
     return { path, mtime: 0 };
   }
@@ -263,12 +298,11 @@ export async function writeFile(path: string, content: string) {
   const write = (ifMatch: string) => (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch } }, writeResult);
   let saved = await write(etag);
   // The user saw that the file changed on disk and chose to keep the version of the page: replace the file as it is now.
-  if (saved.outcome === 'conflict' && onDisk.has(path) && !diskChangedShown()) saved = await write(saved.etag);
+  if (saved.outcome === 'conflict' && accepted.has(path)) saved = await write(saved.etag);
   if (saved.outcome === 'conflict') throw new Error('The file changed on disk. Your edits are still open. Reconcile them before reopening.');
   if (saved.outcome === 'too-large') throw new Error('The file exceeds the ChatGPT write limit.');
   etag = saved.etag;
-  tags.set(path, await sha256(content));
-  onDisk.delete(path);
+  wasWritten(path, await sha256(content));
   return { path, mtime: 0 };
 }
 
@@ -307,8 +341,9 @@ async function action(request: AgentRequest) {
     // The page has this version already (its own save, or a read after the change): nothing to do.
     const { path, etag } = request.input as { path: string; etag: string | null };
     if (etag ? tags.get(path) === etag : !tags.has(path)) return true;
-    if (etag) onDisk.set(path, etag); else onDisk.delete(path);
-    handlers!.onFileChanged(path, 0);
+    onDisk.set(path, etag);
+    accepted.delete(path);
+    tellPage(path);
     return true;
   }
   if (request.action === 'wizard_built') { handlers!.onWizardBuilt?.(request.input as WizardBuild); return true; }
@@ -354,7 +389,17 @@ export function connectEvents(events: ServerEvents) {
   return () => { active = false; };
 }
 /** The page tells its state after each change. This host needs one fact from it: which model is open. */
+/**
+ * Tell the page that a file changed on disk. The page does not listen while it saves, so a change that comes in
+ * that time is told after the save, unless the save wrote the file or the page read it in the meantime.
+ */
+function tellPage(path: string) {
+  if (!onDisk.has(path)) return;
+  if (saving()) { setTimeout(() => tellPage(path), 300); return; }
+  handlers?.onFileChanged(path, 0);
+}
 export const pushState = async () => {
+  noteWarning();
   // The first list had only the model that the user chose. Now that it is open, the page gets the whole folder.
   if (!listedFolder && openModelPath()) { listedFolder = true; void refreshFiles(); }
   await follow();
@@ -367,8 +412,12 @@ export async function createFile(path: string, content: string) {
   return { path, mtime: 0 };
 }
 export async function removeSidecarFile(path: string) {
+  noteWarning();
   const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: expected(path) });
   tags.delete(path);
+  onDisk.delete(path);
+  accepted.delete(path);
+  beforeRead.delete(path);
   return reply;
 }
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */

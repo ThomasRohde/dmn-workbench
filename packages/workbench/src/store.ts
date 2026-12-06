@@ -378,6 +378,8 @@ export async function refreshFiles() { try { setState({ files: await api.listFil
  * `stillWanted`: for a reload that the user did not ask for. It is asked after the files are read and before the
  * model is replaced. When it says no (the user edited in the meantime), nothing is replaced.
  */
+/** A host that keeps a version mark for each read is told that the page did not take the texts of a reload. */
+const readsDropped = (path: string) => (api as { readsDropped?: (paths: string[]) => void }).readsDropped?.([path, testsPathFor(path), sidecarPathFor(path)]);
 export async function openFile(path: string, stillWanted?: () => boolean): Promise<void> {
   try {
     const file = await api.readFile(path);
@@ -397,7 +399,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     // the models that this model imports are read before the model shows, so that the first check knows them
     const loaded = await loadImportsOf(model, path);
     // a reload that is dropped must not replace the imported models that the edited model uses
-    if (stillWanted && !stillWanted()) return;
+    if (stillWanted && !stillWanted()) { readsDropped(path); return; }
     const importsPatch = applyLoadedImports(loaded, path, model);
     syncDiagram(model);
     onDisk = { path, text: file.content, diagram: diagramKey(model) };
@@ -414,7 +416,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     runNow();
     if (parsed.issues.length) toast(parsed.issues[0].message, 'error');
   } catch (e: any) {
-    if (stillWanted && !stillWanted()) return;
+    if (stillWanted && !stillWanted()) { readsDropped(path); return; }
     setState({ ready: true, loadError: `The file "${path}" could not be opened. ${e.message}` });
   }
 }
