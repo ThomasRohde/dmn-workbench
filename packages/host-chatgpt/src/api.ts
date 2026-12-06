@@ -223,13 +223,16 @@ export async function writeFile(path: string, content: string) {
   if (attachment.local) {
     const { editorId, key, local } = attachment;
     const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: local.etag });
-    attachment.local = { content, etag: saved.etag };
+    // The user can open another model while the save runs: the answer is for the model that was saved, not for
+    // the one that is open now. The tag is kept for the next time that the saved model opens.
+    tags.set(path, saved.etag);
+    if (attachment.editorId === editorId && attachment.model === path && attachment.local) attachment.local = { content, etag: saved.etag };
     return { path, mtime: 0 };
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
     const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: loan.etag });
-    attachment.loan = { content, etag };
+    if (attachment.editorId === editorId && attachment.model === path && attachment.loan) attachment.loan = { content, etag };
     return { path, mtime: 0 };
   }
   if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
