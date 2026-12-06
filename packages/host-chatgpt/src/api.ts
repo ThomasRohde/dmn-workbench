@@ -167,9 +167,14 @@ function follow() {
       const path = openModelPath();
       if (switching || !path || path === attachment.model || path === refused) return;
       refused = path;
-      const file = await folder<Pick<Attachment, 'model' | 'destination' | 'local'>>('follow_model', { path });
+      const { editorId, key } = attachment;
+      const file = await folder<Required<Pick<Attachment, 'model' | 'destination' | 'local'>>>('follow_model', { path });
       refused = null;
-      attachment = { editorId: attachment.editorId, key: attachment.key, ...file };
+      // The user chose another model in "Models" in the meantime: that editor is another one, and this answer is not for it.
+      if (attachment.editorId !== editorId) return;
+      // The tag is the one of the text that the page read and shows. The server read the file a moment later: with
+      // its tag, a save would replace a change that another program made between the two reads.
+      attachment = { editorId, key, ...file, local: { content: file.local.content, etag: tags.get(file.model) ?? file.local.etag } };
       showDestination();
       await rememberOpenModel();
       await publishEditor();
