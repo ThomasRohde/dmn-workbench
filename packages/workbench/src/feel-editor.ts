@@ -3,14 +3,14 @@
  * lezer-feel gives the grammar (colour and structure only). Errors and results come from the engine.
  */
 import { EditorView, keymap, lineNumbers, drawSelection, highlightActiveLine, hoverTooltip, placeholder as placeholderExt, tooltips } from '@codemirror/view';
-import { EditorState, Prec, type Extension } from '@codemirror/state';
+import { EditorState, Prec, StateEffect, type Extension } from '@codemirror/state';
 import { LRLanguage, LanguageSupport, syntaxHighlighting, bracketMatching } from '@codemirror/language';
 import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
 import {
   autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, completionStatus,
   type CompletionContext, type CompletionResult, type Completion,
 } from '@codemirror/autocomplete';
-import { forceLinting, linter, type Diagnostic } from '@codemirror/lint';
+import { linter, type Diagnostic } from '@codemirror/lint';
 import { tags as t, tagHighlighter, highlightTree } from '@lezer/highlight';
 import { parser, trackVariables } from 'lezer-feel';
 import { BUILTIN_NAMES, feelTypes, type Issue, type TextTypes } from './engine';
@@ -285,7 +285,7 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
     new LanguageSupport(language),
     syntaxHighlighting(feelClasses),
     autocompletion({ override: [completionSource(opts)], activateOnTyping: true, icons: false, defaultKeymap: true, maxRenderedOptions: 40 }),
-    linter(view => toDiagnostics(view.state.doc.toString(), safeLint(opts, view.state.doc.toString())), { delay: 250 }),
+    linter(view => toDiagnostics(view.state.doc.toString(), safeLint(opts, view.state.doc.toString())), { delay: 250, needsRefresh: update => update.transactions.some(tr => tr.effects.some(e => e.is(checkAgainEffect))) }),
     hoverTooltip((view, pos) => {
       const hit = textTypes(opts, view.state.doc.toString())?.at(pos);
       if (!hit || hit.from > pos || hit.to < pos) return null;
@@ -308,7 +308,9 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
     EditorView.domEventHandlers({ blur: (_e, view) => { if (!opts.multiline) opts.onCommit?.(view.state.doc.toString(), 'blur'); } }),
   ];
   if (opts.multiline && opts.gutter !== false) extensions.push(lineNumbers(), highlightActiveLine());
-  else extensions.push(EditorState.transactionFilter.of(tr => (tr.newDoc.lines > 1 ? [] : tr)));
+  // a small editor takes no new line. A text that came with more lines (from the file, or from another kind of
+  // logic) can still be changed: only a change that adds a line is refused.
+  else extensions.push(EditorState.transactionFilter.of(tr => (tr.docChanged && tr.newDoc.lines > Math.max(1, tr.startState.doc.lines) ? [] : tr)));
   if (opts.placeholder) extensions.push(placeholderExt(opts.placeholder));
   const view = new EditorView({
     parent: opts.parent,
@@ -321,8 +323,9 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
   });
   return view;
 }
-/** Check the text of an editor again now: the types of its names can have changed. */
-export function checkAgain(view: EditorView) { forceLinting(view); }
+/** Check the text of an editor again: the types of its names can have changed, and the text itself did not. */
+const checkAgainEffect = StateEffect.define<null>();
+export function checkAgain(view: EditorView) { view.dispatch({ effects: checkAgainEffect.of(null) }); }
 function safeLint(opts: FeelEditorOptions, text: string): Issue[] {
   let issues: Issue[] = [];
   try { issues = opts.lint(text); } catch { return []; }

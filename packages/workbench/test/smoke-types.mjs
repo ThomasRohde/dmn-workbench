@@ -87,6 +87,26 @@ export async function typeChecks({ browser, startServer, samples, port, check, s
     if (shot) await shot('21-type-warning-cell');
     await page.keyboard.press('Control+z'); await page.waitForTimeout(400);
     check('undo takes the warning away', (await typeIssues()).length === 0 && (await page.locator('.cell.warn').count()) === 0, (await typeIssues()).join(' | '));
+
+    // ---------------------------------------------------------------- a box of a loop: the item has the type of the list
+    await page.click('[data-node="d_affordability"] .shape');
+    await page.waitForSelector('.feel-editor .cm-content');
+    await page.selectOption('select[aria-label="Kind of logic"]', 'for');
+    await page.waitForFunction(() => document.querySelectorAll('.focus .bx-row .cm-content').length === 2);
+    const loopBox = i => page.locator('.focus .bx-row').nth(i);
+    await loopBox(0).locator('.cm-content').click();
+    await page.keyboard.press('Control+a'); await page.keyboard.type('[1, 2]');
+    check('a box that holds a text of more lines can be changed', (await loopBox(0).locator('.cm-content').textContent()) === '[1, 2]', String(await loopBox(0).locator('.cm-content').textContent()));
+    await loopBox(1).locator('.cm-content').click();
+    await page.keyboard.press('Control+a'); await page.keyboard.type('item + "a"');
+    await loopBox(1).locator('.cm-lintRange-warning').first().waitFor({ timeout: 4000 }).catch(() => {});
+    check('in "Return" of a loop, the item has the type of the list: a number plus a string gets a warning line', (await loopBox(1).locator('.cm-lintRange-warning').count()) >= 1);
+    await loopBox(0).locator('.cm-content').click();
+    await page.keyboard.press('Control+a'); await page.keyboard.type('["x"]');
+    await page.waitForFunction(() => document.querySelectorAll('.focus .bx-row')[1]?.querySelectorAll('.cm-lintRange-warning').length === 0, null, { timeout: 4000 }).catch(() => {});
+    check('a change of the list checks "Return" again: the warning line goes away', (await loopBox(1).locator('.cm-lintRange-warning').count()) === 0);
+    await page.locator('.focus h1, .focus .title').first().click().catch(() => {});
+    for (let i = 0; i < 6 && (await page.evaluate(() => window.__workbench.getState().model.drgElements.find(e => e.id === 'd_affordability').expression.kind)) !== 'literal'; i++) { await page.keyboard.press('Control+z'); await page.waitForTimeout(250); }
     check('the static types report no errors in the browser', errors.length === 0, errors.join(' | '));
   } finally {
     await context.close();

@@ -149,6 +149,7 @@ export function convert(old: Expression | undefined, kind: BoxedKind): Expressio
   return fresh;
 }
 
+const FEEL_WORD = /(^|[ .])(if|then|else|for|in|return|some|every|satisfies|and|or|not|between|instance|of|function|true|false|null)($|[ .])/;
 /** A boxed if, filter or loop as one FEEL text. Null when a box holds something that is not FEEL text, or is empty. */
 function feelOf(e: Expression): string | null {
   if (e.kind !== 'conditional' && e.kind !== 'filter' && !isLoop(e)) return null;
@@ -157,8 +158,9 @@ function feelOf(e: Expression): string | null {
   // a part with a line comment must end its line
   const [a, b, c] = parts.map(p => (/\/\/[^\n]*$/.test(p) ? p + '\n' : p));
   if (e.kind === 'conditional') return `if ${a} then ${b} else ${c}`;
-  // a name or a list can have the test right after it: all other texts get brackets
-  if (e.kind === 'filter') return `${/^[\p{L}_][\p{L}\p{N}_ .]*$/u.test(a) || /^\[[^\[\]]*\]$/.test(a) ? a : `(${a})`}[${b}]`;
+  // a name can have the test right after it: all other texts get brackets. A text with a word of FEEL in it
+  // (`if a then b else c`) is not a name here.
+  if (e.kind === 'filter') return `${/^[\p{L}_][\p{L}\p{N}_ .]*$/u.test(a) && !FEEL_WORD.test(a) ? a : `(${a})`}[${b}]`;
   return `${e.kind} ${itemName(e)} in ${a} ${e.kind === 'for' ? 'return' : 'satisfies'} ${b}`;
 }
 
