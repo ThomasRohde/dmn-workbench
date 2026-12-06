@@ -297,8 +297,14 @@ export async function writeFile(path: string, content: string) {
   if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
   const write = (ifMatch: string) => (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch } }, writeResult);
   let saved = await write(etag);
-  // The user saw that the file changed on disk and chose to keep the version of the page: replace the file as it is now.
-  if (saved.outcome === 'conflict' && accepted.has(path)) saved = await write(saved.etag);
+  // The user saw that the file changed on disk and chose to keep the version of the page. Only that version is
+  // replaced: the file is read again, and when its text is not the one that the user accepted, the save is refused.
+  if (saved.outcome === 'conflict' && accepted.has(path)) {
+    const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
+    const data = reply.contents.find(c => c.uri === uri);
+    const now = data && 'text' in data ? z.object({ etag: z.string().optional() }).parse(data._meta?.['openai/resource'] ?? {}).etag : undefined;
+    if (data && 'text' in data && now && await sha256(data.text) === onDisk.get(path)) saved = await write(now);
+  }
   if (saved.outcome === 'conflict') throw new Error('The file changed on disk. Your edits are still open. Reconcile them before reopening.');
   if (saved.outcome === 'too-large') throw new Error('The file exceeds the ChatGPT write limit.');
   etag = saved.etag;
