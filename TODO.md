@@ -16,11 +16,10 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app, as
 version 1.3.0. It stays a preview in `docs/stability.md`. Done: the folder of the model is the workspace (tests and
-sidecar are saved, imports from the folder, Export). Each part is checked in the real ChatGPT app.
+sidecar are saved, imports from the folder, Export), a new model from the page, and the assistant actions
+`list_models`, `open_file`, `create_model` and `build_wizard`. Each part is checked in the real ChatGPT app.
 
-- Next: a new model from the page, and the assistant actions `list_models`, `open_file`, `create_model`,
-  `build_wizard` and `preview_wizard`.
-- Then: the page follows changes of the files on disk; no host sets `readOnlyCompanions` any more, so remove the flag
+- Next: the stand-in host preview of a built wizard (the button "Preview" and `preview_wizard`); the page follows changes of the files on disk; no host sets `readOnlyCompanions` any more, so remove the flag
   from the page; the web page and the skills say what the plugin can do.
 - Models in the folders below the folder of the model are not found as imports (the other hosts search the whole workspace).
 - The model file still has its own save rules in `local-models.ts`. Use the tagged write of host-core (`folder-files.ts`) there too, and extract the queue and timeout rules where both transports can reuse them.

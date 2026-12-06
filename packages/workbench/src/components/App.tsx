@@ -163,10 +163,12 @@ function Welcome({ s }: { s: State }) {
         </div>
       )}
       {!s.files.length && !s.loadError && <p class="muted">This workspace has no .dmn files yet. Make the first model here.</p>}
-      <form class="row" onSubmit={e => { e.preventDefault(); if (name.trim()) newModel(name, ''); }}>
-        <input class="input mono" aria-label="File name of a new model" placeholder="models/my-decision.dmn" value={name} onInput={e => setName((e.target as HTMLInputElement).value)} />
-        <button class="btn primary" type="submit" disabled={!name.trim()}>Make a new model</button>
-      </form>
+      {/* Not a form: a chat host can show this page in a frame that drops the submit of a form. */}
+      <div class="row">
+        <input class="input mono" aria-label="File name of a new model" placeholder="models/my-decision.dmn" value={name} onInput={e => setName((e.target as HTMLInputElement).value)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing && name.trim()) { e.preventDefault(); newModel(name, ''); } }} />
+        <button class="btn primary" type="button" disabled={!name.trim()} onClick={() => newModel(name, '')}>Make a new model</button>
+      </div>
       <p class="hp-welcome-help">New here? <button class="link" onClick={() => openHelp('introduction')}>Read the introduction</button> or the <button class="link" onClick={() => openHelp('quick-start')}>quick start</button>.</p>
     </main>
   );

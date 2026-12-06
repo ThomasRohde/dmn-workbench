@@ -14,6 +14,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `propose_change` with test or sidecar operations). A file that another program changed is not replaced.
 - ChatGPT desktop preview: a model can import the models that are in its folder.
 - ChatGPT desktop preview: Export writes the diagram and the documentation next to the model.
+- ChatGPT desktop preview: "Go to" lists the other models of the folder and makes a new model there. The
+  assistant can list, open and make models of that folder (`list_models`, `open_file`, `create_model`) and
+  build the HTML file of the wizard (`build_wizard`).
+
+### Fixed
+
+- "New model" (in "Go to" and on the start page) did nothing in a chat app that shows the page in a frame
+  without forms. The button and the Enter key work there now.
 
 ## [1.2.3] - 2026-12-06
 

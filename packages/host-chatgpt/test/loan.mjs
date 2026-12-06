@@ -357,6 +357,50 @@ try {
     // Save writes the tests file with the name of the model that it is for now.
     assert.match(await readFile(companionPath, 'utf8'), /^model: loan-pre-approval\.dmn$/m);
     console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
+    // The folder of the model is the workspace: the assistant lists, makes and opens models there, and builds the wizard.
+    const listed = await action('list_models');
+    assert.equal(listed.open, name);
+    assert.ok(listed.models.some(m => m.path === name && m.hasTests && m.hasSidecar));
+    const refusedPath = await client.callTool({ name: 'create_model', arguments: { editorId, path: '../outside.dmn' } });
+    assert.ok(refusedPath.isError);
+    const made = await action('create_model', { path: 'second', name: 'Second model' });
+    assert.equal(made.created, 'second.dmn');
+    assert.equal(made.opened, true, JSON.stringify(made));
+    const second = join(dir, 'second.dmn');
+    assert.match(await readFile(second, 'utf8'), /Second model/);
+    await frame.waitForFunction(text => document.getElementById('host-source').textContent === text, 'Save writes to ' + second);
+    assert.equal((await action('list_models')).open, 'second.dmn');
+    const taken = await client.callTool({ name: 'create_model', arguments: { editorId, path: 'second.dmn' } });
+    assert.ok(taken.isError);
+    assert.match(taken.content[0].text, /exists already/);
+    // Save is for the model that is open now, and the first model does not change.
+    const first = await readFile(path, 'utf8');
+    await action('propose_change', { title: 'A first input', operations: [{ op: 'add_input', name: 'Customer age', typeRef: 'number' },
+      { op: 'add_element', kind: 'decision', name: 'Is adult', typeRef: 'boolean', requires: ['Customer age'], expression: 'Customer age >= 18' }] });
+    await frame.getByRole('button', { name: 'Accept', exact: true }).click();
+    await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
+    await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev || s.toast?.kind === 'error'; });
+    assert.match(await readFile(second, 'utf8'), /Customer age/);
+    assert.equal(await readFile(path, 'utf8'), first);
+    const build = await action('build_wizard');
+    assert.equal(build.ok, true, JSON.stringify(build.problems));
+    assert.match(await readFile(join(dir, 'second.wizard.html'), 'utf8'), /id="wizard-data"/);
+    assert.equal(await frame.evaluate(() => window.__workbench.getState().wizardBuild?.ok), true);
+    const back = await action('open_file', { path: name });
+    assert.ok(JSON.stringify(back).includes('Pre-approval'));
+    await frame.waitForFunction(text => document.getElementById('host-source').textContent === text, 'Save writes to ' + path);
+    // "New model" of the page: no form, so it works in a frame that drops the submit of a form.
+    await frame.getByRole('button', { name: 'Go to', exact: true }).click();
+    await frame.locator('.goto-input').fill('New model');
+    await page.keyboard.press('Enter');
+    await frame.locator('#new-path').fill('third');
+    await frame.locator('#new-path').press('Enter');
+    await frame.waitForFunction(text => document.getElementById('host-source').textContent === text, 'Save writes to ' + join(dir, 'third.dmn'));
+    assert.match(await readFile(join(dir, 'third.dmn'), 'utf8'), /definitions/);
+    // A page that opens a model gets the list of the whole folder, so that "Go to" has the other models at once.
+    frame = await open('file');
+    await frame.waitForFunction(() => window.__workbench.getState().files.length >= 3);
+    console.log('The assistant listed, made and opened models of the folder, and built a wizard. The page made a new model.');
   }
 } finally {
   await browser?.close();

@@ -35,8 +35,9 @@ describe('the files of the folder of a model', () => {
   it('lets only one of two writes with the same tag pass', async () => {
     await writeFile(join(dir, 'a.tests.yaml'), 'start');
     const done = await Promise.allSettled([writeTagged(dir, 'a.tests.yaml', 'first', fileTag('start')), writeTagged(dir, 'a.tests.yaml', 'second', fileTag('start'))]);
-    expect(done.map(d => d.status)).toEqual(['fulfilled', 'rejected']);
-    expect(await readFile(join(dir, 'a.tests.yaml'), 'utf8')).toBe('first');
+    // Which of the two comes first is not fixed: the first read of the file decides it.
+    expect(done.map(d => d.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await readFile(join(dir, 'a.tests.yaml'), 'utf8')).toBe(done[0].status === 'fulfilled' ? 'first' : 'second');
   });
 
   it('removes a file only when it still has the content that the caller knows', async () => {

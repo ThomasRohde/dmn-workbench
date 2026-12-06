@@ -6,11 +6,18 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { fail, insideRoot, isExportFile, isSidecarFile, listModels, modelIndex, openWithSystem, readTagged, removeTagged, writeExport, writeTagged } from '@dmn-workbench/host-core';
+import { fail, insideRoot, isExportFile, isModelFile, isSidecarFile, listModels, modelIndex, openWithSystem, readTagged, removeTagged, writeExport, writeTagged } from '@dmn-workbench/host-core';
 
 const folderOf = (modelPath: string) => realpath(dirname(modelPath));
 /** The export files that this process wrote: the full path and the hash of the content. */
 const exported = new Map<string, string>();
+
+/** The full path of a model in the folder of the open model. `mustExist` false: the path for a new model. */
+export async function folderModel(modelPath: string, name: string, mustExist = true) {
+  if (/[\\/]/.test(name)) throw fail(400, 'Give the name of a .dmn file in the folder of the open model, without a folder.');
+  return insideRoot(await folderOf(modelPath), name, { mustExist, allow: isModelFile, kinds: '.dmn' });
+}
+export const folderPath = folderOf;
 
 /** The model with its companions, and every model of the folder with its namespace (for imports). */
 export async function folderIndex(modelPath: string) {

@@ -49,6 +49,13 @@ export class Sessions {
     return editor;
   }
 
+  /** The model that an editor has open, for an action of the assistant (it has the id only). */
+  pathOf(id: string) {
+    const { path } = this.editor(id);
+    if (!path) throw new Error('This editor has no model open.');
+    return path;
+  }
+
   authenticate(id: string, key: string) {
     const editor = this.editor(id);
     if (editor.key !== key) throw new Error('Invalid editor connection.');
