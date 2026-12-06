@@ -13194,7 +13194,12 @@ function feelTypesOf(unit, checker, text, opts) {
   for (const n of [...named.filter((x) => x.element), ...named.filter((x) => !x.element)]) {
     const name = normalizeName(n.name);
     const e = n.element ? unit.byName.get(name) : void 0;
-    const t = e ? checker.elementType(unit, e) : checker.ofRef(unit, n.typeRef);
+    let t = e ? checker.elementType(unit, e) : checker.ofRef(unit, n.typeRef);
+    const from = n.itemOf ?? n.valueText;
+    if (!e && !n.element && !known(t) && from?.trim()) {
+      const base = checker.text(unit, from, "expression", (x) => scope.get(x))?.type ?? ANY;
+      t = n.itemOf === void 0 ? base : base.kind === "list" || base.kind === "range" ? base.of : base.kind === "null" ? ANY : base;
+    }
     if (e || !n.element) scope.set(name, n.parameters && !e ? { kind: "function", params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name } : t);
     else if (n.parameters) scope.set(name, { kind: "function", params: n.parameters.map((p) => ({ name: normalizeName(p.name), type: checker.ofRef(unit, p.typeRef) })), result: t, name: n.name });
     else if (known(t) || !scope.has(name)) scope.set(name, t);
@@ -15472,7 +15477,7 @@ var da = {
   openItems: "\xC5bne punkter",
   reasons: "Derfor dette resultat",
   nextStep: "Det g\xF8r du nu",
-  designs: "Design",
+  designs: "Designs",
   preferredDesign: "Foretrukket design",
   noPreferred: "Intet foretrukket design.",
   notAnApproval: "En pr\xE6ference er ikke en godkendelse.",
@@ -15530,7 +15535,7 @@ var da = {
   addItem: "Tilf\xF8j {item}",
   edit: "Rediger",
   done: "F\xE6rdig",
-  duplicate: "Dupliker",
+  duplicate: "Duplik\xE9r",
   moveUp: "Flyt op",
   moveDown: "Flyt ned",
   required: "Udfyld dette felt.",
@@ -15549,7 +15554,7 @@ var da = {
   shownOf: "{count} af {total}",
   dragToMove: "Tr\xE6k for at flytte",
   and: "og",
-  more: "{count} mere",
+  more: "{count} flere",
   oneStep: "\xE9t trin",
   steps: "{count} trin",
   introNoInput: 'Dette giver et forslag til svar for "{answer}". Det kr\xE6ver ingen oplysninger.',

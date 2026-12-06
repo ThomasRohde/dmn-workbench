@@ -6,6 +6,24 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- A rename on the Map or in the title of Focus, ended with Enter, was two undo steps. It is one step now.
+- A box of a boxed "for", "some" or "every" now has the yellow line of a type warning for the item: the
+  editor reads the type of the item from the list in "In". An entry of a context with no declared type
+  gets its type from its own FEEL text in the same way. Before, the warning only showed in the list below.
+- A change from a boxed if, filter, for, some or every to "FEEL" keeps the logic as one FEEL text, when
+  each box holds FEEL text. Before, the result was an empty expression.
+- The Help keeps its place when its tab was behind another tab, or when another view of its group got a
+  window of its own. Before, it jumped to the top.
+- Three Danish words of the wizard: "Duplikér", "{count} flere" and "Designs".
+
+### Changed
+
+- For an assistant and for code that uses the engine: a name in `feelTypes(model, text, { names })` can
+  have `itemOf` (the FEEL text of the list that the name is one item of) or `valueText` (the FEEL text of
+  its value), for a name with no `typeRef`.
+
 ## [1.1.0] - 2026-12-05
 
 ### Added

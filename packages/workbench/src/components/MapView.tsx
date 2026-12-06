@@ -8,7 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
 import { select as d3select } from 'd3-selection';
 import type { Bounds, DmnModel, Point } from '../engine';
-import { useStore, update, select, selectMany, selectLink, openFocus, layoutNow, toast, currentResult, currentCase, openAsk, type State } from '../store';
+import { useStore, getState, update, select, selectMany, selectLink, openFocus, layoutNow, toast, currentResult, currentCase, openAsk, type State } from '../store';
 import { edgeGeometry, shapeOf, diagramBox, snap, moveShape, setBends, nearestSegment, dividerY, fitService, serviceMembers, DEFAULT_SIZE } from '../diagram';
 import {
   findNode, nodeLabel, createNode, connect, removeNode, removeLink, renameNode, nextKindsFor, neighbours, describeLogic, exprOf,
@@ -239,7 +239,8 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
   const nameNew = (id: string, kind: NodeKind) => { if (kind === 'textAnnotation') openFocus(id, narrow); else { select(id); setRenaming(id); } };
   const commitRename = (id: string, value: string) => {
     setRenaming(null);
-    const n = findNode(model, id);
+    // the model as it is now: after Enter, the box also loses the focus, and that must not be a second step
+    const n = findNode(getState().model, id);
     if (!n || value.trim() === nodeLabel(n) || !value.trim()) return;
     update('Rename', (m, tests) => renameNode(m, tests, id, value));
   };

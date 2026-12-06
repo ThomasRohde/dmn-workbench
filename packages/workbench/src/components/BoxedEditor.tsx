@@ -61,9 +61,9 @@ const inFilterTest = (path: Path) => path.some(s => s.t === 'part' && s.name ===
 
 function Feel({ ctx, path, expr, label }: { ctx: Ctx; path: Path; expr: Extract<Expression, { kind: 'literal' }> | undefined; label: string }) {
   const local = localNames(ctx.root, path);
-  const scope = useMemo<ScopeName[]>(() => [...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef }))], [ctx.scope, local.map(n => n.name).join('\u0001')]);
+  const scope = useMemo<ScopeName[]>(() => [...ctx.scope, ...local.map(n => ({ name: n.name, kind: n.kind, typeRef: n.typeRef, valueText: n.valueText, itemOf: n.itemOf }))], [ctx.scope, local.map(n => `${n.name}\u0002${n.valueText ?? ''}\u0002${n.itemOf ?? ''}`).join('\u0001')]);
   return (
-    <LiteralEditor compact label={label} untyped={inFilterTest(path)} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
+    <LiteralEditor compact label={label} untyped={inFilterTest(path)} typesKey={local.map(n => `${n.valueText ?? ''}\u0002${n.itemOf ?? ''}`).join('\u0001')} copilot={ctx.readOnly ? undefined : { elementId: ctx.id, where: label[0].toLowerCase() + label.slice(1), path: pathKey(path) }} editorKey={`${ctx.id}:${pathKey(path)}:${scope.map(x => x.name).join('|')}`} text={expr?.text ?? ''} scope={scope} readOnly={ctx.readOnly} valueOf={ctx.valueOf}
       onChange={text => ctx.change('Edit expression', path, slot => { const e = slot.get(); if (e?.kind === 'literal') { if (e.text === text) return null; e.text = text; } else if (!e) slot.set({ kind: 'literal', id: uid('expr'), text }); }, `bx:${ctx.id}:${pathKey(path)}`)} />
   );
 }

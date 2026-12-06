@@ -172,6 +172,8 @@ modelTypes(model: DmnModel, options?: EngineOptions): ModelTypes
 
 `feelTypes` reads the types of one FEEL text. `opts.element` names the decision or BKM that has the text: the
 elements that it needs are then names with types. `opts.names` gives more names (a parameter, an entry of a context).
+A name with no `typeRef` can have `valueText` (the FEEL text of its value) or `itemOf` (the FEEL text of the list
+that it is one item of, for the item of a loop). Its type is then read from that text.
 For unary tests, `opts.inputTypeRef` or `opts.inputText` says what value is tested.
 
 The result has `type` (the type of the whole text), `warnings`, and `at(pos)` for the type of the smallest part

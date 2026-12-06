@@ -61,6 +61,17 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     const picked = await page.evaluate(() => window.__workbench.getState().selectedId ?? null);
     check('tiles: a click on a node in the Map shows the node in Focus', !!picked && (await page.locator('.tile-focus').innerText()).length > 20, String(picked));
 
+    // ---- a rename on the Map with Enter is one undo step (the box also loses the focus)
+    const stepsBefore = await page.evaluate(() => window.__workbench.getState().undo.length);
+    await page.keyboard.press('F2');
+    await page.locator('.tile-map input.node-rename').fill('Renamed for the test');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(300);
+    const stepsAfter = await page.evaluate(() => window.__workbench.getState().undo.length);
+    check('tiles: a rename on the Map with Enter is one undo step', stepsAfter === stepsBefore + 1, `${stepsBefore} to ${stepsAfter}`);
+    await page.keyboard.press('Control+z');
+    await page.waitForTimeout(200);
+
     // ---- maximize and restore
     const focusBefore = await box('.tile-focus');
     await page.locator('.tiles .dv-tab', { hasText: 'Focus' }).click();
@@ -103,6 +114,14 @@ export async function tilesChecks({ browser, startServer, samples, port, check }
     const askWizard = await copilot();
     await front('Help');
     const askHelp = await copilot();
+    await page.locator('.tile-help .hp-scroll').evaluate(el => { el.scrollTop = 900; });
+    await page.waitForTimeout(300);
+    await front('Wizard');
+    await page.waitForTimeout(500);
+    await front('Help');
+    await page.waitForTimeout(500);
+    const helpTop = await page.locator('.tile-help .hp-scroll').evaluate(el => el.scrollTop);
+    check('tiles: the Help keeps its place when another tab of its group was in front', Math.abs(helpTop - 900) < 5, String(helpTop));
     await front('Wizard');
     await page.waitForTimeout(500);
     check('tiles: the Wizard keeps its preview when another tab of its group was in front', previewBefore.length > 20 && (await preview()) === previewBefore, (await preview()).slice(0, 80));

@@ -10,7 +10,7 @@ import {
   autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, completionStatus,
   type CompletionContext, type CompletionResult, type Completion,
 } from '@codemirror/autocomplete';
-import { linter, type Diagnostic } from '@codemirror/lint';
+import { forceLinting, linter, type Diagnostic } from '@codemirror/lint';
 import { tags as t, tagHighlighter, highlightTree } from '@lezer/highlight';
 import { parser, trackVariables } from 'lezer-feel';
 import { BUILTIN_NAMES, feelTypes, type Issue, type TextTypes } from './engine';
@@ -167,7 +167,7 @@ function qualifiedCompletion(ctx: CompletionContext, scope: ScopeName[], head: s
 function textTypes(opts: FeelEditorOptions, text: string, mode: FeelMode = opts.mode): TextTypes | null {
   if (opts.types === false || !text.trim()) return null;
   const names = opts.scope().filter(s => s.kind !== 'field' && !s.name.includes('.'))
-    .map(s => (s.kind === 'parameter' || s.kind === 'entry' ? { name: s.name, typeRef: s.typeRef } : { name: s.name, element: true, typeRef: s.kind === 'function' ? undefined : s.typeRef }));
+    .map(s => (s.kind === 'parameter' || s.kind === 'entry' ? { name: s.name, typeRef: s.typeRef, valueText: s.valueText, itemOf: s.itemOf } : { name: s.name, element: true, typeRef: s.kind === 'function' ? undefined : s.typeRef }));
   try { return feelTypes(text, { mode, names, inputText: mode === 'unaryTests' && opts.types ? opts.types.inputText?.() : undefined }); } catch { return null; }
 }
 
@@ -321,6 +321,8 @@ export function createFeelEditor(opts: FeelEditorOptions): EditorView {
   });
   return view;
 }
+/** Check the text of an editor again now: the types of its names can have changed. */
+export function checkAgain(view: EditorView) { forceLinting(view); }
 function safeLint(opts: FeelEditorOptions, text: string): Issue[] {
   let issues: Issue[] = [];
   try { issues = opts.lint(text); } catch { return []; }
