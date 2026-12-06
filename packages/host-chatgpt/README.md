@@ -23,7 +23,7 @@ Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update,
 
 The bar above the editor shows the full save destination. **Models** brings back the chooser. When switching with unsaved edits, choose to save, discard or stay. A conflicting save keeps the draft open. Opening a local file through ChatGPT’s DMN file viewer also supports saving through its versioned file handle. If the desktop client opens a file link as plain text, use **Open model** from the sidebar.
 
-The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, wizard previews and exports. When a client offers an inline card, **Open fullscreen** expands it.
+The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. The Wizard view shows the live wizard next to the read-only sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. **Build HTML file** writes `<name>.wizard.html` next to the model, from the saved model and sidecar, and **Open the file** opens it in your browser. An imported model must be in the folder of the model. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, the host preview of a built wizard, and exports. When a client offers an inline card, **Open fullscreen** expands it.
 
 ## Assistant actions in the preview
 
@@ -35,8 +35,8 @@ The MCP server exposes the shared guides through the Skills extension and `read_
 | `open_file` | The user selects a file through the chooser or file viewer. |
 | `create_model` | The preview edits existing project files or the bundled practice copy. |
 | `propose_test_cases` | Save writes DMN XML. Tests and wizard companions can be read and validated. Proposals that change them are refused before review. |
-| `build_wizard` | The preview has no wizard compiler. |
-| `preview_wizard` | Running a built wizard requires the standalone workbench. |
+| `build_wizard` | The user builds the HTML file with the button of the Wizard view. The assistant cannot start a build that writes a file. |
+| `preview_wizard` | The stand-in host page for a built wizard requires the standalone workbench. The Wizard view shows the live wizard. |
 
 ## Build and package from source
 
@@ -48,7 +48,7 @@ npm run pack:release -w @dmn-workbench/host-chatgpt
 npm run test:browser -w @dmn-workbench/host-chatgpt -- --release
 ```
 
-The archive is in `packages/host-chatgpt/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. For an existing prototype checkout install, `node packages/host-chatgpt/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
+The archive is in `packages/host-chatgpt/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chatgpt/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
 
 ## Verify the loan workflow
 
