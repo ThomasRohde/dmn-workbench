@@ -6,6 +6,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The AWS disaster recovery example: AWS changed the addresses of the pages of its framework, so links to
+  the best practices did not open the page. Each link now goes to the new address of the page in the AWS
+  Well-Architected Framework. A new check opens each web address of the examples when an example changes,
+  and one time each week.
+
 ## [1.2.1] - 2026-12-06
 
 ### Fixed
