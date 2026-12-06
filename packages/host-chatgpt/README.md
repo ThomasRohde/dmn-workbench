@@ -48,7 +48,7 @@ npm run pack:release -w @dmn-workbench/host-chatgpt
 npm run test:browser -w @dmn-workbench/host-chatgpt -- --release
 ```
 
-The archive is in `packages/host-chatgpt/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. For an existing prototype checkout install, `node packages/host-chatgpt/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
+The archive is in `packages/host-chatgpt/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chatgpt/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
 
 ## Verify the loan workflow
 

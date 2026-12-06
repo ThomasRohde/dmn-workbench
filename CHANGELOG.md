@@ -6,7 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-## [1.2.2] - 2026-12-06
+## [1.2.3] - 2026-12-06
+
+Version 1.2.2 was not released. A test build had that number, and the ChatGPT app keeps the page of a
+plugin for each version number, so the release got the next number.
 
 ### Added
 
