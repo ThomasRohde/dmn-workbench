@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -131,12 +131,14 @@ interface FolderIndex { files: FileEntry[]; models: { path: string; namespace: s
  * The models in the folder of the open model. Before the page has a model open, the list is only the model that the
  * user chose: the page opens the first model of the list.
  */
+let listedFolder = false;
 export async function listFiles(): Promise<FileEntry[]> {
   await ready();
   const { model } = attachment;
   const all = (await folder<FolderIndex>('folder_index')).files;
   const chosen = all.find(f => f.path === model) ?? { path: model, hasTests: false, hasSidecar: false };
-  const files = openModelPath() ? (all.includes(chosen) ? all : [chosen, ...all]) : [chosen];
+  listedFolder = !!openModelPath();
+  const files = listedFolder ? (all.includes(chosen) ? all : [chosen, ...all]) : [chosen];
   setCompanions(files);
   return files;
 }
@@ -147,17 +149,21 @@ export async function listFiles(): Promise<FileEntry[]> {
 let following: Promise<void> = Promise.resolve();
 /** A model that the editor could not follow. It is not tried again at each change of the page. */
 let refused: string | null = null;
-function follow(path: string | null | undefined) {
+function follow() {
   return following = following.then(async () => {
-    if (switching || !path || path === attachment.model || path !== openModelPath() || path === refused) return;
-    refused = path;
-    const file = await folder<Pick<Attachment, 'model' | 'destination' | 'local'>>('follow_model', { path });
-    refused = null;
-    if (path !== openModelPath()) return;
-    attachment = { editorId: attachment.editorId, key: attachment.key, ...file };
-    showDestination();
-    await rememberOpenModel();
-    await publishEditor();
+    // The user can open a second model before the server answers for the first. The answer of the server is always
+    // taken (its editor is at that model then), and the loop goes on until the editor is at the model that shows.
+    for (let turn = 0; turn < 4; turn++) {
+      const path = openModelPath();
+      if (switching || !path || path === attachment.model || path === refused) return;
+      refused = path;
+      const file = await folder<Pick<Attachment, 'model' | 'destination' | 'local'>>('follow_model', { path });
+      refused = null;
+      attachment = { editorId: attachment.editorId, key: attachment.key, ...file };
+      showDestination();
+      await rememberOpenModel();
+      await publishEditor();
+    }
   }).catch(error => toast('The editor could not change to the other model. ' + (error as Error).message, 'error'));
 }
 /** The models in the folder of the open model: an imported model must be there. */
@@ -186,7 +192,7 @@ export async function readFile(path: string) {
 }
 export async function writeFile(path: string, content: string) {
   // A save of a model that the page opened a moment ago waits until the editor follows that model.
-  await follow(openModelPath());
+  await follow();
   if (path !== attachment.model) {
     // A file that this page did not read is new: the server refuses when the name is taken.
     const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: tags.get(path) ?? null });
@@ -278,7 +284,11 @@ export function connectEvents(events: ServerEvents) {
   return () => { active = false; };
 }
 /** The page tells its state after each change. This host needs one fact from it: which model is open. */
-export const pushState = async (state: unknown) => { await follow((state as { file?: string | null } | null)?.file ?? openModelPath()); };
+export const pushState = async () => {
+  // The first list had only the model that the user chose. Now that it is open, the page gets the whole folder.
+  if (!listedFolder && openModelPath()) { listedFolder = true; void refreshFiles(); }
+  await follow();
+};
 export const hasVersion = () => false;
 const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
 /** A new model in the folder of the open model. The server never replaces a file here. */
@@ -293,12 +303,12 @@ export async function removeSidecarFile(path: string) {
   return reply;
 }
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
-export const buildWizard = async (_path: string) => { await follow(openModelPath()); return folder<WizardBuild>('build_wizard_file'); };
+export const buildWizard = async (_path: string) => { await follow(); return folder<WizardBuild>('build_wizard_file'); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
 export const openWizardHtml = (_path: string) => folder<{ ok: boolean }>('open_wizard_file');
 export const openWizardPreview = unavailable;
 /** The server writes the export file next to the model, with a fixed name for each kind. */
-export const exportFile = async (_path: string, kind: ExportKind, content: string) => { await follow(openModelPath()); return folder<ExportResult>('folder_export', { kind, content }); };
+export const exportFile = async (_path: string, kind: ExportKind, content: string) => { await follow(); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
 

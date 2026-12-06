@@ -397,6 +397,9 @@ try {
     await frame.locator('#new-path').press('Enter');
     await frame.waitForFunction(text => document.getElementById('host-source').textContent === text, 'Save writes to ' + join(dir, 'third.dmn'));
     assert.match(await readFile(join(dir, 'third.dmn'), 'utf8'), /definitions/);
+    // A page that opens a model gets the list of the whole folder, so that "Go to" has the other models at once.
+    frame = await open('file');
+    await frame.waitForFunction(() => window.__workbench.getState().files.length >= 3);
     console.log('The assistant listed, made and opened models of the folder, and built a wizard. The page made a new model.');
   }
 } finally {
