@@ -6,7 +6,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-- Added a ChatGPT desktop preview for opening local DMN files, asking about unsaved edits and reviewing proposals before saving.
+## [1.2.0] - 2026-12-06
+
+### Added
+
+- A plugin for the ChatGPT desktop app, as a preview. It opens a local DMN file in the workbench inside the
+  app. ChatGPT can read the model with the changes that are not saved, explain a selection and propose a
+  change. You accept or reject the proposal, and then you save. In this host the tests file and the wizard
+  sidecar are read-only, and it has no wizard build, no imports from the workspace and no export. The
+  preview is not part of the promise of [stability.md](docs/stability.md): a later version can change it
+  or remove it. The release has the file `dmn-workbench-chatgpt-v1.2.0.zip`.
 
 ## [1.1.1] - 2026-12-06
 
