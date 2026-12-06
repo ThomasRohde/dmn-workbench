@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, editorLoaded, hasAsk, leaveModel, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -127,14 +127,38 @@ export async function getInfo(): Promise<ServerInfo> {
 /** A tool for the files in the folder of the open model (see folder.ts of the server). */
 const folder = <T>(name: string, args: Record<string, unknown> = {}) => tool<T>(name, { editorId: attachment.editorId, key: attachment.key, ...args });
 interface FolderIndex { files: FileEntry[]; models: { path: string; namespace: string; name: string }[] }
-/** This host shows one model at a time: the list is the open model, with what the folder has for it. */
+/**
+ * The models in the folder of the open model. Before the page has a model open, the list is only the model that the
+ * user chose: the page opens the first model of the list.
+ */
 export async function listFiles(): Promise<FileEntry[]> {
   await ready();
   const { model } = attachment;
-  const found = (await folder<FolderIndex>('folder_index')).files.find(f => f.path === model);
-  const files = [found ?? { path: model, hasTests: false, hasSidecar: false }];
+  const all = (await folder<FolderIndex>('folder_index')).files;
+  const chosen = all.find(f => f.path === model) ?? { path: model, hasTests: false, hasSidecar: false };
+  const files = openModelPath() ? (all.includes(chosen) ? all : [chosen, ...all]) : [chosen];
   setCompanions(files);
   return files;
+}
+/**
+ * The page opened another model of the folder (Go to, an imported model, a new model, or the assistant with
+ * open_file). The editor of the server follows it: Save, the wizard build and Export are for that model then.
+ */
+let following: Promise<void> = Promise.resolve();
+/** A model that the editor could not follow. It is not tried again at each change of the page. */
+let refused: string | null = null;
+function follow(path: string | null | undefined) {
+  return following = following.then(async () => {
+    if (switching || !path || path === attachment.model || path !== openModelPath() || path === refused) return;
+    refused = path;
+    const file = await folder<Pick<Attachment, 'model' | 'destination' | 'local'>>('follow_model', { path });
+    refused = null;
+    if (path !== openModelPath()) return;
+    attachment = { editorId: attachment.editorId, key: attachment.key, ...file };
+    showDestination();
+    await rememberOpenModel();
+    await publishEditor();
+  }).catch(error => toast('The editor could not change to the other model. ' + (error as Error).message, 'error'));
 }
 /** The models in the folder of the open model: an imported model must be there. */
 export const listModelIndex = async () => (await folder<FolderIndex>('folder_index')).models;
@@ -161,6 +185,8 @@ export async function readFile(path: string) {
   return file;
 }
 export async function writeFile(path: string, content: string) {
+  // A save of a model that the page opened a moment ago waits until the editor follows that model.
+  await follow(openModelPath());
   if (path !== attachment.model) {
     // A file that this page did not read is new: the server refuses when the name is taken.
     const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: tags.get(path) ?? null });
@@ -209,6 +235,7 @@ async function action(request: AgentRequest) {
     return { delivered: true };
   }
   if (['get_model_summary', 'get_selection', 'get_proposal_status'].includes(request.action)) return snapshotAnswer(request.action, buildSnapshot());
+  if (request.action === 'wizard_built') { handlers!.onWizardBuilt?.(request.input as WizardBuild); return true; }
   if (request.action.startsWith('propose_') && waitingProposal()) throw new Error('Review the current proposal first.');
   return handlers!.onRequest(request);
 }
@@ -250,22 +277,28 @@ export function connectEvents(events: ServerEvents) {
   void listen().catch(() => { /* init shows the attachment error */ });
   return () => { active = false; };
 }
-export const pushState = async () => {};
+/** The page tells its state after each change. This host needs one fact from it: which model is open. */
+export const pushState = async (state: unknown) => { await follow((state as { file?: string | null } | null)?.file ?? openModelPath()); };
 export const hasVersion = () => false;
 const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
-export const createFile = unavailable;
+/** A new model in the folder of the open model. The server never replaces a file here. */
+export async function createFile(path: string, content: string) {
+  const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: null });
+  tags.set(path, etag);
+  return { path, mtime: 0 };
+}
 export async function removeSidecarFile(path: string) {
   const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path });
   tags.delete(path);
   return reply;
 }
 /** The server of the plugin builds <name>.wizard.html next to the model, from the saved files. */
-export const buildWizard = (_path: string) => { const { editorId, key } = attachment; return tool<WizardBuild>('build_wizard_file', { editorId, key }); };
+export const buildWizard = async (_path: string) => { await follow(openModelPath()); return folder<WizardBuild>('build_wizard_file'); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
-export const openWizardHtml = (_path: string) => { const { editorId, key } = attachment; return tool<{ ok: boolean }>('open_wizard_file', { editorId, key }); };
+export const openWizardHtml = (_path: string) => folder<{ ok: boolean }>('open_wizard_file');
 export const openWizardPreview = unavailable;
 /** The server writes the export file next to the model, with a fixed name for each kind. */
-export const exportFile = (_path: string, kind: ExportKind, content: string) => folder<ExportResult>('folder_export', { kind, content });
+export const exportFile = async (_path: string, kind: ExportKind, content: string) => { await follow(openModelPath()); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
 

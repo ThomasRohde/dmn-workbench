@@ -80,18 +80,20 @@ export function GoTo({ narrow }: { narrow: boolean }) {
   const pick = (it: Item | undefined) => { if (!it) return; if (it.key !== 'cmd:new') close(); it.run(); };
 
   if (naming) {
+    const make = () => { const v = (document.getElementById('new-path') as HTMLInputElement | null)?.value.trim(); if (!v) return; close(); requestNew(v); };
     return (
       <div class="overlay" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}>
         <div class="dialog goto" role="dialog" aria-modal="true" aria-label="New model" onKeyDown={e => { if (e.key === 'Escape') close(); }}>
-        <form class="goto-form" onSubmit={e => { e.preventDefault(); const v = (new FormData(e.currentTarget as HTMLFormElement).get('path') as string || '').trim(); if (!v) return; close(); requestNew(v); }}>
+        {/* Not a form: a chat host can show this page in a frame that drops the submit of a form. */}
+        <div class="goto-form">
           <div class="dialog-body">
             <div class="field">
               <label for="new-path">File name of the new model, in this workspace</label>
-              <input id="new-path" name="path" class="input mono" placeholder="models/my-decision.dmn" autocomplete="off" ref={el => el?.focus()} />
+              <input id="new-path" name="path" class="input mono" placeholder="models/my-decision.dmn" autocomplete="off" ref={el => el?.focus()} onKeyDown={e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); make(); } }} />
             </div>
           </div>
-          <footer class="dialog-foot"><span class="grow" /><button type="button" class="btn" onClick={close}>Cancel</button><button class="btn primary" type="submit">Make model</button></footer>
-        </form>
+          <footer class="dialog-foot"><span class="grow" /><button type="button" class="btn" onClick={close}>Cancel</button><button class="btn primary" type="button" onClick={make}>Make model</button></footer>
+        </div>
         </div>
       </div>
     );

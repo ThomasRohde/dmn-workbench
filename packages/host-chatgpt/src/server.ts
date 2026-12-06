@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
 import { type McpServer, ResourceTemplate } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
@@ -11,7 +11,7 @@ import { readLoan } from './loan';
 import { recentModels, rememberModel } from './storage';
 import { browseModels, readModel, saveModel } from './local-models';
 import { buildWizardFile, openWizardFile } from './wizard-file';
-import { exportFolderFile, folderIndex, openFolderExport, readFolderFile, removeFolderSidecar, writeFolderFile } from './folder';
+import { exportFolderFile, folderIndex, folderModel, folderPath, openFolderExport, readFolderFile, removeFolderSidecar, writeFolderFile } from './folder';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
 
@@ -126,6 +126,14 @@ function extend(server: McpServer) {
   }, async ({ editorId, key, kind, content }) => result(await exportFolderFile(open(editorId, key), kind, content)));
   server.registerTool('folder_open_export', { inputSchema: z.object({ ...credentials, path: name }), _meta: privateUI },
     async ({ editorId, key, path }) => result(await openFolderExport(open(editorId, key), path)));
+  // The page opened another model of the folder (Go to, an imported model, a new model, open_file): the editor follows it.
+  server.registerTool('follow_model', { inputSchema: z.object({ ...credentials, path: name }), _meta: privateUI }, async ({ editorId, key, path }) => {
+    const editor = sessions.authenticate(editorId, key);
+    const file = readModel(await folderModel(open(editorId, key), path));
+    editor.source = 'local';
+    editor.path = file.destination;
+    return attachmentResult(file);
+  });
   server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
     ({ editorId, key }) => { sessions.close(editorId, key); return result(true); });
   server.registerTool('next_request', { description: 'Wait for an action addressed to this editor.', inputSchema: z.object(credentials), _meta: privateUI },
@@ -144,7 +152,37 @@ function extend(server: McpServer) {
   }, async ({ editorId, requestId, text }) => result(await sessions.call(editorId, 'answer_workbench', { requestId, text })));
 
 }
-const unsupported = new Set(['open_file', 'list_models', 'create_model', 'build_wizard', 'preview_wizard']);
+const unsupported = new Set(['preview_wizard']);
+/** The actions that the server answers, or checks before the page gets them. The folder of the open model is the workspace. */
+const serverActions: Record<string, (editorId: string, input: Record<string, unknown>) => Promise<unknown>> = {
+  async list_models(editorId) {
+    const path = sessions.pathOf(editorId);
+    return { workspace: await folderPath(path), open: basename(path), models: (await folderIndex(path)).files };
+  },
+  async open_file(editorId, input) {
+    const path = String(input.path ?? '').trim();
+    await folderModel(sessions.pathOf(editorId), path);
+    return sessions.call(editorId, 'open_file', { path });
+  },
+  async create_model(editorId, input) {
+    const asked = typeof input.path === 'string' ? input.path.trim() : '';
+    if (!asked) throw new Error('Give the file name of the new model in "path", for example "my-decision.dmn". It goes into the folder of the open model.');
+    if (input.name !== undefined && (typeof input.name !== 'string' || input.name.length > 200)) throw new Error('"name" must be a text of at most 200 characters.');
+    const path = /\.dmn$/i.test(asked) ? asked : asked + '.dmn';
+    const full = await folderModel(sessions.pathOf(editorId), path, false);
+    if (await stat(full).then(() => true, () => false)) throw new Error(`The file "${path}" exists already. Nothing was changed. Open it with open_file, or give another name.`);
+    return sessions.call(editorId, 'create_model', { path, name: typeof input.name === 'string' ? input.name.trim() : '', open: input.open !== false });
+  },
+  async build_wizard(editorId) {
+    const summary = await sessions.call(editorId, 'get_model_summary', {}) as { unsavedChanges?: boolean };
+    if (summary.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
+    const built = await buildWizardFile(sessions.pathOf(editorId));
+    // The Wizard view shows the result, with "Open the file".
+    await sessions.call(editorId, 'wizard_built', built as unknown as Record<string, unknown>).catch(() => {});
+    return built;
+  },
+};
+
 const workbench: ActionSource = {
   scopedResources: true,
   actionList: ACTIONS.filter(a => !unsupported.has(a.name)).map(action => {
@@ -155,7 +193,7 @@ const workbench: ActionSource = {
         required: [...(schema.required as string[] ?? []), 'editorId'] },
       run: async input => {
         const { editorId, ...args } = input as Record<string, unknown>;
-        return sessions.call(String(editorId), action.name, args);
+        return serverActions[action.name] ? serverActions[action.name](String(editorId), args) : sessions.call(String(editorId), action.name, args);
       },
     };
   }),

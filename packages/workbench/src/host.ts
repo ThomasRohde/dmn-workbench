@@ -7,6 +7,8 @@ export type { AgentRequest, ExportKind, ExportResult, FileEntry, ServerEvents, S
 export type HostApi = typeof import('./api');
 
 export const editorLoaded = () => !!getState().model && !getState().loadError;
+/** The path of the model that the page has open, or null. */
+export const openModelPath = () => getState().filePath;
 export const saving = () => getState().saving;
 export const waitingProposal = () => !!getState().proposal;
 export const hasAsk = (id: string) => getState().asks.some(ask => ask.id === id);
