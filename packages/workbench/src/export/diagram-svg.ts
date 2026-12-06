@@ -199,8 +199,10 @@ export async function svgToPng(picture: DiagramSvg, scale = 2): Promise<Blob> {
   // a very large diagram: stay under the largest canvas of a browser
   const most = 8000;
   const k = Math.min(scale, most / picture.width, most / picture.height);
-  const url = URL.createObjectURL(new Blob([picture.svg], { type: 'image/svg+xml;charset=utf-8' }));
-  try {
+  // A data address, as the preview of the Export dialog has: a chat app can show the page with rules that refuse
+  // a picture from a blob address (found in the ChatGPT app, 6 December 2026).
+  const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(picture.svg);
+  {
     const image = new Image();
     await new Promise<void>((done, reject) => { image.onload = () => done(); image.onerror = () => reject(new Error('The browser could not draw the picture.')); image.src = url; });
     const canvas = document.createElement('canvas');
@@ -210,7 +212,5 @@ export async function svgToPng(picture: DiagramSvg, scale = 2): Promise<Blob> {
     if (!context) throw new Error('The browser could not draw the picture.');
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
     return await new Promise<Blob>((done, reject) => canvas.toBlob(blob => (blob ? done(blob) : reject(new Error('The browser could not make the PNG file.'))), 'image/png'));
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }
