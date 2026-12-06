@@ -23,7 +23,7 @@ Reopen ChatGPT desktop and select **DMN Workbench** from the sidebar. To update,
 
 The bar above the editor shows the full save destination. **Models** brings back the chooser. When switching with unsaved edits, choose to save, discard or stay. A conflicting save keeps the draft open. Opening a local file through ChatGPT’s DMN file viewer also supports saving through its versioned file handle. If the desktop client opens a file link as plain text, use **Open model** from the sidebar.
 
-The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, wizard previews and exports. When a client offers an inline card, **Open fullscreen** expands it.
+The plugin reads matching tests and wizard YAML companions (`.yaml` or `.yml`). You can inspect test inputs, expected results and wizard YAML. The Wizard view shows the live wizard next to the read-only sidecar: it runs on the model as it is in the editor, also with changes that are not saved. If the app does not permit the frame of the wizard, the view says so. If a rename would also change a read-only companion, the editor explains why and keeps the current draft. Use the standalone workbench for those renames, model imports, the wizard HTML file and its host preview, and exports. When a client offers an inline card, **Open fullscreen** expands it.
 
 ## Assistant actions in the preview
 
@@ -36,7 +36,7 @@ The MCP server exposes the shared guides through the Skills extension and `read_
 | `create_model` | The preview edits existing project files or the bundled practice copy. |
 | `propose_test_cases` | Save writes DMN XML. Tests and wizard companions can be read and validated. Proposals that change them are refused before review. |
 | `build_wizard` | The preview has no wizard compiler. |
-| `preview_wizard` | Running a built wizard requires the standalone workbench. |
+| `preview_wizard` | Running a built wizard HTML file requires the standalone workbench. The Wizard view shows the live wizard. |
 
 ## Build and package from source
 

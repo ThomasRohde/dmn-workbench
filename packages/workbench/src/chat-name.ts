@@ -1,5 +1,5 @@
 /** Chosen at build time because menu labels and request templates are constructed at module load. */
-interface ChatHost { name: string; icon: 'copilot' | 'chat'; howToRead: string; readOnlyCompanions: boolean; wizardSidecarOnly?: boolean }
+interface ChatHost { name: string; icon: 'copilot' | 'chat'; howToRead: string; readOnlyCompanions: boolean; /** True: the host cannot build the HTML file of a wizard. The Wizard view then has no Build button. */ noWizardBuild?: boolean }
 declare const __WORKBENCH_CHAT_HOST__: ChatHost;
 export const chatHost: ChatHost = typeof __WORKBENCH_CHAT_HOST__ === 'undefined'
   ? { name: 'Copilot', icon: 'copilot', readOnlyCompanions: false, howToRead: '- The model is open in the "dmn-workbench" canvas. Read more with its actions (invoke_canvas_action): get_model_summary, get_element, get_neighbourhood, get_rule, get_data_types, get_test_cases, get_coverage, evaluate_case, analyze_table, validate_model, run_tests.' }

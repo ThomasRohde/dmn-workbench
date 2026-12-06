@@ -239,7 +239,13 @@ try {
     await toggleWizard();
     const yaml = frame.locator('[aria-label="Wizard sidecar, YAML"]');
     await yaml.waitFor();
-    assert.equal(await frame.locator('.wv-frame, [data-build]').count(), 0);
+    // The live wizard runs in a frame inside the page, from the one HTML file. This host cannot build the HTML file.
+    assert.equal(await frame.locator('[data-build]').count(), 0);
+    const wizard = frame.frameLocator('.wv-frame');
+    await wizard.locator('.wz').first().waitFor();
+    assert.equal(await frame.locator('.wv-preview .expect-fail').count(), 0);
+    await wizard.locator('[data-action="start"], [data-action="next"]').first().click();
+    await wizard.locator('.wz-step, .wz-card').first().waitFor();
     assert.equal(await yaml.getAttribute('contenteditable'), 'false');
     await yaml.press('x');
     assert.deepEqual(await snapshot(), before);

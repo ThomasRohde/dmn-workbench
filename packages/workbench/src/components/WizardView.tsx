@@ -23,6 +23,7 @@ import { modelFacts } from '../wizard/facts';
 import { lineDiff } from '../wizard/sidecar-edit';
 import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizard/sources';
 import type { WizardFrameApi } from '../wizard-frame';
+import { wizardFrameDoc } from '../wizard-frame-doc';
 import { Dialog } from './Dialogs';
 import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconAssistant, IconWarn } from './icons';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
@@ -77,8 +78,10 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
 
   useEffect(() => {
     if (!ready) return;
-    const frame = (frameRef.current?.contentWindow as unknown as { DmnWizardFrame?: WizardFrameApi } | null)?.DmnWizardFrame;
-    if (!frame) { onChange({ handle: null, note: null, failure: 'The preview could not load. Build the workbench again (wizard-frame.js is missing).' }); return; }
+    // A host can block the frame. Then the read of its window fails, or the script of the frame did not run.
+    let frame: WizardFrameApi | undefined;
+    try { frame = (frameRef.current?.contentWindow as unknown as { DmnWizardFrame?: WizardFrameApi } | null)?.DmnWizardFrame; } catch { /* no frame */ }
+    if (!frame) { onChange({ handle: null, note: null, failure: wizardFrameDoc === null ? 'The preview could not load. Build the workbench again (wizard-frame.js is missing).' : 'The preview could not load: this app does not permit the frame of the preview. Open the model in the standalone workbench to see the wizard.' }); return; }
     const state = live.current;
     // With an error in the sidecar or the model, the last wizard that worked stays on screen.
     if (!check.ok) { onChange({ handle: state.handle, note: null, failure: null, restart }); return; }
@@ -104,7 +107,9 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
   }, [loads, check, round]);
   useEffect(() => () => { live.current.stop?.(); }, []);
 
-  return <iframe ref={frameRef} class="wv-frame" title="Wizard preview" src="wizard-frame.html" onLoad={() => setLoads(n => n + 1)} />;
+  // One page or two: a host that is one HTML file has the page of the frame as text.
+  const page = wizardFrameDoc === null ? { src: 'wizard-frame.html' } : { srcdoc: wizardFrameDoc };
+  return <iframe ref={frameRef} class="wv-frame" title="Wizard preview" {...page} onLoad={() => setLoads(n => n + 1)} />;
 }
 
 // ------------------------------------------------------------------ the sidecar editor
@@ -436,7 +441,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const previewPane = (
     <section class="wv-preview" aria-label="Wizard preview" hidden={narrow && pane !== 'preview'}>
       <div class="wv-preview-head">
-        <span class="muted small">Preview. This is what the user sees in the HTML file. It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
+        <span class="muted small">Preview. This is what the user sees in the HTML file.{chatHost.noWizardBuild ? ' Build the HTML file in the standalone workbench.' : ''} It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
       </div>
       {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
       {!check.ok && current && (
@@ -453,7 +458,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   );
 
   const sidecarPane = (
-    <section class={`wv-side${wide ? ' with-info' : ''}`} aria-label="Sidecar" hidden={!chatHost.wizardSidecarOnly && narrow && pane !== 'sidecar'}>
+    <section class={`wv-side${wide ? ' with-info' : ''}`} aria-label="Sidecar" hidden={narrow && pane !== 'sidecar'}>
       <div class="wv-side-main">
         <header class="wv-side-head">
           <h2>Sidecar</h2>
@@ -502,18 +507,6 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     </section>
   );
 
-  if (chatHost.wizardSidecarOnly) return (
-    <section class="wv" aria-label="Wizard">
-      <header class="wv-bar">
-        <h1>Wizard</h1>
-        <HelpLink section="wizards" about="wizards" />
-        <span class="muted small">Open the standalone workbench to preview or build this wizard.</span>
-        <span class="grow" />
-        <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
-      </header>
-      <div class="wv-cols narrow">{sidecarPane}</div>
-    </section>
-  );
   return (
     <section class="wv" aria-label="Wizard">
       <header class="wv-bar">
@@ -539,9 +532,9 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           </>
         )}
         <CopilotButton cls="btn" label={narrow ? undefined : chatName} targets={[{ place: 'wizard' }]} />
-        <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>
+        {!chatHost.noWizardBuild && <button class="btn primary" data-build disabled={s.building || !!proposal} title={proposal ? 'Accept or reject the proposal first' : s.info?.wizardCompiler === false ? 'The wizard compiler is not built yet. The button says how to build it.' : 'Write one HTML file with the wizard next to the model'} onClick={buildWizardFile}>{s.building ? 'Building' : 'Build HTML file'}</button>}
       </header>
-      <BuildResult s={s} />
+      {!chatHost.noWizardBuild && <BuildResult s={s} />}
       <div class={`wv-cols${narrow ? ' narrow' : ''}${wide ? ' wide' : ''}`}>
         {previewPane}
         {!narrow && <Sash pane="wizard" sizes="before" min={280} rest={320} label="Width of the wizard preview" />}

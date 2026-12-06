@@ -102,7 +102,8 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 
 - **ChatGPT desktop preview.** Save writes the selected DMN file. Test and wizard companions are read-only.
   The editor refuses a rename that would also change either companion. Use the standalone workbench for that rename.
-  The preview reads import declarations but cannot resolve workspace imports, build or preview a wizard, or export.
+  The preview reads import declarations but cannot resolve workspace imports, build the HTML file of a wizard, or export.
+  The Wizard view shows the live wizard (since 1.2.2).
   It omits `list_models`, `open_file`, `create_model`, `propose_test_cases`, `build_wizard` and `preview_wizard`.
   See the [host guide](../packages/host-chatgpt/README.md#assistant-actions-in-the-preview) for the reason for each.
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java

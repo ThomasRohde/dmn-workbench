@@ -9,6 +9,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, 'dist');
 const shared = { absWorkingDir: here, bundle: true, legalComments: 'none', minify: true };
 await mkdir(dist, { recursive: true });
+// The preview frame of the Wizard view. This host is one HTML file, so the page of the frame goes into it as text.
+const frame = await build({
+  ...shared, entryPoints: ['../workbench/src/wizard-frame.ts'], write: false, target: 'es2022', format: 'iife',
+});
+const frameDoc = (await readFile(resolve(here, '../workbench/src/wizard-frame.html'), 'utf8'))
+  .replace('<script src="wizard-frame.js"></script>', () => '<script>' + frame.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
+if (!frameDoc.includes('DmnWizardFrame')) throw new Error('The script of the wizard preview frame is not in its page.');
 const browser = await build({
   ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
   target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
@@ -16,7 +23,7 @@ const browser = await build({
   loader: { '.otf': 'dataurl' },
   define: {
     __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, wizardSidecarOnly: true,
+      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: true, noWizardBuild: true,
       howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
     }),
   },
@@ -27,6 +34,11 @@ const browser = await build({
       const api = resolve(here, '../workbench/src/api');
       builder.onResolve({ filter: /\/api$/ }, args =>
         resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
+      const doc = resolve(here, '../workbench/src/wizard-frame-doc');
+      builder.onResolve({ filter: /\/wizard-frame-doc$/ }, args =>
+        resolve(args.resolveDir, args.path) === doc ? { path: doc, namespace: 'wizard-frame-doc' } : undefined);
+      builder.onLoad({ filter: /.*/, namespace: 'wizard-frame-doc' }, () =>
+        ({ contents: 'export const wizardFrameDoc = ' + JSON.stringify(frameDoc) + ';', loader: 'js' }));
     },
   }],
 });
