@@ -23,12 +23,18 @@ export async function buildWizardFile(modelPath: string) {
   return result;
 }
 
-/** Opens the built file in the browser of the user. Only a file that this process built, and that did not change since. */
-export async function openWizardFile(modelPath: string) {
+/** The text of a built file. Only a file that this process built, and that did not change since. */
+export async function builtWizardFile(modelPath: string) {
   const full = htmlPath(await realpath(modelPath));
   const hash = built.get(full);
-  const now = hash && await readFile(full, 'utf8').then(text => createHash('sha256').update(text, 'utf8').digest('hex'), () => null);
-  if (!hash || now !== hash) throw new Error('The HTML file was not built in this session, or it changed since. Build it again.');
+  const text = hash ? await readFile(full, 'utf8').catch(() => null) : null;
+  if (text === null || createHash('sha256').update(text, 'utf8').digest('hex') !== hash) throw new Error('The HTML file was not built in this session, or it changed since. Build it again.');
+  return { full, text };
+}
+
+/** Opens the built file in the browser of the user. */
+export async function openWizardFile(modelPath: string) {
+  const { full } = await builtWizardFile(modelPath);
   await openWithSystem(full);
   return { ok: true, path: basename(full) };
 }

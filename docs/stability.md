@@ -46,7 +46,7 @@ quote. This data is an addition. The mark is still there, and it still decides.
 
 ## The actions for an assistant
 
-The ChatGPT desktop preview exposes a subset of these actions for a single selected model.
+The ChatGPT desktop preview has the same actions. Each one takes the `editorId` of the open workbench, and the folder of the open model is the workspace.
 
 The names of the actions, their fields and the names of the operations of `propose_change` are the list in
 [copilot-actions.md](copilot-actions.md). The promise:
@@ -102,10 +102,8 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 
 - **ChatGPT desktop preview.** The folder of the model is its workspace: Save writes the model, its tests and
   its wizard sidecar, a model can import the models of that folder (not of the folders below it), and Export
-  writes its files there. The assistant lists, opens and makes models in that folder only.
-  The Wizard view shows the live wizard and builds its HTML file (since 1.2.3). It has no stand-in host preview.
-  It omits `list_models`, `open_file`, `create_model`, `propose_test_cases`, `build_wizard` and `preview_wizard`.
-  See the [host guide](../packages/host-chatgpt/README.md#assistant-actions-in-the-preview) for the reason for each.
+  writes its files there. The assistant lists, opens and makes models in that folder only. It is a preview:
+  this document makes no promise for it in 1.x. See the [host guide](../packages/host-chatgpt/README.md).
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
   functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
   field fits its type (the field counts as null), where the standard asks for null.

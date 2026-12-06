@@ -16,11 +16,11 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app, as
 version 1.3.0. It stays a preview in `docs/stability.md`. Done: the folder of the model is the workspace (tests and
-sidecar are saved, imports from the folder, Export), a new model from the page, and the assistant actions
-`list_models`, `open_file`, `create_model` and `build_wizard`. Each part is checked in the real ChatGPT app.
+sidecar are saved, imports from the folder, Export), a new model from the page, the assistant actions
+`list_models`, `open_file`, `create_model`, `build_wizard` and `preview_wizard` work, "Preview" opens the stand-in
+host page from a small server of the plugin, and the page follows changes of the files on disk.
 
-- Next: the stand-in host preview of a built wizard (the button "Preview" and `preview_wizard`); the page follows changes of the files on disk; no host sets `readOnlyCompanions` any more, so remove the flag
-  from the page; the web page and the skills say what the plugin can do.
+- No bundled host sets `readOnlyCompanions` any more. It stays as an option for a host that can save the model only.
 - Models in the folders below the folder of the model are not found as imports (the other hosts search the whole workspace).
 - The model file still has its own save rules in `local-models.ts`. Use the tagged write of host-core (`folder-files.ts`) there too, and extract the queue and timeout rules where both transports can reuse them.
 - The ChatGPT app keeps the page of a plugin for each version number, also after a restart. A test build must have a version number of its own (for example `1.2.4-test.1`: change it in `plugin.json` and `.codex-plugin/plugin.json` of the marketplace folder before `codex plugin add`), and the release after a test must have a higher number. A page address with a hash of the content would make this safe.

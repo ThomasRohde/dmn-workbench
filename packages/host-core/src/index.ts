@@ -10,6 +10,7 @@ export { MAX_TEXT_BYTES, fileTag, readTagged, removeTagged, writeTagged } from '
 export { EXPORT_KINDS, isExportFile, writeExport, type ExportKind } from './export-files';
 export { watchFiles, type FileWatcher } from './watch';
 export { createWizardBuilder, type WizardBuilder } from './wizard-build';
-export { startWorkbench, openWithSystem, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
+export { previewCopy, previewInfo, type PreviewInfo } from './wizard-preview';
+export { startWorkbench, openWithSystem, PREVIEW_SANDBOX, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
 export { startDevServer, type DevOptions } from './dev';
 export { MAX_VIEW_BYTES, mergeView, parseView, readView, viewScript, writeView, type ViewStore } from './view-store';

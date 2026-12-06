@@ -17,6 +17,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - ChatGPT desktop preview: "Go to" lists the other models of the folder and makes a new model there. The
   assistant can list, open and make models of that folder (`list_models`, `open_file`, `create_model`) and
   build the HTML file of the wizard (`build_wizard`).
+- ChatGPT desktop preview: "Preview" of a built wizard. It opens the wizard in a stand-in host page in your
+  browser, as in the other hosts. The assistant can open it too (`preview_wizard`). A small server of the
+  plugin gives the page to the browser, on this computer only.
+- ChatGPT desktop preview: when another program changes the model, the tests or the sidecar, the editor reads
+  the file again. With changes of your own it asks first. After "Keep my version", Save replaces the file.
 
 ### Fixed
 

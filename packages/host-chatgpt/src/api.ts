@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -32,6 +32,15 @@ let uri: string, etag: string | undefined, writable = false;
 let handlers: ServerEvents | undefined;
 /** The files next to the model that this page read or wrote, with the tag of their content. A write gives the tag back: the server replaces a file only when it still has that content. */
 const tags = new Map<string, string>();
+/** The tag of a file as the server saw it on disk last, after a change by another program. */
+const onDisk = new Map<string, string>();
+/**
+ * The tag that a write gives the server. Normally the one of the last read or write. After the user saw "the file
+ * changed on disk" and chose to keep the version of the page, it is the tag of the file on disk: the save then
+ * replaces that file. While the warning still shows, a save is refused by the old tag.
+ */
+const expected = (path: string) => (!diskChangedShown() && onDisk.get(path)) || tags.get(path) || null;
+const sha256 = async (text: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const tool = async <T>(name: string, args: Record<string, unknown> = {}) => {
   const reply = await app.callServerTool({ name, arguments: args });
   if (!reply.isError && reply._meta?.['dmn-workbench/attachment']) return reply._meta['dmn-workbench/attachment'] as T;
@@ -81,6 +90,7 @@ async function switchModel(next: Attachment) {
     const previous = attachment;
     attachment = next;
     tags.clear();
+    onDisk.clear();
     void tool('detach_editor', { editorId: previous.editorId, key: previous.key }).catch(() => {});
     showDestination();
     await switchEditorDocument(next.model);
@@ -164,17 +174,27 @@ function follow(path: string | null | undefined) {
 export const listModelIndex = async () => (await folder<FolderIndex>('folder_index')).models;
 export async function readFileOrNull(path: string) {
   if (path === attachment.model) {
-    if (attachment.local) return { path, content: attachment.local.content, mtime: 0 };
-    if (attachment.loan) return { path, content: attachment.loan.content, mtime: 0 };
+    if (attachment.local || attachment.loan) {
+      // The text on disk now, not the one from the moment when the model was chosen: the page reads again after a change.
+      const { file } = await folder<{ file: { content: string; etag: string } | null }>('folder_read', { path });
+      if (!file) throw new Error('The model is no longer at this path. Use Models to locate it.');
+      attachment[attachment.local ? 'local' : 'loan'] = { content: file.content, etag: file.etag };
+      tags.set(path, file.etag);
+      onDisk.delete(path);
+      return { path, content: file.content, mtime: 0 };
+    }
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
     const data = reply.contents.find(c => c.uri === uri);
     if (!data || !('text' in data)) throw new Error('ChatGPT could not read this DMN as text.');
     const meta = z.object({ etag: z.string().optional(), writable: z.boolean().optional() }).parse(data._meta?.['openai/resource'] ?? {});
     etag = meta.etag;
     writable = meta.writable === true;
+    tags.set(path, await sha256(data.text));
+    onDisk.delete(path);
     return { path, content: data.text, mtime: 0 };
   }
   const { file } = await folder<{ file: { path: string; content: string; etag: string } | null }>('folder_read', { path });
+  onDisk.delete(path);
   if (!file) { tags.delete(path); return null; }
   tags.set(path, file.etag);
   return { path, content: file.content, mtime: 0 };
@@ -189,27 +209,37 @@ export async function writeFile(path: string, content: string) {
   await follow(openModelPath());
   if (path !== attachment.model) {
     // A file that this page did not read is new: the server refuses when the name is taken.
-    const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: tags.get(path) ?? null });
+    const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: expected(path) });
     tags.set(path, etag);
+    onDisk.delete(path);
     return { path, mtime: 0 };
   }
   if (attachment.local) {
     const { editorId, key, local } = attachment;
-    const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: local.etag });
+    const saved = await tool<{ etag: string }>('save_local_model', { editorId, key, content, etag: expected(path) ?? local.etag });
     attachment.local = { content, etag: saved.etag };
+    tags.set(path, saved.etag);
+    onDisk.delete(path);
     return { path, mtime: 0 };
   }
   if (attachment.loan) {
     const { editorId, key, loan } = attachment;
-    const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: loan.etag });
+    const { etag } = await tool<{ etag: string }>('save_loan', { editorId, key, content, etag: expected(path) ?? loan.etag });
     attachment.loan = { content, etag };
+    tags.set(path, etag);
+    onDisk.delete(path);
     return { path, mtime: 0 };
   }
   if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
-  const saved = await (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch: etag } }, writeResult);
+  const write = (ifMatch: string) => (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch } }, writeResult);
+  let saved = await write(etag);
+  // The user saw that the file changed on disk and chose to keep the version of the page: replace the file as it is now.
+  if (saved.outcome === 'conflict' && onDisk.has(path) && !diskChangedShown()) saved = await write(saved.etag);
   if (saved.outcome === 'conflict') throw new Error('The file changed on disk. Your edits are still open. Reconcile them before reopening.');
   if (saved.outcome === 'too-large') throw new Error('The file exceeds the ChatGPT write limit.');
   etag = saved.etag;
+  tags.set(path, await sha256(content));
+  onDisk.delete(path);
   return { path, mtime: 0 };
 }
 
@@ -235,6 +265,14 @@ async function action(request: AgentRequest) {
     return { delivered: true };
   }
   if (['get_model_summary', 'get_selection', 'get_proposal_status'].includes(request.action)) return snapshotAnswer(request.action, buildSnapshot());
+  if (request.action === 'file_changed') {
+    // The page has this version already (its own save, or a read after the change): nothing to do.
+    const { path, etag } = request.input as { path: string; etag: string | null };
+    if (etag ? tags.get(path) === etag : !tags.has(path)) return true;
+    if (etag) onDisk.set(path, etag); else onDisk.delete(path);
+    handlers!.onFileChanged(path, 0);
+    return true;
+  }
   if (request.action === 'wizard_built') { handlers!.onWizardBuilt?.(request.input as WizardBuild); return true; }
   if (request.action.startsWith('propose_') && waitingProposal()) throw new Error('Review the current proposal first.');
   return handlers!.onRequest(request);
@@ -280,7 +318,6 @@ export function connectEvents(events: ServerEvents) {
 /** The page tells its state after each change. This host needs one fact from it: which model is open. */
 export const pushState = async (state: unknown) => { await follow((state as { file?: string | null } | null)?.file ?? openModelPath()); };
 export const hasVersion = () => false;
-const unavailable = async (): Promise<never> => { throw new Error('This action requires the standalone workbench.'); };
 /** A new model in the folder of the open model. The server never replaces a file here. */
 export async function createFile(path: string, content: string) {
   const { etag } = await folder<{ etag: string }>('folder_write', { path, content, etag: null });
@@ -288,7 +325,7 @@ export async function createFile(path: string, content: string) {
   return { path, mtime: 0 };
 }
 export async function removeSidecarFile(path: string) {
-  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: tags.get(path) ?? null });
+  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: expected(path) });
   tags.delete(path);
   return reply;
 }
@@ -296,7 +333,8 @@ export async function removeSidecarFile(path: string) {
 export const buildWizard = async (_path: string) => { await follow(openModelPath()); return folder<WizardBuild>('build_wizard_file'); };
 /** The page is a frame in the app and cannot open a file. The server opens it in the browser of the user. */
 export const openWizardHtml = (_path: string) => folder<{ ok: boolean }>('open_wizard_file');
-export const openWizardPreview = unavailable;
+/** The server opens the preview page (the built wizard in a stand-in host page) in the browser of the user. */
+export const openWizardPreview = (_path: string) => folder<{ ok: boolean; url: string }>('open_wizard_preview');
 /** The server writes the export file next to the model, with a fixed name for each kind. */
 export const exportFile = async (_path: string, kind: ExportKind, content: string) => { await follow(openModelPath()); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
