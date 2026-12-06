@@ -28,6 +28,9 @@ try {
   if (!live) await client.connect(new StdioClientTransport({ command: process.execPath, args: [join(root, 'dist/server.mjs')], env: { DMN_WORKBENCH_SAMPLE_DIR: dir } }));
   const { tools } = await client.listTools();
   const opener = tools.find(t => t.name === 'open_dmn');
+  const launcher = tools.find(t => t.name === 'open_loan_workbench');
+  assert.ok(launcher._meta['openai/ui'].entrypoints.some(e => e.type === 'global'));
+  assert.equal(launcher._meta.ui.resourceUri, 'ui://dmn-workbench/editor.html');
   assert.deepEqual(opener._meta['openai/ui'].entrypoints, [{ type: 'file', extensions: ['.dmn'] }]);
   assert.deepEqual(tools.find(t => t.name === 'attach_editor')._meta.ui.visibility, ['app']);
   const resource = await client.readResource({ uri: opener._meta.ui.resourceUri });
@@ -36,13 +39,13 @@ try {
   browser = await chromium.launch({ ...(process.platform === 'win32' ? { channel: 'msedge' } : {}), headless: true });
   const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
   page.on('pageerror', err => console.error(err.message));
-  let editorId, sent, turn;
+  let editorId, sent, turn, sidebar = false;
   const tag = text => createHash('sha256').update(text).digest('hex');
   async function host(method, params) {
     if (method === 'ui/initialize') return {
       protocolVersion: params.protocolVersion, hostInfo: { name: 'ChatGPT host fixture', version: '1' },
       hostCapabilities: { serverTools: {}, serverResources: {}, message: {}, updateModelContext: {}, experimental: { 'openai/resource': {}, 'openai/message': {} } },
-      hostContext: { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'], theme: 'light', platform: 'desktop' },
+      hostContext: { displayMode: sidebar ? 'fullscreen' : 'inline', availableDisplayModes: sidebar ? ['fullscreen'] : ['inline', 'fullscreen'], theme: 'light', platform: 'desktop' },
     };
     if (method === 'resources/read') {
       assert.equal(params.uri, file.resourceUri);
@@ -72,14 +75,24 @@ try {
   // A secure browser origin for crypto.randomUUID and normal iframe storage.
   await page.route('https://workbench.test/', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Host</title>' }));
   await page.goto('https://workbench.test/');
-  async function open(practice = false) {
+  async function open(practice = false, fromSidebar = false) {
+    sidebar = fromSidebar;
+    let pageHtml = html;
+    if (sidebar) {
+      // URI retained by the desktop sidebar from a previous installation.
+      const savedUri = 'ui://dmn-workbench/editor-cd829ef934f8.html';
+      const cached = await client.readResource({ uri: savedUri });
+      assert.equal(cached.contents[0].uri, savedUri);
+      assert.equal(cached.contents[0].text, html);
+      pageHtml = cached.contents[0].text;
+    }
     const args = practice ? {} : { file };
     const opened = await client.callTool({ name: practice ? 'open_loan_workbench' : 'open_dmn', arguments: args });
     assert.ok(!opened.isError, opened.content[0]?.text);
-    await page.evaluate(({ html, args }) => {
+    await page.evaluate(({ html, args, sidebar }) => {
       document.querySelector('iframe')?.remove();
       const frame = document.createElement('iframe');
-      frame.style.cssText = 'width:720px;height:150px;border:0';
+      frame.style.cssText = sidebar ? 'width:100%;height:93vh;border:0' : 'width:720px;height:150px;border:0';
       window.onmessage = async e => {
         if (e.source !== frame.contentWindow || !e.data?.method) return;
         const { method, params, id } = e.data;
@@ -99,12 +112,13 @@ try {
       };
       frame.srcdoc = html;
       document.body.append(frame);
-    }, { html, args });
+    }, { html: pageHtml, args, sidebar });
     const frame = page.frames().find(f => f.parentFrame());
     await frame.waitForFunction(() => window.__workbench?.getState().model || window.__workbench?.getState().loadError);
     assert.equal(await frame.evaluate(() => window.__workbench.getState().loadError), null);
     await frame.waitForFunction(() => window.innerHeight >= 560);
-    await frame.getByRole('button', { name: 'Open fullscreen' }).click();
+    if (sidebar) assert.equal(await frame.locator('#host-expand').isHidden(), true);
+    else await frame.getByRole('button', { name: 'Open fullscreen' }).click();
     await frame.waitForFunction(() => window.innerWidth > 1000 && window.innerHeight > 800);
     return frame;
   }
@@ -203,10 +217,10 @@ try {
     await frame.getByRole('button', { name: 'Accept', exact: true }).click();
     await frame.getByRole('button', { name: 'Save', exact: true }).first().click();
     await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
-    await open(true);
+    await open(true, true);
     assert.equal((await action('get_rule', rule)).note, 'Manual underwriting review');
     assert.equal(await readFile(path, 'utf8'), external);
-    console.log('Conversation launcher reopened the independently saved practice copy.');
+    console.log('The fullscreen sidebar reopened the saved practice copy through its previous resource URI.');
   }
 } finally {
   await browser?.close();

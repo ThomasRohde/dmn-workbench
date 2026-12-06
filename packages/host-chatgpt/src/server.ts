@@ -1,6 +1,6 @@
 import { readFile, lstat } from 'node:fs/promises';
 import { basename, isAbsolute } from 'node:path';
-import { McpServer, fromJsonSchema } from '@modelcontextprotocol/server';
+import { McpServer, ResourceTemplate, fromJsonSchema } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { ACTIONS } from '@dmn-workbench/host-core';
@@ -10,9 +10,14 @@ import { readLoan, saveLoan } from './loan';
 import { version } from '../package.json';
 
 const sessions = new Sessions();
-declare const __EDITOR_URI__: string;
-const uri = __EDITOR_URI__;
+const uri = 'ui://dmn-workbench/editor.html';
 const mimeType = 'text/html;profile=mcp-app';
+// An open server can outlive its installation directory when Desktop updates the plugin.
+const editorHtml = await readFile(new URL('./editor.html', import.meta.url), 'utf8');
+const readEditor = (requested: URL) => ({
+  contents: [{ uri: requested.href, mimeType, text: editorHtml,
+    _meta: { 'openai/ui': { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] } } }],
+});
 const privateUI = { ui: { visibility: ['app'] } };
 const result = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value ?? null) }] });
 // Companions and the private page key are for the iframe. Keep them out of model-visible tool content.
@@ -37,10 +42,13 @@ serveStdio(() => {
   const server = new McpServer({ name: 'dmn-workbench', version }, {
     instructions: 'Use the editorId supplied by the active workbench. Read its current model before proposing. Only the user accepts or rejects proposals and saves. Never edit the open files directly.',
   });
-  server.registerResource('editor', uri, { mimeType }, async () => ({
-    contents: [{ uri, mimeType, text: await readFile(new URL('./editor.html', import.meta.url), 'utf8'),
-      _meta: { 'openai/ui': { preferredDisplayMode: 'fullscreen', availableDisplayModes: ['inline', 'fullscreen'] } } }],
-  }));
+  server.registerResource('editor', uri, { mimeType }, readEditor);
+  // Existing sidebar entries retain their original resource URI across plugin upgrades.
+  server.registerResource('previous-editor', new ResourceTemplate('ui://dmn-workbench/editor-{hash}.html', { list: undefined }), { mimeType },
+    (requested, { hash }) => {
+      if (typeof hash !== 'string' || !/^[0-9a-f]{12}$/.test(hash)) throw new Error('Unknown editor resource.');
+      return readEditor(requested);
+    });
   server.registerTool('open_dmn', {
     title: 'DMN Workbench', description: 'Open the DMN file selected by the user in its workbench.',
     inputSchema: z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }) }),

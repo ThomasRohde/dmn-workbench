@@ -36,7 +36,6 @@ await writeFile(resolve(dist, 'editor.html'), html);
 await build({
   ...shared, entryPoints: ['src/server.ts'], outfile: 'dist/server.mjs', platform: 'node', target: 'node22', format: 'esm',
   loader: { '.dmn': 'text', '.yaml': 'text' },
-  define: { __EDITOR_URI__: JSON.stringify('ui://dmn-workbench/editor-' + digest(html) + '.html') },
   banner: { js: 'import {createRequire} from "node:module";const require=createRequire(import.meta.url);' },
 });
 
@@ -54,7 +53,7 @@ const manifestPath = resolve(plugin, 'plugin.json');
 const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
 // Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
 const previous = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
-const stamp = digest(await readFile(resolve(dist, 'server.mjs')));
+const stamp = digest(digest(html) + digest(await readFile(resolve(dist, 'server.mjs'))));
 const prefix = manifest.version + '+prototype.';
 manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
   ? previous.version : prefix + Date.now() + '.h' + stamp;
