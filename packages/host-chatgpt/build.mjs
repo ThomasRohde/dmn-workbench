@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, 'dist');
@@ -73,7 +73,10 @@ async function copySkills(runtime) {
 }
 await copySkills(dist);
 // The wizard compiler that "Build HTML file" runs in the server: the built files of the wizard package.
+// The wizard package is built here, as the workbench build does: this build can run before that one, or alone.
 const compilerFiles = ['compile.mjs', 'assets.json'];
+const { buildWizardPackage } = await import(pathToFileURL(resolve(here, '../wizard/scripts/build.mjs')).href);
+await buildWizardPackage({ quiet: true });
 async function copyCompiler(runtime) {
   await mkdir(resolve(runtime, 'wizard'), { recursive: true });
   for (const name of compilerFiles) await copyFile(resolve(here, '../wizard/dist', name), resolve(runtime, 'wizard', name));
