@@ -3,24 +3,25 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 6 December 2026 (version 1.2.3: the live wizard and "Build HTML file" in the Wizard view of the ChatGPT app; version 1.2.1: the Open button of the model chooser in the ChatGPT app; version 1.2.0: a plugin for the ChatGPT desktop app, as a preview; version 1.1.1: five small faults that the checks of 1.1.0 found, and three Danish words of the wizard; 1.1.0: sources with a link, the gap check for tables that collect, more of the DMN test suite, a desktop app that updates itself and runs on Linux, editors for the boxed if, filter and loops, type warnings for FEEL, more for imported models, the wizard in four more languages, and a view in a window of its own; 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
+Last update: 6 December 2026 (version 1.3.0: the ChatGPT plugin has the functions of the Copilot canvas and the desktop app: tests and sidecar are saved, imports, Export, new models, Preview, reload after a change on disk; version 1.2.3: the live wizard and "Build HTML file" in the Wizard view of the ChatGPT app; version 1.2.1: the Open button of the model chooser in the ChatGPT app; version 1.2.0: a plugin for the ChatGPT desktop app, as a preview; version 1.1.1: five small faults that the checks of 1.1.0 found, and three Danish words of the wizard; 1.1.0: sources with a link, the gap check for tables that collect, more of the DMN test suite, a desktop app that updates itself and runs on Linux, editors for the boxed if, filter and loops, type warnings for FEEL, more for imported models, the wizard in four more languages, and a view in a window of its own; 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
 bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
 
 State: everything is merged into `main`. No pull request and no other branch is open. All packages
-have version 1.2.3. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
-have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0, 1.2.1 and 1.2.3 have their tags, each with the installer of the desktop app in the release.
+have version 1.3.0. Version 0.3.0 was the first release (tag `v0.3.0`). Versions 0.4.0 and 0.4.1
+have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1, 0.8.2, 0.8.3, 0.8.4, 0.9.0, 0.10.0, 1.0.0, 1.1.0, 1.1.1, 1.2.0 and 1.2.1 have their tags, each with the installer of the desktop app in the release. Version 1.2.3 got no release of its own: its changes come out with 1.3.0.
 
 ## ChatGPT desktop preview
 
-Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app, as
-version 1.3.0. It stays a preview in `docs/stability.md`. Done: the folder of the model is the workspace (tests and
+Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app. That is
+version 1.3.0. It stays a preview in `docs/stability.md`. Done in 1.3.0: the folder of the model is the workspace (tests and
 sidecar are saved, imports from the folder, Export), a new model from the page, the assistant actions
 `list_models`, `open_file`, `create_model`, `build_wizard` and `preview_wizard` work, "Preview" opens the stand-in
 host page from a small server of the plugin, and the page follows changes of the files on disk.
 
 - Checked in the real ChatGPT app on Windows (6 December 2026, test build of 1.3.0): add a test case and Save, Export (HTML; PNG needed a data address), Build HTML file, Preview in the browser, New model in "Go to". Not checked there: the assistant actions in a real chat. "Ask ChatGPT" from a workbench that was opened on the plugin page fails, because that window has no chat (the app says "MCP app messages require an available composer"): the page says to open the workbench from a chat.
+- An open page of the plugin stays the old build after an install, also with a new version number, until the app is closed and started again and the plugin is opened anew. Check that the page is the new build before a test in the real app.
 - No bundled host sets `readOnlyCompanions` any more. It stays as an option for a host that can save the model only.
 - Models in the folders below the folder of the model are not found as imports (the other hosts search the whole workspace).
 - The model file still has its own save rules in `local-models.ts`. Use the tagged write of host-core (`folder-files.ts`) there too, and extract the queue and timeout rules where both transports can reuse them.

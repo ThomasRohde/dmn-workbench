@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-06
+
+The plugin for the ChatGPT desktop app now has the functions of the Copilot canvas and the desktop app. It
+stays a preview (see `docs/stability.md`). Version 1.2.3 got no release of its own: its changes are in
+this release.
+
 ### Added
 
 - ChatGPT desktop preview: the tests and the wizard sidecar of a model can be changed and are saved, as in the
