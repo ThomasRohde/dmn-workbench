@@ -161,6 +161,9 @@ function feelOf(e: Expression): string | null {
   // a name can have the test right after it: all other texts get brackets. A text with a word of FEEL in it
   // (`if a then b else c`) is not a name here.
   if (e.kind === 'filter') return `${/^[\p{L}_][\p{L}\p{N}_ .]*$/u.test(a) && !FEEL_WORD.test(a) ? a : `(${a})`}[${b}]`;
+  // a range as the list: a boxed loop takes the range as one item, and FEEL text goes through its numbers.
+  // The two do not say the same, so there is no text for it.
+  if (a.includes('..')) return null;
   return `${e.kind} ${itemName(e)} in ${a} ${e.kind === 'for' ? 'return' : 'satisfies'} ${b}`;
 }
 

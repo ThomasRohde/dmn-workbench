@@ -53,6 +53,8 @@ describe('boxed conditional, filter and loops in the workbench (version 1.1)', (
     expect(convert({ kind: 'filter', id: 'q', in: lit('a + b'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '(a + b)[item > 1]' });
     expect(convert({ kind: 'filter', id: 'q', in: lit('if true then xs else ys'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '(if true then xs else ys)[item > 1]' });
     expect(convert({ kind: 'filter', id: 'q', in: lit('[1, 2, 3]'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '([1, 2, 3])[item > 1]' });
+    // a range as the list of a loop: FEEL text would go through its numbers, a boxed loop does not
+    expect(convert({ kind: 'for', id: 'f', variable: 'x', in: lit('[1..3]'), body: lit('x') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
     // a box that is empty, or is not FEEL text: no text can say the same, so the result is an empty expression as before
     expect(convert({ kind: 'conditional', id: 'c', if: lit('a'), then: lit(''), else: lit('1') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
     expect(summary(loop)).toBe('For person in People');

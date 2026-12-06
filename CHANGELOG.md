@@ -13,7 +13,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   editor reads the type of the item from the list in "In". An entry of a context with no declared type
   gets its type from its own FEEL text in the same way. Before, the warning only showed in the list below.
 - A change from a boxed if, filter, for, some or every to "FEEL" keeps the logic as one FEEL text, when
-  each box holds FEEL text. Before, the result was an empty expression.
+  each box holds FEEL text. Before, the result was an empty expression. (A loop over a range stays empty:
+  FEEL text goes through the numbers of a range, and a boxed loop takes the range as one item.)
 - A small box of a boxed expression that holds a text of more than one line (from the file, or after a
   change of the kind) could not be changed at all. It can be changed now. It still takes no new line.
 - The Help keeps its place when its tab was behind another tab, or when another view of its group got a
