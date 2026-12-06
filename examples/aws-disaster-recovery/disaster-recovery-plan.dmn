@@ -273,20 +273,20 @@
 Assumption: a test that was never done is given as an empty value, not as 0.</description>
     <variable name="Current plan" typeRef="tCurrentPlan"/>
   </inputData>
-  <knowledgeSource id="ks_rel13" name="AWS Well-Architected: REL 13, disaster recovery" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 13 "How do you plan for disaster recovery (DR)?", best practices REL13-BP01 to REL13-BP05. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/plan-for-disaster-recovery-dr.html. The model gives the content in its own words.</description>
+  <knowledgeSource id="ks_rel13" name="AWS Well-Architected: REL 13, disaster recovery" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 13 "How do you plan for disaster recovery (DR)?", best practices REL13-BP01 to REL13-BP05. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13.html. The model gives the content in its own words.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>
   </knowledgeSource>
-  <knowledgeSource id="ks_rel10" name="AWS Well-Architected: REL 10, fault isolation" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/use-fault-isolation-to-protect-your-workload.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 10 "How do you use fault isolation to protect your workload?", best practices REL10-BP01 and REL10-BP02. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/use-fault-isolation-to-protect-your-workload.html. REL10-BP03 (bulkheads) is not in the model.</description>
+  <knowledgeSource id="ks_rel10" name="AWS Well-Architected: REL 10, fault isolation" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 10 "How do you use fault isolation to protect your workload?", best practices REL10-BP01 and REL10-BP02. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10.html. REL10-BP03 (bulkheads) is not in the model.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>
   </knowledgeSource>
-  <knowledgeSource id="ks_rel09" name="AWS Well-Architected: REL 9, back up data" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/back-up-data.html">
-    <description>AWS Well-Architected Framework, Reliability pillar, question REL 9 "How do you back up data?", best practices REL09-BP01 to REL09-BP04. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/back-up-data.html. The model gives the content in its own words.</description>
+  <knowledgeSource id="ks_rel09" name="AWS Well-Architected: REL 9, back up data" locationURI="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09.html">
+    <description>AWS Well-Architected Framework, Reliability pillar, question REL 9 "How do you back up data?", best practices REL09-BP01 to REL09-BP04. Read on 5 December 2026 at https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09.html. The model gives the content in its own words.</description>
     <extensionElements>
       <dmnwb:document version="read on 5 December 2026"/>
     </extensionElements>
@@ -296,11 +296,11 @@ Assumption: a test that was never done is given as an empty value, not as 0.</de
 A number for each recovery strategy, so that two strategies can be compared. A higher number is a strategy with shorter recovery, and with higher cost and complexity.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_bkm_level_2" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_bkm_level_3" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_bkm_level_4" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_bkm_level_5" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_bkm_level_2" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_bkm_level_3" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_bkm_level_4" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_bkm_level_5" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <variable name="Strategy level"/>
@@ -378,12 +378,12 @@ Source: REL13-BP02
 How to protect one data store, from what it holds and from the recovery point objective. Data that can be lost or made again needs no backup. For the other data, the backup must be frequent enough for the objective. Replication alone is not a backup: it also copies a delete or a damaged record.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_bkm_backup_1" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source rule="rule_bkm_backup_2" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source rule="rule_bkm_backup_3" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source rule="rule_bkm_backup_4" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
+        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_bkm_backup_1" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source rule="rule_bkm_backup_2" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source rule="rule_bkm_backup_3" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source rule="rule_bkm_backup_4" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
       </dmnwb:sources>
     </extensionElements>
     <variable name="Backup method"/>
@@ -542,7 +542,7 @@ The least costly strategy that can bring the workload back within the recovery t
 Assumption: the limits in minutes are the limits of this example. Change them to the limits of your organisation.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Which strategy does the recovery time objective need?</question>
@@ -624,7 +624,7 @@ The least costly strategy that keeps the loss of data within the recovery point 
 Assumption: the limits in minutes are the limits of this example. Change them to the limits of your organisation.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Which strategy does the recovery point objective need?</question>
@@ -683,7 +683,7 @@ Assumption: the limits in minutes are the limits of this example. Change them to
 The strategy that meets the two objectives: the higher one of RTO strategy and RPO strategy. The framework says: do not select a strategy that is stricter than necessary, because each step up adds cost and complexity.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Which recovery strategy does the workload need?</question>
@@ -708,13 +708,13 @@ Source: REL10-BP02
 The locations that the workload needs. More than one zone of one Region is the usual choice. More than one Region is only necessary when the workload must survive the loss of a full Region.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_single_az_system.html"/>
-        <dmnwb:source rule="rule_d_locations_1" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source rule="rule_d_locations_2" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_d_locations_3" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source rule="rule_d_locations_4" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
+        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp02.html"/>
+        <dmnwb:source rule="rule_d_locations_1" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source rule="rule_d_locations_2" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_d_locations_3" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source rule="rule_d_locations_4" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Where must the workload run?</question>
@@ -858,7 +858,7 @@ The locations that the workload needs. More than one zone of one Region is the u
 One backup rule for each data store of the list. The function Backup method gives the method. The rule also keeps the answer "backed up today" of the data store, for the findings.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
+        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>How must each data store be protected?</question>
@@ -884,7 +884,7 @@ One backup rule for each data store of the list. The function Backup method give
 The names of the data stores that need a backup and have none today. An empty list is the good answer.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
+        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Which data stores need a backup and have none?</question>
@@ -903,8 +903,8 @@ The longest time between two tests of the full recovery, and between two restore
 Assumption: the months in the table are the intervals of this example. Change them to the intervals of your organisation.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html"/>
-        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html"/>
+        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html"/>
+        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>How often must the recovery and the backups be tested?</question>
@@ -984,9 +984,9 @@ Assumption: the months in the table are the intervals of this example. Change th
 A check of the two objectives against the signs of a bad objective that the framework names: an objective of zero, an objective that is too lenient for the business, and an objective that is stricter than the business needs. The first rule that applies gives the answer, so the hit policy is FIRST.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_objectives_1" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_objectives_2" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
+        <dmnwb:source clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_objectives_1" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_objectives_2" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Do the recovery objectives fit the business impact?</question>
@@ -1127,7 +1127,7 @@ A check of the two objectives against the signs of a bad objective that the fram
 True when the strategy that is in place today cannot meet the objectives: its level is below the level of Recovery strategy.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Is the strategy of today below the necessary strategy?</question>
@@ -1154,20 +1154,20 @@ Source: REL13-BP05
 One finding for each practice of disaster recovery planning that is not in place. Each rule tests one fact, and all rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html"/>
-        <dmnwb:source clause="REL13-BP04" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_config_drift.html"/>
-        <dmnwb:source clause="REL13-BP05" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_auto_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_1" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_2" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_3" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_4" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_5" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_6" clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_7" clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_8" clause="REL13-BP05" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_auto_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_recovery_9" clause="REL13-BP04" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_config_drift.html"/>
+        <dmnwb:source clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html"/>
+        <dmnwb:source clause="REL13-BP04" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp04.html"/>
+        <dmnwb:source clause="REL13-BP05" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp05.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_1" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_2" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_3" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_4" clause="REL13-BP01" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_5" clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_6" clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_7" clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_8" clause="REL13-BP05" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp05.html"/>
+        <dmnwb:source rule="rule_d_f_recovery_9" clause="REL13-BP04" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp04.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Where is the recovery plan below the practices of REL 13?</question>
@@ -1554,12 +1554,12 @@ Source: REL13-BP02
 One finding for each point where the locations of today are below the necessary locations. All rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_single_az_system.html"/>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source rule="rule_d_f_location_1" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source rule="rule_d_f_location_2" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source rule="rule_d_f_location_4" clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_single_az_system.html"/>
+        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp02.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source rule="rule_d_f_location_1" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_location_2" clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_location_4" clause="REL10-BP02" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp02.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Where are the locations below the practices of REL 10?</question>
@@ -1735,16 +1735,16 @@ Source: REL09-BP04
 One finding for each backup practice that is not in place. All rules that apply give a finding (hit policy COLLECT). No finding gives an empty list.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source clause="REL09-BP02" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_secured_backups_data.html"/>
-        <dmnwb:source clause="REL09-BP03" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_automated_backups_data.html"/>
-        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_1" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_2" clause="REL09-BP03" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_automated_backups_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_3" clause="REL09-BP02" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_secured_backups_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_4" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_5" clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html"/>
-        <dmnwb:source rule="rule_d_f_backup_6" clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html"/>
+        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source clause="REL09-BP02" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp02.html"/>
+        <dmnwb:source clause="REL09-BP03" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp03.html"/>
+        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html"/>
+        <dmnwb:source rule="rule_d_f_backup_1" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_backup_2" clause="REL09-BP03" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp03.html"/>
+        <dmnwb:source rule="rule_d_f_backup_3" clause="REL09-BP02" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp02.html"/>
+        <dmnwb:source rule="rule_d_f_backup_4" clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source rule="rule_d_f_backup_5" clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html"/>
+        <dmnwb:source rule="rule_d_f_backup_6" clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>Where are the backups below the practices of REL 9?</question>
@@ -2060,11 +2060,11 @@ Source: REL09-BP04
 The answer of the model in one value: the grade of the plan of today, the necessary strategy and locations, the test intervals, the backup rule of each data store, and the findings.</description>
     <extensionElements>
       <dmnwb:sources>
-        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html"/>
-        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html"/>
-        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html"/>
-        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html"/>
-        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html"/>
+        <dmnwb:source clause="REL13-BP02" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html"/>
+        <dmnwb:source clause="REL10-BP01" document="#ks_rel10" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html"/>
+        <dmnwb:source clause="REL09-BP01" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html"/>
+        <dmnwb:source clause="REL13-BP03" document="#ks_rel13" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html"/>
+        <dmnwb:source clause="REL09-BP04" document="#ks_rel09" href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html"/>
       </dmnwb:sources>
     </extensionElements>
     <question>What is the disaster recovery and backup plan of the workload?</question>
@@ -2164,9 +2164,9 @@ A workload with only temporary data still gets the backup findings. Ignore them 
 
 **AWS Well-Architected Framework, Reliability pillar**, read on 5 December 2026.
 
-- Back up data: [REL09-BP01](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_identified_backups_data.html), [REL09-BP02](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_secured_backups_data.html), [REL09-BP03](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_automated_backups_data.html), [REL09-BP04](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_backing_up_data_periodic_recovery_testing_data.html)
-- Fault isolation: [REL10-BP01](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_multiaz_region_system.html), [REL10-BP02](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_fault_isolation_single_az_system.html)
-- Disaster recovery: [REL13-BP01](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_objective_defined_recovery.html), [REL13-BP02](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html), [REL13-BP03](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_dr_tested.html), [REL13-BP04](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_config_drift.html), [REL13-BP05](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_auto_recovery.html)
+- Back up data: [REL09-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp01.html), [REL09-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp02.html), [REL09-BP03](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp03.html), [REL09-BP04](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel09-bp04.html)
+- Fault isolation: [REL10-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp01.html), [REL10-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel10-bp02.html)
+- Disaster recovery: [REL13-BP01](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp01.html), [REL13-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html), [REL13-BP03](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp03.html), [REL13-BP04](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp04.html), [REL13-BP05](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp05.html)
 
 The framework is copyright Amazon Web Services, Inc. or its affiliates. This model gives its content in other words and refers to each best practice by its ID. The IDs and the titles can change: check them against the framework before you use the model.</text>
   </textAnnotation>

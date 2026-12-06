@@ -1,0 +1,28 @@
+name: Links
+
+# The web addresses in the worked examples. This check needs the network and the pages of other
+# sites, so it is not a part of CI: it runs when an example changes, and one time each week.
+on:
+  pull_request:
+    paths:
+      - 'examples/**'
+      - 'scripts/check-links.mjs'
+      - '.github/workflows/links.yml'
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  links:
+    name: Links in the examples
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: node scripts/check-links.mjs

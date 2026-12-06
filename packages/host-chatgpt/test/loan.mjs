@@ -429,6 +429,9 @@ try {
     await frame.waitForFunction(() => { const s = window.__workbench.getState(); return s.savedRev === s.rev; });
     assert.match(await readFile(third, 'utf8'), /Kept input/);
     console.log('The page read a model again after a change on disk, and kept its own version when the user chose that.');
+    // A page that opens a model gets the list of the whole folder, so that "Go to" has the other models at once.
+    frame = await open('file');
+    await frame.waitForFunction(() => window.__workbench.getState().files.length >= 3);
   }
 } finally {
   await browser?.close();

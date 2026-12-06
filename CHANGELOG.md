@@ -44,6 +44,13 @@ plugin for each version number, so the release got the next number.
   model that the model imports must be in the same folder. The plugin has no "Preview" in a stand-in
   host page: use the Copilot canvas or the desktop app for that.
 
+### Fixed
+
+- The AWS disaster recovery example: AWS changed the addresses of the pages of its framework, so links to
+  the best practices did not open the page. Each link now goes to the new address of the page in the AWS
+  Well-Architected Framework. A new check opens each web address of the examples when an example changes,
+  and one time each week.
+
 ## [1.2.1] - 2026-12-06
 
 ### Fixed

@@ -1,0 +1,104 @@
+// Checks the web addresses in the worked examples of the folder examples/.
+// Run: node scripts/check-links.mjs   (npm run check:links)
+//
+// This check needs the network, so it is not a part of `npm test`. The workflow "Links" runs it when
+// an example changes, and one time each week, because a web site can move its pages.
+//
+// The server of EUR-Lex does not always give its pages to a program. Such an address is shown as
+// "not checked", and it is not a fault.
+//
+// An address is good when the server answers 200 and the page is not an error page. When an address
+// is the link of a best practice ID (for example REL13-BP02), the title of the page must have that ID.
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const root = join(repo, 'examples');
+
+// Addresses that are names (XML namespaces) or placeholders, not pages to open.
+const NOT_A_PAGE = [
+  /^https?:\/\/www\.omg\.org\/spec\//,
+  /^http:\/\/www\.w3\.org\/\d{4}\//,
+  /^http:\/\/c2pa\.org\/manifest/,
+  /^https:\/\/example\.(org|com)\b/,
+  /^https:\/\/example\.sharepoint\.com\b/,
+  /^https:\/\/thomasrohde\.github\.io\/dmn-workbench\/ns\//,
+];
+// Text that a server gives on an error page with the status 200.
+const ERROR_TEXT = [/not a functioning page/i];
+const ID = /^[A-Z]{2,5}\d{1,2}-BP\d{2}$/;
+
+const files = [];
+const walk = dir => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) walk(path);
+    else if (/\.(dmn|md|ya?ml|html)$/.test(entry.name) && !entry.name.endsWith('.wizard.html')) files.push(path);
+  }
+};
+walk(root);
+
+/** address -> { files: Set, ids: Set } */
+const links = new Map();
+const add = (url, file, id) => {
+  url = url.replace(/&amp;/g, '&').replace(/[.,;]+$/, '');
+  if (NOT_A_PAGE.some(p => p.test(url))) return;
+  if (!links.has(url)) links.set(url, { files: new Set(), ids: new Set() });
+  const link = links.get(url);
+  link.files.add(relative(repo, file).replace(/\\/g, '/'));
+  if (id && ID.test(id)) link.ids.add(id);
+};
+
+for (const file of files) {
+  const text = readFileSync(file, 'utf8');
+  for (const m of text.matchAll(/https?:\/\/[^\s"'<>)\]`]+/g)) add(m[0], file);
+  // [REL13-BP02](address) in Markdown, <a href="address">REL13-BP02</a> in HTML,
+  // and clause="REL13-BP02" ... href="address" in the source data of a model
+  for (const m of text.matchAll(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)) add(m[2], file, m[1]);
+  for (const m of text.matchAll(/<a\b[^>]*\bhref="(https?:\/\/[^"]+)"[^>]*>([^<]+)<\/a>/g)) add(m[1], file, m[2].trim());
+  for (const m of text.matchAll(/\bclause="([^"]+)"[^>]*\bhref="(https?:\/\/[^"]+)"/g)) add(m[2], file, m[1]);
+}
+
+const check = async (url, ids) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(30_000),
+        headers: { 'user-agent': 'Mozilla/5.0 (compatible; link-check)', accept: 'text/html,*/*' },
+      });
+      if (response.status >= 500 && attempt < 3) throw new Error(`status ${response.status}`);
+      // 202 with no page: the server of EUR-Lex gives this answer to a program, and the page to a person.
+      if (response.status === 202) return 'not checked: the server gives the page only to a browser';
+      if (response.status !== 200) return `status ${response.status}`;
+      const body = await response.text();
+      if (ERROR_TEXT.some(p => p.test(body))) return 'the page is an error page';
+      const title = (body.match(/<title[^>]*>([^<]*)/i)?.[1] ?? '').trim();
+      for (const id of ids) {
+        if (!title.toUpperCase().includes(id)) return `the title of the page does not have ${id}: "${title}"`;
+      }
+      return '';
+    } catch (error) {
+      if (attempt >= 3) return `no answer: ${error.message}`;
+      await new Promise(done => setTimeout(done, attempt * 2000));
+    }
+  }
+};
+
+const urls = [...links.keys()].sort();
+const results = [];
+for (let i = 0; i < urls.length; i += 6) {
+  results.push(...await Promise.all(urls.slice(i, i + 6).map(async url => [url, await check(url, links.get(url).ids)])));
+}
+
+let bad = 0;
+let notChecked = 0;
+for (const [url, fault] of results) {
+  if (!fault) { console.log(`ok    ${url}`); continue; }
+  if (fault.startsWith('not checked')) { notChecked++; console.log(`?     ${url}\n      ${fault}`); continue; }
+  bad++;
+  console.log(`FAULT ${url}\n      ${fault}\n      in: ${[...links.get(url).files].join(', ')}`);
+}
+console.log(`\n${urls.length} addresses, ${bad} with a fault, ${notChecked} not checked.`);
+process.exit(bad ? 1 : 0);

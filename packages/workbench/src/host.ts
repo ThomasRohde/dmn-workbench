@@ -1,6 +1,6 @@
 /** Browser port used by hosts that embed the shared editor. */
 import { getState, setState, openFile } from './store';
-export { buildSnapshot, leaveModel, toast } from './store';
+export { buildSnapshot, leaveModel, refreshFiles, toast } from './store';
 export { setCompanions } from './companions';
 export { parseDmn } from './engine';
 export type { AgentRequest, ExportKind, ExportResult, FileEntry, ServerEvents, ServerInfo, WizardBuild } from './api';
