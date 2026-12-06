@@ -55,6 +55,10 @@ describe('boxed conditional, filter and loops in the workbench (version 1.1)', (
     expect(convert({ kind: 'filter', id: 'q', in: lit('[1, 2, 3]'), match: lit('item > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: '([1, 2, 3])[item > 1]' });
     // a range as the list of a loop: FEEL text would go through its numbers, a boxed loop does not
     expect(convert({ kind: 'for', id: 'f', variable: 'x', in: lit('[1..3]'), body: lit('x') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    // a test of a filter that is only a name can be a number: in FEEL text that is a position
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('active') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('2') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
+    expect(convert({ kind: 'filter', id: 'q', in: lit('Lines'), match: lit('active = true') }, 'literal')).toMatchObject({ kind: 'literal', text: 'Lines[active = true]' });
     // the name `partial` means another thing inside a FEEL `for`
     expect(convert({ kind: 'for', id: 'f', variable: 'x', in: lit('partial'), body: lit('x') }, 'literal')).toMatchObject({ kind: 'literal', text: '' });
     expect(convert({ kind: 'some', id: 'f', variable: 'x', in: lit('partial'), body: lit('x > 1') }, 'literal')).toMatchObject({ kind: 'literal', text: 'some x in partial satisfies x > 1' });

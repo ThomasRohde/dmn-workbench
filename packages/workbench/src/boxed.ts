@@ -160,6 +160,9 @@ function feelOf(e: Expression): string | null {
   if (e.kind === 'conditional') return `if ${a} then ${b} else ${c}`;
   // a name can have the test right after it: all other texts get brackets. A text with a word of FEEL in it
   // (`if a then b else c`) is not a name here.
+  // a test that can give a number is a position in FEEL text, and never in a boxed filter: only a test that
+  // compares, or uses a word that gives true or false, gets a text
+  if (e.kind === 'filter' && !/[<>=]|(^|[^\p{L}\p{N}_])(and|or|not|in|between|some|every|instance of|true|false)($|[^\p{L}\p{N}_])/u.test(b)) return null;
   if (e.kind === 'filter') return `${/^[\p{L}_][\p{L}\p{N}_ .]*$/u.test(a) && !FEEL_WORD.test(a) ? a : `(${a})`}[${b}]`;
   // a range as the list: a boxed loop takes the range as one item, and FEEL text goes through its numbers.
   // The two do not say the same, so there is no text for it.
