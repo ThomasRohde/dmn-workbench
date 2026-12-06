@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import './copilot.css';
 import { useStore, getState, openAsk, pickProposal, testCounts, type AskEntry, type State } from '../store';
 import { Dialog } from '../components/Dialogs';
-import { IconClose, IconSpark } from '../components/icons';
+import { IconClose, IconAssistant } from '../components/icons';
 import { TextFileButton } from '../components/TextFile';
 import { actionById, actionPrompt, actionsFor, actionsForAll, answerNote, labelOf, requestOf, targetLabel, tipOf, type CopilotAction, type Expects, type Target } from './actions';
 import { closeDraft, closeMenu, getUi, openMenu, runAction, sendAction, setCopilotHidden, useUi } from './ui';
@@ -31,7 +31,7 @@ export function CopilotItem({ action, target, onDone }: { action: CopilotAction;
   return (
     <div class="cp-row" role="none">
       <button role="menuitem" class="cp-item" data-action={action.id} title={tipOf(action, target)} onClick={e => { e.stopPropagation(); onDone?.(); runAction(action, target, e.shiftKey); }}>
-        <IconSpark /><span>{label}</span>
+        <IconAssistant /><span>{label}</span>
       </button>
       <button role="menuitem" class="cp-peek" tabIndex={-1} data-peek={action.id} aria-label={`${PEEK}: ${label}`} title={PEEK + ' (Shift Enter)'} onClick={e => { e.stopPropagation(); onDone?.(); runAction(action, target, true); }}><IconText /></button>
     </div>
@@ -52,7 +52,7 @@ export function CopilotInline({ actionId, target, variant = 'btn', label }: { ac
     <span class={`cp-inline cp-${variant}`}>
       <button class={variant === 'link' ? 'link cp-go' : variant === 'icon' ? 'btn ghost sm icon cp-go' : 'btn sm cp-go'} data-action={action.id} aria-label={variant === 'icon' ? text : undefined} title={tipOf(action, target)}
         onClick={e => { e.stopPropagation(); runAction(action, target, e.shiftKey); }}>
-        <IconSpark />{variant !== 'icon' && <span>{text}</span>}
+        <IconAssistant />{variant !== 'icon' && <span>{text}</span>}
       </button>
       {variant !== 'icon' && <button class="cp-peek" data-peek={action.id} aria-label={`${PEEK}: ${text}`} title={PEEK} onClick={e => { e.stopPropagation(); runAction(action, target, true); }}><IconText /></button>}
     </span>
@@ -72,7 +72,7 @@ export function CopilotButton({ targets, label, cls = 'btn ghost sm', about, tit
     <button class={`${cls}${label ? '' : ' icon'} cp-btn`} aria-haspopup="menu" aria-label={name} title={title ?? `${name}. Each one sends a ready-made request.`}
       onMouseDown={e => e.stopPropagation()} onDblClick={e => e.stopPropagation()}
       onClick={e => { e.stopPropagation(); const el = e.currentTarget as HTMLElement; openMenu(el, { label: name, targets: list(targets), returnTo: el }); }}>
-      <IconSpark />{label && <span>{label}</span>}{label && <IconCaret />}
+      <IconAssistant />{label && <span>{label}</span>}{label && <IconCaret />}
     </button>
   );
 }
@@ -157,7 +157,7 @@ function Menu() {
       ))}
       {actions.length > 0 && (
         <div class={`cp-section${m.items.length ? ' sep' : ''}`} role="group" aria-label={chatName}>
-          <div class="cp-section-head"><IconSpark /><b>{chatName}</b><span class="cp-about" title={about}>{about}</span></div>
+          <div class="cp-section-head"><IconAssistant /><b>{chatName}</b><span class="cp-about" title={about}>{about}</span></div>
           {top.map(x => <CopilotItem key={x.action.id} action={x.action} target={x.target} />)}
           {rest.length > 0 && !more && <button role="menuitem" class="cp-plain cp-more" aria-expanded="false" onClick={e => { e.stopPropagation(); setMore(true); }}><span class="cp-noicon" /><span>More…</span><small>{rest.length}</small></button>}
           {more && <div data-rest role="none">{rest.map(x => <CopilotItem key={x.action.id} action={x.action} target={x.target} />)}</div>}
@@ -193,7 +193,7 @@ function Draft() {
   return (
     <Dialog label={`${chatName}: ${label}`} cls="ask-dialog cp-dialog" onClose={closeDraft}>
       <header class="dialog-head">
-        <IconSpark /><h2>{label}</h2>
+        <IconAssistant /><h2>{label}</h2>
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label="Close" title="Close (Esc)" onClick={closeDraft}><IconClose /></button>
       </header>
@@ -249,7 +249,7 @@ export function CopilotHost() {
 export function ProposalSource({ s }: { s: State }) {
   const src = s.proposal?.source;
   if (!src) return null;
-  return <span class="cp-source" data-source={src.actionId ?? ''}><IconSpark />Answer to your request: {src.title}</span>;
+  return <span class="cp-source" data-source={src.actionId ?? ''}><IconAssistant />Answer to your request: {src.title}</span>;
 }
 
 /** When Copilot gave several ways: the choices. The one that is picked shows in the model, and Accept takes that one. */
@@ -293,7 +293,7 @@ export function AskSource({ a }: { a: AskEntry }) {
   if (!a.about && a.status === 'offline') return null;
   return (
     <div class="cp-ask-source">
-      {a.about && <p class="muted small" data-about><IconSpark />About {a.about}. {a.expects ? answerNote(a.expects as Expects) : ''}</p>}
+      {a.about && <p class="muted small" data-about><IconAssistant />About {a.about}. {a.expects ? answerNote(a.expects as Expects) : ''}</p>}
       {a.status !== 'offline' && (
         <>
           <button class="link small" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? `Hide the text for ${chatName}` : `Show the text for ${chatName}`}</button>

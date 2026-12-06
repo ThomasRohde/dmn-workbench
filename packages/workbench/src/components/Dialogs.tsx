@@ -8,7 +8,7 @@ import type { ComponentChildren } from 'preact';
 import { useStore, setState, sendAsk, toast, type AskEntry, type State } from '../store';
 import { presetsFor, contextText, buildPrompt, type Preset } from '../ask';
 import { findNode, KIND_LABEL } from '../model-ops';
-import { IconClose, IconSpark } from './icons';
+import { IconClose, IconAssistant } from './icons';
 import { TextFileButton } from './TextFile';
 import { AskSource, CopilotSetting } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
@@ -92,7 +92,7 @@ export function AskDialog() {
   return (
     <Dialog label={`Ask ${chatName}`} cls="ask-dialog" onClose={close}>
       <header class="dialog-head">
-        <IconSpark /><h2>Ask {chatName}</h2>
+        <IconAssistant /><h2>Ask {chatName}</h2>
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label="Close" title="Close (Esc)" onClick={close}><IconClose /></button>
       </header>
@@ -191,7 +191,7 @@ export function AnswerPanel() {
   return (
     <aside class="answer" aria-label={chatName} data-status={a.status} onKeyDown={e => { if (e.key === 'Escape') setState({ answerOpen: false }); }}>
       <header class="answer-head">
-        <IconSpark /><h2>{chatName}</h2><span class={`pill ${a.status === 'answered' ? 'ok' : a.status === 'error' ? 'bad' : ''}`}>{statusText}</span>
+        <IconAssistant /><h2>{chatName}</h2><span class={`pill ${a.status === 'answered' ? 'ok' : a.status === 'error' ? 'bad' : ''}`}>{statusText}</span>
         <span class="grow" />
         <button class="btn ghost sm icon" aria-label={`Close the ${chatName} panel`} title="Close (Esc)" onClick={() => setState({ answerOpen: false })}><IconClose /></button>
       </header>

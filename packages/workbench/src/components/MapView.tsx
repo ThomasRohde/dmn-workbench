@@ -20,7 +20,7 @@ import { CopilotButton, CopilotItem } from '../copilot/CopilotUI';
 import { hasChat, proposalFrom } from '../assistant';
 import { actionById } from '../copilot/actions';
 import { copilotHidden, isMenuKey, openMenu, runAction, type MenuItem } from '../copilot/ui';
-import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconSpark, KindGlyph } from './icons';
+import { IconFit, IconLayout, IconTrash, IconEdit, IconOpen, IconSelect, IconAssistant, KindGlyph } from './icons';
 import { HelpLink } from '../help/nav';
 import { idSeenFrom, importedInfo, importedOnDiagram } from '../imports/registry';
 import { homeOf, openImportedModel, openImports, placeImported } from '../imports/state';
@@ -697,7 +697,7 @@ export function MapView({ narrow, withInspector }: { narrow: boolean; withInspec
               <div class="row">
                 <button class="btn primary" onClick={() => addFree('decision')}>Add a decision</button>
                 <button class="btn" onClick={() => addFree('inputData')}>Add input data</button>
-                {hasChat() && <button class="btn outline" data-action="build-model" title={`Paste the text of a policy. ${chatName} proposes the decisions, the tables and the tests.`} onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconSpark />Build a model from a policy text</button>}
+                {hasChat() && <button class="btn outline" data-action="build-model" title={`Paste the text of a policy. ${chatName} proposes the decisions, the tables and the tests.`} onClick={() => (copilotHidden() ? openAsk({ preset: 'build' }) : runAction(actionById('build-model')!, { place: 'canvas' }))}><IconAssistant />Build a model from a policy text</button>}
               </div>
             </div>
           )}

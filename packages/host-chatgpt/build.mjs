@@ -13,7 +13,10 @@ const browser = await build({
   target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
   alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
   loader: { '.otf': 'dataurl' },
-  define: { __ENGINE__: '"real"', __WORKBENCH_CHAT_NAME__: '"ChatGPT"' },
+  define: {
+    __ENGINE__: '"real"', __WORKBENCH_CHAT_NAME__: '"ChatGPT"',
+    __WORKBENCH_CHAT_ICON__: JSON.stringify('data:image/svg+xml;base64,' + (await readFile(resolve(here, 'src/chatgpt.svg'))).toString('base64')),
+  },
   plugins: [{
     name: 'chatgpt-host-api',
     setup(builder) {
@@ -43,14 +46,19 @@ const plugin = resolve(dist, 'marketplace/plugins/dmn-workbench');
 await mkdir(catalogue, { recursive: true });
 await mkdir(resolve(plugin, 'dist'), { recursive: true });
 await copyFile(resolve(here, 'marketplace.json'), resolve(catalogue, 'marketplace.json'));
-for (const name of ['plugin.json', 'mcp.json']) await copyFile(resolve(here, name), resolve(plugin, name));
+await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
 for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
 
 // Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
-const manifest = JSON.parse(await readFile(resolve(plugin, 'plugin.json'), 'utf8'));
-// Loaded desktop plugins can keep their cache directory open. Install a changed build side by side.
-manifest.version += '+local.' + digest(await readFile(resolve(dist, 'server.mjs')));
-await writeFile(resolve(plugin, 'plugin.json'), JSON.stringify(manifest, null, 2));
+const manifestPath = resolve(plugin, 'plugin.json');
+const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
+// Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
+const previous = await readFile(manifestPath, 'utf8').then(JSON.parse).catch(() => null);
+const stamp = digest(await readFile(resolve(dist, 'server.mjs')));
+const prefix = manifest.version + '+prototype.';
+manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
+  ? previous.version : prefix + Date.now() + '.h' + stamp;
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
 const { name, version, description } = manifest;
 await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
 await writeFile(resolve(plugin, '.codex-plugin/plugin.json'), JSON.stringify({

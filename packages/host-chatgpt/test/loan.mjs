@@ -114,6 +114,15 @@ try {
     return JSON.parse(reply.content[0].text);
   };
   let frame = await open();
+  const mark = frame.getByRole('button', { name: 'Ask ChatGPT', exact: true }).first().locator('[data-assistant-icon="ChatGPT"] image');
+  const markUrl = await mark.getAttribute('href');
+  const expectedMark = await readFile(join(root, 'src/chatgpt.svg'));
+  assert.equal(markUrl, 'data:image/svg+xml;base64,' + expectedMark.toString('base64'));
+  assert.equal(await frame.locator('.rail-head .cp-btn image').getAttribute('href'), markUrl);
+  await frame.getByRole('button', { name: 'Go to', exact: true }).click();
+  await frame.locator('.goto-input').fill('ChatGPT');
+  assert.equal(await frame.locator('.goto-list [data-assistant-icon] image').first().getAttribute('href'), markUrl);
+  await page.keyboard.press('Escape');
   const original = await readFile(path, 'utf8');
   const baseline = (await action('get_model_summary')).summary.tests;
   assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
@@ -155,6 +164,7 @@ try {
   assert.match(await review.locator('.proposal-list').innerText(), /Credit risk category: rule 1/);
   assert.match(await frame.locator('.focus.proposed').innerText(), /Manual underwriting review/);
   assert.match(await review.innerText(), /Tests with this change/);
+  if (process.env.SHOTS) await page.locator('iframe').screenshot({ path: join(process.env.SHOTS, 'chatgpt-loan.png') });
   assert.equal(await readFile(path, 'utf8'), original);
   await review.getByRole('button', { name: 'Accept', exact: true }).click();
   assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');

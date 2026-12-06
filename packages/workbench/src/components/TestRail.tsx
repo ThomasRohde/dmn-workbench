@@ -19,7 +19,7 @@ import { CopilotButton } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
 import type { Target } from '../copilot/actions';
 import { isMenuKey, openMenu } from '../copilot/ui';
-import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconSpark } from './icons';
+import { IconCheck, IconCopy, IconDown, IconEdit, IconPlus, IconTrash, IconUp, IconClose, IconAssistant } from './icons';
 import { HelpLink } from '../help/nav';
 import { summarize } from '@dmn-workbench/wizard';
 import { ValueCell, ValueInline, differenceText, feelOf, lineText, testDifferences, valueText } from './ValueView';
@@ -153,7 +153,7 @@ export function TestRail({ narrow, tile = false }: { narrow: boolean; tile?: boo
         {fail && (
           <div class="rail-fail">
             <span><b>{fail.name}.</b> {fail.text}</span>
-            {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconSpark />Ask {chatName} why</button>}
+            {hasChat() && <button class="btn sm" onClick={() => { selectCase(fail.index); openAsk({ caseIndex: fail.index, preset: 'why-fail' }); }}><IconAssistant />Ask {chatName} why</button>}
             <button class="btn sm" onClick={() => { selectCase(fail.index); setState({ railOpen: true }); }}>Open</button>
           </div>
         )}

@@ -24,7 +24,7 @@ import { lineDiff } from '../wizard/sidecar-edit';
 import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizard/sources';
 import type { WizardFrameApi } from '../wizard-frame';
 import { Dialog } from './Dialogs';
-import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconSpark, IconWarn } from './icons';
+import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconAssistant, IconWarn } from './icons';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat, who, Who } from '../assistant';
 import { HelpLink } from '../help/nav';
@@ -176,7 +176,7 @@ function ProblemList({ problems, jump }: { problems: Problem[]; jump: (p: Proble
             <span class="wv-problem-text">{p.message}</span>
             <span class="wv-where">{p.line ? `Line ${p.line}` : 'Model'}{p.path ? ` · ${p.path}` : ''}</span>
           </button>
-          {hasChat() && <button class="btn ghost sm icon" aria-label={`Ask ${chatName} to explain this problem`} title={`Ask ${chatName} to explain this problem`} onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconSpark /></button>}
+          {hasChat() && <button class="btn ghost sm icon" aria-label={`Ask ${chatName} to explain this problem`} title={`Ask ${chatName} to explain this problem`} onClick={() => openAsk({ wizard: true, issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, preset: 'sidecar-problem' })}><IconAssistant /></button>}
           <CopilotInline variant="link" actionId="fix-sidecar-problem" target={{ place: 'wizardProblem', issue: `${p.path ? p.path + ': ' : ''}${p.message}${p.line ? ` (line ${p.line})` : ''}`, line: p.line }} />
         </li>
       ))}
@@ -475,7 +475,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             <div class="row">
               {facts.intake && <button class="btn primary" data-create="guided" onClick={() => createSidecar('guided')}><IconPlus />Create guided sidecar</button>}
               <button class={`btn${facts.intake ? '' : ' primary'}`} data-create="form" onClick={() => createSidecar('form')}><IconPlus />{facts.intake ? 'Create form sidecar' : 'Create sidecar'}</button>
-              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconSpark />Ask {chatName} to write it</button>}
+              {hasChat() && <button class="btn outline" onClick={() => openAsk({ wizard: true, preset: 'sidecar-first' })}><IconAssistant />Ask {chatName} to write it</button>}
             </div>
             <p class="muted small">The starter has a step for each input and a label for each field, with hints as comments. Nothing is written to disk until you save.</p>
           </div>

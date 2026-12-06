@@ -45,4 +45,6 @@ The loan sample begins with eight cases. Seven pass and “Score at limit 620”
 
 The ChatGPT build bundles the shared Preact workbench and FEEL engine into an MCP Apps HTML resource. Its browser adapter uses the host bridge for files, chat messages and tool calls. Each open editor receives its own ID and a private connection key. Assistant tools run against that editor's live store, including the existing proposal, validation, acceptance and undo logic. The plugin works without starting the Electron app or a local HTTP listener.
 
+Interactive host builds can supply an assistant name and a monochrome SVG for all Ask buttons, menus and search results. The ChatGPT host bundles the [ChatGPT button mark from OpenAI](https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/assets/brand/chatgpt-button-black-21.svg).
+
 The marketplace build includes both the portable plugin manifest and the desktop compatibility manifest. Only the manifests and compiled runtime are copied into the installable package. The file write protocol, conversation entry points and active-chat messaging are described in the [OpenAI MCP Extensions specification](https://github.com/openai/mcp-extensions/blob/main/docs/spec.md).

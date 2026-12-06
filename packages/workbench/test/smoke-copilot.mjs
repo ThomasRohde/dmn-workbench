@@ -69,6 +69,7 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
 
   // ================================================================ Map: node menu, toolbar, keyboard
   await open('cp-loan.dmn');
+  check('Ask Copilot shows the Copilot glasses', await count('.ask-btn [data-assistant-icon="Copilot"] rect') === 1);
   await page.click('.views button:has-text("Split")');
   await rightClick('[data-node="d_risk"] .shape');
   let acts = await menuActions();
@@ -394,6 +395,7 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
   await page.keyboard.press('Control+k');
   await page.keyboard.type('Copilot:');
   await page.waitForSelector('.goto-list li[data-kind="copilot"]');
+  check('Go to uses the Copilot mark for assistant actions', await count('.goto-list [data-assistant-icon="Copilot"] rect') > 0);
   const inPalette = await page.$$eval('.goto-list li[data-kind="copilot"] .goto-label', els => els.map(e => e.textContent));
   check('Go to lists every Copilot action for the selection', inPalette.length >= 12 && ['Copilot: Explain this decision', 'Copilot: Find gaps and overlaps', 'Copilot: Check the hit policy fits', 'Copilot: Find missing cases', 'Copilot: Build a model from a policy text'].every(l => inPalette.includes(l)), inPalette.join(' | '));
   await shot('25-copilot-palette');

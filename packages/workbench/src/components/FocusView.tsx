@@ -27,7 +27,7 @@ import { TypesEditor } from './TypesEditor';
 import { ValueField, DraftInput } from './InputFields';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat } from '../assistant';
-import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconSpark, KindGlyph } from './icons';
+import { IconPlus, IconClose, IconWarn, IconCheck, IconDown, IconRight, IconAssistant, KindGlyph } from './icons';
 import { HelpLink, focusHelpSection } from '../help/nav';
 import { NoteFocus } from './NoteEditor';
 import { idSeenFrom, importedId, importedInfo, qualify } from '../imports/registry';
@@ -347,7 +347,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
               {model.drgElements.map(e => <button class="pick" onClick={() => select(e.id)}><KindGlyph kind={e.kind} /><span>{e.name}</span><small>{KIND_LABEL[e.kind]}</small></button>)}
             </div>
           )}
-          {!model.drgElements.length && hasChat() && <div class="row"><button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconSpark />Ask {chatName} to build a model</button></div>}
+          {!model.drgElements.length && hasChat() && <div class="row"><button class="btn outline" onClick={() => openAsk({ preset: 'build' })}><IconAssistant />Ask {chatName} to build a model</button></div>}
         </div>
       </section>
     );
@@ -456,7 +456,7 @@ export function FocusView({ narrow }: { narrow: boolean }) {
             {removedByProposal && <span class="pill prop">The proposal removes this</span>}
           </div>
           <span class="cp-split">
-            {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title={`Ask ${chatName} about this (Ctrl I)`}><IconSpark />Ask {chatName}</button>}
+            {hasChat() && <button class="btn outline sm ask-here" onClick={() => openAsk({ elementId: id })} title={`Ask ${chatName} about this (Ctrl I)`}><IconAssistant />Ask {chatName}</button>}
             {!readOnly && <CopilotButton cls="btn sm" targets={[{ place: 'node', elementId: id }, ...(expr?.kind === 'decisionTable' ? [{ place: 'table' as const, elementId: id }] : [])]} />}
           </span>
           <HelpLink section={focusHelpSection(node.kind, expr?.kind)} about={expr?.kind === 'decisionTable' ? 'decision tables' : 'Focus'} />

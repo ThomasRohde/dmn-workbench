@@ -15,6 +15,7 @@ import table from '../assets/shots/table.png';
 import tests from '../assets/shots/tests.png';
 import coverage from '../assets/shots/coverage.png';
 import desktop from '../assets/shots/desktop.png';
+import chatgptLoan from '../assets/shots/chatgpt-loan.png';
 import examplePsd2 from '../assets/shots/example-psd2.png';
 import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
 import exampleDr from '../assets/shots/example-dr.png';
@@ -33,7 +34,7 @@ const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${insta
 const hasLinux = release.released && (major > 1 || (major === 1 && minor >= 1));
 const linuxFile = (ending: string) => `${repo}/releases/download/${release.tag}/DMN-Workbench-${release.version}-${ending}`;
 const title = 'DMN Workbench: build, test and manage decision models';
-const description = 'A canvas extension for the GitHub Copilot app, and a desktop app for Windows and Linux. Build DMN 1.6 decision models with FEEL and BKMs, test them after every change, and make wizards from them.';
+const description = 'Build and test DMN 1.6 decision models in GitHub Copilot or the Windows and Linux desktop app. Try the ChatGPT desktop prototype to review proposed changes in chat.';
 const og = await getImage({ src: tiles, format: 'png', width: 1200 });
 const ogUrl = new URL(og.src, Astro.site).href;
 const pageUrl = new URL(base, Astro.site).href;
@@ -153,7 +154,7 @@ const hitPolicies = [
             Get the Windows app
           </a>
         </div>
-        <p class="cta-note">Version {release.version}. The canvas is a zip file of {sizeKb} KB for the GitHub Copilot app: see <a href="#install">how to install</a>. The Windows app is an installer: see <a href="#desktop">the desktop app</a>. MIT licence.</p>
+        <p class="cta-note">Version {release.version}. <a href="#install">Install the Copilot canvas</a> ({sizeKb} KB), get the <a href="#desktop">standalone desktop app</a>, or try the <a href="#chatgpt">ChatGPT desktop prototype</a>. MIT licence.</p>
       </div>
       <div class="wrap hero-shot">
         <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
@@ -463,6 +464,35 @@ const hitPolicies = [
       </div>
     </section>
 
+    <section class="examples" id="chatgpt" aria-labelledby="chatgpt-title">
+      <div class="wrap">
+        <p class="kicker">ChatGPT desktop prototype</p>
+        <h2 id="chatgpt-title">Review a loan rule with ChatGPT</h2>
+        <p class="section-lead">Open the loan pre-approval model inside a local chat. Select a rule and use <strong>Ask ChatGPT</strong> to discuss the values you see, including edits you haven’t saved.</p>
+        <div class="way">
+          <div class="way-text">
+            <h3>Install from source</h3>
+            <p>With Node.js 22.13 or newer and the Codex CLI installed, run these commands from the workbench checkout. Then start a fresh local chat, select <strong>DMN Workbench</strong> and ask “Open the loan pre-approval workbench.” Choose <strong>Open fullscreen</strong> for more editing space.</p>
+          </div>
+          <div class="way-code">
+            <pre aria-label="Install the ChatGPT prototype"><code>{`npm ci
+npm run build -w @dmn-workbench/host-chatgpt
+codex plugin marketplace add ./packages/host-chatgpt/dist/marketplace
+codex plugin add dmn-workbench@dmn-workbench-prototype`}</code></pre>
+          </div>
+        </div>
+        <h3 class="way-head">Try an unsaved edit</h3>
+        <ol class="mini-steps">
+          <li>In the first rule of <strong>Credit risk category</strong>, change the score threshold from 720 to 721. Leave the edit unsaved and ask ChatGPT to explain the selected rule.</li>
+          <li>Ask ChatGPT to keep the threshold and add the note “Manual underwriting review”. Inspect the rule diff and test results, then choose <strong>Accept</strong> or <strong>Reject</strong>.</li>
+          <li>After accepting, choose <strong>Save</strong>. Open the loan workbench again to see the threshold and note in your local practice copy. The prototype saves the DMN model and reads its test and wizard files.</li>
+        </ol>
+        <div class="desk-shot">
+          <Shot src={chatgptLoan} alt="The loan workbench reviewing a ChatGPT proposal. The credit-risk threshold is 721, the new rule note reads Manual underwriting review, and the proposal offers Accept and Reject." />
+        </div>
+      </div>
+    </section>
+
     <!-- ------------------------------------------------------------ desktop app -->
     <section class="desktop" id="desktop">
       <div class="wrap">
@@ -595,7 +625,7 @@ const hitPolicies = [
           </div>
           <div>
             <h3>No Copilot app?</h3>
-            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>. Or run the workbench in a browser from the source code. Copilot requests are then not sent. See the <a href={`${repo}#run-it-in-a-browser-for-development`}>README</a>.</p>
+            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, try the <a href="#chatgpt">ChatGPT desktop prototype</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
           </div>
         </div>
       </div>
