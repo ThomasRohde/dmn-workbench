@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-06
+
 ### Fixed
 
 - A rename on the Map or in the title of Focus, ended with Enter, was two undo steps. It is one step now.
