@@ -194,6 +194,15 @@ try {
     assert.match((await client.readResource({ uri })).contents[0].text, /definitions/);
   }
   const { total, passed, failed } = summary.tests;
+  if (!live) {
+    const { dmn } = await action('get_model_xml');
+    const renamed = dmn.replaceAll('name="Applicant"', 'name="Borrower"');
+    assert.notEqual(renamed, dmn);
+    const response = await client.callTool({ name: 'propose_change', arguments: { editorId, title: 'Rename Applicant', dmn: renamed } });
+    assert.ok(response.isError);
+    assert.match(response.content[0].text, /wizard companions are read-only/);
+    assert.equal((await action('get_proposal_status')).waiting, null);
+  }
   const baseline = { total, passed, failed };
   assert.deepEqual(baseline, { total: 8, passed: 7, failed: 1 });
   await frame.locator('[data-node="d_risk"] .shape').click();

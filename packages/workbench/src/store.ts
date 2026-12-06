@@ -603,13 +603,13 @@ function makeProposal(input: ProposalInput, id: string) {
     const sidecarOps = input.operations.filter(isSidecarOperation);
     if (sidecarOps.length) sidecar = applySidecarOperations(sidecar, sidecarOps);
   }
+  syncDiagram(model);
+  // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text
+  if (!givenSidecar && sidecar !== null) { const renames = nameChanges(state.model, model); if (renames) sidecar = renameInSidecar(sidecar, renames); }
   if (chatHost.readOnlyCompanions && (sidecar !== state.sidecar ||
     stringifyTests(tests, state.filePath ?? '') !== stringifyTests(state.tests, state.filePath ?? ''))) {
     throw new Error('Tests and wizard companions are read-only in this host. Propose DMN edits and describe companion changes in the chat.');
   }
-  syncDiagram(model);
-  // a rename in the proposal changes the names in the sidecar too, unless the proposal brings its own sidecar text
-  if (!givenSidecar && sidecar !== null) { const renames = nameChanges(state.model, model); if (renames) sidecar = renameInSidecar(sidecar, renames); }
   const changes: Change[] = [...describeImportChanges(state.model, model), ...describeChanges(state.model, model, state.tests, tests)];
   if (sidecar !== state.sidecar) {
     const d = diffCounts(lineDiff(state.sidecar ?? '', sidecar ?? ''));
