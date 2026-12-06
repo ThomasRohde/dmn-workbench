@@ -288,7 +288,7 @@ export async function createFile(path: string, content: string) {
   return { path, mtime: 0 };
 }
 export async function removeSidecarFile(path: string) {
-  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path });
+  const reply = await folder<{ path: string; removed: boolean }>('folder_remove_sidecar', { path, etag: tags.get(path) ?? null });
   tags.delete(path);
   return reply;
 }

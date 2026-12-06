@@ -4,9 +4,9 @@
  * model that it has open. Nothing below or above that folder is read or written.
  */
 import { createHash } from 'node:crypto';
-import { readFile, realpath, unlink } from 'node:fs/promises';
+import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { fail, insideRoot, isExportFile, isModelFile, isSidecarFile, listModels, modelIndex, openWithSystem, readTagged, writeExport, writeTagged } from '@dmn-workbench/host-core';
+import { fail, insideRoot, isExportFile, isModelFile, isSidecarFile, listModels, modelIndex, openWithSystem, readTagged, removeTagged, writeExport, writeTagged } from '@dmn-workbench/host-core';
 
 const folderOf = (modelPath: string) => realpath(dirname(modelPath));
 /** The export files that this process wrote: the full path and the hash of the content. */
@@ -30,13 +30,8 @@ export const writeFolderFile = async (modelPath: string, name: string, content: 
   writeTagged(await folderOf(modelPath), name, content, etag);
 
 /** Only a wizard sidecar can be removed: "undo the creation of the sidecar, then save" needs it. */
-export async function removeFolderSidecar(modelPath: string, name: string) {
-  if (/[\\/]/.test(name)) throw fail(400, 'Give the name of a file in the folder of the model.');
-  const full = await insideRoot(await folderOf(modelPath), name, { allow: isSidecarFile, kinds: '.wizard.yaml' });
-  let removed = true;
-  try { await unlink(full); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; removed = false; }
-  return { path: name, removed };
-}
+export const removeFolderSidecar = async (modelPath: string, name: string, etag: string | null) =>
+  removeTagged(await folderOf(modelPath), name, etag, { allow: isSidecarFile, kinds: '.wizard.yaml' });
 
 export async function exportFolderFile(modelPath: string, kind: string, content: string) {
   const root = await folderOf(modelPath);

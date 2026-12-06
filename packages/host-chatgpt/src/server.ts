@@ -119,8 +119,8 @@ function extend(server: McpServer) {
   server.registerTool('folder_write', {
     inputSchema: z.object({ ...credentials, path: name, content: z.string().max(4_000_000), etag: z.string().nullable() }), _meta: privateUI,
   }, async ({ editorId, key, path, content, etag }) => result(await writeFolderFile(open(editorId, key), path, content, etag)));
-  server.registerTool('folder_remove_sidecar', { inputSchema: z.object({ ...credentials, path: name }), _meta: privateUI },
-    async ({ editorId, key, path }) => result(await removeFolderSidecar(open(editorId, key), path)));
+  server.registerTool('folder_remove_sidecar', { inputSchema: z.object({ ...credentials, path: name, etag: z.string().nullable() }), _meta: privateUI },
+    async ({ editorId, key, path, etag }) => result(await removeFolderSidecar(open(editorId, key), path, etag)));
   server.registerTool('folder_export', {
     inputSchema: z.object({ ...credentials, kind: z.string(), content: z.string().max(24_000_000) }), _meta: privateUI,
   }, async ({ editorId, key, kind, content }) => result(await exportFolderFile(open(editorId, key), kind, content)));
