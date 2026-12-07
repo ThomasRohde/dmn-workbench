@@ -70,7 +70,8 @@ part and sent seven requests. One small pull request for each, then version 1.6.
 4. Done: sidecar overrides at compile time (`sidecarOverrides`, `--overrides`).
 5. Done: more in the Submit message (`fields`: types and labels; `about`: versions), its JSON Schema
    (`docs/schemas/`), and `export.submit.timeoutMs`.
-6. The document for an embedding host (sandbox flags, what is off, `event.source`).
+6. Done: the document for an embedding host, `docs/wizard-embedding.md` (sandbox flags, what is off,
+   `event.source`, the two policies).
 7. A waiting proposal stays after the canvas opens again; a reminder to save after accept.
 
 The npm package: the workflow Release packs `dmn-wizard-<version>.tgz` and adds it to the release. It

@@ -16,6 +16,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A document for the page that embeds a wizard**: [docs/wizard-embedding.md](docs/wizard-embedding.md).
+  It says which sandbox flags the frame needs (`allow-scripts` only), what the wizard turns off in a
+  sandboxed frame (print, download, the clipboard), how the parent page gets the result (check
+  `event.source`, because the origin of the frame is "null"), and how the two Content-Security-Policies
+  work together.
+
 - **The wizard compiler is a public interface, with a command and an npm package.** `compileWizard` builds a
   wizard from a DMN file and its sidecar without the workbench. Its input and its result are now a promise
   of version 1.x, with a version of their own (`COMPILER_API_VERSION` is 1). The new command `dmn-wizard`

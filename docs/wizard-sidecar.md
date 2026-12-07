@@ -402,6 +402,8 @@ window.addEventListener('message', async (event) => {
 
 The parent page must answer with the target `'*'`, because a sandboxed frame has no origin.
 A frame with `sandbox="allow-scripts"` is enough. The wizard does not need `allow-forms`.
+[wizard-embedding.md](wizard-embedding.md) says all that a page that embeds a wizard must know: the
+sandbox flags, what is off in a sandboxed frame, and the build for a page that forbids inline scripts.
 
 #### Try Submit without the real page
 
