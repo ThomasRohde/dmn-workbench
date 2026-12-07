@@ -6,6 +6,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-07
+
+### Changed
+
+- **The command and package `dmn-wizard` is on npm**: `npm install dmn-wizard`, or `npx dmn-wizard build model.dmn`.
+  Version 1.7.0 was published by hand. From this version on, the release publishes it with npm trusted
+  publishing (no token). When the trusted publisher of the package allows only staged publishing, the
+  release stages the version, and the owner approves it on npmjs.com.
+- The web page is built again after a release also when the npm step fails, so it links the files of the
+  newest release.
+
 ## [1.7.0] - 2026-12-07
 
 This is the first part of the richer wizard look and sidecar: navigation for long routes and loops.

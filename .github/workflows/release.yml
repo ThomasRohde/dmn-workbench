@@ -103,11 +103,20 @@ jobs:
       - name: Add the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+        run: |
+          file="dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+          # A run again of the job keeps the file that an earlier run added (it may be the one on npm).
+          if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
+            echo "::notice::$file is a file of the release already."
+          else
+            gh release upload "$GITHUB_REF_NAME" "$file"
+          fi
       # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
       # The trusted publisher on npmjs.com: user ThomasRohde, repository dmn-workbench, workflow filename
       # release.yml, no environment. A run that tag.yml starts is a run of this file, so npm sees release.yml.
+      # When the trusted publisher allows "npm publish", the version goes to npm with no step of a person. When it
+      # allows only "npm stage publish", the version is staged and waits for an approval on npmjs.com.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -117,10 +126,34 @@ jobs:
             echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The package is a file of the release."
             exit 0
           fi
-          # trusted publishing needs npm 11.5.1 or newer; the major version is fixed so that a new major cannot break a release
-          npm install --global npm@^11.5.1
+          version="${GITHUB_REF_NAME#v}"
+          # A run again of a release, after the version was published (for example by hand), has nothing to do.
+          if [ "$(npm view "dmn-wizard@$version" version 2>/dev/null)" = "$version" ]; then
+            echo "::notice::dmn-wizard $version is on npm already."
+            exit 0
+          fi
+          # trusted publishing needs npm 11.5.1 or newer, and staged publishing 11.15.0; the major version is fixed so
+          # that a new major cannot break a release
+          npm install --global npm@^11.15.0
           if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
-          npm publish "dmn-wizard-${GITHUB_REF_NAME#v}.tgz" --access public
+          if npm publish "dmn-wizard-$version.tgz" --access public 2> npm-error.txt; then
+            cat npm-error.txt
+            exit 0
+          fi
+          cat npm-error.txt
+          if grep -q EOTP npm-error.txt; then
+            echo "::error::npm asks for a one-time password, so the token cannot publish without a person. Publish this version by hand (npm publish with the .tgz of the release), then use trusted publishing (see TODO.md)."
+            exit 1
+          fi
+          # A trusted publisher that allows only "npm stage publish": stage the version. Then a maintainer approves it
+          # on npmjs.com (the package, the tab Staged Packages) with 2FA, and only then is it on npm.
+          if grep -qi 'stage' npm-error.txt; then
+            mkdir staged && tar -xzf "dmn-wizard-$version.tgz" -C staged
+            (cd staged/package && npm stage publish --access public)
+            echo "::warning::dmn-wizard $version is staged on npm, not published. Approve it on npmjs.com: the package dmn-wizard, the tab Staged Packages, Approve (with 2FA)."
+            exit 0
+          fi
+          exit 1
 
   installer:
     name: Build and publish the Windows installer
@@ -186,10 +219,12 @@ jobs:
           gh release upload "$GITHUB_REF_NAME" "${files[@]}"
 
   # The web page has the zip file of the newest release, so it must be built again now. A run that the workflow
-  # "Tag a new version" starts does not start the workflow Pages by itself: start it here.
+  # "Tag a new version" starts does not start the workflow Pages by itself: start it here. The page does not
+  # link the npm package, so a fault of the npm job does not stop the page.
   page:
     name: Build the web page again
     needs: [release, chatgpt, npm, installer, linux]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.chatgpt.result == 'success' && needs.installer.result == 'success' && needs.linux.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
