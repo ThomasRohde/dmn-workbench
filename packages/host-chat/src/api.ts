@@ -1,7 +1,7 @@
 /** Host adapter for the shared workbench. Only this package's browser build imports it. */
 import { App } from '@modelcontextprotocol/ext-apps';
 import { z } from 'zod';
-import { buildSnapshot, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
+import { buildSnapshot, chatName, diskChangedShown, editorLoaded, hasAsk, leaveModel, openModelPath, parseDmn, refreshFiles, saving, setCompanions, switchEditorDocument, toast, waitingProposal,
   type AgentRequest, type ExportKind, type ExportResult, type FileEntry, type HostApi, type ServerEvents, type ServerInfo, type WizardBuild } from '@dmn-workbench/workbench/host';
 import { snapshotAnswer } from '@dmn-workbench/host-core/snapshot';
 import { version } from '../package.json';
@@ -251,7 +251,7 @@ export async function readFileOrNull(path: string) {
     }
     const reply = await app.readServerResource({ uri, _meta: { 'openai/resource': { representation: 'text' } } });
     const data = reply.contents.find(c => c.uri === uri);
-    if (!data || !('text' in data)) throw new Error('ChatGPT could not read this DMN as text.');
+    if (!data || !('text' in data)) throw new Error(chatName + ' could not read this DMN as text.');
     const meta = z.object({ etag: z.string().optional(), writable: z.boolean().optional() }).parse(data._meta?.['openai/resource'] ?? {});
     etag = meta.etag;
     writable = meta.writable === true;
@@ -294,7 +294,7 @@ export async function writeFile(path: string, content: string) {
     if (attachment.editorId === editorId && attachment.model === path && attachment.loan) attachment.loan = { content, etag };
     return { path, mtime: 0 };
   }
-  if (!writable || !etag) throw new Error('ChatGPT did not provide writable, versioned access to this file.');
+  if (!writable || !etag) throw new Error(chatName + ' did not provide writable, versioned access to this file.');
   const write = (ifMatch: string) => (app as unknown as FileProtocol).request({ method: 'openai/resources/write', params: { uri, text: content, ifMatch } }, writeResult);
   let saved = await write(etag);
   // The user saw that the file changed on disk and chose to keep the version of the page. Only that version is
@@ -306,7 +306,7 @@ export async function writeFile(path: string, content: string) {
     if (data && 'text' in data && now && await sha256(data.text) === onDisk.get(path)) saved = await write(now);
   }
   if (saved.outcome === 'conflict') throw new Error('The file changed on disk. Your edits are still open. Reconcile them before reopening.');
-  if (saved.outcome === 'too-large') throw new Error('The file exceeds the ChatGPT write limit.');
+  if (saved.outcome === 'too-large') throw new Error('The file exceeds the write limit of ' + chatName + '.');
   etag = saved.etag;
   wasWritten(path, await sha256(content));
   return { path, mtime: 0 };
@@ -321,10 +321,10 @@ export async function askCopilot(prompt: string) {
   };
   // A workbench that was opened from the plugin page (not from a chat) has no chat to send to. Found in the ChatGPT app, 6 December 2026.
   const reply = await app.sendMessage(message).catch(error => {
-    if (/composer/i.test(String((error as Error)?.message))) throw new Error('This window has no chat. Open DMN Workbench from a chat (ask ChatGPT to open it), then send the request again.');
+    if (/composer/i.test(String((error as Error)?.message))) throw new Error('This window has no chat. Open DMN Workbench from a chat (ask ' + chatName + ' to open it), then send the request again.');
     throw error;
   });
-  if (reply.isError) throw new Error('ChatGPT declined the message.');
+  if (reply.isError) throw new Error(chatName + ' declined the message.');
   setTimeout(() => handlers?.onAskUpdate({ id, status: 'chat', text: '' }), 0);
   return { id, connected: true };
 }

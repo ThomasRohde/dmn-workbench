@@ -1,0 +1,13 @@
+{
+  "name": "dmn-workbench",
+  "description": "Skills for DMN decision models (decision tables, FEEL, BKMs): how to drive DMN Workbench, build a model from a policy text, write FEEL, write test cases and write a wizard.",
+  "version": "1.3.0",
+  "author": {
+    "name": "Thomas Klok Rohde",
+    "url": "https://github.com/ThomasRohde"
+  },
+  "homepage": "https://thomasrohde.github.io/dmn-workbench/",
+  "repository": "https://github.com/ThomasRohde/dmn-workbench",
+  "license": "MIT",
+  "keywords": ["dmn", "feel", "decision-table", "business-rules"]
+}

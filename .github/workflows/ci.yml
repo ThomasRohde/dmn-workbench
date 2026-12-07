@@ -27,6 +27,8 @@ jobs:
       - run: npm run check:versions
       # The few format rules of .editorconfig, no "debugger" and no test that is switched to "only".
       - run: npm run check:format
+      # The skills of the Claude plugin are a committed copy of the shared skills.
+      - run: npm run check:claude-plugin
       # The packages that the extension and the app need when they run must have no known fault.
       # The tools that only build (the installer, the tests) are not included: see TODO.md.
       - run: npm audit --omit=dev --audit-level=moderate
@@ -55,14 +57,23 @@ jobs:
       - run: npm install --global playwright@1.65.2
       - run: playwright install --with-deps chromium
       - run: npm run check
-      - run: npm run pack:release -w @dmn-workbench/host-chatgpt
-      - run: npm run test:browser -w @dmn-workbench/host-chatgpt -- --release
+      - run: npm run pack:release -w @dmn-workbench/host-chat
+      - run: npm run test:browser -w @dmn-workbench/host-chat -- --release
+      # The extension for the Claude desktop app, from its .mcpb file, in a host of the MCP Apps standard only.
+      - run: npm run test:claude -w @dmn-workbench/host-chat
       - name: Keep the tested ChatGPT plugin for review
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-plugin
-          path: packages/host-chatgpt/dist/dmn-workbench-chatgpt-v*.zip
+          path: packages/host-chat/dist/dmn-workbench-chatgpt-v*.zip
+          if-no-files-found: error
+      - name: Keep the tested Claude extension for review
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-extension
+          path: packages/host-chat/dist/dmn-workbench-claude-v*.mcpb
           if-no-files-found: error
       # The built wizard files in a browser: narrow and wide screens, keyboard and mouse, the record.
       - run: npm run test:browser -w @dmn-workbench/wizard

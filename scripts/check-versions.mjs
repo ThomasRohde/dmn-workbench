@@ -11,6 +11,7 @@ const inSource = (path, name) =>
   new RegExp(String.raw`\b${escapeForPattern(name)}\s*=\s*${QUOTE}([^'"\`]+)${QUOTE}`).exec(read(path))?.[1];
 
 const marketplace = JSON.parse(read('.github/plugin/marketplace.json'));
+const claudeMarketplace = JSON.parse(read('.claude-plugin/marketplace.json'));
 const found = {
   'package.json': json('package.json'),
   'plugin/plugin.json': json('plugin/plugin.json'),
@@ -25,8 +26,12 @@ const found = {
   'packages/host-core/package.json': json('packages/host-core/package.json'),
   'packages/host-canvas/package.json': json('packages/host-canvas/package.json'),
   'packages/host-mcp/package.json': json('packages/host-mcp/package.json'),
-  'packages/host-chatgpt/package.json': json('packages/host-chatgpt/package.json'),
-  'packages/host-chatgpt/plugin.json': json('packages/host-chatgpt/plugin.json'),
+  'packages/host-chat/package.json': json('packages/host-chat/package.json'),
+  'packages/host-chat/plugin.json': json('packages/host-chat/plugin.json'),
+  'packages/host-chat/claude/manifest.json': json('packages/host-chat/claude/manifest.json'),
+  '.claude-plugin/marketplace.json (metadata)': claudeMarketplace.metadata?.version,
+  '.claude-plugin/marketplace.json (the plugin)': claudeMarketplace.plugins?.[0]?.version,
+  'claude-plugin/.claude-plugin/plugin.json': json('claude-plugin/.claude-plugin/plugin.json'),
   'packages/host-desktop/package.json': json('packages/host-desktop/package.json'),
   'packages/host-core/src/version.ts (HOST_VERSION)': inSource('packages/host-core/src/version.ts', 'HOST_VERSION'),
   // the built file: it must be the build of this source

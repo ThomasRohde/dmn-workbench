@@ -45,17 +45,17 @@ From the repository root:
 
 ```sh
 npm ci
-npm run pack:release -w @dmn-workbench/host-chatgpt
-npm run test:browser -w @dmn-workbench/host-chatgpt -- --release
+npm run pack:release -w @dmn-workbench/host-chat
+npm run test:browser -w @dmn-workbench/host-chat -- --release
 ```
 
-The archive is in `packages/host-chatgpt/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chatgpt/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
+The archive is in `packages/host-chat/dist/`. The GitHub release workflow attaches it alongside the Copilot extension and desktop installers when a reviewed version is tagged. To test before the next release, install the locally built archive with the same commands as above. Give a test build a version number of its own first (for example `1.2.4-test.1` in `plugin.json` and `.codex-plugin/plugin.json` of the extracted folder): the app keeps the page of a plugin for each version number, so a second build with the same number shows the old page. Close the app before `codex plugin add`, because the running plugin server locks the cache folder. For an existing prototype checkout install, `node packages/host-chat/build.mjs --preview` updates its development marketplace at `dist/marketplace`.
 
 ## Verify the loan workflow
 
 ```sh
-npm run build -w @dmn-workbench/host-chatgpt
-npm run test:browser -w @dmn-workbench/host-chatgpt
+npm run build -w @dmn-workbench/host-chat
+npm run test:browser -w @dmn-workbench/host-chat
 ```
 
 The test uses Playwright, installed locally or globally as for the other workbench browser checks. It runs the packaged MCP server over stdio and renders the real UI in a browser iframe. Its parent implements the ChatGPT file and messaging protocol. It tests a rule edit, contextual Ask, a returned explanation, proposal review, explicit acceptance, save and reopen. It also checks the sidebar folder picker, Recent models, save destinations, an unsaved switch, rejection, a conflicting external save, and persistence of the loan example. With --release it runs the server extracted from the distributable archive.
@@ -63,7 +63,7 @@ The test uses Playwright, installed locally or globally as for the other workben
 For a **real model-generated proposal**, install the built plugin and run the following command while signed in to Codex. It sends two sample requests using an ephemeral local chat and the account's normal model usage. The browser supplies the file-viewer surface and the installed runtime routes the requests to the model and plugin.
 
 ```sh
-node packages/host-chatgpt/test/loan.mjs --live
+node packages/host-chat/test/loan.mjs --live
 ```
 
 Use `--release --live` after packaging to exercise the extracted server and sidebar flow with the signed-in model. This mode gives the test its own temporary practice folder and recent-file list.

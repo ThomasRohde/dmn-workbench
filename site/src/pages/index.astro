@@ -473,7 +473,7 @@ const hitPolicies = [
         <div class="way">
           <div class="way-text">
             <h3>Install the desktop plugin</h3>
-            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chatgpt#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
+            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chat#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
           </div>
           <div class="way-code">
             <pre aria-label="Install the ChatGPT plugin"><code>{`codex plugin marketplace add .

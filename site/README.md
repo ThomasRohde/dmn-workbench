@@ -74,7 +74,7 @@ The picture `desktop.png` is put together from two real pages: the page of the t
 desktop app, and the workbench page as the desktop app shows it. The three window buttons at the
 right are drawn. Look at each picture before you commit it.
 
-`chatgpt-loan.png` shows the installed ChatGPT host reviewing a real proposal in the loan workflow's browser fixture. To refresh it, set `SHOTS` to the absolute path of `site/src/assets/shots` and run the [live loan check](../packages/host-chatgpt/README.md#verify-the-loan-workflow).
+`chatgpt-loan.png` shows the installed ChatGPT host reviewing a real proposal in the loan workflow's browser fixture. To refresh it, set `SHOTS` to the absolute path of `site/src/assets/shots` and run the [live loan check](../packages/host-chat/README.md#verify-the-loan-workflow).
 
 ## Icons
 

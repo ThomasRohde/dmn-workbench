@@ -9,7 +9,7 @@ The repository has five packages and one extension folder.
 | Wizard | `packages/wizard` | Makes a questionnaire from a DMN model and a YAML sidecar. |
 | Workbench | `packages/workbench` | The user interface that runs in the canvas. |
 | Host core | `packages/host-core` | The local server behind the page: file rules, file watch, the wizard build and the agent actions. It does not depend on Copilot. |
-| ChatGPT desktop preview | `packages/host-chatgpt` | An MCP Apps page with a sidebar chooser and an editor-scoped stdio server. |
+| ChatGPT desktop preview | `packages/host-chat` | An MCP Apps page with a sidebar chooser and an editor-scoped stdio server. |
 | Canvas host | `packages/host-canvas` | The Copilot part: it registers the canvas and talks to the Copilot session. |
 | Extension | `plugin/extensions/dmn-workbench` | The built files that Copilot loads: the program (host core and canvas host in one file) and the page that it serves. |
 
@@ -247,7 +247,7 @@ A host is the program around the workbench. It gives the page a place to run, an
 | `packages/host-core` | `startWorkbench`: the HTTP server with all endpoints and events of this document. `insideRoot` and the other file rules. `watchFiles`. `createWizardBuilder`. `ACTIONS`: the list of agent actions. `startDevServer`: dev mode. |
 | `packages/host-canvas` | `src/extension.ts`: the canvas definition for the Copilot SDK, and the `AssistantPort` that sends a request to the Copilot session with `sendAndWait`. |
 | `packages/host-mcp` | `startMcpServer`: the agent actions as an MCP server, for a host without an assistant of its own (the desktop app). It is not part of the Copilot extension. See [mcp-server.md](mcp-server.md). |
-| `packages/host-chatgpt` | Adapts the shared editor to ChatGPT local-file and messaging methods, using the common MCP server, actions, skills and answer formats. |
+| `packages/host-chat` | Adapts the shared editor to ChatGPT local-file and messaging methods, using the common MCP server, actions, skills and answer formats. |
 | `packages/host-desktop` | The desktop app for Windows and Linux (Electron): one main window with the workbench, a window for a view when the user asks for one, a start page, a menu, the automatic update, and the MCP server for an assistant. See [desktop-app.md](desktop-app.md). |
 
 A host calls `startWorkbench` with these options:

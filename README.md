@@ -8,7 +8,7 @@ Notation), with FEEL expressions and BKMs (business knowledge models). It comes 
 
 The two forms have the same workbench, the same decision engine and the same files.
 
-The [ChatGPT desktop plugin (preview)](packages/host-chatgpt/README.md) opens local DMN files and recent models from the sidebar, with contextual Ask actions and proposal review.
+The [ChatGPT desktop plugin (preview)](packages/host-chat/README.md) opens local DMN files and recent models from the sidebar, with contextual Ask actions and proposal review.
 
 It is for people who write business decisions as DMN models: business analysts, rule authors and
 developers. You change the model on the screen. The decision engine runs all test cases again after
