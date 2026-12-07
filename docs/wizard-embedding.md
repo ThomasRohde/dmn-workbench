@@ -80,7 +80,7 @@ window.addEventListener('message', async (event) => {
     await save(m);                                           // your code; m.fields has the types and the labels
     event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: true }, '*');
   } catch (e) {
-    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: false, message: String(e.message ?? e) }, '*');
+    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: false, message: String(e?.message ?? e) }, '*');
   }
 });
 ```
