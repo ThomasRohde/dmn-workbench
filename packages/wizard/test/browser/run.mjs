@@ -89,6 +89,14 @@ const glossaryOrderYaml = text('loan-pre-approval.wizard.yaml').replace('    tit
 assert.ok(glossaryOrderYaml.includes('Have the credit report'));
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), glossaryOrderYaml);
 const glossaryOrderUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-glossary-order.html');
+// Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
+{
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.recoveryGuidance.check = 'Say what happens when a delivery fails.\n\n- Who starts the report again\n- Who tells the readers';
+  data.questions['compare-designs'].comparisonGuidance['Open checks'] = 'Fewer open points mean less work before review.\n\nCount the checks that are not met yet.';
+  writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
+}
+const richGuidanceUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-rich-guidance.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -544,6 +552,27 @@ try {
     assert.equal(await nav.locator('.wz-stepper').count(), 0);
     assert.equal(await nav.locator('.wz-step .wz-kicker').count(), 0);
     await shot(nav, 'form-no-steps-1280');
+  });
+  await nav.goto(richGuidanceUrl);
+  await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {
+    for (const a of [...SCOPE, 'file', 'none', 'met']) await nav.locator(`[data-option="${a}"]`).click();
+    assert.equal(await nav.locator('.wz-question').getAttribute('data-gate'), 'DELIVERY-WINDOW');
+    const recovery = nav.locator('.wz-recovery');
+    assert.match(await recovery.locator('> strong').innerText(), /^If it goes wrong:\s*$/);
+    assert.equal(await recovery.locator('.wz-rich > p').innerText(), 'Say what happens when a delivery fails.');
+    assert.deepEqual(await recovery.locator('.wz-rich li').allInnerTexts(), ['Who starts the report again', 'Who tells the readers']);
+    // The comparison comes after two designs.
+    const checksMet = async () => {
+      for (let i = 0; i < 10 && (await questionOf(nav)) !== 'delivery-design'; i++) await nav.locator('[data-option="met"]').click();
+    };
+    await checksMet();
+    for (const a of ['email', 'none']) await nav.locator(`[data-option="${a}"]`).click();
+    await checksMet();
+    await nav.locator('[data-option="done"]').click();
+    assert.equal(await questionOf(nav), 'compare-designs');
+    const lens = nav.locator('.wz-lens').filter({ hasText: 'Open checks' }).locator('dd');
+    assert.deepEqual(await lens.locator('.wz-rich > p').allInnerTexts(), ['Fewer open points mean less work before review.', 'Count the checks that are not met yet.']);
+    await shot(nav, 'guided-rich-guidance-1280');
   });
   await navContext.close();
 
