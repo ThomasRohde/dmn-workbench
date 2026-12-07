@@ -16547,6 +16547,7 @@ function originOf(text) {
 }
 
 // ../wizard/src/validate.ts
+var NO_PLACE = Object.freeze({ line: 0, column: 0 });
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 var CONTROLS = ["single", "multiple-or-exclusive"];
 var LABEL_SOURCES = ["candidateKinds", "gateLabels", "candidates"];
@@ -16597,7 +16598,8 @@ var Check = class {
       pos = this.positions.get(p);
       if (!/[.[]/.test(p)) break;
     }
-    pos ??= this.positions?.get("");
+    if (pos && pos.line === 0) pos = void 0;
+    else pos ??= this.positions?.get("");
     this.problems.push({ severity, path, message, ...pos ? { line: pos.line, column: pos.column } : {} });
   }
   error(path, message) {
@@ -17332,15 +17334,18 @@ function overridesProblem(overrides) {
   return bad2(overrides, "", 0);
 }
 function applySidecarOverrides(data, overrides) {
+  const put = (out, key, value) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
   const copy = (value) => {
     if (Array.isArray(value)) return value.map(copy);
     if (!isPlainMap(value)) return value;
-    return merge({}, value);
+    const out = {};
+    for (const key of Object.keys(value)) put(out, key, copy(value[key]));
+    return out;
   };
   const merge = (target, patch) => {
     if (!isPlainMap(patch)) return copy(patch);
     const out = {};
-    const set = (key, value) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    const set = (key, value) => put(out, key, value);
     if (isPlainMap(target)) for (const key of Object.keys(target)) set(key, target[key]);
     for (const key of Object.keys(patch)) {
       if (patch[key] === null) delete out[key];
@@ -17350,6 +17355,23 @@ function applySidecarOverrides(data, overrides) {
   };
   return merge(data, overrides);
 }
+function positionsWithOverrides(positions, overrides) {
+  const out = new Map(positions);
+  const noPlace = (path) => {
+    for (const known2 of [...out.keys()]) if (known2 === path || known2.startsWith(path + ".") || known2.startsWith(path + "[")) out.delete(known2);
+    out.set(path, NO_PLACE);
+  };
+  const walk = (patch, path) => {
+    if (!isPlainMap(patch)) return;
+    for (const key of Object.keys(patch)) {
+      const child = path ? `${path}.${key}` : key;
+      if (isPlainMap(patch[key]) && positions.has(child)) walk(patch[key], child);
+      else noPlace(child);
+    }
+  };
+  walk(overrides, "");
+  return out;
+}
 function loadSidecar(yamlText, overrides) {
   const parsed = yamlText === void 0 ? { data: {}, problems: [], positions: /* @__PURE__ */ new Map() } : parseSidecarYaml(yamlText);
   if (hasErrors(parsed.problems)) return { mode: "form", problems: parsed.problems, positions: parsed.positions };
@@ -17357,6 +17379,7 @@ function loadSidecar(yamlText, overrides) {
     const wrong = overridesProblem(overrides);
     if (wrong) return { mode: "form", problems: [...parsed.problems, { severity: "error", path: "sidecarOverrides", message: wrong }], positions: parsed.positions };
     parsed.data = applySidecarOverrides(parsed.data ?? {}, overrides);
+    parsed.positions = positionsWithOverrides(parsed.positions, overrides);
   }
   const shape = validateSidecarShape(parsed.data, parsed.positions);
   const problems = sortProblems([...parsed.problems, ...shape.problems]);

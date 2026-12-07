@@ -7,7 +7,7 @@
  */
 import { LineCounter, isAlias, isMap, isScalar, isSeq, parseDocument } from 'yaml';
 import type { EngineApi, Problem, Sidecar, WizardMode } from './types';
-import { checkSidecarAgainstModel, validateSidecarShape, type ModelSource, type Positions } from './validate';
+import { checkSidecarAgainstModel, validateSidecarShape, NO_PLACE, type ModelSource, type Positions } from './validate';
 
 export interface LoadedSidecar {
   /** The sidecar. Present only when there is no error. */
@@ -111,16 +111,20 @@ export function overridesProblem(overrides: unknown): string {
  * Gives new data. The input is not changed.
  */
 export function applySidecarOverrides(data: unknown, overrides: unknown): unknown {
+  // defineProperty: a key such as __proto__ becomes a normal own key and cannot change the prototype.
+  const put = (out: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+  // A list replaces what was there, as it is: what is in a list is data and not a patch, so a null in it stays.
   const copy = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(copy);
     if (!isPlainMap(value)) return value;
-    return merge({}, value);
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) put(out, key, copy(value[key]));
+    return out;
   };
   const merge = (target: unknown, patch: unknown): unknown => {
     if (!isPlainMap(patch)) return copy(patch);
     const out: Record<string, unknown> = {};
-    // defineProperty: a key such as __proto__ becomes a normal own key and cannot change the prototype.
-    const set = (key: string, value: unknown) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    const set = (key: string, value: unknown) => put(out, key, value);
     if (isPlainMap(target)) for (const key of Object.keys(target)) set(key, target[key]);
     for (const key of Object.keys(patch)) {
       if (patch[key] === null) delete out[key];
@@ -129,6 +133,30 @@ export function applySidecarOverrides(data: unknown, overrides: unknown): unknow
     return out;
   };
   return merge(data, overrides);
+}
+
+/**
+ * The places in the file after overrides: a value that comes from the overrides has no place in the file, and
+ * a problem at it (or at something under it) must not point at a line of the file. Such a path gets the mark
+ * `NO_PLACE`, which stops the search for the nearest parent.
+ */
+function positionsWithOverrides(positions: Positions, overrides: unknown): Positions {
+  const out: Positions = new Map(positions);
+  const noPlace = (path: string) => {
+    for (const known of [...out.keys()]) if (known === path || known.startsWith(path + '.') || known.startsWith(path + '[')) out.delete(known);
+    out.set(path, NO_PLACE);
+  };
+  const walk = (patch: unknown, path: string) => {
+    if (!isPlainMap(patch)) return;
+    for (const key of Object.keys(patch)) {
+      const child = path ? `${path}.${key}` : key;
+      // a map that the file has too is merged: its own place stays, and only what the overrides set loses its place
+      if (isPlainMap(patch[key]) && positions.has(child)) walk(patch[key], child);
+      else noPlace(child);
+    }
+  };
+  walk(overrides, '');
+  return out;
 }
 
 /**
@@ -144,6 +172,7 @@ export function loadSidecar(yamlText: string | undefined, overrides?: unknown): 
     if (wrong) return { mode: 'form', problems: [...parsed.problems, { severity: 'error', path: 'sidecarOverrides', message: wrong }], positions: parsed.positions };
     // An empty file is null: the overrides are then the sidecar.
     parsed.data = applySidecarOverrides(parsed.data ?? {}, overrides);
+    parsed.positions = positionsWithOverrides(parsed.positions, overrides);
   }
   const shape = validateSidecarShape(parsed.data, parsed.positions);
   const problems = sortProblems([...parsed.problems, ...shape.problems]);

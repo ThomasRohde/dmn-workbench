@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { compileWizard, loadWizardAssets, readOverrides } from '../src/compile';
 import { FormWizard, buildFormPlan, createFormWizard, parseAllowedValues, sentence } from '../src/form';
 import { formRecord, guidedRecord, recordFileName } from '../src/record';
-import { loadSidecar } from '../src/sidecar';
+import { applySidecarOverrides, loadSidecar } from '../src/sidecar';
 import type { FormSidecar } from '../src/types';
 import { answerTrail, designViews, questionView } from '../src/view';
 import { LOAN_DMN, LOAN_YAML, SCOPE, answerAll, api, example, reportWizard } from './helpers';
@@ -345,6 +345,18 @@ describe('the compiler', () => {
     const bad = await compileWizard({ sidecarPath: yaml, sidecarOverrides: { export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com/sites/x' } } } });
     expect(bad).toMatchObject({ ok: false, problems: [{ severity: 'error', path: 'export.submit.targetOrigin' }] });
     expect(bad.html).toBeUndefined();
+    // A problem at a value from the overrides has no line of the file, also when the file has a parent of it.
+    // A problem at a value of the file keeps its line.
+    const fromFile = 'schemaVersion: 1\nmode: form\nexport:\n  explicitActions: [copy]\npresentation:\n  title: 5\n';
+    const placed = loadSidecar(fromFile, { export: { submit: { targetOrigin: 'not an address' } } }).problems;
+    const atOverride = placed.find(p => p.path.startsWith('export.submit'))!;
+    expect(atOverride).toBeDefined();
+    expect(atOverride.line).toBeUndefined();
+    expect(placed.find(p => p.path === 'presentation.title')?.line).toBe(6);
+    expect(loadSidecar(fromFile, { export: { explicitActions: 'x' } }).problems.find(p => p.path.startsWith('export.explicitActions'))?.line).toBeUndefined();
+    expect(loadSidecar(fromFile.replace('[copy]', 'x')).problems.find(p => p.path.startsWith('export.explicitActions'))?.line).toBe(4);
+    // What is in a list is data, not a patch: a null in it stays (the same sidecar as a file fails the check too)
+    expect(applySidecarOverrides({ a: [1] }, { a: [{ keep: null, b: 1 }], c: { d: null, e: [null] } })).toEqual({ a: [{ keep: null, b: 1 }], c: { e: [null] } });
     for (const wrong of [[], 'x', { a: () => 1 }, { a: Number.NaN }, { a: new Date() }]) expect(await compileWizard({ sidecarPath: yaml, sidecarOverrides: wrong as never }), JSON.stringify(wrong)).toMatchObject({ ok: false, problems: [{ path: 'sidecarOverrides' }] });
     // A key such as __proto__ is a normal key: it gives a problem of the sidecar check and changes no prototype
     await compileWizard({ sidecarPath: yaml, sidecarOverrides: JSON.parse('{"__proto__":{"polluted":true}}') });
