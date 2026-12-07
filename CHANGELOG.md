@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-07
+
+This is the second part of the richer wizard look and sidecar: help where the user needs it.
+
 ### Added
 
 - **"?" tips** in a wizard: the new key `tip` puts a "?" button next to a guided question, a choice or a
