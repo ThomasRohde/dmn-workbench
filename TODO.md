@@ -102,9 +102,12 @@ part and sent seven requests. One small pull request for each. All seven are in 
 The npm package: the workflow Release packs `dmn-wizard-<version>.tgz` and adds it to the release. It
 publishes to npm only when the repository has the secret `NPM_TOKEN` (a token of the npm account that
 owns `dmn-wizard`), or the variable `NPM_TRUSTED_PUBLISHING` with the value `true` (after the package has a
-trusted publisher on npmjs.com: this repository and the workflow file `release.yml`). Until then the job
-says that it did not publish. Trusted publishing can need `id-token: write` in `tag.yml` too, because that
-workflow starts `release.yml`.
+trusted publisher on npmjs.com). Until then the job says that it did not publish. The trusted publisher
+(npmjs.com, package `dmn-wizard`, Settings, Trusted publishing, GitHub Actions): organization or user
+`ThomasRohde`, repository `dmn-workbench`, workflow filename `release.yml`, no environment. `tag.yml` does
+not need `id-token: write`: it starts `release.yml` as a run of its own (`gh workflow run`, not
+`workflow_call`), so npm sees `release.yml`. The `npm` job of `release.yml` has `id-token: write`. The
+first publish needs `NPM_TOKEN`, because npm can add a trusted publisher only to a package that exists.
 
 Not done, from point 1: the Wizard view has no control for external scripts (the button always builds
 one file). The preview does not load the script files from disk: it shows a copy with inline scripts.
