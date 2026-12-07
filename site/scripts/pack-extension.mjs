@@ -56,6 +56,7 @@ const info = {
   date: git('log', '-1', '--format=%cs', ref),
   released,
   chatgptFile: released && process.env.CHATGPT_RELEASE_ASSET === `dmn-workbench-chatgpt-${tag}.zip` ? process.env.CHATGPT_RELEASE_ASSET : null,
+  claudeFile: released && process.env.CLAUDE_RELEASE_ASSET === `dmn-workbench-claude-${tag}.mcpb` ? process.env.CLAUDE_RELEASE_ASSET : null,
 };
 mkdirSync(join(site, 'src', 'data'), { recursive: true });
 writeFileSync(join(site, 'src', 'data', 'release.json'), JSON.stringify(info, null, 2) + '\n');

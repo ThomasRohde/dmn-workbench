@@ -137,6 +137,14 @@ try {
   const original = await readFile(path, 'utf8');
   await action('propose_change', { title: 'Document underwriting review', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 1, column: 1, part: 'annotation', text: 'Manual underwriting review' }] });
   const review = frame.locator('section.proposal');
+  if (process.env.SHOTS) {
+    // The picture for the web page: the font Inter of the site, so that no font of this computer shows.
+    const font = await readFile(resolve(root, '../../site/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2'));
+    await frame.addStyleTag({ content: `@font-face { font-family: "Inter Shot"; src: url(data:font/woff2;base64,${font.toString('base64')}); font-weight: 100 900; } :root { --font-sans: "Inter Shot", sans-serif !important; }` });
+    await frame.evaluate(() => document.fonts.ready);
+    await review.locator('.proposal-facts button').click();
+    await frame.locator('#app').screenshot({ path: join(process.env.SHOTS, 'claude-loan.png') });
+  }
   await review.getByRole('button', { name: 'Accept', exact: true }).click();
   assert.equal((await action('get_proposal_status')).decided.at(-1).status, 'accepted');
   assert.equal(await readFile(path, 'utf8'), original);
@@ -156,7 +164,6 @@ try {
   await frame.locator('[data-tile-view="wizard"]').click();
   if (await frame.locator('.layout-list').isVisible()) await page.keyboard.press('Escape');
   await frame.frameLocator('.wv-frame').locator('.wz').first().waitFor();
-  if (process.env.SHOTS) await frame.locator('#app').screenshot({ path: join(process.env.SHOTS, 'claude-loan.png') });
   console.log('Claude extension passed: manifest, model chooser, full screen, Ask, proposal, accept, save and the live wizard, with a host of the MCP Apps standard only.');
 } finally {
   await browser?.close();

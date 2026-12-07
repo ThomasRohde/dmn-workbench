@@ -16,6 +16,7 @@ These documents describe the code as it is. They are written from the source.
 | [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |
 | [desktop-app.md](desktop-app.md) | The desktop app for Windows and Linux: what the user sees, new versions, how it is built, its files and its security. |
 | [code-signing-policy.md](code-signing-policy.md) | The code signing policy: where the release files come from, who can change them, what is signed, and what the app sends. |
+| [claude-desktop.md](claude-desktop.md) | The extension for the Claude desktop app (preview): install, use, what it does on your computer, its limits. |
 | [mcp-server.md](mcp-server.md) | The MCP server for a host without Copilot (the desktop app): the protocol version, what it uses from MCP and why, and its security. |
 
 Each package also has its own README:

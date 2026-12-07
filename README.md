@@ -10,6 +10,8 @@ The two forms have the same workbench, the same decision engine and the same fil
 
 The [ChatGPT desktop plugin (preview)](packages/host-chat/README.md) opens local DMN files and recent models from the sidebar, with contextual Ask actions and proposal review.
 
+The [Claude desktop extension (preview)](docs/claude-desktop.md) shows the same workbench in a chat of the Claude desktop app. It is one `.mcpb` file: a double-click installs it.
+
 It is for people who write business decisions as DMN models: business analysts, rule authors and
 developers. You change the model on the screen. The decision engine runs all test cases again after
 every change. An AI assistant can read the model, check it and propose changes.

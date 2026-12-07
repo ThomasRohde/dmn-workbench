@@ -1,5 +1,7 @@
 # DMN Workbench for ChatGPT desktop (preview)
 
+This package also builds the extension for the Claude desktop app, from the same server and the same page. For Claude, see [docs/claude-desktop.md](../../docs/claude-desktop.md). The rest of this guide is about ChatGPT desktop; the functions are the same in both.
+
 The preview plugin embeds the workbench in a local ChatGPT desktop chat. Select a decision, rule, cell or test case and use its **ChatGPT actions**, or press **Ctrl I** to write a request. The active chat receives the selection and its current values, including unsaved edits. ChatGPT can explain its answer in the Ask panel or propose a change. The workbench shows the diff and runs the model's tests. **Accept** applies the proposal to the editor. **Save** persists it.
 
 ## Install from GitHub Releases
