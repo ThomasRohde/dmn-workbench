@@ -240,6 +240,19 @@ export interface GuidedSidecar {
   navigation?: GuidedNavigation;
   /** Terms and what they mean. The page marks a term the first time it is on a page. */
   glossary?: Record<string, string | GlossaryCopy>;
+  /** How the page looks. */
+  look?: LookCopy;
+}
+
+/** Where the help of a question or a field goes. */
+export type HelpPlace = 'inline' | 'tips' | 'panel';
+
+export interface LookCopy {
+  /**
+   * `inline` (default): the help is in the page. `tips`: the longer help goes into the "?" tips.
+   * `panel` (guided mode): the help of a question is in a panel at the side on a wide screen.
+   */
+  help?: HelpPlace;
 }
 
 export interface GlossaryCopy {
@@ -375,6 +388,8 @@ export interface FormSidecar {
   navigation?: { style?: 'steps' | 'none'; progress?: 'steps' | 'none' };
   /** Terms and what they mean. The page marks a term the first time it is on a page. */
   glossary?: Record<string, string | GlossaryCopy>;
+  /** How the page looks. `look.help: panel` is for guided mode: a form shows its help in the page. */
+  look?: LookCopy;
 }
 
 export type Sidecar = GuidedSidecar | FormSidecar;

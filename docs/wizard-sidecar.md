@@ -149,6 +149,8 @@ labels:
 | `export` | Map | The export actions. | No Print button. |
 | `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
 | `navigation` | Map | `style`: `steps` (the step bar) or `none`. `progress`: `steps` ("Step 2 of 3") or `none`. | `steps` and `steps`. |
+| `glossary` | Map | Terms and what they mean. See [Glossary](#glossary). | None. |
+| `look` | Map | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp). | `inline`. |
 
 ### model
 
@@ -497,6 +499,8 @@ A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`
 | `trace` | No | The texts of the route outline and of the trace in the record. |
 | `routeMap` | No | The mark for the question on the page, and words of the result. |
 | `navigation` | No | The route outline: its parts, a title for each design, and the text above the question. See [navigation](#navigation). |
+| `glossary` | No | Terms and what they mean. See [Glossary](#glossary). |
+| `look` | No | `help`: `inline` (default), `tips` or `panel`. See [Where the help goes](#where-the-help-goes-lookhelp). |
 | `export` | No | The export actions. |
 | `adr` | No | Texts for the record. |
 | `formalHandoff` | No | Accepted. The check does not look inside it. |
@@ -813,6 +817,25 @@ These texts can use the same small part of Markdown as a tip (bold, italic, list
 | Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value. |
 
 A list item, a condition and a point to consider are one line: they can have bold, italic and links, but no list. A title, a label and the words of a choice do not use Markdown. The check gives a warning for a link that does not open in a help text, as for a tip.
+
+## Where the help goes: `look.help`
+
+The key `look.help` sets where the longer help goes. The texts are the same; only their place changes.
+
+```yaml
+look:
+  help: tips   # inline (default) | tips | panel
+```
+
+| Value | Guided mode | Form mode |
+|---|---|---|
+| `inline` (default) | "Why we ask", "Before you answer" and the lenses are in the card, above the choices. The details are in a closed section under the choices. | The help of a field is under the field. |
+| `tips` | "Why we ask" and its source go into the "?" tip of the title, after the `tip` of the question. The card keeps "Before you answer", the lenses, the choices and the details. | The help of a field, a group or a list goes into its "?" tip, before its `tip`. A format hint (for example "Write a date") stays under the field. |
+| `panel` | On a screen that is 1280 pixels wide or more, "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card, and the page is wider. The card keeps the title and the choices. On a narrower screen the page is as with `inline`. | Not for forms: the check gives a warning, and the page is as with `inline`. |
+
+The glossary does not mark terms in a tip. With `tips`, the terms in "Why we ask" are not marked.
+
+The column of a row editor (a list shown as a table) has no room for help text. Its "?" tip shows the help of the field and its `tip`, with each value of `look.help`.
 
 ## Sidecars in the workbench
 

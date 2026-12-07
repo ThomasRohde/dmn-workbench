@@ -38,6 +38,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     heading.append(t.button);
     return [heading, t.slot];
   };
+  // look.help: tips puts the help text of a field, a group or a list into its "?" tip. A format hint stays.
+  const inTips = s?.look?.help === 'tips';
+  const tipOf = (f: FormField) => (inTips ? [f.help, f.tip].filter(Boolean).join('\n\n') : f.tip) || null;
+  const helpOf = (f: FormField) => (inTips ? undefined : f.help);
   const disclaimer = s?.presentation?.disclaimer ?? L.proposedNote;
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
@@ -281,7 +285,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const path = pathOf(segments);
       const errorId = `${id}-e`;
       // a field without a type in the model: a hint in plain words, when the author gave no help text
-      const help = [f.help, f.hint ?? (f.kind === 'any' && !f.help && !f.placeholder ? L.anyHint : '')].filter(Boolean).join(' ');
+      const help = [helpOf(f), f.hint ?? (f.kind === 'any' && !f.help && !f.placeholder ? L.anyHint : '')].filter(Boolean).join(' ');
       const helpId = help && !compact ? `${id}-h` : null;
       const value = wizard.getValue(step.input, segments);
       const set = (v: unknown) => wizard.setValue(step.input, segments, v);
@@ -386,7 +390,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       }
       const label = labelRow(f, labelText, `${id}-l`, grouped ? null : id);
       // the "?" is next to the label, not in it: a click on a label goes to its field
-      const t = f.tip ? tip(f.tip, words, { name: `${L.help}: ${labelText}`, zone: (): Element | null => fieldBox, prefer: 'above' }) : null;
+      const tipText = tipOf(f);
+      const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: (): Element | null => fieldBox, prefer: 'above' }) : null;
       const fieldBox: HTMLElement = h(
         'div',
         { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path },
@@ -402,8 +407,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     /** The name of a column of a row editor, with the "?" tip of its field. */
     const columnHead = (c: FormField) => {
       const th = h('span', { class: `wz-row-th wz-cell-${c.kind}`, role: 'columnheader', title: c.hint ?? null }, c.label, c.unit ? h('span', { class: 'wz-row-unit' }, c.unit) : null);
-      if (!c.tip) return th;
-      const t = tip(c.tip, words, { name: `${L.help}: ${c.label}`, zone: () => th });
+      // A table head has no room for help text: the help of the field goes into the tip.
+      const text = [c.help, c.tip].filter(Boolean).join('\n\n');
+      if (!text) return th;
+      const t = tip(text, words, { name: `${L.help}: ${c.label}`, zone: () => th });
       th.append(t.button, t.slot);
       return th;
     };
@@ -509,10 +516,12 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       } else listQuery.delete(path);
       const addButton = (extra = '') => h('button', { type: 'button', class: `wz-btn wz-btn-sm wz-add${extra}`, 'data-action': 'add', onClick: add }, icon('plus'), addText);
       const listTitle = h(depth ? 'h4' : 'h3', { class: 'wz-list-title' }, labelText, items.length ? count : null, f.required === false ? h('span', { class: 'wz-mark' }, L.optional) : null);
-      const listTip = f.tip ? tip(f.tip, words, { name: `${L.help}: ${labelText}`, zone: () => listTitle }) : null;
+      const listTipText = tipOf(f);
+      const listTip = listTipText ? tip(listTipText, words, { name: `${L.help}: ${labelText}`, zone: () => listTitle }) : null;
       if (listTip) listTitle.append(listTip.button);
       const head = h('div', { class: 'wz-list-head' }, listTitle, searchBox, items.length > 6 ? addButton(' wz-add-top') : null);
-      const helpText = f.help || listTip ? [listTip?.slot, f.help ? T.block('p', { class: 'wz-field-help' }, f.help) : null] : null;
+      const listHelp = helpOf(f);
+      const helpText = listHelp || listTip ? [listTip?.slot, listHelp ? T.block('p', { class: 'wz-field-help' }, listHelp) : null] : null;
 
       let body: HTMLElement;
       if (!items.length) {
@@ -620,9 +629,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       if (f.list) return listNode(f, segments, labelText, depth);
       if (f.kind === 'group') {
         const legend = h('legend', { class: 'wz-label' }, labelText);
-        const t = f.tip ? tip(f.tip, words, { name: `${L.help}: ${labelText}`, zone: () => legend }) : null;
+        const tipText = tipOf(f);
+        const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: () => legend }) : null;
         if (t) legend.append(t.button);
-        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, f.help && T.block('p', { class: 'wz-field-help' }, f.help), fieldsNode(f, segments, depth + 1));
+        const groupHelp = helpOf(f);
+        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, groupHelp && T.block('p', { class: 'wz-field-help' }, groupHelp), fieldsNode(f, segments, depth + 1));
       }
       return control(f, segments, labelText);
     };

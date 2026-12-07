@@ -16716,11 +16716,12 @@ var GUIDED_KEYS = [
   "labels",
   "language",
   "navigation",
-  "glossary"
+  "glossary",
+  "look"
 ];
 var GUIDED_NAV_STYLES = ["outline", "none"];
 var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
-var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation", "glossary"];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation", "glossary", "look"];
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
@@ -16964,6 +16965,16 @@ function guidedShape(d, c) {
   }
   wordsShape(d, c, true);
   glossaryShape(d, c);
+  lookShape(d, c, true);
+}
+var HELP_PLACES = ["inline", "tips", "panel"];
+function lookShape(d, c, guided) {
+  const look = c.map(d, "look", "", false);
+  if (!look) return;
+  c.unknownKeys(look, ["help"], "look");
+  const help = c.text(look, "help", "look", false);
+  if (help && !HELP_PLACES.includes(help)) c.error("look.help", `"${help}" is not a place for the help. Use ${HELP_PLACES.join(", ")}.`);
+  if (help === "panel" && !guided) c.warn("look.help", 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
 }
 function glossaryShape(d, c) {
   const g = c.map(d, "glossary", "", false);
@@ -17372,6 +17383,7 @@ function formShape(d, c) {
   if (exp) exportShape(exp, c, false);
   wordsShape(d, c, false);
   glossaryShape(d, c);
+  lookShape(d, c, false);
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? path;
 function checkSidecarAgainstModel(sidecar, source, baseEngine, positions) {
@@ -17786,6 +17798,16 @@ var BASE_CSS = (
   .wz { padding: 0 32px 64px; }
   .wz-body:not(.wz-body-single) { grid-template-columns: 312px minmax(0, 1fr); gap: 24px; }
   .wz-route { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
+}
+/* look.help: panel. The page is wider; the help panel is at the right of the card. */
+.wz-body.wz-wide, .wz:has(.wz-wide) .wz-top { max-width: 1440px; }
+.wz-body-single.wz-wide, .wz:has(.wz-body-single.wz-wide) .wz-top { max-width: 1024px; }
+.wz-with-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.wz-help-panel { background: #fff; border-radius: 8px; box-shadow: var(--wz-shadow); padding: 20px; display: flex; flex-direction: column; gap: 20px; font-size: 15px; }
+.wz-panel-more { display: flex; flex-direction: column; gap: 4px; color: var(--wz-n-600); }
+@media (min-width: 1280px) {
+  .wz-with-panel { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+  .wz-help-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 }
 
 /* ------------------------------------------------------------ card */
@@ -18260,6 +18282,8 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-card, .wz-route { box-shadow: none; border: 1px solid var(--wz-n-300); margin-bottom: 12pt; break-inside: auto; }
   .wz-body:not(.wz-body-single) { display: flex; flex-direction: column; }
   .wz-route { order: 2; position: static; max-height: none; overflow: visible; }
+  .wz-with-panel { display: block; }
+  .wz-help-panel { position: static; max-height: none; overflow: visible; box-shadow: none; border: 1px solid var(--wz-n-300); margin-top: 12pt; }
   .wz-tip-btn, .wz-tip-slot, .wz-link-copy, .wz-link-status { display: none !important; }
   .wz-term { text-decoration: none; }
   .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }

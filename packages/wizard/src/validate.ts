@@ -40,11 +40,11 @@ const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'gover
 const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
-  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary',
+  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary', 'look',
 ];
 const GUIDED_NAV_STYLES = ['outline', 'none'];
 const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
-const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation', 'glossary'];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation', 'glossary', 'look'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
 const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
@@ -336,6 +336,19 @@ function guidedShape(d: Obj, c: Check) {
   }
   wordsShape(d, c, true);
   glossaryShape(d, c);
+  lookShape(d, c, true);
+}
+
+const HELP_PLACES = ['inline', 'tips', 'panel'];
+
+/** The key `look`: how the page looks. For now only `help`: where the help of a question or a field goes. */
+function lookShape(d: Obj, c: Check, guided: boolean) {
+  const look = c.map(d, 'look', '', false);
+  if (!look) return;
+  c.unknownKeys(look, ['help'], 'look');
+  const help = c.text(look, 'help', 'look', false);
+  if (help && !HELP_PLACES.includes(help)) c.error('look.help', `"${help}" is not a place for the help. Use inline, tips or panel.`);
+  if (help === 'panel' && !guided) c.warn('look.help', 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
 }
 
 /**
@@ -774,6 +787,7 @@ function formShape(d: Obj, c: Check) {
   if (exp) exportShape(exp, c, false);
   wordsShape(d, c, false);
   glossaryShape(d, c);
+  lookShape(d, c, false);
 }
 
 // ------------------------------------------------------------------ against the model

@@ -84,6 +84,18 @@ const noOutlineUrl = await build({ sidecarPath: resolve(out, 'nav/example-report
 writeFileSync(resolve(out, 'nav/loan-pre-approval.dmn'), text('loan-pre-approval.dmn'));
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nnavigation:\n  style: none\n  progress: none\n`);
 const formNoStepsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-no-steps.html');
+// look.help: the help in a panel at the side, or in the "?" tips.
+const lookOf = (help) => {
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.look = { help };
+  return yaml.stringify(data);
+};
+writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), lookOf('panel'));
+const helpPanelUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-help-panel.html');
+writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), lookOf('tips'));
+const helpTipsUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-help-tips.html');
+writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nlook:\n  help: tips\n`);
+const formHelpTipsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-help-tips.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -746,6 +758,93 @@ try {
       assert.equal(await p.locator('.wz-tip .wz-tip-note').innerText(), 'Glossary · Example credit policy 4.2');
       assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'a term does not put the focus in the field');
       await shot(p, 'glossary-form-field-1280', false);
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ look.help: panel and tips
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'help-panel');
+    await p.goto(helpPanelUrl);
+    const panel = p.locator('.wz-help-panel');
+    await step('look.help panel: on a wide screen the help is in a panel at the right of the card', async () => {
+      for (const a of ['no', 'internal', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'personal-data');
+      assert.equal(await panel.getAttribute('aria-label'), 'Help');
+      assert.equal(await p.locator('.wz-question .wz-why, .wz-question .wz-before').count(), 0, 'the card has only the question and the choices');
+      assert.match(await panel.locator('.wz-why').innerText(), /^Why we ask[\s\S]*Reference: Example data handling note, personal data$/);
+      assert.match(await panel.locator('.wz-before').innerText(), /Personal data is any information about a person/);
+      assert.match(await p.locator('.wz-body').getAttribute('class'), /wz-wide/);
+      const card = await p.locator('.wz-question').boundingBox();
+      const side = await panel.boundingBox();
+      assert.ok(side.x >= card.x + card.width, 'the panel is at the right of the card');
+      assert.ok(card.width >= 520, `the card has room (${card.width}px)`);
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scroll');
+      await shot(p, 'help-panel-1440', false);
+    });
+    await step('look.help panel: the details are open in the panel; a narrow screen has the help in the card', async () => {
+      for (const a of ['no', 'dashboard', 'none']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'gate-feasibility');
+      assert.equal(await p.locator('.wz-question .wz-details').count(), 0);
+      assert.equal(await panel.locator('.wz-panel-more .wz-h3').innerText(), 'Details and evidence');
+      assert.ok(await panel.locator('.wz-panel-more').isVisible());
+      await p.locator('[data-option="met"]').focus();
+      await p.setViewportSize({ width: 1000, height: 900 });
+      await p.locator('.wz-question .wz-why').waitFor();
+      assert.equal(await panel.count(), 0);
+      assert.equal(await p.locator('.wz-question .wz-details').count(), 1);
+      assert.doesNotMatch(await p.locator('.wz-body').getAttribute('class'), /wz-wide/);
+      assert.notEqual(await p.evaluate(() => document.activeElement?.classList.contains('wz-title')), true, 'a new width does not move the focus to the title');
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await panel.waitFor();
+      assert.equal(await questionOf(p), 'gate-feasibility', 'the answers stay');
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scroll at 1280px');
+      await shot(p, 'help-panel-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'help-tips');
+    await p.goto(helpTipsUrl);
+    const bubble = p.locator('.wz-tip');
+    await step('look.help tips: "Why we ask" and its source are in the "?" tip of the title', async () => {
+      assert.equal(await p.locator('.wz-why').count(), 0);
+      assert.equal(await p.locator('.wz-before').count(), 1, '"Before you answer" stays in the card');
+      await p.locator('.wz-title .wz-tip-btn').click();
+      assert.equal(await bubble.locator('strong').first().innerText(), 'Why we ask');
+      assert.equal(await bubble.locator('.wz-tip-note').innerText(), 'Reference: Example report brief, timing');
+      await p.keyboard.press('Escape');
+      for (const a of ['no', 'internal', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'personal-data');
+      await p.locator('.wz-title .wz-tip-btn').click();
+      assert.deepEqual(await bubble.locator('strong').allInnerTexts(), ['Personal data', 'Why we ask'], 'the tip of the question comes first');
+      assert.match(await bubble.innerText(), /The guide adds the access control check/);
+      await shot(p, 'help-tips-guided-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'help-tips-form');
+    await p.goto(formHelpTipsUrl);
+    await step('look.help tips in a form: the help of a field is in its "?" tip', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const field = p.locator('[data-field="Applicant.monthly income"]');
+      await field.waitFor();
+      assert.equal(await field.locator('.wz-field-help').count(), 0);
+      await field.locator('.wz-tip-btn').click();
+      assert.equal(await p.locator('.wz-tip strong').innerText(), 'each month');
+      assert.equal(await p.locator('[data-field="Applicant.credit score"] .wz-term').count(), 0, 'a tip does not mark the terms of the glossary');
+      await shot(p, 'help-tips-form-1280', false);
     });
     await ctx.close();
   }

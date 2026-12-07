@@ -69,6 +69,10 @@ Put the words that a user may not know in `glossary`, with a short meaning in pl
 `source`: `payee: The person or company that is to get the money.` The page marks a term (any case,
 whole words) the first time it is on a page. Add other forms (plural, singular) in `also`.
 
+`look.help` sets where the longer help goes: `inline` (default, in the page), `tips` (into the "?" tips;
+good for users who know the subject) or, in guided mode only, `panel` (a panel at the side on a wide
+screen; good for long guidance that users read while they answer).
+
 ## Form mode
 
 A good form sidecar for the sample model `loan-pre-approval.dmn`:

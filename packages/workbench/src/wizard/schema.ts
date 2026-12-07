@@ -79,6 +79,14 @@ const glossary: KeyNode = {
   },
 };
 
+/** The key `look`: how the page looks. */
+const look = (guided: boolean): KeyNode =>
+  map('How the page looks. All keys are optional.', {
+    help: guided
+      ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", the conditions and the details are in a panel at the side of the card, on a wide screen.', { values: ['inline', 'tips', 'panel'] })
+      : text('Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its "?" tip; a format hint stays under the field.', { values: ['inline', 'tips'] }),
+  });
+
 const resultCopy = (doc: string) => map(doc, {
   tip: tipNode('next to the title of this result'),
   tone: text('The colour of the result: positive (green), caution (amber), negative (red) or neutral.', { values: TONES }),
@@ -166,6 +174,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
   language,
   labels,
   glossary,
+  look: look(false),
   navigation: map('The step bar and the text "Step 2 of 3". Both keys are optional.', {
     style: text('steps (default): the step bar above each step. none: no step bar.', { values: ['steps', 'none'] }),
     progress: text('steps (default): "Step 2 of 3" above the title of a step. none: no text.', { values: ['steps', 'none'] }),
@@ -303,6 +312,7 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
       }),
     },
   }),
+  look: look(true),
   export: exportNode(true),
   adr: map('Texts for the decision record.', {
     scopeBoundary: need('What the record covers and what it does not.'),

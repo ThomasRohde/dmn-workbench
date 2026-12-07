@@ -86,7 +86,10 @@ Phase 2, help (in progress, for version 1.8.0):
    breaks, links). A link opens in a new tab; in a sandboxed frame the tip shows the address and Copy.
 2. Done: `glossary` (terms marked once on each page, a tip for each, `source`, `also`) and Markdown in
    the other help texts. Not marked: the words of a choice, a label, a link or a tip.
-3. Next: `look.help: tips | panel | inline`.
+3. Done: `look.help: inline | tips | panel`. Guided `tips`: "Why we ask" and its source go into the
+   tip of the title. Guided `panel`: the help is in a panel at the side at 1280 px or more (narrower:
+   as `inline`). Form `tips`: the help of a field, a group or a list goes into its tip. A form with
+   `panel` gets a warning. The PSD2 example uses `panel`.
 
 Later phases: 3 pages (`inputs`, `only`, `blocks`, `showIf`); 4 look and choices (theme tokens,
 layouts, `display`, icons, logo); 5 the basic contract, typed answers in guided mode, hub, conversation.
