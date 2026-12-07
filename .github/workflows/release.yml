@@ -131,3 +131,18 @@ jobs:
           files=("DMN-Workbench-${GITHUB_REF_NAME#v}-x86_64.AppImage" "DMN-Workbench-${GITHUB_REF_NAME#v}-amd64.deb" latest-linux.yml)
           if [ -f latest-linux.yml.sig ]; then files+=(latest-linux.yml.sig); fi
           gh release upload "$GITHUB_REF_NAME" "${files[@]}"
+
+  # The web page has the zip file of the newest release, so it must be built again now. A run that the workflow
+  # "Tag a new version" starts does not start the workflow Pages by itself: start it here.
+  page:
+    name: Build the web page again
+    needs: [release, chatgpt, installer, linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the workflow Pages on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
