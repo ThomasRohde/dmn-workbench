@@ -96,6 +96,11 @@ writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), lookOf('t
 const helpTipsUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-help-tips.html');
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nlook:\n  help: tips\n`);
 const formHelpTipsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-help-tips.html');
+// The glossary marks a term in the order that the user reads: the intro of a step before the help of a field.
+const glossaryOrderYaml = text('loan-pre-approval.wizard.yaml').replace('    title: The applicant\n', '    title: The applicant\n    intro: Have the credit report of the applicant ready.\n');
+assert.ok(glossaryOrderYaml.includes('Have the credit report'));
+writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), glossaryOrderYaml);
+const glossaryOrderUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-glossary-order.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -773,6 +778,16 @@ try {
       assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'a term does not put the focus in the field');
       await shot(p, 'glossary-form-field-1280', false);
     });
+    await p.goto(glossaryOrderUrl);
+    await step('glossary in a form: the intro of a step is marked before the help of a field', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      assert.deepEqual(await p.locator('.wz-step-head .wz-term').allInnerTexts(), ['credit report']);
+      assert.equal(await p.locator('[data-field="Applicant.credit score"] .wz-term').count(), 0);
+    });
     await ctx.close();
   }
 
@@ -798,8 +813,23 @@ try {
       assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no sideways scroll');
       await shot(p, 'help-panel-1440', false);
     });
+    await step('look.help panel: a new width keeps the boxes that the user ticked and did not confirm', async () => {
+      for (const a of ['no', 'dashboard']) await p.locator(`[data-option="${a}"]`).click();
+      const box = p.locator('input.wz-check').first();
+      const id = await box.getAttribute('value');
+      await box.check();
+      await p.setViewportSize({ width: 1000, height: 900 });
+      await panel.waitFor({ state: 'detached' });
+      assert.equal(await p.locator(`input.wz-check[value="${id}"]`).isChecked(), true, 'the box is still ticked');
+      assert.equal(await p.locator('[data-action="confirm"]').isEnabled(), true);
+      assert.equal(await p.evaluate(() => document.activeElement?.closest('[data-option]')?.dataset.option), id, 'the focus stays on the box');
+      await p.setViewportSize({ width: 1440, height: 900 });
+      await panel.waitFor();
+      assert.equal(await p.locator(`input.wz-check[value="${id}"]`).isChecked(), true);
+      await p.locator(`input.wz-check[value="${id}"]`).uncheck();
+    });
     await step('look.help panel: the details are open in the panel; a narrow screen has the help in the card', async () => {
-      for (const a of ['no', 'dashboard', 'none']) await p.locator(`[data-option="${a}"]`).click();
+      await p.locator('[data-option="none"]').click();
       assert.equal(await questionOf(p), 'gate-feasibility');
       assert.equal(await p.locator('.wz-question .wz-details').count(), 0);
       assert.equal(await panel.locator('.wz-panel-more .wz-h3').innerText(), 'Details and evidence');
@@ -810,7 +840,7 @@ try {
       assert.equal(await panel.count(), 0);
       assert.equal(await p.locator('.wz-question .wz-details').count(), 1);
       assert.doesNotMatch(await p.locator('.wz-body').getAttribute('class'), /wz-wide/);
-      assert.notEqual(await p.evaluate(() => document.activeElement?.classList.contains('wz-title')), true, 'a new width does not move the focus to the title');
+      assert.equal(await p.evaluate(() => document.activeElement?.dataset.option), 'met', 'a new width keeps the focus on the same answer');
       await p.setViewportSize({ width: 1280, height: 900 });
       await panel.waitFor();
       assert.equal(await questionOf(p), 'gate-feasibility', 'the answers stay');

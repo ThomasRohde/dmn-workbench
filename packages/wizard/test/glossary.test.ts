@@ -5,6 +5,7 @@
 import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { findTerms, glossaryOf, type GlossaryEntry } from '../src/glossary';
+import { aroundOf, parseInline } from '../src/md';
 import { loadSidecar, validateWizard } from '../src/sidecar';
 import type { FormSidecar } from '../src/types';
 import { LOAN_DMN, LOAN_YAML, REPORT_DMN, REPORT_YAML, api } from './helpers';
@@ -36,6 +37,21 @@ describe('the terms in a text', () => {
     expect(findTerms('𠮷田氏', name)).toEqual([]);
     expect(findTerms('Mr 𠮷田 came.', name).map((f) => [f.start, f.end])).toEqual([[3, 6]]);
     expect(findTerms('𠮷payee', entries)).toEqual([]);
+  });
+
+  it('are whole words of the visible text, also when a mark splits a word', () => {
+    expect(found('payee')).toEqual(['payee=payee']);
+    expect(findTerms('payee', entries, { after: 's' })).toEqual([]);
+    expect(findTerms('s then payee', entries, { before: 'e' }).map((f) => [f.start, f.end])).toEqual([[7, 12]]);
+    expect(findTerms('payee', entries, { before: 'x' })).toEqual([]);
+    expect(findTerms('payee', entries, { before: ' ', after: '.' }).map((f) => f.entry.term)).toEqual(['payee']);
+    // the characters next to each part of "**payee**s then payee"
+    const nodes = parseInline('**payee**s then payee');
+    expect(aroundOf(nodes, 0)).toEqual({ before: '', after: 's' });
+    expect(aroundOf(nodes, 1)).toEqual({ before: 'e', after: '' });
+    const inner = nodes[0].t === 'b' ? nodes[0].c : [];
+    expect(aroundOf(inner, 0, aroundOf(nodes, 0))).toEqual({ before: '', after: 's' });
+    expect(aroundOf(parseInline('a 𠮷*x*'), 1)).toEqual({ before: '𠮷', after: '' });
   });
 
   it('can be words with signs that a pattern uses', () => {

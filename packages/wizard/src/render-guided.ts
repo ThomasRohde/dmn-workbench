@@ -46,9 +46,12 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
   let first = true;
+  /** Boxes that the user ticked and did not confirm yet: they stay when the page is drawn again for a new width. */
+  let pending: { key: string; ids: string[] } | null = null;
 
   const act = (fn: () => { ok: boolean; problem?: string } | boolean | void) => {
     notice = null;
+    pending = null;
     const out = fn();
     if (out && typeof out === 'object' && !out.ok) {
       notice = out.problem ?? L.rejected;
@@ -221,11 +224,16 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const multipleChoices = (v: QuestionView) => {
     const dynamic = v.options.filter((o) => o.source === 'dynamic');
     const fixed = v.options.filter((o) => o.source !== 'dynamic');
-    const before = Array.isArray(v.previousAnswer) ? v.previousAnswer : [];
+    const key = `${wizard.cursor}:${v.key}`;
+    const before = pending?.key === key ? pending.ids : Array.isArray(v.previousAnswer) ? v.previousAnswer : [];
     const confirm = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm', disabled: !before.length }, L.confirm, icon('chevron'));
     const boxes = dynamic.map((o) => {
       const input = h('input', { type: 'checkbox', class: 'wz-check', value: o.id, checked: before.includes(o.id) });
-      input.addEventListener('change', () => (confirm.disabled = !boxes.some((b) => b.input.checked)));
+      input.addEventListener('change', () => {
+        const ids = boxes.filter((b) => b.input.checked).map((b) => b.input.value);
+        pending = { key, ids };
+        confirm.disabled = !ids.length;
+      });
       return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null)), o) };
     });
     confirm.addEventListener('click', () => act(() => wizard.answer(boxes.filter((b) => b.input.checked).map((b) => b.input.value))));
@@ -448,10 +456,16 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, body, { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
   };
 
-  // The screen became wider or narrower than the panel needs: draw the page again, with no move of the focus.
+  // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,
+  // and the focus stays on the same answer.
   const onWide = () => {
+    const active = document.activeElement;
+    const option = active && root.contains(active) ? active.closest<HTMLElement>('[data-option]')?.dataset.option : undefined;
     first = true;
     draw();
+    if (option === undefined) return;
+    const again = [...root.querySelectorAll<HTMLElement>('[data-option]')].find((el) => el.dataset.option === option);
+    (again?.querySelector<HTMLElement>('input') ?? again)?.focus();
   };
   wide?.addEventListener?.('change', onWide);
   const stop = wizard.subscribe(draw);
