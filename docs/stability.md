@@ -84,6 +84,7 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 | Desktop app for Windows | The installer of each release, with the MCP server for an assistant. The installer is not signed: Windows shows a warning. Since version 1.1 the app updates itself: each release has the update list `latest.yml` and the installer under the name `DMN-Workbench-Setup-<version>.exe`, so that an app of an older 1.x version finds it. |
 | Desktop app for Linux (x64), since version 1.1 | The AppImage and the deb package of each release. The AppImage updates itself, with the update list `latest-linux.yml`. Tests start the app on Linux, but the project has no Linux computer where a person looks at it. |
 | ChatGPT desktop plugin, since version 1.2 | Preview outside the 1.x stability promise. Any version may change or remove this host with an entry in the changelog. |
+| Claude desktop extension and Claude plugin, since version 1.4 | Preview outside the 1.x stability promise. Any version may change or remove this host with an entry in the changelog. |
 | A browser, Microsoft Teams, SharePoint | The built wizard (see above). |
 
 ## What is not promised
@@ -103,7 +104,10 @@ These are the limits that a new user meets first. The full list is in [TODO.md](
 - **ChatGPT desktop preview.** The folder of the model is its workspace: Save writes the model, its tests and
   its wizard sidecar, a model can import the models of that folder (not of the folders below it), and Export
   writes its files there. The assistant lists, opens and makes models in that folder only. It is a preview:
-  this document makes no promise for it in 1.x. See the [host guide](../packages/host-chatgpt/README.md).
+  this document makes no promise for it in 1.x. See the [host guide](../packages/host-chat/README.md).
+- **Claude desktop preview.** The same functions and limits as the ChatGPT desktop preview, without the
+  entry from a file viewer. It is a preview: this document makes no promise for it in 1.x. See
+  [claude-desktop.md](claude-desktop.md).
 - **FEEL and DMN.** The engine passes the DMN TCK at level 3 except for 20 results. 14 of them need Java
   functions. Java and PMML functions are kept in the file but not evaluated. A structure with a missing
   field fits its type (the field counts as null), where the standard asks for null.

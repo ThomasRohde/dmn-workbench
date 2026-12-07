@@ -16,36 +16,40 @@ const frame = await build({
 const frameDoc = (await readFile(resolve(here, '../workbench/src/wizard-frame.html'), 'utf8'))
   .replace('<script src="wizard-frame.js"></script>', () => '<script>' + frame.outputFiles[0].text.replace(/<\/script/gi, '<\\/script') + '</script>');
 if (!frameDoc.includes('DmnWizardFrame')) throw new Error('The script of the wizard preview frame is not in its page.');
-const browser = await build({
-  ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
-  target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
-  alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
-  loader: { '.otf': 'dataurl' },
-  define: {
-    __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
-      name: 'ChatGPT', icon: 'chat', readOnlyCompanions: false,
-      howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
-    }),
-  },
-  plugins: [{
-    name: 'chatgpt-host-api',
-    setup(builder) {
-      // Only replace the workbench API module. The engine has its own api.ts.
-      const api = resolve(here, '../workbench/src/api');
-      builder.onResolve({ filter: /\/api$/ }, args =>
-        resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
-      const doc = resolve(here, '../workbench/src/wizard-frame-doc');
-      builder.onResolve({ filter: /\/wizard-frame-doc$/ }, args =>
-        resolve(args.resolveDir, args.path) === doc ? { path: doc, namespace: 'wizard-frame-doc' } : undefined);
-      builder.onLoad({ filter: /.*/, namespace: 'wizard-frame-doc' }, () =>
-        ({ contents: 'export const wizardFrameDoc = ' + JSON.stringify(frameDoc) + ';', loader: 'js' }));
-    },
-  }],
-});
-const js = browser.outputFiles.find(f => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
-const css = browser.outputFiles.find(f => f.path.endsWith('.css')).text;
+// One page for each chat host: the name of the assistant is in menu labels and request texts, which are made when the page loads.
 const template = await readFile(resolve(here, 'src/editor.html'), 'utf8');
-const html = template.replace('/* WORKBENCH_CSS */', () => css).replace('/* WORKBENCH_JS */', () => js);
+async function buildPage(hostName) {
+  const browser = await build({
+    ...shared, entryPoints: ['../workbench/src/main.tsx'], outfile: 'editor.js', write: false,
+    target: 'es2022', format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
+    alias: { 'dockview-core': resolve(here, '../../node_modules/dockview-core/dist/dockview-core.js') },
+    loader: { '.otf': 'dataurl' },
+    define: {
+      __ENGINE__: '"real"', __WORKBENCH_CHAT_HOST__: JSON.stringify({
+        name: hostName, icon: 'chat', readOnlyCompanions: false,
+        howToRead: '- Use the DMN Workbench MCP tools for the editorId in this request. Read get_model_summary and inspect the relevant rule or element before proposing.',
+      }),
+    },
+    plugins: [{
+      name: 'chat-host-api',
+      setup(builder) {
+        // Only replace the workbench API module. The engine has its own api.ts.
+        const api = resolve(here, '../workbench/src/api');
+        builder.onResolve({ filter: /\/api$/ }, args =>
+          resolve(args.resolveDir, args.path) === api ? { path: resolve(here, 'src/api.ts') } : undefined);
+        const doc = resolve(here, '../workbench/src/wizard-frame-doc');
+        builder.onResolve({ filter: /\/wizard-frame-doc$/ }, args =>
+          resolve(args.resolveDir, args.path) === doc ? { path: doc, namespace: 'wizard-frame-doc' } : undefined);
+        builder.onLoad({ filter: /.*/, namespace: 'wizard-frame-doc' }, () =>
+          ({ contents: 'export const wizardFrameDoc = ' + JSON.stringify(frameDoc) + ';', loader: 'js' }));
+      },
+    }],
+  });
+  const js = browser.outputFiles.find(f => f.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
+  const css = browser.outputFiles.find(f => f.path.endsWith('.css')).text;
+  return template.replace('/* WORKBENCH_CSS */', () => css).replace('/* WORKBENCH_JS */', () => js);
+}
+const [html, claudeHtml] = await Promise.all([buildPage('ChatGPT'), buildPage('Claude')]);
 const digest = value => createHash('sha256').update(value).digest('hex').slice(0, 12);
 await writeFile(resolve(dist, 'editor.html'), html);
 await build({
@@ -131,6 +135,23 @@ await writeFile(resolve(plugin, '.mcp.json'), JSON.stringify({
   mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
 }, null, 2));
 
+// The extension for the Claude desktop app (.mcpb): the same server, with the page that says "Claude".
+const claude = resolve(dist, 'claude-extension');
+const claudeFiles = ['manifest.json', 'icon.png', ...[
+  'server.mjs', 'editor.html', ...compilerFiles.map(name => 'wizard/' + name), ...previewFiles.map(name => 'preview/' + name), ...Array.from(skillFiles.keys(), file => 'skills/' + file),
+].map(file => 'dist/' + file)];
+if (!preview) {
+  await rm(claude, { recursive: true, force: true });
+  await mkdir(resolve(claude, 'dist'), { recursive: true });
+  await copyFile(resolve(here, 'claude/manifest.json'), resolve(claude, 'manifest.json'));
+  await copyFile(resolve(here, '../host-desktop/build/icon.png'), resolve(claude, 'icon.png'));
+  await copyFile(resolve(dist, 'server.mjs'), resolve(claude, 'dist/server.mjs'));
+  await writeFile(resolve(claude, 'dist/editor.html'), claudeHtml);
+  await copySkills(resolve(claude, 'dist'));
+  await copyCompiler(resolve(claude, 'dist'));
+  await copyPreview(resolve(claude, 'dist'));
+}
+
 if (process.argv.includes('--pack')) {
   if (preview) throw new Error('Release archives require the release marketplace.');
   const zip = resolve(dist, 'dmn-workbench-chatgpt-v' + version + '.zip');
@@ -145,4 +166,14 @@ if (process.argv.includes('--pack')) {
     await rename(temp, zip);
   } finally { await rm(temp, { force: true }); }
   console.log(zip);
+  // An .mcpb file is a zip file with manifest.json at its top.
+  const bundle = resolve(dist, 'dmn-workbench-claude-v' + version + '.mcpb');
+  const tempBundle = bundle + '.new.zip';
+  await rm(tempBundle, { force: true });
+  try {
+    if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', tempBundle, ...claudeFiles], { cwd: claude });
+    else execFileSync('zip', ['-q', '-X', tempBundle, ...claudeFiles], { cwd: claude });
+    await rename(tempBundle, bundle);
+  } finally { await rm(tempBundle, { force: true }); }
+  console.log(bundle);
 }

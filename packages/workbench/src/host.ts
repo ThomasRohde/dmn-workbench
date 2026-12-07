@@ -20,3 +20,4 @@ export async function switchEditorDocument(model: string) {
     info: info && { ...info, workspace: model } });
   await openFile(model);
 }
+export { chatName } from './chat-name';

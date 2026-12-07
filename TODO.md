@@ -14,6 +14,30 @@ have their tags. Versions 0.5.0, 0.5.1, 0.5.2, 0.5.3, 0.6.0, 0.7.0, 0.8.0, 0.8.1
 
 Release from 1.3.0 on: merge a version pull request. When the checks of `main` pass, the workflow "Tag a new version" (`.github/workflows/tag.yml`) makes the tag and starts the release. No command by hand is necessary. The first release after 1.3.0 is the first real use of that workflow: watch it.
 
+## Claude desktop preview
+
+Thomas (7 December 2026): support the Claude desktop app, as the Copilot app and the ChatGPT app. Study:
+https://claude.ai/artifact/LXchejV6z9jX4rXJeS6zbM (project file `design/claude-desktop-host-study.html`). Done:
+`packages/host-chatgpt` is `packages/host-chat` and builds both hosts; the release has
+`dmn-workbench-claude-v<VERSION>.mcpb`; the repository is a Claude plugin marketplace with the six skills
+(`claude-plugin`, a checked copy); docs in `docs/claude-desktop.md`.
+
+- Thomas checked a test build in the real Claude desktop app on Windows (7 December 2026): the page shows, the
+  loan example opens, Save works with no permission question, the live wizard shows, Ask works. His notes led
+  to two changes: the page asks for full screen itself (the app shows a small card first), and Ask says that
+  the request is in the chat input (the app does not send a message of a page; the user presses Enter).
+  Not checked in the real app: the build with these two changes. If more than one workbench card is in a chat,
+  each one asks for full screen when the chat opens: look at this.
+- Computer use cannot control the Claude desktop app. A check in the real app needs Thomas. The automatic test
+  (`npm run test:claude -w @dmn-workbench/host-chat`) uses a host of the MCP Apps standard only.
+- The Claude desktop app shows only the tools for the assistant to a chat; the tools of the page
+  (`visibility: app`) are hidden, as they must be (seen on 7 December 2026 with a test build).
+- The Claude plugin has no server. To add one (for Cowork and Claude Code), the built server must be in the
+  repository or on npm.
+- The `.mcpb` file has no signature (`mcpb sign`). An organization can demand one.
+- The data folder is `~/.dmn-workbench/chatgpt` for both chat hosts. A neutral name needs a move of the files.
+- The icon of the manifest is the icon of the desktop app (512 pixels).
+
 ## ChatGPT desktop preview
 
 Thomas (6 December 2026): the plugin gets the same functions as the Copilot canvas and the desktop app. That is

@@ -1,5 +1,5 @@
 {
-  "name": "@dmn-workbench/host-chatgpt",
+  "name": "@dmn-workbench/host-chat",
   "version": "1.3.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,8 @@
     "pack:release": "node build.mjs --pack",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:browser": "node test/loan.mjs"
+    "test:browser": "node test/loan.mjs",
+    "test:claude": "node test/claude.mjs"
   },
   "dependencies": {
     "@dmn-workbench/host-core": "*",

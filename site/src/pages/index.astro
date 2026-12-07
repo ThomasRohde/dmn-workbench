@@ -16,6 +16,7 @@ import tests from '../assets/shots/tests.png';
 import coverage from '../assets/shots/coverage.png';
 import desktop from '../assets/shots/desktop.png';
 import chatgptLoan from '../assets/shots/chatgpt-loan.png';
+import claudeLoan from '../assets/shots/claude-loan.png';
 import examplePsd2 from '../assets/shots/example-psd2.png';
 import examplePsd2Wizard from '../assets/shots/example-psd2-wizard.png';
 import exampleDr from '../assets/shots/example-dr.png';
@@ -25,6 +26,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const download = `${base}download/${release.file}`;
 const repo = 'https://github.com/ThomasRohde/dmn-workbench';
 const chatgptDownload = release.chatgptFile ? `${repo}/releases/download/${release.tag}/${release.chatgptFile}` : `${repo}/releases`;
+const claudeDownload = release.claudeFile ? `${repo}/releases/download/${release.tag}/${release.claudeFile}` : `${repo}/releases`;
 const sizeKb = Math.round(release.bytes / 1024);
 // The desktop app for Windows came with version 0.5.0. Its installer is a file of the release on GitHub.
 const [major, minor] = release.version.split('.').map(Number);
@@ -35,7 +37,7 @@ const installer = hasDesktop ? `${repo}/releases/download/${release.tag}/${insta
 const hasLinux = release.released && (major > 1 || (major === 1 && minor >= 1));
 const linuxFile = (ending: string) => `${repo}/releases/download/${release.tag}/DMN-Workbench-${release.version}-${ending}`;
 const title = 'DMN Workbench: build, test and manage decision models';
-const description = 'Build and test DMN 1.6 decision models in GitHub Copilot, ChatGPT desktop or the standalone desktop app. Review proposed changes and save them to your model.';
+const description = 'Build and test DMN 1.6 decision models in GitHub Copilot, Claude desktop, ChatGPT desktop or the standalone desktop app. Review proposed changes and save them to your model.';
 const og = await getImage({ src: tiles, format: 'png', width: 1200 });
 const ogUrl = new URL(og.src, Astro.site).href;
 const pageUrl = new URL(base, Astro.site).href;
@@ -155,7 +157,7 @@ const hitPolicies = [
             Get the Windows app
           </a>
         </div>
-        <p class="cta-note">Version {release.version}. <a href="#install">Install the Copilot canvas</a> ({sizeKb} KB), get the <a href="#desktop">standalone desktop app</a>, or <a href="#chatgpt">open your models in ChatGPT desktop</a>. MIT licence.</p>
+        <p class="cta-note">Version {release.version}. <a href="#install">Install the Copilot canvas</a> ({sizeKb} KB), get the <a href="#desktop">standalone desktop app</a>, or open your models in <a href="#claude">Claude desktop</a> or <a href="#chatgpt">ChatGPT desktop</a>. MIT licence.</p>
       </div>
       <div class="wrap hero-shot">
         <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
@@ -473,7 +475,7 @@ const hitPolicies = [
         <div class="way">
           <div class="way-text">
             <h3>Install the desktop plugin</h3>
-            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chatgpt#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
+            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chat#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
           </div>
           <div class="way-code">
             <pre aria-label="Install the ChatGPT plugin"><code>{`codex plugin marketplace add .
@@ -490,6 +492,28 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
         </ol>
         <div class="desk-shot">
           <Shot src={chatgptLoan} alt="The loan workbench reviewing a ChatGPT proposal. The credit-risk threshold is 721, the new rule note reads Manual underwriting review, and the proposal offers Accept and Reject." />
+        </div>
+      </div>
+    </section>
+
+    <section class="examples" id="claude" aria-labelledby="claude-title">
+      <div class="wrap">
+        <p class="kicker">Claude desktop preview</p>
+        <h2 id="claude-title">Open your DMN models in Claude</h2>
+        <p class="section-lead">Ask Claude to <strong>open DMN Workbench</strong>. The workbench shows in the chat and takes the whole window. Choose <strong>Open model</strong> to browse your folders or enter a full path, <strong>Recent models</strong> for a file you have worked on, or <strong>Loan pre-approval</strong> for the bundled example.</p>
+        <div class="way">
+          <div class="way-text">
+            <h3>Install the extension</h3>
+            <p>{release.claudeFile ? <>Download the <a href={claudeDownload}>Claude extension (.mcpb)</a>.</> : <>The extension file will be available on <a href={claudeDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chat#build-and-package-from-source`}>build it from source</a>.</>} Double-click the file, or drag it into the Claude desktop app, and choose <strong>Install</strong>. Node.js comes with the app, so there is nothing else to install. When Claude asks if it can use DMN Workbench, choose <strong>Always allow</strong>: the page calls its own tools often.</p>
+          </div>
+          <div class="way-text">
+            <h3>Add the skills</h3>
+            <p>The six skills tell Claude how to model, write FEEL, write test cases and build a model from a policy text. The extension gives them to Claude through its server. To have them as Claude skills too, also in Cowork and Claude Code, open <strong>Customize</strong>, <strong>Plugins</strong>, add the marketplace <code>ThomasRohde/dmn-workbench</code> and install <strong>dmn-workbench</strong>.</p>
+          </div>
+        </div>
+        <p>The folder of the model is the workspace, as in the ChatGPT plugin. <strong>Save</strong> writes the model, its test cases and its wizard there. Claude can propose changes to all three. You accept or reject each proposal, and only you save.</p>
+        <div class="desk-shot">
+          <Shot src={claudeLoan} alt="The loan workbench in the Claude host, reviewing a proposal of Claude. The proposal bar says Claude proposes: Document underwriting review, with Accept and Reject. The rule note reads Manual underwriting review." />
         </div>
       </div>
     </section>
@@ -626,7 +650,7 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
           <div>
             <h3>No Copilot app?</h3>
-            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, install the <a href="#chatgpt">ChatGPT desktop plugin</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
+            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, install the <a href="#claude">Claude desktop extension</a> or the <a href="#chatgpt">ChatGPT desktop plugin</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
           </div>
         </div>
       </div>
