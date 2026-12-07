@@ -150,6 +150,23 @@ describe('a part of an input on a page (only)', () => {
     expect(w.stepSummary(1)).toMatch(/1 driver/);
   });
 
+  it('a problem in a field with a dot in its name goes to the page that shows it', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tPerson">
+        <itemComponent name="age.years"><typeRef>number</typeRef></itemComponent>
+        <itemComponent name="name"><typeRef>string</typeRef></itemComponent>
+      </itemDefinition>
+      <inputData id="i" name="Person"><variable name="Person" typeRef="tPerson"/></inputData>
+      <decision id="d" name="Adult"><variable name="Adult"/>
+        <informationRequirement><requiredInput href="#i"/></informationRequirement>
+        <literalExpression><text>Person.name</text></literalExpression></decision></definitions>`;
+    const w = new FormWizard(api, api.parseDmn(xml).model!, { steps: [{ input: 'Person', only: ['age.years'] }, { input: 'Person', only: ['name'] }] });
+    w.setValue('Person', ['age.years'], 'many');
+    expect([...w.problemsOf(0).byLabel.keys()]).toEqual(['Person.age.years']);
+    expect([...w.problemsOf(1).byLabel.keys()]).toEqual([]);
+    expect(w.next().ok).toBe(false);
+  });
+
   it('example values of one page fill only the fields of that page', () => {
     const w = new FormWizard(api, fleet(), split);
     w.setExample({ values: { Fleet: { vehicles: [{ id: 'v9' }], drivers: [{ name: 'Bo' }] } } });

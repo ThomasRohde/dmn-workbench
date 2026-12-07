@@ -706,8 +706,23 @@ export class FormWizard {
     const byLabel = new Map<string, string[]>();
     const other: string[] = [];
     if (!step) return { byLabel, other };
-    /** A field of an input that is on more than one page (`only`) belongs to the page that shows it. */
-    const shows = (part: FormPart, segments: Segment[] | null) => !part.only || (!!segments && typeof segments[0] === 'string' && part.only.includes(segments[0]));
+    /**
+     * A field of an input that is on more than one page (`only`) belongs to the page that shows it. The engine
+     * path splits at every dot, so a field `age.years` arrives as two names: the longest name of a field wins.
+     */
+    const shows = (part: FormPart, segments: Segment[] | null) => {
+      if (!part.only) return true;
+      const names: string[] = [];
+      for (const x of segments ?? []) {
+        if (typeof x !== 'string') break;
+        names.push(x);
+      }
+      for (let n = names.length; n >= 1; n--) {
+        const name = names.slice(0, n).join('.');
+        if (part.root.children.some((c) => c.name === name)) return part.only.includes(name);
+      }
+      return false;
+    };
     /** A problem of a whole input with `only` pages goes to its first page. */
     const firstPage = (input: string) => this.plan.steps.findIndex((st) => st.parts.some((p) => p.input === input)) === stepIndex;
     for (const issue of this.evaluation.issues) {
