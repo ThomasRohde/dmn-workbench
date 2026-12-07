@@ -18002,7 +18002,7 @@ var PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-h
 var PLACEHOLDER_BASE = /^__[A-Z0-9_]+__\/?$/;
 var isFullAddress = (base) => /^https?:\/\/[^/]/i.test(base);
 function scriptBaseProblem(base) {
-  if (/[\s"'<>;,`\\]/.test(base)) return '"scriptBaseUrl" must not have a space, a quote, a comma, a semicolon, a backslash, "<" or ">".';
+  if (/[\s"'<>;,`\\]/.test(base)) return '"scriptBaseUrl" must not have a space, a quote, a backtick, a comma, a semicolon, a backslash, "<" or ">".';
   if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !isFullAddress(base)) return '"scriptBaseUrl" must be a path, a placeholder such as __SCRIPT_BASE__, or an address that starts with https:// or http://.';
   if (base.startsWith("//")) return '"scriptBaseUrl" must not start with "//". Give the full address with https://.';
   return "";

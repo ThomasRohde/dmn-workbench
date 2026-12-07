@@ -50,7 +50,7 @@ HTML file loads and what its own Content-Security-Policy allows.
 
 - A placeholder is two underscores, then capital letters, digits or underscores, then two underscores.
 - A sandboxed frame has no origin, so `'self'` allows nothing there. Give a full address for a sandboxed frame.
-- The address must not have a space, a quote, a comma, a semicolon or a backslash. The build refuses such
+- The address must not have a space, a quote, a backtick, a comma, a semicolon, a backslash, `<` or `>`. The build refuses such
   an address, because it would change the HTML or the policy.
 - The policy of the host page must allow the two addresses too. For SharePoint Online, put the files on
   the site itself (for example in Site Assets). The public CDN of SharePoint refuses a request without a
