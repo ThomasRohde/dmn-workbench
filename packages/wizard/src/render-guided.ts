@@ -134,7 +134,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         h('h3', { class: 'wz-h3' }, s.presentation.conditionsTitle),
         v.check && T.block('p', { class: 'wz-check-text' }, v.check.text),
         v.check?.conditions.length ? h('ul', { class: 'wz-list' }, v.check.conditions.map((c) => h('li', null, T.line(c)))) : null,
-        v.recovery && h('p', { class: 'wz-recovery' }, h('strong', null, `${L.recovery}: `), T.line(v.recovery.check)),
+        v.recovery && h('div', { class: 'wz-recovery' }, h('strong', null, `${L.recovery}: `), T.block('span', null, v.recovery.check)),
         T.block('p', { class: 'wz-help' }, v.help),
       ),
 
@@ -143,7 +143,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
             'section',
             { class: 'wz-lenses' },
             h('h3', { class: 'wz-h3' }, L.lenses),
-            h('dl', { class: 'wz-lens-list' }, v.lenses.map((l) => h('div', { class: 'wz-lens' }, h('dt', null, l.label), l.guidance ? h('dd', null, T.line(l.guidance)) : null))),
+            h('dl', { class: 'wz-lens-list' }, v.lenses.map((l) => h('div', { class: 'wz-lens' }, h('dt', null, l.label), l.guidance ? h('dd', null, T.block('span', null, l.guidance)) : null))),
           )
         : null,
     ];
