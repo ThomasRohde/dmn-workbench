@@ -136,6 +136,9 @@ describe('the message of a form wizard', () => {
     // a decision with a type in the model has it; a decision without one is "any" (the model does not say)
     expect(c.fields.decisions['Region factor']).toEqual({ label: 'Region factor', type: 'number', typeRef: 'number' });
     expect(c.fields.decisions['Fleet statistics'].type).toBe('any');
+    // the unit that the sidecar sets for a result (results.format) is in the field
+    expect(c.fields.decisions['Gross premium']).toMatchObject({ label: 'Premium for the whole policy', unit: 'EUR' });
+    expect(c.fields.decisions['Region factor'].unit).toBeUndefined();
     for (const [name, field] of Object.entries(c.fields.decisions)) expect(field.label, name).toBeTruthy();
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
   });

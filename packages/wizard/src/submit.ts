@@ -169,14 +169,19 @@ function fieldOfFormField(f: FormField): SubmitField {
   return out;
 }
 
-/** A value of the model by its type. `labelAt` gives the label of a field by the names that lead to it; without one, the label comes from the model. */
-function fieldOfType(types: Map<string, EngineItemDefinition>, def: TypeSource, label: string, labelAt: (names: string[]) => string | undefined, names: string[] = [], depth = 0): SubmitField {
+/**
+ * A value of the model by its type. `labelAt` gives the label of a field by the names that lead to it; without one,
+ * the label comes from the model. `unitAt` gives the unit that the sidecar sets for the value at those names.
+ */
+function fieldOfType(types: Map<string, EngineItemDefinition>, def: TypeSource, label: string, labelAt: (names: string[]) => string | undefined, unitAt: (names: string[]) => string | undefined = () => undefined, names: string[] = [], depth = 0): SubmitField {
   const t = resolveType(types, def);
   const out: SubmitField = { label, type: TYPE_OF[t.kind], ...(t.list ? { list: true as const } : {}), ...(def.typeRef ? { typeRef: def.typeRef } : {}) };
   if (t.kind === 'choice' && t.values) out.allowedValues = t.values;
+  const unit = unitAt(names);
+  if (unit) out.unit = unit;
   if (t.kind === 'group' && depth < 12) {
     out.fields = {};
-    for (const c of t.components) put(out.fields, c.name, fieldOfType(types, c, labelAt([...names, c.name]) ?? c.label ?? sentence(c.name), labelAt, [...names, c.name], depth + 1));
+    for (const c of t.components) put(out.fields, c.name, fieldOfType(types, c, labelAt([...names, c.name]) ?? c.label ?? sentence(c.name), labelAt, unitAt, [...names, c.name], depth + 1));
   }
   return out;
 }
@@ -241,7 +246,7 @@ export function formSubmitContent(wizard: FormWizard, options: { meta?: WizardMe
     const { element, source } = decisionSource(wizard, types, d as { id: string; name: string; qualifiedName?: string; modelNamespace?: string });
     const copy = s?.results?.decisions;
     const label = (copy && Object.prototype.hasOwnProperty.call(copy, d.name) ? copy[d.name].label : undefined) ?? element?.label ?? d.name;
-    put(fields.decisions, name, fieldOfType(types, source, label, (names) => wizard.labelAt([d.name, ...names])));
+    put(fields.decisions, name, fieldOfType(types, source, label, (names) => wizard.labelAt([d.name, ...names]), (names) => wizard.formatOf([d.name, ...names])?.unit));
   }
   for (const step of wizard.plan.steps) put(fields.inputs, step.input, { ...fieldOfFormField(step.root), label: step.title });
   return {
