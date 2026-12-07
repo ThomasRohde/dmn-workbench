@@ -10,7 +10,7 @@
 export * from './types';
 
 // Read and check a sidecar
-export { loadSidecar, parseSidecarYaml, validateWizard, formatProblems, hasErrors } from './sidecar';
+export { loadSidecar, parseSidecarYaml, validateWizard, formatProblems, hasErrors, applySidecarOverrides, overridesProblem } from './sidecar';
 export type { LoadedSidecar, ValidateInput, ValidatedWizard } from './sidecar';
 export { validateSidecarShape, checkSidecarAgainstModel, fieldNameProblem } from './validate';
 export type { ModelSource, Positions, ShapeResult } from './validate';

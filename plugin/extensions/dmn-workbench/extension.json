@@ -969,10 +969,14 @@
               "scriptBaseUrl": {
                 "type": "string",
                 "description": "Optional, with scripts \"external\": the address of the folder that will hold the two script files, for example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ . The Content-Security-Policy of the HTML file then allows exactly these two files. A placeholder such as __SCRIPT_BASE__ is written as it is. Without it, the HTML file loads the scripts from its own folder."
+              },
+              "sidecarOverrides": {
+                "type": "object",
+                "description": "Optional: values to put on the sidecar for this build only, for what depends on where the wizard is published. A map that is merged into the sidecar: a map is merged key by key, null removes a key, every other value (also a list) replaces. Example: { \"export\": { \"explicitActions\": [\"submit\"], \"submit\": { \"targetOrigin\": \"https://example.sharepoint.com\" } } }. The sidecar file and the workbench are not changed, and the result is checked as a whole."
               }
             }
           },
-          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and \"previewUrl\": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give \"scripts\": \"external\": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in \"scripts\". Give \"scriptBaseUrl\" with the address of the folder that will hold them."
+          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and \"previewUrl\": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give \"scripts\": \"external\": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in \"scripts\". Give \"scriptBaseUrl\" with the address of the folder that will hold them. Give \"sidecarOverrides\" to change values of the sidecar for this build only (for example the Submit target of the place where the wizard is published), without a change of the sidecar file."
         },
         {
           "name": "preview_wizard",

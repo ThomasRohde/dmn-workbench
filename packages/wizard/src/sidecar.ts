@@ -89,10 +89,62 @@ export function parseSidecarYaml(text: string): { data?: unknown; problems: Prob
   return { data, problems, positions };
 }
 
-/** Reads and checks the shape of a sidecar. Does not look at the DMN model (see `validateWizard`). */
-export function loadSidecar(yamlText: string): LoadedSidecar {
-  const parsed = parseSidecarYaml(yamlText);
+const isPlainMap = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+
+/** Says what is wrong with the overrides of a sidecar, or gives '' when they are plain data. */
+export function overridesProblem(overrides: unknown): string {
+  if (!isPlainMap(overrides)) return 'The sidecar overrides must be a map, for example { export: { submit: { targetOrigin: "https://example.sharepoint.com" } } }.';
+  const bad = (value: unknown, path: string, depth: number): string => {
+    if (depth > 50) return `The sidecar overrides are too deep at "${path}".`;
+    if (value === null || typeof value === 'string' || typeof value === 'boolean') return '';
+    if (typeof value === 'number') return Number.isFinite(value) ? '' : `The override "${path}" is not a number that can be used.`;
+    if (Array.isArray(value)) return value.map((v, i) => bad(v, `${path}[${i}]`, depth + 1)).find(Boolean) ?? '';
+    if (isPlainMap(value)) return Object.keys(value).map((k) => bad(value[k], path ? `${path}.${k}` : k, depth + 1)).find(Boolean) ?? '';
+    return `The override "${path}" must be text, a number, true, false, null, a list or a map.`;
+  };
+  return bad(overrides, '', 0);
+}
+
+/**
+ * Puts overrides on the data of a sidecar, by the rules of a JSON Merge Patch (RFC 7396):
+ * a map is merged key by key, `null` removes a key, and every other value (also a list) replaces what was there.
+ * Gives new data. The input is not changed.
+ */
+export function applySidecarOverrides(data: unknown, overrides: unknown): unknown {
+  const copy = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(copy);
+    if (!isPlainMap(value)) return value;
+    return merge({}, value);
+  };
+  const merge = (target: unknown, patch: unknown): unknown => {
+    if (!isPlainMap(patch)) return copy(patch);
+    const out: Record<string, unknown> = {};
+    // defineProperty: a key such as __proto__ becomes a normal own key and cannot change the prototype.
+    const set = (key: string, value: unknown) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    if (isPlainMap(target)) for (const key of Object.keys(target)) set(key, target[key]);
+    for (const key of Object.keys(patch)) {
+      if (patch[key] === null) delete out[key];
+      else set(key, merge(Object.prototype.hasOwnProperty.call(out, key) ? out[key] : undefined, patch[key]));
+    }
+    return out;
+  };
+  return merge(data, overrides);
+}
+
+/**
+ * Reads and checks the shape of a sidecar. Does not look at the DMN model (see `validateWizard`).
+ * `overrides`: values that are put on the sidecar after it is read and before it is checked (see `applySidecarOverrides`).
+ * `yamlText` can be left out when there are overrides: they are then the whole sidecar.
+ */
+export function loadSidecar(yamlText: string | undefined, overrides?: unknown): LoadedSidecar {
+  const parsed = yamlText === undefined ? { data: {} as unknown, problems: [] as Problem[], positions: new Map() as Positions } : parseSidecarYaml(yamlText);
   if (hasErrors(parsed.problems)) return { mode: 'form', problems: parsed.problems, positions: parsed.positions };
+  if (overrides !== undefined) {
+    const wrong = overridesProblem(overrides);
+    if (wrong) return { mode: 'form', problems: [...parsed.problems, { severity: 'error', path: 'sidecarOverrides', message: wrong }], positions: parsed.positions };
+    // An empty file is null: the overrides are then the sidecar.
+    parsed.data = applySidecarOverrides(parsed.data ?? {}, overrides);
+  }
   const shape = validateSidecarShape(parsed.data, parsed.positions);
   const problems = sortProblems([...parsed.problems, ...shape.problems]);
   return { sidecar: hasErrors(problems) ? undefined : (parsed.data as Sidecar), mode: shape.mode, problems, data: parsed.data, positions: parsed.positions };
@@ -101,6 +153,11 @@ export function loadSidecar(yamlText: string): LoadedSidecar {
 export interface ValidateInput extends ModelSource {
   /** The YAML text of the sidecar. Leave out for a form wizard without a sidecar. */
   sidecarText?: string;
+  /**
+   * Values to put on the sidecar before the check: a map that is merged into the sidecar (see `applySidecarOverrides`).
+   * A problem at a value that comes from here has no line number.
+   */
+  sidecarOverrides?: unknown;
 }
 
 export interface ValidatedWizard {
@@ -117,8 +174,8 @@ export function validateWizard(input: ValidateInput, engine: EngineApi): Validat
   let problems: Problem[] = [];
   let positions: Positions | undefined;
   let mode: WizardMode = 'form';
-  if (input.sidecarText !== undefined) {
-    const loaded = loadSidecar(input.sidecarText);
+  if (input.sidecarText !== undefined || input.sidecarOverrides !== undefined) {
+    const loaded = loadSidecar(input.sidecarText, input.sidecarOverrides);
     problems = loaded.problems;
     mode = loaded.mode;
     positions = loaded.positions;

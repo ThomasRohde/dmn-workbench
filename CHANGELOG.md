@@ -16,6 +16,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Sidecar values for one build.** The Submit target of a wizard depends on where it is published.
+  `compileWizard` takes `sidecarOverrides`, a map that is merged into the sidecar before the check
+  (`--overrides` on the command line, `sidecarOverrides` of `build_wizard`). A map is merged key by key, a
+  list replaces, and `null` removes a key. The sidecar file does not change.
+
 - **A wizard build without inline scripts.** SharePoint Online blocks every inline script, also in a frame
   that gets its content from `srcdoc`. `build_wizard` with `scripts: "external"` (and `compileWizard`, and
   `--scripts external` on the command line) writes the engine and the wizard program as two files next to

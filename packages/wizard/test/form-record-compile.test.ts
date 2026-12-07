@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { compileWizard, loadWizardAssets } from '../src/compile';
+import { compileWizard, loadWizardAssets, readOverrides } from '../src/compile';
 import { FormWizard, buildFormPlan, createFormWizard, parseAllowedValues, sentence } from '../src/form';
 import { formRecord, guidedRecord, recordFileName } from '../src/record';
 import { loadSidecar } from '../src/sidecar';
@@ -321,6 +321,50 @@ describe('the compiler', () => {
     expect(await compileWizard({ sidecarPath: yaml, builtAt: 5 as unknown as string })).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
     for (const empty of ['', '  ']) expect(await compileWizard({ sidecarPath: yaml, builtAt: empty }), JSON.stringify(empty)).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
   }, 30_000);
+
+  it('sidecar overrides are merged into the sidecar for one build, and the result is checked', async () => {
+    const yaml = fileURLToPath(new URL('../examples/loan-pre-approval.wizard.yaml', import.meta.url));
+    const sidecarOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]).sidecar;
+    const plain = sidecarOf((await compileWizard({ sidecarPath: yaml })).html!);
+    expect(plain.export).toEqual({ explicitActions: ['print'] });
+    const sidecarOverrides = { export: { explicitActions: ['print', 'submit'], submit: { targetOrigin: 'https://Example.sharepoint.com', label: 'Send' } }, presentation: { title: 'Loan check (SharePoint)' } };
+    const r = await compileWizard({ sidecarPath: yaml, sidecarOverrides });
+    expect(r.ok).toBe(true);
+    const merged = sidecarOf(r.html!);
+    // A list replaces, a map merges: the other keys of "presentation" stay.
+    expect(merged.export).toEqual(sidecarOverrides.export);
+    expect(merged.presentation).toEqual({ ...plain.presentation, title: 'Loan check (SharePoint)' });
+    expect({ ...merged, export: plain.export, presentation: plain.presentation }).toEqual(plain);
+    expect(r.html).toContain('<title>Loan check (SharePoint)</title>');
+    // null removes a key
+    expect(sidecarOf((await compileWizard({ sidecarPath: yaml, sidecarOverrides: { export: null } })).html!).export).toBeUndefined();
+    // The overrides are not changed, and the file is as it was
+    expect(sidecarOverrides.export.explicitActions).toEqual(['print', 'submit']);
+    expect(sidecarOf((await compileWizard({ sidecarPath: yaml })).html!)).toEqual(plain);
+    // The merged sidecar is checked: a wrong value gives a problem with its path, and no file
+    const bad = await compileWizard({ sidecarPath: yaml, sidecarOverrides: { export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com/sites/x' } } } });
+    expect(bad).toMatchObject({ ok: false, problems: [{ severity: 'error', path: 'export.submit.targetOrigin' }] });
+    expect(bad.html).toBeUndefined();
+    for (const wrong of [[], 'x', { a: () => 1 }, { a: Number.NaN }, { a: new Date() }]) expect(await compileWizard({ sidecarPath: yaml, sidecarOverrides: wrong as never }), JSON.stringify(wrong)).toMatchObject({ ok: false, problems: [{ path: 'sidecarOverrides' }] });
+    // A key such as __proto__ is a normal key: it gives a problem of the sidecar check and changes no prototype
+    await compileWizard({ sidecarPath: yaml, sidecarOverrides: JSON.parse('{"__proto__":{"polluted":true}}') });
+    expect(({} as { polluted?: boolean }).polluted).toBeUndefined();
+    // Without a sidecar, the overrides are the sidecar
+    const alone = await compileWizard({ dmnPath: loanPath, sidecarOverrides: { schemaVersion: 1, mode: 'form', presentation: { title: 'From overrides' } } });
+    expect(alone.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    expect(alone.html).toContain('<title>From overrides</title>');
+  }, 30_000);
+
+  it('reads overrides for the command line from JSON text or from a file', () => {
+    expect(readOverrides('{"export":{"submit":{"targetOrigin":"*"}}}')).toEqual({ overrides: { export: { submit: { targetOrigin: '*' } } } });
+    const file = join(dir, 'overrides.yaml');
+    writeFileSync(file, 'export:\n  explicitActions: [submit]\n');
+    expect(readOverrides(file)).toEqual({ overrides: { export: { explicitActions: ['submit'] } } });
+    expect(readOverrides(join(dir, 'none.yaml')).error).toMatch(/does not exist/);
+    writeFileSync(file, '- a list\n');
+    expect(readOverrides(file).error).toMatch(/must be a map/);
+    expect(readOverrides('{ not json').error).toMatch(/cannot be read/);
+  });
 
   it('scripts: external gives an HTML file with no inline script, and two script files with a hash in the name', async () => {
     const assets = await loadWizardAssets();
