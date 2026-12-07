@@ -242,6 +242,15 @@ describe('form mode', () => {
     for (const part of ['# Loan pre-approval record', '**Status: Proposed.**', '| Date | 2026-12-01 |', '| Model file | loan-pre-approval.dmn |', '| Guidance version | 1.0 |', '**The loan can be pre-approved** (Pre-approval: `Approved`)', '- Credit risk: **Medium**', 'Rule 2: Credit score `[620..720)` and Age `>= 25` → `"Medium"`', '- Monthly income: 5200 DKK', '- Employment: Employed', 'Not a credit decision.']) expect(text).toContain(part);
   });
 
+  it('keeps the small Markdown of a result message, and escapes the rest', () => {
+    const s = loanSidecar();
+    s.results!.values!.Approved.message = 'You can **continue**, see [the guide](https://example.org/a(b)).\n\n- Bring *two* papers\n- Sign | date';
+    const w = createFormWizard(api, LOAN_DMN, s);
+    for (const [k, v] of Object.entries({ amount: '180000', rate: '0.041', months: '240' })) w.setValue('Loan request', [k], v);
+    for (const [k, v] of Object.entries({ age: '34', 'monthly income': '5200', 'credit score': '668', employment: 'Employed' })) w.setValue('Applicant', [k], v);
+    expect(formRecord(w, { date })).toContain('You can **continue**, see [the guide](https://example.org/a%28b%29).\n\n- Bring *two* papers\n- Sign \\| date\n');
+  });
+
   it('says so when there is no result yet', () => {
     expect(formRecord(createFormWizard(api, LOAN_DMN), { date })).toContain('- Amount: _not given_');
     const xml = '<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n"><inputData id="i" name="X"><variable name="X" typeRef="number"/></inputData><decision id="d" name="Next"><variable name="Next"/><informationRequirement><requiredInput href="#i"/></informationRequirement><literalExpression><text>X + 1</text></literalExpression></decision></definitions>';
