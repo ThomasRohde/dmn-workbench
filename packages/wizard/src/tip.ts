@@ -82,9 +82,11 @@ function listen() {
     if (target && (current.bubble.contains(target) || current.button.contains(target))) return;
     current.close(false);
   });
-  const again = () => current && place(current);
-  window.addEventListener('resize', again);
-  window.addEventListener('scroll', again, { capture: true, passive: true });
+  window.addEventListener('resize', () => current && place(current));
+  window.addEventListener('scroll', (e) => {
+    // a long tip scrolls inside itself: that does not move it
+    if (current && !(e.target instanceof Node && current.bubble.contains(e.target))) place(current);
+  }, { capture: true, passive: true });
 }
 
 const GAP = 6;
@@ -103,6 +105,8 @@ function place(open: OpenTip) {
   const z = (open.zone?.() ?? button).getBoundingClientRect();
   const top = Math.min(z.top, b.top);
   const bottom = Math.max(z.bottom, b.bottom);
+  // the full height is measured with no limit: keep the place where the user scrolled to in the tip
+  const scrolled = bubble.scrollTop;
   bubble.style.maxHeight = '';
   const width = Math.min(bubble.offsetWidth || 320, vw - 2 * MARGIN);
   const height = bubble.offsetHeight;
@@ -119,6 +123,7 @@ function place(open: OpenTip) {
   const x = Math.max(MARGIN, Math.min(b.left + b.width / 2 - width / 2, vw - width - MARGIN));
   bubble.style.top = `${Math.round(y)}px`;
   bubble.style.left = `${Math.round(x)}px`;
+  bubble.scrollTop = scrolled;
   bubble.dataset.side = side;
 }
 

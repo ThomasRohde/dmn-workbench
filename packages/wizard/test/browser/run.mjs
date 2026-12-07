@@ -487,6 +487,21 @@ try {
       await noOverflow(p, 320);
       await shot(p, 'tips-guided-320', false);
     });
+    await step('tips: a long tip in a low window scrolls inside itself and stays where the user scrolled to', async () => {
+      await p.keyboard.press('Escape');
+      await p.setViewportSize({ width: 320, height: 220 });
+      const bubble = p.locator('.wz-tip');
+      await p.locator('.wz-title').scrollIntoViewIfNeeded();
+      await p.locator('.wz-title .wz-tip-btn').click();
+      await bubble.waitFor();
+      const [client, full] = await bubble.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+      assert.ok(full > client, `the tip is not cut (${client} of ${full})`);
+      const box = await bubble.boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.wheel(0, 80);
+      await p.waitForTimeout(300);
+      assert.ok((await bubble.evaluate((el) => el.scrollTop)) > 0, 'the tip keeps its scroll position');
+    });
     await ctx.close();
   }
 
