@@ -11,9 +11,12 @@ on:
   pull_request:
     paths: ['site/**', 'examples/**', '.github/workflows/pages.yml']
   # A run that starts from another workflow uses the workflow file and the source of main.
+  # This start works for a release from a tag that a person pushed.
   workflow_run:
     workflows: [Release]
     types: [completed]
+  # The last job of the workflow Release starts the page this way. A release that the workflow "Tag a new version"
+  # started does not give the start above (versions 1.4.0 and 1.5.0 showed it).
   workflow_dispatch:
 
 permissions:
