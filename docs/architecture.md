@@ -249,7 +249,7 @@ A host is the program around the workbench. It gives the page a place to run, an
 | `packages/host-canvas` | `src/extension.ts`: the canvas definition for the Copilot SDK, and the `AssistantPort` that sends a request to the Copilot session with `sendAndWait`. |
 | `packages/host-mcp` | `startMcpServer`: the agent actions as an MCP server, for a host without an assistant of its own (the desktop app). It is not part of the Copilot extension. See [mcp-server.md](mcp-server.md). |
 | `packages/host-chat` | Adapts the shared editor to a chat host of the MCP Apps standard, with the local-file and messaging methods of ChatGPT where the host has them, using the common MCP server, actions, skills and answer formats. It builds the ChatGPT plugin and the Claude extension (`.mcpb`). |
-| `claude-plugin` | The Claude plugin: the six skills, as a checked copy of `plugin/skills` and `packages/host-mcp/skills`. `.claude-plugin/marketplace.json` makes the repository a marketplace for Claude. |
+| `claude-plugin` | The Claude plugin: the seven skills, as a checked copy of `plugin/skills` and `packages/host-mcp/skills`. `.claude-plugin/marketplace.json` makes the repository a marketplace for Claude. |
 | `packages/host-desktop` | The desktop app for Windows and Linux (Electron): one main window with the workbench, a window for a view when the user asks for one, a start page, a menu, the automatic update, and the MCP server for an assistant. See [desktop-app.md](desktop-app.md). |
 
 A host calls `startWorkbench` with these options:

@@ -183,3 +183,4 @@ in `propose_change` or `propose_test_cases`, so that the canvas shows which requ
 - `feel`: the FEEL language in this workbench.
 - `dmn-tests`: test cases.
 - `wizard-sidecar`: the wizard and its sidecar file.
+- `executive-description`: describe the open model for executives, in plain British English.
