@@ -292,6 +292,58 @@ describe('the compiler', () => {
     expect(typeof (sandbox.E as { parseDmn: unknown }).parseDmn).toBe('function');
   }, 30_000);
 
+  it('scripts: external gives an HTML file with no inline script, and two script files with a hash in the name', async () => {
+    const assets = await loadWizardAssets();
+    const out = join(dir, 'ext', 'guided.html');
+    const r = await compileWizard({ sidecarPath, outPath: out, builtAt: 'x', scripts: 'external' });
+    expect(r.ok).toBe(true);
+    const html = readFileSync(out, 'utf8');
+    expect(r.scripts!.map((f) => f.role)).toEqual(['engine', 'runtime']);
+    for (const f of r.scripts!) {
+      expect(f.name).toMatch(/^dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/);
+      expect(f.url).toBe(f.name);
+      expect(readFileSync(f.path!, 'utf8')).toBe(f.text);
+      expect(f.path).toBe(join(dir, 'ext', f.name));
+      expect(html).toContain(`<script src="${f.name}"></script>`);
+    }
+    expect(r.scripts![0].text).toBe(assets.engineIife);
+    expect(r.scripts![1].text).toBe(assets.runtimeJs);
+    // The only script element with content is the data block, which is not a script that runs.
+    expect([...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)].filter((m) => m[2] && !m[1].includes('application/json'))).toEqual([]);
+    expect(html).toMatch(/script-src 'self'; style-src/);
+    expect(html).not.toMatch(/unsafe-inline|unsafe-eval/);
+    // The data is the same as in the file with inline scripts.
+    const data = (text: string) => /id="wizard-data">([\s\S]*?)<\/script>/.exec(text)![1];
+    expect(data(html)).toBe(data((await compileWizard({ sidecarPath, builtAt: 'x' })).html!));
+  }, 30_000);
+
+  it('scripts: external with a full address names exactly the two scripts in the policy', async () => {
+    const base = 'https://example.sharepoint.com/sites/team/SiteAssets/wizard';
+    const r = await compileWizard({ sidecarPath, builtAt: 'x', scripts: 'external', scriptBaseUrl: base });
+    const [engine, runtime] = r.scripts!;
+    expect(engine.url).toBe(`${base}/${engine.name}`);
+    expect(engine.path).toBeUndefined();
+    expect(r.html).toContain(`script-src ${engine.url} ${runtime.url}; style-src`);
+    expect(r.html).toContain(`<script src="${engine.url}"></script>\n<script src="${runtime.url}"></script>`);
+    // A placeholder is written as it is, for a later replace with the full address.
+    const p = await compileWizard({ sidecarPath, builtAt: 'x', scripts: 'external', scriptBaseUrl: '__SCRIPT_BASE__' });
+    expect(p.html).toContain(`script-src __SCRIPT_BASE__/${engine.name} __SCRIPT_BASE__/${runtime.name};`);
+    // A path: the scripts of the origin of the file.
+    const rel = await compileWizard({ sidecarPath, builtAt: 'x', scripts: 'external', scriptBaseUrl: '/sites/team/SiteAssets/' });
+    expect(rel.html).toContain(`script-src 'self';`);
+    expect(rel.html).toContain(`<script src="/sites/team/SiteAssets/${engine.name}"></script>`);
+  }, 30_000);
+
+  it('refuses a script address that could change the HTML or the policy', async () => {
+    for (const scriptBaseUrl of ['https://a.example/x; script-src *', 'https://a.example/"><script>', 'javascript:alert(1)', '//a.example/x', "a b", "'unsafe-inline'"]) {
+      const r = await compileWizard({ sidecarPath, scripts: 'external', scriptBaseUrl });
+      expect(r, scriptBaseUrl).toMatchObject({ ok: false, problems: [{ severity: 'error', path: 'scriptBaseUrl' }] });
+      expect(r.html).toBeUndefined();
+    }
+    expect(await compileWizard({ sidecarPath, scriptBaseUrl: 'https://a.example/' })).toMatchObject({ ok: false, problems: [{ path: 'scriptBaseUrl' }] });
+    expect(await compileWizard({ sidecarPath, scripts: 'outside' as 'external' })).toMatchObject({ ok: false, problems: [{ path: 'scripts' }] });
+  }, 30_000);
+
   it('builds a form wizard from a DMN file alone', async () => {
     const r = await compileWizard({ dmnPath: loanPath });
     expect(r).toMatchObject({ ok: true, mode: 'form' });

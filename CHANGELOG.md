@@ -6,6 +6,18 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A wizard build without inline scripts.** SharePoint Online blocks every inline script, also in a frame
+  that gets its content from `srcdoc`. `build_wizard` with `scripts: "external"` (and `compileWizard`, and
+  `--scripts external` on the command line) writes the engine and the wizard program as two files next to
+  the HTML file: `dmn-wizard-engine.<hash>.js` and `dmn-wizard-runtime.<hash>.js`. The name has a hash of
+  the content. `scriptBaseUrl` is the address of the folder that will hold them: the HTML file loads the
+  scripts from there, and its Content-Security-Policy allows exactly these two files. A placeholder such
+  as `__SCRIPT_BASE__` is written as it is, for a later replace. The data of the wizard stays in the HTML
+  file. The new document [docs/wizard-embedding.md](docs/wizard-embedding.md) describes it. The preview of
+  the workbench shows such a build with inline scripts.
+
 ## [1.5.1] - 2026-12-07
 
 A guided wizard does not stop on an empty list of options.

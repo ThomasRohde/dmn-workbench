@@ -64,6 +64,35 @@ describe('the extension server and files', () => {
     expect(r.body.bytes).toBe(Buffer.byteLength(html, 'utf8'));
   }, 60_000);
 
+  it('builds the wizard with external scripts: two script files next to the HTML file, and a preview with inline scripts', async () => {
+    const base = 'https://example.sharepoint.com/sites/team/SiteAssets/wizard/';
+    const r = await post('api/wizard/build', { path: 'loan.dmn', scripts: 'external', scriptBaseUrl: base });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ ok: true, path: 'loan.wizard.html', scripts: [{ role: 'engine' }, { role: 'runtime' }] });
+    const html = readFileSync(join(workspace, 'loan.wizard.html'), 'utf8');
+    for (const file of r.body.scripts) {
+      expect(file.path).toMatch(/^dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/);
+      expect(file.url).toBe(base + file.name);
+      expect(readFileSync(join(workspace, file.path)).length).toBe(file.bytes);
+      expect(html).toContain(`<script src="${file.url}"></script>`);
+    }
+    expect(html).toContain(`script-src ${r.body.scripts[0].url} ${r.body.scripts[1].url};`);
+    // The preview shows the same wizard with inline scripts: the script files are not at their real address on this computer.
+    const frame = await (await fetch(url('api/wizard/preview-frame?path=loan.wizard.html'))).text();
+    expect(frame).not.toContain('<script src=');
+    expect(frame).toMatch(/script-src 'sha256-/);
+    const data = (text: string) => /id="wizard-data">([\s\S]*?)<\/script>/.exec(text)![1];
+    expect(data(frame)).toBe(data(html));
+    // Wrong values are refused, and nothing is written.
+    expect((await post('api/wizard/build', { path: 'loan.dmn', scripts: 'somewhere' })).status).toBe(400);
+    const bad = await post('api/wizard/build', { path: 'loan.dmn', scripts: 'external', scriptBaseUrl: 'https://a.example/; script-src *' });
+    expect(bad.body).toMatchObject({ ok: false, problems: [{ path: 'scriptBaseUrl' }] });
+    expect(readFileSync(join(workspace, 'loan.wizard.html'), 'utf8')).toBe(html);
+    // A build with inline scripts again: the preview shows the file itself.
+    expect((await post('api/wizard/build', { path: 'loan.dmn' })).body.scripts).toBeUndefined();
+    expect(await (await fetch(url('api/wizard/preview-frame?path=loan.wizard.html'))).text()).toBe(readFileSync(join(workspace, 'loan.wizard.html'), 'utf8'));
+  }, 60_000);
+
   it('does not write the HTML file through a link that leaves the workspace', async () => {
     const secret = join(outside, 'keep.txt');
     writeFileSync(secret, 'do not change');

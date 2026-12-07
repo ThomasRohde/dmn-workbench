@@ -349,7 +349,7 @@ More detail is in [copilot-actions.md](copilot-actions.md).
 4. The extension loads the compiler. There are two places: `wizard/compile.mjs` in the extension folder, and `packages/wizard/dist/compile.mjs` in the repository. It uses the newer one.
 5. The extension finds the imported models. Each one must be a `.dmn` file of the workspace.
 6. `compileWizard` checks the sidecar and the model. If there is an error, no file is written and the problems go back to the page.
-7. The compiler returns the HTML text. The extension writes it to `<name>.wizard.html`, next to the model.
+7. The compiler returns the HTML text. The extension writes it to `<name>.wizard.html`, next to the model. With `scripts: "external"` it also writes the two script files there, and keeps a copy with inline scripts in memory for the preview.
 8. The extension keeps the hash of the file. `GET api/wizard/html` serves the file only while the hash is the same.
 
 The HTML file has everything inline: the style, the engine script, the wizard script, the DMN XML and the checked sidecar as JSON.

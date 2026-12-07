@@ -16,7 +16,34 @@ export interface WizardBuilder {
    * Build <name>.wizard.html from the saved <name>.dmn and (when it is there) <name>.wizard.yaml.
    * `built` gets the hash of the file that was written, by its path from the workspace root.
    */
-  build(root: string, relativeModel: unknown, built: Map<string, string>, options?: { /** True: look for imported models in the folder `root` only, not in its subfolders. */ shallow?: boolean }): Promise<Record<string, unknown>>;
+  build(root: string, relativeModel: unknown, built: Map<string, string>, options?: BuildOptions): Promise<Record<string, unknown>>;
+  /**
+   * For a file that was built with `scripts: 'external'`: the same wizard with its scripts inline. The preview and
+   * the views of the host show this copy, because the script files are not at their real address on this computer.
+   * `html` is the text of the built file as it is on disk now. Undefined for a file with inline scripts.
+   */
+  inlineCopy(fullPath: string, html: string | Uint8Array): string | undefined;
+}
+
+export interface BuildOptions {
+  /** True: look for imported models in the folder `root` only, not in its subfolders. */
+  shallow?: boolean;
+  /** `external`: the engine and the wizard script are two .js files next to the HTML file. Default: `inline`. */
+  scripts?: unknown;
+  /** For `external`: the address of the folder that will hold the two script files. */
+  scriptBaseUrl?: unknown;
+}
+
+/** A script file of a wizard that was built with `scripts: 'external'`. Only such a name is written. */
+export const isWizardScript = (p: string) => /(^|[\\/])dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/.test(p);
+const hashOf = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex');
+
+/** The build options that an action or a request gave. Throws a clear error for a wrong value. */
+export function buildOptionsOf(input: { scripts?: unknown; scriptBaseUrl?: unknown } | null | undefined): Pick<BuildOptions, 'scripts' | 'scriptBaseUrl'> {
+  const { scripts, scriptBaseUrl } = input ?? {};
+  if (scripts !== undefined && scripts !== 'inline' && scripts !== 'external') throw fail(400, '"scripts" must be "inline" or "external".');
+  if (scriptBaseUrl !== undefined && (typeof scriptBaseUrl !== 'string' || scriptBaseUrl.length > 2000)) throw fail(400, '"scriptBaseUrl" must be a text of at most 2000 characters.');
+  return { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
 }
 
 /** `places`: where the built compiler can be. The newest one that is complete is used. */
@@ -33,7 +60,15 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
     return compiler.module;
   }
 
-  async function build(root: string, relativeModel: unknown, built: Map<string, string>, { shallow = false } = {}) {
+  /** The inline copy of each file that was built with external scripts: full path, to the hash of the built file and the copy. */
+  const inlineCopies = new Map<string, { hash: string; html: string }>();
+  const inlineCopy = (fullPath: string, html: string | Uint8Array) => {
+    const copy = inlineCopies.get(fullPath);
+    return copy && copy.hash === hashOf(html) ? copy.html : undefined;
+  };
+
+  async function build(root: string, relativeModel: unknown, built: Map<string, string>, { shallow = false, scripts, scriptBaseUrl }: BuildOptions = {}) {
+    const external = scripts === 'external';
     const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: '.dmn' });
     const base = model.replace(/\.dmn$/i, '');
     const rel = (p: string) => relative(root, p).split(sep).join('/');
@@ -59,15 +94,36 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
     };
     const imports = typeof findImportedModels === 'function' ? findImportedModels(await readFile(model, 'utf8'), model, others, inWorkspace) : [];
     // The compiler gives the text; this process writes it, so that the write cannot follow a link.
-    const result = await compileWizard({ dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), ...(imports ? { imports } : {}) });
-    if (result.ok && result.html) await writeReplacing(out, result.html);
-    if (result.ok && result.html) built.set(rel(out), createHash('sha256').update(result.html, 'utf8').digest('hex'));
+    const input = { dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), ...(imports ? { imports } : {}) };
+    const result = await compileWizard({ ...input, ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) });
+    const written: { role: string; name: string; path: string; url: string; bytes: number }[] = [];
+    if (result.ok && result.html) {
+      if (external) {
+        // A compiler from before this option gives a file with inline scripts and no list: say so, and write nothing.
+        if (!Array.isArray(result.scripts) || result.scripts.length !== 2) throw fail(503, 'The wizard compiler of this installation is too old for scripts: "external". Update DMN Workbench.');
+        for (const file of result.scripts as { role: string; name: string; url: string; text: string; bytes: number }[]) {
+          const target = await insideRoot(root, rel(join(dirname(out), file.name)), { allow: isWizardScript, kinds: 'the script files of a wizard' });
+          await writeReplacing(target, file.text);
+          written.push({ role: file.role, name: file.name, path: rel(target), url: file.url, bytes: file.bytes });
+        }
+      }
+      await writeReplacing(out, result.html);
+      built.set(rel(out), hashOf(result.html));
+      // The copy with inline scripts, for the preview. It is built from the same files, with the same time.
+      inlineCopies.delete(out);
+      if (external) {
+        const builtAt = /"builtAt":"([^"]*)"/.exec(result.html)?.[1];
+        const inline = await compileWizard({ ...input, ...(builtAt ? { builtAt } : {}) });
+        if (inline.ok && inline.html) inlineCopies.set(out, { hash: hashOf(result.html), html: inline.html });
+      }
+    }
     return {
       ok: result.ok, mode: result.mode, problems: result.problems,
       model: rel(model), sidecar: sidecar ? rel(sidecar) : null, importedModels: imports?.length ?? 0,
       ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? '', 'utf8') } : {}),
+      ...(result.ok && external ? { scripts: written } : {}),
     };
   }
 
-  return { compilerPath, build };
+  return { compilerPath, build, inlineCopy };
 }

@@ -9,7 +9,7 @@ export { cleanRoot, fail, insideRoot, isModelFile, isSidecarFile, isTestsFile, i
 export { MAX_TEXT_BYTES, fileTag, readTagged, removeTagged, writeTagged } from './folder-files';
 export { EXPORT_KINDS, isExportFile, writeExport, type ExportKind } from './export-files';
 export { watchFiles, type FileWatcher } from './watch';
-export { createWizardBuilder, type WizardBuilder } from './wizard-build';
+export { buildOptionsOf, createWizardBuilder, isWizardScript, type BuildOptions, type WizardBuilder } from './wizard-build';
 export { previewCopy, previewInfo, type PreviewInfo } from './wizard-preview';
 export { startWorkbench, openWithSystem, PREVIEW_SANDBOX, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
 export { startDevServer, type DevOptions } from './dev';
