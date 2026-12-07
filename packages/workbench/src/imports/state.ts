@@ -276,13 +276,22 @@ export async function prepareImportOperations(input: { operations?: unknown; alt
   for (const list of lists) {
     if (!Array.isArray(list)) continue;
     for (const op of list as Record<string, any>[]) {
-      if (!op || op.op !== 'add_import' || op.namespace) continue;
+      if (!op || op.op !== 'add_import') continue;
+      if (op.namespace) {
+        // The operation is complete already (for example a proposal that waited and is made again after the
+        // workbench was opened). The imported model must still be known here, or an operation after this one
+        // that names an element of it fails. The operation itself is not changed.
+        const known = String(op.file ?? op.path ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
+        if (known) { try { addImportedModel(await readModel(known)); } catch { /* the operation says what is wrong when it is applied */ } }
+        continue;
+      }
       const file = String(op.file ?? op.path ?? op.locationURI ?? '').replace(/\\/g, '/').replace(/^\/+/, '');
       if (!file) continue;
       try {
         const imported = await readModel(file);
         addImportedModel(imported);
         op.namespace = imported.namespace;
+        op.file = file; // the path from the workspace root stays with the operation: `locationURI` becomes a relative address below
         op.locationURI = s.filePath ? relativeLocation(s.filePath, file) : file;
         if (!op.name && s.model) op.name = freeImportName(s.model, imported.name || file.replace(/^.*\//, ''));
       } catch (e) { op.problem = String((e as Error)?.message ?? e) + ' Give "file" as a path from the workspace root (see list_imports).'; }

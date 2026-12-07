@@ -16,6 +16,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **A proposal that waits stays when the workbench closes.** When you close the canvas or the app while a
+  proposal waits, the proposal is there again when the model opens. This works when the files of the model
+  are the same as when the proposal was made. If they changed, the workbench says so and asks you to ask
+  for the change again. A proposal is not kept when the model had unsaved changes, or when it is larger
+  than about 150 KB.
+- **"Accepted" is not "saved", and the workbench says so.** After Accept, a bar says "Accepted, not saved
+  yet" with a Save button, until you save. The new button **Accept and save** does the two steps in one.
+  `get_proposal_status` has `unsavedChanges`, and a note for the assistant when an accepted proposal is
+  not in the files yet (`build_wizard` reads the saved files).
 - **A document for the page that embeds a wizard**: [docs/wizard-embedding.md](docs/wizard-embedding.md).
   It says which sandbox flags the frame needs (`allow-scripts` only), what the wizard turns off in a
   sandboxed frame (print, download, the clipboard), how the parent page gets the result (check

@@ -81,9 +81,9 @@ export async function neutralChecks({ browser, startServer, samples, port, check
       const proposed = await action('propose_change', { title: 'A gap', operations: [{ op: 'set_cell', decision: 'Credit risk category', rule: 1, part: 'input', column: 1, text: '>= 740' }] });
       await page.waitForSelector('.proposal', { timeout: 5000 }).catch(() => { throw new Error('The proposal did not show: ' + JSON.stringify(proposed).slice(0, 300)); });
       const bar = await text('.proposal');
-      check(`${kind}: a proposal shows with neutral words, Accept and Reject`, /The assistant proposes: A gap\./.test(bar) && (await count('.proposal button:has-text("Accept")')) === 1 && (await count('.proposal button:has-text("Reject")')) === 1 && (await page.getAttribute('.proposal', 'aria-label')) === 'Proposal from an assistant', bar.slice(0, 120));
+      check(`${kind}: a proposal shows with neutral words, Accept and Reject`, /The assistant proposes: A gap\./.test(bar) && (await count('.proposal button:text-is("Accept")')) === 1 && (await count('.proposal button:has-text("Reject")')) === 1 && (await page.getAttribute('.proposal', 'aria-label')) === 'Proposal from an assistant', bar.slice(0, 120));
       await clean('while a proposal waits');
-      await page.click('.proposal button:has-text("Accept")');
+      await page.click('.proposal button:text-is("Accept")');
       await page.waitForTimeout(400);
       check(`${kind}: an accepted proposal changes the model`, (await page.getAttribute('[data-check]', 'data-check')) === 'problems', await text('[data-check]'));
       await page.click('[data-check]').catch(() => {});
@@ -143,7 +143,7 @@ export async function neutralChecks({ browser, startServer, samples, port, check
       check(`${kind}: create_model with a waiting proposal makes the file, and the open model and the proposal stay`,
         waiting.result?.created === 'examples/second.dmn' && waiting.result?.opened === false && /proposal "First input" waits/.test(waiting.result?.note ?? '') && (await count('.proposal')) === 1
         && (await page.evaluate(() => window.__workbench.getState().filePath)) === 'examples/workload-placement.dmn', JSON.stringify(waiting).slice(0, 300));
-      await page.click('.proposal button:has-text("Accept")');
+      await page.click('.proposal button:text-is("Accept")');
       await page.waitForSelector('.proposal', { state: 'detached' });
       const unsaved = await action('create_model', { path: 'examples/third.dmn', open: true });
       await page.waitForTimeout(300);

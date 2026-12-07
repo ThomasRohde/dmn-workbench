@@ -646,10 +646,12 @@ results:
         <ProposalPicture />
         <ul>
           <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
-          <li><b>Accept</b> makes the proposal part of the model. It is one undo step.</li>
+          <li><b>Accept</b> makes the proposal part of the model. It is one undo step. The files do not change until you save: a bar says <q>Accepted, not saved yet</q> and has a <Ui>Save</Ui> button.</li>
+          <li><b>Accept and save</b> does the two steps in one: the proposal goes into the model, and the model, the tests and the wizard sidecar are saved.</li>
           <li><b>Reject</b> drops it. Nothing changes.</li>
           <li><b>Undo</b> (<Keys k="Ctrl|Z" />) takes an accepted proposal out again.</li>
           <li>A new proposal replaces one that is waiting. If you changed the model after the proposal was made, it cannot be accepted. Ask for the change again.</li>
+          <li>A proposal that waits stays when you close the workbench. It is there again when you open the model, if the files of the model are the same. It is not kept when the model had unsaved changes, or when the proposal is very large.</li>
         </ul>
 
         <Sub id="copilot-actions">What {chatName} can do</Sub>
@@ -969,10 +971,12 @@ const ASSISTANT_SECTION: HelpSection = {
       <ProposalPicture />
       <ul>
         <li><b>See it first.</b> The bar lists the changes and says how the tests go with the change. New nodes show on the Map with a dashed outline. In a table, a new rule has a plus, and a removed rule is struck through. A change of the sidecar shows as a list of changed lines.</li>
-        <li><b>Accept</b> makes the proposal part of the model. It is one undo step.</li>
+        <li><b>Accept</b> makes the proposal part of the model. It is one undo step. The files do not change until you save: a bar says <q>Accepted, not saved yet</q> and has a <Ui>Save</Ui> button.</li>
+        <li><b>Accept and save</b> does the two steps in one: the proposal goes into the model, and the model, the tests and the wizard sidecar are saved.</li>
         <li><b>Reject</b> drops it. Nothing changes.</li>
         <li><b>Undo</b> (<Keys k="Ctrl|Z" />) takes an accepted proposal out again.</li>
         <li>A new proposal replaces one that is waiting. If you changed the model after the proposal was made, it cannot be accepted. Ask for the change again.</li>
+          <li>A proposal that waits stays when you close the workbench. It is there again when you open the model, if the files of the model are the same. It is not kept when the model had unsaved changes, or when the proposal is very large.</li>
       </ul>
 
       <Sub id="assistant-actions">What an assistant can do</Sub>
@@ -993,9 +997,9 @@ export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTION
 function ProposalPicture() {
   return (
     <figure class="hp-fig">
-      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept and Reject.">
+      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept, Accept and save, and Reject.">
         <div><b>{Who()} proposes: Extra rule.</b> <span>1 change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
-        <span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Reject</span>
+        <span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Accept and save</span><span class="hp-fake-btn">Reject</span>
       </div>
       <figcaption>The proposal bar. Nothing changes until you press Accept.</figcaption>
     </figure>

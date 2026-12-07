@@ -281,6 +281,11 @@ try {
   const proposal = await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
   check('a proposal is shown and not applied', !!proposal.result?.proposalId && (await count('.proposal')) === 1 && !(await state()).dirty, JSON.stringify(proposal));
   check('the proposal answer has the table check: the new rule overlaps', proposal.result?.tableChecks?.[0]?.overlaps?.length === 1, JSON.stringify(proposal.result?.tableChecks));
+  // a proposal that waits is there again after the page loads again (the files are the same)
+  await page.waitForFunction(() => !!localStorage.getItem('dmnwb.waitingProposal'));
+  await page.reload(); await page.waitForSelector('.proposal'); await page.waitForTimeout(500);
+  check('a proposal that waits comes back after the page loads again, with the same id', (await action('get_proposal_status')).result?.waiting?.id === proposal.result?.proposalId && /Extra rule/.test(await text('.proposal')) && !(await state()).dirty, await text('.proposal'));
+  await page.click('[data-node="d_risk"] .shape');
   check('a path outside the workspace is refused', /outside the workspace/.test((await action('open_file', { path: '../x.dmn' })).error ?? ''));
   const removal = await action('propose_change', { title: 'Remove and change', operations: [{ op: 'remove_rule', decision: 'Credit risk category', rule: 3 }, { op: 'update_rule', decision: 'Credit risk category', rule: 1, then: ['"Medium"'] }] });
   await page.waitForSelector('.dt-row.prop-removed');
@@ -308,9 +313,11 @@ try {
     await page.waitForFunction(n => document.querySelectorAll('.node.kind-textAnnotation').length === n, notesBefore);
   }
   await action('propose_change', { title: 'Extra rule', operations: [{ op: 'add_rule', decision: 'Credit risk category', when: ['< 300', '-'], then: ['"High"'], note: 'smoke' }] });
-  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
+  await page.click('.proposal button:text-is("Accept")'); await page.waitForTimeout(300);
   check('accept changes the model', (await state()).dirty);
+  check('after the accept a bar says that the change is not saved yet, and nothing waits in the store', /Accepted, not saved yet/.test(await text('.banner.note')) && (await page.evaluate(() => localStorage.getItem('dmnwb.waitingProposal'))) === null);
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
+  check('the bar goes away with the save', (await count('.banner.note')) === 0);
   const saved = await readFile(join(ws, 'models', 'loan-pre-approval.dmn'), 'utf8');
   check('save writes DMN 1.6 with the new rule and the diagram', saved.includes('20240513/MODEL') && saved.includes('&lt; 300') && saved.includes('DMNShape'));
   // a save changes the file only where the model changed: here, the lines of the new rule
@@ -499,7 +506,7 @@ try {
 
   // ---------------------------------------------------------------- tests YAML keeps comments on save
   await action('propose_test_cases', { cases: [{ name: 'New customer', inputs: { Order: { amount: 300, customer: 'New' } }, expect: { 'Discount rate': 0 } }, { name: 'Gold, small order', inputs: { Order: { amount: 200, customer: 'Gold' } }, expect: { 'Discount rate': 0.15 } }] });
-  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(300);
+  await page.click('.proposal button:text-is("Accept")'); await page.waitForTimeout(300);
   await page.keyboard.press('Control+s'); await page.waitForTimeout(600);
   const yaml = await readFile(join(ws, 'models', 'order-price.tests.yaml'), 'utf8');
   // only the tests changed: the model file stays as it was, and it gets no diagram that the user did not make
@@ -559,7 +566,7 @@ try {
   // ---------------------------------------------------------------- a table with 200 rules stays fast
   const rules = Array.from({ length: 200 }, (_, i) => ({ when: [`[${i * 10}..${i * 10 + 10})`], then: [String(i)], note: `Band ${i + 1}` }));
   await action('propose_change', { title: 'Large table', operations: [{ op: 'add_element', kind: 'decision', name: 'Band', typeRef: 'number', requires: ['Order'] }, { op: 'set_table', element: 'Band', inputs: [{ expression: 'Order.amount', typeRef: 'number' }], outputs: [{ name: 'Band', typeRef: 'number' }], rules }] });
-  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  await page.click('.proposal button:text-is("Accept")'); await page.waitForTimeout(400);
   await page.keyboard.press('Control+k'); await page.keyboard.type('Band'); await page.keyboard.press('Enter');
   await page.waitForSelector('.dt.big');
   const drawn = await count('.dt.big .dt-row');

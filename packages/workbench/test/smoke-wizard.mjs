@@ -177,7 +177,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('one undo takes the field and the sidecar back', /^      age: \{label: Age, unit: years\}/m.test(s.sidecar) && !s.dirty, String(s.dirty));
   const rename = await action('propose_change', { title: 'Rename the applicant', operations: [{ op: 'rename_element', element: 'Applicant', name: 'Customer' }, { op: 'rename_element', element: 'Pre-approval', name: 'Loan answer' }] });
   check('a proposal with a rename also proposes the sidecar change', rename.result?.changes?.some(c => /wizard sidecar changes: 2 lines added, 2 removed/.test(c)) && rename.result?.wizardWithThisChange?.ok === true, JSON.stringify(rename.result ?? rename.error).slice(0, 400));
-  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  await page.click('.proposal button:text-is("Accept")'); await page.waitForTimeout(400);
   s = await st();
   check('the renames are in the sidecar after accept', /- input: Customer/.test(s.sidecar) && /decision: Loan answer/.test(s.sidecar) && s.names.includes('Customer'));
   await page.click('.views button:has-text("Wizard")');
@@ -202,7 +202,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('a proposed sidecar change shows as a diff', !!prop.result?.proposalId && (await count('.sc-diff-line.add')) === 2 && (await count('.sc-diff-line.remove')) === 2 && /Five questions/.test(await text('.sc-diff')) && !(await st()).sidecar.includes('Five questions'), JSON.stringify(prop.result ?? prop.error).slice(0, 300));
   await frame.locator('text=Five questions. You get an answer at once.').first().waitFor({ timeout: 8000 }).then(() => check('the preview shows the wizard with the proposal', true), () => check('the preview shows the wizard with the proposal', false));
   await shot('23-wizard-proposal');
-  await page.click('.proposal button:has-text("Accept")'); await page.waitForTimeout(400);
+  await page.click('.proposal button:text-is("Accept")'); await page.waitForTimeout(400);
   s = await st();
   check('accept puts the change into the sidecar and keeps the comments', s.sidecar.includes('intro: Five questions. You get an answer at once.') && s.sidecar.includes('help: In whole years.') && s.sidecar.includes('# Form mode sidecar') && (await count('.sc-editor')) === 1 && s.dirty);
 

@@ -5,7 +5,7 @@
 import { chatName } from '../chat-name';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import {
-  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
+  useStore, getState, setState, setView, save, undo, redo, runNow, isDirty, testCounts, acceptProposal, acceptProposalAndSave, rejectProposal, openFileKeepingPlace, toast, newModel, openFile, openAsk,
   type State, type View,
 } from '../store';
 import { MapView } from './MapView';
@@ -144,7 +144,8 @@ function ProposalBar({ s }: { s: State }) {
         </span>
         {open && <ul class="proposal-list">{p.changes.map(c => <li class={c.kind}>{c.sidecar ? <button class="link" onClick={() => setView('wizard')}>{c.text}</button> : c.elementId ? <button class="link" onClick={() => setState({ selectedId: c.elementId!, selectedIds: [c.elementId!], showTypes: false })}>{c.text}</button> : c.text}</li>)}</ul>}
       </div>
-      <button class="btn dark" onClick={acceptProposal} title={s.proposalOptions.length > 1 ? 'Take the way that is shown into the model. Undo takes it out again.' : 'Take the proposal into the model. Undo takes it out again.'}>Accept</button>
+      <button class="btn dark" onClick={() => { acceptProposal(); }} title={(s.proposalOptions.length > 1 ? 'Take the way that is shown into the model.' : 'Take the proposal into the model.') + ' The files do not change until you save. Undo takes it out again.'}>Accept</button>
+      <button class="btn" onClick={() => { void acceptProposalAndSave(); }} title="Take it into the model and save the model, the tests and the wizard sidecar in one step.">Accept and save</button>
       <button class="btn" onClick={rejectProposal}>{s.proposalOptions.length > 1 ? 'Reject all' : 'Reject'}</button>
       <ProposalChoices s={s} />
     </section>
@@ -248,6 +249,14 @@ export function App() {
             </div>
           )}
           {s.proposal && <ProposalBar s={s} />}
+          {!s.proposal && s.acceptedNote && s.acceptedNote.rev === s.rev && isDirty(s) && (
+            <div class="banner note" role="status">
+              <span><b>Accepted, not saved yet.</b> "{s.acceptedNote.title}" is in the model here, but the files do not have it. A wizard is built from the saved files.</span>
+              <button class="btn sm dark" disabled={s.saving} onClick={() => { void save(); }}>Save</button>
+              <button class="btn sm" onClick={undo}>Undo</button>
+              <button class="btn sm" onClick={() => setState({ acceptedNote: null })}>Close</button>
+            </div>
+          )}
           {tiles ? <TilesView /> : view === 'help' ? <HelpView narrow={narrow} /> : <>
           <main class="workspace">
             {view === 'wizard' ? <WizardView narrow={narrow} wide={width >= 1800} /> : (

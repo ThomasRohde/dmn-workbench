@@ -159,6 +159,7 @@ textarea.input { height: auto; padding: 8px 12px; resize: vertical; line-height:
 .app.narrow .views button { margin-bottom: -1px; }
 .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 6px var(--pad); font-size: 13px; flex: none; }
 .banner.warn { background: var(--color-warning-bg); color: var(--color-warning-ink); }
+.banner.note { margin: 12px var(--pad) 0; padding: 8px 16px; border: 1px solid var(--color-navy-300); border-radius: var(--radius-sm); background: var(--bg-subtle); } .banner.note span { flex: 1 1 320px; } .banner.note b { color: var(--fg-brand); }
 .proposal { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px var(--pad) 0; padding: 12px 16px; border: 1px dashed var(--color-navy-300); border-radius: var(--radius-sm); background: var(--bg-subtle); flex: none; }
 .proposal-text { flex: 1 1 320px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; min-width: 0; }
 .proposal-text b { color: var(--fg-brand); }

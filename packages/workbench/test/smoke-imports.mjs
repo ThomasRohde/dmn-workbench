@@ -521,7 +521,7 @@ export async function importsChecks({ page, check, action, shot, ws, URL, count,
   check('propose_change can add an import and a requirement to an imported element', proposed.result?.changes?.some(c => /New import "rates" \(file rates\.dmn\)/.test(c)) && proposed.result.changes.some(c => /Free shipping: the connections change/.test(c)) && !proposed.result.issues.some(i => /^error/.test(i)), JSON.stringify(proposed)?.slice(0, 500));
   await page.waitForSelector('.proposal');
   check('the proposal shows the imported node as a new node on the Map', (await count('.map-svg .node.ghost.imported')) === 1);
-  await page.click('.proposal button:has-text("Accept")');
+  await page.click('.proposal button:text-is("Accept")');
   await loaded('rates');
   s = await st();
   check('accepting it imports the model: the import is loaded and the line is there', s.modelImports[0]?.name === 'rates' && s.reqShipping.includes(`${NS}#d_base_rate`) && s.issues.length === 0 && (await count('.map-svg .node.imported')) === 1, JSON.stringify([s.modelImports, s.reqShipping, s.issues]));
