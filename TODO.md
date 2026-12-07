@@ -22,6 +22,12 @@ https://claude.ai/artifact/LXchejV6z9jX4rXJeS6zbM (project file `design/claude-d
 `dmn-workbench-claude-v<VERSION>.mcpb`; the repository is a Claude plugin marketplace with the six skills
 (`claude-plugin`, a checked copy); docs in `docs/claude-desktop.md`.
 
+- Thomas checked a test build in the real Claude desktop app on Windows (7 December 2026): the page shows, the
+  loan example opens, Save works with no permission question, the live wizard shows, Ask works. His notes led
+  to two changes: the page asks for full screen itself (the app shows a small card first), and Ask says that
+  the request is in the chat input (the app does not send a message of a page; the user presses Enter).
+  Not checked in the real app: the build with these two changes. If more than one workbench card is in a chat,
+  each one asks for full screen when the chat opens: look at this.
 - Computer use cannot control the Claude desktop app. A check in the real app needs Thomas. The automatic test
   (`npm run test:claude -w @dmn-workbench/host-chat`) uses a host of the MCP Apps standard only.
 - The Claude desktop app shows only the tools for the assistant to a chat; the tools of the page

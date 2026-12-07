@@ -60,13 +60,16 @@ Start a chat and write: **Open DMN Workbench**. Claude asks if it can use the to
 **Always allow**: the page calls its own tools often (to read and save files, and to wait for requests of
 Claude), and a question for each call stops the work.
 
-- The page shows in the chat. **Open fullscreen** gives it the whole window. The chat input stays in view.
+- The page shows in the chat and asks for full screen at once, so that the workbench has the whole window.
+  The chat input stays in view. Close the full screen with the button of the Claude app. A chat that you
+  open again shows the page in full screen again.
 - **Open model** opens a `.dmn` file from a folder of your computer. **Recent models** lists the last ten.
   **Loan pre-approval** is the example, in a practice copy of your own
   (`~/.dmn-workbench/chatgpt/loan-pre-approval.dmn`; the ChatGPT plugin uses the same copy).
 - The folder of the model is the workspace. **Save** (Ctrl S) writes the model, its test cases
   (`<name>.tests.yaml`) and its wizard sidecar (`<name>.wizard.yaml`) there.
-- **Ask Claude** (Ctrl I) sends a request with the selection to the chat. Claude answers in the chat or in
+- **Ask Claude** (Ctrl I) puts a request with the selection into the chat input. Press **Enter** there to
+  send it: the Claude desktop app does not send a message of a page by itself. Claude answers in the chat or in
   the Ask panel, or makes a proposal. The proposal shows at the top of the workbench with its changes and
   the test results. Choose **Accept** or **Reject**.
 - The Wizard view shows the live wizard. **Build HTML file** writes `<name>.wizard.html` next to the model,
@@ -90,9 +93,9 @@ after you open a model in the page.
 ## Limits
 
 - **Preview.** A later version can change or remove this host.
-- **Checked in a test host, not yet in full in the real app.** The automatic test shows the page in a host
-  that has only the MCP Apps standard. The real Claude desktop app can differ, for example in what its
-  frame permits.
+- **Checked in the real app one time.** A test build was checked in the Claude desktop app for Windows on
+  7 December 2026: the page, the loan example, Save, the live wizard and Ask work. The automatic test shows
+  the page in a host that has only the MCP Apps standard. A later version of the app can differ.
 - **No file viewer entry.** In the ChatGPT app a `.dmn` file opens the workbench from the file viewer. The
   Claude desktop app has no such entry. Open a model from the page, or let Claude open it.
 - **An organization can switch off local extensions.** On a Team or Enterprise plan, an owner decides if

@@ -93,7 +93,8 @@ async function attach() {
   app.ontoolinput = params => receive(params.arguments);
   await app.connect();
   const { file, example } = z.object({ file: z.object({ name: z.string(), resourceUri: z.string() }).optional(), example: z.literal('loan').optional() }).parse(await input);
-  fitEditor(app, 'Choose a model');
+  // ChatGPT reads the wanted size from the resource. Another host (Claude) gets a request from the page.
+  fitEditor(app, 'Choose a model', !app.getHostCapabilities()?.experimental?.['openai/resource']);
   if (file) {
     if (!app.getHostCapabilities()?.experimental?.['openai/resource']) throw new Error('This client does not support local file editors.');
     uri = file.resourceUri;
@@ -325,6 +326,8 @@ export async function askCopilot(prompt: string) {
     throw error;
   });
   if (reply.isError) throw new Error(chatName + ' declined the message.');
+  // Without the extended message of ChatGPT, a host can put the text in its chat input and wait for the user. Found in the Claude desktop app, 7 December 2026.
+  if (!extendedMessages()) toast('The request is in the chat input of ' + chatName + '. Press Enter there to send it.');
   setTimeout(() => handlers?.onAskUpdate({ id, status: 'chat', text: '' }), 0);
   return { id, connected: true };
 }

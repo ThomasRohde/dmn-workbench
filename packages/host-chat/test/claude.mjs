@@ -100,6 +100,8 @@ try {
     document.body.append(frame);
   }, { html });
   const frame = page.frames().find(f => f.parentFrame());
+  // The page asks for full screen itself: the user does not get a small card first.
+  await frame.waitForFunction(() => window.innerWidth > 1000 && window.innerHeight > 800);
   const chooser = frame.getByRole('dialog', { name: 'DMN Workbench' });
   await chooser.waitFor();
   await chooser.getByRole('button', { name: 'Open model', exact: true }).click();
@@ -108,8 +110,7 @@ try {
   await frame.getByRole('button', { name: name + ' DMN', exact: true }).click();
   await frame.waitForFunction(() => window.__workbench?.getState().model || window.__workbench?.getState().loadError);
   assert.equal(await frame.evaluate(() => window.__workbench.getState().loadError), null);
-  await frame.getByRole('button', { name: 'Open fullscreen' }).click();
-  await frame.waitForFunction(() => window.innerWidth > 1000 && window.innerHeight > 800);
+  assert.equal(await frame.locator('#host-expand').isHidden(), true);
   assert.equal(await frame.locator('#host-source').textContent(), 'Save writes to ' + path);
   // The page names Claude, with the neutral chat icon.
   await frame.getByRole('button', { name: 'Ask Claude', exact: true }).first().locator('[data-assistant-icon="Claude"] path').waitFor();
@@ -130,6 +131,7 @@ try {
   await frame.getByRole('button', { name: 'Send to Claude' }).click();
   await frame.waitForFunction(() => window.__workbench.getState().asks.length === 1);
   assert.equal(sent.role, 'user');
+  await frame.getByText('Press Enter there to send it.').waitFor();
   assert.equal(sent._meta, undefined);
   assert.ok(sent.content[0].text.includes(editorId));
   assert.match(sent.content[0].text, /Manual underwriting review/);
