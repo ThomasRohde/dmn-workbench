@@ -192,6 +192,8 @@ function typeSourceOf(element: Pick<EngineDrgElement, 'variable' | 'expression'>
   if (element?.variable?.typeRef) return { typeRef: element.variable.typeRef };
   const table = element?.expression;
   const typeRef = table?.outputs?.length === 1 ? table.outputs[0].typeRef : undefined;
+  // a count is a number, whatever the type of the output column is
+  if (table?.hitPolicy === 'COLLECT' && table.aggregation === 'COUNT') return { typeRef: 'number' };
   if (!typeRef) return {};
   const list = COLLECTS.has(table?.hitPolicy ?? '') || (table?.hitPolicy === 'COLLECT' && !table.aggregation);
   return { typeRef, ...(list ? { isCollection: true } : {}) };

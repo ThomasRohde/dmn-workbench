@@ -166,6 +166,10 @@ describe('the message of a form wizard', () => {
     expect(marks('hitPolicy="RULE ORDER"').field.list).toBe(true);
     expect(marks('hitPolicy="COLLECT" aggregation="SUM"')).toEqual({ value: 3, field: { label: 'Marks', type: 'number', typeRef: 'number' } });
     expect(marks('hitPolicy="FIRST"').field.list).toBeUndefined();
+    // a count is a number, also when the output column has another type
+    const text = (policy: string) => { const w = createFormWizard(api, dmn(policy).replace('<output id="out1" typeRef="number"/>', '<output id="out1" typeRef="string"/>').replace('<text>1</text>', '<text>"a"</text>').replace('<text>2</text>', '<text>"b"</text>')); w.setExample({ name: 'case', values: { N: 5 } }); w.useExample(); const c = formSubmitContent(w, { date }); return { value: c.decisions.Marks, field: c.fields.decisions.Marks }; };
+    expect(text('hitPolicy="COLLECT" aggregation="COUNT"')).toEqual({ value: 2, field: { label: 'Marks', type: 'number', typeRef: 'number' } });
+    expect(text('hitPolicy="COLLECT"')).toEqual({ value: ['a', 'b'], field: { label: 'Marks', type: 'string', list: true, typeRef: 'string' } });
   });
 
   it('the message fits its JSON Schema, and so does the answer', () => {
