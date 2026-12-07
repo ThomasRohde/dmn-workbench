@@ -128,7 +128,7 @@ export function parseInline(text: string): Inline[] {
       if (link) {
         flush();
         const href = safeHref(link.href);
-        const label = parseInline(link.text).map(noLinks);
+        const label = noLinks(parseInline(link.text));
         // an address that is not safe: the words stay, with no link
         if (href) out.push({ t: 'link', href, c: label.length ? label : [{ t: 'text', v: href }] });
         else out.push(...label);
@@ -160,11 +160,9 @@ export function parseInline(text: string): Inline[] {
 
 const count = (s: string, ch: string) => s.split(ch).length - 1;
 
-/** A link cannot hold another link: the inner one keeps only its words. */
-function noLinks(node: Inline): Inline {
-  if (node.t === 'link') return node.c.length === 1 ? node.c[0] : { t: 'i', c: node.c };
-  if (node.t === 'b' || node.t === 'i') return { t: node.t, c: node.c.map(noLinks) };
-  return node;
+/** A link cannot hold another link: the inner one keeps only its words, with their bold and italic. */
+function noLinks(nodes: Inline[]): Inline[] {
+  return nodes.flatMap((n): Inline[] => (n.t === 'link' ? noLinks(n.c) : n.t === 'b' || n.t === 'i' ? [{ t: n.t, c: noLinks(n.c) }] : [n]));
 }
 
 /** The end of an emphasis: the same mark, not after a space, and for `_` not inside a word. */

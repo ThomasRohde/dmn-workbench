@@ -32,6 +32,10 @@ describe('the small part of Markdown', () => {
     expect(parseInline('[mail](mailto:team@example.org)')).toEqual([{ t: 'link', href: 'mailto:team@example.org', c: [{ t: 'text', v: 'mail' }] }]);
     expect(parseInline('[run](javascript:alert(1))')).toEqual([{ t: 'text', v: 'run' }]);
     expect(parseInline('[page](/local/page)')).toEqual([{ t: 'text', v: 'page' }]);
+    // a link in the words of a link keeps only its words, with no other mark
+    expect(parseInline('[see [the **guide**](https://a.org) now](https://b.org)')).toEqual([
+      { t: 'link', href: 'https://b.org', c: [{ t: 'text', v: 'see ' }, { t: 'text', v: 'the ' }, { t: 'b', c: [{ t: 'text', v: 'guide' }] }, { t: 'text', v: ' now' }] },
+    ]);
     // an address alone is a link; the full stop after it is not part of it
     expect(parseInline('Read https://example.org/x(1).')).toEqual([{ t: 'text', v: 'Read ' }, { t: 'link', href: 'https://example.org/x(1)', c: [{ t: 'text', v: 'https://example.org/x(1)' }] }, { t: 'text', v: '.' }]);
     expect(parseInline('(see https://example.org)')).toEqual([{ t: 'text', v: '(see ' }, { t: 'link', href: 'https://example.org', c: [{ t: 'text', v: 'https://example.org' }] }, { t: 'text', v: ')' }]);
