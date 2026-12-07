@@ -44,6 +44,16 @@ beforeEach(() => {
 });
 
 describe('a proposal that waits', () => {
+  it('is not read from an entry that has no time or no title', async () => {
+    expect(await proposeAndKeep(rename)).toBe(true);
+    const entry = JSON.parse(localStorage.getItem(KEY)!);
+    open();
+    localStorage.setItem(KEY, JSON.stringify({ ...entry, at: undefined }));
+    expect(await restoreWaiting(PATH, 'm1')).toBe(false);
+    localStorage.setItem(KEY, JSON.stringify({ ...entry, title: undefined }));
+    expect(await restoreWaiting(PATH, 'm1')).toBe(false);
+    expect(getState().proposal).toBeNull();
+  });
   it('is not kept without the texts of the files, and no file is read for the mark', async () => {
     const asked: string[] = [];
     (globalThis as { fetch?: unknown }).fetch = async (url: string) => { asked.push(String(url)); return { ok: false, status: 404, json: async () => ({}) }; };

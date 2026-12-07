@@ -729,7 +729,7 @@ export const filesMark = (dmn: string, tests: string | null, sidecar: string | n
 function readWaiting(): Waiting | null {
   try {
     const w = JSON.parse(localStorage.getItem(WAITING_KEY) ?? 'null');
-    return w && typeof w === 'object' && typeof w.path === 'string' && typeof w.mark === 'string' && typeof w.stamp === 'string' && w.input && typeof w.input === 'object' ? w as Waiting : null;
+    return w && typeof w === 'object' && typeof w.path === 'string' && typeof w.mark === 'string' && typeof w.stamp === 'string' && typeof w.title === 'string' && typeof w.workspace === 'string' && Number.isFinite(w.at) && w.input && typeof w.input === 'object' ? w as Waiting : null;
   } catch { return null; }
 }
 function forgetWaiting() { try { localStorage.removeItem(WAITING_KEY); } catch { /* no store: nothing was kept */ } }

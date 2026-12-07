@@ -997,7 +997,7 @@ export const helpSections = (): HelpSection[] => (hasChat() ? SECTIONS : SECTION
 function ProposalPicture() {
   return (
     <figure class="hp-fig">
-      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept and Reject.">
+      <div class="hp-proposal" role="img" aria-label="The proposal bar: the title of the proposal, the number of changes, how the tests go with the change, and the buttons Accept, Accept and save, and Reject.">
         <div><b>{Who()} proposes: Extra rule.</b> <span>1 change · Tests with this change: <b class="ok-text">8 passed</b> (now 7 passed, 1 failed)</span></div>
         <span class="hp-fake-btn dark">Accept</span><span class="hp-fake-btn">Accept and save</span><span class="hp-fake-btn">Reject</span>
       </div>
