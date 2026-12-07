@@ -40,7 +40,11 @@ const exists = path => stat(path).then(() => true, () => false);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 // The run takes about half a minute. A step that waits with no end (an app that does not answer) must stop the run with a
 // message, not hold it until the time limit of the job. unref: the timer does not keep a finished run alive.
-setTimeout(() => { console.log(`FAIL the test did not end in 5 minutes. The last check was: ${lastCheck}`); process.exit(1); }, 5 * 60 * 1000).unref();
+setTimeout(() => {
+  console.log(`FAIL the test did not end in 5 minutes. The last check was: ${lastCheck}`);
+  try { app?.process().kill('SIGKILL'); } catch { /* the app is not started yet, or it is gone */ }
+  process.exit(1);
+}, 5 * 60 * 1000).unref();
 const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
 // colorScheme: Playwright would hold the pages on the light scheme, and the theme of the app could not show
 const launch = (...args) => electron.launch({ executablePath: electronPath, colorScheme: 'no-override', args: [...(installed ? [] : [appDir]), '--data', data, ...args] });
