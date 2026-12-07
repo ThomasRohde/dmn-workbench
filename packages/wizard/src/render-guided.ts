@@ -39,7 +39,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const helpPlace = s.look?.help ?? 'inline';
   // The help panel needs a wide screen. On a narrow one the help is in the page, as with `inline`.
   const wide = helpPlace === 'panel' ? window.matchMedia?.('(min-width: 1280px)') ?? null : null;
-  const place = () => (helpPlace === 'panel' && wide && !wide.matches ? 'inline' : helpPlace);
+  // Without a way to know the width (no matchMedia), the page has the help inline too.
+  const place = () => (helpPlace === 'panel' && !wide?.matches ? 'inline' : helpPlace);
   // What the user opened or closed stays that way between pages.
   const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   const openParts = new Map<string, boolean>();

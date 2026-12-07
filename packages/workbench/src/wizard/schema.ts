@@ -83,7 +83,7 @@ const glossary: KeyNode = {
 const look = (guided: boolean): KeyNode =>
   map('How the page looks. All keys are optional.', {
     help: guided
-      ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", the conditions and the details are in a panel at the side of the card, on a wide screen.', { values: ['inline', 'tips', 'panel'] })
+      ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card on a screen of 1280 pixels or more; a narrower screen shows them as inline.', { values: ['inline', 'tips', 'panel'] })
       : text('Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its "?" tip; a format hint stays under the field.', { values: ['inline', 'tips'] }),
   });
 
