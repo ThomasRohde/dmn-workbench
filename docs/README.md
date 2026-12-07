@@ -12,6 +12,7 @@ These documents describe the code as it is. They are written from the source.
 | [architecture.md](architecture.md) | The three packages and the extension, how they fit, and how data moves between them. |
 | [engine-api.md](engine-api.md) | The public functions and types of the decision engine, with examples. |
 | [wizard-sidecar.md](wizard-sidecar.md) | The format of the wizard sidecar file, `<model>.wizard.yaml`. |
+| [wizard-embedding.md](wizard-embedding.md) | How to put a built wizard into a page of another system (SharePoint, Teams): a build without inline scripts and the address of the scripts. |
 | [tests-file.md](tests-file.md) | The format of the tests file, `<model>.tests.yaml`, and how results are compared. |
 | [copilot-actions.md](copilot-actions.md) | What Copilot can do in the workbench: agent actions, change operations, proposals and ready-made requests. |
 | [desktop-app.md](desktop-app.md) | The desktop app for Windows and Linux: what the user sees, new versions, how it is built, its files and its security. |

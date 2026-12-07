@@ -27,6 +27,10 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
    answers (saved, error, or no answer). Tell the user that the preview is open, and what to look
    at. Do not call it when the user did not ask to see the wizard: it opens a window. The user can
    also select "Preview" in the Wizard view.
+6. When the wizard must run in a page that forbids inline scripts (SharePoint Online), call
+   `build_wizard` with `scripts: "external"`. The engine and the wizard program are then two `.js`
+   files next to the HTML file. Give `scriptBaseUrl` with the address of the folder that will hold
+   them, when the user knows it. Tell the user to publish all three files.
 
 Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 

@@ -3,7 +3,7 @@
 Open work for DMN Workbench. Keep this file up to date: add an item when something is put off,
 and remove it when it is done. The lists are in the order of priority: "Now" first.
 
-Last update: 7 December 2026 (version 1.5.1: a guided wizard does not stop on an empty `optionIds` list, and the wizard check walks the routes and warns of a later question that does not fit; version 1.5.0: the skill `executive-description`, which describes the open model for executives in British English and the style of ASD-STE100; version 1.4.0: an extension for the Claude desktop app (one `.mcpb` file) and a Claude plugin with the skills, as a preview; version 1.3.0: the ChatGPT plugin has the functions of the Copilot canvas and the desktop app: tests and sidecar are saved, imports, Export, new models, Preview, reload after a change on disk; version 1.2.3: the live wizard and "Build HTML file" in the Wizard view of the ChatGPT app; version 1.2.1: the Open button of the model chooser in the ChatGPT app; version 1.2.0: a plugin for the ChatGPT desktop app, as a preview; version 1.1.1: five small faults that the checks of 1.1.0 found, and three Danish words of the wizard; 1.1.0: sources with a link, the gap check for tables that collect, more of the DMN test suite, a desktop app that updates itself and runs on Linux, editors for the boxed if, filter and loops, type warnings for FEEL, more for imported models, the wizard in four more languages, and a view in a window of its own; 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
+Last update: 7 December 2026 (after 1.5.1, not released yet: a wizard build without inline scripts; version 1.5.1: a guided wizard does not stop on an empty `optionIds` list, and the wizard check walks the routes and warns of a later question that does not fit; version 1.5.0: the skill `executive-description`, which describes the open model for executives in British English and the style of ASD-STE100; version 1.4.0: an extension for the Claude desktop app (one `.mcpb` file) and a Claude plugin with the skills, as a preview; version 1.3.0: the ChatGPT plugin has the functions of the Copilot canvas and the desktop app: tests and sidecar are saved, imports, Export, new models, Preview, reload after a change on disk; version 1.2.3: the live wizard and "Build HTML file" in the Wizard view of the ChatGPT app; version 1.2.1: the Open button of the model chooser in the ChatGPT app; version 1.2.0: a plugin for the ChatGPT desktop app, as a preview; version 1.1.1: five small faults that the checks of 1.1.0 found, and three Danish words of the wizard; 1.1.0: sources with a link, the gap check for tables that collect, more of the DMN test suite, a desktop app that updates itself and runs on Linux, editors for the boxed if, filter and loops, type warnings for FEEL, more for imported models, the wizard in four more languages, and a view in a window of its own; 1.0.0: the first stable version, with no change of behaviour after 0.10.0; 0.10.0: the release candidate for 1.0.0: two worked examples with a part on the web page, the wizard fixes that they found, the document What is stable, checks of format and unused code in CI; 0.9.0: notes with Markdown: an editor in Focus, formatted text on the Map and a size handle; 0.8.4: The window Connect an assistant is wider, shows the settings in a code view, and has copy icons.; 0.8.3: a file for the policy text, and the Help link of the desktop app opens the web page; 0.8.2: the help matches the app again; 0.8.1: the tiles are the default, with a layout menu in the top
 bar, and the view is kept in a file of the user; version 0.8.0: the tiled layout, a firmer skill `policy-to-dmn`,
 assumptions in descriptions and notes in `get_coverage` and the Coverage view, and the rule for
 "decision table or FEEL expression" in the skill `dmn-modeling`).
@@ -58,6 +58,20 @@ host page from a small server of the plugin, and the page follows changes of the
 - Keep the neutral chat icon pending a decision on the OpenAI mark. Verify the pinned icon and the updated chooser on future desktop versions.
 
 ## Now
+
+**Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
+part and sent seven requests. One small pull request for each, then version 1.6.0.
+
+1. Done: a build without inline scripts (`scripts: "external"`, `scriptBaseUrl`).
+2. A public compiler API with a version, an npm package and a command `dmn-wizard`.
+3. Builds that give the same bytes for the same input (`builtAt`).
+4. Sidecar overrides at compile time.
+5. More in the Submit message (types, labels, versions), its JSON Schema, and `submit.timeoutMs`.
+6. The document for an embedding host (sandbox flags, what is off, `event.source`).
+7. A waiting proposal stays after the canvas opens again; a reminder to save after accept.
+
+Not done, from point 1: the Wizard view has no control for external scripts (the button always builds
+one file). The preview does not load the script files from disk: it shows a copy with inline scripts.
 
 **Version 1.1.0 is done** (Thomas, 5 December 2026: "Implement in 1 pr"). The plan was at
 https://claude.ai/artifact/RGTgxoZSmKFpUxg33LHvB9 (project file `design/release-1.1-plan.html`). All of

@@ -1058,6 +1058,90 @@ try {
     await ctx.close();
   }
 
+  // ------------------------------------------------------------------ scripts: external, in a host page that forbids inline scripts
+  {
+    // A web server that stands in for a SharePoint site: its pages forbid every inline script, and a frame from srcdoc takes that rule over.
+    const { createServer } = await import('node:http');
+    const site = resolve(out, 'site');
+    mkdirSync(site, { recursive: true });
+    const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
+    const server = createServer((req, res) => {
+      const name = decodeURIComponent(new URL(req.url, 'http://x').pathname.slice(1));
+      try {
+        if (!/^[\w.-]+$/.test(name)) throw new Error('bad name');
+        const body = readFileSync(resolve(site, name));
+        res.writeHead(200, { 'Content-Type': types[name.slice(name.lastIndexOf('.'))] ?? 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'none'; script-src http://127.0.0.1:${server.address().port}; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'` });
+        res.end(body);
+      } catch {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    const external = await compileWizard({ sidecarPath: resolve(out, 'submit/loan-pre-approval.wizard.yaml'), outPath: resolve(site, 'external.html'), scripts: 'external', scriptBaseUrl: `${origin}/` });
+    assert.ok(external.ok, JSON.stringify(external.problems));
+    const inline = await compileWizard({ sidecarPath: resolve(out, 'submit/loan-pre-approval.wizard.yaml'), outPath: resolve(site, 'inline.html') });
+    assert.ok(inline.ok);
+    const relative = await compileWizard({ sidecarPath: resolve(out, 'submit/loan-pre-approval.wizard.yaml'), outPath: resolve(site, 'relative.html'), scripts: 'external' });
+    assert.ok(relative.ok);
+    // The host page has no inline script either: its script is a file of the site.
+    writeFileSync(resolve(site, 'host.js'), `const frame = document.getElementById('frame');
+window.got = [];
+window.addEventListener('message', (e) => {
+  if (e.source !== frame.contentWindow) return;
+  window.got.push(e.data);
+  e.source.postMessage({ type: 'dmn-wizard:submitted', id: e.data.id, ok: true }, '*');
+});
+fetch(new URLSearchParams(location.search).get('file')).then((r) => r.text()).then((html) => { frame.srcdoc = html; });`);
+    writeFileSync(resolve(site, 'host.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" title="Wizard"></iframe><script src="host.js"></script>');
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const siteErrors = [];
+    const open = async (address) => {
+      const page = await ctx.newPage();
+      page.on('console', (m) => m.type() === 'error' && siteErrors.push(m.text()));
+      page.on('pageerror', (e) => siteErrors.push(e.message));
+      await page.goto(address);
+      return page;
+    };
+    try {
+      await step('scripts external: the wizard runs in a sandboxed srcdoc frame of a page that forbids inline scripts, and Submit works', async () => {
+        const page = await open(`${origin}/host.html?file=external.html`);
+        const f = page.frameLocator('#frame');
+        await f.locator('[data-action="start"]').click();
+        await f.locator('.wz-input').nth(0).fill('180000');
+        await f.locator('[data-action="next"]').click();
+        await f.locator('.wz-step[data-step="Applicant"]').waitFor();
+        await f.locator('[data-action="next"]').click();
+        await f.locator('.wz-result').waitFor();
+        await f.locator('[data-action="submit"]').click();
+        await f.locator('[data-action="submit"][data-state="done"]').waitFor();
+        assert.equal((await page.evaluate(() => window.got)).length, 1);
+        assert.deepEqual(siteErrors, []);
+        await shot(page, 'external-scripts-in-strict-host-1280', false);
+        await page.close();
+      });
+      await step('scripts inline: the same host page blocks the wizard (this is why the option is there)', async () => {
+        const page = await open(`${origin}/host.html?file=inline.html`);
+        await page.waitForFunction(() => document.getElementById('frame').srcdoc.length > 0);
+        await page.waitForTimeout(500);
+        assert.equal(await page.frameLocator('#frame').locator('[data-action="start"]').count(), 0);
+        assert.ok(siteErrors.some((e) => /Content Security Policy/i.test(e)), siteErrors.join('\n'));
+        siteErrors.length = 0;
+        await page.close();
+      });
+      await step('scripts external without an address: the file runs from a web server, next to its scripts', async () => {
+        const page = await open(`${origin}/relative.html`);
+        await page.locator('[data-action="start"]').click();
+        await page.locator('.wz-step').waitFor();
+        assert.deepEqual(siteErrors, []);
+        await page.close();
+      });
+    } finally {
+      await ctx.close();
+      server.close();
+    }
+  }
+
   assert.deepEqual(errors, [], 'console errors, page errors or network requests');
   console.log(`\nBrowser test passed: ${steps.length} steps, ${shots} screenshots in ${out}`);
 } catch (e) {

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createWizardBuilder, openWithSystem } from '@dmn-workbench/host-core';
+import { buildOptionsOf, createWizardBuilder, openWithSystem } from '@dmn-workbench/host-core';
 
 const builder = createWizardBuilder([fileURLToPath(new URL('./wizard/compile.mjs', import.meta.url))]);
 /** The files that this process built: the full path and the hash of the text that was written. */
@@ -14,11 +14,12 @@ const built = new Map<string, string>();
 const htmlPath = (model: string) => model.replace(/\.dmn$/i, '') + '.wizard.html';
 
 /** Builds the HTML file of the model. */
-export async function buildWizardFile(modelPath: string) {
+export async function buildWizardFile(modelPath: string, input?: { scripts?: unknown; scriptBaseUrl?: unknown }) {
+  const options = buildOptionsOf(input);
   // The folder of the model is the whole workspace of this host: an imported model must be in that folder.
   const root = await realpath(dirname(modelPath));
   const hashes = new Map<string, string>();
-  const result = await builder.build(root, basename(modelPath), hashes, { shallow: true });
+  const result = await builder.build(root, basename(modelPath), hashes, { shallow: true, ...options });
   if (result.ok && typeof result.path === 'string' && typeof result.fullPath === 'string') built.set(result.fullPath, hashes.get(result.path)!);
   return result;
 }
@@ -29,7 +30,8 @@ export async function builtWizardFile(modelPath: string) {
   const hash = built.get(full);
   const text = hash ? await readFile(full, 'utf8').catch(() => null) : null;
   if (text === null || createHash('sha256').update(text, 'utf8').digest('hex') !== hash) throw new Error('The HTML file was not built in this session, or it changed since. Build it again.');
-  return { full, text };
+  // `show`: what the preview shows. For a file with external scripts it is the copy with inline scripts.
+  return { full, text, show: builder.inlineCopy(full, text) ?? text };
 }
 
 /** Opens the built file in the browser of the user. */

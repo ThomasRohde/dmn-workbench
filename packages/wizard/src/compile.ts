@@ -2,6 +2,9 @@
  * The compiler (Node only): checks a sidecar and its DMN model, then writes ONE self-contained
  * HTML file. The file has the style, the decision engine, the wizard code, the DMN XML and the
  * sidecar (as JSON) inline. It needs no network and runs from file:// and in a sandboxed iframe.
+ *
+ * With `scripts: 'external'` the two scripts are separate files, for a page that forbids inline
+ * scripts (SharePoint Online). The HTML file then loads them with `<script src>`.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -35,6 +38,23 @@ export interface CompileInput {
   builtAt?: string;
   /** The scripts to put in the file. Default: built from the sources, or read from `dist/assets.json`. */
   assets?: WizardAssets;
+  /**
+   * Where the two scripts (the engine and the wizard) go.
+   * `inline` (default): into the HTML file. The file needs nothing else.
+   * `external`: into two files of their own, which the HTML file loads with `<script src>`. Use it for a
+   * host that forbids inline scripts. The data of the wizard stays in the HTML file.
+   */
+  scripts?: 'inline' | 'external';
+  /**
+   * For `scripts: 'external'`: the address of the folder that will hold the two script files.
+   * - Left out, or a path (`assets/`, `/sites/team/SiteAssets/`): the HTML file names the scripts by that
+   *   path, and its Content-Security-Policy allows scripts of its own origin (`'self'`).
+   * - A full address (`https://example.sharepoint.com/sites/team/SiteAssets/wizard/`): the
+   *   Content-Security-Policy allows exactly the two addresses. A wizard in a sandboxed frame needs this.
+   * - A placeholder such as `__SCRIPT_BASE__`: it is written as it is. Replace it with a full address
+   *   when you publish the files.
+   */
+  scriptBaseUrl?: string;
 }
 
 export interface WizardAssets {
@@ -53,6 +73,22 @@ export interface CompileResult {
   /** Set when the file was written. */
   outPath?: string;
   bytes?: number;
+  /** For `scripts: 'external'`: the two script files, in the order in which the HTML file loads them. */
+  scripts?: WizardScriptFile[];
+}
+
+/** One script file of a build with `scripts: 'external'`. */
+export interface WizardScriptFile {
+  role: 'engine' | 'runtime';
+  /** The file name. It has a hash of the content, so a changed script has another name. */
+  name: string;
+  /** The address in the HTML file: `scriptBaseUrl` and the name. */
+  url: string;
+  /** The JavaScript text. */
+  text: string;
+  bytes: number;
+  /** Set when the file was written: next to the HTML file. */
+  path?: string;
 }
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -135,16 +171,60 @@ const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '
 
 const PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
 
+/** A placeholder for the address of the scripts: two underscores, capital letters, digits or underscores, two underscores. */
+const PLACEHOLDER_BASE = /^__[A-Z0-9_]+__\/?$/;
+const isFullAddress = (base: string) => /^https?:\/\/[^/]/i.test(base);
+
+/** Says what is wrong with a `scriptBaseUrl`, or gives '' when it can be used. */
+export function scriptBaseProblem(base: string): string {
+  // These characters would end the attribute, or would start a new part of the Content-Security-Policy.
+  if (/[\s"'<>;,`\\]/.test(base)) return '"scriptBaseUrl" must not have a space, a quote, a comma, a semicolon, a backslash, "<" or ">".';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !isFullAddress(base)) return '"scriptBaseUrl" must be a path, a placeholder such as __SCRIPT_BASE__, or an address that starts with https:// or http://.';
+  if (base.startsWith('//')) return '"scriptBaseUrl" must not start with "//". Give the full address with https://.';
+  return '';
+}
+
+/** The content hash in the name of a script file: the first 16 hex digits of its SHA-256. */
+const nameHash = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16);
+
+/** The two script files of a build with `scripts: 'external'`. Pure: no file access. */
+export function wizardScriptFiles(assets: WizardAssets, scriptBaseUrl = ''): WizardScriptFile[] {
+  const base = scriptBaseUrl && !scriptBaseUrl.endsWith('/') ? scriptBaseUrl + '/' : scriptBaseUrl;
+  const file = (role: WizardScriptFile['role'], text: string): WizardScriptFile => {
+    const name = `dmn-wizard-${role}.${nameHash(text)}.js`;
+    return { role, name, url: base + name, text, bytes: Buffer.byteLength(text, 'utf8') };
+  };
+  return [file('engine', assets.engineIife), file('runtime', assets.runtimeJs)];
+}
+
+export interface HtmlOptions {
+  scripts?: 'inline' | 'external';
+  scriptBaseUrl?: string;
+}
+
 /** Builds the HTML text from a checked bundle and the two scripts. Pure: no file access. */
-export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets): string {
+export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, options: HtmlOptions = {}): string {
   const css = PAGE_CSS + WIZARD_CSS;
-  const engineJs = safeScript(assets.engineIife);
-  const runtimeJs = safeScript(assets.runtimeJs);
   // "<" is escaped so that no text in the data can end the element.
   const data = JSON.stringify(bundle).replace(/</g, '\\u003c');
   const title = (bundle.sidecar?.presentation as { title?: string } | undefined)?.title ?? bundle.meta.modelFile ?? 'Wizard';
-  // Only the three inline blocks of this file may run or apply. Nothing may be loaded from anywhere.
-  const csp = [`default-src 'none'`, `script-src ${sha256(engineJs)} ${sha256(runtimeJs)}`, `style-src ${sha256(css)}`, `img-src data:`, `base-uri 'none'`, `form-action 'none'`].join('; ');
+  let scriptSrc: string;
+  let scriptTags: string[];
+  if (options.scripts === 'external') {
+    const base = options.scriptBaseUrl ?? '';
+    const files = wizardScriptFiles(assets, base);
+    // A full address (or a placeholder for one): exactly the two files may load. A path: scripts of the origin of the file.
+    scriptSrc = isFullAddress(base) || PLACEHOLDER_BASE.test(base) ? files.map((f) => f.url).join(' ') : `'self'`;
+    scriptTags = files.map((f) => `<script src="${escapeHtml(f.url)}"></script>`);
+  } else {
+    const engineJs = safeScript(assets.engineIife);
+    const runtimeJs = safeScript(assets.runtimeJs);
+    // Only the inline blocks of this file may run.
+    scriptSrc = `${sha256(engineJs)} ${sha256(runtimeJs)}`;
+    scriptTags = [`<script>${engineJs}</script>`, `<script>${runtimeJs}</script>`];
+  }
+  // Nothing else may be loaded from anywhere.
+  const csp = [`default-src 'none'`, `script-src ${scriptSrc}`, `style-src ${sha256(css)}`, `img-src data:`, `base-uri 'none'`, `form-action 'none'`].join('; ');
   return [
     '<!doctype html>',
     '<html lang="en">',
@@ -160,8 +240,7 @@ export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets): str
     '<body>',
     '<div id="wizard-root"><noscript>This guide needs JavaScript. Open the file in a browser with JavaScript on.</noscript></div>',
     `<script type="application/json" id="wizard-data">${data}</script>`,
-    `<script>${engineJs}</script>`,
-    `<script>${runtimeJs}</script>`,
+    ...scriptTags,
     '</body>',
     '</html>',
     '',
@@ -174,6 +253,12 @@ export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets): str
  */
 export async function compileWizard(input: CompileInput): Promise<CompileResult> {
   const fail = (message: string, path = ''): CompileResult => ({ ok: false, mode: 'form', problems: [{ severity: 'error', path, message }] });
+  if (input.scripts !== undefined && input.scripts !== 'inline' && input.scripts !== 'external') return fail(`"scripts" must be "inline" or "external", but it is ${JSON.stringify(input.scripts)}.`, 'scripts');
+  const external = input.scripts === 'external';
+  if (input.scriptBaseUrl !== undefined && typeof input.scriptBaseUrl !== 'string') return fail('"scriptBaseUrl" must be text.', 'scriptBaseUrl');
+  if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', 'scriptBaseUrl');
+  const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? '');
+  if (baseProblem) return fail(baseProblem, 'scriptBaseUrl');
 
   let sidecarText = input.sidecarText;
   if (sidecarText === undefined && input.sidecarPath) {
@@ -212,12 +297,20 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
       builtAt: input.builtAt ?? new Date().toISOString(),
     },
   };
-  const html = buildWizardHtml(bundle, input.assets ?? (await loadWizardAssets()));
+  const assets = input.assets ?? (await loadWizardAssets());
+  const html = buildWizardHtml(bundle, assets, external ? { scripts: 'external', scriptBaseUrl: input.scriptBaseUrl } : {});
   const result: CompileResult = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, 'utf8') };
+  if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
   if (input.outPath) {
-    mkdirSync(dirname(resolve(input.outPath)), { recursive: true });
+    const folder = dirname(resolve(input.outPath));
+    mkdirSync(folder, { recursive: true });
     writeFileSync(input.outPath, html, 'utf8');
     result.outPath = resolve(input.outPath);
+    // The script files go next to the HTML file. Where they are served from is `scriptBaseUrl`.
+    for (const file of result.scripts ?? []) {
+      file.path = resolve(folder, file.name);
+      writeFileSync(file.path, file.text, 'utf8');
+    }
   }
   return result;
 }

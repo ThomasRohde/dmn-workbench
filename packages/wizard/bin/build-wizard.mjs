@@ -10,18 +10,24 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--check]
+const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--scripts external [--script-base <address>]] [--check]
 
   <sidecar.yaml>   the wizard sidecar. Its DMN file is "model.file", in the same folder.
   <model.dmn>      a DMN file without a sidecar: gives a form wizard with the names from the model.
   -o, --out        the HTML file to write. Default: <name>.wizard.html next to the input, as the workbench writes it.
   --dmn            the DMN file, when it is not next to the sidecar.
+  --scripts        "inline" (default): the scripts are in the HTML file. "external": the engine and the wizard are
+                   two .js files next to the HTML file, for a host that forbids inline scripts (SharePoint Online).
+  --script-base    with --scripts external: the address of the folder that will hold the two .js files, for example
+                   https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder such as __SCRIPT_BASE__.
   --check          only check the sidecar and the model. Nothing is written.`;
 
 let input;
 let out;
 let dmn;
 let check = false;
+let scripts;
+let scriptBaseUrl;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '-h' || a === '--help') {
@@ -29,6 +35,8 @@ for (let i = 0; i < args.length; i++) {
     process.exit(0);
   } else if (a === '-o' || a === '--out') out = args[++i];
   else if (a === '--dmn') dmn = args[++i];
+  else if (a === '--scripts') scripts = args[++i];
+  else if (a === '--script-base') scriptBaseUrl = args[++i];
   else if (a === '--check') check = true;
   else if (!input && !a.startsWith('-')) input = a;
   else {
@@ -47,7 +55,7 @@ if (!existsSync(input)) {
 
 // Use the built compiler. Build it first when it is missing or older than the sources.
 const compiled = resolve(root, 'dist/compile.mjs');
-const sources = ['src/compile.ts', 'src/standalone.ts', 'src/styles.ts', 'src/render-guided.ts', 'src/render-form.ts', 'src/runtime.ts', 'src/form.ts', 'src/validate.ts', 'src/sidecar.ts', 'src/record.ts', 'src/view.ts', '../engine/src/engine.ts'];
+const sources = ['src/compile.ts', 'src/submit.ts', 'src/export-ui.ts', 'src/types.ts', 'src/standalone.ts', 'src/styles.ts', 'src/render-guided.ts', 'src/render-form.ts', 'src/runtime.ts', 'src/form.ts', 'src/validate.ts', 'src/sidecar.ts', 'src/record.ts', 'src/view.ts', '../engine/src/engine.ts'];
 const newest = Math.max(...sources.map((f) => (existsSync(resolve(root, f)) ? statSync(resolve(root, f)).mtimeMs : 0)));
 if (!existsSync(compiled) || statSync(compiled).mtimeMs < newest) {
   const { buildWizardPackage } = await import(pathToFileURL(resolve(root, 'scripts/build.mjs')).href);
@@ -57,7 +65,8 @@ const { compileWizard, formatProblems } = await import(pathToFileURL(compiled).h
 
 const isDmn = /\.(dmn|xml)$/i.test(input);
 const outPath = check ? undefined : out ?? input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '') + '.wizard.html';
-const result = await compileWizard(isDmn ? { dmnPath: input, outPath } : { sidecarPath: input, dmnPath: dmn, outPath });
+const more = { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
+const result = await compileWizard(isDmn ? { dmnPath: input, outPath, ...more } : { sidecarPath: input, dmnPath: dmn, outPath, ...more });
 
 if (result.problems.length) console.error(formatProblems(result.problems, basename(input)));
 if (!result.ok) {
@@ -66,3 +75,4 @@ if (!result.ok) {
   process.exit(1);
 }
 console.log(check ? `OK: ${basename(input)} is a valid ${result.mode} wizard.` : `Wrote ${result.outPath} (${Math.round(result.bytes / 1024)} KB, ${result.mode} wizard).`);
+if (!check) for (const file of result.scripts ?? []) console.log(`Wrote ${file.path} (${Math.round(file.bytes / 1024)} KB, the ${file.role} script). The HTML file loads it from ${file.url}`);

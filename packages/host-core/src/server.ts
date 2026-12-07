@@ -22,7 +22,7 @@ import { ASSET_TYPES, fail, insideRoot, isModelFile, isSidecarFile, isWizardHtml
 import { HOST_VERSION } from './version';
 import { MAX_VIEW_BYTES, mergeView, readView, viewScript, writeView } from './view-store';
 import { watchFiles } from './watch';
-import { createWizardBuilder } from './wizard-build';
+import { buildOptionsOf, createWizardBuilder } from './wizard-build';
 
 const RPC_TIMEOUT_MS = 20000;
 const MAX_PROMPT = 60000;
@@ -167,7 +167,9 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     const data = await readFile(full);
     const key = relative(root, full).split(sep).join('/');
     if (built.get(key) !== createHash('sha256').update(data).digest('hex')) throw fail(409, 'This file was not built by the workbench in this session, or it changed since. Build the HTML file again.');
-    return { full, key, data };
+    // A file with external scripts is shown as its copy with inline scripts: the script files are not at their real address here.
+    const inline = wizard.inlineCopy(full, data);
+    return { full, key, data, show: inline === undefined ? data : Buffer.from(inline, 'utf8') };
   }
 
   /** The address of the preview page for a built wizard. */
@@ -211,11 +213,12 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
     async get_selection() { return snapshotAnswer('get_selection', await needState()); },
     async get_proposal_status() { return snapshotAnswer('get_proposal_status', await needState()); },
     async list_models() { return { workspace: root, models: await listModels(root) }; },
-    async build_wizard() {
+    async build_wizard(input) {
+      const options = buildOptionsOf(input);
       const s = await needState();
       if (!s.file) throw new Error('No model is open in the workbench.');
       if (s.unsavedChanges) throw new Error('The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).');
-      const result = await wizard.build(root, s.file, built);
+      const result = await wizard.build(root, s.file, built, options);
       send('wizard-built', result);
       return result.ok && typeof result.path === 'string' ? { ...result, previewUrl: previewUrl(result.path) } : result;
     },
@@ -337,13 +340,13 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       }
       if (req.method === 'POST' && resource === 'api/wizard/build') {
         const body = await readBody(req);
-        return json(200, await wizard.build(root, body.path, built));
+        return json(200, await wizard.build(root, body.path, built, buildOptionsOf(body)));
       }
       if (req.method === 'GET' && resource === 'api/wizard/html') {
         // Only a file that this process built, and that did not change since, is served: the page runs on the origin of this server.
-        const { data } = await builtWizard(url.searchParams.get('path') ?? '');
+        const { show } = await builtWizard(url.searchParams.get('path') ?? '');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
-        return res.end(data);
+        return res.end(show);
       }
       // ---- the preview of a built wizard in a stand-in host page (see wizard-preview.ts and packages/preview) ----
       if (req.method === 'GET' && resource === 'api/wizard/preview-info') {
@@ -355,8 +358,8 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
       if (req.method === 'GET' && resource === 'api/wizard/preview-frame') {
         // The copy for the frame. The frame has no origin (sandbox without allow-same-origin), also when the
         // address is opened by itself: so the wizard cannot read or call anything of this server.
-        const { data } = await builtWizard(url.searchParams.get('path') ?? '');
-        const copy = previewCopy(data.toString('utf8'));
+        const { show } = await builtWizard(url.searchParams.get('path') ?? '');
+        const copy = previewCopy(show.toString('utf8'));
         if (copy === null) throw fail(409, 'This file is not a built wizard. Build the HTML file again.');
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Security-Policy': `sandbox ${PREVIEW_SANDBOX}` });
         return res.end(copy);

@@ -64,6 +64,12 @@ This part describes what the code does. The code is in
   permitted by their SHA-256 hashes. Images can only be `data:` addresses. `base-uri` and
   `form-action` are `'none'`. So the file cannot load anything from a network, and it cannot send a
   form.
+- A build with external scripts (`scripts: "external"`) writes two more files next to the HTML file:
+  `dmn-wizard-engine.<hash>.js` and `dmn-wizard-runtime.<hash>.js`. The server writes only these
+  names, with the same rules as for other writes. The HTML file then has no inline script, and its
+  policy allows the two script files only (by their full address), or the scripts of its own origin
+  when no full address was given. The build refuses an address with a character that could change
+  the HTML or the policy.
 - The server serves a wizard file to the page only when this process built it and the file did not
   change after that. The server compares a SHA-256 hash of the content.
 - A built wizard file contains the full text of the model. Share it only with people who can see

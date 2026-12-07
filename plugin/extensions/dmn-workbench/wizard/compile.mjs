@@ -17999,13 +17999,41 @@ var sha256 = (text) => `'sha256-${createHash("sha256").update(text, "utf8").dige
 var safeScript = (js) => js.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 var escapeHtml = (text) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
-function buildWizardHtml(bundle, assets) {
+var PLACEHOLDER_BASE = /^__[A-Z0-9_]+__\/?$/;
+var isFullAddress = (base) => /^https?:\/\/[^/]/i.test(base);
+function scriptBaseProblem(base) {
+  if (/[\s"'<>;,`\\]/.test(base)) return '"scriptBaseUrl" must not have a space, a quote, a comma, a semicolon, a backslash, "<" or ">".';
+  if (/^[a-z][a-z0-9+.-]*:/i.test(base) && !isFullAddress(base)) return '"scriptBaseUrl" must be a path, a placeholder such as __SCRIPT_BASE__, or an address that starts with https:// or http://.';
+  if (base.startsWith("//")) return '"scriptBaseUrl" must not start with "//". Give the full address with https://.';
+  return "";
+}
+var nameHash = (text) => createHash("sha256").update(text, "utf8").digest("hex").slice(0, 16);
+function wizardScriptFiles(assets, scriptBaseUrl = "") {
+  const base = scriptBaseUrl && !scriptBaseUrl.endsWith("/") ? scriptBaseUrl + "/" : scriptBaseUrl;
+  const file = (role, text) => {
+    const name = `dmn-wizard-${role}.${nameHash(text)}.js`;
+    return { role, name, url: base + name, text, bytes: Buffer.byteLength(text, "utf8") };
+  };
+  return [file("engine", assets.engineIife), file("runtime", assets.runtimeJs)];
+}
+function buildWizardHtml(bundle, assets, options = {}) {
   const css = PAGE_CSS + WIZARD_CSS;
-  const engineJs = safeScript(assets.engineIife);
-  const runtimeJs = safeScript(assets.runtimeJs);
   const data = JSON.stringify(bundle).replace(/</g, "\\u003c");
   const title = bundle.sidecar?.presentation?.title ?? bundle.meta.modelFile ?? "Wizard";
-  const csp = [`default-src 'none'`, `script-src ${sha256(engineJs)} ${sha256(runtimeJs)}`, `style-src ${sha256(css)}`, `img-src data:`, `base-uri 'none'`, `form-action 'none'`].join("; ");
+  let scriptSrc;
+  let scriptTags;
+  if (options.scripts === "external") {
+    const base = options.scriptBaseUrl ?? "";
+    const files = wizardScriptFiles(assets, base);
+    scriptSrc = isFullAddress(base) || PLACEHOLDER_BASE.test(base) ? files.map((f) => f.url).join(" ") : `'self'`;
+    scriptTags = files.map((f) => `<script src="${escapeHtml(f.url)}"></script>`);
+  } else {
+    const engineJs = safeScript(assets.engineIife);
+    const runtimeJs = safeScript(assets.runtimeJs);
+    scriptSrc = `${sha256(engineJs)} ${sha256(runtimeJs)}`;
+    scriptTags = [`<script>${engineJs}</script>`, `<script>${runtimeJs}</script>`];
+  }
+  const csp = [`default-src 'none'`, `script-src ${scriptSrc}`, `style-src ${sha256(css)}`, `img-src data:`, `base-uri 'none'`, `form-action 'none'`].join("; ");
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -18021,8 +18049,7 @@ function buildWizardHtml(bundle, assets) {
     "<body>",
     '<div id="wizard-root"><noscript>This guide needs JavaScript. Open the file in a browser with JavaScript on.</noscript></div>',
     `<script type="application/json" id="wizard-data">${data}</script>`,
-    `<script>${engineJs}</script>`,
-    `<script>${runtimeJs}</script>`,
+    ...scriptTags,
     "</body>",
     "</html>",
     ""
@@ -18030,6 +18057,12 @@ function buildWizardHtml(bundle, assets) {
 }
 async function compileWizard(input) {
   const fail = (message, path = "") => ({ ok: false, mode: "form", problems: [{ severity: "error", path, message }] });
+  if (input.scripts !== void 0 && input.scripts !== "inline" && input.scripts !== "external") return fail(`"scripts" must be "inline" or "external", but it is ${JSON.stringify(input.scripts)}.`, "scripts");
+  const external = input.scripts === "external";
+  if (input.scriptBaseUrl !== void 0 && typeof input.scriptBaseUrl !== "string") return fail('"scriptBaseUrl" must be text.', "scriptBaseUrl");
+  if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', "scriptBaseUrl");
+  const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? "");
+  if (baseProblem) return fail(baseProblem, "scriptBaseUrl");
   let sidecarText = input.sidecarText;
   if (sidecarText === void 0 && input.sidecarPath) {
     if (!existsSync(input.sidecarPath)) return fail(`The sidecar file "${input.sidecarPath}" does not exist.`);
@@ -18063,12 +18096,19 @@ async function compileWizard(input) {
       builtAt: input.builtAt ?? (/* @__PURE__ */ new Date()).toISOString()
     }
   };
-  const html = buildWizardHtml(bundle, input.assets ?? await loadWizardAssets());
+  const assets = input.assets ?? await loadWizardAssets();
+  const html = buildWizardHtml(bundle, assets, external ? { scripts: "external", scriptBaseUrl: input.scriptBaseUrl } : {});
   const result = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, "utf8") };
+  if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
   if (input.outPath) {
-    mkdirSync(dirname(resolve(input.outPath)), { recursive: true });
+    const folder = dirname(resolve(input.outPath));
+    mkdirSync(folder, { recursive: true });
     writeFileSync(input.outPath, html, "utf8");
     result.outPath = resolve(input.outPath);
+    for (const file of result.scripts ?? []) {
+      file.path = resolve(folder, file.name);
+      writeFileSync(file.path, file.text, "utf8");
+    }
   }
   return result;
 }
@@ -18078,5 +18118,7 @@ export {
   findImportedModels,
   formatProblems,
   loadWizardAssets,
-  validateWizard
+  scriptBaseProblem,
+  validateWizard,
+  wizardScriptFiles
 };

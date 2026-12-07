@@ -43,7 +43,7 @@ function start(): Promise<Server> {
           return info ? json(200, { path: basename(built.full), ...info }) : json(409, { error: 'This file is not a built wizard. Build the HTML file again.' });
         }
         // The copy for the frame. The frame has no origin, also when the address is opened by itself.
-        const copy = previewCopy(built.text);
+        const copy = previewCopy(built.show);
         if (copy === null) return json(409, { error: 'This file is not a built wizard. Build the HTML file again.' });
         return send(200, 'text/html', copy, { 'Content-Security-Policy': `sandbox ${PREVIEW_SANDBOX}` });
       } catch (error) {

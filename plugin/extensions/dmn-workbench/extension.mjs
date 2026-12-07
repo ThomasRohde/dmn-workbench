@@ -228,7 +228,7 @@ var ACTIONS = [
   // ---- wizards
   { name: "get_wizard_sidecar", group: "Explain", description: "Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard." },
   { name: "validate_wizard", group: "Check", description: 'Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give "sidecar" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked.', inputSchema: { type: "object", properties: { sidecar: { ...text, description: "Optional: a full sidecar text to check instead of the one in the workbench." } } } },
-  { name: "build_wizard", group: "Build", description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and "previewUrl": the address of the preview page of the built wizard, which the user can open in a browser on this computer.' },
+  { name: "build_wizard", group: "Build", description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and "previewUrl": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give "scripts": "external": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in "scripts". Give "scriptBaseUrl" with the address of the folder that will hold them.', inputSchema: { type: "object", properties: { scripts: { type: "string", enum: ["inline", "external"], description: 'Optional. "inline" (default): one HTML file with everything in it. "external": the two scripts are separate .js files, and the HTML file has no inline script.' }, scriptBaseUrl: { ...text, description: 'Optional, with scripts "external": the address of the folder that will hold the two script files, for example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ . The Content-Security-Policy of the HTML file then allows exactly these two files. A placeholder such as __SCRIPT_BASE__ is written as it is. Without it, the HTML file loads the scripts from its own folder.' } } } },
   { name: "preview_wizard", group: "Build", description: "Opens the preview of the built wizard of the open model in the browser of the user. The preview shows the wizard inside a page that stands in for the real host page, the message that the wizard sends when the user presses Submit, and lets the user choose what the host answers. Use it after build_wizard, when the user wants to try the wizard or to see what it sends. It opens a window on the screen of the user, so call it only when the user asked to see or try the wizard. It is refused when the wizard was not built in this session, or when the built file changed: call build_wizard first. Returns the address and the Submit setting of the sidecar." }
 ];
 
@@ -587,6 +587,14 @@ import { readFile as readFile2, readdir as readdir2, realpath as realpath2 } fro
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname as dirname2, join as join2, relative as relative3, resolve as resolve2, sep as sep4 } from "node:path";
 import { pathToFileURL } from "node:url";
+var isWizardScript = (p) => /(^|[\\/])dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/.test(p);
+var hashOf = (text2) => createHash2("sha256").update(text2).digest("hex");
+function buildOptionsOf(input) {
+  const { scripts, scriptBaseUrl } = input ?? {};
+  if (scripts !== void 0 && scripts !== "inline" && scripts !== "external") throw fail(400, '"scripts" must be "inline" or "external".');
+  if (scriptBaseUrl !== void 0 && (typeof scriptBaseUrl !== "string" || scriptBaseUrl.length > 2e3)) throw fail(400, '"scriptBaseUrl" must be a text of at most 2000 characters.');
+  return { ...scripts !== void 0 ? { scripts } : {}, ...scriptBaseUrl !== void 0 ? { scriptBaseUrl } : {} };
+}
 function createWizardBuilder(places) {
   let compiler = null;
   const compilerPath = () => places.filter((p) => existsSync(p) && existsSync(join2(dirname2(p), "assets.json"))).map((p) => ({ p, at: statSync(p).mtimeMs })).sort((a, b) => b.at - a.at)[0]?.p;
@@ -597,7 +605,13 @@ function createWizardBuilder(places) {
     if (compiler?.path !== found || compiler.at !== at) compiler = { path: found, at, module: await import(pathToFileURL(found).href + "?t=" + at) };
     return compiler.module;
   }
-  async function build(root, relativeModel, built, { shallow = false } = {}) {
+  const inlineCopies = /* @__PURE__ */ new Map();
+  const inlineCopy = (fullPath, html) => {
+    const copy = inlineCopies.get(fullPath);
+    return copy && copy.hash === hashOf(html) ? copy.html : void 0;
+  };
+  async function build(root, relativeModel, built, { shallow = false, scripts, scriptBaseUrl } = {}) {
+    const external = scripts === "external";
     const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
     const base = model.replace(/\.dmn$/i, "");
     const rel = (p) => relative3(root, p).split(sep4).join("/");
@@ -619,9 +633,27 @@ function createWizardBuilder(places) {
       }
     };
     const imports = typeof findImportedModels === "function" ? findImportedModels(await readFile2(model, "utf8"), model, others, inWorkspace) : [];
-    const result = await compileWizard({ dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {} });
-    if (result.ok && result.html) await writeReplacing(out, result.html);
-    if (result.ok && result.html) built.set(rel(out), createHash2("sha256").update(result.html, "utf8").digest("hex"));
+    const input = { dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {} };
+    const result = await compileWizard({ ...input, ...scripts !== void 0 ? { scripts } : {}, ...scriptBaseUrl !== void 0 ? { scriptBaseUrl } : {} });
+    const written = [];
+    if (result.ok && result.html) {
+      if (external) {
+        if (!Array.isArray(result.scripts) || result.scripts.length !== 2) throw fail(503, 'The wizard compiler of this installation is too old for scripts: "external". Update DMN Workbench.');
+        for (const file of result.scripts) {
+          const target = await insideRoot(root, rel(join2(dirname2(out), file.name)), { allow: isWizardScript, kinds: "the script files of a wizard" });
+          await writeReplacing(target, file.text);
+          written.push({ role: file.role, name: file.name, path: rel(target), url: file.url, bytes: file.bytes });
+        }
+      }
+      await writeReplacing(out, result.html);
+      built.set(rel(out), hashOf(result.html));
+      inlineCopies.delete(out);
+      if (external) {
+        const builtAt = /"builtAt":"([^"]*)"/.exec(result.html)?.[1];
+        const inline = await compileWizard({ ...input, ...builtAt ? { builtAt } : {} });
+        if (inline.ok && inline.html) inlineCopies.set(out, { hash: hashOf(result.html), html: inline.html });
+      }
+    }
     return {
       ok: result.ok,
       mode: result.mode,
@@ -629,10 +661,11 @@ function createWizardBuilder(places) {
       model: rel(model),
       sidecar: sidecar ? rel(sidecar) : null,
       importedModels: imports?.length ?? 0,
-      ...result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? "", "utf8") } : {}
+      ...result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? "", "utf8") } : {},
+      ...result.ok && external ? { scripts: written } : {}
     };
   }
-  return { compilerPath, build };
+  return { compilerPath, build, inlineCopy };
 }
 
 // ../host-core/src/wizard-preview.ts
@@ -859,7 +892,8 @@ data: ${JSON.stringify(data)}
     const data = await readFile3(full);
     const key = relative4(root, full).split(sep5).join("/");
     if (built.get(key) !== createHash3("sha256").update(data).digest("hex")) throw fail(409, "This file was not built by the workbench in this session, or it changed since. Build the HTML file again.");
-    return { full, key, data };
+    const inline = wizard.inlineCopy(full, data);
+    return { full, key, data, show: inline === void 0 ? data : Buffer.from(inline, "utf8") };
   }
   const previewUrl = (key) => `http://127.0.0.1:${server.address().port}${base}preview.html?path=${encodeURIComponent(key)}`;
   async function openPreview(key) {
@@ -909,11 +943,12 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
     async list_models() {
       return { workspace: root, models: await listModels(root) };
     },
-    async build_wizard() {
+    async build_wizard(input) {
+      const options = buildOptionsOf(input);
       const s = await needState();
       if (!s.file) throw new Error("No model is open in the workbench.");
       if (s.unsavedChanges) throw new Error("The workbench has unsaved changes, and the wizard is built from the saved files. Ask the user to save first (Ctrl S).");
-      const result = await wizard.build(root, s.file, built);
+      const result = await wizard.build(root, s.file, built, options);
       send("wizard-built", result);
       return result.ok && typeof result.path === "string" ? { ...result, previewUrl: previewUrl(result.path) } : result;
     },
@@ -1030,12 +1065,12 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       }
       if (req.method === "POST" && resource === "api/wizard/build") {
         const body = await readBody(req);
-        return json(200, await wizard.build(root, body.path, built));
+        return json(200, await wizard.build(root, body.path, built, buildOptionsOf(body)));
       }
       if (req.method === "GET" && resource === "api/wizard/html") {
-        const { data } = await builtWizard(url.searchParams.get("path") ?? "");
+        const { show } = await builtWizard(url.searchParams.get("path") ?? "");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer" });
-        return res.end(data);
+        return res.end(show);
       }
       if (req.method === "GET" && resource === "api/wizard/preview-info") {
         const { data, key } = await builtWizard(url.searchParams.get("path") ?? "");
@@ -1044,8 +1079,8 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
         return json(200, { path: key, ...info });
       }
       if (req.method === "GET" && resource === "api/wizard/preview-frame") {
-        const { data } = await builtWizard(url.searchParams.get("path") ?? "");
-        const copy = previewCopy(data.toString("utf8"));
+        const { show } = await builtWizard(url.searchParams.get("path") ?? "");
+        const copy = previewCopy(show.toString("utf8"));
         if (copy === null) throw fail(409, "This file is not a built wizard. Build the HTML file again.");
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Content-Security-Policy": `sandbox ${PREVIEW_SANDBOX}` });
         return res.end(copy);
