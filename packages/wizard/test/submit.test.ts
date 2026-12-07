@@ -140,6 +140,34 @@ describe('the message of a form wizard', () => {
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
   });
 
+  it('says that a decision is a list when its table collects and the decision has no type of its own', () => {
+    const dmn = (policy: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="defs" name="Collect" namespace="https://example.org/collect">
+  <inputData id="i_n" name="N"><variable id="v_n" name="N" typeRef="number"/></inputData>
+  <decision id="d_marks" name="Marks">
+    <variable id="v_marks" name="Marks"/>
+    <informationRequirement id="ir1"><requiredInput href="#i_n"/></informationRequirement>
+    <decisionTable id="dt" ${policy}>
+      <input id="in1"><inputExpression id="ie1" typeRef="number"><text>N</text></inputExpression></input>
+      <output id="out1" typeRef="number"/>
+      <rule id="r1"><inputEntry id="e1"><text>&gt; 0</text></inputEntry><outputEntry id="o1"><text>1</text></outputEntry></rule>
+      <rule id="r2"><inputEntry id="e2"><text>&gt; 1</text></inputEntry><outputEntry id="o2"><text>2</text></outputEntry></rule>
+    </decisionTable>
+  </decision>
+</definitions>`;
+    const marks = (policy: string) => {
+      const w = createFormWizard(api, dmn(policy));
+      w.setExample({ name: 'case', values: { N: 5 } });
+      w.useExample();
+      const c = formSubmitContent(w, { date });
+      return { value: c.decisions.Marks, field: c.fields.decisions.Marks };
+    };
+    expect(marks('hitPolicy="COLLECT"')).toEqual({ value: [1, 2], field: { label: 'Marks', type: 'number', list: true, typeRef: 'number' } });
+    expect(marks('hitPolicy="RULE ORDER"').field.list).toBe(true);
+    expect(marks('hitPolicy="COLLECT" aggregation="SUM"')).toEqual({ value: 3, field: { label: 'Marks', type: 'number', typeRef: 'number' } });
+    expect(marks('hitPolicy="FIRST"').field.list).toBeUndefined();
+  });
+
   it('the message fits its JSON Schema, and so does the answer', () => {
     const validate = (file: string) => new Ajv2020({ strict: true, allowUnionTypes: true, validateFormats: false }).compile(JSON.parse(readFileSync(fileURLToPath(new URL(`../../../docs/schemas/${file}`, import.meta.url)), 'utf8')));
     const submit = validate('wizard-submit.schema.json');

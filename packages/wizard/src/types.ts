@@ -53,6 +53,7 @@ export interface EngineDrgElement {
   expression?: {
     kind: string;
     hitPolicy?: string;
+    aggregation?: string;
     inputs?: { label?: string; expression: { text: string } }[];
     outputs?: { name?: string; label?: string; typeRef?: string }[];
     annotations?: { name: string }[];
@@ -98,6 +99,8 @@ export interface EngineApi {
   formatValue(value: any): string;
   /** Only on an engine from `engineWithImports`: the types of the imported models, by their qualified names (`rates.tCustomer`). */
   importedTypes?(model: any): EngineItemDefinition[];
+  /** Only on an engine from `engineWithImports`: the imported model with this namespace. */
+  importedModel?(namespace: string): EngineModel | undefined;
 }
 
 // ------------------------------------------------------------------ guided sidecar

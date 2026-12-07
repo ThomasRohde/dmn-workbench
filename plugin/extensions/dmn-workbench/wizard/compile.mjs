@@ -15446,7 +15446,8 @@ function engineWithImports(engine2, imports) {
     formatValue: (value) => engine2.formatValue(value),
     createEngine: (model, options) => engine2.createEngine(model, { ...options ?? {}, imports: byNamespace }),
     validateModel: (model, options) => engine2.validateModel(model, { ...options ?? {}, imports: byNamespace }),
-    importedTypes: (model) => importedTypes(model, byNamespace)
+    importedTypes: (model) => importedTypes(model, byNamespace),
+    importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0
   };
 }
 

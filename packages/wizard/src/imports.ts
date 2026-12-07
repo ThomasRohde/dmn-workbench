@@ -73,5 +73,6 @@ export function engineWithImports(engine: EngineApi, imports: WizardImports | un
     createEngine: (model, options) => engine.createEngine(model, { ...(options ?? {}), imports: byNamespace }),
     validateModel: (model, options) => engine.validateModel(model, { ...(options ?? {}), imports: byNamespace }),
     importedTypes: (model) => importedTypes(model, byNamespace),
+    importedModel: (namespace) => (has(byNamespace, namespace) ? byNamespace[namespace] : undefined),
   };
 }

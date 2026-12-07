@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { api, example, LOAN_DMN } from './helpers';
 import { validateWizard } from '../src/sidecar';
 import { createFormWizard, buildFormPlan } from '../src/form';
+import { formSubmitContent } from '../src/submit';
 import { engineWithImports, importedTypes, importsByNamespace } from '../src/imports';
 import { buildWizardHtml, compileWizard, findImportedModels } from '../src/compile';
 
@@ -66,6 +67,16 @@ describe('a model with an imported model', () => {
     expect(wizard.evaluation.values['Price']).toBe(996);
     expect(wizard.evaluation.values['rates.Base rate']).toBe(0.09);
     expect(wizard.evaluation.issues.filter((i) => i.severity === 'error')).toEqual([]);
+  });
+
+  it('gives an imported decision its type from its own model in the Submit message', () => {
+    const wizard = createFormWizard(engineWithImports(api, [RATES]), QUOTE, null);
+    wizard.setExample({ name: 'case', values: { Order: { amount: 1000, express: true }, 'rates.Customer': { name: 'Bo', region: 'West', 'loyalty years': 6 } } });
+    wizard.useExample();
+    const c = formSubmitContent(wizard, { date: new Date('2026-12-07T00:00:00Z') });
+    expect(c.decisions['rates.Base rate']).toBe(0.09);
+    expect(c.fields.decisions['rates.Base rate']).toMatchObject({ label: 'Base rate', type: 'number', typeRef: 'number' });
+    expect(c.fields.decisions['Price']).toMatchObject({ type: 'number' });
   });
 
   it('finds the imported models next to the DMN file', () => {

@@ -16,7 +16,7 @@
 import { resolveType, sentence, typeIndex, type FieldKind, type FormField, type FormWizard, type TypeSource } from './form';
 import { formRecord, guidedRecord } from './record';
 import type { GuidedWizard } from './runtime';
-import type { EngineApi, EngineItemDefinition, EngineModel, Sidecar, WizardMeta } from './types';
+import type { EngineApi, EngineDrgElement, EngineItemDefinition, EngineModel, Sidecar, WizardMeta } from './types';
 import { WIZARD_VERSION } from './version';
 
 /** The version of the message format. A parent page checks it before it reads the rest. */
@@ -181,11 +181,37 @@ function fieldOfType(types: Map<string, EngineItemDefinition>, def: TypeSource, 
   return out;
 }
 
-/** The type that the model gives a decision or an input: of its variable, else of the one output of its decision table. */
-function typeSourceOf(element: { variable?: { typeRef?: string }; expression?: { outputs?: { typeRef?: string }[] } } | undefined): TypeSource {
-  const outputs = element?.expression?.outputs;
-  const typeRef = element?.variable?.typeRef ?? (outputs?.length === 1 ? outputs[0].typeRef : undefined);
-  return typeRef ? { typeRef } : {};
+/** The hit policies that give a list of the values of the rules that match. */
+const COLLECTS = new Set(['RULE ORDER', 'OUTPUT ORDER']);
+
+/**
+ * The type that the model gives a decision or an input: of its variable, else of the one output of its decision table.
+ * The type of an output column is the type of the value of one rule. A table that collects gives a list of them.
+ */
+function typeSourceOf(element: Pick<EngineDrgElement, 'variable' | 'expression'> | undefined): TypeSource {
+  if (element?.variable?.typeRef) return { typeRef: element.variable.typeRef };
+  const table = element?.expression;
+  const typeRef = table?.outputs?.length === 1 ? table.outputs[0].typeRef : undefined;
+  if (!typeRef) return {};
+  const list = COLLECTS.has(table?.hitPolicy ?? '') || (table?.hitPolicy === 'COLLECT' && !table.aggregation);
+  return { typeRef, ...(list ? { isCollection: true } : {}) };
+}
+
+/**
+ * The element of a decision result, and its type. A decision of an imported model is looked up in that model,
+ * and the names of its types get the name of the import in front (`rates.tCustomer`), as they are in the type list.
+ */
+function decisionSource(wizard: FormWizard, types: Map<string, EngineItemDefinition>, d: { id: string; name: string; qualifiedName?: string; modelNamespace?: string }): { element?: EngineDrgElement; source: TypeSource } {
+  if (d.modelNamespace === undefined) {
+    const element = wizard.model.drgElements.find((e) => e.id === d.id);
+    return { element, source: typeSourceOf(element) };
+  }
+  const owner = wizard.engine.importedModel?.(d.modelNamespace);
+  const element = owner?.drgElements.find((e) => e.kind === 'decision' && e.name === d.name);
+  const source = typeSourceOf(element);
+  const prefix = d.qualifiedName && d.qualifiedName.endsWith('.' + d.name) ? d.qualifiedName.slice(0, -d.name.length - 1) : '';
+  if (source.typeRef && prefix && types.has(`${prefix}.${source.typeRef}`)) source.typeRef = `${prefix}.${source.typeRef}`;
+  return { element, source };
 }
 
 function aboutOf(model: EngineModel | undefined, engine: EngineApi | undefined, sidecar: Sidecar | null | undefined, meta: WizardMeta | undefined): SubmitAbout {
@@ -210,10 +236,10 @@ export function formSubmitContent(wizard: FormWizard, options: { meta?: WizardMe
   for (const d of Object.values(wizard.evaluation.decisions)) {
     const name = (d as { qualifiedName?: string }).qualifiedName ?? d.name;
     put(decisions, name, d.json ?? null);
-    const element = wizard.model.drgElements.find((e) => e.id === d.id);
+    const { element, source } = decisionSource(wizard, types, d as { id: string; name: string; qualifiedName?: string; modelNamespace?: string });
     const copy = s?.results?.decisions;
     const label = (copy && Object.prototype.hasOwnProperty.call(copy, d.name) ? copy[d.name].label : undefined) ?? element?.label ?? d.name;
-    put(fields.decisions, name, fieldOfType(types, typeSourceOf(element), label, (names) => wizard.labelAt([d.name, ...names])));
+    put(fields.decisions, name, fieldOfType(types, source, label, (names) => wizard.labelAt([d.name, ...names])));
   }
   for (const step of wizard.plan.steps) put(fields.inputs, step.input, { ...fieldOfFormField(step.root), label: step.title });
   return {
