@@ -41,6 +41,11 @@ export function glossaryOf(sidecar: Sidecar | null | undefined): GlossaryEntry[]
 
 const WORD = /[\p{L}\p{N}]/u;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** The character (the full code point) just before place `i` of a text. */
+const charBefore = (text: string, i: number) => {
+  const low = text.charCodeAt(i - 1);
+  return low >= 0xdc00 && low <= 0xdfff && i >= 2 ? text.slice(i - 2, i) : text.charAt(i - 1);
+};
 
 /** Finds the terms in a text: whole words, any case, the longest name first. */
 export function findTerms(text: string, entries: GlossaryEntry[]): { start: number; end: number; entry: GlossaryEntry }[] {
@@ -49,20 +54,20 @@ export function findTerms(text: string, entries: GlossaryEntry[]): { start: numb
     .filter((x) => x.name)
     .sort((a, b) => b.name.length - a.name.length);
   if (!names.length || !text) return [];
-  // one group for each name: the group that matched says which entry it is
-  const re = new RegExp(names.map((x) => `(${escape(x.name).replace(/\s+/g, '\\s+')})`).join('|'), 'giu');
+  // One group for each name: the group that matched says which entry it is. A name must end at the end of
+  // a word, so that a shorter name still matches where a longer one goes on into a word ("credit reports").
+  const re = new RegExp(`(?:${names.map((x) => `(${escape(x.name).replace(/\s+/g, '\\s+')})`).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   const out: { start: number; end: number; entry: GlossaryEntry }[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(text))) {
     const start = m.index;
-    const end = start + m[0].length;
-    if ((start > 0 && WORD.test(text[start - 1])) || (end < text.length && WORD.test(text[end]))) {
-      // part of a longer word: try again from the next character
-      re.lastIndex = start + 1;
+    if (start > 0 && WORD.test(charBefore(text, start))) {
+      // the end of a longer word: try again from the next character (a full code point, not half of one)
+      re.lastIndex = start + ((text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1);
       continue;
     }
     const i = m.slice(1).findIndex((g) => g !== undefined);
-    out.push({ start, end, entry: names[i].entry });
+    out.push({ start, end: start + m[0].length, entry: names[i].entry });
   }
   return out;
 }

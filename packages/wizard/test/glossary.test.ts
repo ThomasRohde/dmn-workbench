@@ -26,6 +26,18 @@ describe('the terms in a text', () => {
     expect(findTerms('payee', [])).toEqual([]);
   });
 
+  it('try a shorter term where a longer one goes on into a word', () => {
+    const credit: GlossaryEntry[] = [{ term: 'credit report', text: 'x' }, { term: 'credit', text: 'y' }];
+    expect(findTerms('Two credit reports and a credit report.', credit).map((f) => f.entry.term)).toEqual(['credit', 'credit report']);
+  });
+
+  it('read a character outside the basic plane as one character, and always end', () => {
+    const name: GlossaryEntry[] = [{ term: '𠮷田', text: 'x' }];
+    expect(findTerms('𠮷田氏', name)).toEqual([]);
+    expect(findTerms('Mr 𠮷田 came.', name).map((f) => [f.start, f.end])).toEqual([[3, 6]]);
+    expect(findTerms('𠮷payee', entries)).toEqual([]);
+  });
+
   it('can be words with signs that a pattern uses', () => {
     expect(findTerms('Check Art. 13(2) first.', [{ term: 'Art. 13(2)', text: 'x' }]).map((f) => [f.start, f.end])).toEqual([[6, 16]]);
   });
