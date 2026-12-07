@@ -16,6 +16,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The wizard compiler is a public interface, with a command and an npm package.** `compileWizard` builds a
+  wizard from a DMN file and its sidecar without the workbench. Its input and its result are now a promise
+  of version 1.x, with a version of their own (`COMPILER_API_VERSION` is 1). The new command `dmn-wizard`
+  does the same on the command line: `dmn-wizard build model.dmn [--sidecar x.yaml] [--out x.html]`, and
+  `dmn-wizard check`. Both are in the npm package `dmn-wizard`, in the file `dmn-wizard-<version>.tgz` of
+  each release, and in the folder of the Copilot extension (`wizard/cli.mjs`, `wizard/compile.mjs`). The
+  reference is [docs/wizard-compiler.md](docs/wizard-compiler.md), and
+  [docs/stability.md](docs/stability.md) says what is promised.
+
 - **More in the Submit message of a wizard.** The message has two new parts. `fields` gives the type and the
   label of each input and each decision: `number`, `string`, `boolean`, a date or time, `choice` with the
   allowed values, `structure` with its fields, or a list of these, and the label of the sidecar. So the page

@@ -78,6 +78,28 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
   `about` (the model and the versions), and both messages have a JSON Schema in
   [docs/schemas](schemas/). The values of `type` in `fields` keep their meaning; a new value can come.
 
+## The wizard compiler (since version 1.6)
+
+The compiler that makes a built wizard is a public interface, version 1 (`COMPILER_API_VERSION`).
+[wizard-compiler.md](wizard-compiler.md) is its reference. The promise:
+
+- **The function `compileWizard`.** The fields of its input (`sidecarPath`, `sidecarText`, `dmnPath`,
+  `dmnText`, `imports`, `outPath`, `builtAt`, `scripts`, `scriptBaseUrl`, `sidecarOverrides`) and of its
+  result (`ok`, `mode`, `problems`, `html`, `outPath`, `bytes`, `scripts`) keep their names and their
+  meaning. A new field is optional. It does not throw for a problem in the model or the sidecar.
+- **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay.
+- **The command `dmn-wizard`**: the commands `build` and `check`, the options of the reference, the exit
+  codes 0, 1 and 2, and the fields of the output of `--json`. A new option can come.
+- **Where it is**: the npm package `dmn-wizard` (its main entry and its command), the file
+  `dmn-wizard-<version>.tgz` of each release, and the files `wizard/compile.mjs` and `wizard/cli.mjs` in the
+  folder of the Copilot extension.
+- **The names of the script files** of a build with external scripts: `dmn-wizard-engine.<hash>.js` and
+  `dmn-wizard-runtime.<hash>.js`, with the hash of the content.
+- `COMPILER_API_VERSION` goes up only when a part of this changes its meaning or goes away. That needs
+  version 2.0.0 of DMN Workbench.
+
+The other functions of `compile.mjs` are internal. The text of a problem is not a promise.
+
 ## Where it runs
 
 | Host | The promise |
@@ -94,7 +116,8 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 
 - **The TypeScript functions of the packages** (`packages/engine`, `packages/wizard` and the others). They
   are internal. [engine-api.md](engine-api.md) describes them for people who work on the code, and they can
-  change in any version. The packages are not published to npm.
+  change in any version. The one exception is the wizard compiler (see above), which is also the one
+  package on npm: `dmn-wizard`.
 - **The look of the workbench**: the place of a button, a colour, a key, the text of a message.
 - **The text of the skills** for the assistant, and the text that the help shows.
 - **The exact bytes of a built wizard file or of an export.** Two versions can write different files from the

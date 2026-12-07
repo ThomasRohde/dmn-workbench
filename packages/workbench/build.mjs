@@ -85,7 +85,8 @@ async function copyCompiler() {
   await buildWizardPackage({ quiet: true });
   const target = resolve(extension, 'wizard');
   await mkdir(target, { recursive: true });
-  for (const name of ['compile.mjs', 'assets.json']) await copyFile(resolve(here, '../wizard/dist', name), resolve(target, name));
+  // cli.mjs is the command dmn-wizard: `node <this folder>/cli.mjs build model.dmn` works from the installed extension too.
+  for (const name of ['compile.mjs', 'cli.mjs', 'assets.json']) await copyFile(resolve(here, '../wizard/dist', name), resolve(target, name));
 }
 
 if (watch) {

@@ -69,6 +69,57 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$GITHUB_REF_NAME" "packages/host-chat/dist/dmn-workbench-chatgpt-$GITHUB_REF_NAME.zip" "packages/host-chat/dist/dmn-workbench-claude-$GITHUB_REF_NAME.mcpb"
 
+  npm:
+    name: Pack the npm package dmn-wizard
+    # after the release exists: this job adds a file to it
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      # for npm trusted publishing (OIDC), and for the provenance of the package
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -w dmn-wizard
+      - name: Pack the package
+        run: npm pack -w dmn-wizard --pack-destination "$GITHUB_WORKSPACE"
+      - name: The packed package works when it is installed
+        run: |
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          npm init -y > /dev/null
+          npm install "$GITHUB_WORKSPACE/dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+          npx dmn-wizard --version | grep -F "dmn-wizard ${GITHUB_REF_NAME#v} "
+          npx dmn-wizard build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
+          test -s "$RUNNER_TEMP/try/loan.html"
+          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
+      - name: Add the package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" "dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+      # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
+      # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$TRUSTED" != "true" ]; then
+            echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The package is a file of the release."
+            exit 0
+          fi
+          # trusted publishing needs npm 11.5.1 or newer; the major version is fixed so that a new major cannot break a release
+          npm install --global npm@^11.5.1
+          if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
+          npm publish "dmn-wizard-${GITHUB_REF_NAME#v}.tgz" --access public
+
   installer:
     name: Build and publish the Windows installer
     # after the release exists: this job adds a file to it
@@ -136,7 +187,7 @@ jobs:
   # "Tag a new version" starts does not start the workflow Pages by itself: start it here.
   page:
     name: Build the web page again
-    needs: [release, chatgpt, installer, linux]
+    needs: [release, chatgpt, npm, installer, linux]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

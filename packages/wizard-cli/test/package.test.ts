@@ -1,0 +1,79 @@
+/**
+ * The npm package "dmn-wizard" as a user gets it: the files that `npm pack` takes, the public interface of
+ * index.d.ts, and the command. Build first (npm run build): the test uses the built files.
+ */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, mkdtempSync, readFileSync, utimesSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import type * as Api from '../index.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = resolve(here, '..');
+const examples = resolve(root, '../wizard/examples');
+const pack = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
+const api = (await import(pathToFileURL(resolve(root, pack.exports['.'].default)).href)) as typeof Api;
+const cli = (...args: string[]) => spawnSync(process.execPath, [resolve(root, pack.bin['dmn-wizard']), ...args], { encoding: 'utf8' });
+const dataOf = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]);
+
+describe('the npm package dmn-wizard', () => {
+  it('packs the compiler, the command, the scripts, the types, the readme and the licence, and nothing else', () => {
+    const [packed] = JSON.parse(execFileSync('npm', ['pack', '--dry-run', '--json'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32' }));
+    expect(packed.files.map((f: { path: string }) => f.path).sort()).toEqual(['LICENSE', 'README.md', 'dist/assets.json', 'dist/cli.mjs', 'dist/compile.mjs', 'index.d.ts', 'package.json']);
+    expect(pack.dependencies).toBeUndefined();
+    expect(pack.private).toBeUndefined();
+  });
+
+  it('has the public interface of index.d.ts, with the version of the package', async () => {
+    expect(api.COMPILER_API_VERSION).toBe(1);
+    expect(api.WIZARD_VERSION).toBe(pack.version);
+    const input: Api.CompileInput = { sidecarPath: join(examples, 'loan-pre-approval.wizard.yaml'), builtAt: 'none', scripts: 'external', scriptBaseUrl: '__SCRIPT_BASE__', sidecarOverrides: { export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com' } } } };
+    const result: Api.CompileResult = await api.compileWizard(input);
+    expect(result).toMatchObject({ ok: true, mode: 'form', problems: [] });
+    expect(result.bytes).toBe(Buffer.byteLength(result.html!, 'utf8'));
+    expect(result.scripts!.map((f) => [f.role, f.url])).toEqual([['engine', `__SCRIPT_BASE__/${result.scripts![0].name}`], ['runtime', `__SCRIPT_BASE__/${result.scripts![1].name}`]]);
+    expect(dataOf(result.html!).sidecar.export.submit.targetOrigin).toBe('https://example.sharepoint.com');
+    const bad = await api.compileWizard({ sidecarText: 'schemaVersion: 1\n' });
+    expect(bad.ok).toBe(false);
+    expect(api.formatProblems(bad.problems, 'x.yaml')).toMatch(/^x\.yaml.*error.*model\.file/);
+  });
+
+  it('the command builds from a DMN file with its sidecar, and the same files give the same bytes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dmn-wizard-'));
+    for (const name of ['loan-pre-approval.dmn', 'loan-pre-approval.wizard.yaml']) {
+      copyFileSync(join(examples, name), join(dir, name));
+      utimesSync(join(dir, name), new Date('2026-11-02T09:30:00Z'), new Date('2026-11-02T09:30:00Z'));
+    }
+    const first = cli('build', join(dir, 'loan-pre-approval.dmn'));
+    expect(first.status, first.stderr).toBe(0);
+    expect(first.stdout).toMatch(/Wrote .*loan-pre-approval\.wizard\.html \(\d+ KB, form wizard\)/);
+    const html = readFileSync(join(dir, 'loan-pre-approval.wizard.html'), 'utf8');
+    expect(dataOf(html).meta).toEqual({ modelFile: 'loan-pre-approval.dmn', sidecarFile: 'loan-pre-approval.wizard.yaml', builtAt: '2026-11-02T09:30:00.000Z' });
+    expect(dataOf(html).sidecar.presentation.title).toBeTruthy();
+    expect(cli('build', join(dir, 'loan-pre-approval.dmn'), '--out', join(dir, 'again.html')).status).toBe(0);
+    expect(readFileSync(join(dir, 'again.html'), 'utf8')).toBe(html);
+    // without the sidecar, and as JSON for a script
+    const bare = cli('build', join(dir, 'loan-pre-approval.dmn'), '--no-sidecar', '--out', join(dir, 'bare.html'), '--scripts', 'external', '--json');
+    const answer = JSON.parse(bare.stdout);
+    expect(answer).toMatchObject({ ok: true, apiVersion: 1, version: pack.version, mode: 'form', outPath: join(dir, 'bare.html'), scripts: [{ role: 'engine' }, { role: 'runtime' }] });
+    expect(dataOf(readFileSync(join(dir, 'bare.html'), 'utf8')).sidecar).toBeNull();
+    expect(readFileSync(answer.scripts[0].path, 'utf8').length).toBeGreaterThan(1000);
+  });
+
+  it('the command checks, says its version, and ends with 1 for an error in the files and 2 for a wrong command line', () => {
+    expect(cli('--version').stdout.trim()).toBe(`dmn-wizard ${pack.version} (compiler API 1)`);
+    expect(cli('--help').stdout).toMatch(/dmn-wizard build <model\.dmn \| sidecar\.yaml>/);
+    const ok = cli('check', join(examples, 'example-report-delivery.wizard.yaml'));
+    expect([ok.status, ok.stdout.trim()]).toEqual([0, 'OK: example-report-delivery.wizard.yaml is a valid guided wizard.']);
+    const bad = cli('check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '{"export":{"explicitActions":["submit"]}}');
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toMatch(/error\s+export\.submit: .*\n\nNot built: 1 error\./);
+    for (const args of [[], ['make', 'x.dmn'], ['build'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out', '--json'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out'], ['check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '-o'], ['build', join(examples, 'none.dmn')], ['build', join(examples, 'loan-pre-approval.dmn'), '--colour'], ['build', join(examples, 'loan-pre-approval.dmn'), '--script-base', 'https://a.example/'], ['check', join(examples, 'loan-pre-approval.dmn'), '--out', 'x.html']]) {
+      const r = cli(...args);
+      expect(r.status, args.join(' ')).toBe(2);
+      expect(r.stderr).toMatch(/Usage:/);
+    }
+  });
+});

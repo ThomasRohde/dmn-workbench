@@ -1,0 +1,155 @@
+# The wizard compiler
+
+The wizard compiler makes a built wizard from a DMN file and its sidecar. The workbench uses it for
+"Build HTML file". You can also use it without the workbench: in a build script, in a release pipeline or
+on the command line.
+
+This document is the reference of its public interface. The interface has a version:
+`COMPILER_API_VERSION` is `1`, since DMN Workbench 1.6. [stability.md](stability.md) says what that promises.
+
+- How to put the built wizard into another page: [wizard-embedding.md](wizard-embedding.md).
+- The format of the sidecar: [wizard-sidecar.md](wizard-sidecar.md).
+
+## Where to get it
+
+| Way | How | Good for |
+|---|---|---|
+| The npm package `dmn-wizard` | `npm install dmn-wizard`, or `npx dmn-wizard …` | A build script or a pipeline. |
+| The file of a release | Each release on GitHub has `dmn-wizard-<version>.tgz`. `npm install <address of the file>` installs it. | A network that cannot reach npm, or a fixed version without the npm registry. |
+| The folder of the Copilot extension | `extensions/dmn-workbench/wizard/` has `cli.mjs` (the command) and `compile.mjs` (the function). | A computer that has the plugin already. The path of an installed plugin can change with the Copilot app. |
+
+All three are the same code. The package has no dependencies and needs Node.js 20 or newer.
+
+## The command `dmn-wizard`
+
+```
+dmn-wizard build <model.dmn | sidecar.yaml> [options]   build the wizard
+dmn-wizard check <model.dmn | sidecar.yaml> [options]   only check; write nothing
+dmn-wizard --version
+dmn-wizard --help
+```
+
+From the folder of the extension, the same command is `node <folder>/wizard/cli.mjs build …`.
+
+| The input | What happens |
+|---|---|
+| `<model.dmn>` | The sidecar is `<name>.wizard.yaml` (or `.yml`) next to the model, when that file exists. Without a sidecar, the result is a form wizard with the names from the model. |
+| `<sidecar.yaml>` | The DMN file is `model.file` of the sidecar, in the same folder. |
+
+| Option | What it does | Default |
+|---|---|---|
+| `--sidecar <file>` | The sidecar, when it is not next to the model under the usual name. | `<name>.wizard.yaml` next to the model |
+| `--no-sidecar` | Use no sidecar, also when one is next to the model. | |
+| `--dmn <file>` | The DMN file, when the input is a sidecar and the model is not next to it. | `model.file` of the sidecar |
+| `-o`, `--out <file>` | The HTML file to write. | `<name>.wizard.html` next to the input |
+| `--scripts <inline or external>` | `external`: the engine and the wizard program are two `.js` files next to the HTML file. See [wizard-embedding.md](wizard-embedding.md). | `inline` |
+| `--script-base <address>` | With `--scripts external`: the address of the folder that will hold the two script files, or a placeholder such as `__SCRIPT_BASE__`. | The folder of the HTML file |
+| `--built-at <value>` | The build time in the file: `inputs`, `now`, `none`, or a text of your own. | `inputs` |
+| `--overrides <file or JSON>` | Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with `{`. | |
+| `--json` | Print the result as JSON. | |
+
+The exit code:
+
+| Code | Meaning |
+|---|---|
+| `0` | It worked. Warnings do not change the code. |
+| `1` | The model or the sidecar has an error. Nothing was written. |
+| `2` | The command line is wrong, or a file does not exist. |
+
+Without `--json`, the problems go to the error output, one on each line:
+`file:line:column  error  path: message`. With `--json`, the output is one JSON value:
+
+```json
+{
+  "ok": true,
+  "apiVersion": 1,
+  "version": "1.6.0",
+  "mode": "form",
+  "problems": [],
+  "outPath": "/work/loan.wizard.html",
+  "bytes": 395210,
+  "scripts": [
+    { "role": "engine", "name": "dmn-wizard-engine.3faef79071d62a92.js", "url": "…", "path": "/work/dmn-wizard-engine.3faef79071d62a92.js", "bytes": 203114 },
+    { "role": "runtime", "name": "dmn-wizard-runtime.99fed84f2b956e73.js", "url": "…", "path": "/work/dmn-wizard-runtime.99fed84f2b956e73.js", "bytes": 125532 }
+  ]
+}
+```
+
+`outPath` and `bytes` are there after a build. `scripts` is there after a build with `--scripts external`.
+
+## The function `compileWizard`
+
+```js
+import { compileWizard, formatProblems, COMPILER_API_VERSION, WIZARD_VERSION } from 'dmn-wizard';
+// from the folder of the extension: import { compileWizard } from '<folder>/wizard/compile.mjs';
+
+const result = await compileWizard({ dmnPath: 'loan.dmn', sidecarPath: 'loan.wizard.yaml', outPath: 'dist/loan.wizard.html' });
+if (!result.ok) console.error(formatProblems(result.problems, 'loan.wizard.yaml'));
+```
+
+`compileWizard(input)` gives a promise of the result. It does not throw for a problem in the model or the
+sidecar: read `ok` and `problems`. The TypeScript types are in the package (`index.d.ts`).
+
+### The input
+
+Give at least a sidecar or a DMN file.
+
+| Field | Type | What it is | Default |
+|---|---|---|---|
+| `sidecarPath` | Text | The path of the sidecar file. | No sidecar: a form wizard from the model alone. |
+| `sidecarText` | Text | The sidecar text, when it must not be read from `sidecarPath`. | The file of `sidecarPath` |
+| `dmnPath` | Text | The path of the DMN file. | `model.file` of the sidecar, in the folder of the sidecar |
+| `dmnText` | Text | The DMN XML text, when it must not be read from `dmnPath`. | The file of `dmnPath` |
+| `imports` | List of texts | The DMN XML texts of the models that the model imports, and of those that they import. | With `dmnPath`: the files next to the model (the file that `locationURI` names, else a `.dmn` file with the namespace of the import) |
+| `outPath` | Text | Where to write the HTML file. The folder is made when it is not there. | Nothing is written |
+| `builtAt` | Text | The build time in the file: `inputs`, `now`, `none`, or a text of your own. See [the same input gives the same output](wizard-embedding.md#the-same-input-gives-the-same-output). | `inputs` |
+| `scripts` | `inline` or `external` | Where the two scripts go. See [a build without inline scripts](wizard-embedding.md#a-build-without-inline-scripts). | `inline` |
+| `scriptBaseUrl` | Text | With `scripts: 'external'`: the address of the folder that will hold the script files. | The folder of the HTML file |
+| `sidecarOverrides` | Map | Values to put on the sidecar for this build. See [change sidecar values at build time](wizard-embedding.md#change-sidecar-values-at-build-time). | |
+
+### The result
+
+| Field | Type | What it is |
+|---|---|---|
+| `ok` | True or false | False when there is an error. Then there is no HTML, and nothing was written. |
+| `mode` | `form` or `guided` | The kind of the wizard. |
+| `problems` | List | The errors and the warnings. Each one has `severity` (`error` or `warning`), `path` (the place in the sidecar), `message`, and `line` and `column` when the place in the file is known. |
+| `html` | Text | The HTML file as text. |
+| `outPath` | Text | The full path of the file that was written. |
+| `bytes` | Number | The size of `html` in bytes. |
+| `scripts` | List | With `scripts: 'external'`: the two script files, in the order in which the HTML file loads them. Each one has `role` (`engine` or `runtime`), `name`, `url`, `text`, `bytes`, and `path` when it was written. |
+
+### The other parts
+
+| Name | What it is |
+|---|---|
+| `formatProblems(problems, fileName?)` | One line of text for each problem, for a terminal or a log. |
+| `COMPILER_API_VERSION` | `1`. It goes up only when a part of this interface changes its meaning or goes away. |
+| `WIZARD_VERSION` | The version of DMN Workbench that the compiler belongs to, for example `1.6.0`. |
+
+The file `compile.mjs` has more functions than these. They are internal: the hosts of the workbench use
+them, and they can change in any version.
+
+## An example: a package for SharePoint
+
+```js
+import { compileWizard, formatProblems } from 'dmn-wizard';
+import { readFileSync, existsSync } from 'node:fs';
+
+const site = 'https://example.sharepoint.com';
+const result = await compileWizard({
+  dmnPath: 'models/assessment.dmn',
+  sidecarPath: 'models/assessment.wizard.yaml',
+  outPath: 'package/assessment.wizard.html',
+  scripts: 'external',
+  scriptBaseUrl: `${site}/sites/architecture/SiteAssets/wizard/`,
+  sidecarOverrides: { export: { explicitActions: ['print', 'submit'], submit: { targetOrigin: site } } },
+});
+if (!result.ok) {
+  console.error(formatProblems(result.problems, 'assessment.wizard.yaml'));
+  process.exit(1);
+}
+// The same files give the same bytes: publish only when the file is new.
+const published = existsSync('published/assessment.wizard.html') ? readFileSync('published/assessment.wizard.html', 'utf8') : '';
+console.log(result.html === published ? 'No change.' : `Publish ${result.outPath} and ${result.scripts.map((f) => f.name).join(', ')}.`);
+```

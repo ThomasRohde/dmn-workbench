@@ -16545,6 +16545,9 @@ function sentence(name) {
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
 }
 
+// ../wizard/src/version.ts
+var WIZARD_VERSION = "1.5.1";
+
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;
 var SUBMIT_TIMEOUT_MAX_MS = 6e5;
@@ -17996,6 +17999,7 @@ var WIZARD_CSS = BASE_CSS + VALUE_VIEW_CSS;
 
 // ../wizard/src/compile.ts
 var engine = src_exports;
+var COMPILER_API_VERSION = 1;
 var here = dirname(fileURLToPath(import.meta.url));
 var cachedAssets;
 async function loadWizardAssets() {
@@ -18222,6 +18226,8 @@ async function compileWizard(input) {
   return result;
 }
 export {
+  COMPILER_API_VERSION,
+  WIZARD_VERSION,
   applySidecarOverrides,
   buildWizardHtml,
   compileWizard,
