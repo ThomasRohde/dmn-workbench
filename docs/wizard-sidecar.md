@@ -184,6 +184,7 @@ Inputs that are not in the list follow after the listed ones, in model order.
 | `input` | Necessary. The name of the input data element. The decision must use this input. Each input can have only one step. An input of an imported model has a qualified name, for example `rates.Customer`. |
 | `title` | The title of the step. |
 | `intro` | A text on the step. The first screen also shows it. |
+| `tip` | A ["?" tip](#-tips) next to the title of the step. |
 | `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed. |
 | `fields` | A map from a field path to the wording of that field. |
 
@@ -197,10 +198,11 @@ Each field can have these keys:
 |---|---|---|
 | `label` | Text | The label of the field. |
 | `help` | Text | A help text below the field. |
+| `tip` | Text | A ["?" tip](#-tips) next to the label. |
 | `unit` | Text | A unit after the value, for example `DKK`. |
 | `placeholder` | Text | An example in the empty field. |
 | `widget` | Text | How the field is shown. See the table below. |
-| `choices` | Map of texts | A label for each allowed value, by value. A value with no entry shows as it is. |
+| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with `label` and `tip`: the tip shows next to the choice when the field has radio buttons (widget `radio`). With another widget the check gives a warning. |
 | `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
 | `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
 | `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
@@ -238,6 +240,7 @@ An entry of `values`, and `default`, can have these keys:
 | `tone` | `positive`, `caution`, `negative` or `neutral`. Another word is an error. |
 | `title` | A title for this result. |
 | `message` | A text for this result. |
+| `tip` | A ["?" tip](#-tips) next to the title. |
 
 An entry of `format` needs one or both of these keys:
 
@@ -541,6 +544,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `why` | Yes | A map with two necessary texts: `matters` and `strategy`. |
 | `source` | Yes | Text: the reference for the question. |
 | `help` | Yes | The help text. |
+| `tip` | No | A ["?" tip](#-tips) next to the title. It can have `{design}` and `{check}`, as the title can. |
 | `control` | Yes | `single` or `multiple-or-exclusive`. |
 | `bind` | Yes | Where the answer goes. See [Bindings](#bindings). |
 | `choices` | See below | A map from an option id to a choice. These are fixed options. |
@@ -555,7 +559,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 
 #### Names in a question text
 
-`title` and `mapLabel` can have two placeholders. The page fills them in for the question on the page:
+`title`, `mapLabel` and `tip` can have two placeholders. The page fills them in for the question on the page:
 
 | Placeholder | Becomes |
 |---|---|
@@ -589,6 +593,7 @@ A choice is a label (text), or a map with these keys:
 |---|---|
 | `label` | Necessary. The text of the option. |
 | `description` | A text below the label. |
+| `tip` | A ["?" tip](#-tips) next to the option. |
 | `value` | The value that is written in place of the option id. It can be any value, also `false` or an empty list. |
 | `bind` | A binding for this choice. It replaces the binding of the question. |
 
@@ -631,7 +636,7 @@ An entry of `gateGuidance` has these keys:
 
 | Key | What it is |
 |---|---|
-| A terminal action, for example `REPORT_REVIEW` | A map with two necessary texts: `title` and `next`. Other keys are accepted and not used. |
+| A terminal action, for example `REPORT_REVIEW` | A map with two necessary texts: `title` and `next`. `tip` is a ["?" tip](#-tips) next to the title. Other keys are accepted and not used. |
 | `reasons` | A map of texts, by reason code. |
 | `openItems` | A map of texts, by code. |
 | `designConditionsFrom`, `gapsFrom`, `whyFrom`, `note` | Reserved keys. They are not terminal actions. |
@@ -718,6 +723,55 @@ The known words and the effect are the same as in form mode: see [export](#expor
 | `decisionContext`, `tradeOffReview`, `deliveryReview`, `governanceReview`, `sources` | Lists of texts, each with at least one entry. |
 
 `routeActions` is an optional map from a terminal action to a list of texts. Each key must be a terminal action in `results`.
+
+## "?" tips
+
+A tip is a short help text behind a "?" button. The user clicks or taps the "?" (or presses Enter or Space on it), and the text floats next to it. Escape, a click outside the tip or its × button closes it. Only one tip is open at a time. Hover does not open a tip, because a touch screen has no hover.
+
+The key `tip` can be in these places:
+
+| Mode | Place | The "?" is next to |
+|---|---|---|
+| Guided | `questions.<key>.tip` | The title of the question. |
+| Guided | `tip` of a choice in `choices` or `extraChoices` | The option. |
+| Guided | `results.<action>.tip` | The title of the result. |
+| Form | `steps[n].tip` | The title of the step. |
+| Form | `steps[n].fields.<path>.tip` | The label of the field, the heading of a group or a list, or the column of a row editor. |
+| Form | `steps[n].fields.<path>.choices.<value>.tip` | The choice, with radio buttons. |
+| Form | `results.values.<value>.tip`, `results.default.tip` | The title of the result. |
+
+The text of a tip can use a small part of Markdown:
+
+| Write | To get |
+|---|---|
+| `**words**` | Bold words. |
+| `*words*` or `_words_` | Italic words. |
+| Lines that start with `- ` or `1. ` | A list. |
+| A new line | A line break. An empty line starts a new paragraph. |
+| `[words](https://example.com/page)` | A link. An address alone (`https://…`) is a link too. |
+| `\*` | A star that is not a mark. |
+
+A link must start with `https://`, `http://` or `mailto:`. Another address gives a warning, and the tip shows only the words. A link opens in a new tab. In a sandboxed frame that cannot open a new tab (Microsoft Teams, a SharePoint web part with `sandbox="allow-scripts"`), the tip shows the address and a Copy button.
+
+The tip floats below or above the thing it explains, and it does not cover it. A screen reader reads the tip when it opens. The tips do not go into the record, and print does not show them.
+
+Use a block text in YAML for a tip with more than one line:
+
+```yaml
+questions:
+  trusted-beneficiary:
+    title: Is the payee on a list of trusted beneficiaries of the payer?
+    tip: |
+      A payment to a trusted beneficiary is exempt.
+      **SCA** is applied when the payer creates or changes the list.
+```
+
+```yaml
+steps:
+  - input: Loan request
+    fields:
+      rate: { label: Yearly interest rate, tip: 'Write **0.041** for 4.1 %.' }
+```
 
 ## Sidecars in the workbench
 

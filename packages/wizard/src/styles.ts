@@ -483,6 +483,36 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-result-bar [data-action="print"] { display: none; }
 }
 
+/* ------------------------------------------------------------ "?" tips and help texts */
+.wz-tip-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; margin-left: 2px; border: 1px solid var(--wz-n-300); border-radius: 999px; background: #fff; color: var(--wz-sky-700); vertical-align: middle; transition: background 120ms, border-color 120ms, color 120ms; }
+.wz-tip-btn:hover { background: var(--wz-sky-50); border-color: var(--wz-sky-500); }
+.wz-tip-btn[aria-expanded="true"] { background: var(--wz-sky-700); border-color: var(--wz-sky-700); color: #fff; }
+.wz-tip-btn:focus-visible { border-radius: 999px; }
+.wz-tip-btn .wz-icon path { stroke-width: 1.9; }
+.wz-title .wz-tip-btn { position: relative; top: -3px; margin-left: 8px; }
+.wz-list-title .wz-tip-btn { margin-left: 0; }
+.wz-tip-slot { position: absolute; width: 0; height: 0; }
+.wz-tip { position: fixed; z-index: 50; top: 0; left: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); overflow: auto; overscroll-behavior: contain; padding: 12px 40px 12px 14px; background: #fff; color: var(--wz-ink); border: 1px solid var(--wz-n-200); border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 55, 85, 0.08), 0 10px 28px rgba(0, 55, 85, 0.18); font: 400 14px/20px var(--wz-font); letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; }
+.wz-tip-title { font-weight: 600; color: var(--wz-navy-500); margin-bottom: 4px; }
+.wz-tip-note { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
+.wz-tip-close { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--wz-n-600); }
+.wz-tip-close:hover { background: var(--wz-n-100); color: var(--wz-navy-500); }
+.wz-rich { display: flex; flex-direction: column; gap: 8px; }
+.wz-rich ol.wz-list { list-style: decimal; padding-left: 22px; }
+.wz-rich ol.wz-list > li { padding-left: 2px; }
+.wz-rich ol.wz-list > li::before { display: none; }
+.wz-rich strong { font-weight: 600; }
+.wz-md-link { color: var(--wz-sky-700); text-decoration: underline; text-underline-offset: 2px; }
+.wz-md-link:hover { color: var(--wz-sky-800); }
+.wz-link-address { font: 13px/20px var(--wz-mono); background: var(--wz-n-100); border-radius: 3px; padding: 1px 5px; color: var(--wz-navy-500); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.wz-link-copy { border: 0; background: none; padding: 0 2px; color: var(--wz-sky-700); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.wz-link-status { margin-left: 4px; color: var(--wz-n-600); font-size: 13px; }
+.wz-label-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wz-label-row > .wz-label { min-width: 0; }
+.wz-option-row, .wz-choice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wz-option-row > .wz-option, .wz-choice-row > .wz-radio-row { flex: 1; min-width: 0; }
+.wz-group > legend .wz-tip-btn, .wz-row-th .wz-tip-btn { margin-left: 6px; }
+
 @media (prefers-reduced-motion: reduce) { .wz * { transition: none !important; } }
 
 /* ------------------------------------------------------------ print */
@@ -493,6 +523,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-card, .wz-route { box-shadow: none; border: 1px solid var(--wz-n-300); margin-bottom: 12pt; break-inside: auto; }
   .wz-body:not(.wz-body-single) { display: flex; flex-direction: column; }
   .wz-route { order: 2; position: static; max-height: none; overflow: visible; }
+  .wz-tip-btn, .wz-tip-slot, .wz-link-copy, .wz-link-status { display: none !important; }
   .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }

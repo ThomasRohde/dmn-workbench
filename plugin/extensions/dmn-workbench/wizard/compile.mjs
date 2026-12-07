@@ -15517,6 +15517,9 @@ var da = {
   submitNoParent: "Send virker kun, n\xE5r denne guide k\xF8rer inde i en anden side.",
   recordText: "Opsummeringens tekst",
   close: "Luk",
+  help: "Hj\xE6lp",
+  copyAddress: "Kopi\xE9r adresse",
+  copyAddressManual: "Adressen er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.",
   rejected: "Dette svar kan ikke bruges.",
   modelProblem: "Guiden kan ikke forts\xE6tte",
   unanswered: "Ikke besvaret",
@@ -15646,6 +15649,9 @@ var de = {
   submitNoParent: "Senden funktioniert nur, wenn dieser Leitfaden in einer anderen Seite l\xE4uft.",
   recordText: "Text des Protokolls",
   close: "Schlie\xDFen",
+  help: "Hilfe",
+  copyAddress: "Adresse kopieren",
+  copyAddressManual: "Die Adresse ist markiert: Dr\xFCcken Sie Strg+C (oder Cmd+C), um sie zu kopieren.",
   rejected: "Diese Antwort kann nicht verwendet werden.",
   modelProblem: "Der Leitfaden kann nicht fortfahren",
   unanswered: "Nicht beantwortet",
@@ -15775,6 +15781,9 @@ var nb = {
   submitNoParent: "Send virker bare n\xE5r denne guiden kj\xF8rer inne i en annen side.",
   recordText: "Teksten i oppsummeringen",
   close: "Lukk",
+  help: "Hjelp",
+  copyAddress: "Kopier adresse",
+  copyAddressManual: "Adressen er merket: trykk Ctrl+C (eller Cmd+C) for \xE5 kopiere den.",
   rejected: "Dette svaret kan ikke brukes.",
   modelProblem: "Guiden kan ikke fortsette",
   unanswered: "Ikke besvart",
@@ -15904,6 +15913,9 @@ var sv = {
   submitNoParent: "Skicka fungerar bara n\xE4r den h\xE4r guiden k\xF6rs inne i en annan sida.",
   recordText: "Sammanst\xE4llningens text",
   close: "St\xE4ng",
+  help: "Hj\xE4lp",
+  copyAddress: "Kopiera adress",
+  copyAddressManual: "Adressen \xE4r markerad: tryck Ctrl+C (eller Cmd+C) f\xF6r att kopiera den.",
   rejected: "Det h\xE4r svaret kan inte anv\xE4ndas.",
   modelProblem: "Guiden kan inte forts\xE4tta",
   unanswered: "Inte besvarad",
@@ -16043,6 +16055,9 @@ var DEFAULT_LABELS = {
   submitNoParent: "Submit works only when this guide runs inside another page.",
   recordText: "Record text",
   close: "Close",
+  help: "Help",
+  copyAddress: "Copy address",
+  copyAddressManual: "The address is selected: press Ctrl+C (or Cmd+C) to copy it.",
   rejected: "This answer cannot be used.",
   modelProblem: "The guide cannot continue",
   unanswered: "Not answered",
@@ -16278,7 +16293,7 @@ function assembleOptions(sidecar, question, input) {
     const m = def[source] ?? {};
     for (const id of Object.keys(m)) {
       const c = m[id];
-      push({ id, label: choiceLabel(c), source, ...typeof c === "object" && c.description ? { description: c.description } : {} });
+      push({ id, label: choiceLabel(c), source, ...typeof c === "object" && c.description ? { description: c.description } : {}, ...typeof c === "object" && c.tip ? { tip: c.tip } : {} });
     }
   };
   fixed("choices");
@@ -16541,6 +16556,7 @@ function buildFormPlan(engine2, model, sidecar) {
       children: [],
       ...namedType ? { typeRef: namedType } : {},
       ...copy.help ?? description ? { help: copy.help ?? description } : {},
+      ...copy.tip ? { tip: copy.tip } : {},
       ...copy.unit ? { unit: copy.unit } : {},
       ...copy.placeholder ? { placeholder: copy.placeholder } : {},
       ...typeof copy.required === "boolean" ? { required: copy.required } : {}
@@ -16555,7 +16571,12 @@ function buildFormPlan(engine2, model, sidecar) {
       if (copy.item && kind === "group") out.itemTemplate = copy.item;
     }
     if (kind === "choice") {
-      out.choices = values.map((value) => ({ value, label: has3(copy.choices, String(value)) ? copy.choices[String(value)] : String(value) }));
+      out.choices = values.map((value) => {
+        const own2 = has3(copy.choices, String(value)) ? copy.choices[String(value)] : void 0;
+        const label = typeof own2 === "string" ? own2 : own2 && typeof own2 === "object" && typeof own2.label === "string" ? own2.label : String(value);
+        const tip = own2 && typeof own2 === "object" && typeof own2.tip === "string" && own2.tip ? own2.tip : void 0;
+        return { value, label, ...tip ? { tip } : {} };
+      });
     }
     if (kind === "group" && depth < 12) {
       out.children = components.map((c) => field(c.name, path === "value" ? c.name : `${path}.${c.name}`, c, copies2, sentence(c.name), depth + 1));
@@ -16585,7 +16606,7 @@ function buildFormPlan(engine2, model, sidecar) {
       f.children.forEach(walk);
     };
     walk(root);
-    return { input: input.name, title, root, paths, ...copy?.intro ? { intro: copy.intro } : {} };
+    return { input: input.name, title, root, paths, ...copy?.intro ? { intro: copy.intro } : {}, ...copy?.tip ? { tip: copy.tip } : {} };
   });
   return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, modelName: typeof model.name === "string" ? model.name.trim() : "", steps: steps2, notes };
 }
@@ -16593,6 +16614,49 @@ function sentence(name) {
   const s = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim();
   if (!s) return name;
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
+}
+
+// ../wizard/src/md.ts
+function safeHref(raw) {
+  const href2 = raw.trim();
+  if (!/^(https?:\/\/|mailto:)/i.test(href2)) return null;
+  if (/[\s\u0000-\u001f]/.test(href2)) return null;
+  return href2;
+}
+function readLink(s, i) {
+  let depth = 0;
+  let j = i;
+  for (; j < s.length; j++) {
+    if (s[j] === "\\") {
+      j++;
+      continue;
+    }
+    if (s[j] === "[") depth++;
+    else if (s[j] === "]" && --depth === 0) break;
+  }
+  if (j >= s.length || s[j + 1] !== "(") return null;
+  const text = s.slice(i + 1, j);
+  let k = j + 2;
+  depth = 1;
+  for (; k < s.length; k++) {
+    if (s[k] === "(") depth++;
+    else if (s[k] === ")" && --depth === 0) break;
+    else if (/\s/.test(s[k]) && s[k] !== " ") return null;
+  }
+  if (k >= s.length) return null;
+  const href2 = s.slice(j + 2, k).trim().replace(/^<(.*)>$/, "$1");
+  if (!href2) return null;
+  return { text, href: href2, end: k + 1 };
+}
+function linksIn(text) {
+  const out = [];
+  const s = String(text ?? "");
+  for (let i = s.indexOf("["); i >= 0; i = s.indexOf("[", i + 1)) {
+    if (s[i - 1] === "\\") continue;
+    const link = readLink(s, i);
+    if (link) out.push({ href: link.href, safe: safeHref(link.href) !== null });
+  }
+  return out;
 }
 
 // ../wizard/src/version.ts
@@ -16735,6 +16799,14 @@ var Check = class {
     });
     return v;
   }
+  /** A "?" tip: a text in the small part of Markdown. A link that is not safe to open is only words. */
+  tip(o, path) {
+    const text = this.text(o, "tip", path, false);
+    for (const link of linksIn(text ?? "")) {
+      if (!link.safe) this.warn(join(path, "tip"), `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
+    }
+    return text;
+  }
   /** Warns about keys that the wizard does not use. */
   unknownKeys(o, known2, path) {
     for (const k of Object.keys(o)) if (!known2.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known2.join(", ")}.`);
@@ -16837,6 +16909,7 @@ function guidedShape(d, c) {
       if (!r) continue;
       c.text(r, "title", `results.${a}`);
       c.text(r, "next", `results.${a}`);
+      c.tip(r, `results.${a}`);
       if (a === "ASK") c.error("results.ASK", '"ASK" is the action for a question. It cannot be a result.');
     }
     c.textMap(results, "reasons", "results", false);
@@ -16986,11 +17059,12 @@ function questionShape(questions, key, maps, c) {
   }
   c.textMap(q, "comparisonGuidance", p, false);
   c.text(q, "mapLabel", p, false);
+  c.tip(q, p);
   if (has4(q, "mapSection")) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
   placeholders(q, p, c);
   c.unknownKeys(
     q,
-    ["stage", "title", "control", "bind", "why", "source", "help", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices"],
+    ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices"],
     p
   );
 }
@@ -17002,8 +17076,9 @@ function choiceShape(choice, path, c) {
   if (!isObj2(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
   c.text(choice, "label", path);
   c.text(choice, "description", path, false);
+  c.tip(choice, path);
   if (has4(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
-  c.unknownKeys(choice, ["label", "description", "value", "bind"], path);
+  c.unknownKeys(choice, ["label", "description", "tip", "value", "bind"], path);
 }
 function guidedNavigation(d, questions, c) {
   const nav = c.map(d, "navigation", "");
@@ -17061,7 +17136,7 @@ function placeholders(q, p, c) {
   }
   const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
   const hasCheck = ops.includes("setCandidateMapValue");
-  for (const key of ["title", "mapLabel"]) {
+  for (const key of ["title", "mapLabel", "tip"]) {
     const text = q[key];
     if (typeof text !== "string") continue;
     for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
@@ -17151,6 +17226,7 @@ function formShape(d, c) {
         if (input) seen.add(input);
         c.text(s, "title", p, false);
         c.text(s, "intro", p, false);
+        c.tip(s, p);
         if (has4(s, "required") && typeof s.required !== "boolean") c.error(`${p}.required`, `"required" must be true or false, but it is ${describe2(s.required)}.`);
         const fields = c.map(s, "fields", p, false);
         for (const f of Object.keys(fields ?? {})) {
@@ -17158,14 +17234,26 @@ function formShape(d, c) {
           const copy = c.map(fields, f, `${p}.fields`);
           if (!copy) continue;
           for (const k of ["label", "help", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
+          c.tip(copy, fp);
           if (has4(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
           if (typeof copy.item === "string" && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} \xB7 {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, "widget", fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(", ")}.`);
-          c.textMap(copy, "choices", fp, false);
-          c.unknownKeys(copy, ["label", "help", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
+          const choices = c.map(copy, "choices", fp, false);
+          for (const v of Object.keys(choices ?? {})) {
+            const cp = `${fp}.choices.${v}`;
+            const one = choices[v];
+            if (typeof one === "string") {
+              if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
+            } else if (isObj2(one)) {
+              c.text(one, "label", cp, false);
+              c.tip(one, cp);
+              c.unknownKeys(one, ["label", "tip"], cp);
+            } else c.error(cp, `A choice must be a label (text) or a map with "label" and "tip", but it is ${describe2(one)}.`);
+          }
+          c.unknownKeys(copy, ["label", "help", "tip", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
         }
-        c.unknownKeys(s, ["input", "title", "intro", "required", "fields"], p);
+        c.unknownKeys(s, ["input", "title", "intro", "tip", "required", "fields"], p);
       });
     }
   }
@@ -17179,7 +17267,8 @@ function formShape(d, c) {
       if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(", ")}.`);
       c.text(r, "title", p, false);
       c.text(r, "message", p, false);
-      c.unknownKeys(r, ["tone", "title", "message"], p);
+      c.tip(r, p);
+      c.unknownKeys(r, ["tone", "title", "message", "tip"], p);
     };
     c.text(results, "title", "results", false);
     c.text(results, "reasonsTitle", "results", false);
@@ -17379,6 +17468,10 @@ function formModelCheck(s, model, engine2, c) {
       if (!field) continue;
       for (const k of ["item", "itemName"]) {
         if (copy[k] !== void 0 && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+      }
+      const choiceTips = Object.entries(copy.choices ?? {}).filter(([, one]) => one && typeof one === "object" && typeof one.tip === "string").map(([v]) => v);
+      if (choiceTips.length && (field.kind !== "choice" || field.widget !== "radio" || field.list)) {
+        c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === "choice" && !field.list ? `A tip on a choice shows only with radio buttons, but "${f}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.` : `A tip on a choice shows only with radio buttons, and "${f}" has none. Put the text in the tip of the field.`);
       }
       if (typeof copy.item === "string" && field.list) {
         if (field.kind !== "group") c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);
@@ -18076,6 +18169,36 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-result-bar [data-action="print"] { display: none; }
 }
 
+/* ------------------------------------------------------------ "?" tips and help texts */
+.wz-tip-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; margin-left: 2px; border: 1px solid var(--wz-n-300); border-radius: 999px; background: #fff; color: var(--wz-sky-700); vertical-align: middle; transition: background 120ms, border-color 120ms, color 120ms; }
+.wz-tip-btn:hover { background: var(--wz-sky-50); border-color: var(--wz-sky-500); }
+.wz-tip-btn[aria-expanded="true"] { background: var(--wz-sky-700); border-color: var(--wz-sky-700); color: #fff; }
+.wz-tip-btn:focus-visible { border-radius: 999px; }
+.wz-tip-btn .wz-icon path { stroke-width: 1.9; }
+.wz-title .wz-tip-btn { position: relative; top: -3px; margin-left: 8px; }
+.wz-list-title .wz-tip-btn { margin-left: 0; }
+.wz-tip-slot { position: absolute; width: 0; height: 0; }
+.wz-tip { position: fixed; z-index: 50; top: 0; left: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); overflow: auto; overscroll-behavior: contain; padding: 12px 40px 12px 14px; background: #fff; color: var(--wz-ink); border: 1px solid var(--wz-n-200); border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 55, 85, 0.08), 0 10px 28px rgba(0, 55, 85, 0.18); font: 400 14px/20px var(--wz-font); letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; }
+.wz-tip-title { font-weight: 600; color: var(--wz-navy-500); margin-bottom: 4px; }
+.wz-tip-note { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
+.wz-tip-close { position: absolute; top: 6px; right: 6px; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--wz-n-600); }
+.wz-tip-close:hover { background: var(--wz-n-100); color: var(--wz-navy-500); }
+.wz-rich { display: flex; flex-direction: column; gap: 8px; }
+.wz-rich ol.wz-list { list-style: decimal; padding-left: 22px; }
+.wz-rich ol.wz-list > li { padding-left: 2px; }
+.wz-rich ol.wz-list > li::before { display: none; }
+.wz-rich strong { font-weight: 600; }
+.wz-md-link { color: var(--wz-sky-700); text-decoration: underline; text-underline-offset: 2px; }
+.wz-md-link:hover { color: var(--wz-sky-800); }
+.wz-link-address { font: 13px/20px var(--wz-mono); background: var(--wz-n-100); border-radius: 3px; padding: 1px 5px; color: var(--wz-navy-500); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
+.wz-link-copy { border: 0; background: none; padding: 0 2px; color: var(--wz-sky-700); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.wz-link-status { margin-left: 4px; color: var(--wz-n-600); font-size: 13px; }
+.wz-label-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wz-label-row > .wz-label { min-width: 0; }
+.wz-option-row, .wz-choice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wz-option-row > .wz-option, .wz-choice-row > .wz-radio-row { flex: 1; min-width: 0; }
+.wz-group > legend .wz-tip-btn, .wz-row-th .wz-tip-btn { margin-left: 6px; }
+
 @media (prefers-reduced-motion: reduce) { .wz * { transition: none !important; } }
 
 /* ------------------------------------------------------------ print */
@@ -18086,6 +18209,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-card, .wz-route { box-shadow: none; border: 1px solid var(--wz-n-300); margin-bottom: 12pt; break-inside: auto; }
   .wz-body:not(.wz-body-single) { display: flex; flex-direction: column; }
   .wz-route { order: 2; position: static; max-height: none; overflow: visible; }
+  .wz-tip-btn, .wz-tip-slot, .wz-link-copy, .wz-link-status { display: none !important; }
   .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }

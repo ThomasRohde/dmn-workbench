@@ -170,6 +170,11 @@ questions:
       strategy: The example data handling note asks for controlled access to personal data.
     source: Example data handling note, personal data
     help: Personal data is any information about a person who can be identified, such as a name or a customer number.
+    tip: |
+      **Personal data** is information about a person who can be identified. Examples:
+      - a name or an email address
+      - a customer number or an account number
+      - an address, also when the name is not in the report
     mapLabel: Personal data
     control: single
     bind: {op: set, field: personalData}
@@ -236,6 +241,7 @@ questions:
   gate-feasibility:
     stage: Designs
     title: Can the {design} meet the check “{check}”?
+    tip: Answer for the {design} only. Each design gets the same checks, one at a time.
     why:
       matters: The answer records what the design is expected to meet.
       strategy: The example report brief requires teams to review their sample outputs.
@@ -251,6 +257,7 @@ questions:
       mitigated:
         label: Yes, if the planned change works
         description: You can name a change that would close the gap. It still needs validation.
+        tip: The review asks for the change and for a date when it is done. *A wish is not a plan.*
       not-met: No, this design cannot meet it
       unknown: Not sure yet
 
@@ -292,6 +299,7 @@ results:
   REDESIGN:
     title: No design can meet the checks as described
     next: Change a design so that the failed check can be met, or describe another design.
+    tip: The result is for the answers you gave. Start again when a design changes.
     note: A blocked design is not rejected for ever. It is blocked on the declared answers.
   NO_DESIGN:
     title: No design to assess

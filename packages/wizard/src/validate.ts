@@ -19,6 +19,7 @@ import type { Evaluate, Intake } from './runtime';
 import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
 import { buildFormPlan, type FormField } from './form';
 import { templateFields } from './format';
+import { linksIn } from './md';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
@@ -135,6 +136,15 @@ class Check {
       if (typeof x !== 'string' || !x.trim()) this.error(`${p}[${i}]`, `Entry ${i + 1} of "${key}" must be a non-empty text, but it is ${describe(x)}.`);
     });
     return v as string[];
+  }
+
+  /** A "?" tip: a text in the small part of Markdown. A link that is not safe to open is only words. */
+  tip(o: Obj, path: string): string | undefined {
+    const text = this.text(o, 'tip', path, false);
+    for (const link of linksIn(text ?? '')) {
+      if (!link.safe) this.warn(join(path, 'tip'), `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
+    }
+    return text;
   }
 
   /** Warns about keys that the wizard does not use. */
@@ -267,6 +277,7 @@ function guidedShape(d: Obj, c: Check) {
       if (!r) continue;
       c.text(r, 'title', `results.${a}`);
       c.text(r, 'next', `results.${a}`);
+      c.tip(r, `results.${a}`);
       if (a === 'ASK') c.error('results.ASK', '"ASK" is the action for a question. It cannot be a result.');
     }
     c.textMap(results, 'reasons', 'results', false);
@@ -437,11 +448,12 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   }
   c.textMap(q, 'comparisonGuidance', p, false);
   c.text(q, 'mapLabel', p, false);
+  c.tip(q, p);
   if (has(q, 'mapSection')) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
   placeholders(q, p, c);
   c.unknownKeys(
     q,
-    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],
+    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],
     p,
   );
 }
@@ -454,8 +466,9 @@ function choiceShape(choice: unknown, path: string, c: Check) {
   if (!isObj(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe(choice)}.`);
   c.text(choice, 'label', path);
   c.text(choice, 'description', path, false);
+  c.tip(choice, path);
   if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c);
-  c.unknownKeys(choice, ['label', 'description', 'value', 'bind'], path);
+  c.unknownKeys(choice, ['label', 'description', 'tip', 'value', 'bind'], path);
 }
 
 /**
@@ -522,7 +535,7 @@ function placeholders(q: Obj, p: string, c: Check) {
   }
   const hasDesign = ops.some((op) => op === 'setCandidate' || op === 'setCandidateMapValue');
   const hasCheck = ops.includes('setCandidateMapValue');
-  for (const key of ['title', 'mapLabel']) {
+  for (const key of ['title', 'mapLabel', 'tip']) {
     const text = q[key];
     if (typeof text !== 'string') continue;
     for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
@@ -614,6 +627,7 @@ function formShape(d: Obj, c: Check) {
         if (input) seen.add(input);
         c.text(s, 'title', p, false);
         c.text(s, 'intro', p, false);
+        c.tip(s, p);
         if (has(s, 'required') && typeof s.required !== 'boolean') c.error(`${p}.required`, `"required" must be true or false, but it is ${describe(s.required)}.`);
         const fields = c.map(s, 'fields', p, false);
         for (const f of Object.keys(fields ?? {})) {
@@ -621,14 +635,26 @@ function formShape(d: Obj, c: Check) {
           const copy = c.map(fields!, f, `${p}.fields`);
           if (!copy) continue;
           for (const k of ['label', 'help', 'unit', 'placeholder', 'item', 'itemName']) c.text(copy, k, fp, false);
+          c.tip(copy, fp);
           if (has(copy, 'required') && typeof copy.required !== 'boolean') c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe(copy.required)}.`);
           if (typeof copy.item === 'string' && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} · {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, 'widget', fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(', ')}.`);
-          c.textMap(copy, 'choices', fp, false);
-          c.unknownKeys(copy, ['label', 'help', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
+          const choices = c.map(copy, 'choices', fp, false);
+          for (const v of Object.keys(choices ?? {})) {
+            const cp = `${fp}.choices.${v}`;
+            const one = choices![v];
+            if (typeof one === 'string') {
+              if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
+            } else if (isObj(one)) {
+              c.text(one, 'label', cp, false);
+              c.tip(one, cp);
+              c.unknownKeys(one, ['label', 'tip'], cp);
+            } else c.error(cp, `A choice must be a label (text) or a map with "label" and "tip", but it is ${describe(one)}.`);
+          }
+          c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
         }
-        c.unknownKeys(s, ['input', 'title', 'intro', 'required', 'fields'], p);
+        c.unknownKeys(s, ['input', 'title', 'intro', 'tip', 'required', 'fields'], p);
       });
     }
   }
@@ -642,7 +668,8 @@ function formShape(d: Obj, c: Check) {
       if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(', ')}.`);
       c.text(r, 'title', p, false);
       c.text(r, 'message', p, false);
-      c.unknownKeys(r, ['tone', 'title', 'message'], p);
+      c.tip(r, p);
+      c.unknownKeys(r, ['tone', 'title', 'message', 'tip'], p);
     };
     c.text(results, 'title', 'results', false);
     c.text(results, 'reasonsTitle', 'results', false);
@@ -882,6 +909,12 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
       if (!field) continue;
       for (const k of ['item', 'itemName'] as const) {
         if (copy[k] !== undefined && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+      }
+      const choiceTips = Object.entries(copy.choices ?? {}).filter(([, one]) => one && typeof one === 'object' && typeof one.tip === 'string').map(([v]) => v);
+      if (choiceTips.length && (field.kind !== 'choice' || field.widget !== 'radio' || field.list)) {
+        c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === 'choice' && !field.list
+          ? `A tip on a choice shows only with radio buttons, but "${f}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.`
+          : `A tip on a choice shows only with radio buttons, and "${f}" has none. Put the text in the tip of the field.`);
       }
       if (typeof copy.item === 'string' && field.list) {
         if (field.kind !== 'group') c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);

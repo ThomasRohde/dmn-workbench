@@ -6,6 +6,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **"?" tips** in a wizard: the new key `tip` puts a "?" button next to a guided question, a choice or a
+  result, and next to a form step, a field, a choice with radio buttons or a result value. A click, a
+  tap, Enter or Space opens the tip; Escape, a click outside or × closes it. The tip floats next to the
+  "?" and does not cover what it explains. A screen reader reads it.
+- A tip can use a small part of Markdown: bold, italic, lists, line breaks and links. A link opens in a
+  new tab. In a sandboxed frame that cannot open one (Teams, SharePoint), the tip shows the address and a
+  Copy button. A link that does not start with `https://`, `http://` or `mailto:` gives a warning.
+
 ## [1.7.1] - 2026-12-07
 
 ### Changed

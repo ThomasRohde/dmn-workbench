@@ -34,12 +34,14 @@ export interface FormField {
   typeRef?: string;
   label: string;
   help?: string;
+  /** A "?" tip next to the label, from the sidecar. */
+  tip?: string;
   unit?: string;
   placeholder?: string;
   kind: FieldKind;
   /** `radio`, `select`, `toggle`, `textarea`, `number`, `text` or `date`. */
   widget: string;
-  choices?: { value: string | number | boolean; label: string }[];
+  choices?: { value: string | number | boolean; label: string; tip?: string }[];
   /** True when the model allows a list of these values. */
   list: boolean;
   /** The fields of a group. */
@@ -59,6 +61,8 @@ export interface FormStep {
   input: string;
   title: string;
   intro?: string;
+  /** A "?" tip next to the title, from the sidecar. */
+  tip?: string;
   root: FormField;
   /** All field paths of this input (for checking a sidecar). */
   paths: string[];
@@ -199,6 +203,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       children: [],
       ...(namedType ? { typeRef: namedType } : {}),
       ...(copy.help ?? description ? { help: copy.help ?? description } : {}),
+      ...(copy.tip ? { tip: copy.tip } : {}),
       ...(copy.unit ? { unit: copy.unit } : {}),
       ...(copy.placeholder ? { placeholder: copy.placeholder } : {}),
       ...(typeof copy.required === 'boolean' ? { required: copy.required } : {}),
@@ -213,7 +218,12 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       if (copy.item && kind === 'group') out.itemTemplate = copy.item;
     }
     if (kind === 'choice') {
-      out.choices = values!.map((value) => ({ value, label: has(copy.choices, String(value)) ? copy.choices![String(value)] : String(value) }));
+      out.choices = values!.map((value) => {
+        const own = has(copy.choices, String(value)) ? copy.choices![String(value)] : undefined;
+        const label = typeof own === 'string' ? own : own && typeof own === 'object' && typeof own.label === 'string' ? own.label : String(value);
+        const tip = own && typeof own === 'object' && typeof own.tip === 'string' && own.tip ? own.tip : undefined;
+        return { value, label, ...(tip ? { tip } : {}) };
+      });
     }
     if (kind === 'group' && depth < 12) {
       out.children = components.map((c) => field(c.name, path === 'value' ? c.name : `${path}.${c.name}`, c, copies, sentence(c.name), depth + 1));
@@ -247,7 +257,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       f.children.forEach(walk);
     };
     walk(root);
-    return { input: input.name, title, root, paths, ...(copy?.intro ? { intro: copy.intro } : {}) };
+    return { input: input.name, title, root, paths, ...(copy?.intro ? { intro: copy.intro } : {}), ...(copy?.tip ? { tip: copy.tip } : {}) };
   });
   return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, modelName: typeof model.name === 'string' ? model.name.trim() : '', steps, notes };
 }
@@ -292,6 +302,8 @@ export interface FormResultView {
   tone: Tone;
   title: string;
   message: string | null;
+  /** The "?" tip next to the title, from the sidecar, or null. */
+  tip: string | null;
   /** The decision itself first, then the decisions behind it. */
   reasons: ReasonView[];
   inputs: { title: string; rows: { label: string; value: string; depth: number }[] }[];
@@ -754,6 +766,7 @@ export class FormWizard {
       // A list or a group of values has no short text: the name of the decision is the title, and the page shows the values.
       title: none ? '' : copy.title ?? (titleKey ? (headline!.rest[titleKey] as string) : main!.json !== null && typeof main!.json === 'object' ? this.plan.decision.name : typeof main!.json === 'boolean' ? this.plainValue(main!.json) : valueText),
       message: none ? null : copy.message ?? null,
+      tip: none || typeof copy.tip !== 'string' || !copy.tip ? null : copy.tip,
       reasons,
       inputs,
       problems,

@@ -79,9 +79,16 @@ Phase 1, navigation for long routes and loops (all in version 1.7.0):
    Moved to phase 3: the outline for long forms. No form today has more than 5 steps; the pages of
    phase 3 (`inputs`, `only`, `blocks`) make long forms, and the outline comes with them.
 
-Later phases: 2 help (`tip`, `glossary`, safe links, `look.help`); 3 pages (`inputs`, `only`, `blocks`,
-`showIf`); 4 look and choices (theme tokens, layouts, `display`, icons, logo); 5 the basic contract,
-typed answers in guided mode, hub, conversation.
+Phase 2, help (in progress, for version 1.8.0):
+
+1. Done: the key `tip` ("?" tips) on a guided question, choice and result, and on a form step, field,
+   choice (radio buttons) and result value. The small part of Markdown (bold, italic, lists, line
+   breaks, links). A link opens in a new tab; in a sandboxed frame the tip shows the address and Copy.
+2. Next: `glossary` (terms marked in all texts, a tip for each) and Markdown in the other help texts.
+3. Next: `look.help: tips | panel | inline`.
+
+Later phases: 3 pages (`inputs`, `only`, `blocks`, `showIf`); 4 look and choices (theme tokens,
+layouts, `display`, icons, logo); 5 the basic contract, typed answers in guided mode, hub, conversation.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.

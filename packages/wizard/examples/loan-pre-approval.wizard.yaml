@@ -19,9 +19,10 @@ steps:
   - input: Loan request
     title: The loan
     intro: Use the numbers from the loan request.
+    tip: The numbers are on the first page of the loan request. See the [guide to loan requests](https://example.org/loan-requests) when a number is not there.
     fields:
       amount: {label: Loan amount, unit: DKK, placeholder: '180000'}
-      rate: {label: Yearly interest rate, help: 'Write it as a decimal number: 0.041 is 4.1 %.', placeholder: '0.041'}
+      rate: {label: Yearly interest rate, tip: 'Write it as a decimal number: **0.041** is 4.1 %.', placeholder: '0.041'}
       months: {label: Term, unit: months, placeholder: '240'}
   - input: Applicant
     title: The applicant
@@ -33,7 +34,9 @@ steps:
         label: Employment
         widget: radio
         choices:
-          Self-employed: Self-employed
+          Self-employed:
+            label: Self-employed
+            tip: You own a firm, or you work for yourself. Bring the *tax returns* of the last two years.
           Student: Student
 
 results:
@@ -48,6 +51,7 @@ results:
       tone: caution
       title: A person must review this loan
       message: Send the application to manual review. The reasons below say what the model found.
+      tip: A person checks the numbers and the credit report. This takes one or two working days.
   decisions:
     Affordability: {label: Can pay the monthly instalment}
     Credit risk category: {label: Credit risk}
