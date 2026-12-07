@@ -63,7 +63,11 @@ const exportNode = (required: boolean) => map('Which export buttons the result p
   }),
 });
 
+/** The text of a "?" tip. The same words for each place that can have one. */
+const tipNode = (where: string): KeyNode => text(`A "?" tip ${where}. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).`);
+
 const resultCopy = (doc: string) => map(doc, {
+  tip: tipNode('next to the title of this result'),
   tone: text('The colour of the result: positive (green), caution (amber), negative (red) or neutral.', { values: TONES }),
   title: text('The heading for this result. Default: the value itself.'),
   message: text('One or two sentences under the heading that say what to do now.'),
@@ -94,6 +98,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
       input: text('The name of the input data element in the model. Needed in every step.', { ref: 'input', required: true }),
       title: text('The heading of the step. Default: the name of the input.'),
       intro: text('A sentence under the heading.'),
+      tip: tipNode('next to the heading of the step'),
       required: { doc: 'true: each field of this step is needed. A field with "required: false" stays optional. Lists and yes/no switches are not included.', kind: 'boolean', values: ['true', 'false'] },
       fields: {
         doc: 'Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and "value" for an input without fields.',
@@ -101,10 +106,14 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
         each: map('Wording and look of one field. The type and the permitted values stay in the model.', {
           label: text('The label of the field. Default: the field name as a sentence.'),
           help: text('A hint under the field.'),
+          tip: tipNode('next to the label of the field'),
           unit: text('A unit after the field, for example DKK or months.'),
           placeholder: text('An example value that shows in the empty field.'),
           widget: text('How the field looks. Permitted values: radio or select. Yes or no: toggle or radio. Other fields: text, textarea, number or date.', { values: WIDGETS }),
-          choices: { doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', each: text('The label for this value.'), eachRef: 'allowedValue' },
+          choices: {
+            doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', eachRef: 'allowedValue',
+            each: { doc: 'The label for this value, or a map with "label" and "tip".', kind: 'any', keys: { label: text('The label for this value.'), tip: tipNode('next to this choice. It shows with radio buttons (widget radio)') } },
+          },
           item: text('For a list of groups: the label of one item, with field names in braces, for example "{id} · {kind}".'),
           itemName: text('For a list: the word for one item, for example vehicle. Used in "Add a vehicle".'),
           required: { doc: 'true: the step waits while the field is empty. false: the field is marked "optional".', kind: 'boolean', values: ['true', 'false'] },
@@ -166,6 +175,7 @@ const choice: KeyNode = {
   keys: {
     label: need('The text of the option.'),
     description: text('A second line under the label.'),
+    tip: tipNode('next to this option'),
     value: { doc: 'The value to write instead of the option ID. It can be true, false, a number or text.', kind: 'any' },
     bind: { ...bind, doc: 'A binding for this option only, instead of the binding of the question.' },
   },
@@ -178,6 +188,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
   why: { ...why, required: true },
   source: need('The reference for this question, for example a policy and its section.'),
   help: need('Help text in the closed "details" part.'),
+  tip: tipNode('next to the title of the question. {design} and {check} work here too'),
   guidance: map('More help in the "details" part.', {
     consider: { doc: 'Points to consider, as a list.', kind: 'list', item: text('One point.') },
     example: text('An example.'),
@@ -194,6 +205,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
 const terminal = map('The wording for one result (terminal action) of the model.', {
   title: need('The heading of this result.'),
   next: need('What the user does next.'),
+  tip: tipNode('next to the heading of this result'),
 });
 
 export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake decision of the model decides what to ask and what the result is. This file has the wording, the controls, the answer bindings and the result texts.', {

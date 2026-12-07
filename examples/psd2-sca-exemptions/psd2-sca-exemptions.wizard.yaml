@@ -305,6 +305,10 @@ questions:
       strategy: The payer makes the list before the payment, through the provider that holds the account. SCA is applied when the payer creates or changes the list.
     source: Art. 13(2)
     help: Answer Yes only when the payer put this payee on the list before this payment.
+    tip: |
+      The payer makes the list through the provider that holds the account.
+      **SCA** is applied when the payer creates or changes the list, not at each payment to a payee on it.
+      Source: [Art. 13 of Regulation (EU) 2018/389](https://eur-lex.europa.eu/eli/reg_del/2018/389/oj)
     mapLabel: Trusted beneficiary
     control: single
     bind: {op: set, field: trusted}

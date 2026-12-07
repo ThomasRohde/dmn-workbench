@@ -9,6 +9,7 @@ import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, ty
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
+import { tip, tipWords } from './tip';
 import { labelsOf, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
 
@@ -29,6 +30,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const L = labelsOf(s);
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
+  const words = tipWords(L);
   const style = s.navigation?.style ?? 'outline';
   const progress = s.navigation?.progress ?? 'parts';
   // What the user opened or closed stays that way between pages.
@@ -97,7 +99,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         { class: 'wz-card-body' },
         wizard.cursor === 0 && h('p', { class: 'wz-intro' }, s.presentation.intro),
         kicker ? h('p', { class: 'wz-kicker', 'data-progress': progress }, kicker) : null,
-        h('h2', { class: 'wz-title', tabindex: '-1' }, v.title),
+        titleWithTip(v.title, v.tip),
         about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
 
         // 1. Rationale and reference
@@ -152,13 +154,34 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
     });
 
-  const optionButton = (o: { id: string; label: string; description?: string }, before: boolean) =>
-    h(
-      'button',
-      { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
-      h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null),
-      before && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
-      icon('chevron'),
+  /** The title of a question or a result, with its "?" tip at the end. The tip opens below the title. */
+  const titleWithTip = (title: string, text: string | null) => {
+    const heading = h('h2', { class: 'wz-title', tabindex: '-1' }, title);
+    if (!text) return heading;
+    const t = tip(text, words, { zone: () => heading });
+    heading.append(t.button);
+    return [heading, t.slot];
+  };
+
+  /** An answer with a "?" tip: the tip button is next to the answer, not in it (a button cannot hold a button). */
+  const withTip = (row: HTMLElement, o: { tip?: string; label: string }) => {
+    if (!o.tip) return row;
+    const box = h('div', { class: 'wz-option-row' }, row);
+    const t = tip(o.tip, words, { name: `${L.help}: ${o.label}`, zone: () => box });
+    box.append(t.button);
+    return [box, t.slot];
+  };
+
+  const optionButton = (o: { id: string; label: string; description?: string; tip?: string }, before: boolean) =>
+    withTip(
+      h(
+        'button',
+        { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
+        h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null),
+        before && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
+        icon('chevron'),
+      ),
+      o,
     );
 
   const singleChoices = (v: QuestionView) => {
@@ -175,7 +198,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const boxes = dynamic.map((o) => {
       const input = h('input', { type: 'checkbox', class: 'wz-check', value: o.id, checked: before.includes(o.id) });
       input.addEventListener('change', () => (confirm.disabled = !boxes.some((b) => b.input.checked)));
-      return { input, row: h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null)) };
+      return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null)), o) };
     });
     confirm.addEventListener('click', () => act(() => wizard.answer(boxes.filter((b) => b.input.checked).map((b) => b.input.value))));
     const list = h(
@@ -232,7 +255,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         'div',
         { class: 'wz-card-body' },
         h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${L.result}`),
-        h('h2', { class: 'wz-title', tabindex: '-1' }, r.title),
+        titleWithTip(r.title, r.tip),
         h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${s.presentation.disclaimer}`.trim())),
 
         h('section', null, (L.nextStep ? h('h3', { class: 'wz-h3' }, L.nextStep) : null), h('p', { class: 'wz-next' }, r.next), r.routeActions.length ? h('ul', { class: 'wz-list' }, r.routeActions.map((a) => h('li', null, a))) : null),

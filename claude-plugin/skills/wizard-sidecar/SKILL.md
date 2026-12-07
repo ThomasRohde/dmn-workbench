@@ -59,6 +59,11 @@ question, let `title` name the design and the check with `{design}` and `{check}
 Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
 
+Put a short explanation that only some users need in `tip`: a "?" button next to a question, a choice, a
+result, a step or a field opens it. Keep `help` for what every user must read. A tip can use **bold**,
+*italic*, lists (`- `), line breaks and links (`[words](https://…)`); use a block text (`tip: |`) for more
+than one line. Only `https`, `http` and `mailto` links open.
+
 ## Form mode
 
 A good form sidecar for the sample model `loan-pre-approval.dmn`:

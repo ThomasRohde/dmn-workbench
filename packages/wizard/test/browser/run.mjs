@@ -392,6 +392,119 @@ try {
   });
   await boxed.close();
 
+  // ------------------------------------------------------------------ "?" tips in a guided wizard
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'guided-tips');
+    await p.goto(guidedUrl);
+    const bubble = p.locator('.wz-tip');
+    const apart = async (zone) => {
+      const a = await bubble.boundingBox();
+      const b = await zone.boundingBox();
+      assert.ok(a.y >= b.y + b.height - 1 || a.y + a.height <= b.y + 1, `the tip (${a.y}-${a.y + a.height}) covers what it explains (${b.y}-${b.y + b.height})`);
+      assert.ok(a.x >= 0 && a.x + a.width <= 1280, 'the tip is inside the window');
+    };
+    await step('tips: the "?" of a question opens with Enter, floats under the title, and closes with Escape', async () => {
+      for (const a of ['no', 'internal', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'personal-data');
+      assert.equal(await p.locator('.wz-tip-btn').count(), 1, 'only the question with a tip has a "?"');
+      const button = p.locator('.wz-title .wz-tip-btn');
+      assert.equal(await button.getAttribute('aria-expanded'), 'false');
+      assert.equal(await button.getAttribute('aria-label'), 'Help');
+      assert.equal(await p.locator('.wz-title').innerText(), 'Does the report contain personal data?');
+      await button.focus();
+      await p.keyboard.press('Enter');
+      await bubble.waitFor();
+      assert.equal(await button.getAttribute('aria-expanded'), 'true');
+      assert.equal(await p.locator('[role="status"].wz-tip-slot .wz-tip').count(), 1, 'a screen reader reads the tip');
+      assert.equal(await bubble.locator('strong').innerText(), 'Personal data');
+      assert.deepEqual(await bubble.locator('li').allInnerTexts(), ['a name or an email address', 'a customer number or an account number', 'an address, also when the name is not in the report']);
+      await apart(p.locator('.wz-title'));
+      await shot(p, 'tips-guided-question-1280', false);
+      await p.keyboard.press('Escape');
+      assert.equal(await bubble.count(), 0);
+      assert.equal(await button.getAttribute('aria-expanded'), 'false');
+      assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-tip-btn')), true, 'Escape gives the focus back to the "?"');
+    });
+    await step('tips: a click outside, the × and focus that goes on close a tip; one tip is open at a time', async () => {
+      const button = p.locator('.wz-title .wz-tip-btn');
+      await button.click();
+      await bubble.waitFor();
+      await p.locator('.wz-app-title').click();
+      assert.equal(await bubble.count(), 0, 'a click outside closes the tip');
+      await button.click();
+      await button.click();
+      assert.equal(await bubble.count(), 0, 'a second click on the "?" closes the tip');
+      await button.click();
+      await p.keyboard.press('Tab');
+      assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-tip-close')), true, 'Tab goes into the tip');
+      await p.keyboard.press('Tab');
+      assert.equal(await bubble.count(), 0, 'focus that goes on closes the tip');
+      await button.click();
+      await bubble.locator('.wz-tip-close').click();
+      assert.equal(await bubble.count(), 0, 'the × closes the tip');
+      assert.equal(await questionOf(p), 'personal-data', 'a tip does not answer the question');
+    });
+    await step('tips: a question tip has the design name, and a choice has its own "?"', async () => {
+      for (const a of ['no', 'dashboard']) await p.locator(`[data-option="${a}"]`).click();
+      await p.locator('[data-option="none"]').click();
+      assert.equal(await questionOf(p), 'gate-feasibility');
+      await p.locator('.wz-title .wz-tip-btn').click();
+      assert.match(await bubble.innerText(), /^Answer for the Dashboard \(c1\) only\./);
+      const row = p.locator('.wz-option-row:has([data-option="mitigated"])');
+      const choiceTip = row.locator('.wz-tip-btn');
+      assert.equal(await choiceTip.getAttribute('aria-label'), 'Help: Yes, if the planned change works');
+      await choiceTip.click();
+      assert.equal(await p.locator('.wz-tip').count(), 1, 'one tip is open at a time');
+      assert.equal(await bubble.locator('em').innerText(), 'A wish is not a plan.');
+      await apart(row);
+      assert.equal(await questionOf(p), 'gate-feasibility', 'the "?" of a choice does not choose it');
+      await shot(p, 'tips-guided-choice-1280', false);
+      await p.keyboard.press('Escape');
+    });
+    await step('tips: a result has its "?" next to the title', async () => {
+      for (const a of ['not-met', 'done']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await p.locator('.wz-result').getAttribute('data-result'), 'REDESIGN');
+      assert.equal(await p.locator('.wz-result .wz-title').innerText(), 'No design can meet the checks as described');
+      await p.locator('.wz-result .wz-title .wz-tip-btn').click();
+      assert.match(await bubble.innerText(), /Start again when a design changes\./);
+      await apart(p.locator('.wz-result .wz-title'));
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 320, height: 640 }, deviceScaleFactor: 2 });
+    const p = await ctx.newPage();
+    watch(p, 'guided-tips-320');
+    await p.goto(guidedUrl);
+    await step('tips: on a 320px screen the tip stays inside the window', async () => {
+      for (const a of ['no', 'internal', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      await p.locator('.wz-title .wz-tip-btn').click();
+      const box = await p.locator('.wz-tip').boundingBox();
+      assert.ok(box.x >= 0 && box.x + box.width <= 320, `the tip is from ${box.x} to ${box.x + box.width}`);
+      assert.ok(box.y >= 0 && box.y + box.height <= 640, `the tip is from ${box.y} to ${box.y + box.height}`);
+      await noOverflow(p, 320);
+      await shot(p, 'tips-guided-320', false);
+    });
+    await step('tips: a long tip in a low window scrolls inside itself and stays where the user scrolled to', async () => {
+      await p.keyboard.press('Escape');
+      await p.setViewportSize({ width: 320, height: 220 });
+      const bubble = p.locator('.wz-tip');
+      await p.locator('.wz-title').scrollIntoViewIfNeeded();
+      await p.locator('.wz-title .wz-tip-btn').click();
+      await bubble.waitFor();
+      const [client, full] = await bubble.evaluate((el) => [el.clientHeight, el.scrollHeight]);
+      assert.ok(full > client, `the tip is not cut (${client} of ${full})`);
+      const box = await bubble.boundingBox();
+      await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await p.mouse.wheel(0, 80);
+      await p.waitForTimeout(300);
+      assert.ok((await bubble.evaluate((el) => el.scrollTop)) > 0, 'the tip keeps its scroll position');
+    });
+    await ctx.close();
+  }
+
   // ------------------------------------------------------------------ guided, with the key navigation
   const navContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const nav = await navContext.newPage();
@@ -449,6 +562,9 @@ try {
     assert.deepEqual(await form.locator('.wz-label').allInnerTexts(), ['Loan amount', 'Yearly interest rate', 'Term']);
     await form.locator('.wz-input').first().focus();
     await form.keyboard.type('180000');
+    // the "?" of the next field comes first, then its box
+    await form.keyboard.press('Tab');
+    assert.equal(await form.evaluate(() => document.activeElement?.getAttribute('aria-label')), 'Help: Yearly interest rate');
     await form.keyboard.press('Tab');
     await form.keyboard.type('four percent');
     await form.keyboard.press('Tab');
@@ -502,6 +618,89 @@ try {
     await shot(form, 'form-result-referred-1280');
   });
   await formContext.close();
+
+  // ------------------------------------------------------------------ "?" tips in a form, and links
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'form-tips');
+    await p.goto(formUrl);
+    const bubble = p.locator('.wz-tip');
+    await step('tips: a step tip has a link that opens in a new tab', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-step-head .wz-tip-btn').click();
+      const link = bubble.locator('a.wz-md-link');
+      assert.equal(await link.innerText(), 'guide to loan requests');
+      assert.equal(await link.getAttribute('href'), 'https://example.org/loan-requests');
+      assert.equal(await link.getAttribute('target'), '_blank');
+      assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+      await p.keyboard.press('Escape');
+    });
+    await step('tips: the "?" of a field is next to its label, and the tip floats above the field', async () => {
+      const field = p.locator('[data-field="Loan request.rate"]');
+      const button = field.locator('.wz-label-row .wz-tip-btn');
+      await button.click();
+      assert.equal(await bubble.locator('strong').innerText(), '0.041');
+      const tipBox = await bubble.boundingBox();
+      const input = await field.locator('.wz-input').boundingBox();
+      assert.ok(tipBox.y + tipBox.height <= input.y, 'the tip does not cover the box of the field');
+      assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'the "?" does not put the focus in the field');
+      await shot(p, 'tips-form-field-1280', false);
+      await p.keyboard.press('Escape');
+    });
+    await step('tips: a field that fills a low window keeps its tip inside the window', async () => {
+      const field = p.locator('[data-field="Loan request.rate"]');
+      await p.setViewportSize({ width: 1280, height: 120 });
+      await field.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 16));
+      const zone = await field.boundingBox();
+      assert.ok(zone.y < 30 && zone.y + zone.height > 80, `the field fills most of the window (${zone.y}-${zone.y + zone.height})`);
+      await field.locator('.wz-label-row .wz-tip-btn').click();
+      const tipBox = await bubble.boundingBox();
+      assert.ok(tipBox.y >= 0 && tipBox.y + tipBox.height <= 120, `the tip (${tipBox.y}-${tipBox.y + tipBox.height}) is inside the window`);
+      const button = await field.locator('.wz-label-row .wz-tip-btn').boundingBox();
+      assert.ok(tipBox.y >= button.y + button.height || tipBox.y + tipBox.height <= button.y, 'the tip does not cover the "?"');
+      await p.keyboard.press('Escape');
+      await p.setViewportSize({ width: 1280, height: 900 });
+    });
+    await step('tips: a choice with radio buttons has its own "?", and the result too', async () => {
+      await p.locator('.wz-input').nth(0).fill('900000');
+      await p.locator('.wz-input').nth(1).fill('0.05');
+      await p.locator('.wz-input').nth(2).fill('120');
+      await p.locator('[data-action="next"]').click();
+      const row = p.locator('.wz-choice-row', { has: p.locator('[aria-label="Help: Self-employed"]') });
+      await row.locator('.wz-tip-btn').click();
+      assert.equal(await bubble.locator('em').innerText(), 'tax returns');
+      assert.equal(await row.locator('.wz-radio').isChecked(), false, 'the "?" does not choose the choice');
+      await p.keyboard.press('Escape');
+      await p.locator('.wz-input').nth(0).fill('30');
+      await p.locator('.wz-input').nth(1).fill('10000');
+      await p.locator('.wz-input').nth(2).fill('500');
+      await p.locator('.wz-radio-row', { hasText: 'Student' }).click();
+      await p.locator('[data-action="next"]').click();
+      assert.equal(await p.locator('.wz-result').getAttribute('data-result'), 'Referred');
+      await p.locator('.wz-outcome .wz-title .wz-tip-btn').click();
+      assert.match(await bubble.innerText(), /one or two working days/);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    watch(page, 'form-tips-sandbox');
+    await page.goto(hostFormUrl);
+    const f = page.frameLocator('#frame');
+    await step('tips in a sandboxed frame: a link shows its address and Copy, and does not open', async () => {
+      await f.locator('[data-action="start"]').click();
+      await f.locator('.wz-step-head .wz-tip-btn').click();
+      const off = f.locator('.wz-tip .wz-link-off');
+      assert.equal(await f.locator('.wz-tip a').count(), 0);
+      assert.equal(await off.locator('.wz-link-address').innerText(), 'https://example.org/loan-requests');
+      await off.locator('[data-action="copy-address"]').click();
+      await off.locator('.wz-link-status', { hasText: /Copied|The address is selected/ }).waitFor();
+      await shot(page, 'tips-form-sandboxed-link', false);
+    });
+    await ctx.close();
+  }
 
   // ------------------------------------------------------------------ form, sandboxed iframe without allow-forms
   {

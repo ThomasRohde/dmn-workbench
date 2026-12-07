@@ -121,6 +121,8 @@ export type Bind =
 export interface ChoiceObject {
   label: string;
   description?: string;
+  /** A "?" tip next to the choice. The small part of Markdown: bold, italic, lists, line breaks and links. */
+  tip?: string;
   /** When the key is present (even with `false` or `null`), this value is bound instead of the choice ID. */
   value?: unknown;
   bind?: Bind;
@@ -140,6 +142,8 @@ export interface QuestionDef {
   why: Why;
   source: string;
   help: string;
+  /** A "?" tip next to the title of the question. The small part of Markdown: bold, italic, lists, line breaks and links. */
+  tip?: string;
   guidance?: { consider?: string[]; example?: string };
   helpByGate?: Record<string, string>;
   displayContext?: 'comparisonLenses'[];
@@ -163,6 +167,8 @@ export interface GateGuidance {
 export interface ResultCopy {
   title: string;
   next: string;
+  /** A "?" tip next to the title of the result. */
+  tip?: string;
   [descriptive: string]: unknown;
 }
 
@@ -256,18 +262,26 @@ export type Tone = 'positive' | 'caution' | 'negative' | 'neutral';
 export interface FormFieldCopy {
   label?: string;
   help?: string;
+  /** A "?" tip next to the label. The small part of Markdown: bold, italic, lists, line breaks and links. */
+  tip?: string;
   unit?: string;
   placeholder?: string;
   /** How to show the field: `radio`, `select`, `toggle`, `textarea`, `number`, `text`, `date`. */
   widget?: string;
-  /** Labels for the allowed values, by value. */
-  choices?: Record<string, string>;
+  /** Labels for the allowed values, by value. A choice with a tip: `{ label: Low, tip: … }` (the tip shows with the widget `radio`). */
+  choices?: Record<string, string | FormChoiceCopy>;
   /** For a list of groups: the label of one item, with field names in braces: `{id} · {kind}`. */
   item?: string;
   /** For a list: the word for one item, for example `vehicle`. Used in "Add a vehicle". */
   itemName?: string;
   /** `true`: the step does not go on while the field is empty. `false`: the field is marked "optional". */
   required?: boolean;
+}
+
+export interface FormChoiceCopy {
+  label?: string;
+  /** A "?" tip next to the choice. It shows when the field has radio buttons (widget `radio`). */
+  tip?: string;
 }
 
 /** How to show a number of a result. */
@@ -283,6 +297,8 @@ export interface FormStepCopy {
   input: string;
   title?: string;
   intro?: string;
+  /** A "?" tip next to the title of the step. */
+  tip?: string;
   /**
    * `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays
    * optional. Lists and yes/no switches are not included: say `required: true` on them when they are needed.
@@ -296,6 +312,8 @@ export interface FormResultCopy {
   tone?: Tone;
   title?: string;
   message?: string;
+  /** A "?" tip next to the title of the result. */
+  tip?: string;
 }
 
 export interface FormSidecar {
@@ -440,6 +458,9 @@ export const DEFAULT_LABELS = {
   submitNoParent: 'Submit works only when this guide runs inside another page.',
   recordText: 'Record text',
   close: 'Close',
+  help: 'Help',
+  copyAddress: 'Copy address',
+  copyAddressManual: 'The address is selected: press Ctrl+C (or Cmd+C) to copy it.',
   rejected: 'This answer cannot be used.',
   modelProblem: 'The guide cannot continue',
   unanswered: 'Not answered',

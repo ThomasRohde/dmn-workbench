@@ -82,6 +82,8 @@ export interface QuestionView {
   /** The shared recovery instructions, when the check has `recovery: true`. */
   recovery: { check: string; evidence: string; source: string } | null;
   help: string;
+  /** The "?" tip of the question, with `{design}` and `{check}` filled in, or null. */
+  tip: string | null;
   lenses: { label: string; guidance?: string }[];
   consider: string[];
   example: string | null;
@@ -114,6 +116,7 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     check: guidance ? { text: guidance.check, conditions: guidance.conditions ?? [] } : null,
     recovery: guidance?.recovery === true && sidecar.recoveryGuidance ? sidecar.recoveryGuidance : null,
     help: q.gateId && has(def.helpByGate, q.gateId) ? def.helpByGate![q.gateId] : def.help,
+    tip: typeof def.tip === 'string' && def.tip ? fillQuestionText(sidecar, def.tip, step.input, q.candidateId, q.gateId) : null,
     lenses,
     consider: def.guidance?.consider ?? [],
     example: def.guidance?.example ?? null,
@@ -265,6 +268,8 @@ export interface ResultView {
   action: string;
   title: string;
   next: string;
+  /** The "?" tip of the result, or null. */
+  tip: string | null;
   /** `trace.routeReasons` text for this action, if any. */
   routeReason: string | null;
   basis: { code: string; text: string } | null;
@@ -280,12 +285,13 @@ export function resultView(wizard: GuidedWizard): ResultView | null {
   if (!step || step.result.question) return null;
   const s = wizard.sidecar;
   const r = step.result;
-  const copy = s.results[r.action] as { title: string; next: string };
+  const copy = s.results[r.action] as { title: string; next: string; tip?: unknown };
   const designs = designViews(wizard);
   return {
     action: r.action,
     title: copy.title,
     next: copy.next,
+    tip: typeof copy.tip === 'string' && copy.tip ? copy.tip : null,
     routeReason: has(s.trace?.routeReasons, r.action) ? s.trace!.routeReasons![r.action] : null,
     basis: r.basis ? { code: r.basis, text: reasonText(s, r.basis) } : null,
     designs,

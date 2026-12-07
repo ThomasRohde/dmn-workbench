@@ -69,6 +69,8 @@ export interface Option {
   id: string;
   label: string;
   description?: string;
+  /** A "?" tip from the sidecar. */
+  tip?: string;
   /** `choices` and `extraChoices` are fixed choices from the sidecar; `dynamic` options come from the model. */
   source: 'choices' | 'dynamic' | 'extraChoices';
 }
@@ -240,7 +242,7 @@ export function assembleOptions(sidecar: GuidedSidecar, question: QuestionRef, i
     const m = def[source] ?? {};
     for (const id of Object.keys(m)) {
       const c = m[id];
-      push({ id, label: choiceLabel(c), source, ...(typeof c === 'object' && c.description ? { description: c.description } : {}) });
+      push({ id, label: choiceLabel(c), source, ...(typeof c === 'object' && c.description ? { description: c.description } : {}), ...(typeof c === 'object' && c.tip ? { tip: c.tip } : {}) });
     }
   };
   fixed('choices');

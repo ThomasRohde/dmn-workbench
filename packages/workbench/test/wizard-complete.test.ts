@@ -22,7 +22,7 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('schemaVersion: 1\n|')).toEqual(expect.arrayContaining(['model', 'presentation', 'steps', 'results', 'labels']));
     expect(offer('schemaVersion: 1\n|')).not.toContain('schemaVersion');
     expect(offer('presentation:\n  title: x\n  |')).toEqual(['intro', 'start', 'disclaimer', 'back', 'restart', 'next', 'showResult']);
-    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['title', 'intro', 'required', 'fields']);
+    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['title', 'intro', 'tip', 'required', 'fields']);
     expect(offer('# a comment |')).toEqual([]);
   });
 
