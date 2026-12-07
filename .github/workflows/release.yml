@@ -103,7 +103,14 @@ jobs:
       - name: Add the package to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" "dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+        run: |
+          file="dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
+          # A run again of the job keeps the file that an earlier run added (it may be the one on npm).
+          if gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -qxF "$file"; then
+            echo "::notice::$file is a file of the release already."
+          else
+            gh release upload "$GITHUB_REF_NAME" "$file"
+          fi
       # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
       # The trusted publisher on npmjs.com: user ThomasRohde, repository dmn-workbench, workflow filename
