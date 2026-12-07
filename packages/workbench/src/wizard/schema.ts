@@ -181,8 +181,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
   helpByGate: { doc: 'Help text for a check, by check ID. Used when the question is about that check.', kind: 'map', each: text('The help text for this check.'), eachRef: 'gate' },
   displayContext: { doc: 'Extra context to show. Only [comparisonLenses] is possible.', kind: 'list', item: text('comparisonLenses', { values: ['comparisonLenses'] }) },
   comparisonGuidance: { doc: 'A text for each comparison criterion, by criterion.', kind: 'map', each: text('The text for this criterion.') },
-  mapLabel: text('The short name of this question on the route map.'),
-  mapSection: text('The part of the route map this question belongs to.', { values: ['scope', 'handover', 'requirements', 'roster', 'comparison'] }),
+  mapLabel: text('The short name of this question in the route outline.'),
   choices: { doc: 'Fixed options, by option ID. They come first.', kind: 'map', each: choice },
   choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
   labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom.', { values: ['candidateKinds', 'gateLabels', 'candidates'] }),
@@ -244,24 +243,20 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
       openItems: { doc: 'A text for each open point code of the model.', kind: 'map', each: text('The text for this code.') },
     },
   },
-  trace: map('The words of the trace: the answers so far and what the model made of them.', {
-    inProgressTitle: need('The heading while the guide is running.'),
-    resultTitle: need('The heading on the result page.'),
-    boundary: need('A note that says the trace is not verified.'),
+  trace: map('The words of the route outline and of the trace in the record.', {
+    inProgressTitle: need('The heading of the route outline while the guide is running.'),
+    resultTitle: need('The heading of the route outline on the result page.'),
+    boundary: need('A note under the route outline that says it is not verified.'),
     gateStates: map('A word for each state of a check. All six are needed.', {
       met: need('The check is met.'), mitigated: need('The check is met with a mitigation.'), failed: need('The check failed.'),
       unknown: need('The answer was "do not know".'), waiting: need('Not answered yet.'), skipped: need('The check was not asked.'),
     }, { required: true }),
     routeReasons: { doc: 'One sentence for each result that says how the guide got there, by terminal action.', kind: 'map', each: text('The sentence for this result.'), eachRef: 'action' },
   }),
-  routeMap: map('The words of the route map. All texts are needed when the block is there.', {
-    title: need('The heading of the route map.'), here: need('The mark for the current place.'), notApproved: need('A note that the route is not an approval.'),
+  routeMap: map('Words of the route outline and of the result. All texts are needed when the block is there.', {
+    here: need('The mark for the question that is now on the page.'), notApproved: need('A note that a preference is not an approval.'),
     empty: need('The text when there is no design yet.'), compared: need('The word for designs that were compared.'), preferred: need('The word for the preferred design.'),
-    mitigation: need('The word for a mitigation.'), boundary: need('A note under the map.'),
-    nodes: map('A name for each part of the map. All six are needed.', {
-      scope: need('Name of the scope part.'), handover: need('Name of the handover part.'), requirements: need('Name of the requirements part.'),
-      roster: need('Name of the list of designs.'), designs: need('Name of the designs part.'), comparison: need('Name of the comparison part.'),
-    }, { required: true }),
+    mitigation: need('The word for a mitigation.'),
   }),
   export: exportNode(true),
   adr: map('Texts for the decision record.', {

@@ -59,6 +59,26 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**Richer wizard look and sidecar** (7 December 2026): Thomas approved the design (option B, "building
+blocks": https://claude.ai/artifact/YUr4RUQs6y51Nn5WrEtUf5) with all recommendations. Greenfield: an
+old key may change or go when the new design is cleaner. Five phases, one minor release for each.
+
+Phase 1, navigation for long routes and loops:
+
+1. Done: the route outline of a guided wizard. It replaces the step bar, the answer
+   list and the route map. Parts from `stage`, a group for each design, a line for each answer; on a
+   narrow screen a closed button above the card. `routeMap.title`, `routeMap.boundary`,
+   `routeMap.nodes` and `mapSection` give a warning (not used).
+2. Question titles with `{design}` and `{check}`, so that the 12 check questions do not have the same
+   title.
+3. The key `navigation`: `style` (outline, steps, none), `progress` (parts, answers, model, steps,
+   none), `parts` with titles and stages, `repeat` for a loop. In the Wizard view and the skill text.
+4. Forms with more than 5 steps get the outline; progress from the model (`progress.remaining`).
+
+Later phases: 2 help (`tip`, `glossary`, safe links, `look.help`); 3 pages (`inputs`, `only`, `blocks`,
+`showIf`); 4 look and choices (theme tokens, layouts, `display`, icons, logo); 5 the basic contract,
+typed answers in guided mode, hub, conversation.
+
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.
 

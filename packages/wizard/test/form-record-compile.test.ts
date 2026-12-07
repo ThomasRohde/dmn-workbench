@@ -53,7 +53,7 @@ describe('views of the guided wizard', () => {
     answerAll(w, SCOPE);
     w.goTo(3);
     expect(answerTrail(w).map((t) => t.kept)).toEqual([false, false, false, true, true]);
-    expect(answerTrail(w)[2]).toMatchObject({ mapSection: 'handover', mapLabel: 'Owner', answerLabels: ['Yes, a team is named'] });
+    expect(answerTrail(w)[2]).toMatchObject({ stage: 'Handover', mapLabel: 'Owner', answerLabels: ['Yes, a team is named'] });
   });
 });
 

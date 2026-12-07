@@ -1,17 +1,19 @@
 /**
- * The page of a guided wizard: one question at a time, the trace, the route map and the result.
+ * The page of a guided wizard: one question at a time, the route outline and the result.
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
-import { append, disclosure, h, icon } from './dom';
+import { append, disclosure, h, icon, uid } from './dom';
 import { exportActions } from './export-ui';
+import { fillWords } from './format';
+import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { labelsOf, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
-import { answerTrail, designViews, questionView, resultView, stagesOf, type DesignView, type QuestionView, type TrailEntry } from './view';
+import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
-const ROUTE_SECTIONS = ['scope', 'handover', 'requirements', 'roster'] as const;
+const MARK_ICON: Partial<Record<OutlineState, string>> = { done: 'check', skipped: 'dash' };
 
 export interface GuidedPageOptions {
   meta: WizardMeta;
@@ -28,7 +30,9 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
   // What the user opened or closed stays that way between pages.
-  const open = { help: false, trace: window.matchMedia?.('(min-width: 960px)').matches ?? true, map: window.matchMedia?.('(min-width: 960px)').matches ?? true };
+  const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
+  const openParts = new Map<string, boolean>();
+  const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
   let first = true;
 
@@ -42,9 +46,9 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   };
 
   const draw = () => {
-    const page = wizard.fatal ? fatalPage() : wizard.atResult ? resultPage() : questionPage();
-    const side = wizard.fatal ? null : h('aside', { class: 'wz-side', 'aria-label': L.trace }, tracePanel(), s.routeMap ? mapPanel() : null);
-    root.replaceChildren(header(), h('div', { class: 'wz-body' }, h('main', { class: 'wz-main' }, page), side));
+    const outline = wizard.fatal ? null : routeOutline(wizard);
+    const page = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
+    root.replaceChildren(header(), h('div', { class: 'wz-body' }, outline ? routeRail(outline) : null, h('main', { class: 'wz-main' }, page)));
     if (!first) root.querySelector<HTMLElement>(notice ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
@@ -59,15 +63,6 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       wizard.cursor > 0 && h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => act(() => wizard.restart()) }, icon('restart'), L.restart),
     );
 
-  const progress = (stageIndex: number, stages: string[], done: boolean) => {
-    const label = done ? `${L.result}` : `${L.step} ${stageIndex + 1} ${L.of} ${stages.length}: ${stages[stageIndex]}`;
-    return h(
-      'div',
-      { class: 'wz-progress', role: 'img', 'aria-label': label },
-      stages.map((name, i) => h('span', { class: `wz-seg ${done || i < stageIndex ? 'is-done' : i === stageIndex ? 'is-current' : ''}`, title: name })),
-    );
-  };
-
   const footer = (...right: (Node | null | false)[]) =>
     h(
       'div',
@@ -78,18 +73,19 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   // ---------------------------------------------------------------- question page
 
-  const questionPage = () => {
+  const questionPage = (outline: RouteOutline) => {
     const step = wizard.current!;
     const v = questionView(s, step, wizard.previousAnswer);
     const about = [v.designLabel && [L.design, v.designLabel], v.gateLabel && [L.check, v.gateLabel]].filter(Boolean) as [string, string][];
+    // The part of the route, and the design when the question is about one: "Designs · File export (c1)".
+    const kicker = [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     append(card, [
-      progress(v.stageIndex, v.stages, false),
       h(
         'div',
         { class: 'wz-card-body' },
         wizard.cursor === 0 && h('p', { class: 'wz-intro' }, s.presentation.intro),
-        h('p', { class: 'wz-kicker' }, `${v.stage} · ${L.step} ${v.stageIndex + 1} ${L.of} ${v.stages.length}`),
+        h('p', { class: 'wz-kicker' }, kicker),
         h('h2', { class: 'wz-title', tabindex: '-1' }, v.title),
         about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
 
@@ -215,14 +211,12 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   const resultPage = () => {
     const r = resultView(wizard)!;
-    const stages = stagesOf(s);
     const openItems = new Map<string, { text: string; designs: string[] }>();
     for (const d of r.designs) for (const o of d.openItems) openItems.set(o.code, { text: o.text, designs: [...(openItems.get(o.code)?.designs ?? []), d.label] });
 
     return h(
       'article',
       { class: 'wz-card wz-result', 'data-result': r.action },
-      progress(stages.length, stages, true),
       h(
         'div',
         { class: 'wz-card-body' },
@@ -300,117 +294,90 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       h('div', { class: 'wz-card-body' }, h('h2', { class: 'wz-title', tabindex: '-1' }, L.modelProblem), h('p', { class: 'wz-alert', role: 'alert' }, wizard.fatal ?? '')),
     );
 
-  // ---------------------------------------------------------------- trace
+  // ---------------------------------------------------------------- route outline
 
-  const trailItem = (t: TrailEntry) => {
-    const about = [t.designLabel, t.gateLabel].filter(Boolean).join(' · ');
-    return h(
-      'li',
-      { class: `wz-trail-item ${t.kept ? 'is-kept' : ''} ${t.index === wizard.cursor ? 'is-here' : ''}` },
-      h(
-        'button',
-        { type: 'button', class: 'wz-trail-button', 'data-trail': String(t.index), title: L.changeAnswer, onClick: () => act(() => wizard.goTo(t.index)) },
-        h('span', { class: 'wz-trail-q' }, about ? `${t.mapLabel}: ${about}` : t.title),
-        h('span', { class: 'wz-trail-a' }, t.answerLabels.join(', ')),
-        t.kept && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
-        h('span', { class: 'wz-trail-change' }, L.change),
-      ),
-    );
+  /** A list that opens and closes in place: the page is not drawn again, so the focus stays on the button. */
+  const toggle = (row: HTMLButtonElement, list: HTMLElement, isOpen: boolean, remember: (open: boolean) => void) => {
+    list.id = uid('wz-r');
+    list.hidden = !isOpen;
+    row.setAttribute('aria-expanded', String(isOpen));
+    row.setAttribute('aria-controls', list.id);
+    row.addEventListener('click', () => {
+      list.hidden = !list.hidden;
+      row.setAttribute('aria-expanded', String(!list.hidden));
+      remember(!list.hidden);
+    });
   };
 
-  const panel = (key: 'trace' | 'map', title: string, body: HTMLElement) =>
-    h('section', { class: `wz-panel wz-panel-${key}` }, disclosure(h('span', { class: 'wz-panel-title' }, title), body, { open: open[key], class: 'wz-panel-disclosure', onToggle: (o) => (open[key] = o) }));
-
-  const tracePanel = () => {
-    const trail = answerTrail(wizard);
-    const designs = designViews(wizard);
-    const title = wizard.atResult ? s.trace?.resultTitle ?? L.trace : s.trace?.inProgressTitle ?? L.trace;
-    const body = h(
-      'div',
-      null,
-      (L.answers ? h('h3', { class: 'wz-h4' }, L.answers) : null),
-      trail.length ? h('ol', { class: 'wz-trail' }, trail.map(trailItem)) : L.noAnswers ? h('p', { class: 'wz-muted' }, L.noAnswers) : null,
-      designs.length
-        ? [
-            (L.findings ? h('h3', { class: 'wz-h4' }, L.findings) : null),
-            designs.map((d) => h('div', { class: 'wz-finding', 'data-design': d.candidateId }, h('div', { class: 'wz-design-head' }, h('span', { class: 'wz-finding-title' }, d.label), statusPill(d)), gateList(d))),
-          ]
-        : null,
-      s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null,
-    );
-    return panel('trace', title, body);
+  /** The mark of a row. A line shows the state of its check once it is answered; a design shows a failed check at once. */
+  const mark = (state: OutlineState, gate?: GateState, always = false) => {
+    const name = gate && (state === 'done' || always) ? STATE_ICON[gate] : MARK_ICON[state];
+    return h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, name ? icon(name, 10) : null);
   };
 
-  // ---------------------------------------------------------------- route map
+  const rowText = (label: string, sub: (Node | string | null | false)[]) =>
+    h('span', { class: 'wz-row-text' }, h('span', { class: 'wz-row-label' }, label), sub.filter(Boolean).length ? h('span', { class: 'wz-row-sub' }, sub) : null);
 
-  const mapPanel = () => {
-    const m = s.routeMap!;
-    const trail = answerTrail(wizard).filter((t) => !t.kept);
-    const designs = designViews(wizard);
-    const step = wizard.current!;
-    const q = step.result.question;
-    const def = q ? s.questions[q.key] : null;
-    const here: string = !q ? 'result' : q.candidateId || def!.bind.op === 'addCandidate' ? 'designs' : def!.mapSection ?? 'scope';
-    const hereTag = () => h('span', { class: 'wz-pill wz-pill-here' }, m.here);
+  const nowTag = () => h('span', { class: 'wz-row-now' }, s.routeMap?.here ?? L.now);
 
-    const node = (key: (typeof ROUTE_SECTIONS)[number]) => {
-      const answers = trail.filter((t) => t.mapSection === key);
-      const state = here === key ? 'is-here' : answers.length ? 'is-done' : '';
-      return h(
-        'li',
-        { class: `wz-node ${state}`, 'data-node': key },
-        h('div', { class: 'wz-node-head' }, h('span', { class: 'wz-node-label' }, m.nodes[key]), here === key ? hereTag() : null),
-        answers.length ? h('ul', { class: 'wz-node-answers' }, answers.map((t) => h('li', null, h('span', { class: 'wz-muted' }, `${t.mapLabel}: `), t.answerLabels.join(', ')))) : null,
-      );
-    };
+  /** One answer, or a question with no answer yet. An answer is a button: it goes back to that question. */
+  const lineItem = (l: OutlineLine) => {
+    const attrs = { class: `wz-route-line is-${l.state}`, 'data-line': l.index === null ? null : String(l.index), 'data-gate': l.gate?.id ?? null, 'data-state': l.gate?.state ?? null };
+    // The state of a check: as the text of a line with no answer, and for a screen reader after an answer.
+    const stateText = l.gate ? gateStateLabel(s, l.gate.state) : null;
+    const sub = [
+      l.answer || (l.state === 'now' ? null : stateText),
+      l.answer && stateText ? h('span', { class: 'wz-sr' }, ` (${stateText})`) : null,
+      l.state === 'kept' && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
+    ];
+    const parts = [mark(l.state, l.gate?.state), rowText(l.label, sub), l.state === 'now' ? nowTag() : null];
+    if (l.index === null || l.state === 'now') return h('li', attrs, h('div', { class: 'wz-row', 'aria-current': l.state === 'now' ? 'step' : null }, parts));
+    const index = l.index;
+    return h('li', attrs, h('button', { type: 'button', class: 'wz-row', title: L.changeAnswer, onClick: () => act(() => wizard.goTo(index)) }, parts));
+  };
 
-    // Only the designs the model offers for comparison are connected to the comparison node.
-    const firstCompared = designs.findIndex((d) => d.compared);
-    const designRow = (d: DesignView, i: number) => {
-      const rail = firstCompared < 0 || i < firstCompared ? 'none' : i === firstCompared ? 'start' : d.compared ? 'join' : 'pass';
-      const current = q?.candidateId === d.candidateId;
-      return h(
-        'li',
-        { class: `wz-map-design ${d.compared ? 'is-compared' : ''} ${d.status === 'BLOCKED' || d.finding.failedGates.length ? 'is-stopped' : ''}`, 'data-design': d.candidateId, 'data-connected': String(d.compared) },
-        h(
-          'div',
-          { class: 'wz-map-card' },
-          h('div', { class: 'wz-design-head' }, h('span', { class: 'wz-finding-title' }, d.label), current ? hereTag() : null),
-          h('div', { class: 'wz-pills' }, statusPill(d), designBadges(d)),
-          d.gates.length ? h('ul', { class: 'wz-dots', 'aria-label': L.checks }, d.gates.map((g) => h('li', { class: `wz-dot wz-state-${g.state}`, title: `${g.label}: ${g.stateLabel}` }, icon(STATE_ICON[g.state], 12), h('span', { class: 'wz-sr' }, `${g.label}: ${g.stateLabel}`)))) : null,
-        ),
-        h('span', { class: `wz-rail wz-rail-${rail}`, 'aria-hidden': 'true' }),
-      );
-    };
+  /** A design: a row that opens its lines. A design that is done closes by itself. */
+  const groupItem = (g: OutlineGroup) => {
+    // A design with a check that it cannot meet has the mark of a failed check.
+    const failed = g.lines.some((l) => l.gate?.state === 'failed') ? ('failed' as const) : undefined;
+    const row = h('button', { type: 'button', class: 'wz-row' }, mark(g.state, failed, true), rowText(g.label, [g.status]), h('span', { class: 'wz-row-end' }, g.answers ? String(g.answers) : ''));
+    const list = h('ol', null, g.lines.map(lineItem));
+    toggle(row, list, openGroups.get(g.id) ?? g.state === 'now', (o) => openGroups.set(g.id, o));
+    return h('li', { class: `wz-route-group is-${g.state}`, 'data-group': g.id, 'data-state': failed ?? null }, row, list);
+  };
 
-    const preferred = designs.find((d) => d.preferred);
-    const compared = designs.filter((d) => d.compared);
-    const preference = trail.filter((t) => t.mapSection === 'comparison');
-    const body = h(
-      'div',
+  /** What a closed part holds, in one line: "Schedule: Yes · Readers: External". */
+  const summary = (p: OutlinePart): string => {
+    const bits = p.items.map((it) => (it.kind === 'group' ? it.group.label : it.line.answer ? `${it.line.label}: ${it.line.answer}` : it.line.label));
+    return (bits.length > 3 ? [...bits.slice(0, 2), fillWords(L.more, { count: bits.length - 2 })] : bits).join(' · ');
+  };
+
+  const partItem = (p: OutlinePart) => {
+    const attrs = { class: `wz-route-part is-${p.state}`, 'data-part': p.title };
+    const end = h('span', { class: 'wz-row-end' }, p.answers ? String(p.answers) : '');
+    if (!p.items.length) {
+      const sub = p.state === 'skipped' ? L.notNeeded : null;
+      return h('li', attrs, h('div', { class: 'wz-row' }, mark(p.state), rowText(p.title, [sub]), end));
+    }
+    const isOpen = openParts.get(p.title) ?? p.state === 'now';
+    const sub = h('span', { class: 'wz-row-summary' }, summary(p));
+    const row = h('button', { type: 'button', class: 'wz-row', 'aria-current': p.state === 'now' ? 'step' : null }, mark(p.state), rowText(p.title, [sub]), end);
+    const list = h(
+      'ol',
       null,
-      h(
-        'ol',
-        { class: 'wz-map' },
-        ROUTE_SECTIONS.map(node),
-        h(
-          'li',
-          { class: `wz-node ${here === 'designs' ? 'is-here' : designs.length ? 'is-done' : ''}`, 'data-node': 'designs' },
-          h('div', { class: 'wz-node-head' }, h('span', { class: 'wz-node-label' }, m.nodes.designs), here === 'designs' && !q?.candidateId ? hereTag() : null),
-          designs.length ? h('ul', { class: 'wz-map-designs' }, designs.map(designRow)) : h('p', { class: 'wz-muted wz-map-empty' }, m.empty),
-        ),
-        h(
-          'li',
-          { class: `wz-node wz-node-comparison ${here === 'comparison' ? 'is-here' : compared.length > 1 || preferred ? 'is-done' : ''} ${firstCompared >= 0 ? 'has-rail' : ''}`, 'data-node': 'comparison' },
-          h('div', { class: 'wz-node-head' }, h('span', { class: 'wz-node-label' }, m.nodes.comparison), here === 'comparison' ? hereTag() : null),
-          compared.length ? h('p', { class: 'wz-node-text' }, h('span', { class: 'wz-muted' }, `${m.compared}: `), compared.map((d) => d.label).join(', ')) : null,
-          preference.map((t) => h('p', { class: 'wz-node-text' }, h('span', { class: 'wz-muted' }, `${t.mapLabel}: `), t.answerLabels.join(', '))),
-          preferred ? h('p', { class: 'wz-node-text' }, h('span', { class: 'wz-pill wz-pill-preferred' }, icon('star', 12), `${m.preferred}: ${preferred.label}`), ' ', h('span', { class: 'wz-pill wz-pill-warn' }, m.notApproved)) : null,
-        ),
-      ),
-      h('p', { class: 'wz-boundary' }, m.boundary),
+      p.items.map((it) => (it.kind === 'group' ? groupItem(it.group) : lineItem(it.line))),
+      p.moreCanFollow && L.moreCanFollow ? h('li', { class: 'wz-route-line is-maybe' }, h('div', { class: 'wz-row' }, mark('later'), rowText(L.moreCanFollow, []))) : null,
     );
-    return panel('map', m.title, body);
+    toggle(row, list, isOpen, (o) => openParts.set(p.title, o));
+    return h('li', attrs, row, list);
+  };
+
+  const routeRail = (o: RouteOutline) => {
+    const title = wizard.atResult ? s.trace?.resultTitle ?? L.route : s.trace?.inProgressTitle ?? L.route;
+    const count = o.answers === 1 ? L.oneAnswer : fillWords(L.answerCount, { count: o.answers });
+    const body = h('div', null, h('ol', { class: 'wz-tree' }, o.parts.map(partItem)), s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null);
+    const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, count));
+    return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, body, { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
   };
 
   const stop = wizard.subscribe(draw);

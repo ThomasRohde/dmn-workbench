@@ -132,6 +132,12 @@ try {
     const csp = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
     assert.match(csp, /default-src 'none'/);
     assert.doesNotMatch(csp, /unsafe/);
+    // The route outline is at the left of the card, open on a wide screen. The first part is now.
+    assert.equal(await page.locator('.wz-kicker').innerText(), 'Scope');
+    assert.ok((await page.locator('.wz-route').boundingBox()).x < (await page.locator('.wz-main').boundingBox()).x);
+    assert.equal(await page.locator('.wz-route-disclosure > .wz-disclosure-button').getAttribute('aria-expanded'), 'true');
+    assert.match(await page.locator('.wz-route [data-part="Scope"]').getAttribute('class'), /is-now/);
+    assert.equal(await page.locator('.wz-route [data-part="Comparison"]').getAttribute('class'), 'wz-route-part is-later');
     await shot(page, 'guided-first-question-1280');
   });
 
@@ -157,6 +163,16 @@ try {
     await page.keyboard.press('Enter');
     assert.equal(await questionOf(page), 'gate-feasibility');
     assert.equal(await page.locator('.wz-question').getAttribute('data-gate'), 'REQUIRED-COLUMNS');
+    // The outline has a group for the design, with the check that is now and the selected check for later.
+    assert.equal(await page.locator('.wz-kicker').innerText(), 'Designs · File export (c1)');
+    const c1 = page.locator('.wz-route [data-group="c1"]');
+    assert.equal(await c1.locator('> .wz-row').getAttribute('aria-expanded'), 'true');
+    assert.equal(await c1.locator('.wz-route-line.is-now').getAttribute('data-gate'), 'REQUIRED-COLUMNS');
+    assert.equal(await c1.locator('.wz-route-line.is-later').getAttribute('data-gate'), 'ARCHIVE-COPY');
+    assert.match(await page.locator('.wz-route [data-part="Designs"]').innerText(), /More can follow/);
+    // The parts that are done close by themselves.
+    assert.equal(await page.locator('.wz-route [data-part="Scope"] > .wz-row').getAttribute('aria-expanded'), 'false');
+    assert.match(await page.locator('.wz-route [data-part="Scope"] .wz-row-summary').innerText(), /Schedule: Yes · Readers: External readers/);
   });
 
   await step('guided: a check question shows the check guidance, conditions before help, and recovery', async () => {
@@ -196,10 +212,16 @@ try {
     assert.equal(await page.locator('.wz-open-items [data-open-item="MITIGATION_UNPROVEN"]').count(), 1);
     assert.equal(await page.locator('.wz-result [data-design="c2"] [data-gate="DELIVERY-WINDOW"] [data-state]').getAttribute('data-state'), 'mitigated');
     assert.equal(await page.locator('.wz-result [data-design="c1"] [data-gate="ARCHIVE-COPY"] [data-state]').getAttribute('data-state'), 'met');
-    // The route map connects the two compared designs.
-    assert.deepEqual(await page.locator('.wz-map-design').evaluateAll((els) => els.map((e) => e.dataset.connected)), ['true', 'true']);
+    // The outline shows the whole route: every part is done, and each design is a group.
+    assert.equal(await page.locator('.wz-route-title').innerText(), 'How the guide got here');
+    assert.equal(await page.locator('.wz-route-count').innerText(), '18 answers');
+    assert.deepEqual(await page.locator('.wz-route-part').evaluateAll((els) => els.map((e) => e.className)), Array(5).fill('wz-route-part is-done'));
+    assert.deepEqual(await page.locator('.wz-route-group').evaluateAll((els) => els.map((e) => e.dataset.group)), ['c1', 'c2']);
+    assert.equal(await page.locator('.wz-route [data-group="c2"] [data-gate="DELIVERY-WINDOW"]').getAttribute('data-state'), 'mitigated');
     await shot(page, 'guided-result-1280');
-    await page.locator('.wz-panel-map').screenshot({ path: resolve(out, 'route-map.png') });
+    await page.locator('.wz-route [data-part="Designs"] > .wz-row').click();
+    await page.locator('.wz-route [data-group="c2"] > .wz-row').click();
+    await page.locator('.wz-route').screenshot({ path: resolve(out, 'route-outline.png') });
   });
 
   let record = '';
@@ -232,19 +254,22 @@ try {
     assert.equal(await page.locator('.wz-option.is-before').getAttribute('data-option'), 'c2');
     await page.locator('[data-action="back"]').click();
     assert.equal(await questionOf(page), 'delivery-design');
-    assert.equal(await page.locator('.wz-trail-item').count(), 18);
-    assert.equal(await page.locator('.wz-trail-item.is-kept').count(), 2);
+    assert.equal(await page.locator('.wz-route [data-line]').count(), 18);
+    assert.equal(await page.locator('.wz-route .wz-route-line.is-now').getAttribute('data-line'), '16');
+    assert.equal(await page.locator('.wz-route .wz-route-line.is-kept').getAttribute('data-line'), '17');
+    assert.match(await page.locator('.wz-route .wz-route-line.is-kept').innerText(), /Kept from before/);
     await shot(page, 'guided-after-back-1280');
     // The same answer again: the later answer is still there.
     await page.locator('[data-option="done"]').click();
     assert.equal(await page.locator('.wz-option.is-before').getAttribute('data-option'), 'c2');
-    assert.equal(await page.locator('.wz-trail-item').count(), 18);
-    // Jump to the first answer from the trace and change it.
-    await page.locator('[data-trail="0"]').click();
+    assert.equal(await page.locator('.wz-route [data-line]').count(), 18);
+    // Open the first part of the outline, go to its first answer and change it.
+    await page.locator('.wz-route [data-part="Scope"] > .wz-row').click();
+    await page.locator('.wz-route [data-line="0"] > button').click();
     assert.equal(await questionOf(page), 'schedule-needed');
     await page.locator('[data-option="no"]').click();
     assert.equal(await questionOf(page), 'report-audience');
-    assert.equal(await page.locator('.wz-trail-item').count(), 1);
+    assert.equal(await page.locator('.wz-route [data-line]').count(), 1);
     assert.equal(await page.locator('.wz-option.is-before').count(), 0);
   });
 
@@ -257,12 +282,17 @@ try {
     await page.locator('[data-action="confirm"]').click();
     await page.locator('[data-option="not-met"]').click();
     assert.equal(await questionOf(page), 'delivery-design');
-    assert.equal(await page.locator('.wz-panel-trace [data-design="c1"] [data-gate="REQUIRED-COLUMNS"] [data-state]').getAttribute('data-state'), 'failed');
-    assert.equal(await page.locator('.wz-panel-trace [data-design="c1"] [data-gate="MOBILE-VIEW"] [data-state]').getAttribute('data-state'), 'skipped');
+    assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="REQUIRED-COLUMNS"]').getAttribute('data-state'), 'failed');
+    assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="MOBILE-VIEW"]').getAttribute('data-state'), 'skipped');
+    assert.equal(await page.locator('.wz-route [data-group="c1"]').getAttribute('data-state'), 'failed');
+    // The state of a check is text, also for a screen reader: a skipped check says so.
+    assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="MOBILE-VIEW"] .wz-row-sub').textContent(), 'Skipped');
+    assert.match(await page.locator('.wz-route [data-group="c1"] [data-gate="REQUIRED-COLUMNS"] .wz-row-sub').textContent(), /No, this design cannot meet it \(Cannot be met\)/);
     await shot(page, 'guided-blocked-design-1280');
     await page.locator('[data-option="done"]').click();
     assert.equal(await page.locator('.wz-result').getAttribute('data-result'), 'REDESIGN');
-    assert.equal(await page.locator('.wz-map-design').getAttribute('data-connected'), 'false');
+    // The route did not need a comparison.
+    assert.equal(await page.locator('.wz-route [data-part="Comparison"]').getAttribute('class'), 'wz-route-part is-skipped');
     const text = await page.evaluate(() => window.dmnWizard.record());
     assert.match(text, /Cannot be met \(failed\): Required columns/);
     assert.match(text, /Skipped \(skipped, not assessed\): .*Access control \(`ACCESS-CONTROL`\)/);
@@ -273,12 +303,12 @@ try {
   await step('guided: Start again goes to the first question, and print style has no buttons', async () => {
     await page.emulateMedia({ media: 'print' });
     assert.equal(await page.locator('.wz-export').isVisible(), false);
-    assert.ok(await page.locator('.wz-panel-trace .wz-trail').isVisible());
+    assert.ok(await page.locator('.wz-route [data-group="c1"] [data-gate="REQUIRED-COLUMNS"]').isVisible());
     await shot(page, 'guided-result-print');
     await page.emulateMedia({ media: 'screen' });
     await page.locator('[data-action="restart"]').click();
     assert.equal(await questionOf(page), 'schedule-needed');
-    assert.equal(await page.locator('.wz-trail-item').count(), 0);
+    assert.equal(await page.locator('.wz-route [data-line]').count(), 0);
   });
   await context.close();
 
@@ -289,6 +319,9 @@ try {
     watch(p, `guided-${width}`);
     await p.goto(guidedUrl);
     await step(`guided: ${width}px wide has no sideways scroll on question, multi-select and result pages`, async () => {
+      // On a narrow screen the outline is a closed button above the card.
+      assert.equal(await p.locator('.wz-route-disclosure > .wz-disclosure-button').getAttribute('aria-expanded'), 'false');
+      assert.ok((await p.locator('.wz-route').boundingBox()).y < (await p.locator('.wz-main').boundingBox()).y);
       await noOverflow(p, width);
       await shot(p, `guided-first-question-${width}`);
       for (const a of [...SCOPE, 'file']) await p.locator(`[data-option="${a}"]`).click();
@@ -300,7 +333,7 @@ try {
       await noOverflow(p, width);
       await p.locator('[data-option="undecided"]').click();
       assert.equal(await p.locator('.wz-result').getAttribute('data-result'), 'CLARIFY_FIRST');
-      const closed = p.locator('.wz-panel-disclosure > .wz-disclosure-button[aria-expanded="false"]');
+      const closed = p.locator('.wz-route .wz-disclosure-button[aria-expanded="false"], .wz-route button.wz-row[aria-expanded="false"]');
       while (await closed.count()) await closed.first().click();
       await noOverflow(p, width);
       await shot(p, `guided-result-${width}`);

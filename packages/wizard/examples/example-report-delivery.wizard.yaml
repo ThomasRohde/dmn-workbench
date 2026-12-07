@@ -119,7 +119,6 @@ questions:
         - A schedule adds the delivery window check to every design.
       example: A sales report that must be ready each Monday at 07:00 needs a schedule.
     mapLabel: Schedule
-    mapSection: scope
     control: single
     bind: {op: set, field: scheduleRequired}
     choices:
@@ -136,7 +135,6 @@ questions:
     source: Example data handling note, readers
     help: Choose External if at least one reader is outside the organisation.
     mapLabel: Readers
-    mapSection: scope
     control: single
     bind: {op: set, field: audience}
     choices:
@@ -157,7 +155,6 @@ questions:
     source: Example operations note, ownership
     help: A named team has agreed to run the report. A plan to find one is not enough.
     mapLabel: Owner
-    mapSection: handover
     control: single
     bind: {op: set, field: ownerNamed}
     choices:
@@ -174,7 +171,6 @@ questions:
     source: Example data handling note, personal data
     help: Personal data is any information about a person who can be identified, such as a name or a customer number.
     mapLabel: Personal data
-    mapSection: requirements
     control: single
     bind: {op: set, field: personalData}
     choices:
@@ -191,7 +187,6 @@ questions:
     source: Example operations note, roster
     help: Answer for the hours when the report is scheduled to run.
     mapLabel: Failure cover
-    mapSection: roster
     control: single
     bind: {op: set, field: failureCover}
     choices:
@@ -274,7 +269,6 @@ questions:
       Delivery on time: Compare how much room each design has inside the delivery window.
       Control of access: Compare how each design limits who can open the report.
     mapLabel: Preference
-    mapSection: comparison
     control: single
     choicesFrom: question.optionIds
     labelsFrom: candidates
@@ -340,21 +334,12 @@ trace:
     NO_DESIGN: The guide had no design to assess.
 
 routeMap:
-  title: Route map
-  here: You are here
+  here: Now
   notApproved: Not an approval
   empty: No designs yet
   compared: Compared
   preferred: Preferred
   mitigation: Relies on a planned change
-  boundary: The map shows the route you took. It connects only the designs that the model offers for comparison.
-  nodes:
-    scope: Scope
-    handover: Handover
-    requirements: Requirements
-    roster: Roster
-    designs: Designs
-    comparison: Comparison
 
 export:
   explicitActions: [print, download-markdown]

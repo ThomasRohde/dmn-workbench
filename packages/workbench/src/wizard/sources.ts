@@ -119,7 +119,7 @@ export function guidedSources(wizard: GuidedWizard, sidecar: GuidedSidecar, mode
     rows.push({ from: 'model', part: 'Which check it is about', source: `check ${q.gateId}`, elementId: intake?.id });
     if (has(sidecar.gateGuidance, q.gateId)) side('Guidance for the check', `gateGuidance.${q.gateId}`);
   }
-  if (sidecar.routeMap) side('Words of the route map', 'routeMap');
+  if (sidecar.routeMap) side('Words of the route outline', 'routeMap');
   return rows;
 }
 

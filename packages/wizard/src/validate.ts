@@ -30,10 +30,10 @@ export const NO_PLACE = Object.freeze({ line: 0, column: 0 });
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 const CONTROLS = ['single', 'multiple-or-exclusive'];
 const LABEL_SOURCES = ['candidateKinds', 'gateLabels', 'candidates'];
-const MAP_SECTIONS = ['scope', 'handover', 'requirements', 'roster', 'comparison'];
 const GATE_STATES = ['met', 'mitigated', 'failed', 'unknown', 'waiting', 'skipped'];
-const ROUTE_NODES = ['scope', 'handover', 'requirements', 'roster', 'designs', 'comparison'];
-const ROUTE_TEXTS = ['title', 'here', 'notApproved', 'empty', 'compared', 'preferred', 'mitigation', 'boundary'];
+const ROUTE_TEXTS = ['here', 'notApproved', 'empty', 'compared', 'preferred', 'mitigation'];
+/** Keys of the route map of 1.6 and before. The route outline does not use them. */
+const ROUTE_KEYS_NOT_USED = ['title', 'boundary', 'nodes'];
 const PRESENTATION_TEXTS = ['title', 'intro', 'disclaimer', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle', 'back', 'restart'];
 const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'governanceReview', 'sources'];
 const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
@@ -289,11 +289,10 @@ function guidedShape(d: Obj, c: Check) {
   const routeMap = c.map(d, 'routeMap', '', false);
   if (routeMap) {
     for (const k of ROUTE_TEXTS) c.text(routeMap, k, 'routeMap');
-    const nodes = c.map(routeMap, 'nodes', 'routeMap');
-    if (nodes) {
-      for (const k of ROUTE_NODES) c.text(nodes, k, 'routeMap.nodes');
-      c.unknownKeys(nodes, ROUTE_NODES, 'routeMap.nodes');
+    for (const k of ROUTE_KEYS_NOT_USED) {
+      if (has(routeMap, k)) c.warn(`routeMap.${k}`, `"${k}" is not used: the route outline takes its parts from "stage" of the questions, and its notes from "trace". Remove it.`);
     }
+    c.unknownKeys(routeMap, [...ROUTE_TEXTS, ...ROUTE_KEYS_NOT_USED], 'routeMap');
   }
 
   // export
@@ -435,8 +434,7 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   }
   c.textMap(q, 'comparisonGuidance', p, false);
   c.text(q, 'mapLabel', p, false);
-  const section = c.text(q, 'mapSection', p, false);
-  if (section && !MAP_SECTIONS.includes(section)) c.error(`${p}.mapSection`, `"mapSection" must be one of ${MAP_SECTIONS.join(', ')}, but it is "${section}".`);
+  if (has(q, 'mapSection')) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
   c.unknownKeys(
     q,
     ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],

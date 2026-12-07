@@ -95,7 +95,6 @@ describe('shape problems, each with a path and a plain message', () => {
     ['multiple-or-exclusive without model options', (d) => (d.questions['schedule-needed'].control = 'multiple-or-exclusive'), 'questions.schedule-needed.control', /needs options from the model/],
     ['choice without a label', (d) => (d.questions['schedule-needed'].choices.yes = { value: true }), 'questions.schedule-needed.choices.yes.label', /missing/],
     ['wrong displayContext', (d) => (d.questions['compare-designs'].displayContext = ['findings']), 'questions.compare-designs.displayContext', /\[comparisonLenses\]/],
-    ['wrong mapSection', (d) => (d.questions['schedule-needed'].mapSection = 'designs'), 'questions.schedule-needed.mapSection', /one of scope/],
     ['empty guidance.consider', (d) => (d.questions['schedule-needed'].guidance.consider = []), 'questions.schedule-needed.guidance.consider', /empty list/],
     ['helpByGate for an unknown check', (d) => (d.questions['gate-feasibility'].helpByGate.NOPE = 'x'), 'questions.gate-feasibility.helpByGate.NOPE', /not a check/],
     ['gate label without guidance', (d) => (d.gateLabels.EXTRA = 'Extra'), 'gateLabels.EXTRA', /no guidance/],
@@ -107,7 +106,7 @@ describe('shape problems, each with a path and a plain message', () => {
     ['result without next', (d) => delete d.results.REDESIGN.next, 'results.REDESIGN.next', /missing/],
     ['trace without a state label', (d) => delete d.trace.gateStates.skipped, 'trace.gateStates.skipped', /missing/],
     ['routeReasons for an unknown action', (d) => (d.trace.routeReasons.SHIP_IT = 'x'), 'trace.routeReasons.SHIP_IT', /not a terminal action/],
-    ['routeMap without a node label', (d) => delete d.routeMap.nodes.roster, 'routeMap.nodes.roster', /missing/],
+    ['routeMap without the mark for now', (d) => delete d.routeMap.here, 'routeMap.here', /missing/],
     ['export without explicitActions', (d) => (d.export = {}), 'export.explicitActions', /Add a list/],
     ['adr with an empty list', (d) => (d.adr.sources = []), 'adr.sources', /empty list/],
     ['adr.routeActions for an unknown action', (d) => (d.adr.routeActions.SHIP_IT = ['x']), 'adr.routeActions.SHIP_IT', /not a terminal action/],
@@ -137,6 +136,21 @@ describe('shape problems, each with a path and a plain message', () => {
     expect(loaded.problems.map((p) => [p.severity, p.path]).sort()).toEqual([['warning', 'colour'], ['warning', 'export.explicitActions[1]']]);
     expect((loaded.sidecar as any).formalHandoff.note).toMatch(/separate step/);
     expect((loaded.sidecar as any).presentation.audience).toBe('Report owners and delivery teams');
+  });
+
+  it('warns about the keys of the route map of 1.6, which the route outline does not use', () => {
+    const loaded = loadSidecar(changed((d) => {
+      d.routeMap.title = 'Route map';
+      d.routeMap.nodes = { scope: 'Scope' };
+      d.questions['schedule-needed'].mapSection = 'scope';
+    }));
+    expect(loaded.sidecar).toBeDefined();
+    expect(loaded.problems.map((p) => [p.severity, p.path]).sort()).toEqual([
+      ['warning', 'questions.schedule-needed.mapSection'],
+      ['warning', 'routeMap.nodes'],
+      ['warning', 'routeMap.title'],
+    ]);
+    expect(loaded.problems[0].message).toMatch(/not used/);
   });
 });
 
