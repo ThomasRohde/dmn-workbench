@@ -53,7 +53,7 @@ export interface GuidedResult {
   preferredCandidateId: string | null;
   comparisonLenses: string[];
   /** Optional: how many questions the model expects, with the one on the page. For `navigation.progress: model`. */
-  progress: { remaining: number } | null;
+  progress?: { remaining: number } | null;
 }
 
 /** The selected option ID, or the list of selected IDs. Never a label or a bound value. */
