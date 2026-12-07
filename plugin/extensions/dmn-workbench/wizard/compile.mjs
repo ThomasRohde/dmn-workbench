@@ -15441,13 +15441,16 @@ function engineWithImports(engine2, imports) {
   if (!imports || !imports.length) return engine2;
   const byNamespace = importsByNamespace(engine2, imports);
   if (!Object.keys(byNamespace).length) return engine2;
+  const version = engine2.ENGINE_VERSION;
   return {
     parseDmn: (xml) => engine2.parseDmn(xml),
     formatValue: (value) => engine2.formatValue(value),
     createEngine: (model, options) => engine2.createEngine(model, { ...options ?? {}, imports: byNamespace }),
     validateModel: (model, options) => engine2.validateModel(model, { ...options ?? {}, imports: byNamespace }),
     importedTypes: (model) => importedTypes(model, byNamespace),
-    importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0
+    importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0,
+    // the version of the engine goes into the Submit message
+    ...typeof version === "string" ? { ENGINE_VERSION: version } : {}
   };
 }
 

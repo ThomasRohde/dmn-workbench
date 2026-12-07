@@ -99,6 +99,8 @@ export interface EngineApi {
   formatValue(value: any): string;
   /** Only on an engine from `engineWithImports`: the types of the imported models, by their qualified names (`rates.tCustomer`). */
   importedTypes?(model: any): EngineItemDefinition[];
+  /** The version of the engine, when the engine says it. */
+  ENGINE_VERSION?: string;
   /** Only on an engine from `engineWithImports`: the imported model with this namespace. */
   importedModel?(namespace: string): EngineModel | undefined;
 }

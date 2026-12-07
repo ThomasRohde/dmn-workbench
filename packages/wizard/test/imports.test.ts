@@ -77,6 +77,9 @@ describe('a model with an imported model', () => {
     expect(c.decisions['rates.Base rate']).toBe(0.09);
     expect(c.fields.decisions['rates.Base rate']).toMatchObject({ label: 'Base rate', type: 'number', typeRef: 'number' });
     expect(c.fields.decisions['Price']).toMatchObject({ type: 'number' });
+    // the engine with imports keeps the version of the engine
+    expect(c.about.engineVersion).toBe((api as { ENGINE_VERSION?: string }).ENGINE_VERSION);
+    expect(c.about.engineVersion).toMatch(/^\d+\.\d+\.\d+/);
   });
 
   it('finds the imported models next to the DMN file', () => {
