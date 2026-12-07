@@ -347,7 +347,7 @@ function glossaryShape(d: Obj, c: Check) {
   if (!g) return;
   const seen = new Map<string, string>();
   const name = (n: string, term: string, path: string) => {
-    const k = n.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+    const k = n.trim().replace(/\s+/g, ' ').toLowerCase();
     const other = seen.get(k);
     if (other !== undefined) c.error(path, other === term ? `"${n}" is two times in the entry "${term}".` : `"${n}" is already in the glossary, in the entry "${other}". A word can mark only one entry.`);
     else seen.set(k, term);
