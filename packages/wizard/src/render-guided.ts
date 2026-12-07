@@ -36,15 +36,23 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const T = pageTexts(s, L);
   const style = s.navigation?.style ?? 'outline';
   const progress = s.navigation?.progress ?? 'parts';
+  const helpPlace = s.look?.help ?? 'inline';
+  // The help panel needs a wide screen. On a narrow one the help is in the page, as with `inline`.
+  const wide = helpPlace === 'panel' ? window.matchMedia?.('(min-width: 1280px)') ?? null : null;
+  // Without a way to know the width (no matchMedia), the page has the help inline too.
+  const place = () => (helpPlace === 'panel' && !wide?.matches ? 'inline' : helpPlace);
   // What the user opened or closed stays that way between pages.
   const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   const openParts = new Map<string, boolean>();
   const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
   let first = true;
+  /** Boxes that the user ticked and did not confirm yet: they stay when the page is drawn again for a new width. */
+  let pending: { key: string; ids: string[] } | null = null;
 
   const act = (fn: () => { ok: boolean; problem?: string } | boolean | void) => {
     notice = null;
+    pending = null;
     const out = fn();
     if (out && typeof out === 'object' && !out.ok) {
       notice = out.problem ?? L.rejected;
@@ -57,7 +65,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const outline = wizard.fatal ? null : routeOutline(wizard);
     const page = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
     const rail = outline && style === 'outline' ? routeRail(outline) : null;
-    root.replaceChildren(header(), h('div', { class: rail ? 'wz-body' : 'wz-body wz-body-single' }, rail, h('main', { class: 'wz-main' }, page)));
+    const panel = page.classList.contains('wz-with-panel');
+    root.replaceChildren(header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
     if (!first) root.querySelector<HTMLElement>(notice ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
@@ -96,17 +105,19 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       : progress === 'answers' ? (n === 0 ? L.firstQuestion : n === 1 ? L.oneAnswerSoFar : fillWords(L.answersSoFar, { count: n }))
       : left !== null ? (left <= 1 ? L.lastQuestion : fillWords(L.questionsLeft, { count: left }))
       : [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
-    const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
-    append(card, [
-      h(
-        'div',
-        { class: 'wz-card-body' },
-        wizard.cursor === 0 && T.block('p', { class: 'wz-intro' }, s.presentation.intro),
-        kicker ? h('p', { class: 'wz-kicker', 'data-progress': progress }, kicker) : null,
-        titleWithTip(v.title, v.tip),
-        about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
-
-        // 1. Rationale and reference
+    const where = place();
+    const sourceLine = `${s.presentation.sourceLabel}: ${v.source}`;
+    // look.help: tips puts "Why we ask" and its source into the "?" tip of the title.
+    const titleTip = where === 'tips' ? [v.tip, `**${s.presentation.whyTitle}**`, v.why.matters, v.why.strategy].filter(Boolean).join('\n\n') : v.tip;
+    const head = [
+      wizard.cursor === 0 && T.block('p', { class: 'wz-intro' }, s.presentation.intro),
+      kicker ? h('p', { class: 'wz-kicker', 'data-progress': progress }, kicker) : null,
+      titleWithTip(v.title, titleTip, where === 'tips' ? sourceLine : undefined),
+      about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
+    ];
+    const help = [
+      // 1. Rationale and reference
+      where !== 'tips' &&
         h(
           'section',
           { class: 'wz-why' },
@@ -116,29 +127,46 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${s.presentation.sourceLabel}: `), v.source),
         ),
 
-        // 2. Conditions to answer: the check and its conditions come before the help
-        h(
-          'section',
-          { class: 'wz-before' },
-          h('h3', { class: 'wz-h3' }, s.presentation.conditionsTitle),
-          v.check && T.block('p', { class: 'wz-check-text' }, v.check.text),
-          v.check?.conditions.length ? h('ul', { class: 'wz-list' }, v.check.conditions.map((c) => h('li', null, T.line(c)))) : null,
-          v.recovery && h('div', { class: 'wz-recovery' }, h('strong', null, `${L.recovery}: `), T.block('span', null, v.recovery.check)),
-          T.block('p', { class: 'wz-help' }, v.help),
-        ),
+      // 2. Conditions to answer: the check and its conditions come before the help
+      h(
+        'section',
+        { class: 'wz-before' },
+        h('h3', { class: 'wz-h3' }, s.presentation.conditionsTitle),
+        v.check && T.block('p', { class: 'wz-check-text' }, v.check.text),
+        v.check?.conditions.length ? h('ul', { class: 'wz-list' }, v.check.conditions.map((c) => h('li', null, T.line(c)))) : null,
+        v.recovery && h('div', { class: 'wz-recovery' }, h('strong', null, `${L.recovery}: `), T.block('span', null, v.recovery.check)),
+        T.block('p', { class: 'wz-help' }, v.help),
+      ),
 
-        v.lenses.length
-          ? h(
-              'section',
-              { class: 'wz-lenses' },
-              h('h3', { class: 'wz-h3' }, L.lenses),
-              h('dl', { class: 'wz-lens-list' }, v.lenses.map((l) => h('div', { class: 'wz-lens' }, h('dt', null, l.label), l.guidance ? h('dd', null, T.block('span', null, l.guidance)) : null))),
-            )
-          : null,
-
-        notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
-        // 3. The choices
-        v.control === 'single' ? singleChoices(v) : multipleChoices(v),
+      v.lenses.length
+        ? h(
+            'section',
+            { class: 'wz-lenses' },
+            h('h3', { class: 'wz-h3' }, L.lenses),
+            h('dl', { class: 'wz-lens-list' }, v.lenses.map((l) => h('div', { class: 'wz-lens' }, h('dt', null, l.label), l.guidance ? h('dd', null, T.block('span', null, l.guidance)) : null))),
+          )
+        : null,
+    ];
+    const answer = [
+      notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
+      // 3. The choices
+      v.control === 'single' ? singleChoices(v) : multipleChoices(v),
+    ];
+    const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
+    if (where === 'panel') {
+      // The card keeps the question and the answers. The help is in a panel at the side.
+      const more = detailsBody(v);
+      append(card, [h('div', { class: 'wz-card-body' }, head, answer, v.control === 'single' ? footer() : null)]);
+      const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, s.presentation.helpDisclosure), more));
+      return h('div', { class: 'wz-with-panel' }, card, panel);
+    }
+    append(card, [
+      h(
+        'div',
+        { class: 'wz-card-body' },
+        head,
+        help,
+        answer,
         // 4. Details and evidence
         details(v),
         v.control === 'single' ? footer() : null,
@@ -159,10 +187,10 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     });
 
   /** The title of a question or a result, with its "?" tip at the end. The tip opens below the title. */
-  const titleWithTip = (title: string, text: string | null) => {
+  const titleWithTip = (title: string, text: string | null | undefined, note?: string) => {
     const heading = h('h2', { class: 'wz-title', tabindex: '-1' }, T.plain(title));
     if (!text) return heading;
-    const t = tip(text, words, { zone: () => heading });
+    const t = tip(text, words, { zone: () => heading, note });
     heading.append(t.button);
     return [heading, t.slot];
   };
@@ -197,11 +225,16 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const multipleChoices = (v: QuestionView) => {
     const dynamic = v.options.filter((o) => o.source === 'dynamic');
     const fixed = v.options.filter((o) => o.source !== 'dynamic');
-    const before = Array.isArray(v.previousAnswer) ? v.previousAnswer : [];
+    const key = `${wizard.cursor}:${v.key}`;
+    const before = pending?.key === key ? pending.ids : Array.isArray(v.previousAnswer) ? v.previousAnswer : [];
     const confirm = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm', disabled: !before.length }, L.confirm, icon('chevron'));
     const boxes = dynamic.map((o) => {
       const input = h('input', { type: 'checkbox', class: 'wz-check', value: o.id, checked: before.includes(o.id) });
-      input.addEventListener('change', () => (confirm.disabled = !boxes.some((b) => b.input.checked)));
+      input.addEventListener('change', () => {
+        const ids = boxes.filter((b) => b.input.checked).map((b) => b.input.value);
+        pending = { key, ids };
+        confirm.disabled = !ids.length;
+      });
       return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null)), o) };
     });
     confirm.addEventListener('click', () => act(() => wizard.answer(boxes.filter((b) => b.input.checked).map((b) => b.input.value))));
@@ -215,9 +248,10 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('div', null, list, footer(confirm));
   };
 
-  const details = (v: QuestionView) => {
+  /** What to consider, an example, the evidence: under the choices, or in the help panel. */
+  const detailsBody = (v: QuestionView) => {
     if (!v.consider.length && !v.example && !v.evidence && !v.recovery) return null;
-    const body = h(
+    return h(
       'div',
       null,
       v.consider.length ? [h('h4', { class: 'wz-h4' }, L.consider), h('ul', { class: 'wz-list' }, v.consider.map((c) => h('li', null, T.line(c))))] : null,
@@ -225,6 +259,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       v.evidence ? [h('h4', { class: 'wz-h4' }, L.evidence), T.block('p', null, v.evidence)] : null,
       v.recovery ? [T.block('p', null, v.recovery.evidence), h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${s.presentation.sourceLabel}: `), v.recovery.source)] : null,
     );
+  };
+
+  const details = (v: QuestionView) => {
+    const body = detailsBody(v);
+    if (!body) return null;
     return disclosure(s.presentation.helpDisclosure, body, { open: open.help, class: 'wz-details', onToggle: (o) => (open.help = o) });
   };
 
@@ -418,10 +457,23 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, body, { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
   };
 
+  // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,
+  // and the focus stays on the same answer.
+  const onWide = () => {
+    const active = document.activeElement;
+    const option = active && root.contains(active) ? active.closest<HTMLElement>('[data-option]')?.dataset.option : undefined;
+    first = true;
+    draw();
+    if (option === undefined) return;
+    const again = [...root.querySelectorAll<HTMLElement>('[data-option]')].find((el) => el.dataset.option === option);
+    (again?.querySelector<HTMLElement>('input') ?? again)?.focus();
+  };
+  wide?.addEventListener?.('change', onWide);
   const stop = wizard.subscribe(draw);
   draw();
   return () => {
     stop();
+    wide?.removeEventListener?.('change', onWide);
     root.replaceChildren();
   };
 }

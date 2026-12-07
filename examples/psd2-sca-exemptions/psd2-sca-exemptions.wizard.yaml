@@ -670,6 +670,11 @@ labels:
   nextStep: What to do next
   selectHint: Select each indicator that was found, or choose the other answer.
 
+# On a wide screen the help of each question is in a panel at the side: "Why we ask", the conditions
+# and the details stay in view while the user answers.
+look:
+  help: panel
+
 # Terms that the page marks the first time they are on a page. A click shows the meaning.
 # Short texts in plain words: the legal text is in the source.
 glossary:

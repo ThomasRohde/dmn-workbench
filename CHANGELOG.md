@@ -21,6 +21,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The help texts can use the same small part of Markdown as a tip: the intro, "Why we ask", the help, the
   conditions and details of a guided question, the next step of a result, and the intro of a form step,
   the help of a field and the message of a result.
+- **Where the help goes**: the new key `look.help`. `inline` (default) keeps the help in the page. `tips`
+  puts "Why we ask" of a guided question into the tip of its title, and the help of a form field into
+  the tip of the field. `panel` (guided mode) shows "Why we ask", "Before you answer" and the details
+  in a panel at the right of the question on a screen that is 1280 pixels wide or more. The PSD2
+  example uses the panel.
+- The column of a row editor shows the help of its field in its "?" tip.
 
 ## [1.7.1] - 2026-12-07
 
