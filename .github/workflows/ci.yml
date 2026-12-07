@@ -39,6 +39,17 @@ jobs:
       # The built extension is in the repository. It must be the build of this source.
       - name: The committed extension is up to date
         run: git diff --exit-code -- plugin/extensions/dmn-workbench
+      # The npm package dmn-wizard, as a user gets it: packed, installed in an empty folder, then used.
+      - name: The packed npm package works when it is installed
+        run: |
+          npm pack -w dmn-wizard --pack-destination "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/try" && cd "$RUNNER_TEMP/try"
+          npm init -y > /dev/null
+          npm install "$RUNNER_TEMP"/dmn-wizard-*.tgz
+          npx dmn-wizard --version
+          npx dmn-wizard build "$GITHUB_WORKSPACE/packages/wizard/examples/loan-pre-approval.dmn" --out "$RUNNER_TEMP/try/loan.html"
+          test -s "$RUNNER_TEMP/try/loan.html"
+          node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
 
   browser:
     name: Browser smoke tests

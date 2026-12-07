@@ -1,0 +1,50 @@
+{
+  "name": "dmn-wizard",
+  "version": "1.5.1",
+  "license": "MIT",
+  "type": "module",
+  "description": "Builds a self-contained wizard (one HTML file) from a DMN model and a YAML sidecar: the wizard compiler of DMN Workbench as a command and as a function.",
+  "keywords": ["dmn", "feel", "decision-model", "wizard", "questionnaire", "sharepoint"],
+  "homepage": "https://thomasrohde.github.io/dmn-workbench/",
+  "bugs": "https://github.com/ThomasRohde/dmn-workbench/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ThomasRohde/dmn-workbench.git",
+    "directory": "packages/wizard-cli"
+  },
+  "bin": {
+    "dmn-wizard": "dist/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./dist/compile.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./index.d.ts",
+  "files": [
+    "dist/compile.mjs",
+    "dist/cli.mjs",
+    "dist/assets.json",
+    "index.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

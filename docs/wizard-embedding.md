@@ -32,8 +32,10 @@ files are the same for every wizard that is built with the same version of DMN W
 | Where | How |
 |---|---|
 | The assistant (Copilot, the MCP server of the desktop app, the ChatGPT and Claude plugins) | `build_wizard` with `scripts: "external"`, and `scriptBaseUrl` when you know the address. |
-| The command line of the repository | `node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> --scripts external --script-base <address>` |
+| The command line | `dmn-wizard build <model.dmn> --scripts external --script-base <address>` |
 | `compileWizard` | `{ scripts: 'external', scriptBaseUrl }`. The result has `scripts`: the two files with `role`, `name`, `url`, `text` and `bytes`. With `outPath`, they are written next to the HTML file. |
+
+The command `dmn-wizard` and the function `compileWizard` are in [wizard-compiler.md](wizard-compiler.md).
 
 The button "Build HTML file" of the Wizard view always builds one file with inline scripts.
 

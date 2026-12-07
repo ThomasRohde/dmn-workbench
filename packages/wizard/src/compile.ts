@@ -17,6 +17,14 @@ import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './ty
 
 const engine = engineModule as unknown as EngineApi;
 
+/**
+ * The version of the public compiler interface: `compileWizard` with the fields of `CompileInput` and of
+ * `CompileResult` that docs/wizard-compiler.md lists, `formatProblems`, and the command `dmn-wizard`.
+ * It goes up only when a field or an option changes its meaning or goes away. A new optional field does not change it.
+ */
+export const COMPILER_API_VERSION = 1;
+export { WIZARD_VERSION } from './version';
+
 export interface CompileInput {
   /** Path of the sidecar YAML file. Leave out (with `dmnPath`) for a form wizard without a sidecar. */
   sidecarPath?: string;
