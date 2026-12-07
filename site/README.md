@@ -38,6 +38,7 @@ The part "Examples" of the page shows the two worked examples of the folder `exa
 - `public/examples/<folder>.zip`: the folder of the example, with the built wizard in it
 - `public/examples/<folder>/wizard.html` and `docs.html`: the wizard and the document, to open in the browser
 - `public/examples/dmn-workbench-examples.zip`: both examples
+- `public/schemas/*.schema.json`: a copy of `docs/schemas/`, the JSON Schemas of the Submit message of a wizard. The web page is their public address.
 - `src/data/examples.json`: the numbers that the page shows
 
 Git ignores these files too. The script needs `npm ci` in the root of the repository, because the root

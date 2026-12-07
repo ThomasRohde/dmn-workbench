@@ -54,7 +54,7 @@ export interface EngineDrgElement {
     kind: string;
     hitPolicy?: string;
     inputs?: { label?: string; expression: { text: string } }[];
-    outputs?: { name?: string; label?: string }[];
+    outputs?: { name?: string; label?: string; typeRef?: string }[];
     annotations?: { name: string }[];
     rules?: { inputEntries: { text: string }[]; outputEntries: { text: string }[]; annotationEntries: string[] }[];
   };
@@ -323,7 +323,7 @@ export interface FormSidecar {
     fields?: Record<string, string>;
   };
   record?: { title?: string; sections?: ('result' | 'reasons' | 'inputs' | 'problems')[]; note?: string };
-  export?: { explicitActions?: string[]; submit?: { targetOrigin?: string; label?: string } };
+  export?: { explicitActions?: string[]; submit?: { targetOrigin?: string; label?: string; timeoutMs?: number } };
   /** The language of the built-in words: `en` (default), `da`, `sv`, `nb` or `de`. */
   language?: string;
   labels?: Record<string, string>;

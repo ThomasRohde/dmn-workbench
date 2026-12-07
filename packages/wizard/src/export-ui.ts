@@ -171,7 +171,7 @@ export function exportParts(options: ExportOptions): ExportParts {
         if (answer) finish(answer.ok, answer.message ? `${L.submitFailed} ${answer.message}` : L.submitFailed);
       };
       win.addEventListener('message', onMessage);
-      timer = win.setTimeout(() => finish(false, L.submitNoAnswer), options.submit!.timeoutMs ?? SUBMIT_TIMEOUT_MS);
+      timer = win.setTimeout(() => finish(false, L.submitNoAnswer), options.submit!.timeoutMs ?? setting.timeoutMs ?? SUBMIT_TIMEOUT_MS);
       show('sending');
       sayIn(submitStatus, '');
       try {

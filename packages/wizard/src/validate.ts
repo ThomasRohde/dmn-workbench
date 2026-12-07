@@ -20,7 +20,7 @@ import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEv
 import { buildFormPlan, type FormField } from './form';
 import { templateFields } from './format';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
-import { isTargetOrigin } from './submit';
+import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
 export type Positions = Map<string, { line: number; column: number }>;
@@ -359,7 +359,8 @@ function submitShape(exp: Obj, asked: boolean, c: Check) {
   const origin = c.text(submit, 'targetOrigin', p);
   if (origin !== undefined && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
   c.text(submit, 'label', p, false);
-  c.unknownKeys(submit, ['targetOrigin', 'label'], p);
+  if (has(submit, 'timeoutMs') && !isTimeout(submit.timeoutMs)) c.error(`${p}.timeoutMs`, `"timeoutMs" must be a whole number of milliseconds from ${SUBMIT_TIMEOUT_MIN_MS} to ${SUBMIT_TIMEOUT_MAX_MS} (one second to ten minutes), but it is ${describe(submit.timeoutMs)}.`);
+  c.unknownKeys(submit, ['targetOrigin', 'label', 'timeoutMs'], p);
 }
 
 function whyBlock(o: Obj, path: string, c: Check) {

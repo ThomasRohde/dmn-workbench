@@ -6,9 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { createFormWizard } from '../src/form';
 import { loadSidecar } from '../src/sidecar';
-import { formSubmitContent, guidedSubmitContent, isTargetOrigin, newSubmitId, originOf, readSubmitted, submitKey, submitSettingOf } from '../src/submit';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { ENGINE_VERSION } from '@dmn-workbench/engine';
+import { SUBMIT_TYPE, SUBMIT_VERSION, formSubmitContent, guidedSubmitContent, isTargetOrigin, newSubmitId, originOf, readSubmitted, submitKey, submitSettingOf, type SubmitContent } from '../src/submit';
 import type { FormSidecar } from '../src/types';
-import { LOAN_DMN, LOAN_YAML, REPORT_YAML, SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
+import { WIZARD_VERSION } from '../src/version';
+import { LOAN_DMN, LOAN_YAML, REPORT_DMN, REPORT_YAML, SCOPE, answerAll, api, example, reportSidecar, reportWizard } from './helpers';
 
 const withExport = (yaml: string, exp: unknown) => {
   const data = parse(yaml);
@@ -42,6 +47,11 @@ describe('the sidecar setting export.submit', () => {
     expect(p({ explicitActions: ['submit'], submit: { targetOrigin: 'example.com' } })[0][1]).toBe('export.submit.targetOrigin');
     expect(p({ explicitActions: ['print'], submit: { targetOrigin: '*' } })).toEqual([['warning', 'export.submit', expect.stringMatching(/no Submit button/)]]);
     expect(p({ explicitActions: ['submit'], submit: { targetOrigin: '*', colour: 'blue' } })).toEqual([['warning', 'export.submit.colour', expect.stringMatching(/not a known key/)]]);
+    // timeoutMs: a whole number of milliseconds, from one second to ten minutes
+    expect(p({ explicitActions: ['submit'], submit: { targetOrigin: '*', timeoutMs: 60000 } })).toEqual([]);
+    for (const timeoutMs of [500, 600001, 1500.5, '30000', null]) expect(p({ explicitActions: ['submit'], submit: { targetOrigin: '*', timeoutMs } }), String(timeoutMs)).toEqual([['error', 'export.submit.timeoutMs', expect.stringMatching(/whole number of milliseconds from 1000 to 600000/)]]);
+    expect(submitSettingOf({ export: { explicitActions: ['submit'], submit: { targetOrigin: '*', timeoutMs: 60000 } } } as unknown as FormSidecar)).toEqual({ targetOrigin: '*', timeoutMs: 60000 });
+    expect(submitSettingOf({ export: { explicitActions: ['submit'], submit: { targetOrigin: '*', timeoutMs: 5 } } } as unknown as FormSidecar)).toEqual({ targetOrigin: '*' });
     // a wrong setting gives no button
     expect(submitSettingOf({ export: { explicitActions: ['submit'], submit: { targetOrigin: 'example.com' } } } as unknown as FormSidecar)).toBeNull();
     expect(submitSettingOf({ export: { explicitActions: ['print'], submit: { targetOrigin: '*' } } } as unknown as FormSidecar)).toBeNull();
@@ -94,6 +104,63 @@ describe('the message of a form wizard', () => {
     expect(submitKey(formSubmitContent(w, { date }))).not.toBe(submitKey(a));
   });
 
+  it('has the type and the label of each input and decision, and the versions (since 1.6)', () => {
+    const c = formSubmitContent(filled(), { meta: { modelFile: 'loan-pre-approval.dmn', builtAt: '2026-12-01T00:00:00.000Z' }, date });
+    // the same names as in "inputs" and "decisions"
+    expect(Object.keys(c.fields.inputs).sort()).toEqual(Object.keys(c.inputs).sort());
+    expect(Object.keys(c.fields.decisions).sort()).toEqual(Object.keys(c.decisions).sort());
+    // labels and units come from the sidecar, types from the model
+    expect(c.fields.inputs.Applicant).toMatchObject({ label: 'The applicant', type: 'structure', typeRef: 'tApplicant' });
+    expect(c.fields.inputs.Applicant.fields!['monthly income']).toEqual({ label: 'Monthly income', type: 'number', typeRef: 'number', unit: 'DKK' });
+    expect(c.fields.inputs.Applicant.fields!.employment).toEqual({ label: 'Employment', type: 'choice', typeRef: 'tEmployment', allowedValues: ['Employed', 'Self-employed', 'Student', 'Retired'] });
+    expect(c.fields.decisions).toEqual({
+      Affordability: { label: 'Can pay the monthly instalment', type: 'boolean', typeRef: 'boolean' },
+      'Credit risk category': { label: 'Credit risk', type: 'choice', typeRef: 'tRisk', allowedValues: ['Low', 'Medium', 'High'] },
+      'Pre-approval': { label: 'Pre-approval', type: 'string', typeRef: 'string' },
+    });
+    expect(c.about).toEqual({ modelName: 'Loan pre-approval', modelNamespace: 'https://example.org/dmn/loan-pre-approval', modelVersion: null, workbenchVersion: WIZARD_VERSION, engineVersion: ENGINE_VERSION, builtAt: '2026-12-01T00:00:00.000Z' });
+    // without a sidecar the labels come from the model
+    const bare = formSubmitContent(createFormWizard(api, LOAN_DMN), { date });
+    expect(bare.fields.inputs.Applicant.label).toBe('Applicant');
+    expect(bare.fields.decisions['Credit risk category'].label).toBe('Credit risk category');
+    expect(bare.about.builtAt).toBeNull();
+  });
+
+  it('lists, nested structures and labels of result fields (the fleet example)', () => {
+    const w = createFormWizard(api, example('fleet-insurance.dmn'), loadSidecar(example('fleet-insurance.wizard.yaml')).sidecar as FormSidecar);
+    const c = formSubmitContent(w, { date });
+    const vehicles = c.fields.inputs.Fleet.fields!.vehicles;
+    expect(vehicles).toMatchObject({ type: 'structure', list: true });
+    expect(Object.keys(vehicles.fields!)).toEqual(expect.arrayContaining(['id', 'kind', 'value']));
+    expect(vehicles.fields!.kind.type).toBe('choice');
+    // a decision with a type in the model has it; a decision without one is "any" (the model does not say)
+    expect(c.fields.decisions['Region factor']).toEqual({ label: 'Region factor', type: 'number', typeRef: 'number' });
+    expect(c.fields.decisions['Fleet statistics'].type).toBe('any');
+    for (const [name, field] of Object.entries(c.fields.decisions)) expect(field.label, name).toBeTruthy();
+    expect(JSON.parse(JSON.stringify(c))).toEqual(c);
+  });
+
+  it('the message fits its JSON Schema, and so does the answer', () => {
+    const validate = (file: string) => new Ajv2020({ strict: true, allowUnionTypes: true, validateFormats: false }).compile(JSON.parse(readFileSync(fileURLToPath(new URL(`../../../docs/schemas/${file}`, import.meta.url)), 'utf8')));
+    const submit = validate('wizard-submit.schema.json');
+    const message = (content: SubmitContent) => ({ type: SUBMIT_TYPE, version: SUBMIT_VERSION, id: 'a1', ...content, completedAt: date.toISOString() });
+    const fleet = createFormWizard(api, example('fleet-insurance.dmn'), loadSidecar(example('fleet-insurance.wizard.yaml')).sidecar as FormSidecar);
+    const g = reportWizard();
+    answerAll(g, ['no', 'internal', 'named', 'no', 'done']);
+    for (const content of [formSubmitContent(filled(), { date }), formSubmitContent(createFormWizard(api, LOAN_DMN), { date }), formSubmitContent(fleet, { date }), guidedSubmitContent(g, { date }), guidedSubmitContent(g, { date, engine: api, model: api.parseDmn(REPORT_DMN).model })]) {
+      expect(submit(message(content)), JSON.stringify(submit.errors)).toBe(true);
+    }
+    // a message of a wizard that was built before 1.6 (no "fields", no "about") fits too
+    const { fields: _f, about: _a, ...old } = message(formSubmitContent(filled(), { date }));
+    expect(submit(old)).toBe(true);
+    expect(submit({ ...old, version: 2 })).toBe(false);
+    expect(submit({ ...old, fields: { inputs: { x: { label: 'X', type: 'colour' } }, decisions: {} } })).toBe(false);
+    const submitted = validate('wizard-submitted.schema.json');
+    expect(submitted({ type: 'dmn-wizard:submitted', id: 'a1', ok: true })).toBe(true);
+    expect(submitted({ type: 'dmn-wizard:submitted', id: 'a1', ok: false, message: 'The list is not there.' })).toBe(true);
+    expect(submitted({ type: 'dmn-wizard:submitted', id: 'a1' })).toBe(false);
+  });
+
   it('a wizard without a sidecar has no file name and no version to send', () => {
     const c = formSubmitContent(createFormWizard(api, LOAN_DMN), { date });
     expect(c).toMatchObject({ decision: 'Pre-approval', contentVersion: null, model: null });
@@ -111,6 +178,11 @@ describe('the message of a guided wizard', () => {
     expect(c.decisions[s.model.intakeDecision]).toMatchObject({ action: 'NO_DESIGN' });
     expect(Object.keys(c.inputs)).toEqual([s.model.intakeInput]);
     expect(c.record).toContain('No design to assess');
+    // without the model, the types are not known; with it, the versions and the labels of the model are there
+    expect(c.fields).toEqual({ inputs: { [s.model.intakeInput]: { label: s.model.intakeInput, type: 'any' } }, decisions: { [s.model.intakeDecision]: { label: s.model.intakeDecision, type: 'any' } } });
+    const full = guidedSubmitContent(w, { date, engine: api, model: api.parseDmn(REPORT_DMN).model });
+    expect(full.about).toMatchObject({ modelName: 'Example report delivery', modelVersion: '1.0', workbenchVersion: WIZARD_VERSION, engineVersion: ENGINE_VERSION });
+    expect(Object.keys(full.fields.inputs)).toEqual([s.model.intakeInput]);
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
     expect(SCOPE.length).toBeGreaterThan(0);
   });
