@@ -309,8 +309,9 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     });
   };
 
-  const mark = (state: OutlineState, gate?: GateState) => {
-    const name = gate && state === 'done' ? STATE_ICON[gate] : MARK_ICON[state];
+  /** The mark of a row. A line shows the state of its check once it is answered; a design shows a failed check at once. */
+  const mark = (state: OutlineState, gate?: GateState, always = false) => {
+    const name = gate && (state === 'done' || always) ? STATE_ICON[gate] : MARK_ICON[state];
     return h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, name ? icon(name, 10) : null);
   };
 
@@ -339,7 +340,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const groupItem = (g: OutlineGroup) => {
     // A design with a check that it cannot meet has the mark of a failed check.
     const failed = g.lines.some((l) => l.gate?.state === 'failed') ? ('failed' as const) : undefined;
-    const row = h('button', { type: 'button', class: 'wz-row' }, mark(g.state, failed), rowText(g.label, [g.status]), h('span', { class: 'wz-row-end' }, g.answers ? String(g.answers) : ''));
+    const row = h('button', { type: 'button', class: 'wz-row' }, mark(g.state, failed, true), rowText(g.label, [g.status]), h('span', { class: 'wz-row-end' }, g.answers ? String(g.answers) : ''));
     const list = h('ol', null, g.lines.map(lineItem));
     toggle(row, list, openGroups.get(g.id) ?? g.state === 'now', (o) => openGroups.set(g.id, o));
     return h('li', { class: `wz-route-group is-${g.state}`, 'data-group': g.id, 'data-state': failed ?? null }, row, list);

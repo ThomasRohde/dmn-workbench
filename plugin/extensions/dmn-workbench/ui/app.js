@@ -307,7 +307,7 @@ button.wz-row:hover { background: var(--wz-sky-50); }
 .is-skipped > .wz-row > .wz-mk { border-style: dashed; color: var(--wz-n-500); }
 .is-maybe > .wz-row { font-style: italic; color: var(--wz-n-600); }
 .is-maybe > .wz-row > .wz-mk { border-style: dashed; }
-.is-done[data-state="failed"] > .wz-row > .wz-mk { background: var(--wz-danger); border-color: var(--wz-danger); }
+.is-done[data-state="failed"] > .wz-row > .wz-mk, .wz-route-group[data-state="failed"] > .wz-row > .wz-mk { background: var(--wz-danger); border-color: var(--wz-danger); }
 .is-done[data-state="mitigated"] > .wz-row > .wz-mk, .is-done[data-state="unknown"] > .wz-row > .wz-mk { background: var(--wz-warning); border-color: var(--wz-warning); }
 .is-done[data-state="skipped"] > .wz-row > .wz-mk { background: var(--wz-n-500); border-color: var(--wz-n-500); }
 .wz-boundary { margin: 12px 6px 0; padding-top: 10px; border-top: 1px solid var(--wz-n-200); font-size: 12px; line-height: 18px; color: var(--wz-n-600); }
