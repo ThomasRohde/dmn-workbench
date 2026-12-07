@@ -61,7 +61,7 @@ export async function copilotChecks({ page, check, action, post, shot, ws, URL, 
     await page.waitForSelector('.proposal');
     return r;
   };
-  const accept = async () => { await page.click('.proposal button:has-text("Accept")'); await page.waitForSelector('.proposal', { state: 'detached' }); await page.waitForTimeout(200); };
+  const accept = async () => { await page.click('.proposal button:text-is("Accept")'); await page.waitForSelector('.proposal', { state: 'detached' }); await page.waitForTimeout(200); };
   const undo = async () => { await page.evaluate(() => document.activeElement?.blur?.()); await page.click('.topbar button[aria-label="Undo"]'); await page.waitForTimeout(250); };
   /** A screenshot at the size of the window as it is now. A change of the size would close an open menu. */
   const snap = async name => { if (process.env.SHOTS) await page.screenshot({ path: join(process.env.SHOTS, name + '.png') }); };

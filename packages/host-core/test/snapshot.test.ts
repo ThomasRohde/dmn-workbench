@@ -8,5 +8,5 @@ it('maps the page snapshot to the same public action answers for every host', ()
   expect(snapshotAnswer('get_model_summary', snapshot)).toEqual({ file: 'loan.dmn', unsavedChanges: true,
     engine: 'real', name: 'Loan', elements: [], tests: snapshot.tests, proposal: null, decidedProposals: [] });
   expect(snapshotAnswer('get_selection', snapshot)).toEqual({ file: 'loan.dmn', view: 'map', ...snapshot.selection });
-  expect(snapshotAnswer('get_proposal_status', snapshot)).toEqual({ waiting: null, decided: [] });
+  expect(snapshotAnswer('get_proposal_status', snapshot)).toEqual({ waiting: null, decided: [], unsavedChanges: true });
 });

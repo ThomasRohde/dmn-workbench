@@ -120,6 +120,8 @@ export interface State {
   results: CaseResult[];
   issues: Issue[];
   proposal: Proposal | null;
+  /** The proposal that was accepted last, until it is saved or the model changes again: the bar that says "not saved yet". */
+  acceptedNote: { title: string; rev: number } | null;
   /** All choices, when Copilot proposed more than one way. `proposal` is the one that is shown. */
   proposalOptions: Proposal[];
   decided: { id: string; title: string; status: 'accepted' | 'rejected' }[];
@@ -161,7 +163,7 @@ let state: State = {
   sidecar: null, sidecarSaved: null, wizardBuild: null, building: false, sidecarJump: null,
   undo: [], redo: [], rev: 0, savedRev: 0, saving: false, diskChanged: false,
   view: 'split', selectedId: null, selectedIds: [], selectedLink: null, showTypes: false, caseIndex: 0, results: [], issues: [],
-  proposal: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
+  proposal: null, acceptedNote: null, proposalOptions: [], decided: [], goTo: false, exportOpen: false, coverageOpen: false, sourcesEdit: null, editCase: null, railOpen: true, toast: null,
   ask: null, asks: [], answerOpen: false, confirm: null, help: false, flagged: null,
   imports: [], importIssues: [], importPaths: {}, importsRev: 0, importsPanel: false, railImported: [],
   engine: typeof __ENGINE__ === 'string' ? __ENGINE__ : 'real',
@@ -409,12 +411,13 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     setState({
       ready: true, files, filePath: path, loadError: null, model, tests: doc, testsError: error ?? null, sidecar, sidecarSaved: sidecar, wizardBuild: state.filePath === path ? state.wizardBuild : null, sidecarJump: null,
       undo: [], redo: [], rev: 0, savedRev: 0, diskChanged: false,
-      selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, results: [], issues: [], editCase: null, flagged: null,
+      selectedId: first?.id ?? null, selectedIds: first ? [first.id] : [], selectedLink: null, showTypes: false, caseIndex: 0, proposal: null, acceptedNote: null, results: [], issues: [], editCase: null, flagged: null,
       ...importsPatch,
     });
     try { localStorage.setItem('dmnwb.file:' + (state.info?.workspace ?? ''), path); } catch { /* ignore */ }
     runNow();
     if (parsed.issues.length) toast(parsed.issues[0].message, 'error');
+    await restoreWaiting(path, filesMark(file.content, testsFile?.content ?? null, sidecarFile?.content ?? null));
   } catch (e: any) {
     if (stillWanted && !stillWanted()) { readsDropped(path); return; }
     setState({ ready: true, loadError: `The file "${path}" could not be opened. ${e.message}` });
@@ -660,6 +663,13 @@ function showProposal(proposal: Proposal, options: Proposal[]) {
  */
 export function propose(input: ProposalInput) {
   const stamp = 'p' + Date.now().toString(36);
+  const answer = showMade(input, stamp);
+  setState({ acceptedNote: null });
+  void keepWaiting(input, stamp);
+  return answer;
+}
+/** Make the proposal (or its alternatives) from the input and show it. Gives the answer for the assistant. */
+function showMade(input: ProposalInput, stamp: string) {
   const alts = Array.isArray(input.alternatives) ? input.alternatives.filter(a => a && typeof a === 'object') : [];
   if (!alts.length) {
     const { proposal, answer } = makeProposal(input, stamp);
@@ -678,34 +688,132 @@ export function propose(input: ProposalInput) {
     alternatives: made.map(m => ({ title: m.proposal.title, ...m.answer })),
   };
 }
+
+// A proposal that waits is kept in the store of the browser, so that it is there again after the workbench was
+// closed and opened (the hosts with a new page address for each start copy that store to a file of the user).
+// What is kept is the input of the assistant, not the proposed model: the proposal is made again from it. That is
+// only right on the same files, so the entry has a mark of the three files, and it is kept only when the model
+// has no unsaved changes.
+const WAITING_KEY = 'dmnwb.waitingProposal';
+/** Larger inputs are not kept: the store of the view has a limit, and it holds other things too. */
+const WAITING_MAX_CHARS = 150_000;
+/** An entry that is older is dropped: the user has forgotten the question by then. */
+const WAITING_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+interface Waiting { workspace: string; path: string; mark: string; stamp: string; title: string; input: ProposalInput; at: number }
+
+/** A short mark of a text (not a secret, only to see that the text is the same). */
+function textMark(text: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (b >>> 0).toString(36) + '.' + (a >>> 0).toString(36) + '.' + text.length.toString(36);
+}
+/** The mark of the three files of a model as they are on disk. A missing file is not the same as an empty file. */
+export const filesMark = (dmn: string, tests: string | null, sidecar: string | null): string =>
+  [dmn, tests, sidecar].map(t => t === null ? '-' : textMark(t.replace(/\r\n/g, '\n'))).join('/');
+
+function readWaiting(): Waiting | null {
+  try {
+    const w = JSON.parse(localStorage.getItem(WAITING_KEY) ?? 'null');
+    return w && typeof w === 'object' && typeof w.path === 'string' && typeof w.mark === 'string' && typeof w.stamp === 'string' && w.input && typeof w.input === 'object' ? w as Waiting : null;
+  } catch { return null; }
+}
+function forgetWaiting() { try { localStorage.removeItem(WAITING_KEY); } catch { /* no store: nothing was kept */ } }
+
+/**
+ * Keep the proposal that was shown just now. The mark comes from the files on disk, so the files are read: the
+ * proposal can be decided in that time, and then nothing is kept. Exported for the tests, which give the mark.
+ */
+export async function keepWaiting(input: ProposalInput, stamp: string, mark?: string): Promise<boolean> {
+  forgetWaiting();
+  const path = state.filePath;
+  const shown = () => !!state.proposal && state.proposal.id.startsWith(stamp) && state.filePath === path;
+  if (!path || isDirty() || !shown()) return false;
+  try {
+    if (mark === undefined) {
+      // as in openFile: a file that the list does not have is not asked for (the browser console would show an error)
+      const entry = (await api.listFiles().catch(() => state.files)).find(f => f.path === path);
+      const [dmn, tests, sidecar] = await Promise.all([
+        api.readFile(path),
+        entry?.hasTests === false ? null : api.readFileOrNull(testsPathFor(path)),
+        entry?.hasSidecar === false ? null : api.readFileOrNull(sidecarPathFor(path)),
+      ]);
+      mark = filesMark(dmn.content, tests?.content ?? null, sidecar?.content ?? null);
+    }
+    if (isDirty() || !shown()) return false;
+    const entry: Waiting = { workspace: state.info?.workspace ?? '', path, mark, stamp, title: state.proposal!.title, input, at: Date.now() };
+    const text = JSON.stringify(entry);
+    if (text.length > WAITING_MAX_CHARS) return false;
+    localStorage.setItem(WAITING_KEY, text);
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * After a model was opened: show the proposal that waited for this model again, when the files are the same as
+ * they were then. If they are not, the proposal is dropped and the user is told. Exported for the tests.
+ */
+export async function restoreWaiting(path: string, mark: string): Promise<boolean> {
+  const w = readWaiting();
+  if (!w) return false;
+  if (Date.now() - w.at > WAITING_MAX_AGE_MS) { forgetWaiting(); return false; }
+  // the proposal of another model stays: it shows when that model is opened again
+  if (w.path !== path || w.workspace !== (state.info?.workspace ?? '')) return false;
+  const drop = () => {
+    forgetWaiting();
+    toast(`The proposal "${w.title}" waited for you, but the files of the model changed since then. Ask ${who()} for the change again.`, 'error');
+    return false;
+  };
+  if (w.mark !== mark) return drop();
+  try {
+    await prepareImportOperations(w.input);
+    if (state.filePath !== path || state.proposal || isDirty()) return false;
+    showMade(w.input, w.stamp);
+  } catch { return drop(); }
+  toast(`The proposal "${w.title}" waited for you. It is here again.`);
+  return true;
+}
 /** Show another one of the choices that Copilot gave. */
 export function pickProposal(index: number) {
   const p = state.proposalOptions[index];
   if (p && state.proposal && state.proposalOptions.includes(state.proposal)) showProposal(p, state.proposalOptions);
 }
-export function acceptProposal() {
+/** Take the proposal into the model. Gives `true` when the model has it now. */
+export function acceptProposal(): boolean {
   const p = state.proposal;
-  if (!p) return;
+  if (!p) return false;
   // The proposal holds the whole model, tests and sidecar as they were when it was made. If something changed
   // since then, accepting it would throw those changes away without a word. So it is not applied.
   if (state.rev !== p.baseRev) {
+    forgetWaiting();
     setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
     toast('The model changed after this proposal was made, so the proposal was not applied. Your changes are kept. Ask ' + who() + ' for the change again.', 'error');
-    return;
+    return false;
   }
+  forgetWaiting();
   setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'accepted' }] });
-  update('Accept: ' + p.title, (model, tests, side) => {
+  const done = update('Accept: ' + p.title, (model, tests, side) => {
     for (const k of Object.keys(model)) delete (model as any)[k];
     Object.assign(model, structuredClone(p.model));
     for (const k of Object.keys(tests)) delete (tests as any)[k];
     Object.assign(tests, structuredClone(p.tests));
     side.text = p.sidecar;
   });
-  toast('The proposal is now part of the model. Undo takes it out again.');
+  if (!done) return false;
+  // "Accepted" is not "saved": the files change only with a save. The bar says so until the save.
+  setState({ acceptedNote: { title: p.title, rev: state.rev } });
+  toast('The proposal is now part of the model. It is not saved yet. Undo takes it out again.');
+  return true;
+}
+/** Accept the proposal and save the model, the tests and the sidecar in one step. */
+export async function acceptProposalAndSave(): Promise<boolean> {
+  return acceptProposal() === true && await save();
 }
 export function rejectProposal() {
   const p = state.proposal;
   if (!p) return;
+  forgetWaiting();
   setState({ proposal: null, proposalOptions: [], decided: [...state.decided.slice(-20), { id: p.id, title: p.title, status: 'rejected' }] });
 }
 

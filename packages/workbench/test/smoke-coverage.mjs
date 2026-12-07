@@ -33,7 +33,7 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
       { op: 'add_rule', decision: 'Credit risk category', when: ['> 2000', '-'], then: ['"Low"'], note: 'Art. 9: a score that no test case has' },
     ] });
     if (proposed.error) throw new Error('propose: ' + JSON.stringify(proposed).slice(0, 300));
-    await page.click('.proposal button:has-text("Accept")');
+    await page.click('.proposal button:text-is("Accept")');
     await page.waitForFunction(() => !window.__workbench.getState().proposal);
 
     const cov = await action('get_coverage');
@@ -91,7 +91,7 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
       { op: 'set_description', element: 'Applicant', description: 'Assumption: one applicant for each loan.' },
     ] });
     if (described.error) throw new Error('propose: ' + JSON.stringify(described).slice(0, 300));
-    await page.click('.proposal button:has-text("Accept")');
+    await page.click('.proposal button:text-is("Accept")');
     await page.waitForFunction(() => !window.__workbench.getState().proposal);
     const cov2 = await action('get_coverage');
     check('get_coverage lists the assumptions in descriptions, with no rule number', cov2.summary.assumptions === 3 && cov2.assumptions.some(a => a.element === 'Affordability' && a.rule === undefined && /after tax/.test(a.note)) && cov2.assumptions.some(a => a.element === 'Applicant' && a.rule === undefined), JSON.stringify(cov2.assumptions));
@@ -113,7 +113,7 @@ export async function coverageChecks({ browser, startServer, samples, port, chec
     ] });
     if (sourced.error) throw new Error('propose: ' + JSON.stringify(sourced).slice(0, 300));
     check('the proposal says that the sources change', JSON.stringify(sourced).includes('the sources change'), JSON.stringify(sourced.changes ?? sourced).slice(0, 300));
-    await page.click('.proposal button:has-text("Accept")');
+    await page.click('.proposal button:text-is("Accept")');
     await page.waitForFunction(() => !window.__workbench.getState().proposal);
     const cov3 = await action('get_coverage');
     const rule1 = cov3.tables.find(t => t.element === 'Credit risk category').rules[0];

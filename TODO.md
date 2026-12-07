@@ -72,7 +72,8 @@ part and sent seven requests. One small pull request for each, then version 1.6.
    (`docs/schemas/`), and `export.submit.timeoutMs`.
 6. Done: the document for an embedding host, `docs/wizard-embedding.md` (sandbox flags, what is off,
    `event.source`, the two policies).
-7. A waiting proposal stays after the canvas opens again; a reminder to save after accept.
+7. Done: a waiting proposal stays after the workbench opens again (when the files are the same); the
+   bar "Accepted, not saved yet" and the button "Accept and save".
 
 The npm package: the workflow Release packs `dmn-wizard-<version>.tgz` and adds it to the release. It
 publishes to npm only when the repository has the secret `NPM_TOKEN` (a token of the npm account that
