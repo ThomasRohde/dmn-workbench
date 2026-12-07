@@ -10,7 +10,7 @@ import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { labelsOf, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
-import { questionView, resultView, type DesignView, type QuestionView } from './view';
+import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
 const MARK_ICON: Partial<Record<OutlineState, string>> = { done: 'check', skipped: 'dash' };
@@ -322,7 +322,13 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   /** One answer, or a question with no answer yet. An answer is a button: it goes back to that question. */
   const lineItem = (l: OutlineLine) => {
     const attrs = { class: `wz-route-line is-${l.state}`, 'data-line': l.index === null ? null : String(l.index), 'data-gate': l.gate?.id ?? null, 'data-state': l.gate?.state ?? null };
-    const sub = [l.answer || null, l.state === 'kept' && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null];
+    // The state of a check: as the text of a line with no answer, and for a screen reader after an answer.
+    const stateText = l.gate ? gateStateLabel(s, l.gate.state) : null;
+    const sub = [
+      l.answer || (l.state === 'now' ? null : stateText),
+      l.answer && stateText ? h('span', { class: 'wz-sr' }, ` (${stateText})`) : null,
+      l.state === 'kept' && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
+    ];
     const parts = [mark(l.state, l.gate?.state), rowText(l.label, sub), l.state === 'now' ? nowTag() : null];
     if (l.index === null || l.state === 'now') return h('li', attrs, h('div', { class: 'wz-row', 'aria-current': l.state === 'now' ? 'step' : null }, parts));
     const index = l.index;

@@ -285,6 +285,9 @@ try {
     assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="REQUIRED-COLUMNS"]').getAttribute('data-state'), 'failed');
     assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="MOBILE-VIEW"]').getAttribute('data-state'), 'skipped');
     assert.equal(await page.locator('.wz-route [data-group="c1"]').getAttribute('data-state'), 'failed');
+    // The state of a check is text, also for a screen reader: a skipped check says so.
+    assert.equal(await page.locator('.wz-route [data-group="c1"] [data-gate="MOBILE-VIEW"] .wz-row-sub').textContent(), 'Skipped');
+    assert.match(await page.locator('.wz-route [data-group="c1"] [data-gate="REQUIRED-COLUMNS"] .wz-row-sub').textContent(), /No, this design cannot meet it \(Cannot be met\)/);
     await shot(page, 'guided-blocked-design-1280');
     await page.locator('[data-option="done"]').click();
     assert.equal(await page.locator('.wz-result').getAttribute('data-result'), 'REDESIGN');
