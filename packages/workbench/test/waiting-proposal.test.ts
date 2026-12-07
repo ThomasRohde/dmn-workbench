@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import { acceptProposal, evaluateAll, filesMark, getState, isDirty, keepWaiting, propose, rejectProposal, restoreWaiting, setState, update } from '../src/store';
+import { setImportedModels } from '../src/imports/registry';
 import { parseTests } from '../src/tests-file';
 import { snapshotAnswer } from '../../host-core/src/snapshot';
 
@@ -43,6 +44,43 @@ beforeEach(() => {
 });
 
 describe('a proposal that waits', () => {
+  it('is not kept without the texts of the files, and no file is read for the mark', async () => {
+    const asked: string[] = [];
+    (globalThis as { fetch?: unknown }).fetch = async (url: string) => { asked.push(String(url)); return { ok: false, status: 404, json: async () => ({}) }; };
+    try {
+      propose(structuredClone(rename) as never);
+      const stamp = getState().proposal!.id.replace(/-\d+$/, '');
+      expect(await keepWaiting(structuredClone(rename) as never, stamp)).toBe(false);
+      expect(asked).toEqual([]);
+    } finally { delete (globalThis as { fetch?: unknown }).fetch; }
+  });
+  it('is there again when it adds an import and uses an element of the imported model', async () => {
+    const files: Record<string, string> = { 'models/rates.dmn': sample('rates.dmn') };
+    (globalThis as { fetch?: unknown }).fetch = async (url: string) => {
+      const u = String(url);
+      const json = u === 'api/models' ? { models: [{ path: 'models/rates.dmn', namespace: '', name: 'rates' }] }
+        : u.startsWith('api/file?path=') ? (c => c === undefined ? null : { path: u, content: c, mtime: 1 })(files[decodeURIComponent(u.slice('api/file?path='.length))]) : null;
+      return { ok: json !== null, status: json === null ? 404 : 200, json: async () => json ?? {} };
+    };
+    try {
+      const model = engine.parseDmn(sample('order-price.dmn')).model!;
+      const tests = parseTests(sample('order-price.tests.yaml')).doc;
+      const price = model.drgElements.find(e => e.kind === 'decision')!;
+      const openOrder = () => setState({ model: engine.parseDmn(sample('order-price.dmn')).model!, tests, filePath: 'models/order-price.dmn', proposal: null, proposalOptions: [], undo: [], redo: [], rev: 0, savedRev: 0, ...evaluateAll(model, tests) });
+      openOrder();
+      const input = { title: 'Use the base rate', operations: [{ op: 'add_import', file: 'models/rates.dmn' }, { op: 'add_requirement', element: price.name, requires: 'rates.Base rate' }] };
+      // as the workbench does: the operations are made complete (the namespace is put in), then the proposal is made and kept
+      const { prepareImportOperations } = await import('../src/imports/state');
+      await prepareImportOperations(input);
+      expect((input.operations[0] as { namespace?: string }).namespace).toBeTruthy();
+      expect(await proposeAndKeep(input)).toBe(true);
+      // closed and opened: the model is new, and the imported models are those of the saved file (none)
+      openOrder();
+      setImportedModels({});
+      expect(await restoreWaiting('models/order-price.dmn', 'm1')).toBe(true);
+      expect(getState().proposal?.title).toBe('Use the base rate');
+    } finally { delete (globalThis as { fetch?: unknown }).fetch; }
+  });
   it('is there again after the model was opened again, with the same id', async () => {
     expect(await proposeAndKeep(rename)).toBe(true);
     const id = getState().proposal!.id;

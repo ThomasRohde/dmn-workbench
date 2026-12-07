@@ -417,6 +417,7 @@ export async function openFile(path: string, stillWanted?: () => boolean): Promi
     try { localStorage.setItem('dmnwb.file:' + (state.info?.workspace ?? ''), path); } catch { /* ignore */ }
     runNow();
     if (parsed.issues.length) toast(parsed.issues[0].message, 'error');
+    loadedFiles = { path, dmn: file.content, tests: testsFile?.content ?? null, sidecar: sidecarFile?.content ?? null };
     await restoreWaiting(path, filesMark(file.content, testsFile?.content ?? null, sidecarFile?.content ?? null));
   } catch (e: any) {
     if (stillWanted && !stillWanted()) { readsDropped(path); return; }
@@ -485,6 +486,12 @@ export async function save(): Promise<boolean> {
       refreshFiles();
       return true;
     }
+    // the mark of a proposal that waits comes from the texts that are on disk now
+    loadedFiles = {
+      path: filePath, dmn: xml,
+      tests: saved ? saved.source ?? null : loadedFiles?.path === filePath ? loadedFiles.tests : null,
+      sidecar: sidecar !== sidecarSaved ? sidecar : loadedFiles?.path === filePath ? loadedFiles.sidecar : sidecar,
+    };
     setState({ saving: false, savedRev: rev, diskChanged: false, sidecarSaved: sidecar, ...(saved && state.tests === tests ? { tests: saved } : {}) });
     if (testsUnreadable) toast('Saved ' + filePath.replace(/^.*\//, '') + '. The tests file was not changed, because it has an error. Fix the file, then open the model again.', 'error');
     else toast('Saved ' + filePath.replace(/^.*\//, ''));
@@ -694,6 +701,12 @@ function showMade(input: ProposalInput, stamp: string) {
 // What is kept is the input of the assistant, not the proposed model: the proposal is made again from it. That is
 // only right on the same files, so the entry has a mark of the three files, and it is kept only when the model
 // has no unsaved changes.
+/**
+ * The texts of the three files of the open model as the workbench read or wrote them last. The mark of a
+ * proposal that waits comes from them, not from a new read: a read in the background would tell the host that
+ * the workbench knows the newest files, and then a change by another program would go by with no notice.
+ */
+let loadedFiles: { path: string; dmn: string; tests: string | null; sidecar: string | null } | null = null;
 const WAITING_KEY = 'dmnwb.waitingProposal';
 /** Larger inputs are not kept: the store of the view has a limit, and it holds other things too. */
 const WAITING_MAX_CHARS = 150_000;
@@ -722,8 +735,8 @@ function readWaiting(): Waiting | null {
 function forgetWaiting() { try { localStorage.removeItem(WAITING_KEY); } catch { /* no store: nothing was kept */ } }
 
 /**
- * Keep the proposal that was shown just now. The mark comes from the files on disk, so the files are read: the
- * proposal can be decided in that time, and then nothing is kept. Exported for the tests, which give the mark.
+ * Keep the proposal that was shown just now. The mark comes from the texts of the files as the workbench read or
+ * wrote them last (no new read). Exported for the tests, which give the mark.
  */
 export async function keepWaiting(input: ProposalInput, stamp: string, mark?: string): Promise<boolean> {
   forgetWaiting();
@@ -732,14 +745,9 @@ export async function keepWaiting(input: ProposalInput, stamp: string, mark?: st
   if (!path || isDirty() || !shown()) return false;
   try {
     if (mark === undefined) {
-      // as in openFile: a file that the list does not have is not asked for (the browser console would show an error)
-      const entry = (await api.listFiles().catch(() => state.files)).find(f => f.path === path);
-      const [dmn, tests, sidecar] = await Promise.all([
-        api.readFile(path),
-        entry?.hasTests === false ? null : api.readFileOrNull(testsPathFor(path)),
-        entry?.hasSidecar === false ? null : api.readFileOrNull(sidecarPathFor(path)),
-      ]);
-      mark = filesMark(dmn.content, tests?.content ?? null, sidecar?.content ?? null);
+      // a change on disk that the workbench has seen but not loaded: the proposal is made from older texts
+      if (loadedFiles?.path !== path || state.diskChanged) return false;
+      mark = filesMark(loadedFiles.dmn, loadedFiles.tests, loadedFiles.sidecar);
     }
     if (isDirty() || !shown()) return false;
     const entry: Waiting = { workspace: state.info?.workspace ?? '', path, mark, stamp, title: state.proposal!.title, input, at: Date.now() };
