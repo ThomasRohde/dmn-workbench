@@ -84,10 +84,13 @@ function opsOf(def: QuestionDef): string[] {
 export const addsItem = (def: QuestionDef): boolean => opsOf(def).includes('addCandidate');
 
 /**
- * The parts of the route, in order, with their stages. A stage whose questions all write to a design (and
- * none adds one) joins the nearest earlier stage that adds designs.
+ * The parts of the route, in order, with their stages: the parts of `navigation.parts`, or else one part
+ * for each stage. Then a stage whose questions all write to a design (and none adds one) joins the
+ * nearest earlier stage that adds designs.
  */
 export function outlineParts(sidecar: GuidedSidecar): { title: string; stages: string[] }[] {
+  const own = sidecar.navigation?.parts;
+  if (own?.length) return own.map((p) => ({ title: p.title, stages: [...p.stages] }));
   const defs = Object.values(sidecar.questions);
   const parts: { title: string; stages: string[] }[] = [];
   let itemPart: { title: string; stages: string[] } | null = null;
@@ -161,8 +164,9 @@ export function routeOutline(wizard: GuidedWizard): RouteOutline {
   let here: RouteOutline['here'] = null;
   if (question && step) {
     const def = s.questions[question.key];
-    const part = partOf(def.stage);
-    const target = question.candidateId ? group(part, question.candidateId, step.input) : null;
+    const target = question.candidateId ? group(partOf(def.stage), question.candidateId, step.input) : null;
+    // A question about a design belongs to the part where the design is.
+    const part = (target && parts.find((p) => p.items.some((it) => it.kind === 'group' && it.group === target))) || partOf(def.stage);
     if (!wizard.events[wizard.cursor]) {
       const line: OutlineLine = { index: null, label: question.gateId ? gateLabel(s, question.gateId) : fillQuestionText(s, def.mapLabel ?? def.title, step.input, question.candidateId, question.gateId), answer: '', state: 'now' };
       if (question.candidateId && question.gateId) line.gate = { id: question.gateId, state: gateOf(question.candidateId, question.gateId)?.state ?? 'waiting' };

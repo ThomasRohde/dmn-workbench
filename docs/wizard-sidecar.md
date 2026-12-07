@@ -492,6 +492,7 @@ A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`
 | `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`. |
 | `trace` | No | The texts of the route outline and of the trace in the record. |
 | `routeMap` | No | The mark for the question on the page, and words of the result. |
+| `navigation` | No | The route outline: its parts, a title for each design, and the text above the question. See [navigation](#navigation). |
 | `export` | No | The export actions. |
 | `adr` | No | Texts for the record. |
 | `formalHandoff` | No | Accepted. The check does not look inside it. |
@@ -646,6 +647,34 @@ The page of a guided wizard has a route outline: at the left of the question on 
 - **Back.** After Back, the answers after the page stay in the outline with the mark "Kept from before" until an answer changes.
 
 The heading of the card shows the part, and the design when the question is about one: "Designs · File export (c1)". There is no "Step 4 of 5": in a guided wizard the number of questions can change.
+
+### navigation
+
+`navigation` is optional. Without it, the wizard makes the outline as above. With it, you choose the parts and their names, how a design is named, and the text above the question. All keys are optional.
+
+```yaml
+navigation:
+  style: outline        # outline | none
+  progress: parts       # parts | answers | none
+  parts:
+    - title: About the report
+      stages: [Scope, Handover, Requirements]
+    - title: Designs
+      stages: [Designs]
+      repeat:
+        title: '{kind}'  # "File export", not "File export (c1)"
+    - title: Your choice
+      stages: [Comparison]
+```
+
+| Key | What it does |
+|---|---|
+| `style` | `outline` (default): the route outline. `none`: no outline; the question is in one column. |
+| `progress` | The text above the question. `parts` (default): the part and the design, "Designs · File export (c1)". `answers`: "First question", "1 answer so far", "14 answers so far". `none`: no text. No setting shows "Step 4 of 7", because that number can change. |
+| `parts` | The parts of the outline, in this order. Each part has a `title` and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part. |
+| `parts[].repeat` | Only on one part: the part that adds the designs. `title` is the name of each design, with `{kind}` (the label from `candidateKinds`) and `{id}` (for example `c1`). The default is `{kind} ({id})`. The name shows in the outline, above the question, in `{design}`, in the options of the model and in the record. Use `{id}` when two designs can have the same kind. |
+
+The check gives an error for a stage that is in no part, in two parts, or that no question has; for a second `repeat`; and for a style or progress that a guided wizard does not have. It gives a warning for another name in braces in `repeat.title`, and for `repeat` on a part that adds no design.
 
 ### trace
 

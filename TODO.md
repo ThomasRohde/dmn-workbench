@@ -71,8 +71,9 @@ Phase 1, navigation for long routes and loops:
    `routeMap.nodes` and `mapSection` give a warning (not used).
 2. Done: question titles with `{design}` and `{check}`, so that the 12 check questions do not have the
    same title. A label that the title names is not shown again below it, nor in brackets in the record.
-3. The key `navigation`: `style` (outline, steps, none), `progress` (parts, answers, model, steps,
-   none), `parts` with titles and stages, `repeat` for a loop. In the Wizard view and the skill text.
+3. Done: the key `navigation` for guided wizards: `style` (outline, none), `progress` (parts, answers,
+   none), `parts` with titles and stages, and `repeat.title` (`{kind}`, `{id}`) for the name of a design.
+   Not yet: `repeat.display: hub` (phase 5).
 4. Forms with more than 5 steps get the outline; progress from the model (`progress.remaining`).
 
 Later phases: 2 help (`tip`, `glossary`, safe links, `look.help`); 3 pages (`inputs`, `only`, `blocks`,

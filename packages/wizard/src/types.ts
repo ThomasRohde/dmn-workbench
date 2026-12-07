@@ -230,6 +230,17 @@ export interface GuidedSidecar {
   language?: string;
   /** Addition to the spec: other words for the built-in buttons and headings (see DEFAULT_LABELS). */
   labels?: Record<string, string>;
+  /** How the route shows: the outline, its parts, and the progress text above the question. */
+  navigation?: GuidedNavigation;
+}
+
+export interface GuidedNavigation {
+  /** `outline` (default): the route outline. `none`: no outline. */
+  style?: 'outline' | 'none';
+  /** The text above the question. `parts` (default): the part and the design. `answers`: "14 answers so far". `none`: nothing. */
+  progress?: 'parts' | 'answers' | 'none';
+  /** The parts of the outline, in order. Each stage of the questions is in exactly one part. */
+  parts?: { title: string; stages: string[]; repeat?: { title?: string } }[];
 }
 
 /** Keys of `results` that are not terminal actions. */
@@ -382,6 +393,9 @@ export const DEFAULT_LABELS = {
   answerCount: '{count} answers',
   oneAnswer: '1 answer',
   moreCanFollow: 'More can follow',
+  answersSoFar: '{count} answers so far',
+  oneAnswerSoFar: '1 answer so far',
+  firstQuestion: 'First question',
   change: 'Change',
   changeAnswer: 'Change this answer',
   answers: 'Your answers',

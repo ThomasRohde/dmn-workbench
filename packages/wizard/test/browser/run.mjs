@@ -61,6 +61,26 @@ writeFileSync(
 </script>`,
 );
 const hostSubmitUrl = pathToFileURL(resolve(out, 'host-submit.html')).href;
+// The report guide with the key navigation: own parts, a title for each design, and another progress text.
+const yaml = createRequire(resolve(root, 'x.js'))('yaml');
+mkdirSync(resolve(out, 'nav'), { recursive: true });
+writeFileSync(resolve(out, 'nav/example-report-delivery.dmn'), text('example-report-delivery.dmn'));
+const navigationOf = (navigation) => {
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.navigation = navigation;
+  return yaml.stringify(data);
+};
+writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), navigationOf({
+  progress: 'answers',
+  parts: [
+    { title: 'About the report', stages: ['Scope', 'Handover', 'Requirements'] },
+    { title: 'Designs', stages: ['Designs'], repeat: { title: '{kind}' } },
+    { title: 'Your choice', stages: ['Comparison'] },
+  ],
+}));
+const navUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-navigation.html');
+writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), navigationOf({ style: 'none', progress: 'none' }));
+const noOutlineUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-no-outline.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -368,6 +388,35 @@ try {
     await shot(host, 'guided-sandboxed-iframe-result');
   });
   await boxed.close();
+
+  // ------------------------------------------------------------------ guided, with the key navigation
+  const navContext = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const nav = await navContext.newPage();
+  watch(nav, 'navigation');
+  await nav.goto(navUrl);
+  await step('navigation: own parts, a design named by repeat.title, and the number of answers above the question', async () => {
+    assert.equal(await nav.locator('.wz-kicker').innerText(), 'First question');
+    assert.deepEqual(await nav.locator('.wz-route-part').evaluateAll((els) => els.map((e) => e.dataset.part)), ['About the report', 'Designs', 'Your choice']);
+    await nav.locator('[data-option="yes"]').click();
+    assert.equal(await nav.locator('.wz-kicker').innerText(), '1 answer so far');
+    for (const a of SCOPE.slice(1)) await nav.locator(`[data-option="${a}"]`).click();
+    await nav.locator('[data-option="file"]').click();
+    await nav.locator('[data-option="none"]').click();
+    assert.equal(await nav.locator('.wz-kicker').innerText(), '7 answers so far');
+    assert.equal(await nav.locator('.wz-question .wz-title').innerText(), 'Can the File export meet the check “Required columns”?');
+    assert.equal(await nav.locator('.wz-route [data-group="c1"] .wz-row-label').first().innerText(), 'File export');
+    assert.match(await nav.locator('.wz-route [data-part="About the report"]').getAttribute('class'), /is-done/);
+    await shot(nav, 'guided-navigation-1280');
+  });
+  await nav.goto(noOutlineUrl);
+  await step('navigation: style none has no outline and no text above the question', async () => {
+    await nav.locator('.wz-question').waitFor();
+    assert.equal(await nav.locator('.wz-route').count(), 0);
+    assert.equal(await nav.locator('.wz-kicker').count(), 0);
+    assert.match(await nav.locator('.wz-body').getAttribute('class'), /wz-body-single/);
+    await shot(nav, 'guided-no-outline-1280');
+  });
+  await navContext.close();
 
   // ------------------------------------------------------------------ form mode
   const formContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });

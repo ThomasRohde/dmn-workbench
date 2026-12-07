@@ -198,11 +198,16 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
 const findCandidate = (input: Record<string, unknown>, id: string | null): Candidate | undefined =>
   Array.isArray(input.candidates) ? (input.candidates as Candidate[]).find((c) => isObj(c) && c.candidateId === id) : undefined;
 
-/** The label of a design: the label of its kind and its ID, for example "File export (c1)". */
+/**
+ * The label of a design: the label of its kind and its ID, for example "File export (c1)". The part with
+ * `repeat.title` in `navigation.parts` can give another form, for example `{kind}` for "File export".
+ */
 export function candidateLabel(sidecar: GuidedSidecar, input: Record<string, unknown>, candidateId: string): string {
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : undefined;
-  return kind ? `${kind} (${candidateId})` : candidateId;
+  if (!kind) return candidateId;
+  const template = sidecar.navigation?.parts?.find((p) => p.repeat?.title)?.repeat?.title;
+  return template ? template.replace(/\{(kind|id)\}/g, (_all, name: string) => (name === 'kind' ? kind : candidateId)) : `${kind} (${candidateId})`;
 }
 
 const choiceLabel = (c: Choice) => (typeof c === 'string' ? c : c.label);
