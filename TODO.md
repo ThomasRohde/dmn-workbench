@@ -96,11 +96,13 @@ Phase 3, pages for forms (in progress, for version 1.9.0):
 1. Done: `inputs` (more inputs on one step, field keys start with the name of the input) and `only`
    (some fields of an input on a step; an input on more steps). The check, completion and renames in the
    editor know both keys.
-2. Next: `blocks` (section, note, text, picture, quote) on a form step, and on a guided question.
-3. `showIf` (FEEL on the answers; hides a field or a block; a hidden field sends null).
+2. Done: `blocks` on a form step (`section` with `fields`, `note` with `tone`, `text`, `quote` with
+   `source`) and on a guided question (`note`, `text`, `quote`, with `place: above|below`). Moved to
+   phase 4: the `picture` block, with the logo (both need the same rules for images in a sandboxed frame).
+3. Next: `showIf` (FEEL on the answers; hides a field or a block; a hidden field sends null).
 4. The outline for long forms (moved from phase 1).
 
-Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo); 5 the basic contract,
+Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo, the `picture` block); 5 the basic contract,
 typed answers in guided mode, hub, conversation.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web

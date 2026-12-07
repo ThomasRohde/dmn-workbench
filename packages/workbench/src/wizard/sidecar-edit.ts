@@ -102,6 +102,21 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     if (s) splices.push(s);
   }
   keys(get(get(root, 'results')?.value, 'decisions')?.value, changes.decisions);
+  /** Renames a list item (a scalar) with the name that `to` gives. */
+  const items = (seq: unknown, to: (name: string) => string | undefined) => {
+    if (!isSeq(seq)) return;
+    for (const item of seq.items) {
+      if (!isScalar(item) || typeof item.value !== 'string') continue;
+      const name = to(item.value);
+      const s = name !== undefined && name !== item.value && rewrite(item, text, name);
+      if (s) splices.push(s);
+    }
+  };
+  /** The fields in the sections of a step ("blocks"). */
+  const sectionFields = (step: unknown, to: (name: string) => string | undefined) => {
+    const blocks = get(step, 'blocks')?.value;
+    if (isSeq(blocks)) for (const b of blocks.items) items(get(b, 'fields')?.value, to);
+  };
   const steps = get(root, 'steps')?.value;
   if (isSeq(steps)) for (const step of steps.items) {
     const inputNode = get(step, 'input')?.value;
@@ -111,39 +126,33 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     const fieldChanges = changes.fields.find(f => f.input === now);
     if (fieldChanges) {
       keys(get(step, 'fields')?.value, fieldChanges.paths, false);
-      // "only" names fields of the first level of the input
-      const only = get(step, 'only')?.value;
-      if (isSeq(only)) for (const item of only.items) {
-        if (!isScalar(item)) continue;
-        const to = renamed(fieldChanges.paths, item.value, false);
-        const s = to !== undefined && rewrite(item, text, to);
-        if (s) splices.push(s);
-      }
+      // "only" and the sections name fields of the first level of the input
+      const field = (name: string) => renamed(fieldChanges.paths, name, false);
+      items(get(step, 'only')?.value, field);
+      sectionFields(step, field);
     }
     // A step with "inputs": the names in the list, and the field keys, which start with the name of the input.
     const list = get(step, 'inputs')?.value;
     if (isSeq(list)) {
-      const names: string[] = [];
-      for (const item of list.items) {
-        if (!isScalar(item) || typeof item.value !== 'string') continue;
-        names.push(item.value);
-        const to = renamed(changes.inputs, item.value, true);
-        const s = to !== undefined && rewrite(item, text, to);
-        if (s) splices.push(s);
-      }
-      const fields = get(step, 'fields')?.value;
-      if (isMap(fields)) for (const p of (fields as YAMLMap).items) {
-        if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
-        const key = p.key.value;
+      const names = list.items.filter(isScalar).map(i => i.value).filter((v): v is string => typeof v === 'string');
+      items(list, name => renamed(changes.inputs, name, true));
+      /** The new name of a key that starts with the name of an input of the step. */
+      const prefixed = (key: string): string | undefined => {
         const owner = names.filter(n => key === n || key.startsWith(`${n}.`)).sort((x, y) => y.length - x.length)[0];
-        if (!owner) continue;
+        if (!owner) return undefined;
         const input = renamed(changes.inputs, owner, true) ?? owner;
         const rest = key.slice(owner.length + 1);
         const path = rest ? renamed(changes.fields.find(f => f.input === input)?.paths ?? [], rest, false) ?? rest : '';
-        const to = path ? `${input}.${path}` : input;
-        const s = to !== key && rewrite(p.key as Scalar, text, to);
+        return path ? `${input}.${path}` : input;
+      };
+      const fields = get(step, 'fields')?.value;
+      if (isMap(fields)) for (const p of (fields as YAMLMap).items) {
+        if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
+        const to = prefixed(p.key.value);
+        const s = to !== undefined && to !== p.key.value && rewrite(p.key as Scalar, text, to);
         if (s) splices.push(s);
       }
+      sectionFields(step, prefixed);
     }
   }
   if (!splices.length) return text;

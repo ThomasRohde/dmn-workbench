@@ -3,6 +3,7 @@
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
 import { append, disclosure, h, icon, uid } from './dom';
+import { textBlockNode } from './blocks';
 import { exportActions } from './export-ui';
 import { fillWords } from './format';
 import { pageTexts } from './glossary';
@@ -148,9 +149,12 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         : null,
     ];
     const answer = [
+      // notes, texts and quotes of the sidecar: above the choices, or below them
+      v.blocks.above.map((b) => textBlockNode(b, T)),
       notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
       // 3. The choices
       v.control === 'single' ? singleChoices(v) : multipleChoices(v),
+      v.blocks.below.map((b) => textBlockNode(b, T)),
     ];
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     if (where === 'panel') {

@@ -13,6 +13,13 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the name of the input: `Applicant.employment`. With the new key `only`, a step shows some fields of an
   input, so a large input can be on more steps (`only: [vehicles]`, then `only: [drivers]`). The check
   warns about a field that is on no step, and the editor completes the names.
+- **Blocks on a page**: the new key `blocks` puts sections, notes, texts and quotes on a step of a form,
+  in order. A `section` is a heading with the fields in its `fields`; the fields that no section names
+  come after the blocks. A `note` is a short text in a box, with `tone` `info`, `caution` or `positive`.
+  A `quote` shows the words of a policy with its `source`. A guided question can have notes, texts and
+  quotes too, above its options or below them (`place`). The texts can use Markdown and the glossary.
+  The check reports a field that is not on the step, a nested field and a field in two sections; the
+  editor completes the keys and the field names, and a rename in the model changes them.
 
 ## [1.8.0] - 2026-12-07
 

@@ -111,6 +111,27 @@ const onePageUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approva
 writeFileSync(resolve(out, 'nav/fleet-insurance.dmn'), text('fleet-insurance.dmn'));
 writeFileSync(resolve(out, 'nav/fleet-insurance.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', model: { file: 'fleet-insurance.dmn', decision: 'Quote summary' }, steps: [{ input: 'Fleet', title: 'Vehicles', only: ['vehicles'] }, { input: 'Fleet', title: 'Drivers', only: ['drivers'] }] }));
 const splitUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insurance.wizard.yaml') }, 'fleet-split.html');
+// Blocks: a note and a text on a step, sections and a quote on the next one; a quote and a note on a question.
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.steps[0].blocks = [{ note: 'Use the numbers of the **signed** loan request.', tone: 'caution' }, { text: 'The bank checks each number.' }];
+  data.steps[1].blocks = [
+    { section: 'Money', fields: ['monthly income', 'credit score'] },
+    { quote: 'A loan must fit the income of the applicant.', source: 'Lending policy, section 4.2' },
+    { section: 'About you', fields: ['age'] },
+  ];
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const formBlocksUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-blocks.html');
+{
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.questions['personal-data'].blocks = [
+    { quote: 'Personal data means any information relating to an identified or identifiable natural person.', source: 'GDPR, Article 4(1)' },
+    { note: 'Not sure? Ask the data protection officer.', place: 'below' },
+  ];
+  writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
+}
+const guidedBlocksUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-blocks.html');
 // Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -606,6 +627,39 @@ try {
     assert.equal(await nav.locator('.wz-step').getAttribute('data-step'), 'Fleet: drivers');
     assert.equal(await nav.locator('[data-list="Fleet.vehicles"]').count(), 0);
     assert.equal(await nav.locator('[data-list="Fleet.drivers"]').count(), 1);
+  });
+  await nav.goto(formBlocksUrl);
+  await step('blocks: a note and a text come before the fields; sections and a quote put the fields in groups', async () => {
+    await nav.locator('[data-action="start"]').click();
+    const card = nav.locator('.wz-step');
+    const order = (locator) => locator.locator('[data-section], [data-block], [data-field]').evaluateAll((els) => els.map((e) => e.dataset.section ?? e.dataset.block ?? e.dataset.field));
+    assert.deepEqual(await order(card), ['note', 'text', 'Loan request.amount', 'Loan request.rate', 'Loan request.months']);
+    assert.equal(await card.locator('.wz-note.wz-note-caution').getAttribute('role'), 'note');
+    assert.equal(await card.locator('.wz-note strong').innerText(), 'signed');
+    await shot(nav, 'form-blocks-note-1280');
+    for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
+    await nav.locator('[data-action="next"]').click();
+    // the fields that no section names come after the blocks
+    assert.deepEqual(await order(card), ['Money', 'Applicant.monthly income', 'Applicant.credit score', 'quote', 'About you', 'Applicant.age', 'Applicant.employment']);
+    assert.deepEqual(await card.locator('.wz-section > .wz-part-title').allInnerTexts(), ['Money', 'About you']);
+    assert.equal(await card.locator('.wz-quote figcaption').innerText(), 'Lending policy, section 4.2');
+    assert.equal(await card.locator('[data-field="Applicant.monthly income"]').count(), 1);
+    for (const [field, value] of [['Applicant.age', '34'], ['Applicant.monthly income', '5200'], ['Applicant.credit score', '668']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Employed' }).first().click();
+    await shot(nav, 'form-blocks-sections-1280');
+    await nav.locator('[data-action="next"]').click();
+    await nav.locator('.wz-result').waitFor();
+  });
+  await nav.goto(guidedBlocksUrl);
+  await step('blocks: a quote above the choices and a note below them on a question', async () => {
+    for (const a of SCOPE.slice(0, 3)) await nav.locator(`[data-option="${a}"]`).click();
+    assert.equal(await questionOf(nav), 'personal-data');
+    const order = await nav.locator('.wz-question').locator('[data-block], [data-option]').evaluateAll((els) => els.map((e) => e.dataset.block ?? 'option'));
+    assert.equal(order[0], 'quote');
+    assert.equal(order.at(-1), 'note');
+    assert.ok(order.includes('option'));
+    assert.equal(await nav.locator('.wz-quote figcaption').innerText(), 'GDPR, Article 4(1)');
+    await shot(nav, 'guided-blocks-1280');
   });
   await nav.goto(richGuidanceUrl);
   await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {

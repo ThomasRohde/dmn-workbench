@@ -22,7 +22,7 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('schemaVersion: 1\n|')).toEqual(expect.arrayContaining(['model', 'presentation', 'steps', 'results', 'labels']));
     expect(offer('schemaVersion: 1\n|')).not.toContain('schemaVersion');
     expect(offer('presentation:\n  title: x\n  |')).toEqual(['intro', 'start', 'disclaimer', 'back', 'restart', 'next', 'showResult']);
-    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['only', 'title', 'intro', 'tip', 'required', 'fields']);
+    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['only', 'title', 'intro', 'tip', 'required', 'fields', 'blocks']);
     expect(offer('# a comment |')).toEqual([]);
   });
 
@@ -38,12 +38,28 @@ describe('completion and help in the sidecar editor', () => {
 
   it('a step with "inputs" or "only": the names of the inputs and of the fields', () => {
     expect(offer('steps:\n  - inputs: [Applicant, |')).toEqual(['Loan request']);
-    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    |')).toEqual(['title', 'intro', 'tip', 'required', 'fields']);
+    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    |')).toEqual(['title', 'intro', 'tip', 'required', 'fields', 'blocks']);
     expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      |')).toEqual(['Loan request.amount', 'Loan request.rate', 'Loan request.months', 'Applicant.age', 'Applicant.monthly income', 'Applicant.credit score', 'Applicant.employment']);
     expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.employment:\n        choices:\n          |')).toContain('Self-employed');
     expect(offer('steps:\n  - input: Applicant\n    only: [age, |')).toEqual(['monthly income', 'credit score', 'employment']);
     // an input that is on steps with "only" can be on another step with "only"
     expect(offer('steps:\n  - input: Applicant\n    only: [age]\n  - input: |')).toEqual(['Loan request', 'Applicant']);
+  });
+
+  it('blocks: the kind keys, and the fields of a section', () => {
+    const step = 'steps:\n  - input: Applicant\n    blocks:\n';
+    expect(offer(step + '      - |')).toEqual(['section', 'fields', 'note', 'tone', 'text', 'quote', 'source']);
+    // a block has one kind: a note takes "tone" and no other kind key
+    expect(offer(step + '      - note: Read this\n        |')).toEqual(['tone']);
+    expect(offer(step + '      - section: You\n        |')).toEqual(['fields']);
+    expect(offer(step + '      - note: x\n        tone: |')).toEqual(['info', 'caution', 'positive']);
+    // fields of the first level, each in one section of the step
+    expect(offer(step + '      - section: Money\n        fields: [monthly income]\n      - section: You\n        fields: [|')).toEqual(['age', 'credit score', 'employment']);
+    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    blocks:\n      - section: Loan\n        fields: [Loan request.amount, |')).toEqual(['Loan request.rate', 'Loan request.months', 'Applicant.age', 'Applicant.monthly income', 'Applicant.credit score', 'Applicant.employment']);
+    expect(offer('steps:\n  - input: Applicant\n    only: [age, employment]\n    blocks:\n      - section: You\n        fields: [|')).toEqual(['age', 'employment']);
+    // a question has no sections, and can place its blocks
+    const report = modelOf('example-report-delivery.dmn');
+    expect(offer('model:\n  intakeDecision: reportIntake\nquestions:\n  q1:\n    blocks:\n      - |', report)).toEqual(['note', 'tone', 'text', 'quote', 'source', 'place']);
   });
 
   it('writes a key so that typing can go on', () => {

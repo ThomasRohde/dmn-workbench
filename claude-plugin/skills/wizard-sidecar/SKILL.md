@@ -158,6 +158,7 @@ export:
 | `only` | With `input`: the fields of the input that this step shows, for example `[vehicles]`. Use it to put a large input on more steps, each with its own `only`. Each field must be on one step. |
 | `title`, `intro` | The title and a text of the step. |
 | `fields` | A map from a field path to the wording of that field. |
+| `blocks` | Sections, notes, texts and quotes on the step, in order. See below. |
 
 A field path is the name of the field, exactly as in the data type. Use dots for nested fields:
 `address.city`. For an input without fields, use the path `value`. On a step with `inputs`, the path
@@ -167,6 +168,27 @@ an error. An input is on one step, or on steps that each have `only`; never both
 Keys of a field: `label`, `help`, `unit`, `placeholder`, `widget`, `choices` (a label for each
 allowed value), `required` (`true`: the step waits while the field is empty), and for a list
 `itemName` and `item`.
+
+`blocks` is a list. Each block has one of these keys: `section` (a heading, with `fields`: the
+fields under it), `note` (a short text in a box, with `tone`: `info`, `caution` or `positive`), `text`,
+or `quote` (with `source`). Use a section to put the fields of a long step in groups that the user
+knows, a note for a warning before the fields, and a quote for the words of the policy. A section takes
+fields of the first level of the input (`address`, not `address.city`); on a step with `inputs` the name
+starts with the name of the input. A field is in one section only. The fields that no section names
+come after the blocks. A guided question can have `note`, `text` and `quote` blocks too, with
+`place: above` (default) or `below` the options.
+
+```yaml
+steps:
+  - input: Applicant
+    blocks:
+      - note: Use the numbers of the **signed** loan request.
+        tone: caution
+      - section: Money
+        fields: [monthly income, credit score]
+      - quote: A loan must fit the income of the applicant.
+        source: Lending policy, section 4.2
+```
 
 The widgets are `radio`, `select`, `toggle`, `textarea`, `number`, `text` and `date`. A widget is
 used only when it fits the type of the field:

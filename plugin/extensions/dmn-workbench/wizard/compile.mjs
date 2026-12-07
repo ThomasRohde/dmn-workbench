@@ -16397,6 +16397,30 @@ function applyBinding(input, bind, value, question) {
   return next;
 }
 
+// ../wizard/src/blocks.ts
+var BLOCK_KINDS = ["section", "note", "text", "quote"];
+var NOTE_TONES = ["info", "caution", "positive"];
+var BLOCK_KEYS = {
+  section: ["section", "fields"],
+  note: ["note", "tone"],
+  text: ["text"],
+  quote: ["quote", "source"]
+};
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var has3 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function kindsOf(block) {
+  return isObj2(block) ? BLOCK_KINDS.filter((k) => has3(block, k)) : [];
+}
+function textBlockOf(block) {
+  const kinds = kindsOf(block);
+  if (kinds.length !== 1) return null;
+  const text = (v) => typeof v === "string" && v.trim() ? v : null;
+  if (kinds[0] === "note" && text(block.note)) return { kind: "note", text: block.note, tone: NOTE_TONES.includes(block.tone) ? block.tone : "info" };
+  if (kinds[0] === "text" && text(block.text)) return { kind: "text", text: block.text };
+  if (kinds[0] === "quote" && text(block.quote)) return { kind: "quote", text: block.quote, ...text(block.source) ? { source: block.source } : {} };
+  return null;
+}
+
 // ../wizard/src/format.ts
 function singular(listName, typeName) {
   const fromName = (raw) => {
@@ -16467,8 +16491,8 @@ var SIMPLE4 = {
   dayTimeDuration: "duration",
   yearMonthDuration: "duration"
 };
-var has3 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var has4 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function parseAllowedValues(text) {
   if (!text || !text.trim()) return null;
   const parts2 = [];
@@ -16539,7 +16563,7 @@ function resolveType(types, def) {
     typeRef = t.typeRef;
   }
   const values = parseAllowedValues(allowed);
-  let kind = components.length ? "group" : typeRef && has3(SIMPLE4, typeRef) ? SIMPLE4[typeRef] : "any";
+  let kind = components.length ? "group" : typeRef && has4(SIMPLE4, typeRef) ? SIMPLE4[typeRef] : "any";
   if (kind !== "group" && values) kind = "choice";
   return { kind, typeRef, list: list2, allowed, values, components, description };
 }
@@ -16551,7 +16575,7 @@ function buildFormPlan(engine2, model, sidecar) {
   const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
     const namedType = def.typeRef;
     const { kind, list: list2, allowed, values, components, description } = resolveType(types, def);
-    const copy = has3(copies2, path) ? copies2[path] : {};
+    const copy = has4(copies2, path) ? copies2[path] : {};
     const out = {
       path,
       name,
@@ -16578,7 +16602,7 @@ function buildFormPlan(engine2, model, sidecar) {
     }
     if (kind === "choice") {
       out.choices = values.map((value) => {
-        const own2 = has3(copy.choices, String(value)) ? copy.choices[String(value)] : void 0;
+        const own2 = has4(copy.choices, String(value)) ? copy.choices[String(value)] : void 0;
         const label = typeof own2 === "string" ? own2 : own2 && typeof own2 === "object" && typeof own2.label === "string" ? own2.label : String(value);
         const tip = own2 && typeof own2 === "object" && typeof own2.tip === "string" && own2.tip ? own2.tip : void 0;
         return { value, label, ...tip ? { tip } : {} };
@@ -16613,7 +16637,7 @@ function buildFormPlan(engine2, model, sidecar) {
     return { input: input.name, title: root.label, root, paths: pathsOf(root), ...only ? { only } : {} };
   };
   const copiesFor = (copy, input, names) => {
-    const all = isObj2(copy.fields) ? copy.fields : {};
+    const all = isObj3(copy.fields) ? copy.fields : {};
     if (!names) return all;
     const out = {};
     for (const [key, value] of Object.entries(all)) {
@@ -16638,11 +16662,12 @@ function buildFormPlan(engine2, model, sidecar) {
       key,
       ...copy?.intro ? { intro: copy.intro } : {},
       ...copy?.tip ? { tip: copy.tip } : {},
-      ...copyIndex !== void 0 ? { copyIndex } : {}
+      ...copyIndex !== void 0 ? { copyIndex } : {},
+      ...copy && Array.isArray(copy.blocks) ? { blocks: blocksOf(copy.blocks, parts2, Array.isArray(copy.inputs)) } : {}
     };
   };
   copies.forEach((copy, copyIndex) => {
-    if (!isObj2(copy)) return;
+    if (!isObj3(copy)) return;
     const several = Array.isArray(copy.inputs);
     const names = several ? [...new Set(copy.inputs.filter((n) => typeof n === "string"))] : typeof copy.input === "string" ? [copy.input] : [];
     const only = !several && Array.isArray(copy.only) ? [...new Set(copy.only.filter((n) => typeof n === "string"))] : void 0;
@@ -16672,6 +16697,40 @@ function buildFormPlan(engine2, model, sidecar) {
     return partOf(input, fieldCopies.get(input.name) ?? {}, one ? one.title : inputTitle(input));
   });
   return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, modelName: typeof model.name === "string" ? model.name.trim() : "", steps: steps2, inputs: planInputs, notes };
+}
+function sectionFieldOf(name, parts2, several) {
+  const owner = several ? ownerOf(name, parts2.map((p) => p.input)) : parts2[0]?.input;
+  const part = parts2.find((p) => p.input === owner);
+  if (!part) return null;
+  const rest = several ? name.slice(part.input.length + 1) : name;
+  if (!rest || rest === "value") return part.root.path === "value" && (part.root.kind !== "group" || part.root.list) ? { input: part.input, field: part.root, segments: [] } : null;
+  if (part.root.kind !== "group" || part.root.list) return null;
+  const field = part.root.children.find((c) => c.name === rest);
+  if (!field || part.only && !part.only.includes(field.name)) return null;
+  return { input: part.input, field, segments: [field.name] };
+}
+function blocksOf(copies, parts2, several) {
+  const used = /* @__PURE__ */ new Set();
+  const out = [];
+  for (const copy of copies) {
+    if (!isObj3(copy)) continue;
+    const kinds = kindsOf(copy);
+    if (kinds.length === 1 && kinds[0] === "section" && typeof copy.section === "string") {
+      const fields = [];
+      for (const name of Array.isArray(copy.fields) ? copy.fields : []) {
+        const f = typeof name === "string" ? sectionFieldOf(name, parts2, several) : null;
+        const key = f ? `${f.input}\0${f.segments.join(".")}` : "";
+        if (!f || used.has(key)) continue;
+        used.add(key);
+        fields.push(f);
+      }
+      out.push({ kind: "section", title: copy.section, fields });
+      continue;
+    }
+    const text = textBlockOf(copy);
+    if (text) out.push(text);
+  }
+  return out;
 }
 function ownerOf(key, names) {
   let best = null;
@@ -16788,8 +16847,8 @@ var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentati
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
-var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var has4 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var isObj4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var has5 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var quote = (items) => items.map((s) => `"${s}"`).join(", ");
 var join = (path, key) => path ? `${path}.${key}` : key;
 var Check = class {
@@ -16816,7 +16875,7 @@ var Check = class {
   /** A required or optional non-empty text. */
   text(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has4(o, key) || o[key] === void 0) {
+    if (!has5(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a text.`);
       return void 0;
     }
@@ -16834,11 +16893,11 @@ var Check = class {
   /** A required or optional map. */
   map(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has4(o, key) || o[key] === void 0) {
+    if (!has5(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
       return void 0;
     }
-    if (!isObj3(o[key])) {
+    if (!isObj4(o[key])) {
       this.error(p, `"${key}" must be a map (key: value lines), but it is ${describe2(o[key])}.`);
       return void 0;
     }
@@ -16854,7 +16913,7 @@ var Check = class {
   /** A list of non-empty texts with at least one entry. */
   textList(o, key, path, required = true) {
     const p = join(path, key);
-    if (!has4(o, key) || o[key] === void 0) {
+    if (!has5(o, key) || o[key] === void 0) {
       if (required) this.error(p, `"${key}" is missing. Add a list with at least one text.`);
       return void 0;
     }
@@ -16884,6 +16943,39 @@ var Check = class {
       if (!link.safe) this.warn(path, `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
     }
   }
+  /**
+   * The blocks of a form step or of a guided question. Each block is a map with one kind key: `section`
+   * (form steps), `note`, `text` or `quote`. Guided blocks can have `place`.
+   */
+  blocks(o, path, form) {
+    if (!has5(o, "blocks")) return;
+    const p = join(path, "blocks");
+    if (!Array.isArray(o.blocks)) return this.error(p, `"blocks" must be a list, but it is ${describe2(o.blocks)}.`);
+    const kinds = form ? BLOCK_KINDS : BLOCK_KINDS.filter((k) => k !== "section");
+    o.blocks.forEach((b, i) => {
+      const bp = `${p}[${i}]`;
+      if (!isObj4(b)) return this.error(bp, `A block must be a map with one of ${kinds.join(", ")}, but it is ${describe2(b)}.`);
+      const found = kindsOf(b);
+      if (!found.length) return this.error(bp, `A block needs one of the keys ${kinds.join(", ")}.`);
+      if (found.length > 1) return this.error(bp, `A block has one of the keys ${kinds.join(", ")}, but this one has ${found.join(" and ")}. Make a block for each.`);
+      const kind = found[0];
+      if (kind === "section" && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text" or "quote" here.');
+      if (kind === "section") {
+        this.text(b, "section", bp);
+        const fields = this.textList(b, "fields", bp, false);
+        (fields ?? []).forEach((f, k) => {
+          if (typeof f === "string" && fields.indexOf(f) !== k) this.error(`${bp}.fields[${k}]`, `"${f}" is in "fields" two times.`);
+        });
+      } else if (kind === "quote") {
+        this.rich(b, "quote", bp);
+        this.text(b, "source", bp, false);
+      } else this.rich(b, kind, bp);
+      if (kind === "note" && has5(b, "tone") && !NOTE_TONES.includes(b.tone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(", ")}.`);
+      const placeKey = !form ? ["place"] : [];
+      if (!form && has5(b, "place") && b.place !== "above" && b.place !== "below") this.error(`${bp}.place`, `"place" must be above or below, but it is ${describe2(b.place)}.`);
+      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...placeKey], bp);
+    });
+  }
   /** Warns about keys that the wizard does not use. */
   unknownKeys(o, known2, path) {
     for (const k of Object.keys(o)) if (!known2.includes(k)) this.warn(join(path, k), `"${k}" is not a known key here, so it is not used. Known keys: ${known2.join(", ")}.`);
@@ -16905,11 +16997,11 @@ function fieldNameProblem(name) {
 }
 function validateSidecarShape(data, positions) {
   const c = new Check(positions);
-  if (!isObj3(data)) {
+  if (!isObj4(data)) {
     c.error("", `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe2(data)}.`);
     return { mode: "form", problems: c.problems };
   }
-  if (has4(data, "mode") && data.mode !== "guided" && data.mode !== "form") c.error("mode", `"mode" must be guided or form, but it is ${describe2(data.mode)}.`);
+  if (has5(data, "mode") && data.mode !== "guided" && data.mode !== "form") c.error("mode", `"mode" must be guided or form, but it is ${describe2(data.mode)}.`);
   const mode = modeOf(data);
   if (mode === "guided") guidedShape(data, c);
   else formShape(data, c);
@@ -16917,7 +17009,7 @@ function validateSidecarShape(data, positions) {
 }
 function guidedShape(d, c) {
   c.unknownKeys(d, GUIDED_KEYS, "");
-  if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has4(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
+  if (d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${has5(d, "schemaVersion") ? describe2(d.schemaVersion) : "missing"}.`);
   c.text(d, "contentVersion", "", false);
   const model = c.map(d, "model", "");
   if (model) {
@@ -16931,7 +17023,7 @@ function guidedShape(d, c) {
     if (input && fieldNameProblem(input)) c.error("model.intakeInput", `"intakeInput" is not a valid name. ${fieldNameProblem(input)}`);
     const formal = c.text(model, "formalDecision", "model");
     if (intake && formal && intake === formal) c.error("model.formalDecision", `"formalDecision" must name a different decision than "intakeDecision" ("${intake}").`);
-    if (has4(model, "formalInputs")) c.textList(model, "formalInputs", "model");
+    if (has5(model, "formalInputs")) c.textList(model, "formalInputs", "model");
   }
   const pres = c.map(d, "presentation", "");
   if (pres) for (const k of PRESENTATION_TEXTS) c.text(pres, k, "presentation");
@@ -16954,29 +17046,29 @@ function guidedShape(d, c) {
   if (guidance) {
     for (const id of Object.keys(guidance)) {
       const p = `gateGuidance.${id}`;
-      if (!gateLabels || !has4(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
+      if (!gateLabels || !has5(gateLabels, id)) c.error(p, `The check "${id}" has guidance but no label. Add "${id}" to "gateLabels" too.`);
       const g = c.map(guidance, id, "gateGuidance");
       if (!g) continue;
       whyBlock(g, p, c);
       for (const k of ["check", "evidence"]) c.rich(g, k, p);
       c.text(g, "source", p);
-      if (has4(g, "conditions")) c.textList(g, "conditions", p);
-      if (has4(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
+      if (has5(g, "conditions")) c.textList(g, "conditions", p);
+      if (has5(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
       if (g.recovery === true) usesRecovery = true;
     }
   }
   for (const id of Object.keys(gateLabels ?? {})) {
-    if (!guidance || !has4(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
+    if (!guidance || !has5(guidance, id)) c.error(`gateLabels.${id}`, `The check "${id}" has a label but no guidance. Add "${id}" to "gateGuidance" too.`);
   }
   const recovery = c.map(d, "recoveryGuidance", "", false);
   if (recovery) for (const k of ["check", "evidence", "source"]) c.text(recovery, k, "recoveryGuidance");
-  else if (usesRecovery && !has4(d, "recoveryGuidance")) c.error("recoveryGuidance", 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
+  else if (usesRecovery && !has5(d, "recoveryGuidance")) c.error("recoveryGuidance", 'A check uses "recovery: true", so "recoveryGuidance" is needed. Add it with "check", "evidence" and "source".');
   const questions = c.map(d, "questions", "");
   if (questions) {
     if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
     for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
   }
-  if (has4(d, "navigation")) guidedNavigation(d, questions, c);
+  if (has5(d, "navigation")) guidedNavigation(d, questions, c);
   const results = c.map(d, "results", "");
   let actions = [];
   if (results) {
@@ -17010,7 +17102,7 @@ function guidedShape(d, c) {
   if (routeMap) {
     for (const k of ROUTE_TEXTS) c.text(routeMap, k, "routeMap");
     for (const k of ROUTE_KEYS_NOT_USED) {
-      if (has4(routeMap, k)) c.warn(`routeMap.${k}`, `"${k}" is not used: the route outline takes its parts from "stage" of the questions, and its notes from "trace". Remove it.`);
+      if (has5(routeMap, k)) c.warn(`routeMap.${k}`, `"${k}" is not used: the route outline takes its parts from "stage" of the questions, and its notes from "trace". Remove it.`);
     }
     c.unknownKeys(routeMap, [...ROUTE_TEXTS, ...ROUTE_KEYS_NOT_USED], "routeMap");
   }
@@ -17060,7 +17152,7 @@ function glossaryShape(d, c) {
     if (typeof v === "string") {
       if (!v.trim()) c.error(p, `The meaning of "${term}" is empty. Add a text.`);
       c.links(v, p);
-    } else if (isObj3(v)) {
+    } else if (isObj4(v)) {
       c.rich(v, "text", p);
       c.text(v, "source", p, false);
       c.textList(v, "also", p, false)?.forEach((a, i) => typeof a === "string" && a.trim() && name(a, term, `${p}.also[${i}]`));
@@ -17084,7 +17176,7 @@ function wordsShape(d, c, guided) {
 }
 function exportShape(exp, c, required) {
   const p = "export.explicitActions";
-  if (!has4(exp, "explicitActions")) {
+  if (!has5(exp, "explicitActions")) {
     if (required) c.error(p, '"explicitActions" is missing. Add a list, for example [print, download-markdown]. Use [] for no extra actions.');
     return;
   }
@@ -17098,7 +17190,7 @@ function exportShape(exp, c, required) {
 }
 function submitShape(exp, asked, c) {
   const p = "export.submit";
-  if (!has4(exp, "submit") || exp.submit === void 0) {
+  if (!has5(exp, "submit") || exp.submit === void 0) {
     if (asked) c.error(p, `"explicitActions" has submit, but "export.submit" is missing. Add it with "targetOrigin": the origin of the page that embeds the wizard (for example https://example.sharepoint.com), or '*' for any page.`);
     return;
   }
@@ -17108,7 +17200,7 @@ function submitShape(exp, asked, c) {
   const origin = c.text(submit, "targetOrigin", p);
   if (origin !== void 0 && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
   c.text(submit, "label", p, false);
-  if (has4(submit, "timeoutMs") && !isTimeout(submit.timeoutMs)) c.error(`${p}.timeoutMs`, `"timeoutMs" must be a whole number of milliseconds from ${SUBMIT_TIMEOUT_MIN_MS} to ${SUBMIT_TIMEOUT_MAX_MS} (one second to ten minutes), but it is ${describe2(submit.timeoutMs)}.`);
+  if (has5(submit, "timeoutMs") && !isTimeout(submit.timeoutMs)) c.error(`${p}.timeoutMs`, `"timeoutMs" must be a whole number of milliseconds from ${SUBMIT_TIMEOUT_MIN_MS} to ${SUBMIT_TIMEOUT_MAX_MS} (one second to ten minutes), but it is ${describe2(submit.timeoutMs)}.`);
   c.unknownKeys(submit, ["targetOrigin", "label", "timeoutMs"], p);
 }
 function whyBlock(o, path, c) {
@@ -17126,7 +17218,7 @@ function questionShape(questions, key, maps, c) {
   whyBlock(q, p, c);
   const control = c.text(q, "control", p);
   if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
-  if (has4(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
+  if (has5(q, "bind")) bindShape(q.bind, `${p}.bind`, c);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
   const fixedIds = /* @__PURE__ */ new Map();
   for (const source of ["choices", "extraChoices"]) {
@@ -17140,7 +17232,7 @@ function questionShape(questions, key, maps, c) {
     }
   }
   let dynamicIds;
-  if (has4(q, "choicesFrom")) {
+  if (has5(q, "choicesFrom")) {
     if (q.choicesFrom !== "question.optionIds") c.error(`${p}.choicesFrom`, `"choicesFrom" must be question.optionIds, but it is ${describe2(q.choicesFrom)}.`);
     const from = c.text(q, "labelsFrom", p);
     if (from && !LABEL_SOURCES.includes(from)) c.error(`${p}.labelsFrom`, `"labelsFrom" must be one of ${LABEL_SOURCES.join(", ")}, but it is "${from}".`);
@@ -17152,38 +17244,39 @@ function questionShape(questions, key, maps, c) {
       if (!maps.gateLabels) c.error(`${p}.labelsFrom`, 'This question takes its labels from "gateLabels", but the sidecar has no "gateLabels" map.');
       dynamicIds = Object.keys(maps.gateLabels ?? {});
     }
-  } else if (has4(q, "labelsFrom")) {
+  } else if (has5(q, "labelsFrom")) {
     c.error(`${p}.labelsFrom`, '"labelsFrom" is only used together with "choicesFrom: question.optionIds". Add "choicesFrom" or remove "labelsFrom".');
   }
   for (const id of dynamicIds ?? []) {
     if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
   }
-  if (!fixedIds.size && !has4(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
-  if (control === "multiple-or-exclusive" && !has4(q, "choicesFrom")) {
+  if (!fixedIds.size && !has5(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (control === "multiple-or-exclusive" && !has5(q, "choicesFrom")) {
     c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
   }
   const guidance = c.map(q, "guidance", p, false);
   if (guidance) {
-    if (has4(guidance, "consider")) c.textList(guidance, "consider", `${p}.guidance`);
+    if (has5(guidance, "consider")) c.textList(guidance, "consider", `${p}.guidance`);
     c.text(guidance, "example", `${p}.guidance`, false);
     c.unknownKeys(guidance, ["consider", "example"], `${p}.guidance`);
   }
   const helpByGate = c.textMap(q, "helpByGate", p, false);
   for (const id of Object.keys(helpByGate ?? {})) {
-    if (!maps.gateLabels || !has4(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
+    if (!maps.gateLabels || !has5(maps.gateLabels, id)) c.error(`${p}.helpByGate.${id}`, `"${id}" is not a check in "gateLabels".`);
   }
-  if (has4(q, "displayContext")) {
+  if (has5(q, "displayContext")) {
     const list2 = q.displayContext;
     if (!Array.isArray(list2) || list2.some((x) => x !== "comparisonLenses")) c.error(`${p}.displayContext`, '"displayContext" must be the list [comparisonLenses]. No other context can be shown.');
   }
   c.textMap(q, "comparisonGuidance", p, false);
   c.text(q, "mapLabel", p, false);
   c.tip(q, p);
-  if (has4(q, "mapSection")) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
+  c.blocks(q, p, false);
+  if (has5(q, "mapSection")) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
   placeholders(q, p, c);
   c.unknownKeys(
     q,
-    ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices"],
+    ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices", "blocks"],
     p
   );
 }
@@ -17192,11 +17285,11 @@ function choiceShape(choice, path, c) {
     if (!choice.trim()) c.error(path, "The label of this option is empty.");
     return;
   }
-  if (!isObj3(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
+  if (!isObj4(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
   c.text(choice, "label", path);
   c.text(choice, "description", path, false);
   c.tip(choice, path);
-  if (has4(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
+  if (has5(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
   c.unknownKeys(choice, ["label", "description", "tip", "value", "bind"], path);
 }
 function guidedNavigation(d, questions, c) {
@@ -17207,10 +17300,10 @@ function guidedNavigation(d, questions, c) {
   if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(" or ")}.`);
   const progress = c.text(nav, "progress", "navigation", false);
   if (progress && !GUIDED_PROGRESS.includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(", ")}.`);
-  if (!has4(nav, "parts")) return;
+  if (!has5(nav, "parts")) return;
   const parts2 = nav.parts;
   if (!Array.isArray(parts2) || !parts2.length) return c.error("navigation.parts", `"parts" must be a list with at least one part, but it is ${describe2(parts2)}.`);
-  const defs = Object.values(questions ?? {}).filter(isObj3);
+  const defs = Object.values(questions ?? {}).filter(isObj4);
   const stages = [];
   for (const q of defs) if (typeof q.stage === "string" && !stages.includes(q.stage)) stages.push(q.stage);
   const placed = /* @__PURE__ */ new Map();
@@ -17218,7 +17311,7 @@ function guidedNavigation(d, questions, c) {
   let repeats = 0;
   parts2.forEach((part, i) => {
     const p = `navigation.parts[${i}]`;
-    if (!isObj3(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
+    if (!isObj4(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
     c.unknownKeys(part, ["title", "stages", "repeat"], p);
     const title = c.text(part, "title", p);
     if (title !== void 0) {
@@ -17231,7 +17324,7 @@ function guidedNavigation(d, questions, c) {
       else if (placed.has(stage)) c.error(`${p}.stages[${j}]`, `The stage "${stage}" is already in the part "${placed.get(stage)}". A stage can be in one part only.`);
       else placed.set(stage, title ?? String(i + 1));
     }
-    if (!has4(part, "repeat")) return;
+    if (!has5(part, "repeat")) return;
     repeats++;
     const repeat = c.map(part, "repeat", p);
     if (!repeat) return;
@@ -17240,17 +17333,17 @@ function guidedNavigation(d, questions, c) {
     for (const [, name] of (itemTitle ?? "").matchAll(/\{([^{}\s]*)\}/g)) {
       if (name !== "kind" && name !== "id") c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
     }
-    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj3(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj3(ch) ? ch.bind : void 0))].some((b) => isObj3(b) && b.op === "addCandidate"));
+    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj4(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj4(ch) ? ch.bind : void 0))].some((b) => isObj4(b) && b.op === "addCandidate"));
     if (questions && !adds) c.warn(`${p}.repeat`, `No question of the part "${title ?? i + 1}" adds a design (addCandidate), so the designs are not in this part. Put "repeat" on the part that adds them.`);
   });
   if (repeats > 1) c.error("navigation.parts", 'Only one part can have "repeat": the designs are one loop.');
   for (const stage of stages) if (!placed.has(stage)) c.error("navigation.parts", `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
 }
 function placeholders(q, p, c) {
-  const ops = [isObj3(q.bind) ? q.bind.op : void 0];
+  const ops = [isObj4(q.bind) ? q.bind.op : void 0];
   for (const k of ["choices", "extraChoices"]) {
-    if (isObj3(q[k])) {
-      for (const ch of Object.values(q[k])) if (isObj3(ch) && isObj3(ch.bind)) ops.push(ch.bind.op);
+    if (isObj4(q[k])) {
+      for (const ch of Object.values(q[k])) if (isObj4(ch) && isObj4(ch.bind)) ops.push(ch.bind.op);
     }
   }
   const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
@@ -17266,10 +17359,10 @@ function placeholders(q, p, c) {
   }
 }
 function bindShape(bind, path, c) {
-  if (!isObj3(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
+  if (!isObj4(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
   const op = bind.op;
   const field = (forbidden) => {
-    if (!has4(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
+    if (!has5(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
     const why = fieldNameProblem(bind.field);
     if (why) return c.error(`${path}.field`, `"field" is not a valid field name. ${why}`);
     if (forbidden.includes(bind.field)) c.error(`${path}.field`, `The field "${bind.field}" is managed by the guide and cannot be written by "${op}". Use another field name.`);
@@ -17284,11 +17377,11 @@ function bindShape(bind, path, c) {
       break;
     case "setConstant":
       field(["candidates"]);
-      if (!has4(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
+      if (!has5(bind, "value")) c.error(`${path}.value`, 'The binding "setConstant" needs "value": the constant to write.');
       only(["op", "field", "value"]);
       break;
     case "addCandidate":
-      if (bind.list !== "candidates") c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has4(bind, "list") ? `, but "list" is ${describe2(bind.list)}` : ""}.`);
+      if (bind.list !== "candidates") c.error(`${path}.list`, `The binding "addCandidate" needs "list: candidates"${has5(bind, "list") ? `, but "list" is ${describe2(bind.list)}` : ""}.`);
       if (!Array.isArray(bind.fields) || bind.fields.length !== 2 || bind.fields[0] !== "candidateId" || bind.fields[1] !== "kind") {
         c.error(`${path}.fields`, 'The binding "addCandidate" needs "fields: [candidateId, kind]".');
       }
@@ -17300,16 +17393,16 @@ function bindShape(bind, path, c) {
       break;
     case "setCandidateMapValue":
       field(["candidateId", "kind"]);
-      if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has4(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
+      if (bind.keyFrom !== "question.gateId") c.error(`${path}.keyFrom`, `The binding "setCandidateMapValue" needs "keyFrom: question.gateId"${has5(bind, "keyFrom") ? `, but "keyFrom" is ${describe2(bind.keyFrom)}` : ""}.`);
       only(["op", "field", "keyFrom"]);
       break;
     default:
-      c.error(`${path}.op`, `${has4(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
+      c.error(`${path}.op`, `${has5(bind, "op") ? `"${String(op)}" is not a binding operation` : '"op" is missing'}. Use set, setConstant, addCandidate, setCandidate or setCandidateMapValue.`);
   }
 }
 function formShape(d, c) {
   c.unknownKeys(d, FORM_KEYS, "");
-  if (has4(d, "schemaVersion") && d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe2(d.schemaVersion)}.`);
+  if (has5(d, "schemaVersion") && d.schemaVersion !== 1) c.error("schemaVersion", `"schemaVersion" must be the integer 1 (without quotes), but it is ${describe2(d.schemaVersion)}.`);
   c.text(d, "contentVersion", "", false);
   const model = c.map(d, "model", "", false);
   if (model) {
@@ -17333,28 +17426,28 @@ function formShape(d, c) {
     for (const k of keys) c.text(pres, k, "presentation", false);
     c.unknownKeys(pres, keys, "presentation");
   }
-  if (has4(d, "steps")) {
+  if (has5(d, "steps")) {
     if (!Array.isArray(d.steps)) c.error("steps", `"steps" must be a list, but it is ${describe2(d.steps)}.`);
     else {
       const whole = /* @__PURE__ */ new Map();
       const parts2 = /* @__PURE__ */ new Map();
       d.steps.forEach((s, i) => {
         const p = `steps[${i}]`;
-        if (!isObj3(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe2(s)}.`);
+        if (!isObj4(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe2(s)}.`);
         let names = [];
-        if (has4(s, "inputs")) {
-          if (has4(s, "input")) c.error(`${p}.input`, 'A step has "input" or "inputs", not both. Put all its inputs in "inputs".');
+        if (has5(s, "inputs")) {
+          if (has5(s, "input")) c.error(`${p}.input`, 'A step has "input" or "inputs", not both. Put all its inputs in "inputs".');
           const list2 = c.textList(s, "inputs", p);
           names = (list2 ?? []).filter((n) => typeof n === "string" && n.trim());
           names.forEach((n, k) => {
             if (names.indexOf(n) !== k) c.error(`${p}.inputs[${k}]`, `The input "${n}" is in "inputs" two times.`);
           });
-          if (has4(s, "only")) c.error(`${p}.only`, '"only" is for a step with one "input". On a step with "inputs", each input shows all its fields.');
+          if (has5(s, "only")) c.error(`${p}.only`, '"only" is for a step with one "input". On a step with "inputs", each input shows all its fields.');
         } else {
           const input2 = c.text(s, "input", p);
           if (input2) names = [input2];
         }
-        const only = !has4(s, "inputs") && has4(s, "only") ? c.textList(s, "only", p) : void 0;
+        const only = !has5(s, "inputs") && has5(s, "only") ? c.textList(s, "only", p) : void 0;
         const input = names.length === 1 ? names[0] : null;
         if (only && input) {
           const own2 = parts2.get(input) ?? /* @__PURE__ */ new Map();
@@ -17367,7 +17460,7 @@ function formShape(d, c) {
           if (whole.has(input)) c.error(`${p}.only`, `The input "${input}" has a step of its own (steps[${whole.get(input)}]), so it cannot also be on a step with "only". Use "only" on each step that shows a part of it.`);
         } else {
           for (const n of [...new Set(names)]) {
-            const at = has4(s, "inputs") ? `${p}.inputs` : `${p}.input`;
+            const at = has5(s, "inputs") ? `${p}.inputs` : `${p}.input`;
             if (whole.has(n)) c.error(at, `The input "${n}" is on two steps. Put each input on one step, or use "only" to put a part of it on each step.`);
             else if (parts2.has(n)) c.error(at, `The input "${n}" is on a step with "only", so it cannot also be on a step of its own. Use "only" on each step that shows a part of it.`);
             else whole.set(n, i);
@@ -17376,7 +17469,7 @@ function formShape(d, c) {
         c.text(s, "title", p, false);
         c.rich(s, "intro", p, false);
         c.tip(s, p);
-        if (has4(s, "required") && typeof s.required !== "boolean") c.error(`${p}.required`, `"required" must be true or false, but it is ${describe2(s.required)}.`);
+        if (has5(s, "required") && typeof s.required !== "boolean") c.error(`${p}.required`, `"required" must be true or false, but it is ${describe2(s.required)}.`);
         const fields = c.map(s, "fields", p, false);
         for (const f of Object.keys(fields ?? {})) {
           const fp = `${p}.fields.${f}`;
@@ -17385,7 +17478,7 @@ function formShape(d, c) {
           for (const k of ["label", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
           c.rich(copy, "help", fp, false);
           c.tip(copy, fp);
-          if (has4(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
+          if (has5(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
           if (typeof copy.item === "string" && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} \xB7 {kind}", but it is "${copy.item}".`);
           const widget = c.text(copy, "widget", fp, false);
           if (widget && !WIDGETS.includes(widget)) c.error(`${fp}.widget`, `"${widget}" is not a widget. Use one of: ${WIDGETS.join(", ")}.`);
@@ -17395,7 +17488,7 @@ function formShape(d, c) {
             const one = choices[v];
             if (typeof one === "string") {
               if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
-            } else if (isObj3(one)) {
+            } else if (isObj4(one)) {
               c.text(one, "label", cp, false);
               c.tip(one, cp);
               c.unknownKeys(one, ["label", "tip"], cp);
@@ -17403,7 +17496,8 @@ function formShape(d, c) {
           }
           c.unknownKeys(copy, ["label", "help", "tip", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
         }
-        c.unknownKeys(s, ["input", "inputs", "only", "title", "intro", "tip", "required", "fields"], p);
+        c.blocks(s, p, true);
+        c.unknownKeys(s, ["input", "inputs", "only", "title", "intro", "tip", "required", "fields", "blocks"], p);
       });
     }
   }
@@ -17424,16 +17518,16 @@ function formShape(d, c) {
     c.text(results, "reasonsTitle", "results", false);
     const values = c.map(results, "values", "results", false);
     for (const k of Object.keys(values ?? {})) copy(values, k, "results.values");
-    if (has4(results, "default")) copy(results, "default", "results");
+    if (has5(results, "default")) copy(results, "default", "results");
     const decisions = c.map(results, "decisions", "results", false);
     for (const k of Object.keys(decisions ?? {})) {
       const dd = c.map(decisions, k, "results.decisions");
       if (!dd) continue;
       c.text(dd, "label", `results.decisions.${k}`, false);
-      if (has4(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
+      if (has5(dd, "hide") && typeof dd.hide !== "boolean") c.error(`results.decisions.${k}.hide`, `"hide" must be true or false, but it is ${describe2(dd.hide)}.`);
     }
     for (const k of ["why", "headline"]) {
-      if (!has4(results, k)) continue;
+      if (!has5(results, k)) continue;
       const list2 = results[k];
       if (!Array.isArray(list2)) {
         c.error(`results.${k}`, `"${k}" must be a list of names, but it is ${describe2(list2)}.`);
@@ -17451,9 +17545,9 @@ function formShape(d, c) {
       const f = c.map(format, k, "results.format");
       if (!f) continue;
       const fp = `results.format.${k}`;
-      if (has4(f, "decimals") && !(typeof f.decimals === "number" && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe2(f.decimals)}.`);
+      if (has5(f, "decimals") && !(typeof f.decimals === "number" && Number.isInteger(f.decimals) && f.decimals >= 0 && f.decimals <= 10)) c.error(`${fp}.decimals`, `"decimals" must be a whole number from 0 to 10, but it is ${describe2(f.decimals)}.`);
       c.text(f, "unit", fp, false);
-      if (!has4(f, "decimals") && !has4(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
+      if (!has5(f, "decimals") && !has5(f, "unit")) c.error(fp, 'A number format needs "decimals" or "unit".');
       c.unknownKeys(f, ["decimals", "unit"], fp);
     }
     c.textMap(results, "fields", "results", false);
@@ -17463,7 +17557,7 @@ function formShape(d, c) {
   if (record) {
     c.text(record, "title", "record", false);
     c.text(record, "note", "record", false);
-    if (has4(record, "sections")) {
+    if (has5(record, "sections")) {
       const list2 = record.sections;
       if (!Array.isArray(list2)) c.error("record.sections", `"sections" must be a list, but it is ${describe2(list2)}.`);
       else list2.forEach((s, i) => {
@@ -17587,6 +17681,20 @@ function walkRoutes(s, evaluate2, c) {
     }
   }
 }
+function sectionProblem(name, parts2, several) {
+  const owner = several ? ownerOf(name, parts2.map((p) => p.input)) : parts2[0]?.input;
+  const part = parts2.find((p) => p.input === owner);
+  if (!part) return `"${name}" does not start with the name of an input of this step. The inputs are: ${quote(parts2.map((p) => p.input))}.`;
+  const rest = several ? name.slice(part.input.length + 1) : name;
+  const r = part.root;
+  if (r.kind !== "group" || r.list) return `"${part.input}" has no fields, so a section takes it whole: write ${several ? `"${part.input}"` : '"value"'}.`;
+  const names = r.children.filter((f) => !part.only || part.only.includes(f.name)).map((f) => f.name);
+  const prefix = several ? `${part.input}.` : "";
+  if (!rest || rest === "value") return `A section takes fields of "${part.input}" by name: ${quote(names.map((n) => prefix + n))}.`;
+  if (r.children.some((f) => f.name === rest)) return `The field "${rest}" is not on this step, because "only" lists ${quote(part.only ?? [])}.`;
+  if (r.children.some((f) => rest.startsWith(`${f.name}.`))) return `A section takes fields of the first level of the input, not "${rest}". Name the group: ${quote(names.filter((n) => rest.startsWith(`${n}.`)).map((n) => prefix + n))}.`;
+  return `The input "${part.input}" has no field "${rest}". The fields on this step are: ${quote(names.map((n) => prefix + n))}.`;
+}
 function formModelCheck(s, model, engine2, c) {
   const decisions = model.drgElements.filter((e) => e.kind === "decision");
   if (!decisions.length) return c.error("model.decision", "The model has no decision, so there is nothing to answer.");
@@ -17608,7 +17716,7 @@ function formModelCheck(s, model, engine2, c) {
     return best;
   };
   (s?.steps ?? []).forEach((step, i) => {
-    if (!isObj3(step)) return;
+    if (!isObj4(step)) return;
     const several = Array.isArray(step.inputs);
     const names = several ? step.inputs.filter((n) => typeof n === "string") : typeof step.input === "string" ? [step.input] : [];
     const missing = names.filter((n) => !inputs.includes(n));
@@ -17627,6 +17735,19 @@ function formModelCheck(s, model, engine2, c) {
         });
       }
     }
+    const inSections = /* @__PURE__ */ new Map();
+    (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
+      if (!isObj4(b) || !Array.isArray(b.fields) || typeof b.section !== "string") return;
+      b.fields.forEach((name, k) => {
+        if (typeof name !== "string") return;
+        const at = `steps[${i}].blocks[${j}].fields[${k}]`;
+        const f = sectionFieldOf(name, planStep.parts, several);
+        if (!f) return c.error(at, sectionProblem(name, planStep.parts, several));
+        const key = `${f.input}\0${f.segments.join(".")}`;
+        if (inSections.has(key) && inSections.get(key) !== j) c.error(at, `"${name}" is in two sections of this step. Put each field in one section.`);
+        inSections.set(key, j);
+      });
+    });
     for (const f of Object.keys(step.fields ?? {})) {
       const fp = `steps[${i}].fields.${f}`;
       const owner = several ? ownerOf(f, planStep.parts.map((p) => p.input)) : planStep.input;
@@ -18169,6 +18290,18 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-part { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .wz-part + .wz-part { border-top: 1px solid var(--wz-n-200); padding-top: 20px; }
 .wz-part-title { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0; margin: 0; }
+.wz-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 6px; border-left: 3px solid var(--wz-sky-700); background: var(--wz-sky-50); color: var(--wz-ink); font-size: 14px; line-height: 20px; }
+.wz-note > .wz-icon { flex: none; margin-top: 2px; color: var(--wz-sky-700); }
+.wz-note-text { min-width: 0; }
+.wz-note-caution { border-left-color: var(--wz-warning); background: var(--wz-warning-bg); }
+.wz-note-caution > .wz-icon { color: var(--wz-warning); }
+.wz-note-positive { border-left-color: var(--wz-success); background: var(--wz-success-bg); }
+.wz-note-positive > .wz-icon { color: var(--wz-success); }
+.wz-text { color: var(--wz-ink); font-size: 15px; line-height: 22px; }
+.wz-quote { margin: 0; padding: 4px 0 4px 16px; border-left: 3px solid var(--wz-n-200); }
+.wz-quote blockquote { margin: 0; color: var(--wz-n-600); font-size: 15px; line-height: 22px; font-style: italic; }
+.wz-quote figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
+.wz-quote figcaption::before { content: '\u2014 '; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

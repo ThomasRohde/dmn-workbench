@@ -192,6 +192,7 @@ Inputs that are not in the list follow after the listed ones, in model order, on
 | `tip` | A ["?" tip](#-tips) next to the title of the step. |
 | `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed. |
 | `fields` | A map from a field path to the wording of that field. |
+| `blocks` | Sections, notes, texts and quotes on the step, in order. See [Blocks on a page](#blocks-on-a-page). |
 
 A field path is the name of the field. Use dots for nested fields: `address.city`, `drivers.claims.amount`.
 For an input without fields, use the path `value`.
@@ -584,6 +585,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
 | `comparisonGuidance` | No | A map of texts. |
 | `mapLabel` | No | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check. |
+| `blocks` | No | Notes, texts and quotes on the page of the question, above the options or below them. See [Blocks on a page](#blocks-on-a-page). |
 
 #### Names in a question text
 
@@ -831,14 +833,64 @@ Rules:
   texts of "Why we ask", "Before you answer" and the details, the intro, the help of a field and the
   message of a result. It does not mark the words of a choice, a label of a field, a link or a tip.
 
+## Blocks on a page
+
+`blocks` is a list of blocks on a step of a form or on a guided question. The blocks show in the order of the list. Each block has one of these keys:
+
+| Key | Where | What it shows | More keys |
+|---|---|---|---|
+| `section` | Form steps | A heading. The fields in `fields` come under it. | `fields`: the fields of the section, by name. |
+| `note` | Both | A short text in a box with an icon. | `tone`: `info` (default, blue), `caution` (amber) or `positive` (green). |
+| `text` | Both | A text on the page. | |
+| `quote` | Both | A quote, for example from the policy that the wizard follows. | `source`: where the quote comes from. It shows under the quote. |
+
+On a guided question, each block can have `place`: `above` (default) puts it above the options, `below` puts it below them. A question has no sections: it shows its options.
+
+The texts of `note`, `text` and `quote` can use [Markdown](#markdown-in-help-texts), and the [glossary](#glossary) marks its terms in them.
+
+The fields of a section:
+
+- A section takes fields of the first level of the input, for example `monthly income` or `address` (a group with its fields). A nested field such as `address.city` is an error: name the group.
+- For an input without fields, use `value`. On a step with `inputs`, a name starts with the name of the input: `Applicant.monthly income`, or `Amount` for an input without fields.
+- With `only`, a section can take only the fields that `only` lists.
+- A field is in one section only. The check reports an error for a field in two sections.
+- The fields that no section names come after the blocks, in model order. So a step can have sections for some fields and leave the rest as they are.
+
+A section changes only where a field is on the page. The values, the checks of the engine, the record and the Submit message stay the same.
+
+```yaml
+steps:
+  - input: Applicant
+    title: The applicant
+    blocks:
+      - note: Use the numbers of the **signed** loan request.
+        tone: caution
+      - section: Money
+        fields: [monthly income, credit score]
+      - quote: A loan must fit the income of the applicant.
+        source: Lending policy, section 4.2
+      - section: About you
+        fields: [age]
+    # "employment" is in no section: it comes after the blocks
+
+questions:
+  personal-data:
+    # ...
+    blocks:
+      - quote: Personal data means any information relating to an identified or identifiable natural person.
+        source: GDPR, Article 4(1)
+      - note: Not sure? Ask the data protection officer.
+        place: below
+```
+
 ## Markdown in help texts
 
 These texts can use the same small part of Markdown as a tip (bold, italic, lists, line breaks and links):
 
 | Mode | Texts |
 |---|---|
-| Guided | `presentation.intro`; `why.matters` and `why.strategy`; `help` and `helpByGate`; `guidance.consider` and `guidance.example`; `comparisonGuidance`; `check`, `evidence` and `conditions` of `gateGuidance`; `recoveryGuidance`; `next` of a result; `results.reasons`. |
-| Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value. |
+| Guided | `presentation.intro`; `why.matters` and `why.strategy`; `help` and `helpByGate`; `guidance.consider` and `guidance.example`; `comparisonGuidance`; `check`, `evidence` and `conditions` of `gateGuidance`; `recoveryGuidance`; `next` of a result; `results.reasons`; `note`, `text` and `quote` of a block. |
+| Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value; `note`, `text` and `quote` of a block. |
 
 A list item, a condition and a point to consider are one line: they can have bold, italic and links, but no list. A title, a label and the words of a choice do not use Markdown. The check gives a warning for a link that does not open in a help text, as for a tip.
 

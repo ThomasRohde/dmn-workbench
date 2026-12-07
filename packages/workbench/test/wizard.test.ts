@@ -181,6 +181,12 @@ describe('a rename in the model changes the sidecar', () => {
     const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }, { input: 'Fleet', paths: [['vehicles', 'cars']] }] });
     expect(out).toBe('steps:\n  - inputs: [Loan request, Customer]\n    fields:\n      Customer.income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [cars]\n');
   });
+
+  it('changes the names of fields in the sections of a step', () => {
+    const text = 'steps:\n  - inputs: [Loan request, Applicant]\n    blocks:\n      - section: You\n        fields: [Applicant.monthly income, Loan request.amount]\n      - note: Read this\n  - input: Fleet\n    blocks:\n      - section: Cars\n        fields:\n          - vehicles\n';
+    const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }, { input: 'Fleet', paths: [['vehicles', 'cars']] }] });
+    expect(out).toBe('steps:\n  - inputs: [Loan request, Customer]\n    blocks:\n      - section: You\n        fields: [Customer.income, Loan request.amount]\n      - note: Read this\n  - input: Fleet\n    blocks:\n      - section: Cars\n        fields:\n          - cars\n');
+  });
   it('gives no change for a model edit that is not a rename', () => {
     const before = modelOf('loan-pre-approval.dmn');
     const after = structuredClone(before);

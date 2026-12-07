@@ -77,6 +77,7 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
   if (copy?.title) side('Step title', `steps[${index}].title`); else fromModel('Step title', several ? 'the names of the input data' : 'the name of the input data');
   if (copy?.intro) side('Step intro', `steps[${index}].intro`);
   if (copy?.only) side('Fields on this step', `steps[${index}].only`);
+  if (copy?.blocks?.length) side('Sections, notes, texts and quotes', `steps[${index}].blocks`);
   for (const part of step.parts) {
     const input = inputsOf(model).find(i => i.name === part.input);
     if (input?.variable.typeRef) fromModel(several ? `Fields of “${part.input}”` : 'Fields', `type ${input.variable.typeRef}`, { types: true });
@@ -127,6 +128,7 @@ export function guidedSources(wizard: GuidedWizard, sidecar: GuidedSidecar, mode
   }
   if (def?.choices) side('Fixed options', `questions.${q.key}.choices`);
   if (def?.extraChoices) side('Extra options', `questions.${q.key}.extraChoices`);
+  if (def?.blocks?.length) side('Notes, texts and quotes', `questions.${q.key}.blocks`);
   if (def?.bind) side('Where the answer goes', `questions.${q.key}.bind`);
   if (q.gateId) {
     rows.push({ from: 'model', part: 'Which check it is about', source: `check ${q.gateId}`, elementId: intake?.id });
@@ -146,6 +148,12 @@ export function modelLinks(sidecar: Sidecar | null | undefined, data: unknown, m
   const out: RefPath[] = [];
   const value = (path: string, name: unknown, known: string[]) => { if (typeof name === 'string' && known.includes(name)) out.push({ path, value: true }); };
   const keys = (path: string, map: unknown, known: string[]) => { if (map && typeof map === 'object' && !Array.isArray(map)) for (const k of Object.keys(map)) if (known.includes(k)) out.push({ path: `${path}.${k}` }); };
+  /** The fields in the sections of a step. */
+  const sections = (i: number, s: any, paths: string[]) => {
+    if (Array.isArray(s.blocks)) s.blocks.forEach((b: any, j: number) => {
+      if (Array.isArray(b?.fields)) b.fields.forEach((n: unknown, k: number) => value(`steps[${i}].blocks[${j}].fields[${k}]`, n, paths));
+    });
+  };
   for (const k of ['decision', 'intakeDecision', 'formalDecision']) value(`model.${k}`, d.model?.[k], facts.decisions);
   value('model.intakeInput', d.model?.intakeInput, facts.inputs);
   if (Array.isArray(d.steps)) d.steps.forEach((s: any, i: number) => {
@@ -154,11 +162,14 @@ export function modelLinks(sidecar: Sidecar | null | undefined, data: unknown, m
       // on a step with "inputs", a field key starts with the name of the input
       s.inputs.forEach((n: unknown, k: number) => value(`steps[${i}].inputs[${k}]`, n, facts.inputs));
       const names = s.inputs.filter((n: unknown): n is string => typeof n === 'string');
-      keys(`steps[${i}].fields`, s.fields, names.flatMap((n: string) => fieldsOfInput(model, n).map(f => (f.path === 'value' ? n : `${n}.${f.path}`))));
+      const paths = names.flatMap((n: string) => fieldsOfInput(model, n).map(f => (f.path === 'value' ? n : `${n}.${f.path}`)));
+      keys(`steps[${i}].fields`, s.fields, paths);
+      sections(i, s, paths);
     } else if (typeof s?.input === 'string') {
       const paths = fieldsOfInput(model, s.input).map(f => f.path);
       keys(`steps[${i}].fields`, s.fields, paths);
       if (Array.isArray(s.only)) s.only.forEach((n: unknown, k: number) => value(`steps[${i}].only[${k}]`, n, paths));
+      sections(i, s, paths);
     }
   });
   if (d.model?.intakeDecision !== undefined) {

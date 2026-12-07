@@ -74,6 +74,19 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
         });
         return fields.filter(f => !fields.some(g => g.group && f.path.startsWith(`${g.path}.`)) && !taken.has(f.path)).map(f => f.path);
       }
+      // a section takes fields of the first level of the step, each in one section
+      if (path[2] === 'blocks') {
+        const firstLevel = (fields: ReturnType<typeof fieldsOfInput>) => fields.filter(f => !fields.some(g => g.group && f.path.startsWith(`${g.path}.`)));
+        const several = stepInputs();
+        const only = getIn(data, ['steps', path[1], 'only']);
+        const names = several
+          ? several.flatMap(name => firstLevel(fieldsOfInput(model, name)).map(f => (f.path === 'value' ? name : `${name}.${f.path}`)))
+          : firstLevel(fieldsOfInput(model, stepInput())).map(f => f.path).filter(n => !Array.isArray(only) || only.includes(n));
+        const taken = new Set<unknown>();
+        const blocks = getIn(data, ['steps', path[1], 'blocks']);
+        if (Array.isArray(blocks)) blocks.forEach((b, j) => { if (isObj(b) && Array.isArray(b.fields)) b.fields.forEach((n, k) => { if (j !== path[3] || k !== path[5]) taken.add(n); }); });
+        return names.filter(n => !taken.has(n));
+      }
       return stepFields().map(f => f.path);
     }
     case 'allowedValue': return stepFields().find(f => f.path === path[3])?.allowed ?? [];
