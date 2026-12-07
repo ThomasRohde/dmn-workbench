@@ -6,6 +6,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-07
+
+The workbench now supports the Claude desktop app, as a preview (see `docs/stability.md` and
+`docs/claude-desktop.md`).
+
 ### Added
 
 - Claude desktop preview: an extension for the Claude desktop app, as one `.mcpb` file in each release. A
@@ -13,6 +18,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   screen, with the same functions as the ChatGPT plugin: open a model from a folder, change and save the model,
   the tests and the wizard sidecar, Export, the live wizard, "Build HTML file", Preview, Ask, and proposals of
   Claude that you accept or reject. It is a preview, as the ChatGPT plugin is.
+- Claude desktop preview: the page asks for full screen when it opens, because the Claude desktop app shows a
+  page as a small card first. The Claude desktop app puts a request of "Ask Claude" into the chat input and
+  does not send it: the workbench says so, and you press Enter there.
 - A Claude plugin with the six skills. The repository is a plugin marketplace for Claude too
   (`.claude-plugin/marketplace.json`, folder `claude-plugin`).
 
