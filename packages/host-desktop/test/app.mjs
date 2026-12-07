@@ -289,10 +289,10 @@ await clean(page, 'on the start page');
   check('the assistant makes a proposal', !proposed.isError, textOf(proposed).slice(0, 200));
   await page.waitForSelector('.proposal', { timeout: 8000 }).catch(() => {});
   const bar = (await page.locator('.proposal').count()) ? await page.textContent('.proposal') : '';
-  check('the proposal shows with neutral words, Accept and Reject', /The assistant proposes: Low risk starts at 740/.test(bar) && (await page.locator('.proposal button:has-text("Accept")').count()) === 1 && (await page.locator('.proposal button:has-text("Reject")').count()) === 1, bar.slice(0, 120));
+  check('the proposal shows with neutral words, Accept and Reject', /The assistant proposes: Low risk starts at 740/.test(bar) && (await page.locator('.proposal button:text-is("Accept")').count()) === 1 && (await page.locator('.proposal button:has-text("Reject")').count()) === 1, bar.slice(0, 120));
   await clean(page, 'while a proposal waits');
   await shot(page, 'proposal');
-  await page.click('.proposal button:has-text("Accept")');
+  await page.click('.proposal button:text-is("Accept")');
   const status = await until(async () => { const s = await client.callTool({ name: 'get_proposal_status', arguments: {} }); return /accepted/i.test(textOf(s)) ? s : null; });
   check('the assistant sees that the user accepted', !!status, status ? '' : textOf(await client.callTool({ name: 'get_proposal_status', arguments: {} })).slice(0, 200));
 
