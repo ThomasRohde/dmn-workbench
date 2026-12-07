@@ -608,7 +608,12 @@ export class FormWizard {
     if (!this.example) return false;
     if (stepIndex === undefined) return true;
     const step = this.plan.steps[stepIndex];
-    return !!step && step.parts.some((p) => has(this.example!.values, p.input));
+    return !!step && step.parts.some((p) => this.exampleFits(p));
+  }
+  /** True when the example has a value for the part. A page with `only` takes its fields from a map; another value would change the fields of the other pages. */
+  private exampleFits(part: FormPart): boolean {
+    const values = this.example?.values;
+    return !!values && has(values, part.input) && (!part.only || isObj(values[part.input]));
   }
   /** Fills in the example values: for one step, or for all steps. Values of other inputs stay. */
   useExample(stepIndex?: number): boolean {
@@ -619,10 +624,10 @@ export class FormWizard {
     const parts = stepIndex === undefined ? this.plan.inputs : (this.plan.steps[stepIndex]?.parts ?? []);
     let any = false;
     for (const part of parts) {
-      if (!has(values, part.input)) continue;
+      if (!this.exampleFits(part)) continue;
       const value = values[part.input];
-      if (part.only && isObj(value)) {
-        for (const name of part.only) if (has(value, name)) this.setValue(part.input, [name], copy(value[name]), false);
+      if (part.only) {
+        for (const name of part.only) if (has(value as Record<string, unknown>, name)) this.setValue(part.input, [name], copy((value as Record<string, unknown>)[name]), false);
       } else this.setValue(part.input, [], copy(value), false);
       any = true;
     }

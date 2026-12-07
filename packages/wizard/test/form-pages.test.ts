@@ -194,6 +194,15 @@ describe('a part of an input on a page (only)', () => {
     expect(w.getValue('Fleet', ['vehicles', 0, 'id'])).toBe('v9');
   });
 
+  it('an example that is not a map does not change the fields of the other pages', () => {
+    const w = new FormWizard(api, fleet()!, split);
+    w.setValue('Fleet', ['drivers'], [{ name: 'Ann' }]);
+    w.setExample({ values: { Fleet: null } });
+    expect(w.hasExample(0)).toBe(false);
+    expect(w.useExample(0)).toBe(false);
+    expect(w.values.Fleet).toEqual({ drivers: [{ name: 'Ann' }] });
+  });
+
   it('the result and the record show the fields of each page under its title', () => {
     const w = new FormWizard(api, fleet(), split);
     w.setValue('Fleet', [], { vehicles: [], drivers: [] });
