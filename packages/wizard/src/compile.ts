@@ -11,7 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
-import { hasErrors, parseSidecarYaml, validateWizard } from './sidecar';
+import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
 
@@ -34,6 +34,14 @@ export interface CompileInput {
   imports?: string[];
   /** Where to write the HTML file. Without it, nothing is written and the HTML is only returned. */
   outPath?: string;
+  /**
+   * Values to put on the sidecar for this build, for what depends on where the wizard is published, for example
+   * `{ export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com' } } }`.
+   * The rules are those of a JSON Merge Patch (RFC 7396): a map is merged key by key, `null` removes a key,
+   * and every other value (also a list) replaces the value of the sidecar. The result is checked as a whole.
+   * The sidecar file is not changed. Without a sidecar, the overrides are the sidecar.
+   */
+  sidecarOverrides?: Record<string, unknown>;
   /**
    * The build time that goes into the file (`meta.builtAt`).
    * - `inputs` (default): the newest change time of the model file and the sidecar file that the compiler
@@ -255,6 +263,25 @@ export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, opti
   ].join('\n');
 }
 
+/**
+ * Reads sidecar overrides for a command line: the path of a JSON or YAML file, or JSON text that starts with "{".
+ * The file is read with the safe YAML loader of the sidecar (JSON is YAML too).
+ */
+export function readOverrides(fileOrJson: string): { overrides?: Record<string, unknown>; error?: string } {
+  let text = fileOrJson;
+  let from = 'The overrides';
+  if (!fileOrJson.trim().startsWith('{')) {
+    if (!existsSync(fileOrJson)) return { error: `The overrides file "${fileOrJson}" does not exist.` };
+    text = readFileSync(fileOrJson, 'utf8');
+    from = `The overrides file "${fileOrJson}"`;
+  }
+  const parsed = parseSidecarYaml(text);
+  if (hasErrors(parsed.problems)) return { error: `${from} cannot be read. ${parsed.problems[0].message}` };
+  const wrong = overridesProblem(parsed.data);
+  if (wrong) return { error: `${from}: ${wrong}` };
+  return { overrides: parsed.data as Record<string, unknown> };
+}
+
 /** The build time for the file: see `builtAt` of the input. Undefined: the file has no build time. */
 function builtAtOf(asked: string | undefined, readFiles: string[]): string | undefined {
   if (asked === 'now') return new Date().toISOString();
@@ -310,7 +337,7 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   }
 
   const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
-  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
+  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports, ...(input.sidecarOverrides !== undefined ? { sidecarOverrides: input.sidecarOverrides } : {}) }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
 
   const builtAt = builtAtOf(input.builtAt, readFiles);
@@ -343,5 +370,5 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   return result;
 }
 
-export { validateWizard, formatProblems } from './sidecar';
+export { validateWizard, formatProblems, applySidecarOverrides } from './sidecar';
 export type { Problem, WizardBundle } from './types';

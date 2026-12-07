@@ -88,6 +88,13 @@ describe('the extension server and files', () => {
     const bad = await post('api/wizard/build', { path: 'loan.dmn', scripts: 'external', scriptBaseUrl: 'https://a.example/; script-src *' });
     expect(bad.body).toMatchObject({ ok: false, problems: [{ path: 'scriptBaseUrl' }] });
     expect(readFileSync(join(workspace, 'loan.wizard.html'), 'utf8')).toBe(html);
+    // Overrides are in the built file and in the copy for the preview. The sidecar file is not needed for them.
+    const withSubmit = await post('api/wizard/build', { path: 'loan.dmn', scripts: 'external', sidecarOverrides: { schemaVersion: 1, mode: 'form', export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com' } } } });
+    expect(withSubmit.body).toMatchObject({ ok: true, sidecarOverrides: true });
+    const info = (await (await fetch(url('api/wizard/preview-info?path=loan.wizard.html'))).json()) as Record<string, any>;
+    expect(info.submit).toEqual({ targetOrigin: 'https://example.sharepoint.com', label: null });
+    expect(await (await fetch(url('api/wizard/preview-frame?path=loan.wizard.html'))).text()).toContain('"targetOrigin":"*"');
+    expect((await post('api/wizard/build', { path: 'loan.dmn', sidecarOverrides: ['x'] })).status).toBe(400);
     // A build with inline scripts again: the preview shows the file itself.
     expect((await post('api/wizard/build', { path: 'loan.dmn' })).body.scripts).toBeUndefined();
     expect(await (await fetch(url('api/wizard/preview-frame?path=loan.wizard.html'))).text()).toBe(readFileSync(join(workspace, 'loan.wizard.html'), 'utf8'));

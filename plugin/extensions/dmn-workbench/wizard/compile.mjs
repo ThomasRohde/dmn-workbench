@@ -16547,6 +16547,7 @@ function originOf(text) {
 }
 
 // ../wizard/src/validate.ts
+var NO_PLACE = Object.freeze({ line: 0, column: 0 });
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 var CONTROLS = ["single", "multiple-or-exclusive"];
 var LABEL_SOURCES = ["candidateKinds", "gateLabels", "candidates"];
@@ -16597,7 +16598,8 @@ var Check = class {
       pos = this.positions.get(p);
       if (!/[.[]/.test(p)) break;
     }
-    pos ??= this.positions?.get("");
+    if (pos && pos.line === 0) pos = void 0;
+    else pos ??= this.positions?.get("");
     this.problems.push({ severity, path, message, ...pos ? { line: pos.line, column: pos.column } : {} });
   }
   error(path, message) {
@@ -17318,9 +17320,67 @@ function parseSidecarYaml(text) {
   const data = convert(doc.contents, "");
   return { data, problems, positions };
 }
-function loadSidecar(yamlText) {
-  const parsed = parseSidecarYaml(yamlText);
+var isPlainMap = (v) => typeof v === "object" && v !== null && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+function overridesProblem(overrides) {
+  if (!isPlainMap(overrides)) return 'The sidecar overrides must be a map, for example { export: { submit: { targetOrigin: "https://example.sharepoint.com" } } }.';
+  const bad2 = (value, path, depth) => {
+    if (depth > 50) return `The sidecar overrides are too deep at "${path}".`;
+    if (value === null || typeof value === "string" || typeof value === "boolean") return "";
+    if (typeof value === "number") return Number.isFinite(value) ? "" : `The override "${path}" is not a number that can be used.`;
+    if (Array.isArray(value)) return value.map((v, i) => bad2(v, `${path}[${i}]`, depth + 1)).find(Boolean) ?? "";
+    if (isPlainMap(value)) return Object.keys(value).map((k) => bad2(value[k], path ? `${path}.${k}` : k, depth + 1)).find(Boolean) ?? "";
+    return `The override "${path}" must be text, a number, true, false, null, a list or a map.`;
+  };
+  return bad2(overrides, "", 0);
+}
+function applySidecarOverrides(data, overrides) {
+  const put = (out, key, value) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+  const copy = (value) => {
+    if (Array.isArray(value)) return value.map(copy);
+    if (!isPlainMap(value)) return value;
+    const out = {};
+    for (const key of Object.keys(value)) put(out, key, copy(value[key]));
+    return out;
+  };
+  const merge = (target, patch) => {
+    if (!isPlainMap(patch)) return copy(patch);
+    const out = {};
+    const set = (key, value) => put(out, key, value);
+    if (isPlainMap(target)) for (const key of Object.keys(target)) set(key, target[key]);
+    for (const key of Object.keys(patch)) {
+      if (patch[key] === null) delete out[key];
+      else set(key, merge(Object.prototype.hasOwnProperty.call(out, key) ? out[key] : void 0, patch[key]));
+    }
+    return out;
+  };
+  return merge(data, overrides);
+}
+function positionsWithOverrides(positions, overrides) {
+  const out = new Map(positions);
+  const noPlace = (path) => {
+    for (const known2 of [...out.keys()]) if (known2 === path || known2.startsWith(path + ".") || known2.startsWith(path + "[")) out.delete(known2);
+    out.set(path, NO_PLACE);
+  };
+  const walk = (patch, path) => {
+    if (!isPlainMap(patch)) return;
+    for (const key of Object.keys(patch)) {
+      const child = path ? `${path}.${key}` : key;
+      if (isPlainMap(patch[key]) && positions.has(child)) walk(patch[key], child);
+      else noPlace(child);
+    }
+  };
+  walk(overrides, "");
+  return out;
+}
+function loadSidecar(yamlText, overrides) {
+  const parsed = yamlText === void 0 ? { data: {}, problems: [], positions: /* @__PURE__ */ new Map() } : parseSidecarYaml(yamlText);
   if (hasErrors(parsed.problems)) return { mode: "form", problems: parsed.problems, positions: parsed.positions };
+  if (overrides !== void 0) {
+    const wrong = overridesProblem(overrides);
+    if (wrong) return { mode: "form", problems: [...parsed.problems, { severity: "error", path: "sidecarOverrides", message: wrong }], positions: parsed.positions };
+    parsed.data = applySidecarOverrides(parsed.data ?? {}, overrides);
+    parsed.positions = positionsWithOverrides(parsed.positions, overrides);
+  }
   const shape = validateSidecarShape(parsed.data, parsed.positions);
   const problems = sortProblems([...parsed.problems, ...shape.problems]);
   return { sidecar: hasErrors(problems) ? void 0 : parsed.data, mode: shape.mode, problems, data: parsed.data, positions: parsed.positions };
@@ -17330,8 +17390,8 @@ function validateWizard(input, engine2) {
   let problems = [];
   let positions;
   let mode = "form";
-  if (input.sidecarText !== void 0) {
-    const loaded = loadSidecar(input.sidecarText);
+  if (input.sidecarText !== void 0 || input.sidecarOverrides !== void 0) {
+    const loaded = loadSidecar(input.sidecarText, input.sidecarOverrides);
     problems = loaded.problems;
     mode = loaded.mode;
     positions = loaded.positions;
@@ -18055,6 +18115,20 @@ function buildWizardHtml(bundle, assets, options = {}) {
     ""
   ].join("\n");
 }
+function readOverrides(fileOrJson) {
+  let text = fileOrJson;
+  let from = "The overrides";
+  if (!fileOrJson.trim().startsWith("{")) {
+    if (!existsSync(fileOrJson)) return { error: `The overrides file "${fileOrJson}" does not exist.` };
+    text = readFileSync(fileOrJson, "utf8");
+    from = `The overrides file "${fileOrJson}"`;
+  }
+  const parsed = parseSidecarYaml(text);
+  if (hasErrors(parsed.problems)) return { error: `${from} cannot be read. ${parsed.problems[0].message}` };
+  const wrong = overridesProblem(parsed.data);
+  if (wrong) return { error: `${from}: ${wrong}` };
+  return { overrides: parsed.data };
+}
 function builtAtOf(asked, readFiles) {
   if (asked === "now") return (/* @__PURE__ */ new Date()).toISOString();
   if (asked === "none") return void 0;
@@ -18100,7 +18174,7 @@ async function compileWizard(input) {
     readFiles.push(dmnPath);
   }
   const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
-  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
+  const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports, ...input.sidecarOverrides !== void 0 ? { sidecarOverrides: input.sidecarOverrides } : {} }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
   const builtAt = builtAtOf(input.builtAt, readFiles);
   const bundle = {
@@ -18131,11 +18205,13 @@ async function compileWizard(input) {
   return result;
 }
 export {
+  applySidecarOverrides,
   buildWizardHtml,
   compileWizard,
   findImportedModels,
   formatProblems,
   loadWizardAssets,
+  readOverrides,
   scriptBaseProblem,
   validateWizard,
   wizardScriptFiles

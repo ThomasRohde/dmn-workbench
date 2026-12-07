@@ -78,8 +78,42 @@ and not the time of the build.
 - The script files of a build with external scripts depend only on the version of DMN Workbench.
 - Another version of DMN Workbench can write other bytes from the same files.
 
+## Change sidecar values at build time
+
+A sidecar is written for the wording of its model. Some values depend on the place where the wizard is
+published, for example the page that gets the result of Submit. Give such values at build time. The
+sidecar file stays as it is.
+
+```js
+const result = await compileWizard({
+  sidecarPath: 'loan-pre-approval.wizard.yaml',
+  sidecarOverrides: {
+    export: { explicitActions: ['print', 'submit'], submit: { targetOrigin: 'https://example.sharepoint.com' } },
+  },
+});
+```
+
+| Where | How |
+|---|---|
+| `compileWizard` | `sidecarOverrides`: a map. |
+| The command line | `--overrides <file>` with a JSON or YAML file, or `--overrides '{"export":{...}}'` with JSON text. |
+| The assistant | `build_wizard` with `sidecarOverrides`. |
+
+The rules are those of a JSON Merge Patch (RFC 7396):
+
+- A map is merged key by key. The keys that you do not name stay.
+- A list replaces the list of the sidecar. It is not added to it. So give the full list of `explicitActions`.
+- `null` removes a key.
+- Every other value replaces the value of the sidecar.
+
+The build checks the sidecar after the merge, as a whole. A wrong value gives a problem with its path
+(for example `export.submit.targetOrigin`) and no file. A problem at a value from the overrides has no
+line number. The DMN file is found from the sidecar file as it is written: an override of `model.file`
+does not change which file is read. Without a sidecar, the overrides are the sidecar.
+
 ### In the workbench
 
 The preview of the workbench (`preview_wizard`, the Preview button) and the Wizard view show a build with
 external scripts as the same wizard with inline scripts. The script files are not at their real address
-on your computer, so the files on disk are not opened there. The data of the wizard is the same in both.
+on your computer, so the files on disk are not opened there. The data of the wizard is the same in both,
+also with overrides.

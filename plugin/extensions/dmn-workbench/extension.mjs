@@ -228,7 +228,7 @@ var ACTIONS = [
   // ---- wizards
   { name: "get_wizard_sidecar", group: "Explain", description: "Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard." },
   { name: "validate_wizard", group: "Check", description: 'Checks the wizard of the open model: the YAML, the shape of the sidecar and every name against the model. Returns the problems in plain English with path, line and column. Give "sidecar" (a full YAML text) to check a draft before you propose it; without it the sidecar in the workbench is checked.', inputSchema: { type: "object", properties: { sidecar: { ...text, description: "Optional: a full sidecar text to check instead of the one in the workbench." } } } },
-  { name: "build_wizard", group: "Build", description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and "previewUrl": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give "scripts": "external": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in "scripts". Give "scriptBaseUrl" with the address of the folder that will hold them.', inputSchema: { type: "object", properties: { scripts: { type: "string", enum: ["inline", "external"], description: 'Optional. "inline" (default): one HTML file with everything in it. "external": the two scripts are separate .js files, and the HTML file has no inline script.' }, scriptBaseUrl: { ...text, description: 'Optional, with scripts "external": the address of the folder that will hold the two script files, for example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ . The Content-Security-Policy of the HTML file then allows exactly these two files. A placeholder such as __SCRIPT_BASE__ is written as it is. Without it, the HTML file loads the scripts from its own folder.' } } } },
+  { name: "build_wizard", group: "Build", description: 'Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and "previewUrl": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give "scripts": "external": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in "scripts". Give "scriptBaseUrl" with the address of the folder that will hold them. Give "sidecarOverrides" to change values of the sidecar for this build only (for example the Submit target of the place where the wizard is published), without a change of the sidecar file.', inputSchema: { type: "object", properties: { scripts: { type: "string", enum: ["inline", "external"], description: 'Optional. "inline" (default): one HTML file with everything in it. "external": the two scripts are separate .js files, and the HTML file has no inline script.' }, scriptBaseUrl: { ...text, description: 'Optional, with scripts "external": the address of the folder that will hold the two script files, for example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ . The Content-Security-Policy of the HTML file then allows exactly these two files. A placeholder such as __SCRIPT_BASE__ is written as it is. Without it, the HTML file loads the scripts from its own folder.' }, sidecarOverrides: { type: "object", description: 'Optional: values to put on the sidecar for this build only, for what depends on where the wizard is published. A map that is merged into the sidecar: a map is merged key by key, null removes a key, every other value (also a list) replaces. Example: { "export": { "explicitActions": ["submit"], "submit": { "targetOrigin": "https://example.sharepoint.com" } } }. The sidecar file and the workbench are not changed, and the result is checked as a whole.' } } } },
   { name: "preview_wizard", group: "Build", description: "Opens the preview of the built wizard of the open model in the browser of the user. The preview shows the wizard inside a page that stands in for the real host page, the message that the wizard sends when the user presses Submit, and lets the user choose what the host answers. Use it after build_wizard, when the user wants to try the wizard or to see what it sends. It opens a window on the screen of the user, so call it only when the user asked to see or try the wizard. It is refused when the wizard was not built in this session, or when the built file changed: call build_wizard first. Returns the address and the Submit setting of the sidecar." }
 ];
 
@@ -590,10 +590,11 @@ import { pathToFileURL } from "node:url";
 var isWizardScript = (p) => /(^|[\\/])dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/.test(p);
 var hashOf = (text2) => createHash2("sha256").update(text2).digest("hex");
 function buildOptionsOf(input) {
-  const { scripts, scriptBaseUrl } = input ?? {};
+  const { scripts, scriptBaseUrl, sidecarOverrides } = input ?? {};
+  if (sidecarOverrides !== void 0 && (typeof sidecarOverrides !== "object" || sidecarOverrides === null || Array.isArray(sidecarOverrides))) throw fail(400, '"sidecarOverrides" must be a map, for example { "export": { "submit": { "targetOrigin": "https://example.sharepoint.com" } } }.');
   if (scripts !== void 0 && scripts !== "inline" && scripts !== "external") throw fail(400, '"scripts" must be "inline" or "external".');
   if (scriptBaseUrl !== void 0 && (typeof scriptBaseUrl !== "string" || scriptBaseUrl.length > 2e3)) throw fail(400, '"scriptBaseUrl" must be a text of at most 2000 characters.');
-  return { ...scripts !== void 0 ? { scripts } : {}, ...scriptBaseUrl !== void 0 ? { scriptBaseUrl } : {} };
+  return { ...scripts !== void 0 ? { scripts } : {}, ...scriptBaseUrl !== void 0 ? { scriptBaseUrl } : {}, ...sidecarOverrides !== void 0 ? { sidecarOverrides } : {} };
 }
 function createWizardBuilder(places) {
   let compiler = null;
@@ -610,7 +611,7 @@ function createWizardBuilder(places) {
     const copy = inlineCopies.get(fullPath);
     return copy && copy.hash === hashOf(html) ? copy.html : void 0;
   };
-  async function build(root, relativeModel, built, { shallow = false, scripts, scriptBaseUrl } = {}) {
+  async function build(root, relativeModel, built, { shallow = false, scripts, scriptBaseUrl, sidecarOverrides } = {}) {
     const external = scripts === "external";
     const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
     const base = model.replace(/\.dmn$/i, "");
@@ -633,7 +634,7 @@ function createWizardBuilder(places) {
       }
     };
     const imports = typeof findImportedModels === "function" ? findImportedModels(await readFile2(model, "utf8"), model, others, inWorkspace) : [];
-    const input = { dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {} };
+    const input = { dmnPath: model, ...sidecar ? { sidecarPath: sidecar } : {}, ...imports ? { imports } : {}, ...sidecarOverrides !== void 0 ? { sidecarOverrides } : {} };
     const result = await compileWizard({ ...input, ...scripts !== void 0 ? { scripts } : {}, ...scriptBaseUrl !== void 0 ? { scriptBaseUrl } : {} });
     const written = [];
     if (result.ok && result.html) {
@@ -662,7 +663,8 @@ function createWizardBuilder(places) {
       sidecar: sidecar ? rel(sidecar) : null,
       importedModels: imports?.length ?? 0,
       ...result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? "", "utf8") } : {},
-      ...result.ok && external ? { scripts: written } : {}
+      ...result.ok && external ? { scripts: written } : {},
+      ...sidecarOverrides !== void 0 ? { sidecarOverrides: true } : {}
     };
   }
   return { compilerPath, build, inlineCopy };

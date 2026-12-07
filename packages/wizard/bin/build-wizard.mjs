@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--scripts external [--script-base <address>]] [--built-at <inputs|now|none|time>] [--check]
+const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--scripts external [--script-base <address>]] [--built-at <inputs|now|none|time>] [--overrides <file | JSON>] [--check]
 
   <sidecar.yaml>   the wizard sidecar. Its DMN file is "model.file", in the same folder.
   <model.dmn>      a DMN file without a sidecar: gives a form wizard with the names from the model.
@@ -22,6 +22,8 @@ const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--d
                    https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder such as __SCRIPT_BASE__.
   --built-at       the build time in the file. "inputs" (default): the newest change time of the model and the sidecar,
                    so the same files give the same bytes. "now": the time of the build. "none": no time. Or a time of your own.
+  --overrides      values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with "{".
+                   A map is merged key by key, null removes a key, every other value replaces. The sidecar file is not changed.
   --check          only check the sidecar and the model. Nothing is written.`;
 
 let input;
@@ -31,6 +33,7 @@ let check = false;
 let scripts;
 let scriptBaseUrl;
 let builtAt;
+let overrides;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '-h' || a === '--help') {
@@ -41,6 +44,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--scripts') scripts = args[++i];
   else if (a === '--script-base') scriptBaseUrl = args[++i];
   else if (a === '--built-at') builtAt = args[++i];
+  else if (a === '--overrides') overrides = args[++i];
   else if (a === '--check') check = true;
   else if (!input && !a.startsWith('-')) input = a;
   else {
@@ -69,7 +73,17 @@ const { compileWizard, formatProblems } = await import(pathToFileURL(compiled).h
 
 const isDmn = /\.(dmn|xml)$/i.test(input);
 const outPath = check ? undefined : out ?? input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '') + '.wizard.html';
-const more = { ...(builtAt !== undefined ? { builtAt } : {}), ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
+let sidecarOverrides;
+if (overrides !== undefined) {
+  const { readOverrides } = await import(pathToFileURL(compiled).href);
+  const read = readOverrides(overrides);
+  if (read.error) {
+    console.error(read.error);
+    process.exit(2);
+  }
+  sidecarOverrides = read.overrides;
+}
+const more = { ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}), ...(builtAt !== undefined ? { builtAt } : {}), ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
 const result = await compileWizard(isDmn ? { dmnPath: input, outPath, ...more } : { sidecarPath: input, dmnPath: dmn, outPath, ...more });
 
 if (result.problems.length) console.error(formatProblems(result.problems, basename(input)));

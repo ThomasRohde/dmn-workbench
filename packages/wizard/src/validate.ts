@@ -24,6 +24,8 @@ import { isTargetOrigin } from './submit';
 
 /** Place of a path in the YAML text. */
 export type Positions = Map<string, { line: number; column: number }>;
+/** The mark for a path that has no place in the file (its value comes from the overrides of a build). Lines start at 1. */
+export const NO_PLACE = Object.freeze({ line: 0, column: 0 });
 
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
 const CONTROLS = ['single', 'multiple-or-exclusive'];
@@ -62,7 +64,8 @@ class Check {
       pos = this.positions.get(p);
       if (!/[.[]/.test(p)) break;
     }
-    pos ??= this.positions?.get('');
+    if (pos && pos.line === 0) pos = undefined; // the value comes from the overrides: no line of the file
+    else pos ??= this.positions?.get('');
     this.problems.push({ severity, path, message, ...(pos ? { line: pos.line, column: pos.column } : {}) });
   }
   error(path: string, message: string) {
