@@ -1,7 +1,8 @@
 # Embed a built wizard in another page
 
 This document is for the person who puts a built wizard into a page of another system, for example a
-SharePoint Online web part or a Microsoft Teams tab. It says what the wizard needs from that page.
+SharePoint Online web part or a Microsoft Teams tab. It says what the wizard needs from that page,
+and how to build the files for it.
 
 The format of the sidecar is in [wizard-sidecar.md](wizard-sidecar.md).
 
@@ -56,6 +57,26 @@ HTML file loads and what its own Content-Security-Policy allows.
   the site itself (for example in Site Assets). The public CDN of SharePoint refuses a request without a
   SharePoint `Referer`, and a sandboxed frame never sends one.
 - The server must send the script files as JavaScript (`text/javascript`).
+
+## The same input gives the same output
+
+A build of the same files gives the same bytes each time. So a release script can compare the new file
+with the old one, and publish only when something changed.
+
+The one value in the file that depends on time is `meta.builtAt` in the data of the wizard. Since version
+1.6 it is, by default, the newest change time of the model file and the sidecar file (in whole seconds),
+and not the time of the build.
+
+| `builtAt` of `compileWizard`, `--built-at` on the command line | The file has |
+|---|---|
+| `inputs` (default) | The newest change time of the files that the compiler read: the model and the sidecar. No time when the compiler read no file (you gave only texts). |
+| `now` | The time of the build. This is what versions before 1.6 did. Each build gives another file. |
+| `none` | No build time. Use it when the change time of a file is not the same on each computer, for example after `git clone`. |
+| Another text | That text, as it is. |
+
+- "Build HTML file" and `build_wizard` use `inputs`.
+- The script files of a build with external scripts depend only on the version of DMN Workbench.
+- Another version of DMN Workbench can write other bytes from the same files.
 
 ### In the workbench
 

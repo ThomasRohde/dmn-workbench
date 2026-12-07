@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -290,6 +290,36 @@ describe('the compiler', () => {
     const sandbox: Record<string, unknown> = {};
     vm.runInNewContext(`${assets.engineIife}; this.E = DmnEngine;`, sandbox);
     expect(typeof (sandbox.E as { parseDmn: unknown }).parseDmn).toBe('function');
+  }, 30_000);
+
+  it('the same files give the same bytes: the build time is the newest change time of the files that were read', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'wizard-time-'));
+    const dmn = join(folder, 'loan-pre-approval.dmn');
+    const yaml = join(folder, 'loan-pre-approval.wizard.yaml');
+    writeFileSync(dmn, example('loan-pre-approval.dmn'));
+    writeFileSync(yaml, example('loan-pre-approval.wizard.yaml'));
+    utimesSync(dmn, new Date('2026-11-01T08:00:00.700Z'), new Date('2026-11-01T08:00:00.700Z'));
+    utimesSync(yaml, new Date('2026-11-02T09:30:00Z'), new Date('2026-11-02T09:30:00Z'));
+    const meta = (html: string) => JSON.parse(/id="wizard-data">([\s\S]*?)<\/script>/.exec(html)![1]).meta;
+    const first = await compileWizard({ sidecarPath: yaml });
+    expect(meta(first.html!).builtAt).toBe('2026-11-02T09:30:00.000Z');
+    await new Promise((r) => setTimeout(r, 20));
+    expect((await compileWizard({ sidecarPath: yaml })).html).toBe(first.html);
+    expect((await compileWizard({ sidecarPath: yaml, builtAt: 'inputs' })).html).toBe(first.html);
+    // Without a sidecar, the model file alone counts, in whole seconds.
+    expect(meta((await compileWizard({ dmnPath: dmn })).html!).builtAt).toBe('2026-11-01T08:00:00.000Z');
+    // A text that was not read from a file has no time: only the files that were read count.
+    expect(meta((await compileWizard({ sidecarPath: yaml, sidecarText: example('loan-pre-approval.wizard.yaml') })).html!).builtAt).toBe('2026-11-01T08:00:00.000Z');
+    expect(meta((await compileWizard({ dmnText: example('loan-pre-approval.dmn') })).html!)).toEqual({});
+    // The other choices
+    expect(meta((await compileWizard({ sidecarPath: yaml, builtAt: 'none' })).html!).builtAt).toBeUndefined();
+    const before = Date.now();
+    const now = Date.parse(meta((await compileWizard({ sidecarPath: yaml, builtAt: 'now' })).html!).builtAt);
+    expect(now).toBeGreaterThanOrEqual(before);
+    expect(now).toBeLessThanOrEqual(Date.now());
+    expect(meta((await compileWizard({ sidecarPath: yaml, builtAt: '2026-12-01T00:00:00Z' })).html!).builtAt).toBe('2026-12-01T00:00:00Z');
+    expect(await compileWizard({ sidecarPath: yaml, builtAt: 5 as unknown as string })).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
+    for (const empty of ['', '  ']) expect(await compileWizard({ sidecarPath: yaml, builtAt: empty }), JSON.stringify(empty)).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
   }, 30_000);
 
   it('scripts: external gives an HTML file with no inline script, and two script files with a hash in the name', async () => {

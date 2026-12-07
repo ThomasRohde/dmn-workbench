@@ -7,7 +7,7 @@
  * scripts (SharePoint Online). The HTML file then loads them with `<script src>`.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
@@ -34,7 +34,15 @@ export interface CompileInput {
   imports?: string[];
   /** Where to write the HTML file. Without it, nothing is written and the HTML is only returned. */
   outPath?: string;
-  /** Build time for the record (ISO text). Default: now. Set it for a build that must give the same bytes each time. */
+  /**
+   * The build time that goes into the file (`meta.builtAt`).
+   * - `inputs` (default): the newest change time of the model file and the sidecar file that the compiler
+   *   read. The same files give the same bytes on each build. When no file was read (only texts were
+   *   given), the file has no build time.
+   * - `now`: the time of the build. Each build gives another file.
+   * - `none`: no build time in the file.
+   * - Another text: that text, as it is (for example an ISO time of your own).
+   */
   builtAt?: string;
   /** The scripts to put in the file. Default: built from the sources, or read from `dist/assets.json`. */
   assets?: WizardAssets;
@@ -247,6 +255,19 @@ export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, opti
   ].join('\n');
 }
 
+/** The build time for the file: see `builtAt` of the input. Undefined: the file has no build time. */
+function builtAtOf(asked: string | undefined, readFiles: string[]): string | undefined {
+  if (asked === 'now') return new Date().toISOString();
+  if (asked === 'none') return undefined;
+  if (asked !== undefined && asked !== 'inputs') return asked;
+  let newest = 0;
+  for (const file of readFiles) {
+    try { newest = Math.max(newest, statSync(file).mtimeMs); } catch { /* the file went away after the read: it does not count */ }
+  }
+  // Whole seconds: some file systems and some copies keep no more.
+  return newest ? new Date(Math.floor(newest / 1000) * 1000).toISOString() : undefined;
+}
+
 /**
  * Checks the sidecar and the model and builds the HTML file.
  * It never throws for a problem in the sidecar or the model: look at `ok` and `problems`.
@@ -260,10 +281,15 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? '');
   if (baseProblem) return fail(baseProblem, 'scriptBaseUrl');
 
+  // an empty text is refused: it would give a file with no build time, and "none" is the word for that
+  if (input.builtAt !== undefined && (typeof input.builtAt !== 'string' || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', 'builtAt');
+  /** The files that this build read: their newest change time is the default build time. */
+  const readFiles: string[] = [];
   let sidecarText = input.sidecarText;
   if (sidecarText === undefined && input.sidecarPath) {
     if (!existsSync(input.sidecarPath)) return fail(`The sidecar file "${input.sidecarPath}" does not exist.`);
     sidecarText = readFileSync(input.sidecarPath, 'utf8');
+    readFiles.push(input.sidecarPath);
   }
   if (sidecarText === undefined && input.dmnText === undefined && !input.dmnPath) return fail('Give a sidecar file or a DMN file.');
 
@@ -280,12 +306,14 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   if (dmnText === undefined) {
     if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, 'model.file');
     dmnText = readFileSync(dmnPath, 'utf8');
+    readFiles.push(dmnPath);
   }
 
   const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
   const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
 
+  const builtAt = builtAtOf(input.builtAt, readFiles);
   const bundle: WizardBundle = {
     mode: checked.mode,
     sidecar: (checked.sidecar ?? null) as Sidecar | null,
@@ -294,7 +322,7 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     meta: {
       ...(dmnPath ? { modelFile: basename(dmnPath) } : {}),
       ...(input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {}),
-      builtAt: input.builtAt ?? new Date().toISOString(),
+      ...(builtAt ? { builtAt } : {}),
     },
   };
   const assets = input.assets ?? (await loadWizardAssets());
