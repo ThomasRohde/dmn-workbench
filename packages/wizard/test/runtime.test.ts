@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyBinding, assembleOptions, resolveBinding, sameAnswer, validateAnswer, type Intake, type QuestionRef } from '../src/runtime';
-import { SCOPE, answerAll, reportSidecar, reportWizard } from './helpers';
+import { applyBinding, assembleOptions, createGuidedEvaluator, createGuidedWizard, resolveBinding, sameAnswer, validateAnswer, type Intake, type QuestionRef } from '../src/runtime';
+import { REPORT_DMN, SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
 
 const ref = (key: string, candidateId: string | null = null, gateId: string | null = null, optionIds: string[] | null = null): QuestionRef => ({ key, candidateId, gateId, optionIds });
 const start = (): Intake => ({ candidates: [] });
@@ -104,7 +104,26 @@ describe('option assembly', () => {
     expect(assembleOptions(s, ref('delivery-design', null, null, ['file', 'file']), start()).problem).toMatch(/offered twice/);
     expect(assembleOptions(s, ref('delivery-design', null, null, ['done']), start()).problem).toMatch(/"done".*no label|offered twice/);
     expect(assembleOptions(s, ref('delivery-design'), start()).problem).toMatch(/sent no "optionIds"/);
-    expect(assembleOptions(s, ref('schedule-needed', null, null, ['x']), start()).problem).toMatch(/does not take them/);
+    expect(assembleOptions(s, ref('schedule-needed', null, null, ['x']), start()).problem).toMatch(/with an option \("x"\).*does not take them/);
+  });
+
+  it('an empty optionIds list on a question with fixed choices is the same as no list', () => {
+    const empty = assembleOptions(s, ref('schedule-needed', null, null, []), start());
+    expect(empty.problem).toBeUndefined();
+    expect(empty.options).toEqual(assembleOptions(s, ref('schedule-needed'), start()).options);
+    // With "choicesFrom", an empty list is a list: the fixed choices stay, and a missing list is still a fault.
+    expect(assembleOptions(s, ref('delivery-design', null, null, []), start())).toEqual({ options: [expect.objectContaining({ id: 'done', source: 'extraChoices' })] });
+  });
+
+  it('a model that sends "optionIds: []" with each fixed-choice question does not stop the wizard', () => {
+    const xml = REPORT_DMN.replace('{key: scopeFindings.next}', '{key: scopeFindings.next, optionIds: []}');
+    expect(xml).not.toBe(REPORT_DMN);
+    const wizard = createGuidedWizard(s, createGuidedEvaluator(api, xml, s));
+    expect(wizard.fatal).toBeNull();
+    expect(wizard.current?.result.question).toMatchObject({ key: 'schedule-needed', optionIds: [] });
+    expect(wizard.current?.options.map((o) => o.id)).toEqual(Object.keys(s.questions['schedule-needed'].choices!));
+    answerAll(wizard, SCOPE);
+    expect(wizard.current?.result.question?.key).toBe('delivery-design');
   });
 });
 

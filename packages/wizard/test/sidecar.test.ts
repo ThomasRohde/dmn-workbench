@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
 import { loadSidecar, validateWizard } from '../src/sidecar';
+import { ROUTE_WALK_LIMIT } from '../src/validate';
 import { LOAN_DMN, LOAN_YAML, REPORT_DMN, REPORT_YAML, api } from './helpers';
 
 /** The example sidecar with one change, as YAML text. */
@@ -171,6 +172,28 @@ describe('the sidecar against the model', () => {
   it('a first terminal action must be in results', () => {
     const xml = REPORT_DMN.replace('if scopeFindings.next != null then\n      {action: "ASK", question: {key: scopeFindings.next}}', 'if scopeFindings.next != null then\n      {action: "STOP"}');
     expect(first(check(REPORT_YAML, xml))).toMatchObject({ path: 'results', message: expect.stringMatching(/action "STOP"/) });
+  });
+  it('an empty optionIds list with fixed choices is no problem', () => {
+    const r = check(REPORT_YAML, REPORT_DMN.replace('{key: scopeFindings.next}', '{key: scopeFindings.next, optionIds: []}'));
+    expect(r.problems).toEqual([]);
+  });
+  it('a question that does not fit, some answers away, gives a warning that names the answers', () => {
+    // The first question is fine. Each later scope question gets an option that the sidecar does not take.
+    const xml = REPORT_DMN.replace('{key: scopeFindings.next}', '{key: scopeFindings.next, optionIds: if scopeFindings.next = "schedule-needed" then [] else ["x"]}');
+    expect(xml).not.toBe(REPORT_DMN);
+    const r = check(REPORT_YAML, xml);
+    expect(r.ok).toBe(true);
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]).toMatchObject({ severity: 'warning', message: expect.stringMatching(/^After the answers "Yes" \("schedule-needed"\), the wizard stops, because the question does not fit the sidecar: the model sent "optionIds" with an option \("x"\)/) });
+    expect(r.problems[0].path).toMatch(/^questions\./);
+    expect(r.problems[0].line).toBeGreaterThan(0);
+  });
+  it('the route walk stops at its limit', () => {
+    let calls = 0;
+    const counting = { ...api, createEngine: (m: any) => { const e = api.createEngine(m); return { ...e, inputsOf: e.inputsOf.bind(e), evaluate: (...a: any[]) => (calls++, (e.evaluate as any)(...a)) }; } };
+    expect(validateWizard({ sidecarText: REPORT_YAML, xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, counting as any).problems).toEqual([]);
+    expect(calls).toBeGreaterThan(10);
+    expect(calls).toBeLessThanOrEqual(ROUTE_WALK_LIMIT + 3);
   });
   it('a model with an error is reported', () => {
     expect(first(check(REPORT_YAML, REPORT_DMN.replace('count(provisional) > 1,', 'count(provisional) > ,')))).toMatchObject({ path: 'model.file', message: expect.stringMatching(/reportIntake/) });

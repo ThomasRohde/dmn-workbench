@@ -15,7 +15,8 @@ import {
   type Sidecar,
   type WizardMode,
 } from './types';
-import { RESERVED_NAMES, checkAsk, createGuidedEvaluator, readGuidedResult, terminalActions } from './runtime';
+import type { Evaluate, Intake } from './runtime';
+import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
 import { buildFormPlan, type FormField } from './form';
 import { templateFields } from './format';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
@@ -687,7 +688,69 @@ function guidedModelCheck(s: GuidedSidecar, model: EngineModel, engine: EngineAp
   }
   if (read.result.question) {
     const bad = checkAsk(read.result, s, s.replay.initial);
-    if (bad) c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad}`);
+    if (bad) return c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad}`);
+  }
+  walkRoutes(s, evaluate, c);
+}
+
+/** The largest number of evaluations of the route walk. It keeps the check fast enough to run after each change. */
+export const ROUTE_WALK_LIMIT = 100;
+
+/**
+ * Walks the routes of a guided wizard from the start value: it gives each option of a question as
+ * the answer, one option at a time, and checks the next step against the sidecar. It goes on only
+ * from the first way to each question, and it stops at ROUTE_WALK_LIMIT evaluations. So it finds
+ * many faults that are some answers away, but not all: tests must still walk the routes.
+ * Each fault is a warning that names the answers that lead to it. One warning for each question.
+ */
+function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
+  interface Step { input: Intake; answers: string[] }
+  const start = JSON.parse(JSON.stringify(s.replay.initial)) as Intake;
+  const queue: Step[] = [{ input: start, answers: [] }];
+  const seen = new Set<string>([JSON.stringify(start)]);
+  const reported = new Set<string>();
+  const expanded = new Set<string>();
+  const after = (answers: string[]) => `After the answers ${answers.join(', ')}`;
+  // Breadth first, so that the answers in a warning are a shortest way to the fault.
+  for (let at = 0; at < queue.length; at++) {
+    const { input, answers } = queue[at];
+    const out = evaluate(JSON.parse(JSON.stringify(input)));
+    const read = out.problem ? undefined : readGuidedResult(out.value, s);
+    // The start value is checked before the walk, so a fault here always has answers before it.
+    if (!read?.result) {
+      if (!reported.has('')) c.warn('questions', `${after(answers)}, ${out.problem ? `the model cannot be evaluated: ${out.problem}` : `the result of the model does not fit the sidecar: ${read?.problem}`}`);
+      reported.add('');
+      continue;
+    }
+    const q = read.result.question;
+    if (!q) continue;
+    const bad = answers.length ? checkAsk(read.result, s, input) : null;
+    if (bad) {
+      if (!reported.has(q.key)) c.warn(`questions.${q.key}`, `${after(answers)}, the wizard stops, because the question does not fit the sidecar: ${bad}`);
+      reported.add(q.key);
+      continue;
+    }
+    // Only the first way to a question goes on, so that the walk gets to questions that are far from the start.
+    const identity = JSON.stringify([q.key, q.candidateId, q.gateId]);
+    if (expanded.has(identity)) continue;
+    expanded.add(identity);
+    const def = s.questions[q.key];
+    for (const o of assembleOptions(s, q, input).options) {
+      if (queue.length >= ROUTE_WALK_LIMIT) break;
+      // A model option of multiple-or-exclusive is a list with that one option.
+      const answer = def.control === 'multiple-or-exclusive' && o.source === 'dynamic' ? [o.id] : o.id;
+      let next: Intake;
+      try {
+        const { bind, value } = resolveBinding(def, answer);
+        next = applyBinding(input, bind, value, q);
+      } catch {
+        continue;
+      }
+      const key = JSON.stringify(next);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ input: next, answers: [...answers, `"${o.label}" ("${q.key}")`] });
+    }
   }
 }
 
