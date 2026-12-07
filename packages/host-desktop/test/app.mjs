@@ -260,7 +260,8 @@ await clean(page, 'on the start page');
     await sleep(300);
     check('the window of a view opens no window itself', pagesOf(app).length === 2);
     await clean(view, 'in the window of a view');
-    await Promise.all([view.waitForEvent('close'), view.click('[data-popout-dock]')]);
+    // the click closes its own window: the window can be gone before the click reports back
+    await Promise.all([view.waitForEvent('close'), view.click('[data-popout-dock]').catch(error => { if (!/has been closed/.test(String(error))) throw error; })]);
     check('"Back to the workbench" closes the window, and the view is a tile again', !!(await until(async () => (await page.locator('.tiles .dv-tab').allTextContents()).map(t => t.trim()).includes('Focus'))) && pagesOf(app).length === 1);
     // any other address gets no window
     await page.evaluate(() => { window.open('popout.html?x=1'); window.open('index.html'); });
