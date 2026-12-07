@@ -1,2 +1,2 @@
 /** The version of the host. Every host built on this package shows it (see `api/info`). */
-export const HOST_VERSION = '1.5.1';
+export const HOST_VERSION = '1.6.0';
