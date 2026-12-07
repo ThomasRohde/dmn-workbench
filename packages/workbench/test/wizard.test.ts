@@ -176,6 +176,11 @@ describe('a rename in the model changes the sidecar', () => {
     expect(out).toContain('intakeInput: answers');
     expect(out).toContain('formalInputs: [the report, evidence]');
   });
+  it('changes the names in "inputs", in "only", and in the field keys of a step with "inputs"', () => {
+    const text = 'steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.monthly income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [vehicles]\n';
+    const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }, { input: 'Fleet', paths: [['vehicles', 'cars']] }] });
+    expect(out).toBe('steps:\n  - inputs: [Loan request, Customer]\n    fields:\n      Customer.income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [cars]\n');
+  });
   it('gives no change for a model edit that is not a rename', () => {
     const before = modelOf('loan-pre-approval.dmn');
     const after = structuredClone(before);

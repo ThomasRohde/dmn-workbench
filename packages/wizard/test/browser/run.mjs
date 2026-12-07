@@ -101,6 +101,16 @@ const glossaryOrderYaml = text('loan-pre-approval.wizard.yaml').replace('    tit
 assert.ok(glossaryOrderYaml.includes('Have the credit report'));
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), glossaryOrderYaml);
 const glossaryOrderUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-glossary-order.html');
+// Pages: two inputs on one page (inputs), and one input on two pages (only).
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.steps = [{ inputs: ['Loan request', 'Applicant'], title: 'The loan and you', fields: { 'Loan request.amount': { label: 'Loan amount', unit: 'DKK' }, 'Applicant.monthly income': { label: 'Income each month' } } }];
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const onePageUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-one-page.html');
+writeFileSync(resolve(out, 'nav/fleet-insurance.dmn'), text('fleet-insurance.dmn'));
+writeFileSync(resolve(out, 'nav/fleet-insurance.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', model: { file: 'fleet-insurance.dmn', decision: 'Quote summary' }, steps: [{ input: 'Fleet', title: 'Vehicles', only: ['vehicles'] }, { input: 'Fleet', title: 'Drivers', only: ['drivers'] }] }));
+const splitUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insurance.wizard.yaml') }, 'fleet-split.html');
 // Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -564,6 +574,38 @@ try {
     assert.equal(await nav.locator('.wz-stepper').count(), 0);
     assert.equal(await nav.locator('.wz-step .wz-kicker').count(), 0);
     await shot(nav, 'form-no-steps-1280');
+  });
+  await nav.goto(onePageUrl);
+  await step('pages: two inputs on one page, each with its heading; Next waits for both', async () => {
+    await nav.locator('[data-action="start"]').click();
+    const card = nav.locator('.wz-step');
+    assert.equal(await card.getAttribute('data-step'), 'Loan request + Applicant');
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'The loan and you');
+    assert.deepEqual(await nav.locator('.wz-part-title').allInnerTexts(), ['Loan request', 'Applicant']);
+    assert.equal(await nav.locator('[data-field="Loan request.amount"] .wz-label').innerText(), 'Loan amount');
+    assert.equal(await nav.locator('[data-field="Applicant.monthly income"] .wz-label').innerText(), 'Income each month');
+    assert.equal(await nav.locator('.wz-stepper-item').count(), 2);
+    for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '34'], ['Applicant.monthly income', '5200'], ['Applicant.credit score', '668']]) {
+      await nav.locator(`[data-field="${field}"] input`).fill(value);
+    }
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Employed' }).first().click();
+    await shot(nav, 'form-one-page-1280');
+    await nav.locator('[data-action="next"]').click();
+    await nav.locator('.wz-result').waitFor();
+    assert.match(await nav.locator('.wz-result').innerText(), /The loan and you/);
+  });
+  await nav.goto(splitUrl);
+  await step('pages: one input on two pages with only', async () => {
+    await nav.locator('[data-action="start"]').click();
+    assert.equal(await nav.locator('.wz-step').getAttribute('data-step'), 'Fleet: vehicles');
+    assert.equal(await nav.locator('[data-list="Fleet.vehicles"]').count(), 1);
+    assert.equal(await nav.locator('[data-list="Fleet.drivers"]').count(), 0);
+    assert.deepEqual(await nav.locator('.wz-stepper-label').allInnerTexts(), ['Vehicles', 'Drivers', 'Policy', 'Company', 'Result']);
+    await shot(nav, 'form-only-vehicles-1280');
+    await nav.locator('[data-action="next"]').click();
+    assert.equal(await nav.locator('.wz-step').getAttribute('data-step'), 'Fleet: drivers');
+    assert.equal(await nav.locator('[data-list="Fleet.vehicles"]').count(), 0);
+    assert.equal(await nav.locator('[data-list="Fleet.drivers"]').count(), 1);
   });
   await nav.goto(richGuidanceUrl);
   await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {

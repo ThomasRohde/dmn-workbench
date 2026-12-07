@@ -109,7 +109,42 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     value(step, 'input', changes.inputs);
     const now = renamed(changes.inputs, was, true) ?? was;
     const fieldChanges = changes.fields.find(f => f.input === now);
-    if (fieldChanges) keys(get(step, 'fields')?.value, fieldChanges.paths, false);
+    if (fieldChanges) {
+      keys(get(step, 'fields')?.value, fieldChanges.paths, false);
+      // "only" names fields of the first level of the input
+      const only = get(step, 'only')?.value;
+      if (isSeq(only)) for (const item of only.items) {
+        if (!isScalar(item)) continue;
+        const to = renamed(fieldChanges.paths, item.value, false);
+        const s = to !== undefined && rewrite(item, text, to);
+        if (s) splices.push(s);
+      }
+    }
+    // A step with "inputs": the names in the list, and the field keys, which start with the name of the input.
+    const list = get(step, 'inputs')?.value;
+    if (isSeq(list)) {
+      const names: string[] = [];
+      for (const item of list.items) {
+        if (!isScalar(item) || typeof item.value !== 'string') continue;
+        names.push(item.value);
+        const to = renamed(changes.inputs, item.value, true);
+        const s = to !== undefined && rewrite(item, text, to);
+        if (s) splices.push(s);
+      }
+      const fields = get(step, 'fields')?.value;
+      if (isMap(fields)) for (const p of (fields as YAMLMap).items) {
+        if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
+        const key = p.key.value;
+        const owner = names.filter(n => key === n || key.startsWith(`${n}.`)).sort((x, y) => y.length - x.length)[0];
+        if (!owner) continue;
+        const input = renamed(changes.inputs, owner, true) ?? owner;
+        const rest = key.slice(owner.length + 1);
+        const path = rest ? renamed(changes.fields.find(f => f.input === input)?.paths ?? [], rest, false) ?? rest : '';
+        const to = path ? `${input}.${path}` : input;
+        const s = to !== key && rewrite(p.key as Scalar, text, to);
+        if (s) splices.push(s);
+      }
+    }
   }
   if (!splices.length) return text;
   splices.sort((a, b) => b.start - a.start);

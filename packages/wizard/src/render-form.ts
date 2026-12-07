@@ -5,7 +5,7 @@
  */
 import { append, disclosure, h, icon, uid } from './dom';
 import { exportParts } from './export-ui';
-import { FormWizard, type FormField, type Segment } from './form';
+import { FormWizard, type FormField, type FormPart, type Segment } from './form';
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
@@ -224,7 +224,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const index = wizard.cursor;
     const step = steps[index];
     const last = index === steps.length - 1;
-    const pathOf = (segments: Segment[]) => FormWizard.engineLabel(step.input, segments);
+    const pathOf = (input: string, segments: Segment[]) => FormWizard.engineLabel(input, segments);
     /** Places that can show a message, by the place of the field. */
     const slots = new Map<string, { el: HTMLElement; control: HTMLElement | null }>();
     /** Closed items: they show a mark when a field inside them has a problem. */
@@ -279,16 +279,16 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
      * One field. `cell` is for a row editor: no visible label, a select for allowed values, and the
      * message goes to `errors` (the line under the row) when that is given.
      */
-    const control = (f: FormField, segments: Segment[], labelText: string, cell: { rowLabel: string; errors?: HTMLElement; role?: string } | null = null): HTMLElement => {
+    const control = (inputName: string, f: FormField, segments: Segment[], labelText: string, cell: { rowLabel: string; errors?: HTMLElement; role?: string } | null = null): HTMLElement => {
       const compact = !!cell;
       const id = uid('wz-f');
-      const path = pathOf(segments);
+      const path = pathOf(inputName, segments);
       const errorId = `${id}-e`;
       // a field without a type in the model: a hint in plain words, when the author gave no help text
       const help = [helpOf(f), f.hint ?? (f.kind === 'any' && !f.help && !f.placeholder ? L.anyHint : '')].filter(Boolean).join(' ');
       const helpId = help && !compact ? `${id}-h` : null;
-      const value = wizard.getValue(step.input, segments);
-      const set = (v: unknown) => wizard.setValue(step.input, segments, v);
+      const value = wizard.getValue(inputName, segments);
+      const set = (v: unknown) => wizard.setValue(inputName, segments, v);
       const error = h('p', { class: 'wz-field-error', id: errorId, hidden: true });
       const describedBy = [helpId, errorId].filter(Boolean).join(' ');
       const ariaName = cell ? (cell.rowLabel ? `${labelText}, ${cell.rowLabel}` : labelText) : null;
@@ -419,9 +419,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h('button', { type: 'button', class: 'wz-icon-btn', 'data-action': action, 'aria-label': label, title: label, disabled, onClick }, icon(name));
 
     /** A list of values or of groups: an empty state, the items, and "Add". */
-    const listNode = (f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
-      const path = pathOf(segments);
-      const raw = wizard.getValue(step.input, segments);
+    const listNode = (input: string, f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
+      const path = pathOf(input, segments);
+      const raw = wizard.getValue(input, segments);
       const items = Array.isArray(raw) ? raw : [];
       const one = { ...f, list: false };
       const noun = f.itemName ?? lower(L.item);
@@ -437,18 +437,18 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const i = items.length;
         openItems.set(path, i);
         redraw(() => find(sel(i, ' :is(input, select, textarea)')) ?? find(sel(i, ' button')));
-        wizard.addItem(step.input, segments);
+        wizard.addItem(input, segments);
       };
       const remove = (i: number) => {
         const open = openItems.get(path);
         if (open !== undefined) openItems.set(path, open === i ? -1 : open > i ? open - 1 : open);
         redraw(() => find(sel(Math.min(i, items.length - 2), ' :is(.wz-item-toggle, input, select)')) ?? find(`[data-list="${esc(path)}"] [data-action="add"]`));
-        wizard.removeItem(step.input, segments, i);
+        wizard.removeItem(input, segments, i);
       };
       const duplicate = (i: number) => {
         if (openItems.has(path)) openItems.set(path, i + 1);
         redraw(() => find(sel(i + 1, ' :is(input, select, textarea)')) ?? find(sel(i + 1, ' button')));
-        wizard.duplicateItem(step.input, segments, i);
+        wizard.duplicateItem(input, segments, i);
       };
       const move = (i: number, to: number, action: string) => {
         if (to < 0 || to >= items.length) return;
@@ -458,14 +458,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           const button = find<HTMLButtonElement>(sel(to, ` [data-action="${action}"]`));
           return button && !button.disabled ? button : find(sel(to, ' :is(.wz-item-toggle, input, select)'));
         });
-        wizard.moveItem(step.input, segments, i, to);
+        wizard.moveItem(input, segments, i, to);
       };
       /** An item was dragged to a new place. The open item stays open. */
       const drop = (i: number, to: number) => {
         const open = openItems.get(path);
         if (open !== undefined && open >= 0) openItems.set(path, open === i ? to : i < open && to >= open ? open - 1 : i > open && to <= open ? open + 1 : open);
         redraw(() => find(sel(to, ' :is(.wz-item-toggle, input, select)')));
-        wizard.moveItem(step.input, segments, i, to);
+        wizard.moveItem(input, segments, i, to);
       };
       /** Alt+ArrowUp and Alt+ArrowDown move an item, also where there is no button for it. */
       const moveKeys = (i: number) => (e: KeyboardEvent) => {
@@ -479,7 +479,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const focused = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-field]')?.getAttribute('data-field');
         const suffix = focused && focused.startsWith(at(i)) ? focused.slice(at(i).length) : null;
         redraw(() => (suffix !== null ? find(`[data-field="${esc(at(to) + suffix)}"] :is(input, select, textarea)`) : null) ?? find(sel(to, ' :is(.wz-item-toggle, input, select)')));
-        wizard.moveItem(step.input, segments, i, to);
+        wizard.moveItem(input, segments, i, to);
       };
 
       const listError = h('p', { class: 'wz-field-error', hidden: true });
@@ -488,7 +488,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       // a long list: a search box. It hides the items that do not match. The open item stays.
       const searchStatus = h('p', { class: 'wz-search-status', role: 'status', hidden: true });
       const searchText = (i: number) => {
-        const v = wizard.getValue(step.input, [...segments, i]);
+        const v = wizard.getValue(input, [...segments, i]);
         const line = wizard.itemLine(f, v, i);
         const own = v && typeof v === 'object' ? Object.values(v as object).filter((x) => x !== null && typeof x !== 'object').join(' ') : String(v ?? '');
         return `${line.title} ${line.summary} ${own}`.toLowerCase();
@@ -531,7 +531,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         body = h(
           'ol',
           { class: 'wz-values' },
-          items.map((_, i) => h('li', { class: 'wz-value-item', 'data-item': at(i), onKeydown: moveKeys(i) }, items.length > 1 ? h('span', { class: 'wz-row-no wz-value-no', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)) : null, control(one, [...segments, i], `${labelText} ${i + 1}`, { rowLabel: '' }), iconButton('trash', `${L.remove}: ${labelText} ${i + 1}`, 'remove', () => remove(i)))),
+          items.map((_, i) => h('li', { class: 'wz-value-item', 'data-item': at(i), onKeydown: moveKeys(i) }, items.length > 1 ? h('span', { class: 'wz-row-no wz-value-no', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)) : null, control(input, one, [...segments, i], `${labelText} ${i + 1}`, { rowLabel: '' }), iconButton('trash', `${L.remove}: ${labelText} ${i + 1}`, 'remove', () => remove(i)))),
         );
       } else if (asRows) {
         // a small flat group: every item is a row of fields under one row of column names
@@ -546,14 +546,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           { class: 'wz-rows', role: 'table', 'aria-label': labelText },
           grid(h('div', { class: 'wz-row wz-row-head', role: 'row' }, h('span', { class: 'wz-row-no', role: 'columnheader' }, h('span', { class: 'wz-sr' }, '#')), f.children.map((c) => columnHead(c)), h('span', { class: 'wz-row-tools', role: 'columnheader' }, h('span', { class: 'wz-sr' }, L.edit)))),
           items.map((_, i) => {
-            const rowLabel = wizard.itemLine(f, wizard.getValue(step.input, [...segments, i]), i).title;
+            const rowLabel = wizard.itemLine(f, wizard.getValue(input, [...segments, i]), i).title;
             const errors = h('div', { class: 'wz-row-errors' });
             return grid(
               h(
                 'div',
                 { class: 'wz-row', role: 'row', 'data-item': at(i), onKeydown: moveKeys(i) },
                 h('span', { class: 'wz-row-no', role: 'cell', 'aria-hidden': 'true', 'data-drag': '' }, String(i + 1)),
-                f.children.map((c) => control({ ...c, unit: undefined }, [...segments, i, c.name], c.label, { rowLabel, errors, role: 'cell' })),
+                f.children.map((c) => control(input, { ...c, unit: undefined }, [...segments, i, c.name], c.label, { rowLabel, errors, role: 'cell' })),
                 h('span', { class: 'wz-row-tools', role: 'cell' }, iconButton('copy', `${L.duplicate}: ${rowLabel}`, 'duplicate', () => duplicate(i)), iconButton('trash', `${L.remove}: ${rowLabel}`, 'remove', () => remove(i))),
                 errors,
               ),
@@ -571,7 +571,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             const titleEl = h('span', { class: 'wz-item-title' });
             const summaryEl = h('span', { class: 'wz-item-summary' });
             const update = () => {
-              const line = wizard.itemLine(f, wizard.getValue(step.input, [...segments, i]), i);
+              const line = wizard.itemLine(f, wizard.getValue(input, [...segments, i]), i);
               titleEl.textContent = line.title;
               summaryEl.textContent = line.summary;
               summaryEl.hidden = !line.summary;
@@ -593,7 +593,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
                 h(
                   'div',
                   { class: 'wz-item-body', id: bodyId },
-                  fieldsNode(one, [...segments, i], depth + 1),
+                  fieldsNode(input, one, [...segments, i], depth + 1),
                   h(
                     'div',
                     { class: 'wz-item-tools' },
@@ -620,22 +620,35 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     };
 
     /** The fields of a group, side by side where they are short. */
-    const fieldsNode = (f: FormField, segments: Segment[], depth: number): HTMLElement => {
-      if (f.kind !== 'group') return h('div', { class: 'wz-fields' }, control(f, segments, f.label));
-      return h('div', { class: 'wz-fields' }, f.children.map((c) => fieldNode(c, [...segments, c.name], c.label, depth)));
+    const fieldsNode = (input: string, f: FormField, segments: Segment[], depth: number): HTMLElement => {
+      if (f.kind !== 'group') return h('div', { class: 'wz-fields' }, control(input, f, segments, f.label));
+      return h('div', { class: 'wz-fields' }, f.children.map((c) => fieldNode(input, c, [...segments, c.name], c.label, depth)));
     };
 
-    const fieldNode = (f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
-      if (f.list) return listNode(f, segments, labelText, depth);
+    const fieldNode = (input: string, f: FormField, segments: Segment[], labelText: string, depth: number): HTMLElement => {
+      if (f.list) return listNode(input, f, segments, labelText, depth);
       if (f.kind === 'group') {
         const legend = h('legend', { class: 'wz-label' }, labelText);
         const tipText = tipOf(f);
         const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: () => legend }) : null;
         if (t) legend.append(t.button);
         const groupHelp = helpOf(f);
-        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, groupHelp && T.block('p', { class: 'wz-field-help' }, groupHelp), fieldsNode(f, segments, depth + 1));
+        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, groupHelp && T.block('p', { class: 'wz-field-help' }, groupHelp), fieldsNode(input, f, segments, depth + 1));
       }
-      return control(f, segments, labelText);
+      return control(input, f, segments, labelText);
+    };
+
+    /**
+     * One input of the page. A page with more than one input shows a heading for each input that has
+     * fields. With `only`, the page shows those fields of the input.
+     */
+    const partNode = (part: FormPart, several: boolean): HTMLElement => {
+      const r = part.root;
+      const fields = r.kind === 'group' && !r.list ? r.children.filter((c) => !part.only || part.only.includes(c.name)) : null;
+      if (r.list) return listNode(part.input, r, [], r.label, 0);
+      if (!fields) return h('div', { class: 'wz-fields' }, control(part.input, r, [], r.label));
+      const body = h('div', { class: 'wz-fields' }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
+      return several ? h('section', { class: 'wz-part', 'data-input': part.input }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)), body) : body;
     };
 
     /** Opens the items that hold the first problem, so that its field is on the page. */
@@ -674,16 +687,15 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     });
     // The head before the fields: the glossary marks a term where the user reads it first.
     const head = h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, T.plain(step.title)), step.tip), step.intro ? T.block('p', { class: 'wz-help' }, step.intro) : null);
-    const root0 = step.root;
     append(form, [
       notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
       other,
-      root0.list ? listNode(root0, [], root0.label, 0) : root0.kind === 'group' ? fieldsNode(root0, [], 0) : h('div', { class: 'wz-fields' }, control(root0, [], root0.label)),
+      step.parts.map((part) => partNode(part, step.parts.length > 1)),
       h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, exampleButton(index), h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'next', onClick: go }, last ? L.showResult : L.next, icon('chevron')))),
     ]);
     const card = h(
       'article',
-      { class: 'wz-card wz-step', 'data-step': step.input },
+      { class: 'wz-card wz-step', 'data-step': step.key },
       stepBar(index),
       h(
         'div',

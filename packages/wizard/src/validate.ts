@@ -17,7 +17,7 @@ import {
 } from './types';
 import type { Evaluate, Intake } from './runtime';
 import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
-import { buildFormPlan, type FormField } from './form';
+import { buildFormPlan, ownerOf, type FormField } from './form';
 import { templateFields } from './format';
 import { linksIn } from './md';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
@@ -677,13 +677,44 @@ function formShape(d: Obj, c: Check) {
   if (has(d, 'steps')) {
     if (!Array.isArray(d.steps)) c.error('steps', `"steps" must be a list, but it is ${describe(d.steps)}.`);
     else {
-      const seen = new Set<string>();
+      // Each input is on one step, or on steps that each show a part of it ("only").
+      const whole = new Map<string, number>();
+      const parts = new Map<string, Map<string, number>>();
       d.steps.forEach((s, i) => {
         const p = `steps[${i}]`;
-        if (!isObj(s)) return c.error(p, `A step must be a map with "input", but it is ${describe(s)}.`);
-        const input = c.text(s, 'input', p);
-        if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
-        if (input) seen.add(input);
+        if (!isObj(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe(s)}.`);
+        let names: string[] = [];
+        if (has(s, 'inputs')) {
+          if (has(s, 'input')) c.error(`${p}.input`, 'A step has "input" or "inputs", not both. Put all its inputs in "inputs".');
+          const list = c.textList(s, 'inputs', p);
+          names = (list ?? []).filter((n) => typeof n === 'string' && n.trim());
+          names.forEach((n, k) => {
+            if (names.indexOf(n) !== k) c.error(`${p}.inputs[${k}]`, `The input "${n}" is in "inputs" two times.`);
+          });
+          if (has(s, 'only')) c.error(`${p}.only`, '"only" is for a step with one "input". On a step with "inputs", each input shows all its fields.');
+        } else {
+          const input = c.text(s, 'input', p);
+          if (input) names = [input];
+        }
+        const only = !has(s, 'inputs') && has(s, 'only') ? c.textList(s, 'only', p) : undefined;
+        const input = names.length === 1 ? names[0] : null;
+        if (only && input) {
+          const own = parts.get(input) ?? new Map<string, number>();
+          only.forEach((f, k) => {
+            if (typeof f !== 'string') return;
+            if (own.has(f)) c.error(`${p}.only[${k}]`, own.get(f) === i ? `"${f}" is in "only" two times.` : `The field "${f}" of "${input}" is on two steps: steps[${own.get(f)}] and this one.`);
+            else own.set(f, i);
+          });
+          parts.set(input, own);
+          if (whole.has(input)) c.error(`${p}.only`, `The input "${input}" has a step of its own (steps[${whole.get(input)}]), so it cannot also be on a step with "only". Use "only" on each step that shows a part of it.`);
+        } else {
+          for (const n of [...new Set(names)]) {
+            const at = has(s, 'inputs') ? `${p}.inputs` : `${p}.input`;
+            if (whole.has(n)) c.error(at, `The input "${n}" is on two steps. Put each input on one step, or use "only" to put a part of it on each step.`);
+            else if (parts.has(n)) c.error(at, `The input "${n}" is on a step with "only", so it cannot also be on a step of its own. Use "only" on each step that shows a part of it.`);
+            else whole.set(n, i);
+          }
+        }
         c.text(s, 'title', p, false);
         c.rich(s, 'intro', p, false);
         c.tip(s, p);
@@ -714,7 +745,7 @@ function formShape(d: Obj, c: Check) {
           }
           c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
         }
-        c.unknownKeys(s, ['input', 'title', 'intro', 'tip', 'required', 'fields'], p);
+        c.unknownKeys(s, ['input', 'inputs', 'only', 'title', 'intro', 'tip', 'required', 'fields'], p);
       });
     }
   }
@@ -945,48 +976,91 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   const plan = buildFormPlan(engine, model, s);
   for (const note of plan.notes) c.warn('model.decision', note);
   if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
-  const inputs = plan.steps.map((st) => st.input);
+  const inputs = plan.inputs.map((p) => p.input);
+  const notInDecision = (at: string, name: string) => {
+    const exists = model.drgElements.some((e: EngineDrgElement) => e.kind === 'inputData' && e.name === name);
+    c.error(at, exists
+      ? `The decision "${plan.decision.name}" does not use the input "${name}". It uses: ${quote(inputs)}.`
+      : `The model has no input data with the name "${name}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+  };
+  /** The field of a group that a key names: the longest name wins, so that a field name with a dot is found. */
+  const topOf = (root: FormField, key: string) => {
+    let best: FormField | undefined;
+    for (const f of root.children) if ((key === f.name || key.startsWith(`${f.name}.`)) && (!best || f.name.length > best.name.length)) best = f;
+    return best;
+  };
   (s?.steps ?? []).forEach((step, i) => {
-    const planStep = plan.steps.find((st) => st.input === step.input);
-    if (!planStep) {
-      const exists = model.drgElements.some((e: EngineDrgElement) => e.kind === 'inputData' && e.name === step.input);
-      return c.error(`steps[${i}].input`, exists
-        ? `The decision "${plan.decision.name}" does not use the input "${step.input}". It uses: ${quote(inputs)}.`
-        : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+    if (!isObj(step as unknown)) return;
+    const several = Array.isArray(step.inputs);
+    const names = several ? step.inputs!.filter((n): n is string => typeof n === 'string') : typeof step.input === 'string' ? [step.input] : [];
+    const missing = names.filter((n) => !inputs.includes(n));
+    for (const n of missing) notInDecision(several ? `steps[${i}].inputs[${step.inputs!.indexOf(n)}]` : `steps[${i}].input`, n);
+    const planStep = plan.steps.find((st) => st.copyIndex === i);
+    if (!planStep) return;
+    const only = Array.isArray(step.only) ? step.only.filter((n): n is string => typeof n === 'string') : null;
+    if (only && !several) {
+      const part = planStep.parts[0];
+      const r = part.root;
+      if (r.kind !== 'group' || r.list) c.error(`steps[${i}].only`, `"only" needs an input with fields, but "${part.input}" is ${r.list ? 'a list' : 'one value'}. Remove "only".`);
+      else {
+        const fieldNames = r.children.map((f) => f.name);
+        only.forEach((n, k) => {
+          if (!fieldNames.includes(n)) c.error(`steps[${i}].only[${k}]`, `The input "${part.input}" has no field "${n}". Its fields are: ${quote(fieldNames)}.`);
+        });
+      }
     }
-    const paths = planStep.paths;
-    const fieldAt = (path: string): FormField | undefined => {
-      const walk = (f: FormField): FormField | undefined => (f.path === path ? f : f.children.map(walk).find(Boolean));
-      return walk(planStep.root);
-    };
     for (const f of Object.keys(step.fields ?? {})) {
       const fp = `steps[${i}].fields.${f}`;
-      if (!paths.includes(f) && !(f === 'value' && planStep.root.path === 'value')) {
-        c.error(fp, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+      // On a step with "inputs", a key starts with the name of the input.
+      const owner = several ? ownerOf(f, planStep.parts.map((p) => p.input)) : planStep.input;
+      const part = planStep.parts.find((p) => p.input === owner);
+      if (!part) {
+        const example = planStep.parts[0];
+        c.error(fp, `"${f}" does not start with the name of an input of this step. On a step with "inputs", a field key starts with the name of the input, for example "${example.input}${example.paths.length ? `.${example.paths[0]}` : ''}". The inputs are: ${quote(planStep.parts.map((p) => p.input))}.`);
         continue;
+      }
+      const path = several ? (f === part.input ? 'value' : f.slice(part.input.length + 1)) : f;
+      const paths = part.paths;
+      if (!paths.includes(path) && !(path === 'value' && part.root.path === 'value')) {
+        c.error(fp, `The input "${part.input}" has no field "${path}". Its fields are: ${quote(paths)}.`);
+        continue;
+      }
+      if (part.only && path !== 'value') {
+        const top = topOf(part.root, path);
+        if (top && !part.only.includes(top.name)) c.warn(fp, `The field "${top.name}" is not on this step, because "only" lists ${quote(part.only)}. Put the text on the step that shows the field.`);
       }
       // The keys for lists only work on a list, and an item label can only name fields of the item.
       const copy = step.fields![f];
-      const field = fieldAt(f);
+      const walk = (x: FormField): FormField | undefined => (x.path === path ? x : x.children.map(walk).find(Boolean));
+      const field = walk(part.root);
       if (!field) continue;
       for (const k of ['item', 'itemName'] as const) {
-        if (copy[k] !== undefined && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+        if (copy[k] !== undefined && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${path}" of "${part.input}" is not a list.`);
       }
       const choiceTips = Object.entries(copy.choices ?? {}).filter(([, one]) => one && typeof one === 'object' && typeof one.tip === 'string').map(([v]) => v);
       if (choiceTips.length && (field.kind !== 'choice' || field.widget !== 'radio' || field.list)) {
         c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === 'choice' && !field.list
-          ? `A tip on a choice shows only with radio buttons, but "${f}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.`
-          : `A tip on a choice shows only with radio buttons, and "${f}" has none. Put the text in the tip of the field.`);
+          ? `A tip on a choice shows only with radio buttons, but "${path}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.`
+          : `A tip on a choice shows only with radio buttons, and "${path}" has none. Put the text in the tip of the field.`);
       }
       if (typeof copy.item === 'string' && field.list) {
-        if (field.kind !== 'group') c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);
+        if (field.kind !== 'group') c.error(`${fp}.item`, `"item" is for a list of groups, but "${path}" is a list of single values.`);
         else {
-          const names = field.children.map((x) => x.name);
-          for (const name of templateFields(copy.item)) if (!names.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${f}" has no such field. Its fields are: ${quote(names)}.`);
+          const itemNames = field.children.map((x) => x.name);
+          for (const name of templateFields(copy.item)) if (!itemNames.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${path}" has no such field. Its fields are: ${quote(itemNames)}.`);
         }
       }
     }
   });
+  // An input that is on steps with "only": each of its fields must be on one of them, or the model gets no value for it.
+  for (const part of plan.inputs) {
+    const onPages = plan.steps.flatMap((st) => st.parts.filter((p) => p.input === part.input && p.only));
+    if (!onPages.length || part.root.kind !== 'group' || part.root.list) continue;
+    const shown = new Set(onPages.flatMap((p) => p.only!));
+    const left = part.root.children.map((f) => f.name).filter((n) => !shown.has(n));
+    const first = plan.steps.find((st) => st.parts.some((p) => p.input === part.input && p.only));
+    if (left.length) c.warn(`steps[${first?.copyIndex ?? 0}].only`, `${left.length === 1 ? `The field ${quote(left)} of "${part.input}" is` : `The fields ${quote(left)} of "${part.input}" are`} on no step, so the model gets no value for ${left.length === 1 ? 'it' : 'them'}. Add ${left.length === 1 ? 'it' : 'them'} to "only" of a step.`);
+  }
   const known = Object.values(engine.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
   for (const k of Object.keys(s?.results?.decisions ?? {})) {
     if (!known.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known)}.`);

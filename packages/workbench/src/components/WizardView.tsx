@@ -346,7 +346,7 @@ function caseInputs(wizard: FormWizard): Record<string, unknown> {
     return v;
   };
   const out: Record<string, unknown> = {};
-  for (const step of wizard.plan.steps) { const v = tidy(step.root, wizard.values[step.input]); if (v !== undefined) out[step.input] = v; }
+  for (const part of wizard.plan.inputs) { const v = tidy(part.root, wizard.values[part.input]); if (v !== undefined) out[part.input] = v; }
   return out;
 }
 

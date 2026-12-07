@@ -199,6 +199,9 @@ steps:                          # order and wording; inputs not listed follow in
       vehicles.value: {label: Value, unit: EUR, help: ..., placeholder: ..., widget: number}
       drivers.claims: {required: false}
       cover: {widget: radio, choices: {third party: Third party only}}
+  - inputs: [Policy, Company]   # more inputs on one step; a field key then starts with the name of the input
+    fields: {Policy.excess: {unit: EUR}}
+  # or one input over more steps: {input: Fleet, only: [vehicles]}, then {input: Fleet, only: [drivers]}
 results:
   title: Quote
   reasonsTitle: Why this quote
@@ -221,6 +224,8 @@ export: {explicitActions: [print]}
 | `presentation.start` | The text of the Start button. |
 | `steps[].fields.<list>.item` | The label of one item of a list of groups, with field names in braces: `'{id} · {kind}'`. A part with no value is left out. Default: the first text field and the first field with allowed values. The names must be fields of the item. |
 | `steps[].fields.<list>.itemName` | The word for one item (`vehicle`), for "Add a vehicle" and "Vehicle 3". |
+| `steps[].inputs` | More inputs on one step, each with a heading. A field key of the step starts with the name of the input: `Policy.excess`. |
+| `steps[].only` | With `input`: the fields of the input that the step shows. The input can then be on more steps, each with its own `only`. The check warns about a field that is on no step. |
 | `steps[].required` | `true`: each field of the step is needed, unless the field says `required: false`. Lists and yes/no switches are not included. |
 | `steps[].fields.<field>.required` | `true`: the field has a mark and the step waits with "Fill in this field." while it is empty. `false`: the field is marked "optional". Without the key there is no mark: a DMN model does not say which values are needed. |
 | `tip` | A "?" tip: on a step, a field (`steps[].fields.<field>.tip`), a choice (`choices: {Student: {label: Student, tip: …}}`, with radio buttons) and a result value. A small part of Markdown: bold, italic, lists, line breaks and `https` links. See the part about "?" tips in `docs/wizard-sidecar.md`. |

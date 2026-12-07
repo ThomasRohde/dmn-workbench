@@ -317,8 +317,12 @@ export interface FormNumberFormat {
 }
 
 export interface FormStepCopy {
-  /** Name of the input data element in the model. */
-  input: string;
+  /** Name of the input data element in the model. Use `inputs` for a page with more than one input. */
+  input?: string;
+  /** Names of more input data elements, shown on one page. The field keys then start with the name of the input: `Applicant.employment`. */
+  inputs?: string[];
+  /** With `input`: the fields of the input that this page shows, by name. The input can then be on more than one page. */
+  only?: string[];
   title?: string;
   intro?: string;
   /** A "?" tip next to the title of the step. */
@@ -328,7 +332,10 @@ export interface FormStepCopy {
    * optional. Lists and yes/no switches are not included: say `required: true` on them when they are needed.
    */
   required?: boolean;
-  /** By field path inside the input, with dots for nested fields: `address.city`. Use `value` for an input without fields. */
+  /**
+   * By field path inside the input, with dots for nested fields: `address.city`. Use `value` for an input without fields.
+   * On a page with `inputs`, the path starts with the name of the input: `Applicant.address.city`, or `Applicant` for an input without fields.
+   */
   fields?: Record<string, FormFieldCopy>;
 }
 

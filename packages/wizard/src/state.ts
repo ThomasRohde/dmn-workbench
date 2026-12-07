@@ -35,7 +35,7 @@ export function restoreState(wizard: FormWizard | GuidedWizard, state: WizardSta
   if ('plan' in wizard) {
     if (state.mode !== 'form') return { kept: 0, dropped: 0 };
     const entries = Object.entries(state.values ?? {});
-    const known = entries.filter(([input]) => wizard.plan.steps.some((s) => s.input === input));
+    const known = entries.filter(([input]) => wizard.plan.inputs.some((p) => p.input === input));
     for (const [input, value] of known) wizard.setValue(input, [], clone(value), false);
     const last = wizard.plan.steps.length;
     wizard.goTo(state.atResult ? last : Math.max(0, Math.min(Math.trunc(state.cursor) || 0, last)));

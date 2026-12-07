@@ -22,7 +22,7 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('schemaVersion: 1\n|')).toEqual(expect.arrayContaining(['model', 'presentation', 'steps', 'results', 'labels']));
     expect(offer('schemaVersion: 1\n|')).not.toContain('schemaVersion');
     expect(offer('presentation:\n  title: x\n  |')).toEqual(['intro', 'start', 'disclaimer', 'back', 'restart', 'next', 'showResult']);
-    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['title', 'intro', 'tip', 'required', 'fields']);
+    expect(offer('steps:\n  - input: Applicant\n    |')).toEqual(['only', 'title', 'intro', 'tip', 'required', 'fields']);
     expect(offer('# a comment |')).toEqual([]);
   });
 
@@ -34,6 +34,16 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('steps:\n  - input: Applicant\n    fields:\n      employment:\n        choices:\n          |')).toContain('Self-employed');
     expect(offer('results:\n  values:\n    |')).toEqual(expect.arrayContaining(['Approved', 'Referred']));
     expect(offer('results:\n  decisions:\n    |')).toContain('Credit risk category');
+  });
+
+  it('a step with "inputs" or "only": the names of the inputs and of the fields', () => {
+    expect(offer('steps:\n  - inputs: [Applicant, |')).toEqual(['Loan request']);
+    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    |')).toEqual(['title', 'intro', 'tip', 'required', 'fields']);
+    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      |')).toEqual(['Loan request.amount', 'Loan request.rate', 'Loan request.months', 'Applicant.age', 'Applicant.monthly income', 'Applicant.credit score', 'Applicant.employment']);
+    expect(offer('steps:\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.employment:\n        choices:\n          |')).toContain('Self-employed');
+    expect(offer('steps:\n  - input: Applicant\n    only: [age, |')).toEqual(['monthly income', 'credit score', 'employment']);
+    // an input that is on steps with "only" can be on another step with "only"
+    expect(offer('steps:\n  - input: Applicant\n    only: [age]\n  - input: |')).toEqual(['Loan request', 'Applicant']);
   });
 
   it('writes a key so that typing can go on', () => {

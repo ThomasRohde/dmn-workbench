@@ -17,6 +17,7 @@ import type {
   FormFieldCopy,
   FormNumberFormat,
   FormSidecar,
+  FormStepCopy,
   Tone,
 } from './types';
 import { labelsOf, languageOf } from './types';
@@ -56,16 +57,37 @@ export interface FormField {
   itemTemplate?: string;
 }
 
-export interface FormStep {
+/** One input on a page. */
+export interface FormPart {
   /** Name of the input data element. */
+  input: string;
+  /** The title of the input: the label of the sidecar, the title of its page, its label in the model, or its name in plain words. */
+  title: string;
+  root: FormField;
+  /** All field paths of this input (for checking a sidecar). */
+  paths: string[];
+  /** The fields of the input that the page shows (`only`), by name. Missing: all of them. */
+  only?: string[];
+}
+
+/** A page of the form. Most pages have one input; a page can have more (`inputs`), or a part of one (`only`). */
+export interface FormStep {
+  /** Name of the first input on the page. */
   input: string;
   title: string;
   intro?: string;
   /** A "?" tip next to the title, from the sidecar. */
   tip?: string;
+  /** The fields of the first input on the page. */
   root: FormField;
-  /** All field paths of this input (for checking a sidecar). */
+  /** All field paths of the first input on the page. */
   paths: string[];
+  /** The inputs on the page, in order. */
+  parts: FormPart[];
+  /** A name for the page in the HTML: `Applicant`, `Fleet: vehicles`, `Loan request + Applicant`. */
+  key: string;
+  /** The place of the page in the `steps` of the sidecar. Missing when the sidecar does not list it. */
+  copyIndex?: number;
 }
 
 export interface FormPlan {
@@ -73,6 +95,8 @@ export interface FormPlan {
   /** The name of the model. */
   modelName: string;
   steps: FormStep[];
+  /** Each input of the decision once, with all its fields: for the values, the record and the Submit message. */
+  inputs: FormPart[];
   /** Things the author should know, for example that a decision was chosen by default. */
   notes: string[];
 }
@@ -240,26 +264,96 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
   const instance = engine.createEngine(model);
   const inputs = instance.inputsOf(decision.id);
   const copies = sidecar?.steps ?? [];
-  // Steps the sidecar lists come first, in its order. Other inputs follow in model order.
-  const ordered = [
-    ...copies.map((c) => inputs.find((i) => i.name === c.input)).filter((i): i is EngineDrgElement => !!i),
-    ...inputs.filter((i) => !copies.some((c) => c.input === i.name)),
-  ];
-  const steps = ordered.map((input): FormStep => {
-    const copy = copies.find((c) => c.input === input.name);
-    // an input of an imported model has the name "rates.Customer": its title is "Customer"
-    const title = copy?.title ?? input.label ?? sentence((input as { localName?: string }).localName ?? input.name);
-    stepRequired = copy?.required === true;
-    const root = field('', 'value', { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
+  const byName = new Map(inputs.map((i) => [i.name, i]));
+  // an input of an imported model has the name "rates.Customer": its title is "Customer"
+  const inputTitle = (input: EngineDrgElement) => input.label ?? sentence((input as { localName?: string }).localName ?? input.name);
+  const pathsOf = (root: FormField) => {
     const paths: string[] = [];
     const walk = (f: FormField) => {
       if (f.kind !== 'group' || f.path !== 'value') paths.push(f.path);
       f.children.forEach(walk);
     };
     walk(root);
-    return { input: input.name, title, root, paths, ...(copy?.intro ? { intro: copy.intro } : {}), ...(copy?.tip ? { tip: copy.tip } : {}) };
+    return paths;
+  };
+  const partOf = (input: EngineDrgElement, fieldCopies: Record<string, FormFieldCopy>, label: string, only?: string[]): FormPart => {
+    const root = field('', 'value', { typeRef: input.variable?.typeRef, description: input.description }, fieldCopies, label);
+    return { input: input.name, title: root.label, root, paths: pathsOf(root), ...(only ? { only } : {}) };
+  };
+  /** The field copies of one input on a page. On a page with `inputs`, a key starts with the name of the input. */
+  const copiesFor = (copy: FormStepCopy, input: string, names: string[] | null): Record<string, FormFieldCopy> => {
+    const all = isObj(copy.fields) ? (copy.fields as Record<string, FormFieldCopy>) : {};
+    if (!names) return all;
+    const out: Record<string, FormFieldCopy> = {};
+    for (const [key, value] of Object.entries(all)) {
+      if (ownerOf(key, names) !== input) continue;
+      Object.defineProperty(out, key === input ? 'value' : key.slice(input.length + 1), { value, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  };
+
+  // The pages that the sidecar lists come first, in its order. Each other input follows on a page of its own, in model order.
+  const whole = new Set<string>();
+  const inParts = new Set<string>();
+  const steps: FormStep[] = [];
+  const fieldCopies = new Map<string, Record<string, FormFieldCopy>>();
+  const page = (parts: FormPart[], title: string, copy: FormStepCopy | null, copyIndex?: number): FormStep => {
+    const first = parts[0];
+    const key = parts.length > 1 ? parts.map((p) => p.input).join(' + ') : first.only ? `${first.input}: ${first.only.join(', ')}` : first.input;
+    return {
+      input: first.input,
+      title,
+      root: first.root,
+      paths: first.paths,
+      parts,
+      key,
+      ...(copy?.intro ? { intro: copy.intro } : {}),
+      ...(copy?.tip ? { tip: copy.tip } : {}),
+      ...(copyIndex !== undefined ? { copyIndex } : {}),
+    };
+  };
+  copies.forEach((copy, copyIndex) => {
+    if (!isObj(copy as unknown)) return;
+    const several = Array.isArray(copy.inputs);
+    const names = several ? [...new Set(copy.inputs!.filter((n): n is string => typeof n === 'string'))] : typeof copy.input === 'string' ? [copy.input] : [];
+    const only = !several && Array.isArray(copy.only) ? [...new Set(copy.only.filter((n): n is string => typeof n === 'string'))] : undefined;
+    // An input is on one page, or on pages that each show a part of it (`only`). The check reports the rest.
+    const found = names.map((n) => byName.get(n)).filter((i): i is EngineDrgElement => !!i && !whole.has(i.name) && (only ? true : !inParts.has(i.name)));
+    if (!found.length) return;
+    stepRequired = copy.required === true;
+    const parts = found.map((input) => {
+      const own = copiesFor(copy, input.name, several ? names : null);
+      fieldCopies.set(input.name, { ...fieldCopies.get(input.name), ...own });
+      const label = several ? inputTitle(input) : (copy.title ?? inputTitle(input));
+      if (only) inParts.add(input.name);
+      else whole.add(input.name);
+      return partOf(input, own, label, only);
+    });
+    steps.push(page(parts, copy.title ?? parts.map((p) => p.title).join(' · '), copy, copyIndex));
   });
-  return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, modelName: typeof model.name === 'string' ? model.name.trim() : '', steps, notes };
+  for (const input of inputs) {
+    if (whole.has(input.name) || inParts.has(input.name)) continue;
+    stepRequired = false;
+    const title = inputTitle(input);
+    steps.push(page([partOf(input, {}, title)], title, null));
+  }
+  // Each input once, with the field copies of all its pages.
+  stepRequired = false;
+  const planInputs = inputs.map((input) => {
+    const one = steps.find((st) => st.parts.length === 1 && !st.parts[0].only && st.input === input.name);
+    return partOf(input, fieldCopies.get(input.name) ?? {}, one ? one.title : inputTitle(input));
+  });
+  return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, modelName: typeof model.name === 'string' ? model.name.trim() : '', steps, inputs: planInputs, notes };
+}
+
+/**
+ * The input that a field key of a page with `inputs` names: `Applicant.address.city` is in "Applicant".
+ * The longest name wins, so that "Loan" and "Loan request" can both be on the page. Null when no input fits.
+ */
+export function ownerOf(key: string, names: string[]): string | null {
+  let best: string | null = null;
+  for (const name of names) if ((key === name || key.startsWith(`${name}.`)) && (!best || name.length > best.length)) best = name;
+  return best;
 }
 
 /** `monthly income` becomes "Monthly income"; `creditScore` becomes "Credit score". */
@@ -413,9 +507,9 @@ export class FormWizard {
       }
       return v;
     };
-    for (const step of this.plan.steps) {
-      if (!has(out, step.input) && !step.root.list) continue;
-      Object.defineProperty(out, step.input, { value: fill(step.root, has(out, step.input) ? out[step.input] : undefined), enumerable: true, writable: true, configurable: true });
+    for (const part of this.plan.inputs) {
+      if (!has(out, part.input) && !part.root.list) continue;
+      Object.defineProperty(out, part.input, { value: fill(part.root, has(out, part.input) ? out[part.input] : undefined), enumerable: true, writable: true, configurable: true });
     }
     return out;
   }
@@ -503,7 +597,7 @@ export class FormWizard {
 
   /** Sets the example values that "Use example values" fills in. Null removes them. */
   setExample(example: ExampleValues | null | undefined) {
-    const ok = !!example && isObj(example.values) && this.plan.steps.some((s) => has(example.values, s.input));
+    const ok = !!example && isObj(example.values) && this.plan.inputs.some((p) => has(example.values, p.input));
     this.example = ok ? { values: example!.values, ...(typeof example!.name === 'string' && example!.name ? { name: example!.name } : {}) } : null;
     this.changed();
   }
@@ -512,16 +606,22 @@ export class FormWizard {
     if (!this.example) return false;
     if (stepIndex === undefined) return true;
     const step = this.plan.steps[stepIndex];
-    return !!step && has(this.example.values, step.input);
+    return !!step && step.parts.some((p) => has(this.example!.values, p.input));
   }
   /** Fills in the example values: for one step, or for all steps. Values of other inputs stay. */
   useExample(stepIndex?: number): boolean {
     if (!this.example) return false;
-    const steps = stepIndex === undefined ? this.plan.steps : this.plan.steps.slice(stepIndex, stepIndex + 1);
+    const values = this.example.values;
+    const copy = (v: unknown) => JSON.parse(JSON.stringify(v ?? null));
+    // All steps: each input. One step: its inputs, and of an input with `only` the fields of that page.
+    const parts = stepIndex === undefined ? this.plan.inputs : (this.plan.steps[stepIndex]?.parts ?? []);
     let any = false;
-    for (const step of steps) {
-      if (!has(this.example.values, step.input)) continue;
-      this.setValue(step.input, [], JSON.parse(JSON.stringify(this.example.values[step.input] ?? null)), false);
+    for (const part of parts) {
+      if (!has(values, part.input)) continue;
+      const value = values[part.input];
+      if (part.only && isObj(value)) {
+        for (const name of part.only) if (has(value, name)) this.setValue(part.input, [name], copy(value[name]), false);
+      } else this.setValue(part.input, [], copy(value), false);
       any = true;
     }
     if (any) {
@@ -553,9 +653,19 @@ export class FormWizard {
     return out;
   }
 
-  /** The field at a place in a step. List indexes are skipped. A field name with a dot is found too. */
-  fieldAt(stepIndex: number, segments: Segment[]): FormField | undefined {
-    let f: FormField | undefined = this.plan.steps[stepIndex]?.root;
+  /** The input of a step that an engine path names (`Fleet.vehicles[3].kind`). The longest name wins. */
+  partAt(stepIndex: number, path: string): FormPart | undefined {
+    let best: FormPart | undefined;
+    for (const part of this.plan.steps[stepIndex]?.parts ?? []) {
+      if (FormWizard.segmentsOf(part.input, path) && (!best || part.input.length > best.input.length)) best = part;
+    }
+    return best;
+  }
+
+  /** The field at a place in an input of a step (default: its first input). List indexes are skipped. A field name with a dot is found too. */
+  fieldAt(stepIndex: number, segments: Segment[], input?: string): FormField | undefined {
+    const step = this.plan.steps[stepIndex];
+    let f: FormField | undefined = (input === undefined ? step?.parts[0] : step?.parts.find((p) => p.input === input))?.root;
     const names = segments.filter((x): x is string => typeof x === 'string');
     for (let i = 0; f && i < names.length; ) {
       // the engine path splits at every dot, so a field `a.b` arrives as two names
@@ -574,9 +684,9 @@ export class FormWizard {
 
   /** An engine message for a field, with the label of the field in place of its path in the model. */
   fieldMessage(stepIndex: number, path: string, message: string): string {
-    const step = this.plan.steps[stepIndex];
-    const segments = step ? FormWizard.segmentsOf(step.input, path) : null;
-    const field = segments ? this.fieldAt(stepIndex, segments) : undefined;
+    const part = this.partAt(stepIndex, path);
+    const segments = part ? FormWizard.segmentsOf(part.input, path) : null;
+    const field = part && segments ? this.fieldAt(stepIndex, segments, part.input) : undefined;
     if (!field || !field.label) return message;
     return message.split(`The input "${path}"`).join(`"${field.label}"`).split(`"${path}"`).join(`"${field.label}"`);
   }
@@ -596,34 +706,46 @@ export class FormWizard {
     const byLabel = new Map<string, string[]>();
     const other: string[] = [];
     if (!step) return { byLabel, other };
+    /** A field of an input that is on more than one page (`only`) belongs to the page that shows it. */
+    const shows = (part: FormPart, segments: Segment[] | null) => !part.only || (!!segments && typeof segments[0] === 'string' && part.only.includes(segments[0]));
+    /** A problem of a whole input with `only` pages goes to its first page. */
+    const firstPage = (input: string) => this.plan.steps.findIndex((st) => st.parts.some((p) => p.input === input)) === stepIndex;
     for (const issue of this.evaluation.issues) {
       if (issue.severity !== 'error' || !issue.code.startsWith('INPUT')) continue;
       // For an input of an imported model the engine gives the name inside that model and the name of the import apart.
       const importName = (issue as { importName?: string }).importName;
       const local = issue.elementName ?? '';
       const qualified = importName ? `${importName}.${local}` : local;
-      if (qualified !== step.input && local !== step.input) continue;
+      const part = step.parts.find((p) => p.input === qualified) ?? step.parts.find((p) => p.input === local);
+      if (!part) continue;
       // The engine says where the problem is. The message text is not searched.
-      const path = issue.path && importName && qualified === step.input && (issue.path === local || issue.path.startsWith(local + '.') || issue.path.startsWith(local + '[')) ? importName + '.' + issue.path : issue.path;
+      const path = issue.path && importName && qualified === part.input && (issue.path === local || issue.path.startsWith(local + '.') || issue.path.startsWith(local + '[')) ? importName + '.' + issue.path : issue.path;
+      const segments = path ? FormWizard.segmentsOf(part.input, path) : null;
+      if (part.only && (segments && segments.length ? !shows(part, segments) : !firstPage(part.input))) continue;
       if (path) byLabel.set(path, [...(byLabel.get(path) ?? []), issue.message]);
       else other.push(issue.message);
     }
     // Fields that the sidecar marks as required and that have no value.
     const text = labelsOf(this.sidecar).required;
-    const add = (segments: Segment[]) => {
-      const label = FormWizard.engineLabel(step.input, segments);
-      if (!byLabel.has(label)) byLabel.set(label, [text]);
-    };
-    const walk = (f: FormField, value: unknown, segments: Segment[]) => {
-      if (f.list) {
-        const items = Array.isArray(value) ? value : [];
-        if (f.required && !items.length) add(segments);
-        items.forEach((item, i) => walk({ ...f, list: false, required: undefined }, item, [...segments, i]));
-      } else if (f.kind === 'group') {
-        for (const c of f.children) walk(c, isObj(value) && has(value, c.name) ? value[c.name] : undefined, [...segments, c.name]);
-      } else if (f.required && (value === null || value === undefined || (typeof value === 'string' && !value.trim()))) add(segments);
-    };
-    walk(step.root, has(this.values, step.input) ? this.values[step.input] : undefined, []);
+    for (const part of step.parts) {
+      const add = (segments: Segment[]) => {
+        const label = FormWizard.engineLabel(part.input, segments);
+        if (!byLabel.has(label)) byLabel.set(label, [text]);
+      };
+      const walk = (f: FormField, value: unknown, segments: Segment[]) => {
+        if (f.list) {
+          const items = Array.isArray(value) ? value : [];
+          if (f.required && !items.length) add(segments);
+          items.forEach((item, i) => walk({ ...f, list: false, required: undefined }, item, [...segments, i]));
+        } else if (f.kind === 'group') {
+          for (const c of f.children) {
+            if (!segments.length && !shows(part, [c.name])) continue;
+            walk(c, isObj(value) && has(value, c.name) ? value[c.name] : undefined, [...segments, c.name]);
+          }
+        } else if (f.required && (value === null || value === undefined || (typeof value === 'string' && !value.trim()))) add(segments);
+      };
+      walk(part.root, has(this.values, part.input) ? this.values[part.input] : undefined, []);
+    }
     return { byLabel, other };
   }
 
@@ -735,17 +857,25 @@ export class FormWizard {
 
     const inputs = this.plan.steps.map((step) => {
       const rows: { label: string; value: string; depth: number }[] = [];
-      const walk = (f: FormField, value: unknown, depth: number, label = f.label) => {
+      const walk = (f: FormField, value: unknown, depth: number, label = f.label, only?: string[]) => {
         if (f.list && Array.isArray(value)) {
           rows.push({ label, value: value.length ? '' : '—', depth });
           value.forEach((item, i) => walk({ ...f, list: false }, item, depth + 1, `${i + 1}`));
         } else if (f.kind === 'group') {
           if (f.path !== 'value' || label !== f.label) rows.push({ label, value: '', depth });
           const d = f.path === 'value' && label === f.label ? depth : depth + 1;
-          for (const c of f.children) walk(c, isObj(value) && has(value, c.name) ? value[c.name] : undefined, d);
+          for (const c of f.children) if (!only || only.includes(c.name)) walk(c, isObj(value) && has(value, c.name) ? value[c.name] : undefined, d);
         } else rows.push({ label, value: this.showValue(f, value), depth });
       };
-      walk(step.root, has(this.values, step.input) ? this.values[step.input] : undefined, 0);
+      // A page with more than one input: a line with the title of each input, and its fields below it.
+      const several = step.parts.length > 1;
+      for (const part of step.parts) {
+        const value = has(this.values, part.input) ? this.values[part.input] : undefined;
+        if (several && part.root.kind === 'group' && !part.root.list) {
+          rows.push({ label: part.title, value: '', depth: 0 });
+          walk(part.root, value, 1, part.root.label, part.only);
+        } else walk(part.root, value, 0, several ? part.title : part.root.label, part.only);
+      }
       return { title: step.title, rows };
     });
 
@@ -806,8 +936,10 @@ export class FormWizard {
     const s = this.sidecar;
     const L = labelsOf(s);
     const steps = this.plan.steps.map((step) => {
-      const fields = step.root.kind === 'group' && !step.root.list ? step.root.children : [];
-      const names = fields.map((f) => this.lower(f.label));
+      const names = step.parts.flatMap((part) => {
+        const fields = part.root.kind === 'group' && !part.root.list ? part.root.children.filter((f) => !part.only || part.only.includes(f.name)) : null;
+        return fields ? fields.map((f) => this.lower(f.label)) : step.parts.length > 1 ? [this.lower(part.title)] : [];
+      });
       const shown = names.length > 5 ? [...names.slice(0, 4), fillWords(L.more, { count: names.length - 4 })] : names;
       return { title: step.title, needs: step.intro ?? (shown.length ? upperFirst(sentenceList(shown, L.and)) : '') };
     });
@@ -874,14 +1006,12 @@ export class FormWizard {
   stepSummary(stepIndex: number): string {
     const step = this.plan.steps[stepIndex];
     if (!step) return '';
-    const value = has(this.values, step.input) ? this.values[step.input] : undefined;
-    const root = step.root;
-    const line = (f: FormField, v: unknown): string => {
+    const line = (f: FormField, v: unknown, only?: string[]): string => {
       if (f.list) return Array.isArray(v) && v.length ? countOf(v.length, f.itemName ?? this.lower(f.label), this.lower(f.label)) : '';
-      if (f.kind === 'group') return f.children.map((c) => line(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined)).filter(Boolean).join(' · ');
+      if (f.kind === 'group') return f.children.filter((c) => !only || only.includes(c.name)).map((c) => line(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined)).filter(Boolean).join(' · ');
       return this.prettyValue(f, v);
     };
-    return line(root, value);
+    return step.parts.map((part) => line(part.root, has(this.values, part.input) ? this.values[part.input] : undefined, part.only)).filter(Boolean).join(' · ');
   }
 
   /**
@@ -892,17 +1022,23 @@ export class FormWizard {
   inputDisplay(stepIndex: number, pretty = true): unknown {
     const step = this.plan.steps[stepIndex];
     if (!step) return null;
-    const walk = (f: FormField, v: unknown): unknown => {
+    const put = (out: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(out, key, { value, enumerable: true, writable: true, configurable: true });
+    const walk = (f: FormField, v: unknown, only?: string[]): unknown => {
       if (f.list) return Array.isArray(v) ? v.map((item) => walk({ ...f, list: false }, item)) : [];
       if (f.kind === 'group') {
         const out: Record<string, unknown> = {};
-        for (const c of f.children) Object.defineProperty(out, c.label, { value: walk(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined), enumerable: true, writable: true, configurable: true });
+        for (const c of f.children) if (!only || only.includes(c.name)) put(out, c.label, walk(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined));
         return out;
       }
       const text = pretty ? this.prettyValue(f, v) : this.showValue(f, v);
       return text === '' ? null : text;
     };
-    return walk(step.root, has(this.values, step.input) ? this.values[step.input] : undefined);
+    const valueOf = (part: FormPart) => walk(part.root, has(this.values, part.input) ? this.values[part.input] : undefined, part.only);
+    if (step.parts.length === 1) return valueOf(step.parts[0]);
+    // More than one input: a group by the title of each input.
+    const out: Record<string, unknown> = {};
+    for (const part of step.parts) put(out, part.title, valueOf(part));
+    return out;
   }
 
   // ------------------------------------------------------------------ numbers of results
