@@ -51,6 +51,12 @@ describe('navigation in a guided sidecar', () => {
     expect(parts([{ stages: ['Scope', 'Handover', 'Requirements', 'Designs', 'Comparison'] }])).toEqual([expect.stringMatching(/^navigation\.parts\[0\]\.title: /)]);
   });
 
+  it('needs a title of its own for each part', () => {
+    expect(problemsOf({ parts: [{ title: 'A', stages: ['Scope', 'Handover', 'Requirements'] }, { title: 'A', stages: ['Designs', 'Comparison'] }] })).toEqual([
+      ['navigation.parts[1].title', 'The title "A" is already the title of another part. Give each part its own title.'],
+    ]);
+  });
+
   it('allows one repeat, on the part that adds the designs, with only {kind} and {id}', () => {
     const stages = ['Scope', 'Handover', 'Requirements', 'Designs', 'Comparison'];
     expect(problemsOf({ parts: [{ title: 'A', stages: stages.slice(0, 4), repeat: {} }, { title: 'B', stages: ['Comparison'], repeat: {} }] })).toEqual([

@@ -477,12 +477,17 @@ function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
   const stages: string[] = [];
   for (const q of defs) if (typeof q.stage === 'string' && !stages.includes(q.stage)) stages.push(q.stage);
   const placed = new Map<string, string>();
+  const titles = new Set<string>();
   let repeats = 0;
   parts.forEach((part, i) => {
     const p = `navigation.parts[${i}]`;
     if (!isObj(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe(part)}.`);
     c.unknownKeys(part, ['title', 'stages', 'repeat'], p);
     const title = c.text(part, 'title', p);
+    if (title !== undefined) {
+      if (titles.has(title)) c.error(`${p}.title`, `The title "${title}" is already the title of another part. Give each part its own title.`);
+      titles.add(title);
+    }
     const own = c.textList(part, 'stages', p) ?? [];
     for (const [j, stage] of own.entries()) {
       if (questions && !stages.includes(stage)) c.error(`${p}.stages[${j}]`, `"${stage}" is not a stage of a question. The stages are: ${quote(stages)}.`);

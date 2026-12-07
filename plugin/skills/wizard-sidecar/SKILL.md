@@ -56,7 +56,7 @@ existing sidecar has `model.intakeDecision`). For guided mode, start from the ex
 from the reference that `get_wizard_sidecar` returns: do not write one from memory. In a guided
 question, let `title` name the design and the check with `{design}` and `{check}`, for example
 `Can the {design} meet the check “{check}”?`: a loop then does not show the same title many times.
-Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part),
+Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
 
 ## Form mode

@@ -672,12 +672,12 @@ navigation:
 |---|---|
 | `style` | `outline` (default): the route outline. `none`: no outline; the question is in one column. |
 | `progress` | The text above the question. `parts` (default): the part and the design, "Designs · File export (c1)". `answers`: "First question", "1 answer so far", "14 answers so far". `model`: "About 9 questions left", from `progress.remaining` of the intake decision (see below); without it, the text of `parts`. `none`: no text. No setting shows "Step 4 of 7", because that number can change. |
-| `parts` | The parts of the outline, in this order. Each part has a `title` and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part. |
+| `parts` | The parts of the outline, in this order. Each part has a `title` (its own: no two parts can have the same title) and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part. |
 | `parts[].repeat` | Only on one part: the part that adds the designs. `title` is the name of each design, with `{kind}` (the label from `candidateKinds`) and `{id}` (for example `c1`). The default is `{kind} ({id})`. The name shows in the outline, above the question, in `{design}`, in the options of the model and in the record. Use `{id}` when two designs can have the same kind. |
 
 With `progress: model`, the intake decision can return `progress: {remaining: 9}`: the number of questions that it expects still to ask, with the question on the page. The wizard shows "About 9 questions left", and "Probably the last question" for 1. The number is the estimate of the model: the wizard does not check it. A `progress` that is not a context with a number of 0 or more stops the wizard, as other faults of the result do.
 
-The check gives an error for a stage that is in no part, in two parts, or that no question has; for a second `repeat`; and for a style or progress that a guided wizard does not have. It gives a warning for another name in braces in `repeat.title`, and for `repeat` on a part that adds no design.
+The check gives an error for a stage that is in no part, in two parts, or that no question has; for two parts with the same title; for a second `repeat`; and for a style or progress that a guided wizard does not have. It gives a warning for another name in braces in `repeat.title`, and for `repeat` on a part that adds no design.
 
 ### trace
 

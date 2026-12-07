@@ -269,7 +269,7 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
       doc: 'The parts of the route outline, in order. Each stage of the questions must be in exactly one part.',
       kind: 'list',
       item: map('One part of the route outline.', {
-        title: need('The name of the part.'),
+        title: need('The name of the part. Each part has its own title.'),
         stages: { doc: 'The stages of the questions that belong to this part.', kind: 'list', required: true, item: text('The stage of one or more questions.') },
         repeat: map('Only on the part that adds the designs: how each design is named.', {
           title: text('The name of each design, with {kind} and {id}. Default: {kind} ({id}).'),
