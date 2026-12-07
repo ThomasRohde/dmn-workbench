@@ -15391,7 +15391,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.5.1";
+var ENGINE_VERSION = "1.6.0";
 
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);
@@ -16546,7 +16546,7 @@ function sentence(name) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.5.1";
+var WIZARD_VERSION = "1.6.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;

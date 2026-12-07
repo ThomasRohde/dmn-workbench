@@ -399,7 +399,8 @@ const hitPolicies = [
             <p>A wizard is a questionnaire that asks for the inputs and gives the result with the reasons. The model gives the steps and the fields. A small YAML file adds the wording. “Build HTML file” makes one HTML file that runs alone, with the engine inside.</p>
             <ul class="ticks">
               <li>Open the HTML file in a browser. It needs no server, so you can send it by e-mail</li>
-              <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page</li>
+              <li>A host page can also embed the wizard and get the answers. To save the answers is the work of that host page. <a href={`${repo}/blob/main/docs/wizard-embedding.md`}>What the host page must allow</a></li>
+              <li>For a host that forbids inline scripts, such as SharePoint, a build puts the scripts in two files of their own. The command <code>dmn-wizard</code> builds a wizard without the workbench</li>
               <li>The built-in words are in English, Danish, Swedish, Norwegian or German</li>
               <li>The user copies a decision record at the end</li>
               <li>The preview is the real wizard. It runs on the model and the wording as they are now</li>

@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-07
+
 ### Changed
 
 - **The same files give the same wizard file.** The build time in a built wizard (`meta.builtAt`) was the
