@@ -4,7 +4,109 @@ This document is for the person who puts a built wizard into a page of another s
 SharePoint Online web part or a Microsoft Teams tab. It says what the wizard needs from that page,
 and how to build the files for it.
 
-The format of the sidecar is in [wizard-sidecar.md](wizard-sidecar.md).
+The format of the sidecar is in [wizard-sidecar.md](wizard-sidecar.md). The compiler and the command
+`dmn-wizard` are in [wizard-compiler.md](wizard-compiler.md).
+
+## In short
+
+1. Show the wizard in an `<iframe sandbox="allow-scripts">`. Give the frame its content with `srcdoc` or
+   with `src`.
+2. When the host page forbids inline scripts (SharePoint Online), build with external scripts and give
+   the full address of the script files.
+3. For Submit, listen for the message in the parent page, check `event.source`, and answer with the
+   target `'*'`.
+
+## What the frame must allow
+
+```html
+<iframe sandbox="allow-scripts" srcdoc="…" title="Loan pre-approval"></iframe>
+```
+
+| Sandbox flag | Is it needed? |
+|---|---|
+| `allow-scripts` | Yes. The wizard is a program. Without it the frame shows "This guide needs JavaScript". |
+| `allow-forms` | No. The wizard moves between its steps with button clicks, not with a form submit. A wizard that was built before version 0.6.0 needed it: without it, that wizard stayed on step 1, and the browser console said that a form submission was blocked. If you see that, build the wizard again with a current version. The flag does no harm. |
+| `allow-popups` | No. The wizard shows no links and opens no window. |
+| `allow-same-origin` | No, and do not give it together with `allow-scripts` for content from your own origin: the content could then take its own sandbox away. The wizard is made to run without an origin. |
+| `allow-downloads`, `allow-modals` | No. See the next part. |
+
+The wizard needs nothing else from the frame: no `allow` attribute, no network, no storage, no cookies.
+
+## What is off in a sandboxed frame
+
+A sandboxed frame without `allow-same-origin` has no origin. The wizard sees that and turns off what the
+browser would block, so that the user gets no button that fails.
+
+| Function | In its own tab | In a sandboxed frame |
+|---|---|---|
+| Copy | Copies the record to the clipboard. | Shows the record in a text field, selected, for Ctrl C. |
+| Download | Saves the record as a Markdown file. | Shows the same text field, with a note. |
+| Print (with `print` in `export.explicitActions`) | Opens the print dialog. | The button is off, with a note. |
+| Submit (with `export.submit`) | The button is off, with a note: there is no page to send to. | Works. |
+| The answers | Kept only while the page is open. | The same. The wizard saves nothing. |
+
+So in a sandboxed frame, Submit is the way to keep the result: the parent page saves it.
+
+## The size of the frame
+
+The wizard fills its frame and scrolls inside it. It does not tell the parent page how high it is. Give
+the frame a fixed height (for example 700 pixels), or the height of the window. At a width below 600
+pixels the wizard uses its layout for a narrow screen.
+
+## Get the result: Submit
+
+With `export.submit` in the sidecar (or in `sidecarOverrides` at build time), the result page has a Submit
+button. The wizard then posts a message to the parent page, and waits for the answer. The message, the
+answer and their JSON Schemas are in [wizard-sidecar.md](wizard-sidecar.md), part "Submit".
+
+Three rules for the parent page:
+
+- **Check `event.source`, not `event.origin`.** The origin of a sandboxed frame is the text `"null"`, which
+  every sandboxed frame has. So the origin says nothing. Compare `event.source` with the window of your
+  frame (`frame.contentWindow`).
+- **Answer with the target `'*'`.** A frame without an origin cannot be named as a target.
+- **Do not save the same `id` twice.** When the user tries again after an error or a late answer, the
+  message has the same `id`.
+
+```js
+const frame = document.querySelector('iframe');
+window.addEventListener('message', async (event) => {
+  if (event.source !== frame.contentWindow) return;          // not from our frame
+  const m = event.data;
+  if (m?.type !== 'dmn-wizard:submit' || m.version !== 1) return;
+  try {
+    await save(m);                                           // your code; m.fields has the types and the labels
+    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: true }, '*');
+  } catch (e) {
+    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: false, message: String(e.message ?? e) }, '*');
+  }
+});
+```
+
+- `export.submit.targetOrigin` is the origin of the parent page, for example
+  `https://example.sharepoint.com`. The browser gives the message only to a parent page of that origin.
+  Use `'*'` only when the result may go to any page that embeds the wizard.
+- The wizard waits 15 seconds for the answer. When your save is slower, set `export.submit.timeoutMs`.
+- To see the message without the real page, use Preview in the workbench.
+
+## The Content-Security-Policy
+
+A built wizard has a policy of its own, in a `<meta>` element: nothing may load from anywhere
+(`default-src 'none'`), and only its own two scripts and its own style may run or apply. This policy is
+strict by design. The wizard cannot load a script, an image or a font from a network, and it cannot send
+a form or make a request.
+
+The policy of the host page counts too. A frame with `srcdoc` takes over the policy of the page around
+it, and both policies must allow a thing. This is why a host that forbids inline scripts needs the build
+of the next part.
+
+| The host page | Build |
+|---|---|
+| Allows inline scripts in frames, or loads the wizard with `src` from a place with no such rule | The normal build: one file. |
+| Forbids inline scripts (SharePoint Online) | External scripts, with the full address of the script files. |
+
+The style of the wizard is inline, in one `<style>` element. A host that also forbids inline styles would
+block it. SharePoint Online does not do that today.
 
 ## A build without inline scripts
 
