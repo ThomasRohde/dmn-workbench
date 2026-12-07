@@ -660,6 +660,20 @@ try {
       await shot(p, 'tips-form-field-1280', false);
       await p.keyboard.press('Escape');
     });
+    await step('tips: a field that fills a low window keeps its tip inside the window', async () => {
+      const field = p.locator('[data-field="Loan request.rate"]');
+      await p.setViewportSize({ width: 1280, height: 120 });
+      await field.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 16));
+      const zone = await field.boundingBox();
+      assert.ok(zone.y < 30 && zone.y + zone.height > 80, `the field fills most of the window (${zone.y}-${zone.y + zone.height})`);
+      await field.locator('.wz-label-row .wz-tip-btn').click();
+      const tipBox = await bubble.boundingBox();
+      assert.ok(tipBox.y >= 0 && tipBox.y + tipBox.height <= 120, `the tip (${tipBox.y}-${tipBox.y + tipBox.height}) is inside the window`);
+      const button = await field.locator('.wz-label-row .wz-tip-btn').boundingBox();
+      assert.ok(tipBox.y >= button.y + button.height || tipBox.y + tipBox.height <= button.y, 'the tip does not cover the "?"');
+      await p.keyboard.press('Escape');
+      await p.setViewportSize({ width: 1280, height: 900 });
+    });
     await step('tips: a choice with radio buttons has its own "?", and the result too', async () => {
       await p.locator('.wz-input').nth(0).fill('900000');
       await p.locator('.wz-input').nth(1).fill('0.05');

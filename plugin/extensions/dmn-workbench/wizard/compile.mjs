@@ -16973,7 +16973,7 @@ function lookShape(d, c, guided) {
   if (!look) return;
   c.unknownKeys(look, ["help"], "look");
   const help = c.text(look, "help", "look", false);
-  if (help && !HELP_PLACES.includes(help)) c.error("look.help", `"${help}" is not a place for the help. Use ${HELP_PLACES.join(", ")}.`);
+  if (help && !HELP_PLACES.includes(help)) c.error("look.help", `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === "panel" && !guided) c.warn("look.help", 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
 }
 function glossaryShape(d, c) {

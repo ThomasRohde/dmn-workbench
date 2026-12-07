@@ -93,6 +93,8 @@ function listen() {
 
 const GAP = 6;
 const MARGIN = 8;
+/** The lowest height of a tip that has too little room: it scrolls inside itself. */
+const MIN_ROOM = 96;
 
 /** Puts the tip above or below its zone, inside the window. */
 function place(open: OpenTip) {
@@ -104,23 +106,28 @@ function place(open: OpenTip) {
   const vw = document.documentElement.clientWidth || window.innerWidth;
   const vh = window.innerHeight;
   const b = button.getBoundingClientRect();
-  const z = (open.zone?.() ?? button).getBoundingClientRect();
-  const top = Math.min(z.top, b.top);
-  const bottom = Math.max(z.bottom, b.bottom);
   // the full height is measured with no limit: keep the place where the user scrolled to in the tip
   const scrolled = bubble.scrollTop;
   bubble.style.maxHeight = '';
   const width = Math.min(bubble.offsetWidth || 320, vw - 2 * MARGIN);
   const height = bubble.offsetHeight;
-  const below = vh - bottom - GAP - MARGIN;
-  const above = top - GAP - MARGIN;
+  /** The room above and below a part of the page (and the "?"). */
+  const roomOf = (z: DOMRect) => {
+    const top = Math.min(z.top, b.top);
+    const bottom = Math.max(z.bottom, b.bottom);
+    return { top, bottom, below: vh - bottom - GAP - MARGIN, above: top - GAP - MARGIN };
+  };
+  let r = roomOf((open.zone?.() ?? button).getBoundingClientRect());
+  // A zone that fills the window (a tall field) leaves no room on either side: then the tip only keeps clear of the "?".
+  if (Math.max(r.below, r.above) < Math.min(height, MIN_ROOM)) r = roomOf(b);
   const first = open.prefer ?? 'below';
   let side: 'below' | 'above' = first;
-  if ((first === 'below' ? below : above) < height) side = (first === 'below' ? above : below) >= height ? (first === 'below' ? 'above' : 'below') : below >= above ? 'below' : 'above';
-  const room = side === 'below' ? below : above;
-  if (room < height) bubble.style.maxHeight = `${Math.max(room, 96)}px`;
-  const shown = Math.min(height, Math.max(room, 96));
-  const y = side === 'below' ? bottom + GAP : top - GAP - shown;
+  if ((first === 'below' ? r.below : r.above) < height) side = (first === 'below' ? r.above : r.below) >= height ? (first === 'below' ? 'above' : 'below') : r.below >= r.above ? 'below' : 'above';
+  const room = side === 'below' ? r.below : r.above;
+  const shown = Math.min(height, Math.max(room, MIN_ROOM), vh - 2 * MARGIN);
+  if (shown < height) bubble.style.maxHeight = `${shown}px`;
+  // never outside the window, also when there is too little room
+  const y = Math.max(MARGIN, Math.min(side === 'below' ? r.bottom + GAP : r.top - GAP - shown, vh - MARGIN - shown));
   // the middle of the tip at the "?", but inside the window
   const x = Math.max(MARGIN, Math.min(b.left + b.width / 2 - width / 2, vw - width - MARGIN));
   bubble.style.top = `${Math.round(y)}px`;
