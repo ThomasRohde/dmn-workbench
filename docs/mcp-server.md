@@ -32,15 +32,15 @@ prompts. It does not get change notes (see "Resources").
 | Change notes | A client can listen (`subscriptions/listen`) for changes of a resource. The server sends a note when the page reports a change. Notes of a burst go out as one. | The client knows when its copy of the model is old. |
 | Prompts | Six ready-made requests: `explain_decision`, `find_gaps`, `why_failed`, `add_limit_tests`, `build_model` and `write_wizard`. | The page has no request buttons with this host. The client offers the requests in their place. |
 | Instructions | The rules for an assistant go with the description of the server: read first, a change is always a proposal, do not edit the files on disk. | The assistant knows the rules before its first call. |
-| Skills | The six skills (see below), with the Skills extension of MCP and with the tool `read_skill`. | The assistant gets the same guides as the Copilot agent gets from the plugin. |
+| Skills | The seven skills (see below), with the Skills extension of MCP and with the tool `read_skill`. | The assistant gets the same guides as the Copilot agent gets from the plugin. |
 
 ## Skills
 
-A skill is a guide for an assistant: a folder with a file `SKILL.md`. The server gives six skills:
-`dmn-workbench` (drive the workbench), `policy-to-dmn`, `dmn-modeling`, `feel`, `dmn-tests` and
-`wizard-sidecar`.
+A skill is a guide for an assistant: a folder with a file `SKILL.md`. The server gives seven skills:
+`dmn-workbench` (drive the workbench), `policy-to-dmn`, `dmn-modeling`, `feel`, `dmn-tests`,
+`wizard-sidecar` and `executive-description` (describe the open model for executives).
 
-- Five are the skills of the Copilot plugin, from `plugin/skills`. Their text fits every host.
+- Six are the skills of the Copilot plugin, from `plugin/skills`. Their text fits every host.
 - `dmn-workbench` has an edition for an MCP client, in `packages/host-mcp/skills`. The skill of the
   plugin says how to open the Copilot canvas. This edition says that the user opens a folder in the
   program, and it names the prompts and the resources. A test checks that the list of actions and

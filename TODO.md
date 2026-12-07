@@ -19,7 +19,7 @@ Release from 1.3.0 on: merge a version pull request. When the checks of `main` p
 Thomas (7 December 2026): support the Claude desktop app, as the Copilot app and the ChatGPT app. Study:
 https://claude.ai/artifact/LXchejV6z9jX4rXJeS6zbM (project file `design/claude-desktop-host-study.html`). Done:
 `packages/host-chatgpt` is `packages/host-chat` and builds both hosts; the release has
-`dmn-workbench-claude-v<VERSION>.mcpb`; the repository is a Claude plugin marketplace with the six skills
+`dmn-workbench-claude-v<VERSION>.mcpb`; the repository is a Claude plugin marketplace with the seven skills
 (`claude-plugin`, a checked copy); docs in `docs/claude-desktop.md`.
 
 - Thomas checked a test build in the real Claude desktop app on Windows (7 December 2026): the page shows, the

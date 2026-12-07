@@ -6,6 +6,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A skill that describes the open model for executives: `executive-description`.** Ask the assistant to
+  describe the model for the board or for senior managers. It reads the full model with the actions and writes
+  complete prose in British English, in the style of ASD-STE100 Simplified Technical English: what the model
+  decides, what it must know, how it decides, where the rules come from, the assumptions, how the model is
+  checked, and the points that need an owner. It uses no DMN words and changes nothing in the model. The
+  Copilot plugin, the Claude plugin and the MCP server (thus the desktop app, the ChatGPT plugin and the
+  Claude extension) have it. A sample is in `examples/psd2-sca-exemptions/executive-description.md`.
+
 ## [1.4.0] - 2026-12-07
 
 The workbench now supports the Claude desktop app, as a preview (see `docs/stability.md` and

@@ -154,7 +154,7 @@ ready-made requests from the canvas.
 
 ## Install it as a Copilot plugin, with the skills
 
-The folder `plugin` is a Copilot plugin. It has the extension (the canvas) and six skills. A skill
+The folder `plugin` is a Copilot plugin. It has the extension (the canvas) and seven skills. A skill
 is a text that tells the Copilot agent how to do one kind of work. With the skills, the agent knows
 how to drive the canvas and how to write each kind of file.
 
@@ -166,6 +166,7 @@ how to drive the canvas and how to write each kind of file.
 | `feel` | To write FEEL: expressions, the cells of a decision table, the usual mistakes. |
 | `dmn-tests` | To write test cases in `name.tests.yaml`. |
 | `wizard-sidecar` | To write the wizard sidecar `name.wizard.yaml` and to build the wizard. |
+| `executive-description` | To describe the open model for executives and other readers who do not know DMN: complete prose in British English, in the style of ASD-STE100 Simplified Technical English. See the [sample](examples/psd2-sca-exemptions/executive-description.md). |
 
 The repository is also a plugin marketplace with this one plugin (`.github/plugin/marketplace.json`).
 To install the plugin, use the Copilot command line:

@@ -52,8 +52,8 @@ describe('the plugin file', () => {
 });
 
 describe('each skill', () => {
-  it('there are the six skills', () => {
-    expect(skillNames).toEqual(['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'feel', 'policy-to-dmn', 'wizard-sidecar']);
+  it('there are the seven skills', () => {
+    expect(skillNames).toEqual(['dmn-modeling', 'dmn-tests', 'dmn-workbench', 'executive-description', 'feel', 'policy-to-dmn', 'wizard-sidecar']);
   });
   it.each(skillNames)('%s has a name that is its folder, and a description that says when to use it', name => {
     const head = /^---\nname: (.+)\ndescription: (.+)\n---\n/.exec(skill(name));
@@ -143,6 +143,25 @@ describe('the skill wizard-sidecar', () => {
     const sidecarText = blocks(skill('wizard-sidecar'), 'yaml')[0];
     const checked = validateWizard({ sidecarText, xml: sample('loan-pre-approval.dmn'), fileName: 'loan-pre-approval.dmn' }, engine as unknown as EngineApi);
     expect(checked.problems).toEqual([]);
+  });
+});
+
+describe('the skill executive-description', () => {
+  const text = skill('executive-description');
+  it('has the nine parts of the description, and the rules of the language', () => {
+    for (const part of ['In brief', 'What the model decides', 'What the model must know', 'How the model decides', 'Where the rules come from', 'Assumptions and limits', 'How the model is checked', 'Points for your attention', 'Words used']) expect(text).toContain(`**${part}.**`);
+    expect(text).toContain('British English');
+    expect(text).toContain('ASD-STE100');
+  });
+  it('reads the model with the actions and changes nothing', () => {
+    for (const action of ['get_model_summary', 'get_neighbourhood', 'get_element', 'get_data_types', 'get_coverage', 'validate_model']) expect(text).toContain('`' + action + '`');
+    expect(text).toContain('no `propose_change`');
+  });
+  it('the skill dmn-workbench points to it, and the sample has its nine parts', () => {
+    expect(skill('dmn-workbench')).toContain('`executive-description`');
+    const sample = read('examples/psd2-sca-exemptions/executive-description.md');
+    const parts = [...sample.matchAll(/^## (.+)$/gm)].map(match => match[1]);
+    expect(parts).toEqual(['In brief', 'What the model decides', 'What the model must know', 'How the model decides', 'Where the rules come from', 'Assumptions and limits', 'How the model is checked', 'Points for your attention', 'Words used']);
   });
 });
 

@@ -26,6 +26,7 @@ The model follows the text **as amended by Regulation 2022/2360**, which applies
 | `psd2-sca-exemptions.docs.html` | The documentation export of the model |
 | `psd2-sca-exemptions.diagram.svg` | The Map as a picture |
 | `clause-list.md` | Each clause of the text, and where it is in the model |
+| `executive-description.md` | A description of the model for executives, as the skill `executive-description` gives it |
 
 ## First steps
 

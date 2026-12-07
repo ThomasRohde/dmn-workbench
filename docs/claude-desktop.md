@@ -26,7 +26,7 @@ start it again, and open the workbench in a new chat: an old chat keeps the page
 
 ### 2. The skills (optional)
 
-The extension gives its six guides to Claude through the tool `read_skill`. To have them as Claude skills
+The extension gives its seven guides to Claude through the tool `read_skill`. To have them as Claude skills
 too, also in Cowork and Claude Code:
 
 1. Open **Customize**, **Plugins**.

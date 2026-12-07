@@ -87,6 +87,7 @@ const skills = [
   ['dmn-tests', 'To write test cases in the tests file.'],
   ['policy-to-dmn', 'To make a model from a policy text, with a link from each rule to its clause.'],
   ['wizard-sidecar', 'To write the wizard sidecar and to build the wizard.'],
+  ['executive-description', 'To describe the open model for executives, in plain British English.'],
 ];
 const hitPolicies = [
   ['U', 'Unique', 'Only one rule can match.'],
@@ -508,7 +509,7 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
           <div class="way-text">
             <h3>Add the skills</h3>
-            <p>The six skills tell Claude how to model, write FEEL, write test cases and build a model from a policy text. The extension gives them to Claude through its server. To have them as Claude skills too, also in Cowork and Claude Code, open <strong>Customize</strong>, <strong>Plugins</strong>, add the marketplace <code>ThomasRohde/dmn-workbench</code> and install <strong>dmn-workbench</strong>.</p>
+            <p>The seven skills tell Claude how to model, write FEEL, write test cases, build a model from a policy text and describe a model for executives. The extension gives them to Claude through its server. To have them as Claude skills too, also in Cowork and Claude Code, open <strong>Customize</strong>, <strong>Plugins</strong>, add the marketplace <code>ThomasRohde/dmn-workbench</code> and install <strong>dmn-workbench</strong>.</p>
           </div>
         </div>
         <p>The folder of the model is the workspace, as in the ChatGPT plugin. <strong>Save</strong> writes the model, its test cases and its wizard there. Claude can propose changes to all three. You accept or reject each proposal, and only you save.</p>
@@ -553,7 +554,7 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
               <li>The assistant gets the same actions as Copilot has in the canvas</li>
               <li>A change to the open model is a proposal. You accept or reject it in the app</li>
               <li>The assistant can also make a new model file, and it can replace the built wizard file</li>
-              <li>The assistant also gets the six skills and six ready-made requests</li>
+              <li>The assistant also gets the seven skills and six ready-made requests</li>
               <li>The MCP server runs on your computer only. Your assistant may send model data to its provider</li>
             </ul>
             <p class="small">More: <a href={`${repo}/blob/main/docs/desktop-app.md`}>the desktop app</a> and <a href={`${repo}/blob/main/docs/mcp-server.md`}>the MCP server</a>.</p>
@@ -580,8 +581,8 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
         <div class="way">
           <div class="way-text">
             <p class="way-label">Way 1 · recommended</p>
-            <h3>The plugin: the canvas and six skills</h3>
-            <p>The plugin gives the Copilot agent the canvas and six skills. A skill is a text that tells the agent how to do one kind of work. The repository is a plugin marketplace with this one plugin.</p>
+            <h3>The plugin: the canvas and seven skills</h3>
+            <p>The plugin gives the Copilot agent the canvas and seven skills. A skill is a text that tells the agent how to do one kind of work. The repository is a plugin marketplace with this one plugin.</p>
             <p>With the Copilot command line, add the marketplace and then install the plugin. In the app, add the marketplace first. Then open Customize, select “Install plugin” and give the name <code>dmn-workbench@dmn-workbench</code>.</p>
           </div>
           <div class="way-code">
@@ -590,7 +591,7 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
             <span class="cap">2. Install the plugin</span>
             <pre><code>copilot plugin install dmn-workbench@dmn-workbench</code></pre>
           </div>
-          <ul class="skills" aria-label="The six skills of the plugin">
+          <ul class="skills" aria-label="The seven skills of the plugin">
             {skills.map(([name, text]) => <li><code>{name}</code><span>{text}</span></li>)}
           </ul>
         </div>

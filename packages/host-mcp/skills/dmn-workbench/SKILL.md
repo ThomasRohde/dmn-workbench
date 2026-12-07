@@ -188,3 +188,4 @@ Read a skill with the tool `read_skill` before you do that kind of work.
 - `feel`: the FEEL language in this workbench.
 - `dmn-tests`: test cases.
 - `wizard-sidecar`: the wizard and its sidecar file.
+- `executive-description`: describe the open model for executives, in plain British English.
