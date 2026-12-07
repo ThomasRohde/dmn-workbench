@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-07
+
+The assistant can describe a model for executives.
+
 ### Added
 
 - **A skill that describes the open model for executives: `executive-description`.** Ask the assistant to
