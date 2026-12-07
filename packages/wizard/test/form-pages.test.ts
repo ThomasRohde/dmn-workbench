@@ -183,6 +183,27 @@ describe('a part of an input on a page (only)', () => {
     expect(w.next().ok).toBe(false);
   });
 
+  it('a problem of the whole input waits for its last page, so a rule of the type can name a later field', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tPerson">
+        <itemComponent name="age"><typeRef>number</typeRef></itemComponent>
+        <itemComponent name="name"><typeRef>string</typeRef></itemComponent>
+        <typeConstraint><text>?.name != null</text></typeConstraint>
+      </itemDefinition>
+      <inputData id="i" name="Person"><variable name="Person" typeRef="tPerson"/></inputData>
+      <decision id="d" name="Adult"><variable name="Adult"/>
+        <informationRequirement><requiredInput href="#i"/></informationRequirement>
+        <literalExpression><text>Person.age >= 18</text></literalExpression></decision></definitions>`;
+    const w = new FormWizard(api, api.parseDmn(xml).model!, { steps: [{ input: 'Person', only: ['age'] }, { input: 'Person', only: ['name'] }] });
+    w.setValue('Person', ['age'], 40);
+    expect(w.evaluation.issues.some((i) => i.severity === 'error' && i.code.startsWith('INPUT'))).toBe(true);
+    expect(w.next().ok).toBe(true);
+    expect([...w.problemsOf(1).byLabel.keys(), ...w.problemsOf(1).other].length).toBe(1);
+    expect(w.next().ok).toBe(false);
+    w.setValue('Person', ['name'], 'Ann');
+    expect(w.next().ok).toBe(true);
+  });
+
   it('example values of one page fill only the fields of that page', () => {
     const w = new FormWizard(api, fleet(), split);
     w.setExample({ values: { Fleet: { vehicles: [{ id: 'v9' }], drivers: [{ name: 'Bo' }] } } });
