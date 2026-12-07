@@ -6,6 +6,46 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-07
+
+This is the first part of the richer wizard look and sidecar: navigation for long routes and loops.
+
+### Changed
+
+- **A route outline in place of the step bar.** A guided wizard showed "Step 4 of 5" when 18 of 24
+  answers were given, because the bar counted the `stage` names, not the questions. A list of answers
+  and a route map with fixed nodes were below. Now a route outline at the left of the question shows the
+  parts of the route, a group for each design with its checks, and a line for each answer. Each line
+  shows its state: done, the question on the page, not needed, or later. A group shows when a design
+  failed a check. You can open and close a part, and go back to an answer from its line. On a narrow
+  screen, the outline is a button above the question. In print, the outline comes after the record.
+- **`routeMap.title`, `routeMap.boundary`, `routeMap.nodes` and `mapSection` are not used now.** The
+  check gives a warning for them. The outline takes its parts from `stage` and its notes from `trace`.
+
+### Added
+
+- **A question title can name the design and the check.** In a loop, the report example showed the
+  same title "Can this design meet the check?" 12 times. A `title` or `mapLabel` of a guided question
+  can now have `{design}` and `{check}`: "Can the {design} meet the check “{check}”?" shows "Can the
+  File export (c1) meet the check “Delivery window”?". When the title names the design or the check, the
+  page does not show it again below the title, and the record does not add it in brackets. The check
+  gives a warning for another name in braces, and for `{design}` or `{check}` in a question that has no
+  design or check.
+- **The key `navigation` in a guided sidecar.** All its keys are optional:
+  - `style`: `outline` (default) or `none` (the question in one column, with no outline).
+  - `progress`, the text above the question: `parts` (default, "Designs · File export (c1)"),
+    `answers` ("14 answers so far"), `model` ("About 9 questions left", from the model) or `none`.
+  - `parts`: your own parts of the outline, each with a `title` and its `stages`.
+  - `repeat.title` on the part that adds the designs: the name of each design, with `{kind}` and
+    `{id}`. The name shows in the outline, above the question, in `{design}`, in the options and in the
+    record.
+- **Progress from the model.** With `navigation.progress: model`, the intake decision can return
+  `progress: {remaining: 9}`. The wizard shows "About 9 questions left", and "Probably the last
+  question" for 1.
+- **The key `navigation` in a form sidecar**: `style: steps | none` (the step bar) and
+  `progress: steps | none` (the text "Step 2 of 3").
+- New built-in words for these texts in English, Danish, Swedish, Norwegian and German.
+
 ## [1.6.0] - 2026-12-07
 
 ### Changed
