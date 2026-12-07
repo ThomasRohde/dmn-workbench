@@ -132,8 +132,10 @@ Say the modelling words in plain words:
 5. No word from the left column of the table above is in the text.
 6. Read each sentence that has more than 25 words, and make two sentences of it.
 
-When the model has unsaved changes or a proposal that waits, the actions give the model as the user
-sees it. Say in the line below the title that the description is of the model with these changes.
+The actions give the model with its unsaved changes. When the summary shows unsaved changes, say in
+the line below the title that the description includes them. A proposal that waits is not part of
+the model until the user accepts it, and the actions do not give it. When the summary shows such a
+proposal, say in that line that a proposal waits and that the description does not include it.
 
 ## Other skills
 
