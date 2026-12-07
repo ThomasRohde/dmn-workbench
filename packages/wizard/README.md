@@ -251,7 +251,7 @@ The specification is the base. These are the places where this package does some
 | Managed fields | Not said | `set` and `setConstant` cannot write `candidates`; `setCandidate` cannot write `candidateId`; `setCandidateMapValue` cannot write `candidateId` or `kind` |
 | `multiple-or-exclusive` | A list of dynamic options or one fixed choice | The same, and the question must have `choicesFrom` |
 | Option ID clash | Unique across the three sources | Also an error at build time when a fixed ID is an ID in the `labelsFrom` map |
-| `optionIds` without `choicesFrom` | Not said | Rejected, so that offered options are never dropped without notice |
+| `optionIds` without `choicesFrom` | Not said | A list with options is rejected, so that offered options are never dropped without notice. An empty list is the same as no list |
 | `export` | "Supply `explicitActions` as a list" | The block is optional; when present it needs the list. Unknown actions give a warning |
 | `model.formalInputs` | Documents the formal decision's inputs | Optional. A name that the formal decision does not use gives a warning |
 | Design label for `labelsFrom: candidates` | "Looks up the design by ID" | The label is the kind label and the ID: `File export (c1)` |
@@ -277,7 +277,7 @@ of values. The browser test builds it with and without the sidecar.
 
 ## Limits
 
-- The build probes only the first question. Walk the routes with tests, as `test/runtime.test.ts` does for the example.
+- The build probes the first question, and then it walks the routes up to a limit (one option at a time, 100 evaluations). A later question that does not fit gives a warning with the answers that lead to it. This does not prove every route: walk the routes with tests, as `test/runtime.test.ts` does for the example.
 - Nothing is saved between visits (a sandboxed frame has no storage). The answer log in the record can be replayed with `load`.
 - A live preview can keep the answers when it mounts the wizard again: `mountWizard(el, { ..., restore: oldHandle.state() })`. Form values of inputs that are still there are kept. Of a guided answer log, the longest start that still fits is replayed.
 - English words only for the built-in texts, unless `labels` replaces them.

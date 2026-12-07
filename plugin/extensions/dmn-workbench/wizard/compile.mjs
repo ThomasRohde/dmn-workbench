@@ -15391,7 +15391,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.5.0";
+var ENGINE_VERSION = "1.5.1";
 
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);
@@ -16106,6 +16106,7 @@ var RESERVED_NAMES = ["constructor", "prototype", "__proto__"];
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+var clone = (v) => v === void 0 ? v : JSON.parse(JSON.stringify(v));
 function terminalActions(sidecar) {
   return Object.keys(sidecar.results ?? {}).filter((k) => !RESULT_RESERVED_KEYS.includes(k));
 }
@@ -16240,8 +16241,8 @@ function assembleOptions(sidecar, question, input) {
       }
       push({ id, label, source: "dynamic" });
     }
-  } else if (question.optionIds) {
-    problem ??= `the model sent "optionIds" for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question.`;
+  } else if (question.optionIds?.length) {
+    problem ??= `the model sent "optionIds" with ${question.optionIds.length === 1 ? "an option" : "options"} (${question.optionIds.map((id) => `"${id}"`).join(", ")}) for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question, or make the model send no options for it.`;
   }
   fixed("extraChoices");
   if (!options.length) problem ??= `the question "${question.key}" has no options to choose from.`;
@@ -16264,6 +16265,62 @@ function checkAsk(result, sidecar, input) {
     }
   }
   return assembleOptions(sidecar, q, input).problem ?? null;
+}
+function resolveBinding(def, answer) {
+  if (typeof answer === "string") {
+    const choice = (def.choices && has2(def.choices, answer) ? def.choices[answer] : void 0) ?? (def.extraChoices && has2(def.extraChoices, answer) ? def.extraChoices[answer] : void 0);
+    if (choice !== void 0) {
+      if (typeof choice === "object") {
+        return { bind: choice.bind ?? def.bind, value: has2(choice, "value") ? choice.value : answer };
+      }
+      return { bind: def.bind, value: answer };
+    }
+  }
+  return { bind: def.bind, value: answer };
+}
+function setOwn(target, key, value) {
+  if (typeof key !== "string" || RESERVED_NAMES.includes(key)) throw new Error(`"${key}" is a reserved object name and cannot be written.`);
+  Object.defineProperty(target, key, { value: clone(value), enumerable: true, writable: true, configurable: true });
+}
+function applyBinding(input, bind, value, question) {
+  const next = clone(input);
+  const candidate = () => {
+    const c = findCandidate(next, question.candidateId);
+    if (!question.candidateId || !c) throw new Error(`The binding "${bind.op}" needs a design, but the question names ${question.candidateId ? `the unknown design "${question.candidateId}"` : "no design"}.`);
+    return c;
+  };
+  switch (bind.op) {
+    case "set":
+      setOwn(next, bind.field, value);
+      break;
+    case "setConstant":
+      setOwn(next, bind.field, bind.value);
+      break;
+    case "addCandidate": {
+      if (typeof value !== "string") throw new Error('The binding "addCandidate" needs one selected kind.');
+      if (!Array.isArray(next.candidates)) throw new Error('The input has no "candidates" list.');
+      let n = next.candidates.length + 1;
+      while (next.candidates.some((c) => c.candidateId === `c${n}`)) n++;
+      const design = {};
+      setOwn(design, "candidateId", `c${n}`);
+      setOwn(design, "kind", value);
+      next.candidates.push(design);
+      break;
+    }
+    case "setCandidate":
+      setOwn(candidate(), bind.field, value);
+      break;
+    case "setCandidateMapValue": {
+      const c = candidate();
+      if (!question.gateId) throw new Error('The binding "setCandidateMapValue" needs a check ID, but the question names no check.');
+      if (!has2(c, bind.field) || !isObj(c[bind.field])) setOwn(c, bind.field, {});
+      setOwn(c[bind.field], question.gateId, value);
+      break;
+    }
+    default:
+      throw new Error(`"${bind.op}" is not a binding operation.`);
+  }
+  return next;
 }
 
 // ../wizard/src/format.ts
@@ -17089,7 +17146,56 @@ function guidedModelCheck(s, model, engine2, c) {
   }
   if (read.result.question) {
     const bad2 = checkAsk(read.result, s, s.replay.initial);
-    if (bad2) c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad2}`);
+    if (bad2) return c.error(`questions.${read.result.question.key}`, `The first question does not fit the sidecar: ${bad2}`);
+  }
+  walkRoutes(s, evaluate2, c);
+}
+var ROUTE_WALK_LIMIT = 100;
+function walkRoutes(s, evaluate2, c) {
+  const start = JSON.parse(JSON.stringify(s.replay.initial));
+  const queue = [{ input: start, answers: [] }];
+  const seen = /* @__PURE__ */ new Set([JSON.stringify(start)]);
+  const reported = /* @__PURE__ */ new Set();
+  const expanded = /* @__PURE__ */ new Set();
+  const after = (answers) => `After the answers ${answers.join(", ")}`;
+  for (let at = 0; at < queue.length; at++) {
+    const { input, answers } = queue[at];
+    const out = evaluate2(JSON.parse(JSON.stringify(input)));
+    const read = out.problem ? void 0 : readGuidedResult(out.value, s);
+    if (!read?.result) {
+      if (!reported.has("")) c.warn("questions", `${after(answers)}, ${out.problem ? `the model cannot be evaluated: ${out.problem}` : `the result of the model does not fit the sidecar: ${read?.problem}`}`);
+      reported.add("");
+      continue;
+    }
+    const q = read.result.question;
+    if (!q) continue;
+    const bad2 = answers.length ? checkAsk(read.result, s, input) : null;
+    if (bad2) {
+      if (!reported.has(q.key)) c.warn(`questions.${q.key}`, `${after(answers)}, the wizard stops, because the question does not fit the sidecar: ${bad2}`);
+      reported.add(q.key);
+      continue;
+    }
+    const identity = JSON.stringify([q.key, q.candidateId, q.gateId]);
+    if (expanded.has(identity)) continue;
+    expanded.add(identity);
+    const def = s.questions[q.key];
+    for (const o of assembleOptions(s, q, input).options) {
+      if (queue.length >= ROUTE_WALK_LIMIT) break;
+      const answer = def.control === "multiple-or-exclusive" && o.source === "dynamic" ? [o.id] : o.id;
+      let next;
+      try {
+        const { bind, value } = resolveBinding(def, answer);
+        next = applyBinding(input, bind, value, q);
+      } catch (e) {
+        if (!reported.has(`bind ${q.key}`)) c.warn(`questions.${q.key}`, `${answers.length ? `${after(answers)}, the` : "The"} answer "${o.label}" to the question "${q.key}" cannot be used: ${e instanceof Error ? e.message : String(e)}`);
+        reported.add(`bind ${q.key}`);
+        continue;
+      }
+      const key = JSON.stringify(next);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      queue.push({ input: next, answers: [...answers, `"${o.label}" ("${q.key}")`] });
+    }
   }
 }
 function formModelCheck(s, model, engine2, c) {

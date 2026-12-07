@@ -6,6 +6,26 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-07
+
+A guided wizard does not stop on an empty list of options.
+
+### Fixed
+
+- **Guided wizard: `optionIds: []` with a question that has fixed choices.** When the model sent an empty
+  `optionIds` list for a question with `choices` and no `choicesFrom`, the wizard stopped with "the model sent
+  optionIds ... but the sidecar does not take them". An empty list offers no options, so the wizard now
+  shows the fixed choices, as it does when there is no list. A list with options is still refused for such a
+  question, and the message now names the options.
+
+### Changed
+
+- **The wizard check finds questions that do not fit before a user does.** `validate_wizard`, `build_wizard`
+  and the Wizard view checked only the first question. Now the check also walks the routes: it gives each
+  option as the answer, one at a time, up to 100 evaluations of the model. A later question that does not fit
+  the sidecar gives a warning that names the answers that lead to it. The warning does not stop the build.
+- `docs/wizard-sidecar.md` states the rule for `optionIds` and `choicesFrom`.
+
 ## [1.5.0] - 2026-12-07
 
 The assistant can describe a model for executives.

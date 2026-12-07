@@ -465,7 +465,9 @@ Other keys in `presentation` are accepted and not used.
 | `initial` | Necessary. A map: the value of the intake input before the first answer. It must include `candidates: []`. Each key must be a plain name. |
 
 Other keys in `replay` are accepted and not used.
-The check evaluates the intake decision with `initial` and checks that the first question fits the sidecar. It does not walk the other routes.
+The check evaluates the intake decision with `initial` and checks that the first question fits the sidecar. A first question that does not fit is an error.
+
+Then the check walks the routes: it gives each option of a question as the answer, one option at a time, and checks the next question against the sidecar. A question that does not fit gives a warning that names the answers that lead to it, because the wizard stops there. The walk has a limit (100 evaluations of the model), and it goes on only from the first way to each question. Thus it finds many faults, but it does not prove that every route works. Write tests that walk the routes that are important.
 
 ### questions
 
@@ -497,6 +499,8 @@ Rules for the options:
 - The options show in this order: `choices`, then the options of the model, then `extraChoices`.
 - An option id must be unique across `choices`, `extraChoices` and the map that `labelsFrom` names.
 - `labelsFrom` is allowed only together with `choicesFrom`.
+- The model can send `question.optionIds` only with a question that has `choicesFrom`. When the model sends a list with options for a question without `choicesFrom`, the wizard stops with an error, so that an option is never dropped without notice. An empty list (`optionIds: []`) offers no options, so it is permitted: the wizard shows the fixed choices, as if there was no list.
+- A question with `choicesFrom` needs `optionIds` from the model. The list can be empty when the question has `choices` or `extraChoices`.
 - With `labelsFrom: candidateKinds` the sidecar must have `candidateKinds`. With `labelsFrom: gateLabels` it must have `gateLabels`.
 - The control `multiple-or-exclusive` needs `choicesFrom`. The user selects a list of model options, or one fixed choice.
 - The control `single` goes on when the user selects one option.

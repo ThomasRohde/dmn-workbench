@@ -244,8 +244,9 @@ export function assembleOptions(sidecar: GuidedSidecar, question: QuestionRef, i
       }
       push({ id, label, source: 'dynamic' });
     }
-  } else if (question.optionIds) {
-    problem ??= `the model sent "optionIds" for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question.`;
+  } else if (question.optionIds?.length) {
+    // An empty list offers no options, so it is the same as no list. Only a list with options is refused.
+    problem ??= `the model sent "optionIds" with ${question.optionIds.length === 1 ? 'an option' : 'options'} (${question.optionIds.map((id) => `"${id}"`).join(', ')}) for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question, or make the model send no options for it.`;
   }
   fixed('extraChoices');
   if (!options.length) problem ??= `the question "${question.key}" has no options to choose from.`;
