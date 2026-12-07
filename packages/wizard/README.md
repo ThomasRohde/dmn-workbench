@@ -148,8 +148,9 @@ uses every feature. In short:
 
 The page shows, in this order: rationale and reference (from the check's guidance when the question
 names a check), the conditions (check text, its conditions, shared recovery text, then the help),
-the comparison criteria, the choices, and a closed "details and evidence" section. Beside it: the
-trace (answers, and the model's findings with the `gateStates` labels) and the route map.
+the comparison criteria, the choices, and a closed "details and evidence" section. At its left (on a
+narrow screen: a closed button above it): the route outline (`src/outline.ts`). Its parts come from
+`stage`, each design is a group, and each answer is a line that goes back to its question.
 
 ### Check states
 

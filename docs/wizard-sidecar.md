@@ -490,8 +490,8 @@ A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`
 | `gateLabels` | No | A map from a check id to its label. |
 | `gateGuidance` | No | The guidance for each check. |
 | `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`. |
-| `trace` | No | The texts of the trace panel. |
-| `routeMap` | No | The texts of the route map. |
+| `trace` | No | The texts of the route outline and of the trace in the record. |
+| `routeMap` | No | The mark for the question on the page, and words of the result. |
 | `export` | No | The export actions. |
 | `adr` | No | Texts for the record. |
 | `formalHandoff` | No | Accepted. The check does not look inside it. |
@@ -534,7 +534,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 
 | Key | Necessary | What it does |
 |---|---|---|
-| `stage` | Yes | Text: the stage that the question belongs to. |
+| `stage` | Yes | Text: the stage that the question belongs to. Each stage is a part of the [route outline](#the-route-outline). |
 | `title` | Yes | The question text. |
 | `why` | Yes | A map with two necessary texts: `matters` and `strategy`. |
 | `source` | Yes | Text: the reference for the question. |
@@ -549,8 +549,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `helpByGate` | No | A map from a check id to a help text. Each id must be in `gateLabels`. |
 | `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
 | `comparisonGuidance` | No | A map of texts. |
-| `mapLabel` | No | The label of the question on the route map. |
-| `mapSection` | No | `scope`, `handover`, `requirements`, `roster` or `comparison`. |
+| `mapLabel` | No | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check. |
 
 Rules for the options:
 
@@ -619,13 +618,25 @@ An entry of `gateGuidance` has these keys:
 
 `ASK` cannot be a result.
 
+### The route outline
+
+The page of a guided wizard has a route outline: at the left of the question on a wide screen, and as a closed button above the question on a narrow screen (for example Teams on a phone). It needs no key. The wizard makes it from what it already knows:
+
+- **Parts.** Each `stage` is a part, in the order of `questions`. A stage whose questions all write to a design (`setCandidate`, `setCandidateMapValue`) joins the part where the designs are added (`addCandidate`). A part is done, now, later, or skipped ("Not needed") when the route did not need it.
+- **Designs.** In a part that adds designs, each design is a group with its status. "More can follow" shows while the user is in that part. A design that is done closes by itself.
+- **Lines.** Each answer is one line, with the label of the question (`mapLabel`, or the label of the check) and the answer. A line is a button: it goes back to that question. The checks of a design that the user selected, or that the model names, show as lines before they have an answer. The outline never guesses a route.
+- **Back.** After Back, the answers after the page stay in the outline with the mark "Kept from before" until an answer changes.
+
+The heading of the card shows the part, and the design when the question is about one: "Designs · File export (c1)". There is no "Step 4 of 5": in a guided wizard the number of questions can change.
+
 ### trace
 
 `trace` is optional. When it is present, these keys are necessary:
 
 | Key | What it is |
 |---|---|
-| `inProgressTitle`, `resultTitle`, `boundary` | Texts. |
+| `inProgressTitle`, `resultTitle` | Texts: the heading of the route outline while the guide runs, and on the result page. Without `trace`, the heading is "Your route". |
+| `boundary` | Text: a note under the route outline. |
 | `gateStates` | A map with a text for each of these states: `met`, `mitigated`, `failed`, `unknown`, `waiting`, `skipped`. |
 
 `routeReasons` is an optional map of texts. Each key must be a terminal action in `results`.
@@ -636,8 +647,10 @@ An entry of `gateGuidance` has these keys:
 
 | Key | What it is |
 |---|---|
-| `title`, `here`, `notApproved`, `empty`, `compared`, `preferred`, `mitigation`, `boundary` | Texts. |
-| `nodes` | A map with a text for each of these nodes: `scope`, `handover`, `requirements`, `roster`, `designs`, `comparison`. |
+| `here` | Text: the mark of the question on the page in the route outline. Without `routeMap`, the mark is "Now". |
+| `notApproved`, `empty`, `compared`, `preferred`, `mitigation` | Texts of the result page and the record. |
+
+Up to version 1.6 the wizard had a route map with six fixed parts. The route outline replaces it. The keys `routeMap.title`, `routeMap.boundary`, `routeMap.nodes` and `mapSection` of a question are not used: they give a warning.
 
 ### export
 

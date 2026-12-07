@@ -109,7 +109,6 @@ export interface EngineApi {
 
 export type Control = 'single' | 'multiple-or-exclusive';
 export type LabelsFrom = 'candidateKinds' | 'gateLabels' | 'candidates';
-export type MapSection = 'scope' | 'handover' | 'requirements' | 'roster' | 'comparison';
 export type GateState = 'met' | 'mitigated' | 'failed' | 'unknown' | 'waiting' | 'skipped';
 
 export type Bind =
@@ -146,7 +145,6 @@ export interface QuestionDef {
   displayContext?: 'comparisonLenses'[];
   comparisonGuidance?: Record<string, string>;
   mapLabel?: string;
-  mapSection?: MapSection;
   choices?: Record<string, Choice>;
   choicesFrom?: 'question.optionIds';
   labelsFrom?: LabelsFrom;
@@ -208,16 +206,14 @@ export interface GuidedSidecar {
     gateStates: Record<GateState, string>;
     routeReasons?: Record<string, string>;
   };
+  /** Words of the route outline and of the result. (`title`, `boundary` and `nodes` of 1.6 are not used.) */
   routeMap?: {
-    title: string;
     here: string;
     notApproved: string;
     empty: string;
     compared: string;
     preferred: string;
     mitigation: string;
-    boundary: string;
-    nodes: Record<'scope' | 'handover' | 'requirements' | 'roster' | 'designs' | 'comparison', string>;
   };
   export?: { explicitActions: string[]; [descriptive: string]: unknown };
   adr?: {
@@ -380,10 +376,15 @@ export const DEFAULT_LABELS = {
   selectHint: 'Select all that apply, or choose one of the other answers.',
   or: 'Or',
   kept: 'Kept from before',
+  route: 'Your route',
+  now: 'Now',
+  notNeeded: 'Not needed',
+  answerCount: '{count} answers',
+  oneAnswer: '1 answer',
+  moreCanFollow: 'More can follow',
   change: 'Change',
   changeAnswer: 'Change this answer',
   answers: 'Your answers',
-  findings: 'What the model says',
   noAnswers: 'No answers yet.',
   design: 'Design',
   check: 'Check',
@@ -418,8 +419,6 @@ export const DEFAULT_LABELS = {
   submitNoParent: 'Submit works only when this guide runs inside another page.',
   recordText: 'Record text',
   close: 'Close',
-  trace: 'Trace',
-  routeMap: 'Route map',
   rejected: 'This answer cannot be used.',
   modelProblem: 'The guide cannot continue',
   unanswered: 'Not answered',
@@ -493,7 +492,7 @@ export type Labels = Record<keyof typeof DEFAULT_LABELS, string>;
  * text the page leaves the line out. A button always needs its word.
  */
 export const LABELS_THAT_CAN_BE_EMPTY: readonly (keyof typeof DEFAULT_LABELS)[] = [
-  'noChecks', 'noAnswers', 'noPreferred', 'kept', 'selectHint', 'proposedNote', 'nextStep', 'reasons', 'openItems', 'designs', 'answers', 'findings',
+  'noChecks', 'noAnswers', 'noPreferred', 'kept', 'selectHint', 'proposedNote', 'nextStep', 'reasons', 'openItems', 'designs', 'answers', 'moreCanFollow',
 ];
 
 /** The languages that have a word list, with their names. English is the default. */

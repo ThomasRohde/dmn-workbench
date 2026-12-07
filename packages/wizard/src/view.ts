@@ -3,7 +3,7 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import type { GateState, GuidedSidecar, MapSection, Why } from './types';
+import type { GateState, GuidedSidecar, Why } from './types';
 import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
 const has = (o: object | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -113,7 +113,6 @@ export interface TrailEntry {
   key: string;
   title: string;
   mapLabel: string;
-  mapSection: MapSection | 'designs';
   candidateId: string | null;
   designLabel: string | null;
   gateId: string | null;
@@ -141,7 +140,6 @@ export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
       key,
       title: def.title,
       mapLabel: def.mapLabel ?? def.title,
-      mapSection: candidateId ? 'designs' : def.mapSection ?? (def.bind.op === 'addCandidate' ? 'designs' : 'scope'),
       candidateId,
       designLabel,
       gateId,
