@@ -775,7 +775,11 @@ export async function restoreWaiting(path: string, mark: string): Promise<boolea
   };
   if (w.mark !== mark) return drop();
   try {
+    const session = openSession;
     await prepareImportOperations(w.input);
+    // while the imported models were read, the model can have been opened again (with other files), and then
+    // that opening has decided about the entry
+    if (session !== openSession || readWaiting()?.stamp !== w.stamp) return false;
     if (state.filePath !== path || state.proposal || isDirty()) return false;
     showMade(w.input, w.stamp);
   } catch { return drop(); }
