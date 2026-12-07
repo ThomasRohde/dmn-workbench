@@ -161,7 +161,7 @@ describe('a rename in the model changes the sidecar', () => {
     const out = renameInSidecar(sidecar, changes);
     expect(out).toContain('decision: Loan answer');
     expect(out).toContain('- input: Customer');
-    expect(out).toContain('      income: {label: Monthly income, unit: DKK, help: Income after tax.}');
+    expect(out).toContain("      income: {label: Monthly income, unit: DKK, help: 'Income after tax, **each month**.'}");
     expect(out).toContain('    Can pay: {label: Can pay the monthly instalment}');
     expect(out).toContain('# Form mode sidecar for loan-pre-approval.dmn.');
     const { added, removed } = diffCounts(lineDiff(sidecar, out));

@@ -8,6 +8,7 @@ import { exportParts } from './export-ui';
 import { FormWizard, type FormField, type Segment } from './form';
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
+import { pageTexts } from './glossary';
 import { formRecord, recordFileName } from './record';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { tip, tipWords } from './tip';
@@ -28,6 +29,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const s = wizard.sidecar;
   const L = labelsOf(s);
   const words = tipWords(L);
+  /** Help texts: Markdown, with the terms of the glossary marked once on each page. */
+  const T = pageTexts(s, L);
   /** A title with its "?" tip at the end. The tip opens below the title. */
   const titleWithTip = (heading: HTMLElement, text: string | null | undefined) => {
     if (!text) return heading;
@@ -76,6 +79,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const samePage = key === drawnPage;
     redrawWanted = false;
     drawnPage = key;
+    T.reset();
     const page = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
     const side = key.startsWith('step-') ? soFar() : null;
     root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: 'wz-body wz-body-single' }, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
@@ -190,7 +194,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h(
         'div',
         { class: 'wz-card-body' },
-        h('div', { class: 'wz-start-head' }, h('p', { class: 'wz-kicker' }, intro.answer), h('h1', { class: 'wz-title wz-title-xl', tabindex: '-1' }, intro.title), h('p', { class: 'wz-lead wz-intro' }, intro.lead)),
+        h('div', { class: 'wz-start-head' }, h('p', { class: 'wz-kicker' }, intro.answer), h('h1', { class: 'wz-title wz-title-xl', tabindex: '-1' }, intro.title), T.block('p', { class: 'wz-lead wz-intro' }, intro.lead)),
         steps.length
           ? h(
               'section',
@@ -199,7 +203,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
               h(
                 'ol',
                 { class: 'wz-plan' },
-                intro.steps.map((st, i) => h('li', { class: 'wz-plan-item' }, h('span', { class: 'wz-plan-mark', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'wz-plan-text' }, h('span', { class: 'wz-plan-title' }, st.title), st.needs ? h('span', { class: 'wz-plan-needs' }, st.needs) : null))),
+                intro.steps.map((st, i) => h('li', { class: 'wz-plan-item' }, h('span', { class: 'wz-plan-mark', 'aria-hidden': 'true' }, String(i + 1)), h('span', { class: 'wz-plan-text' }, h('span', { class: 'wz-plan-title' }, st.title), st.needs ? h('span', { class: 'wz-plan-needs' }, T.line(st.needs)) : null))),
                 h('li', { class: 'wz-plan-item wz-plan-result' }, h('span', { class: 'wz-plan-mark', 'aria-hidden': 'true' }, icon('star', 14)), h('span', { class: 'wz-plan-text' }, h('span', { class: 'wz-plan-title' }, L.result), h('span', { class: 'wz-plan-needs' }, intro.answer))),
               ),
             )
@@ -389,7 +393,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         t ? [h('div', { class: 'wz-label-row' }, label, t.button), t.slot] : label,
         over,
         boxed,
-        help && h('p', { class: 'wz-field-help', id: helpId }, help),
+        help && T.block('p', { class: 'wz-field-help', id: helpId }, help),
         error,
       );
       return fieldBox;
@@ -508,7 +512,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const listTip = f.tip ? tip(f.tip, words, { name: `${L.help}: ${labelText}`, zone: () => listTitle }) : null;
       if (listTip) listTitle.append(listTip.button);
       const head = h('div', { class: 'wz-list-head' }, listTitle, searchBox, items.length > 6 ? addButton(' wz-add-top') : null);
-      const helpText = f.help || listTip ? [listTip?.slot, f.help ? h('p', { class: 'wz-field-help' }, f.help) : null] : null;
+      const helpText = f.help || listTip ? [listTip?.slot, f.help ? T.block('p', { class: 'wz-field-help' }, f.help) : null] : null;
 
       let body: HTMLElement;
       if (!items.length) {
@@ -618,7 +622,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const legend = h('legend', { class: 'wz-label' }, labelText);
         const t = f.tip ? tip(f.tip, words, { name: `${L.help}: ${labelText}`, zone: () => legend }) : null;
         if (t) legend.append(t.button);
-        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, f.help && h('p', { class: 'wz-field-help' }, f.help), fieldsNode(f, segments, depth + 1));
+        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, f.help && T.block('p', { class: 'wz-field-help' }, f.help), fieldsNode(f, segments, depth + 1));
       }
       return control(f, segments, labelText);
     };
@@ -657,6 +661,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       e.preventDefault();
       go();
     });
+    // The head before the fields: the glossary marks a term where the user reads it first.
+    const head = h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, T.plain(step.title)), step.tip), step.intro ? T.block('p', { class: 'wz-help' }, step.intro) : null);
     const root0 = step.root;
     append(form, [
       notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
@@ -671,7 +677,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h(
         'div',
         { class: 'wz-card-body' },
-        h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, step.title), step.tip), step.intro ? h('p', { class: 'wz-help' }, step.intro) : null),
+        head,
         form,
       ),
     );
@@ -726,7 +732,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const decision = r.decision;
 
     // The answer first.
-    const outcome = h('section', { class: `wz-outcome wz-outcome-${r.tone}` }, h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), h('span', null, s?.results?.title ?? decision)), titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : r.title), r.tip), none || r.message ? h('p', { class: 'wz-next' }, none ? L.noResultMessage : r.message!) : null);
+    const outcome = h('section', { class: `wz-outcome wz-outcome-${r.tone}` }, h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), h('span', null, s?.results?.title ?? decision)), titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, none ? L.noResult : T.plain(r.title)), r.tip), none ? h('p', { class: 'wz-next' }, L.noResultMessage) : r.message ? T.block('p', { class: 'wz-next' }, r.message) : null);
     if (!none && r.headline) {
       if (r.headline.fields.length) {
         append(outcome, [

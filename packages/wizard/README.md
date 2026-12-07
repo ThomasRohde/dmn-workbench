@@ -224,6 +224,7 @@ export: {explicitActions: [print]}
 | `steps[].required` | `true`: each field of the step is needed, unless the field says `required: false`. Lists and yes/no switches are not included. |
 | `steps[].fields.<field>.required` | `true`: the field has a mark and the step waits with "Fill in this field." while it is empty. `false`: the field is marked "optional". Without the key there is no mark: a DMN model does not say which values are needed. |
 | `tip` | A "?" tip: on a step, a field (`steps[].fields.<field>.tip`), a choice (`choices: {Student: {label: Student, tip: …}}`, with radio buttons) and a result value. A small part of Markdown: bold, italic, lists, line breaks and `https` links. See the part about "?" tips in `docs/wizard-sidecar.md`. |
+| `glossary` | Terms and their meaning: `{payee: The person …}` or `{term: {text, source, also: [other forms]}}`. The page marks a term the first time it is on a page; a click shows the meaning. Help texts (intro, step intro, field help, result message) can use the same small part of Markdown as a tip. |
 | `results.headline` | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. |
 | `results.values` | Tone, title and message by result value. For a group of values the key is the value of the answer field (the first headline field). |
 | `results.why` | The decisions to show under "Why", by name, in this order. Default: all decisions behind the result. Each name must be a decision behind the result. |

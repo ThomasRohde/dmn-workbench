@@ -15518,6 +15518,7 @@ var da = {
   recordText: "Opsummeringens tekst",
   close: "Luk",
   help: "Hj\xE6lp",
+  glossary: "Ordliste",
   copyAddress: "Kopi\xE9r adresse",
   copyAddressManual: "Adressen er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.",
   rejected: "Dette svar kan ikke bruges.",
@@ -15650,6 +15651,7 @@ var de = {
   recordText: "Text des Protokolls",
   close: "Schlie\xDFen",
   help: "Hilfe",
+  glossary: "Glossar",
   copyAddress: "Adresse kopieren",
   copyAddressManual: "Die Adresse ist markiert: Dr\xFCcken Sie Strg+C (oder Cmd+C), um sie zu kopieren.",
   rejected: "Diese Antwort kann nicht verwendet werden.",
@@ -15782,6 +15784,7 @@ var nb = {
   recordText: "Teksten i oppsummeringen",
   close: "Lukk",
   help: "Hjelp",
+  glossary: "Ordliste",
   copyAddress: "Kopier adresse",
   copyAddressManual: "Adressen er merket: trykk Ctrl+C (eller Cmd+C) for \xE5 kopiere den.",
   rejected: "Dette svaret kan ikke brukes.",
@@ -15914,6 +15917,7 @@ var sv = {
   recordText: "Sammanst\xE4llningens text",
   close: "St\xE4ng",
   help: "Hj\xE4lp",
+  glossary: "Ordlista",
   copyAddress: "Kopiera adress",
   copyAddressManual: "Adressen \xE4r markerad: tryck Ctrl+C (eller Cmd+C) f\xF6r att kopiera den.",
   rejected: "Det h\xE4r svaret kan inte anv\xE4ndas.",
@@ -16056,6 +16060,7 @@ var DEFAULT_LABELS = {
   recordText: "Record text",
   close: "Close",
   help: "Help",
+  glossary: "Glossary",
   copyAddress: "Copy address",
   copyAddressManual: "The address is selected: press Ctrl+C (or Cmd+C) to copy it.",
   rejected: "This answer cannot be used.",
@@ -16710,11 +16715,12 @@ var GUIDED_KEYS = [
   "formalHandoff",
   "labels",
   "language",
-  "navigation"
+  "navigation",
+  "glossary"
 ];
 var GUIDED_NAV_STYLES = ["outline", "none"];
 var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
-var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation"];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation", "glossary"];
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
@@ -16801,11 +16807,18 @@ var Check = class {
   }
   /** A "?" tip: a text in the small part of Markdown. A link that is not safe to open is only words. */
   tip(o, path) {
-    const text = this.text(o, "tip", path, false);
-    for (const link of linksIn(text ?? "")) {
-      if (!link.safe) this.warn(join(path, "tip"), `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
-    }
+    return this.rich(o, "tip", path, false);
+  }
+  /** A help text in the small part of Markdown. A link that is not safe to open gives a warning. */
+  rich(o, key, path, required = true) {
+    const text = this.text(o, key, path, required);
+    this.links(text, join(path, key));
     return text;
+  }
+  links(text, path) {
+    for (const link of linksIn(text ?? "")) {
+      if (!link.safe) this.warn(path, `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
+    }
   }
   /** Warns about keys that the wizard does not use. */
   unknownKeys(o, known2, path) {
@@ -16881,7 +16894,8 @@ function guidedShape(d, c) {
       const g = c.map(guidance, id, "gateGuidance");
       if (!g) continue;
       whyBlock(g, p, c);
-      for (const k of ["check", "evidence", "source"]) c.text(g, k, p);
+      for (const k of ["check", "evidence"]) c.rich(g, k, p);
+      c.text(g, "source", p);
       if (has4(g, "conditions")) c.textList(g, "conditions", p);
       if (has4(g, "recovery") && typeof g.recovery !== "boolean") c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe2(g.recovery)}.`);
       if (g.recovery === true) usesRecovery = true;
@@ -16908,7 +16922,7 @@ function guidedShape(d, c) {
       const r = c.map(results, a, "results");
       if (!r) continue;
       c.text(r, "title", `results.${a}`);
-      c.text(r, "next", `results.${a}`);
+      c.rich(r, "next", `results.${a}`);
       c.tip(r, `results.${a}`);
       if (a === "ASK") c.error("results.ASK", '"ASK" is the action for a question. It cannot be a result.');
     }
@@ -16949,6 +16963,36 @@ function guidedShape(d, c) {
     }
   }
   wordsShape(d, c, true);
+  glossaryShape(d, c);
+}
+function glossaryShape(d, c) {
+  const g = c.map(d, "glossary", "", false);
+  if (!g) return;
+  const seen = /* @__PURE__ */ new Map();
+  const name = (n, term, path) => {
+    const k = n.trim().replace(/\s+/g, " ").toLowerCase();
+    const other = seen.get(k);
+    if (other !== void 0) c.error(path, other === term ? `"${n}" is two times in the entry "${term}".` : `"${n}" is already in the glossary, in the entry "${other}". A word can mark only one entry.`);
+    else seen.set(k, term);
+  };
+  for (const term of Object.keys(g)) {
+    const p = `glossary.${term}`;
+    if (!term.trim()) {
+      c.error(p, "A term of the glossary is empty. Write the term as the key.");
+      continue;
+    }
+    name(term, term, p);
+    const v = g[term];
+    if (typeof v === "string") {
+      if (!v.trim()) c.error(p, `The meaning of "${term}" is empty. Add a text.`);
+      c.links(v, p);
+    } else if (isObj2(v)) {
+      c.rich(v, "text", p);
+      c.text(v, "source", p, false);
+      c.textList(v, "also", p, false)?.forEach((a, i) => typeof a === "string" && a.trim() && name(a, term, `${p}.also[${i}]`));
+      c.unknownKeys(v, ["text", "source", "also"], p);
+    } else c.error(p, `An entry of the glossary must be a text, or a map with "text", "source" and "also", but it is ${describe2(v)}.`);
+  }
 }
 function wordsShape(d, c, guided) {
   const language = c.text(d, "language", "", false);
@@ -16996,14 +17040,15 @@ function submitShape(exp, asked, c) {
 function whyBlock(o, path, c) {
   const why = c.map(o, "why", path);
   if (!why) return;
-  c.text(why, "matters", `${path}.why`);
-  c.text(why, "strategy", `${path}.why`);
+  c.rich(why, "matters", `${path}.why`);
+  c.rich(why, "strategy", `${path}.why`);
 }
 function questionShape(questions, key, maps, c) {
   const p = `questions.${key}`;
   const q = c.map(questions, key, "questions");
   if (!q) return;
-  for (const k of ["stage", "title", "source", "help"]) c.text(q, k, p);
+  for (const k of ["stage", "title", "source"]) c.text(q, k, p);
+  c.rich(q, "help", p);
   whyBlock(q, p, c);
   const control = c.text(q, "control", p);
   if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
@@ -17225,7 +17270,7 @@ function formShape(d, c) {
         if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
         if (input) seen.add(input);
         c.text(s, "title", p, false);
-        c.text(s, "intro", p, false);
+        c.rich(s, "intro", p, false);
         c.tip(s, p);
         if (has4(s, "required") && typeof s.required !== "boolean") c.error(`${p}.required`, `"required" must be true or false, but it is ${describe2(s.required)}.`);
         const fields = c.map(s, "fields", p, false);
@@ -17233,7 +17278,8 @@ function formShape(d, c) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ["label", "help", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
+          for (const k of ["label", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
+          c.rich(copy, "help", fp, false);
           c.tip(copy, fp);
           if (has4(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
           if (typeof copy.item === "string" && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} \xB7 {kind}", but it is "${copy.item}".`);
@@ -17266,7 +17312,7 @@ function formShape(d, c) {
       const tone = c.text(r, "tone", p, false);
       if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(", ")}.`);
       c.text(r, "title", p, false);
-      c.text(r, "message", p, false);
+      c.rich(r, "message", p, false);
       c.tip(r, p);
       c.unknownKeys(r, ["tone", "title", "message", "tip"], p);
     };
@@ -17325,6 +17371,7 @@ function formShape(d, c) {
   const exp = c.map(d, "export", "", false);
   if (exp) exportShape(exp, c, false);
   wordsShape(d, c, false);
+  glossaryShape(d, c);
 }
 var baseName = (path) => path.split(/[\\/]/).pop() ?? path;
 function checkSidecarAgainstModel(sidecar, source, baseEngine, positions) {
@@ -18178,6 +18225,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-title .wz-tip-btn { position: relative; top: -3px; margin-left: 8px; }
 .wz-list-title .wz-tip-btn { margin-left: 0; }
 .wz-tip-slot { position: absolute; width: 0; height: 0; }
+.wz-tip-slot-inline { position: static; }
 .wz-tip { position: fixed; z-index: 50; top: 0; left: 0; width: max-content; max-width: min(360px, calc(100vw - 16px)); overflow: auto; overscroll-behavior: contain; padding: 12px 40px 12px 14px; background: #fff; color: var(--wz-ink); border: 1px solid var(--wz-n-200); border-radius: 8px; box-shadow: 0 2px 4px rgba(0, 55, 85, 0.08), 0 10px 28px rgba(0, 55, 85, 0.18); font: 400 14px/20px var(--wz-font); letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; }
 .wz-tip-title { font-weight: 600; color: var(--wz-navy-500); margin-bottom: 4px; }
 .wz-tip-note { margin-top: 8px; font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
@@ -18193,6 +18241,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-link-address { font: 13px/20px var(--wz-mono); background: var(--wz-n-100); border-radius: 3px; padding: 1px 5px; color: var(--wz-navy-500); user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 .wz-link-copy { border: 0; background: none; padding: 0 2px; color: var(--wz-sky-700); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
 .wz-link-status { margin-left: 4px; color: var(--wz-n-600); font-size: 13px; }
+.wz-term { display: inline; padding: 0; margin: 0; border: 0; border-radius: 3px; background: none; font: inherit; letter-spacing: inherit; text-align: inherit; color: inherit; text-decoration: underline dotted var(--wz-navy-300); text-decoration-thickness: 1.5px; text-underline-offset: 3px; cursor: help; }
+.wz-term:hover { color: var(--wz-sky-800); text-decoration-color: var(--wz-sky-700); }
+.wz-term[aria-expanded="true"] { background: var(--wz-sky-50); text-decoration-style: solid; text-decoration-color: var(--wz-sky-700); }
 .wz-label-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wz-label-row > .wz-label { min-width: 0; }
 .wz-option-row, .wz-choice-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -18210,6 +18261,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-body:not(.wz-body-single) { display: flex; flex-direction: column; }
   .wz-route { order: 2; position: static; max-height: none; overflow: visible; }
   .wz-tip-btn, .wz-tip-slot, .wz-link-copy, .wz-link-status { display: none !important; }
+  .wz-term { text-decoration: none; }
   .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }

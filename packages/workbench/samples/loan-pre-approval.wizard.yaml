@@ -28,7 +28,7 @@ steps:
     title: The applicant
     fields:
       age: {label: Age, unit: years}
-      monthly income: {label: Monthly income, unit: DKK, help: Income after tax.}
+      monthly income: {label: Monthly income, unit: DKK, help: 'Income after tax, **each month**.'}
       credit score: {label: Credit score, help: You can find it in the credit report.}
       employment:
         label: Employment
@@ -55,6 +55,13 @@ results:
   decisions:
     Affordability: {label: Can pay the monthly instalment}
     Credit risk category: {label: Credit risk}
+
+# Terms that the page marks the first time they are on a page. A click shows the meaning.
+glossary:
+  loan request: The form in which the applicant asks for the loan. It gives the amount, the rate and the term.
+  credit report:
+    text: A report from a credit bureau about how the applicant paid debts before.
+    source: Example credit policy 4.2
 
 record:
   title: Loan pre-approval record

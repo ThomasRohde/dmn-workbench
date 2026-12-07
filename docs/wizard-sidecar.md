@@ -773,6 +773,47 @@ steps:
       rate: { label: Yearly interest rate, tip: 'Write **0.041** for 4.1 %.' }
 ```
 
+## Glossary
+
+The top-level key `glossary` (both modes) is a map from a term to what it means. The page marks a term with a dotted line the first time it is on a page. A click, a tap, Enter or Space on the term opens a tip with the term, its meaning and its source. The tip works as a ["?" tip](#-tips).
+
+```yaml
+glossary:
+  payee: The person or company that is to get the money of the payment.
+  trusted beneficiaries:
+    text: A list of payees that the payer made or confirmed before.
+    source: Art. 13 of Regulation (EU) 2018/389
+    also: [trusted beneficiary]
+```
+
+An entry is a text, or a map with these keys:
+
+| Key | What it does |
+|---|---|
+| `text` | Necessary. What the term means. It can use the small part of Markdown. |
+| `source` | Where the meaning comes from. The tip shows "Glossary · " and the source under the meaning. |
+| `also` | A list of other forms of the term that are marked too, for example the singular. |
+
+Rules:
+
+- A term matches without regard to case, and only as a whole word: `payee` does not mark "payees". Put that form in `also`.
+- A longer term wins over a shorter one: "trusted beneficiaries" before "beneficiaries".
+- A term or another form can be in the glossary only once. Two entries with the same word give an error.
+- The page marks the terms in titles and help texts: the title of a question, a step or a result, the
+  texts of "Why we ask", "Before you answer" and the details, the intro, the help of a field and the
+  message of a result. It does not mark the words of a choice, a label of a field, a link or a tip.
+
+## Markdown in help texts
+
+These texts can use the same small part of Markdown as a tip (bold, italic, lists, line breaks and links):
+
+| Mode | Texts |
+|---|---|
+| Guided | `presentation.intro`; `why.matters` and `why.strategy`; `help` and `helpByGate`; `guidance.consider` and `guidance.example`; `comparisonGuidance`; `check`, `evidence` and `conditions` of `gateGuidance`; `recoveryGuidance`; `next` of a result; `results.reasons`. |
+| Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value. |
+
+A list item, a condition and a point to consider are one line: they can have bold, italic and links, but no list. A title, a label and the words of a choice do not use Markdown. The check gives a warning for a link that does not open in a help text, as for a tip.
+
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.

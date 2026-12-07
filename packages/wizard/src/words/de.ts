@@ -64,6 +64,7 @@ export const de: Labels = {
   recordText: 'Text des Protokolls',
   close: 'Schließen',
   help: 'Hilfe',
+  glossary: 'Glossar',
   copyAddress: 'Adresse kopieren',
   copyAddressManual: 'Die Adresse ist markiert: Drücken Sie Strg+C (oder Cmd+C), um sie zu kopieren.',
   rejected: 'Diese Antwort kann nicht verwendet werden.',

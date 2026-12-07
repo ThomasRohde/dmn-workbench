@@ -64,6 +64,7 @@ export const da: Labels = {
   recordText: 'Opsummeringens tekst',
   close: 'Luk',
   help: 'Hjælp',
+  glossary: 'Ordliste',
   copyAddress: 'Kopiér adresse',
   copyAddressManual: 'Adressen er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.',
   rejected: 'Dette svar kan ikke bruges.',

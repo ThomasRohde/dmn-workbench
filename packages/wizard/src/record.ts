@@ -10,6 +10,7 @@ import type { GuidedWizard } from './runtime';
 import { answerTrail, designViews, fillQuestionText, resultView, type DesignView } from './view';
 import type { FormWizard } from './form';
 import { countOf, formatNumber, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
+import { parseMarkdown, type Inline } from './md';
 
 export interface RecordOptions {
   meta?: WizardMeta;
@@ -21,6 +22,26 @@ const day = (d: Date) => d.toISOString().slice(0, 10);
 /** Keeps user-facing text on one line and stops it from starting Markdown structure. */
 const md = (text: string) => String(text).replace(/\s*\n\s*/g, ' ').replace(/([\\`*_|<>])/g, '\\$1');
 const code = (text: string) => `\`${String(text).replace(/`/g, "'")}\``;
+/**
+ * A help text with the small part of Markdown (a result message, the next step, evidence): bold, italic,
+ * links, lists and paragraphs stay Markdown, and all other signs are escaped as with `md`. `oneLine` is for
+ * a text in a list item of the record: paragraphs and list items go on one line.
+ */
+const rich = (text: string, oneLine = false): string => {
+  const inline = (nodes: Inline[]): string =>
+    nodes
+      .map((n) =>
+        n.t === 'text' ? md(n.v)
+        : n.t === 'br' ? (oneLine ? ' ' : '  \n')
+        : n.t === 'b' ? `**${inline(n.c)}**`
+        : n.t === 'i' ? `*${inline(n.c)}*`
+        : `[${inline(n.c)}](${n.href.replace(/[()<>\s]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`)})`,
+      )
+      .join('');
+  const blocks = parseMarkdown(String(text));
+  if (oneLine) return blocks.map((b) => (b.t === 'p' ? inline(b.c) : b.items.map(inline).join('; '))).join(' ');
+  return blocks.map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${i + 1}.` : '-'} ${inline(item)}`).join('\n'))).join('\n\n');
+};
 
 function provenance(rows: [string, string | undefined | null][]): string[] {
   return ['| | |', '|---|---|', ...rows.filter(([, v]) => v).map(([k, v]) => `| ${k} | ${md(v!)} |`)];
@@ -70,9 +91,9 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
   // Result
   line(`## ${L.result}`, '');
   if (result) {
-    line(`**${md(result.title)}** (${code(result.action)})`, '', md(result.next), '');
-    if (result.routeReason) line(md(result.routeReason), '');
-    if (result.basis) line(`- ${L.reasons}: ${md(result.basis.text)} (${code(result.basis.code)})`);
+    line(`**${md(result.title)}** (${code(result.action)})`, '', rich(result.next), '');
+    if (result.routeReason) line(rich(result.routeReason), '');
+    if (result.basis) line(`- ${L.reasons}: ${rich(result.basis.text, true)} (${code(result.basis.code)})`);
     line(
       result.preferred
         ? `- ${L.preferredDesign}: ${md(result.preferred.label)}. ${md(s.routeMap?.notApproved ?? L.notAnApproval)}`
@@ -111,8 +132,8 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
     }
     if (d.evidence.length) {
       line(`- ${L.evidence}:`);
-      for (const e of d.evidence) line(`  - ${md(e.label)}: ${md(e.text)}`);
-      if (s.recoveryGuidance && d.evidence.some((e) => s.gateGuidance?.[e.gateId]?.recovery === true)) line(`  - ${md(s.recoveryGuidance.evidence)}`);
+      for (const e of d.evidence) line(`  - ${md(e.label)}: ${rich(e.text, true)}`);
+      if (s.recoveryGuidance && d.evidence.some((e) => s.gateGuidance?.[e.gateId]?.recovery === true)) line(`  - ${rich(s.recoveryGuidance.evidence, true)}`);
     }
     line('');
   }
@@ -189,11 +210,11 @@ export function formRecord(wizard: FormWizard, options: RecordOptions = {}): str
       else if (isStructured(r.value)) {
         // A list or a group of values: the title, then the values as a list or a table.
         line(`**${md(r.title)}**${r.title !== r.decision ? ` (${md(r.decision)})` : ''}`, '');
-        if (r.message) line(md(r.message), '');
+        if (r.message) line(rich(r.message), '');
         line(...mdValue(r.value, { path: [r.decision], format, label, words }), '');
       } else {
         line(`**${md(r.title)}**${r.title !== r.valueText ? ` (${md(r.decision)}: ${code(r.valueText)})` : ` (${md(r.decision)})`}`, '');
-        if (r.message) line(md(r.message), '');
+        if (r.message) line(rich(r.message), '');
       }
     }
     if (section === 'reasons' && r.why.length) {

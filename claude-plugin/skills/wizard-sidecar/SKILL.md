@@ -62,7 +62,12 @@ and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean
 Put a short explanation that only some users need in `tip`: a "?" button next to a question, a choice, a
 result, a step or a field opens it. Keep `help` for what every user must read. A tip can use **bold**,
 *italic*, lists (`- `), line breaks and links (`[words](https://…)`); use a block text (`tip: |`) for more
-than one line. Only `https`, `http` and `mailto` links open.
+than one line. Only `https`, `http` and `mailto` links open. The help texts (intro, why, help, field help,
+result message) can use the same Markdown.
+
+Put the words that a user may not know in `glossary`, with a short meaning in plain words and its
+`source`: `payee: The person or company that is to get the money.` The page marks a term (any case,
+whole words) the first time it is on a page. Add other forms (plural, singular) in `also`.
 
 ## Form mode
 

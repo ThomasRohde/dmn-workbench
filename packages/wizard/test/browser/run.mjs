@@ -84,6 +84,19 @@ const noOutlineUrl = await build({ sidecarPath: resolve(out, 'nav/example-report
 writeFileSync(resolve(out, 'nav/loan-pre-approval.dmn'), text('loan-pre-approval.dmn'));
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nnavigation:\n  style: none\n  progress: none\n`);
 const formNoStepsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-no-steps.html');
+// The glossary marks a term in the order that the user reads: the intro of a step before the help of a field.
+const glossaryOrderYaml = text('loan-pre-approval.wizard.yaml').replace('    title: The applicant\n', '    title: The applicant\n    intro: Have the credit report of the applicant ready.\n');
+assert.ok(glossaryOrderYaml.includes('Have the credit report'));
+writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), glossaryOrderYaml);
+const glossaryOrderUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-glossary-order.html');
+// Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
+{
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  data.recoveryGuidance.check = 'Say what happens when a delivery fails.\n\n- Who starts the report again\n- Who tells the readers';
+  data.questions['compare-designs'].comparisonGuidance['Open checks'] = 'Fewer open points mean less work before review.\n\nCount the checks that are not met yet.';
+  writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
+}
+const richGuidanceUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-rich-guidance.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -540,6 +553,27 @@ try {
     assert.equal(await nav.locator('.wz-step .wz-kicker').count(), 0);
     await shot(nav, 'form-no-steps-1280');
   });
+  await nav.goto(richGuidanceUrl);
+  await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {
+    for (const a of [...SCOPE, 'file', 'none', 'met']) await nav.locator(`[data-option="${a}"]`).click();
+    assert.equal(await nav.locator('.wz-question').getAttribute('data-gate'), 'DELIVERY-WINDOW');
+    const recovery = nav.locator('.wz-recovery');
+    assert.match(await recovery.locator('> strong').innerText(), /^If it goes wrong:\s*$/);
+    assert.equal(await recovery.locator('.wz-rich > p').innerText(), 'Say what happens when a delivery fails.');
+    assert.deepEqual(await recovery.locator('.wz-rich li').allInnerTexts(), ['Who starts the report again', 'Who tells the readers']);
+    // The comparison comes after two designs.
+    const checksMet = async () => {
+      for (let i = 0; i < 10 && (await questionOf(nav)) !== 'delivery-design'; i++) await nav.locator('[data-option="met"]').click();
+    };
+    await checksMet();
+    for (const a of ['email', 'none']) await nav.locator(`[data-option="${a}"]`).click();
+    await checksMet();
+    await nav.locator('[data-option="done"]').click();
+    assert.equal(await questionOf(nav), 'compare-designs');
+    const lens = nav.locator('.wz-lens').filter({ hasText: 'Open checks' }).locator('dd');
+    assert.deepEqual(await lens.locator('.wz-rich > p').allInnerTexts(), ['Fewer open points mean less work before review.', 'Count the checks that are not met yet.']);
+    await shot(nav, 'guided-rich-guidance-1280');
+  });
   await navContext.close();
 
   // ------------------------------------------------------------------ form mode
@@ -698,6 +732,78 @@ try {
       await off.locator('[data-action="copy-address"]').click();
       await off.locator('.wz-link-status', { hasText: /Copied|The address is selected/ }).waitFor();
       await shot(page, 'tips-form-sandboxed-link', false);
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ the glossary: marked terms
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'glossary-guided');
+    await p.goto(guidedUrl);
+    const bubble = p.locator('.wz-tip');
+    await step('glossary: a term in a title is marked, and opens its meaning with Enter', async () => {
+      for (const a of ['no', 'internal']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'handover-owner');
+      const term = p.locator('.wz-title .wz-term');
+      assert.equal(await term.innerText(), 'handover');
+      assert.equal(await p.locator('.wz-title').innerText(), 'Is there a named team that runs the report after handover?');
+      await term.focus();
+      await p.keyboard.press('Enter');
+      await bubble.waitFor();
+      assert.equal(await term.getAttribute('aria-expanded'), 'true');
+      assert.equal(await bubble.locator('.wz-tip-title').innerText(), 'handover');
+      assert.match(await bubble.innerText(), /The moment when the team that built the report gives it to the team that runs it\./);
+      assert.equal(await bubble.locator('.wz-tip-note').innerText(), 'Glossary');
+      await shot(p, 'glossary-guided-title-1280', false);
+      await p.keyboard.press('Escape');
+      assert.equal(await bubble.count(), 0);
+    });
+    await step('glossary: a term is marked only the first time on a page, in any case', async () => {
+      for (const a of ['named', 'no']) await p.locator(`[data-option="${a}"]`).click();
+      // with no schedule there is no question about failure cover: start again with a schedule
+      await p.locator('[data-action="restart"]').click();
+      for (const a of ['yes', 'internal', 'named', 'no']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'failure-cover');
+      assert.match(await p.locator('.wz-why').innerText(), /roster[\s\S]*roster/);
+      assert.deepEqual(await p.locator('.wz-term').allInnerTexts(), ['roster']);
+      await p.locator('.wz-term').click();
+      assert.equal(await bubble.locator('.wz-tip-note').innerText(), 'Glossary · Example operations note');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'glossary-form');
+    await p.goto(formUrl);
+    await step('glossary and Markdown in a form: the first screen, a step intro and a field help', async () => {
+      assert.deepEqual(await p.locator('.wz-start .wz-term').allInnerTexts(), ['loan request']);
+      await p.locator('[data-action="start"]').click();
+      assert.deepEqual(await p.locator('.wz-term').allInnerTexts(), ['loan request']);
+      assert.equal(await p.locator('.wz-step-head .wz-help .wz-term').count(), 1);
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      assert.equal(await p.locator('[data-field="Applicant.monthly income"] .wz-field-help strong').innerText(), 'each month');
+      const term = p.locator('[data-field="Applicant.credit score"] .wz-field-help .wz-term');
+      assert.equal(await term.innerText(), 'credit report');
+      await term.click();
+      assert.equal(await p.locator('.wz-tip .wz-tip-note').innerText(), 'Glossary · Example credit policy 4.2');
+      assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'a term does not put the focus in the field');
+      await shot(p, 'glossary-form-field-1280', false);
+    });
+    await p.goto(glossaryOrderUrl);
+    await step('glossary in a form: the intro of a step is marked before the help of a field', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      assert.deepEqual(await p.locator('.wz-step-head .wz-term').allInnerTexts(), ['credit report']);
+      assert.equal(await p.locator('[data-field="Applicant.credit score"] .wz-term').count(), 0);
     });
     await ctx.close();
   }
