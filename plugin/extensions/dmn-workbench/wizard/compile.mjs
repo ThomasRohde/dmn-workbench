@@ -15441,12 +15441,16 @@ function engineWithImports(engine2, imports) {
   if (!imports || !imports.length) return engine2;
   const byNamespace = importsByNamespace(engine2, imports);
   if (!Object.keys(byNamespace).length) return engine2;
+  const version = engine2.ENGINE_VERSION;
   return {
     parseDmn: (xml) => engine2.parseDmn(xml),
     formatValue: (value) => engine2.formatValue(value),
     createEngine: (model, options) => engine2.createEngine(model, { ...options ?? {}, imports: byNamespace }),
     validateModel: (model, options) => engine2.validateModel(model, { ...options ?? {}, imports: byNamespace }),
-    importedTypes: (model) => importedTypes(model, byNamespace)
+    importedTypes: (model) => importedTypes(model, byNamespace),
+    importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0,
+    // the version of the engine goes into the Submit message
+    ...typeof version === "string" ? { ENGINE_VERSION: version } : {}
   };
 }
 
@@ -16443,32 +16447,40 @@ function pickDecision(model, sidecar, notes) {
   }
   return chosen;
 }
-function buildFormPlan(engine2, model, sidecar) {
-  const notes = [];
-  const decision = pickDecision(model, sidecar, notes);
+function typeIndex(engine2, model) {
   const types = /* @__PURE__ */ new Map();
   for (const t of engine2.importedTypes?.(model) ?? []) types.set(t.name, t);
   for (const t of model.itemDefinitions) types.set(t.name, t);
+  return types;
+}
+function resolveType(types, def) {
+  let list2 = !!def.isCollection;
+  let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
+  let components = def.components ?? [];
+  let typeRef = def.typeRef;
+  let description = def.description;
+  for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
+    const t = types.get(typeRef);
+    list2 = list2 || t.isCollection;
+    allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
+    components = t.components;
+    description = description ?? t.description;
+    typeRef = t.typeRef;
+  }
+  const values = parseAllowedValues(allowed);
+  let kind = components.length ? "group" : typeRef && has3(SIMPLE4, typeRef) ? SIMPLE4[typeRef] : "any";
+  if (kind !== "group" && values) kind = "choice";
+  return { kind, typeRef, list: list2, allowed, values, components, description };
+}
+function buildFormPlan(engine2, model, sidecar) {
+  const notes = [];
+  const decision = pickDecision(model, sidecar, notes);
+  const types = typeIndex(engine2, model);
   let stepRequired = false;
   const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
-    let list2 = !!def.isCollection;
-    let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
-    let components = def.components ?? [];
-    let typeRef = def.typeRef;
-    let description = def.description;
     const namedType = def.typeRef;
-    for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
-      const t = types.get(typeRef);
-      list2 = list2 || t.isCollection;
-      allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
-      components = t.components;
-      description = description ?? t.description;
-      typeRef = t.typeRef;
-    }
+    const { kind, list: list2, allowed, values, components, description } = resolveType(types, def);
     const copy = has3(copies2, path) ? copies2[path] : {};
-    const values = parseAllowedValues(allowed);
-    let kind = components.length ? "group" : typeRef && has3(SIMPLE4, typeRef) ? SIMPLE4[typeRef] : "any";
-    if (kind !== "group" && values) kind = "choice";
     const out = {
       path,
       name,
@@ -16477,6 +16489,7 @@ function buildFormPlan(engine2, model, sidecar) {
       widget: "",
       list: list2,
       children: [],
+      ...namedType ? { typeRef: namedType } : {},
       ...copy.help ?? description ? { help: copy.help ?? description } : {},
       ...copy.unit ? { unit: copy.unit } : {},
       ...copy.placeholder ? { placeholder: copy.placeholder } : {},
@@ -16533,6 +16546,8 @@ function sentence(name) {
 }
 
 // ../wizard/src/submit.ts
+var SUBMIT_TIMEOUT_MIN_MS = 1e3;
+var SUBMIT_TIMEOUT_MAX_MS = 6e5;
 function isTargetOrigin(text) {
   return text === "*" || originOf(text) !== null;
 }
@@ -16545,6 +16560,7 @@ function originOf(text) {
     return null;
   }
 }
+var isTimeout = (value) => typeof value === "number" && Number.isInteger(value) && value >= SUBMIT_TIMEOUT_MIN_MS && value <= SUBMIT_TIMEOUT_MAX_MS;
 
 // ../wizard/src/validate.ts
 var NO_PLACE = Object.freeze({ line: 0, column: 0 });
@@ -16846,7 +16862,8 @@ function submitShape(exp, asked, c) {
   const origin = c.text(submit, "targetOrigin", p);
   if (origin !== void 0 && !isTargetOrigin(origin.trim())) c.error(`${p}.targetOrigin`, `"targetOrigin" must be an origin such as https://example.sharepoint.com (no path after the host), or '*' for any page. It is ${JSON.stringify(origin)}.`);
   c.text(submit, "label", p, false);
-  c.unknownKeys(submit, ["targetOrigin", "label"], p);
+  if (has4(submit, "timeoutMs") && !isTimeout(submit.timeoutMs)) c.error(`${p}.timeoutMs`, `"timeoutMs" must be a whole number of milliseconds from ${SUBMIT_TIMEOUT_MIN_MS} to ${SUBMIT_TIMEOUT_MAX_MS} (one second to ten minutes), but it is ${describe2(submit.timeoutMs)}.`);
+  c.unknownKeys(submit, ["targetOrigin", "label", "timeoutMs"], p);
 }
 function whyBlock(o, path, c) {
   const why = c.map(o, "why", path);

@@ -281,6 +281,7 @@ export:
 |---|---|---|---|
 | `targetOrigin` | Text | Necessary. The origin of the parent page: scheme and host, with no path. Only a page from this origin gets the result. `'*'` sends it to any parent page. | None. |
 | `label` | Text | The text of the button. | `Submit` |
+| `timeoutMs` | Whole number | How long the wizard waits for the answer of the parent page, in milliseconds. From `1000` to `600000` (one second to ten minutes). Give more time when the save is slow. Since version 1.6. | `15000` |
 
 Without the setting, the wizard is the same as before: no button, and nothing is sent.
 
@@ -303,12 +304,68 @@ The wizard sends this message:
   decisions: { 'Pre-approval': 'Approved', 'Credit risk category': 'Medium', Affordability: true },
   inputs: { Applicant: { age: 34, … }, 'Loan request': { amount: 180000, … } },   // by input data name
   record: '# Loan pre-approval record…',   // the Markdown record
+  fields: {                           // since 1.6: the type and the label of each input and decision
+    inputs: {
+      Applicant: { label: 'The applicant', type: 'structure', typeRef: 'tApplicant', fields: {
+        age: { label: 'Age', type: 'number', typeRef: 'number', unit: 'years' },
+        employment: { label: 'Employment', type: 'choice', typeRef: 'tEmployment', allowedValues: ['Employed', 'Self-employed', 'Student', 'Retired'] },
+        …
+      } },
+      …
+    },
+    decisions: {
+      'Pre-approval': { label: 'Pre-approval', type: 'string', typeRef: 'string' },
+      'Credit risk category': { label: 'Credit risk', type: 'choice', typeRef: 'tRisk', allowedValues: ['Low', 'Medium', 'High'] },
+      Affordability: { label: 'Can pay the monthly instalment', type: 'boolean', typeRef: 'boolean' }
+    }
+  },
+  about: {                            // since 1.6: the model and the versions
+    modelName: 'Loan pre-approval',
+    modelNamespace: 'https://example.org/dmn/loan-pre-approval',
+    modelVersion: null,               // model.version of the sidecar, or null
+    workbenchVersion: '1.6.0',        // the DMN Workbench version that built the wizard
+    engineVersion: '1.6.0',           // the decision engine in the wizard
+    builtAt: '2026-12-01T09:30:00.000Z'   // the build time of the file, or null
+  },
   completedAt: '2026-12-04T10:00:00.000Z'
 }
 ```
 
 In guided mode, `decision` is the intake decision, `result` is the action of the result (for example
 `NO_DESIGN`), `decisions` has the full answer of the intake decision, and `inputs` has the intake.
+
+##### The types and labels: `fields`
+
+`fields.inputs` and `fields.decisions` have one entry for each entry of `inputs` and of `decisions`,
+under the same name. A parent page can make a column of the right kind from it, with a title for people,
+and does not need to guess from the first value.
+
+| Key | What it is |
+|---|---|
+| `label` | The name for people. For an input: the `title` of its step. For a field of an input: its `label` in the sidecar. For a decision: `results.decisions.<name>.label`. For a field of a decision: `results.fields`. Without a text in the sidecar, the label comes from the model. |
+| `type` | `number`, `string`, `boolean`, `date`, `time`, `dateTime`, `duration`, `choice` (a value from a fixed list), `structure` (a value with fields) or `any` (the model gives no type). |
+| `list` | `true` when the value is a list of such values. Left out for one value. |
+| `typeRef` | The type name in the model, when the model gives one. |
+| `allowedValues` | For `choice`: the values that the model allows. |
+| `unit` | The unit from the sidecar. |
+| `fields` | For `structure`: the fields, by their names in the value. Each one has the same keys. |
+
+- The types come from the model, not from the values. A decision without a type in the model has
+  `type: 'any'`. Give the decision a type in the model (the type of its variable) to get a better entry.
+- In guided mode the labels come from the model: the sidecar of a guided wizard has no labels for the
+  intake.
+- A wizard that was built before version 1.6 does not send `fields` and `about`.
+
+##### JSON Schema
+
+The message and the answer have a JSON Schema (draft 2020-12):
+
+- [wizard-submit.schema.json](schemas/wizard-submit.schema.json), at
+  `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-submit.schema.json`
+- [wizard-submitted.schema.json](schemas/wizard-submitted.schema.json), at
+  `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-submitted.schema.json`
+
+A later 1.x version can add a field, so the schema allows fields that it does not name.
 
 The parent page answers with one of these:
 
@@ -322,7 +379,7 @@ The parent page answers with one of these:
 - With `ok: false` the wizard shows the message, and the user can try again. A second try of the same
   answers has the same `id`, so the parent page can see it.
 - Other answers get a new `id` and can be sent.
-- When no answer comes in 15 seconds, the wizard says so, and the user can try again.
+- When no answer comes in 15 seconds (or in `timeoutMs`), the wizard says so, and the user can try again.
 - With a `targetOrigin` other than `'*'`, the wizard reads an answer only from that origin.
 
 A parent page with the wizard in a sandboxed frame:

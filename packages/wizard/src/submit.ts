@@ -13,23 +13,65 @@
  * `window.parent`, and the parent answers with `dmn-wizard:submitted`. It is `postMessage` only: no network
  * request, so the Content-Security-Policy of the built file stays as it is.
  */
-import type { FormWizard } from './form';
+import { resolveType, sentence, typeIndex, type FieldKind, type FormField, type FormWizard, type TypeSource } from './form';
 import { formRecord, guidedRecord } from './record';
 import type { GuidedWizard } from './runtime';
-import type { Sidecar, WizardMeta } from './types';
+import type { EngineApi, EngineDrgElement, EngineItemDefinition, EngineModel, Sidecar, WizardMeta } from './types';
+import { WIZARD_VERSION } from './version';
 
 /** The version of the message format. A parent page checks it before it reads the rest. */
 export const SUBMIT_VERSION = 1;
 export const SUBMIT_TYPE = 'dmn-wizard:submit';
 export const SUBMITTED_TYPE = 'dmn-wizard:submitted';
-/** How long the wizard waits for the answer of the parent page. */
+/** How long the wizard waits for the answer of the parent page, when the sidecar does not say (`export.submit.timeoutMs`). */
 export const SUBMIT_TIMEOUT_MS = 15_000;
+/** The limits of `export.submit.timeoutMs`: one second to ten minutes. */
+export const SUBMIT_TIMEOUT_MIN_MS = 1_000;
+export const SUBMIT_TIMEOUT_MAX_MS = 600_000;
 
 export interface SubmitSetting {
   /** The origin of the page that may get the result, or '*' for any page. */
   targetOrigin: string;
   /** The text of the button. */
   label?: string;
+  /** How long the wizard waits for the answer of the parent page, in milliseconds. */
+  timeoutMs?: number;
+}
+
+/** The kind of a value in the message. `choice` is a value with a fixed list of allowed values; `structure` has fields. */
+export type SubmitFieldType = 'number' | 'string' | 'boolean' | 'date' | 'time' | 'dateTime' | 'duration' | 'choice' | 'structure' | 'any';
+
+/** What an input, a decision or one of their fields is: for a host that makes a column or a form field for it. */
+export interface SubmitField {
+  /** The name for people: from the sidecar when it gives one, else from the model. */
+  label: string;
+  type: SubmitFieldType;
+  /** True when the value is a list of such values. */
+  list?: true;
+  /** The type name in the model, when the model gives one (`number`, `tApplicant`). */
+  typeRef?: string;
+  /** For `choice`: the values that the model allows. */
+  allowedValues?: (string | number | boolean)[];
+  /** The unit from the sidecar (`EUR`, `months`). */
+  unit?: string;
+  /** For `structure`: the fields, by their names in the value. */
+  fields?: Record<string, SubmitField>;
+}
+
+/** Where the result comes from: the model and the versions, for the record of the host. */
+export interface SubmitAbout {
+  /** The name of the model (`name` of `definitions`). */
+  modelName: string | null;
+  /** The namespace of the model. */
+  modelNamespace: string | null;
+  /** `model.version` of the sidecar. A DMN file has no version of its own. */
+  modelVersion: string | null;
+  /** The version of DMN Workbench that built the wizard. */
+  workbenchVersion: string;
+  /** The version of the decision engine in the wizard. */
+  engineVersion: string | null;
+  /** The build time of the file (`meta.builtAt`). */
+  builtAt: string | null;
 }
 
 /** What the wizard sends to the parent page. */
@@ -52,6 +94,10 @@ export interface SubmitMessage {
   inputs: Record<string, unknown>;
   /** The record as Markdown: the same text as Copy and Download give. */
   record: string;
+  /** The type and the label of each entry of `inputs` and of `decisions`, under the same names. Since version 1.6. */
+  fields: { inputs: Record<string, SubmitField>; decisions: Record<string, SubmitField> };
+  /** The model and the versions. Since version 1.6. */
+  about: SubmitAbout;
   /** When the user clicked Submit (ISO text). */
   completedAt: string;
 }
@@ -66,7 +112,7 @@ export interface SubmittedMessage {
 }
 
 /** The part of a message that comes from the answers. The id and the time are added when the user clicks. */
-export type SubmitContent = Pick<SubmitMessage, 'model' | 'contentVersion' | 'decision' | 'result' | 'decisions' | 'inputs' | 'record'>;
+export type SubmitContent = Pick<SubmitMessage, 'model' | 'contentVersion' | 'decision' | 'result' | 'decisions' | 'inputs' | 'record' | 'fields' | 'about'>;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const plain = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T));
@@ -95,11 +141,96 @@ export function originOf(text: string): string | null {
 export function submitSettingOf(sidecar: Sidecar | null | undefined): SubmitSetting | null {
   const exp = sidecar?.export as { explicitActions?: unknown; submit?: unknown } | undefined;
   if (!exp || !Array.isArray(exp.explicitActions) || !exp.explicitActions.includes('submit') || !isObj(exp.submit)) return null;
-  const { targetOrigin, label } = exp.submit;
+  const { targetOrigin, label, timeoutMs } = exp.submit;
   if (typeof targetOrigin !== 'string') return null;
   const origin = targetOrigin.trim() === '*' ? '*' : originOf(targetOrigin.trim());
   if (!origin) return null;
-  return { targetOrigin: origin, ...(typeof label === 'string' && label.trim() ? { label: label.trim() } : {}) };
+  return { targetOrigin: origin, ...(typeof label === 'string' && label.trim() ? { label: label.trim() } : {}), ...(isTimeout(timeoutMs) ? { timeoutMs } : {}) };
+}
+
+/** True for a whole number of milliseconds inside the limits. */
+export const isTimeout = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= SUBMIT_TIMEOUT_MIN_MS && value <= SUBMIT_TIMEOUT_MAX_MS;
+
+// ------------------------------------------------------------------ the types and labels in the message
+
+const TYPE_OF: Record<FieldKind, SubmitFieldType> = { number: 'number', text: 'string', boolean: 'boolean', date: 'date', time: 'time', datetime: 'dateTime', duration: 'duration', choice: 'choice', group: 'structure', any: 'any' };
+/** Sets a key as a normal own key: a name such as __proto__ cannot change the prototype. */
+const put = <T>(map: Record<string, T>, key: string, value: T) => void Object.defineProperty(map, key, { value, enumerable: true, writable: true, configurable: true });
+
+/** A field of a form wizard (an input or a part of it), with the label and the unit of the sidecar. */
+function fieldOfFormField(f: FormField): SubmitField {
+  const out: SubmitField = { label: f.label, type: TYPE_OF[f.kind], ...(f.list ? { list: true as const } : {}), ...(f.typeRef ? { typeRef: f.typeRef } : {}) };
+  if (f.kind === 'choice' && f.choices) out.allowedValues = f.choices.map((c) => c.value);
+  if (f.unit) out.unit = f.unit;
+  if (f.kind === 'group') {
+    out.fields = {};
+    for (const c of f.children) put(out.fields, c.name, fieldOfFormField(c));
+  }
+  return out;
+}
+
+/**
+ * A value of the model by its type. `labelAt` gives the label of a field by the names that lead to it; without one,
+ * the label comes from the model. `unitAt` gives the unit that the sidecar sets for the value at those names.
+ */
+function fieldOfType(types: Map<string, EngineItemDefinition>, def: TypeSource, label: string, labelAt: (names: string[]) => string | undefined, unitAt: (names: string[]) => string | undefined = () => undefined, names: string[] = [], depth = 0): SubmitField {
+  const t = resolveType(types, def);
+  const out: SubmitField = { label, type: TYPE_OF[t.kind], ...(t.list ? { list: true as const } : {}), ...(def.typeRef ? { typeRef: def.typeRef } : {}) };
+  if (t.kind === 'choice' && t.values) out.allowedValues = t.values;
+  const unit = unitAt(names);
+  if (unit) out.unit = unit;
+  if (t.kind === 'group' && depth < 12) {
+    out.fields = {};
+    for (const c of t.components) put(out.fields, c.name, fieldOfType(types, c, labelAt([...names, c.name]) ?? c.label ?? sentence(c.name), labelAt, unitAt, [...names, c.name], depth + 1));
+  }
+  return out;
+}
+
+/** The hit policies that give a list of the values of the rules that match. */
+const COLLECTS = new Set(['RULE ORDER', 'OUTPUT ORDER']);
+
+/**
+ * The type that the model gives a decision or an input: of its variable, else of the one output of its decision table.
+ * The type of an output column is the type of the value of one rule. A table that collects gives a list of them.
+ */
+function typeSourceOf(element: Pick<EngineDrgElement, 'variable' | 'expression'> | undefined): TypeSource {
+  if (element?.variable?.typeRef) return { typeRef: element.variable.typeRef };
+  const table = element?.expression;
+  const typeRef = table?.outputs?.length === 1 ? table.outputs[0].typeRef : undefined;
+  // a count is a number, whatever the type of the output column is
+  if (table?.hitPolicy === 'COLLECT' && table.aggregation === 'COUNT') return { typeRef: 'number' };
+  if (!typeRef) return {};
+  const list = COLLECTS.has(table?.hitPolicy ?? '') || (table?.hitPolicy === 'COLLECT' && !table.aggregation);
+  return { typeRef, ...(list ? { isCollection: true } : {}) };
+}
+
+/**
+ * The element of a decision result, and its type. A decision of an imported model is looked up in that model,
+ * and the names of its types get the name of the import in front (`rates.tCustomer`), as they are in the type list.
+ */
+function decisionSource(wizard: FormWizard, types: Map<string, EngineItemDefinition>, d: { id: string; name: string; qualifiedName?: string; modelNamespace?: string }): { element?: EngineDrgElement; source: TypeSource } {
+  if (d.modelNamespace === undefined) {
+    const element = wizard.model.drgElements.find((e) => e.id === d.id);
+    return { element, source: typeSourceOf(element) };
+  }
+  const owner = wizard.engine.importedModel?.(d.modelNamespace);
+  const element = owner?.drgElements.find((e) => e.kind === 'decision' && e.name === d.name);
+  const source = typeSourceOf(element);
+  const prefix = d.qualifiedName && d.qualifiedName.endsWith('.' + d.name) ? d.qualifiedName.slice(0, -d.name.length - 1) : '';
+  if (source.typeRef && prefix && types.has(`${prefix}.${source.typeRef}`)) source.typeRef = `${prefix}.${source.typeRef}`;
+  return { element, source };
+}
+
+function aboutOf(model: EngineModel | undefined, engine: EngineApi | undefined, sidecar: Sidecar | null | undefined, meta: WizardMeta | undefined): SubmitAbout {
+  const text = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+  return {
+    modelName: text(model?.name),
+    modelNamespace: text((model as { namespace?: unknown } | undefined)?.namespace),
+    modelVersion: text((sidecar?.model as { version?: unknown } | undefined)?.version),
+    workbenchVersion: WIZARD_VERSION,
+    engineVersion: text((engine as { ENGINE_VERSION?: unknown } | undefined)?.ENGINE_VERSION),
+    builtAt: text(meta?.builtAt),
+  };
 }
 
 /** The content of a form wizard at its result page. */
@@ -107,7 +238,17 @@ export function formSubmitContent(wizard: FormWizard, options: { meta?: WizardMe
   const s = wizard.sidecar;
   const r = wizard.result();
   const decisions: Record<string, unknown> = {};
-  for (const d of Object.values(wizard.evaluation.decisions)) decisions[(d as { qualifiedName?: string }).qualifiedName ?? d.name] = d.json ?? null;
+  const types = typeIndex(wizard.engine, wizard.model);
+  const fields: SubmitMessage['fields'] = { inputs: {}, decisions: {} };
+  for (const d of Object.values(wizard.evaluation.decisions)) {
+    const name = (d as { qualifiedName?: string }).qualifiedName ?? d.name;
+    put(decisions, name, d.json ?? null);
+    const { element, source } = decisionSource(wizard, types, d as { id: string; name: string; qualifiedName?: string; modelNamespace?: string });
+    const copy = s?.results?.decisions;
+    const label = (copy && Object.prototype.hasOwnProperty.call(copy, d.name) ? copy[d.name].label : undefined) ?? element?.label ?? d.name;
+    put(fields.decisions, name, fieldOfType(types, source, label, (names) => wizard.labelAt([d.name, ...names]), (names) => wizard.formatOf([d.name, ...names])?.unit));
+  }
+  for (const step of wizard.plan.steps) put(fields.inputs, step.input, { ...fieldOfFormField(step.root), label: step.title });
   return {
     model: options.meta?.modelFile ?? s?.model?.file ?? null,
     contentVersion: s?.contentVersion ?? null,
@@ -116,13 +257,25 @@ export function formSubmitContent(wizard: FormWizard, options: { meta?: WizardMe
     decisions: plain(decisions),
     inputs: plain(wizard.engineValues()),
     record: formRecord(wizard, options),
+    fields,
+    about: aboutOf(wizard.model, wizard.engine, s, options.meta),
   };
 }
 
 /** The content of a guided wizard at its result page: the answer of the intake decision and the intake that gave it. */
-export function guidedSubmitContent(wizard: GuidedWizard, options: { meta?: WizardMeta; date?: Date } = {}): SubmitContent {
+export function guidedSubmitContent(wizard: GuidedWizard, options: { meta?: WizardMeta; date?: Date; /** The engine and the parsed model, for the types and the versions in the message. */ engine?: EngineApi; model?: EngineModel } = {}): SubmitContent {
   const s = wizard.sidecar;
   const step = wizard.current;
+  const { engine, model } = options;
+  const types = engine && model ? typeIndex(engine, model) : new Map<string, EngineItemDefinition>();
+  const element = (name: string, kind: string) => model?.drgElements.find((e) => e.kind === kind && e.name === name);
+  const field = (name: string, kind: string): SubmitField => {
+    const found = element(name, kind);
+    return fieldOfType(types, typeSourceOf(found), found?.label ?? name, () => undefined);
+  };
+  const fields: SubmitMessage['fields'] = { inputs: {}, decisions: {} };
+  put(fields.inputs, s.model.intakeInput, field(s.model.intakeInput, 'inputData'));
+  put(fields.decisions, s.model.intakeDecision, field(s.model.intakeDecision, 'decision'));
   return {
     model: options.meta?.modelFile ?? s.model.file ?? null,
     contentVersion: s.contentVersion ?? null,
@@ -131,6 +284,8 @@ export function guidedSubmitContent(wizard: GuidedWizard, options: { meta?: Wiza
     decisions: plain({ [s.model.intakeDecision]: step?.result ?? null }),
     inputs: plain({ [s.model.intakeInput]: step?.input ?? null }),
     record: guidedRecord(wizard, options),
+    fields,
+    about: aboutOf(model, engine, s, options.meta),
   };
 }
 

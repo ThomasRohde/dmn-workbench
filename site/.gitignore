@@ -6,4 +6,5 @@ public/download/
 src/data/release.json
 # made by scripts/pack-examples.mjs
 public/examples/
+public/schemas/
 src/data/examples.json

@@ -50,9 +50,9 @@ Browser-safe entry: `@dmn-workbench/wizard` (`src/index.ts`). The engine is alwa
 
 ```ts
 // 1. Check. Never throws. Problems have severity, path, message, line and column.
-validateWizard(input: { sidecarText?: string; xml: string; fileName?: string; imports?: WizardImports; sidecarOverrides?: object }, engine: EngineApi)
+validateWizard(input: { sidecarText?: string; xml: string; fileName?: string; imports?: WizardImports; sidecarOverrides?: unknown }, engine: EngineApi)
   : { ok: boolean; mode: 'guided' | 'form'; sidecar?: Sidecar | null; problems: Problem[] }
-loadSidecar(yamlText: string): { sidecar?: Sidecar; mode; problems: Problem[]; data?; positions }   // YAML and shape only
+loadSidecar(yamlText: string | undefined, overrides?: unknown): { sidecar?: Sidecar; mode; problems: Problem[]; data?; positions }   // YAML and shape only; no YAML: the overrides are the sidecar
 checkSidecarAgainstModel(sidecar: Sidecar | null, source: { xml: string; fileName?: string; imports?: WizardImports }, engine, positions?): Problem[]
 formatProblems(problems: Problem[], fileName?: string): string
 

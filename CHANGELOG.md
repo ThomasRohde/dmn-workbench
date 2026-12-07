@@ -16,6 +16,17 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **More in the Submit message of a wizard.** The message has two new parts. `fields` gives the type and the
+  label of each input and each decision: `number`, `string`, `boolean`, a date or time, `choice` with the
+  allowed values, `structure` with its fields, or a list of these, and the label of the sidecar. So the page
+  that saves the result can make the right columns with the right titles. `about` gives the name and the
+  namespace of the model, `model.version` of the sidecar, the DMN Workbench version, the engine version and
+  the build time. The fields of before did not change, and `version` is still 1.
+- **A JSON Schema of the Submit message and of its answer**: `docs/schemas/wizard-submit.schema.json` and
+  `wizard-submitted.schema.json`. The web page serves them at their `$id`.
+- **`export.submit.timeoutMs`** in the sidecar: how long the wizard waits for the answer of the parent page
+  (1000 to 600000 milliseconds, default 15000). Before, the wait was always 15 seconds.
+
 - **Sidecar values for one build.** The Submit target of a wizard depends on where it is published.
   `compileWizard` takes `sidecarOverrides`, a map that is merged into the sidecar before the check
   (`--overrides` on the command line, `sidecarOverrides` of `build_wizard`). A map is merged key by key, a

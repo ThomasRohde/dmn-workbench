@@ -473,9 +473,16 @@ try {
       const sent = await got();
       assert.equal(sent.length, 1);
       assert.equal(sent[0].origin, 'null', 'a sandboxed frame has no origin');
+      // since 1.6: the types and labels, and the versions, come over the frame border as they are
+      assert.deepEqual(sent[0].data.fields.decisions['Credit risk category'], { label: 'Credit risk', type: 'choice', typeRef: 'tRisk', allowedValues: ['Low', 'Medium', 'High'] });
+      assert.equal(sent[0].data.fields.inputs.Applicant.fields['monthly income'].unit, 'DKK');
+      assert.match(sent[0].data.about.workbenchVersion, /^\d+\.\d+\.\d+/);
+      assert.equal(sent[0].data.about.engineVersion, sent[0].data.about.workbenchVersion);
+      assert.equal(sent[0].data.about.modelNamespace, 'https://example.org/dmn/loan-pre-approval');
+      assert.match(sent[0].data.about.builtAt, /^\d{4}-\d\d-\d\dT/);
       const m = sent[0].data;
       firstId = m.id;
-      assert.deepEqual(Object.keys(m).sort(), ['completedAt', 'contentVersion', 'decision', 'decisions', 'id', 'inputs', 'model', 'record', 'result', 'type', 'version']);
+      assert.deepEqual(Object.keys(m).sort(), ['about', 'completedAt', 'contentVersion', 'decision', 'decisions', 'fields', 'id', 'inputs', 'model', 'record', 'result', 'type', 'version']);
       assert.deepEqual({ type: m.type, version: m.version, model: m.model, contentVersion: m.contentVersion, decision: m.decision, result: m.result }, { type: 'dmn-wizard:submit', version: 1, model: 'loan-pre-approval.dmn', contentVersion: '1.0', decision: 'Pre-approval', result: 'Approved' });
       assert.deepEqual(m.decisions, { 'Pre-approval': 'Approved', 'Credit risk category': 'Medium', Affordability: true });
       assert.equal(m.inputs.Applicant.employment, 'Employed');

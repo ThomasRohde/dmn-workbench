@@ -6,7 +6,8 @@
 //   <folder>/wizard.html   the built wizard, for the link "Try the wizard"
 //   <folder>/docs.html     the documentation export, for the link "Read the document"
 // and one file with both examples: dmn-workbench-examples.zip.
-// It also writes src/data/examples.json, with the numbers that the page shows.
+// It also writes src/data/examples.json, with the numbers that the page shows,
+// and public/schemas/: a copy of docs/schemas/ (the JSON Schemas of the Submit message of a wizard).
 //
 // The zip files are made from the committed files of HEAD (`git archive`). The wizard is built here,
 // because Git does not keep the built file. The build needs `npm ci` in the root of the repository.
@@ -29,6 +30,12 @@ const ALL = 'dmn-workbench-examples';
 const out = join(site, 'public', 'examples');
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+
+// The JSON Schemas of the Submit message: the web page is their public address (the "$id" of each file).
+const schemas = join(site, 'public', 'schemas');
+rmSync(schemas, { recursive: true, force: true });
+mkdirSync(schemas, { recursive: true });
+for (const name of ['wizard-submit.schema.json', 'wizard-submitted.schema.json']) copyFileSync(join(repo, 'docs', 'schemas', name), join(schemas, name));
 
 const count = (text, pattern) => (text.match(pattern) ?? []).length;
 const info = { all: { file: `${ALL}.zip`, bytes: 0 }, examples: {} };

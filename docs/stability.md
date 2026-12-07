@@ -74,6 +74,9 @@ The same list is what the MCP server of the desktop app offers as tools ([mcp-se
 - The message of the Submit button is the one in [wizard-sidecar.md](wizard-sidecar.md), part "Submit":
   `type: 'dmn-wizard:submit'` with `version: 1`, and the answer `type: 'dmn-wizard:submitted'`. A new
   field can come. A field of today keeps its name. A change of the shape gets a new `version`.
+  Since version 1.6 the message has `fields` (the type and the label of each input and decision) and
+  `about` (the model and the versions), and both messages have a JSON Schema in
+  [docs/schemas](schemas/). The values of `type` in `fields` keep their meaning; a new value can come.
 
 ## Where it runs
 

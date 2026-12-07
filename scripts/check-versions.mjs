@@ -22,7 +22,7 @@ const found = {
   'packages/preview/package.json': json('packages/preview/package.json'),
   'packages/workbench/package.json': json('packages/workbench/package.json'),
   'packages/engine/src/index.ts (ENGINE_VERSION)': inSource('packages/engine/src/index.ts', 'ENGINE_VERSION'),
-  'packages/wizard/src/index.ts (WIZARD_VERSION)': inSource('packages/wizard/src/index.ts', 'WIZARD_VERSION'),
+  'packages/wizard/src/version.ts (WIZARD_VERSION)': inSource('packages/wizard/src/version.ts', 'WIZARD_VERSION'),
   'packages/host-core/package.json': json('packages/host-core/package.json'),
   'packages/host-canvas/package.json': json('packages/host-canvas/package.json'),
   'packages/host-mcp/package.json': json('packages/host-mcp/package.json'),

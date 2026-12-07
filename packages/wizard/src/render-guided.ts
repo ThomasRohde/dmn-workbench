@@ -7,7 +7,7 @@ import { exportActions } from './export-ui';
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
-import { labelsOf, type GateState, type WizardMeta } from './types';
+import { labelsOf, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { answerTrail, designViews, questionView, resultView, stagesOf, type DesignView, type QuestionView, type TrailEntry } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
@@ -16,6 +16,9 @@ const ROUTE_SECTIONS = ['scope', 'handover', 'requirements', 'roster'] as const;
 export interface GuidedPageOptions {
   meta: WizardMeta;
   now: () => Date;
+  /** The engine and the parsed model, for the types and the versions in the Submit message. */
+  engine?: EngineApi;
+  model?: EngineModel;
 }
 
 /** Draws the wizard into `root` and keeps it up to date. Returns a function that stops it. */
@@ -283,7 +286,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           record: () => guidedRecord(wizard, { meta: options.meta, date: options.now() }),
           fileName: () => recordFileName(s.presentation.title, options.now()),
           print: (s.export?.explicitActions ?? []).includes('print'),
-          ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now() }), memory: submitMemory, now: options.now } } : {}),
+          ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now(), engine: options.engine, model: options.model }), memory: submitMemory, now: options.now } } : {}),
         }),
         footer(),
       ),

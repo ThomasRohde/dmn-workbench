@@ -10,7 +10,7 @@ import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './
 import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
 import { engineWithImports, type WizardImports } from './imports';
 import { useSystemFormats } from './format';
-import { languageOf, modeOf, type EngineApi, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
+import { languageOf, modeOf, type EngineApi, type EngineModel, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
   /** The checked sidecar. Null or missing gives a form wizard with the names from the model. */
@@ -69,11 +69,13 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   let setExample: (example: ExampleValues | null) => void = () => {};
   if (mode === 'guided') {
     const sidecar = options.sidecar as GuidedSidecar;
-    const guided = createGuidedWizard(sidecar, createGuidedEvaluator(engine, options.dmnXml, sidecar));
+    // The parsed model is also what the Submit message takes its types from. A model that cannot be read stays text: the evaluator says what is wrong.
+    const model = engine.parseDmn(options.dmnXml).model as EngineModel | undefined;
+    const guided = createGuidedWizard(sidecar, createGuidedEvaluator(engine, model ?? options.dmnXml, sidecar));
     wizard = guided;
     restored = restoreState(guided, options.restore);
     record = () => guidedRecord(guided, { meta, date: now() });
-    stop = renderGuided(root, guided, { meta, now });
+    stop = renderGuided(root, guided, { meta, now, engine, ...(model ? { model } : {}) });
   } else {
     const form = createFormWizard(engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
     wizard = form;

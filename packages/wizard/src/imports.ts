@@ -67,11 +67,15 @@ export function engineWithImports(engine: EngineApi, imports: WizardImports | un
   if (!imports || !imports.length) return engine;
   const byNamespace = importsByNamespace(engine, imports);
   if (!Object.keys(byNamespace).length) return engine;
+  const version = (engine as { ENGINE_VERSION?: unknown }).ENGINE_VERSION;
   return {
     parseDmn: (xml) => engine.parseDmn(xml),
     formatValue: (value) => engine.formatValue(value),
     createEngine: (model, options) => engine.createEngine(model, { ...(options ?? {}), imports: byNamespace }),
     validateModel: (model, options) => engine.validateModel(model, { ...(options ?? {}), imports: byNamespace }),
     importedTypes: (model) => importedTypes(model, byNamespace),
+    importedModel: (namespace) => (has(byNamespace, namespace) ? byNamespace[namespace] : undefined),
+    // the version of the engine goes into the Submit message
+    ...(typeof version === 'string' ? { ENGINE_VERSION: version } : {}),
   };
 }

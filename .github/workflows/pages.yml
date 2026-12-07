@@ -7,9 +7,9 @@ name: Pages
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'examples/**', 'packages/wizard/**', 'packages/engine/src/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'examples/**', 'docs/schemas/**', 'packages/wizard/**', 'packages/engine/src/**', '.github/workflows/pages.yml']
   pull_request:
-    paths: ['site/**', 'examples/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'examples/**', 'docs/schemas/**', '.github/workflows/pages.yml']
   # A run that starts from another workflow uses the workflow file and the source of main.
   # This start works for a release from a tag that a person pushed.
   workflow_run:
@@ -78,6 +78,11 @@ jobs:
             unzip -l "site/dist/examples/$name.zip" | grep -q "$name/.*\.wizard\.html"
           done
           unzip -l site/dist/examples/dmn-workbench-examples.zip | grep -c '\.wizard\.html' | grep -qx 2
+      - name: The page has the JSON Schemas of the Submit message
+        run: |
+          for name in wizard-submit wizard-submitted; do
+            jq -e '."$id" | endswith("/schemas/'"$name"'.schema.json")' "site/dist/schemas/$name.schema.json"
+          done
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

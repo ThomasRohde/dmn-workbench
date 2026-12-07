@@ -30,6 +30,8 @@ export interface FormField {
   path: string;
   /** Field name in the model. Empty for the root of an input. */
   name: string;
+  /** The type name that the model gives this field, when it gives one (`number`, `tApplicant`). */
+  typeRef?: string;
   label: string;
   help?: string;
   unit?: string;
@@ -144,37 +146,49 @@ function pickDecision(model: EngineModel, sidecar: FormSidecar | null | undefine
   return chosen;
 }
 
+/** The types of a model by name. The types of imported models are there under their qualified names (rates.tCustomer); a type of the model itself wins. */
+export function typeIndex(engine: EngineApi, model: EngineModel): Map<string, EngineItemDefinition> {
+  const types = new Map<string, EngineItemDefinition>();
+  for (const t of engine.importedTypes?.(model) ?? []) types.set(t.name, t);
+  for (const t of model.itemDefinitions) types.set(t.name, t);
+  return types;
+}
+
+export interface TypeSource { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: EngineItemDefinition[]; description?: string }
+
+/** Follows type names (tEmployment -> string) and collects what they say on the way: the base type, a list, the allowed values, the fields. */
+export function resolveType(types: Map<string, EngineItemDefinition>, def: TypeSource): { kind: FieldKind; typeRef?: string; list: boolean; allowed?: string; values: (string | number | boolean)[] | null; components: EngineItemDefinition[]; description?: string } {
+  let list = !!def.isCollection;
+  let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
+  let components = def.components ?? [];
+  let typeRef = def.typeRef;
+  let description = def.description;
+  for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
+    const t = types.get(typeRef)!;
+    list = list || t.isCollection;
+    allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
+    components = t.components;
+    description = description ?? t.description;
+    typeRef = t.typeRef;
+  }
+  const values = parseAllowedValues(allowed);
+  let kind: FieldKind = components.length ? 'group' : typeRef && has(SIMPLE, typeRef) ? SIMPLE[typeRef] : 'any';
+  if (kind !== 'group' && values) kind = 'choice';
+  return { kind, typeRef, list, allowed, values, components, description };
+}
+
 /** Builds the steps and fields of a form wizard from the model. The sidecar adds wording and order. */
 export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: FormSidecar | null): FormPlan {
   const notes: string[] = [];
   const decision = pickDecision(model, sidecar, notes);
-  const types = new Map<string, EngineItemDefinition>();
-  // the types of imported models first, under their qualified names (rates.tCustomer); a type of the model itself wins
-  for (const t of engine.importedTypes?.(model) ?? []) types.set(t.name, t);
-  for (const t of model.itemDefinitions) types.set(t.name, t);
+  const types = typeIndex(engine, model);
 
   // `required: true` on a step: each of its fields is needed, unless the field says something else
   let stepRequired = false;
   const field = (name: string, path: string, def: { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: EngineItemDefinition[]; label?: string; description?: string }, copies: Record<string, FormFieldCopy>, fallbackLabel: string, depth = 0): FormField => {
-    // Follow type names (tEmployment -> string) and collect what they say on the way.
-    let list = !!def.isCollection;
-    let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
-    let components = def.components ?? [];
-    let typeRef = def.typeRef;
-    let description = def.description;
     const namedType = def.typeRef;
-    for (let i = 0; i < 20 && typeRef && types.has(typeRef) && !components.length; i++) {
-      const t = types.get(typeRef)!;
-      list = list || t.isCollection;
-      allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
-      components = t.components;
-      description = description ?? t.description;
-      typeRef = t.typeRef;
-    }
+    const { kind, list, allowed, values, components, description } = resolveType(types, def);
     const copy = has(copies, path) ? copies[path] : {};
-    const values = parseAllowedValues(allowed);
-    let kind: FieldKind = components.length ? 'group' : typeRef && has(SIMPLE, typeRef) ? SIMPLE[typeRef] : 'any';
-    if (kind !== 'group' && values) kind = 'choice';
     const out: FormField = {
       path,
       name,
@@ -183,6 +197,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       widget: '',
       list,
       children: [],
+      ...(namedType ? { typeRef: namedType } : {}),
       ...(copy.help ?? description ? { help: copy.help ?? description } : {}),
       ...(copy.unit ? { unit: copy.unit } : {}),
       ...(copy.placeholder ? { placeholder: copy.placeholder } : {}),
@@ -346,10 +361,11 @@ export class FormWizard {
   /** The latest evaluation with the current values. */
   evaluation: EngineEvaluation;
   private instance: EngineInstance;
-  private model: EngineModel;
+  /** The parsed model. */
+  readonly model: EngineModel;
   private listeners = new Set<() => void>();
 
-  constructor(private engine: EngineApi, model: EngineModel | string, readonly sidecar: FormSidecar | null = null) {
+  constructor(readonly engine: EngineApi, model: EngineModel | string, readonly sidecar: FormSidecar | null = null) {
     const parsed = typeof model === 'string' ? (engine.parseDmn(model).model as EngineModel | undefined) : model;
     if (!parsed) throw new Error('The DMN model cannot be read.');
     this.model = parsed;
