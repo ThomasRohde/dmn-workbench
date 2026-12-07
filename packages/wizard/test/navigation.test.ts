@@ -1,11 +1,12 @@
 import { parse, stringify } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { routeOutline } from '../src/outline';
+import { createGuidedEvaluator, readGuidedResult } from '../src/runtime';
 import { guidedRecord } from '../src/record';
 import { loadSidecar } from '../src/sidecar';
 import type { GuidedSidecar } from '../src/types';
 import { questionView } from '../src/view';
-import { REPORT_YAML, SCOPE, answerAll, reportWizard } from './helpers';
+import { LOAN_YAML, REPORT_DMN, REPORT_YAML, SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
 
 const NAVIGATION = {
   progress: 'answers',
@@ -32,7 +33,7 @@ describe('navigation in a guided sidecar', () => {
 
   it('refuses a style or a progress that a guided wizard does not have', () => {
     expect(problemsOf({ style: 'steps' })).toEqual([['navigation.style', '"steps" is not a style of a guided wizard. Use outline or none.']]);
-    expect(problemsOf({ progress: 'model' })).toEqual([['navigation.progress', '"model" is not a progress of a guided wizard. Use parts, answers, none.']]);
+    expect(problemsOf({ progress: 'steps' })).toEqual([['navigation.progress', '"steps" is not a progress of a guided wizard. Use parts, answers, model, none.']]);
   });
 
   it('needs each stage in exactly one part', () => {
@@ -86,5 +87,49 @@ describe('a guided wizard with navigation', () => {
     expect(v.designLabel).toBe('File export');
     answerAll(w, ['met', 'met', 'met', 'met', 'done']);
     expect(guidedRecord(w, { meta: { generator: 'test' } as any, date: new Date('2026-12-07T12:00:00Z') })).toContain('### File export\n');
+  });
+});
+
+describe('progress from the model', () => {
+  const first = () => {
+    const s = reportSidecar();
+    return { s, value: createGuidedEvaluator(api, REPORT_DMN, s)(s.replay.initial as Parameters<ReturnType<typeof createGuidedEvaluator>>[0]).value as Record<string, unknown> };
+  };
+
+  it('is optional: without it the result has progress null', () => {
+    const { s, value } = first();
+    expect(readGuidedResult(value, s).result!.progress).toBeNull();
+    expect(readGuidedResult({ ...value, progress: null }, s).result!.progress).toBeNull();
+  });
+
+  it('reads progress.remaining as a whole number of 0 or more', () => {
+    const { s, value } = first();
+    expect(readGuidedResult({ ...value, progress: { remaining: 9 } }, s).result!.progress).toEqual({ remaining: 9 });
+    expect(readGuidedResult({ ...value, progress: { remaining: '4' } }, s).result!.progress).toEqual({ remaining: 4 });
+    expect(readGuidedResult({ ...value, progress: { remaining: 2.6 } }, s).result!.progress).toEqual({ remaining: 3 });
+    for (const bad of [5, { remaining: -1 }, { remaining: 'many' }, { left: 3 }]) {
+      expect(readGuidedResult({ ...value, progress: bad }, s).problem).toMatch(/"progress" must be a context with "remaining"/);
+    }
+  });
+
+  it('is a progress that navigation can name', () => {
+    expect(problemsOf({ progress: 'model' })).toEqual([]);
+  });
+});
+
+describe('navigation in a form sidecar', () => {
+  const form = (navigation: unknown) => loadSidecar(`${LOAN_YAML}\nnavigation: ${JSON.stringify(navigation)}\n`).problems.map((p) => [p.severity, p.path, p.message]);
+
+  it('can leave out the step bar and "Step 2 of 3"', () => {
+    expect(form({ style: 'none', progress: 'none' })).toEqual([]);
+    expect(form({ style: 'steps', progress: 'steps' })).toEqual([]);
+  });
+
+  it('refuses a style or progress of a guided wizard, and parts', () => {
+    expect(form({ style: 'outline', progress: 'answers', parts: [] }).sort()).toEqual([
+      ['error', 'navigation.progress', '"answers" is not a progress of a form. Use steps or none.'],
+      ['error', 'navigation.style', '"outline" is not a style of a form. Use steps or none.'],
+      ['warning', 'navigation.parts', expect.stringMatching(/not a known key/)],
+    ]);
   });
 });

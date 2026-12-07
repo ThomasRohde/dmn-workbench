@@ -24,6 +24,8 @@ export const de: Labels = {
   answersSoFar: '{count} Antworten bisher',
   oneAnswerSoFar: '1 Antwort bisher',
   firstQuestion: 'Erste Frage',
+  questionsLeft: 'Etwa {count} Fragen übrig',
+  lastQuestion: 'Wahrscheinlich die letzte Frage',
   change: 'Ändern',
   changeAnswer: 'Diese Antwort ändern',
   answers: 'Ihre Antworten',

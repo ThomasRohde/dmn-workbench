@@ -24,6 +24,8 @@ export const sv: Labels = {
   answersSoFar: '{count} svar hittills',
   oneAnswerSoFar: '1 svar hittills',
   firstQuestion: 'Första frågan',
+  questionsLeft: 'Cirka {count} frågor kvar',
+  lastQuestion: 'Troligen den sista frågan',
   change: 'Ändra',
   changeAnswer: 'Ändra det här svaret',
   answers: 'Dina svar',

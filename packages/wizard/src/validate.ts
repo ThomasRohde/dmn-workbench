@@ -42,8 +42,8 @@ const GUIDED_KEYS = [
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation',
 ];
 const GUIDED_NAV_STYLES = ['outline', 'none'];
-const GUIDED_PROGRESS = ['parts', 'answers', 'none'];
-const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language'];
+const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
 const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
@@ -582,6 +582,14 @@ function formShape(d: Obj, c: Check) {
     c.text(model, 'decision', 'model', false);
     c.text(model, 'version', 'model', false);
     c.unknownKeys(model, ['file', 'decision', 'version', 'specification'], 'model');
+  }
+  const nav = c.map(d, 'navigation', '', false);
+  if (nav) {
+    c.unknownKeys(nav, ['style', 'progress'], 'navigation');
+    const style = c.text(nav, 'style', 'navigation', false);
+    if (style && !['steps', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps or none.`);
+    const progress = c.text(nav, 'progress', 'navigation', false);
+    if (progress && !['steps', 'none'].includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a form. Use steps or none.`);
   }
   const pres = c.map(d, 'presentation', '', false);
   if (pres) {

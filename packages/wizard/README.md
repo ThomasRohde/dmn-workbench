@@ -132,7 +132,8 @@ mountWizard(el, { dmnXml: quoteXml, imports, engine });
 (`model.intakeInput`, a context that starts as `replay.initial`). It returns a context with
 `action`, `question` (`key`, and maybe `candidateId`, `gateId`, `optionIds`), `modelVersion`,
 `validation: "SELF_REPORTED"`, `placementApproval: "OUTSIDE_MODEL"`, `candidateFindings`,
-`provisionalCandidateIds`, `basis`, `preferredCandidateId` and `comparisonLenses`.
+`provisionalCandidateIds`, `basis`, `preferredCandidateId` and `comparisonLenses`, and optionally
+`progress: {remaining}` (for `navigation.progress: model`).
 
 The format that this package reads is in [docs/wizard-sidecar.md](../../docs/wizard-sidecar.md). The external specification that guided mode started from is in
 [docs/background/wizard-sidecar-spec-external.md](../../docs/background/wizard-sidecar-spec-external.md).

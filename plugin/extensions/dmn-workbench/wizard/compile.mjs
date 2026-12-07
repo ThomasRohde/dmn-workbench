@@ -15478,6 +15478,8 @@ var da = {
   answersSoFar: "{count} svar indtil nu",
   oneAnswerSoFar: "1 svar indtil nu",
   firstQuestion: "F\xF8rste sp\xF8rgsm\xE5l",
+  questionsLeft: "Cirka {count} sp\xF8rgsm\xE5l tilbage",
+  lastQuestion: "Sandsynligvis det sidste sp\xF8rgsm\xE5l",
   change: "Ret",
   changeAnswer: "Ret dette svar",
   answers: "Dine svar",
@@ -15605,6 +15607,8 @@ var de = {
   answersSoFar: "{count} Antworten bisher",
   oneAnswerSoFar: "1 Antwort bisher",
   firstQuestion: "Erste Frage",
+  questionsLeft: "Etwa {count} Fragen \xFCbrig",
+  lastQuestion: "Wahrscheinlich die letzte Frage",
   change: "\xC4ndern",
   changeAnswer: "Diese Antwort \xE4ndern",
   answers: "Ihre Antworten",
@@ -15732,6 +15736,8 @@ var nb = {
   answersSoFar: "{count} svar s\xE5 langt",
   oneAnswerSoFar: "1 svar s\xE5 langt",
   firstQuestion: "F\xF8rste sp\xF8rsm\xE5l",
+  questionsLeft: "Omtrent {count} sp\xF8rsm\xE5l igjen",
+  lastQuestion: "Sannsynligvis det siste sp\xF8rsm\xE5let",
   change: "Endre",
   changeAnswer: "Endre dette svaret",
   answers: "Dine svar",
@@ -15859,6 +15865,8 @@ var sv = {
   answersSoFar: "{count} svar hittills",
   oneAnswerSoFar: "1 svar hittills",
   firstQuestion: "F\xF6rsta fr\xE5gan",
+  questionsLeft: "Cirka {count} fr\xE5gor kvar",
+  lastQuestion: "Troligen den sista fr\xE5gan",
   change: "\xC4ndra",
   changeAnswer: "\xC4ndra det h\xE4r svaret",
   answers: "Dina svar",
@@ -15996,6 +16004,8 @@ var DEFAULT_LABELS = {
   answersSoFar: "{count} answers so far",
   oneAnswerSoFar: "1 answer so far",
   firstQuestion: "First question",
+  questionsLeft: "About {count} questions left",
+  lastQuestion: "Probably the last question",
   change: "Change",
   changeAnswer: "Change this answer",
   answers: "Your answers",
@@ -16210,6 +16220,13 @@ function readGuidedResult(value, sidecar) {
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText("basis")) return fail('"basis" must be a text or null.');
   if (!optionalText("preferredCandidateId")) return fail('"preferredCandidateId" must be a text or null.');
+  let progress = null;
+  if (v.progress !== void 0 && v.progress !== null) {
+    const raw = isObj(v.progress) ? v.progress.remaining : void 0;
+    const remaining = typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+    if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+    progress = { remaining: Math.round(remaining) };
+  }
   return {
     result: {
       action: v.action,
@@ -16233,7 +16250,8 @@ function readGuidedResult(value, sidecar) {
       provisionalCandidateIds: [...v.provisionalCandidateIds],
       basis: v.basis ?? null,
       preferredCandidateId: v.preferredCandidateId ?? null,
-      comparisonLenses: [...v.comparisonLenses]
+      comparisonLenses: [...v.comparisonLenses],
+      progress
     }
   };
 }
@@ -16631,8 +16649,8 @@ var GUIDED_KEYS = [
   "navigation"
 ];
 var GUIDED_NAV_STYLES = ["outline", "none"];
-var GUIDED_PROGRESS = ["parts", "answers", "none"];
-var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language"];
+var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation"];
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
@@ -17101,6 +17119,14 @@ function formShape(d, c) {
     c.text(model, "decision", "model", false);
     c.text(model, "version", "model", false);
     c.unknownKeys(model, ["file", "decision", "version", "specification"], "model");
+  }
+  const nav = c.map(d, "navigation", "", false);
+  if (nav) {
+    c.unknownKeys(nav, ["style", "progress"], "navigation");
+    const style = c.text(nav, "style", "navigation", false);
+    if (style && !["steps", "none"].includes(style)) c.error("navigation.style", `"${style}" is not a style of a form. Use steps or none.`);
+    const progress = c.text(nav, "progress", "navigation", false);
+    if (progress && !["steps", "none"].includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a form. Use steps or none.`);
   }
   const pres = c.map(d, "presentation", "", false);
   if (pres) {

@@ -52,6 +52,8 @@ export interface GuidedResult {
   basis: string | null;
   preferredCandidateId: string | null;
   comparisonLenses: string[];
+  /** Optional: how many questions the model expects, with the one on the page. For `navigation.progress: model`. */
+  progress: { remaining: number } | null;
 }
 
 /** The selected option ID, or the list of selected IDs. Never a label or a bound value. */
@@ -164,6 +166,13 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText('basis')) return fail('"basis" must be a text or null.');
   if (!optionalText('preferredCandidateId')) return fail('"preferredCandidateId" must be a text or null.');
+  let progress: GuidedResult['progress'] = null;
+  if (v.progress !== undefined && v.progress !== null) {
+    const raw = isObj(v.progress) ? v.progress.remaining : undefined;
+    const remaining = typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+    if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+    progress = { remaining: Math.round(remaining) };
+  }
 
   return {
     result: {
@@ -189,6 +198,7 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
       basis: (v.basis as string | undefined) ?? null,
       preferredCandidateId: (v.preferredCandidateId as string | undefined) ?? null,
       comparisonLenses: [...v.comparisonLenses],
+      progress,
     },
   };
 }

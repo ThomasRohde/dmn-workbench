@@ -24,6 +24,8 @@ export const da: Labels = {
   answersSoFar: '{count} svar indtil nu',
   oneAnswerSoFar: '1 svar indtil nu',
   firstQuestion: 'Første spørgsmål',
+  questionsLeft: 'Cirka {count} spørgsmål tilbage',
+  lastQuestion: 'Sandsynligvis det sidste spørgsmål',
   change: 'Ret',
   changeAnswer: 'Ret dette svar',
   answers: 'Dine svar',

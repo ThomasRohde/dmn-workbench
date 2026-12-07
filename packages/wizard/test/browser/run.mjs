@@ -81,6 +81,9 @@ writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), navigatio
 const navUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-navigation.html');
 writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), navigationOf({ style: 'none', progress: 'none' }));
 const noOutlineUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-no-outline.html');
+writeFileSync(resolve(out, 'nav/loan-pre-approval.dmn'), text('loan-pre-approval.dmn'));
+writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nnavigation:\n  style: none\n  progress: none\n`);
+const formNoStepsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-no-steps.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -415,6 +418,14 @@ try {
     assert.equal(await nav.locator('.wz-kicker').count(), 0);
     assert.match(await nav.locator('.wz-body').getAttribute('class'), /wz-body-single/);
     await shot(nav, 'guided-no-outline-1280');
+  });
+  await nav.goto(formNoStepsUrl);
+  await step('navigation: a form with style none and progress none has no step bar and no "Step 1 of 2"', async () => {
+    await nav.locator('[data-action="start"]').click();
+    await nav.locator('.wz-step').waitFor();
+    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    assert.equal(await nav.locator('.wz-step .wz-kicker').count(), 0);
+    await shot(nav, 'form-no-steps-1280');
   });
   await navContext.close();
 

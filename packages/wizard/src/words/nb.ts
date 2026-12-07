@@ -24,6 +24,8 @@ export const nb: Labels = {
   answersSoFar: '{count} svar så langt',
   oneAnswerSoFar: '1 svar så langt',
   firstQuestion: 'Første spørsmål',
+  questionsLeft: 'Omtrent {count} spørsmål igjen',
+  lastQuestion: 'Sannsynligvis det siste spørsmålet',
   change: 'Endre',
   changeAnswer: 'Endre dette svaret',
   answers: 'Dine svar',

@@ -74,7 +74,10 @@ Phase 1, navigation for long routes and loops:
 3. Done: the key `navigation` for guided wizards: `style` (outline, none), `progress` (parts, answers,
    none), `parts` with titles and stages, and `repeat.title` (`{kind}`, `{id}`) for the name of a design.
    Not yet: `repeat.display: hub` (phase 5).
-4. Forms with more than 5 steps get the outline; progress from the model (`progress.remaining`).
+4. Done: progress from the model (`navigation.progress: model`, `progress.remaining` of the intake
+   decision), and `navigation` for forms (`style: steps | none`, `progress: steps | none`).
+   Moved to phase 3: the outline for long forms. No form today has more than 5 steps; the pages of
+   phase 3 (`inputs`, `only`, `blocks`) make long forms, and the outline comes with them.
 
 Later phases: 2 help (`tip`, `glossary`, safe links, `look.help`); 3 pages (`inputs`, `only`, `blocks`,
 `showIf`); 4 look and choices (theme tokens, layouts, `display`, icons, logo); 5 the basic contract,
