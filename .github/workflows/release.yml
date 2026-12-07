@@ -106,6 +106,8 @@ jobs:
         run: gh release upload "$GITHUB_REF_NAME" "dmn-wizard-${GITHUB_REF_NAME#v}.tgz"
       # The publish to npm needs the npm account of the owner. It runs with the secret NPM_TOKEN, or without a
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
+      # The trusted publisher on npmjs.com: user ThomasRohde, repository dmn-workbench, workflow filename
+      # release.yml, no environment. A run that tag.yml starts is a run of this file, so npm sees release.yml.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
