@@ -106,8 +106,12 @@ trusted publisher on npmjs.com). Until then the job says that it did not publish
 (npmjs.com, package `dmn-wizard`, Settings, Trusted publishing, GitHub Actions): organization or user
 `ThomasRohde`, repository `dmn-workbench`, workflow filename `release.yml`, no environment. `tag.yml` does
 not need `id-token: write`: it starts `release.yml` as a run of its own (`gh workflow run`, not
-`workflow_call`), so npm sees `release.yml`. The `npm` job of `release.yml` has `id-token: write`. The
-first publish needs `NPM_TOKEN`, because npm can add a trusted publisher only to a package that exists.
+`workflow_call`), so npm sees `release.yml`. The `npm` job of `release.yml` has `id-token: write`. npm can
+add a trusted publisher only to a package that exists. The release of 1.7.0 tried the first publish with
+`NPM_TOKEN`, and npm refused it with `EOTP` (it asks for a one-time password). So the first version goes to
+npm by hand: `npm publish https://github.com/ThomasRohde/dmn-workbench/releases/download/v1.7.0/dmn-wizard-1.7.0.tgz`.
+After that, the trusted publisher, the variable `NPM_TRUSTED_PUBLISHING`, and no token. The job does not
+publish a version that is on npm already, and the web page is built again also when the npm job fails.
 
 Not done, from point 1: the Wizard view has no control for external scripts (the button always builds
 one file). The preview does not load the script files from disk: it shows a copy with inline scripts.
