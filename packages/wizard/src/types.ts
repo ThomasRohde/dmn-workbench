@@ -345,7 +345,7 @@ export interface WizardMeta {
   modelFile?: string;
   /** File name of the sidecar. */
   sidecarFile?: string;
-  /** When the HTML file was built (ISO text). */
+  /** The build time (ISO text): by default the newest change time of the model file and the sidecar file. Left out when the build has none. */
   builtAt?: string;
 }
 

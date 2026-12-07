@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--scripts external [--script-base <address>]] [--check]
+const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--dmn model.dmn] [--scripts external [--script-base <address>]] [--built-at <inputs|now|none|time>] [--check]
 
   <sidecar.yaml>   the wizard sidecar. Its DMN file is "model.file", in the same folder.
   <model.dmn>      a DMN file without a sidecar: gives a form wizard with the names from the model.
@@ -20,6 +20,8 @@ const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--d
                    two .js files next to the HTML file, for a host that forbids inline scripts (SharePoint Online).
   --script-base    with --scripts external: the address of the folder that will hold the two .js files, for example
                    https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder such as __SCRIPT_BASE__.
+  --built-at       the build time in the file. "inputs" (default): the newest change time of the model and the sidecar,
+                   so the same files give the same bytes. "now": the time of the build. "none": no time. Or a time of your own.
   --check          only check the sidecar and the model. Nothing is written.`;
 
 let input;
@@ -28,6 +30,7 @@ let dmn;
 let check = false;
 let scripts;
 let scriptBaseUrl;
+let builtAt;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '-h' || a === '--help') {
@@ -37,6 +40,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--dmn') dmn = args[++i];
   else if (a === '--scripts') scripts = args[++i];
   else if (a === '--script-base') scriptBaseUrl = args[++i];
+  else if (a === '--built-at') builtAt = args[++i];
   else if (a === '--check') check = true;
   else if (!input && !a.startsWith('-')) input = a;
   else {
@@ -65,7 +69,7 @@ const { compileWizard, formatProblems } = await import(pathToFileURL(compiled).h
 
 const isDmn = /\.(dmn|xml)$/i.test(input);
 const outPath = check ? undefined : out ?? input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '') + '.wizard.html';
-const more = { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
+const more = { ...(builtAt !== undefined ? { builtAt } : {}), ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
 const result = await compileWizard(isDmn ? { dmnPath: input, outPath, ...more } : { sidecarPath: input, dmnPath: dmn, outPath, ...more });
 
 if (result.problems.length) console.error(formatProblems(result.problems, basename(input)));

@@ -7371,7 +7371,7 @@ var require_dist = __commonJS({
 
 // ../wizard/src/compile.ts
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18055,6 +18055,19 @@ function buildWizardHtml(bundle, assets, options = {}) {
     ""
   ].join("\n");
 }
+function builtAtOf(asked, readFiles) {
+  if (asked === "now") return (/* @__PURE__ */ new Date()).toISOString();
+  if (asked === "none") return void 0;
+  if (asked !== void 0 && asked !== "inputs") return asked;
+  let newest = 0;
+  for (const file of readFiles) {
+    try {
+      newest = Math.max(newest, statSync(file).mtimeMs);
+    } catch {
+    }
+  }
+  return newest ? new Date(Math.floor(newest / 1e3) * 1e3).toISOString() : void 0;
+}
 async function compileWizard(input) {
   const fail = (message, path = "") => ({ ok: false, mode: "form", problems: [{ severity: "error", path, message }] });
   if (input.scripts !== void 0 && input.scripts !== "inline" && input.scripts !== "external") return fail(`"scripts" must be "inline" or "external", but it is ${JSON.stringify(input.scripts)}.`, "scripts");
@@ -18063,10 +18076,13 @@ async function compileWizard(input) {
   if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', "scriptBaseUrl");
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? "");
   if (baseProblem) return fail(baseProblem, "scriptBaseUrl");
+  if (input.builtAt !== void 0 && typeof input.builtAt !== "string") return fail('"builtAt" must be text: "inputs", "now", "none" or a time.', "builtAt");
+  const readFiles = [];
   let sidecarText = input.sidecarText;
   if (sidecarText === void 0 && input.sidecarPath) {
     if (!existsSync(input.sidecarPath)) return fail(`The sidecar file "${input.sidecarPath}" does not exist.`);
     sidecarText = readFileSync(input.sidecarPath, "utf8");
+    readFiles.push(input.sidecarPath);
   }
   if (sidecarText === void 0 && input.dmnText === void 0 && !input.dmnPath) return fail("Give a sidecar file or a DMN file.");
   let dmnPath = input.dmnPath;
@@ -18081,10 +18097,12 @@ async function compileWizard(input) {
   if (dmnText === void 0) {
     if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, "model.file");
     dmnText = readFileSync(dmnPath, "utf8");
+    readFiles.push(dmnPath);
   }
   const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
   const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
+  const builtAt = builtAtOf(input.builtAt, readFiles);
   const bundle = {
     mode: checked.mode,
     sidecar: checked.sidecar ?? null,
@@ -18093,7 +18111,7 @@ async function compileWizard(input) {
     meta: {
       ...dmnPath ? { modelFile: basename(dmnPath) } : {},
       ...input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {},
-      builtAt: input.builtAt ?? (/* @__PURE__ */ new Date()).toISOString()
+      ...builtAt ? { builtAt } : {}
     }
   };
   const assets = input.assets ?? await loadWizardAssets();

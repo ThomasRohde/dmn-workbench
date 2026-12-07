@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The same files give the same wizard file.** The build time in a built wizard (`meta.builtAt`) was the
+  time of the build, so each build gave another file. It is now the newest change time of the model file
+  and the sidecar file. "Build HTML file", `build_wizard` and `compileWizard` all do this. To get the old
+  behaviour, give `builtAt: 'now'` to `compileWizard` (`--built-at now` on the command line). `none` gives
+  a file with no build time.
+
 ### Added
 
 - **A wizard build without inline scripts.** SharePoint Online blocks every inline script, also in a frame
