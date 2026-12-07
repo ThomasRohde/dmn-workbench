@@ -225,8 +225,11 @@ export function linksIn(text: string): { href: string; safe: boolean }[] {
 }
 
 /** The words of a Markdown text with no marks: for a record, a name for screen readers or a search. */
+/** The words of inline nodes, with no marks. A line break is a new line. */
+const inlineText = (nodes: Inline[]): string => nodes.map((n) => (n.t === 'text' ? n.v : n.t === 'br' ? '\n' : inlineText(n.c))).join('');
+
 export function plainOf(text: string): string {
-  const inline = (nodes: Inline[]): string => nodes.map((n) => (n.t === 'text' ? n.v : n.t === 'br' ? '\n' : inline(n.c))).join('');
+  const inline = inlineText;
   return parseMarkdown(text)
     .map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${i + 1}.` : '-'} ${inline(item)}`).join('\n')))
     .join('\n\n');
@@ -239,9 +242,21 @@ export interface RichOptions {
   canOpen: boolean;
   /** Words for the Copy button of an address. */
   words: { copyAddress: string; copied: string; copyManual: string };
-  /** Plain words as nodes: the glossary marks its terms here. Not used for the words of a link. */
-  terms?: (text: string) => Node[];
+  /**
+   * Plain words as nodes: the glossary marks its terms here. Not used for the words of a link. `around`
+   * has the characters just before and after the words, also when they are in other nodes
+   * (`**payee**s`): a term must be a whole word of the text that the user sees.
+   */
+  terms?: (text: string, around: Around) => Node[];
 }
+
+/** The character just before and just after a part of a text (empty at the start or the end). */
+export interface Around {
+  before: string;
+  after: string;
+}
+const lastChar = (s: string) => Array.from(s.slice(-2)).pop() ?? '';
+const firstChar = (s: string) => Array.from(s.slice(0, 2))[0] ?? '';
 
 /** The text as elements: `<p>`, `<ul>`, `<ol>`, `<strong>`, `<em>`, `<a>`. */
 export function richText(text: string, options: RichOptions): HTMLElement {
@@ -253,12 +268,19 @@ export function blockNodes(blocks: Block[], options: RichOptions): HTMLElement[]
   return blocks.map((block) => (block.t === 'p' ? h('p', null, inlineNodes(block.c, options)) : h(block.t, { class: 'wz-list' }, block.items.map((item) => h('li', null, inlineNodes(item, options))))));
 }
 
-export function inlineNodes(nodes: Inline[], options: RichOptions): Node[] {
-  return nodes.flatMap((n): Node | Node[] => {
-    if (n.t === 'text') return options.terms ? options.terms(n.v) : document.createTextNode(n.v);
+/** The visible characters next to node `i` of a list, also from the nodes around the list (`around`). */
+export const aroundOf = (nodes: Inline[], i: number, around: Around = { before: '', after: '' }): Around => ({
+  before: lastChar(around.before + inlineText(nodes.slice(0, i))),
+  after: firstChar(inlineText(nodes.slice(i + 1)) + around.after),
+});
+
+export function inlineNodes(nodes: Inline[], options: RichOptions, around: Around = { before: '', after: '' }): Node[] {
+  const near = (i: number) => aroundOf(nodes, i, around);
+  return nodes.flatMap((n, i): Node | Node[] => {
+    if (n.t === 'text') return options.terms ? options.terms(n.v, near(i)) : document.createTextNode(n.v);
     if (n.t === 'br') return h('br');
-    if (n.t === 'b') return h('strong', null, inlineNodes(n.c, options));
-    if (n.t === 'i') return h('em', null, inlineNodes(n.c, options));
+    if (n.t === 'b') return h('strong', null, inlineNodes(n.c, options, near(i)));
+    if (n.t === 'i') return h('em', null, inlineNodes(n.c, options, near(i)));
     // the words of a link are not marked: a term in a link would be a button in a link
     const words = inlineNodes(n.c, { ...options, terms: undefined });
     if (options.canOpen) return h('a', { class: 'wz-md-link', href: n.href, target: '_blank', rel: 'noopener noreferrer' }, words);

@@ -661,6 +661,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       e.preventDefault();
       go();
     });
+    // The head before the fields: the glossary marks a term where the user reads it first.
+    const head = h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, T.plain(step.title)), step.tip), step.intro ? T.block('p', { class: 'wz-help' }, step.intro) : null);
     const root0 = step.root;
     append(form, [
       notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
@@ -675,7 +677,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h(
         'div',
         { class: 'wz-card-body' },
-        h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, titleWithTip(h('h2', { class: 'wz-title', tabindex: '-1' }, T.plain(step.title)), step.tip), step.intro ? T.block('p', { class: 'wz-help' }, step.intro) : null),
+        head,
         form,
       ),
     );

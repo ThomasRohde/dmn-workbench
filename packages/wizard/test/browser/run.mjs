@@ -84,6 +84,11 @@ const noOutlineUrl = await build({ sidecarPath: resolve(out, 'nav/example-report
 writeFileSync(resolve(out, 'nav/loan-pre-approval.dmn'), text('loan-pre-approval.dmn'));
 writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), `${text('loan-pre-approval.wizard.yaml')}\nnavigation:\n  style: none\n  progress: none\n`);
 const formNoStepsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-no-steps.html');
+// The glossary marks a term in the order that the user reads: the intro of a step before the help of a field.
+const glossaryOrderYaml = text('loan-pre-approval.wizard.yaml').replace('    title: The applicant\n', '    title: The applicant\n    intro: Have the credit report of the applicant ready.\n');
+assert.ok(glossaryOrderYaml.includes('Have the credit report'));
+writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), glossaryOrderYaml);
+const glossaryOrderUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-glossary-order.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -760,6 +765,16 @@ try {
       assert.equal(await p.locator('.wz-tip .wz-tip-note').innerText(), 'Glossary · Example credit policy 4.2');
       assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'a term does not put the focus in the field');
       await shot(p, 'glossary-form-field-1280', false);
+    });
+    await p.goto(glossaryOrderUrl);
+    await step('glossary in a form: the intro of a step is marked before the help of a field', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      assert.deepEqual(await p.locator('.wz-step-head .wz-term').allInnerTexts(), ['credit report']);
+      assert.equal(await p.locator('[data-field="Applicant.credit score"] .wz-term').count(), 0);
     });
     await ctx.close();
   }

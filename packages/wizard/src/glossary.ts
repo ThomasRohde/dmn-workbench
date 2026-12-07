@@ -6,7 +6,7 @@
  * Terms match without regard to case, and only as whole words. A longer term wins over a shorter one.
  */
 import { isSandboxedFrame } from './dom';
-import { blockNodes, inlineNodes, parseInline, parseMarkdown, type RichOptions } from './md';
+import { blockNodes, inlineNodes, parseInline, parseMarkdown, type Around, type RichOptions } from './md';
 import { tip, tipWords } from './tip';
 import type { Labels, Sidecar } from './types';
 
@@ -47,8 +47,11 @@ const charBefore = (text: string, i: number) => {
   return low >= 0xdc00 && low <= 0xdfff && i >= 2 ? text.slice(i - 2, i) : text.charAt(i - 1);
 };
 
-/** Finds the terms in a text: whole words, any case, the longest name first. */
-export function findTerms(text: string, entries: GlossaryEntry[]): { start: number; end: number; entry: GlossaryEntry }[] {
+/**
+ * Finds the terms in a text: whole words, any case, the longest name first. `around` gives the characters
+ * just before and after the text when it is a part of a longer text (`**payee**s`).
+ */
+export function findTerms(text: string, entries: GlossaryEntry[], around: Partial<Around> = {}): { start: number; end: number; entry: GlossaryEntry }[] {
   const names = entries
     .flatMap((entry) => [entry.term, ...(entry.also ?? [])].map((name) => ({ name: name.trim(), entry })))
     .filter((x) => x.name)
@@ -58,16 +61,21 @@ export function findTerms(text: string, entries: GlossaryEntry[]): { start: numb
   // a word, so that a shorter name still matches where a longer one goes on into a word ("credit reports").
   const re = new RegExp(`(?:${names.map((x) => `(${escape(x.name).replace(/\s+/g, '\\s+')})`).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
   const out: { start: number; end: number; entry: GlossaryEntry }[] = [];
+  // the character after the text takes part in the check of the end of a word
+  const all = text + (around.after ?? '');
   let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
+  while ((m = re.exec(all)) && m.index < text.length) {
     const start = m.index;
-    if (start > 0 && WORD.test(charBefore(text, start))) {
-      // the end of a longer word: try again from the next character (a full code point, not half of one)
-      re.lastIndex = start + ((text.codePointAt(start) ?? 0) > 0xffff ? 2 : 1);
+    const end = start + m[0].length;
+    const before = start > 0 ? charBefore(all, start) : around.before ?? '';
+    if (WORD.test(before) || end > text.length) {
+      // the end of a longer word, or a match that goes on past the text: try again from the next
+      // character (a full code point, not half of one)
+      re.lastIndex = start + ((all.codePointAt(start) ?? 0) > 0xffff ? 2 : 1);
       continue;
     }
     const i = m.slice(1).findIndex((g) => g !== undefined);
-    out.push({ start, end: start + m[0].length, entry: names[i].entry });
+    out.push({ start, end, entry: names[i].entry });
   }
   return out;
 }
@@ -89,8 +97,8 @@ export function pageTexts(sidecar: Sidecar | null | undefined, L: Labels): PageT
   const words = tipWords(L);
   let seen = new Set<GlossaryEntry>();
 
-  const terms = (text: string): Node[] => {
-    const found = entries.length ? findTerms(text, entries) : [];
+  const terms = (text: string, around?: Around): Node[] => {
+    const found = entries.length ? findTerms(text, entries, around) : [];
     if (!found.length) return [document.createTextNode(text)];
     const out: Node[] = [];
     let at = 0;
