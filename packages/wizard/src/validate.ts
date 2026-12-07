@@ -743,7 +743,10 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
       try {
         const { bind, value } = resolveBinding(def, answer);
         next = applyBinding(input, bind, value, q);
-      } catch {
+      } catch (e) {
+        // The wizard refuses this answer, so the user cannot go on with it.
+        if (!reported.has(`bind ${q.key}`)) c.warn(`questions.${q.key}`, `${answers.length ? `${after(answers)}, the` : 'The'} answer "${o.label}" to the question "${q.key}" cannot be used: ${e instanceof Error ? e.message : String(e)}`);
+        reported.add(`bind ${q.key}`);
         continue;
       }
       const key = JSON.stringify(next);
