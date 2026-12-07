@@ -101,6 +101,12 @@ try {
   // also sees it as a dialog of the page: with this listener it leaves it alone.
   page.on('dialog', () => {});
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  // The console names no address for a request that failed. This does: the request, and what the host answered.
+  page.on('response', async r => {
+    if (r.status() < 500) return;
+    const body = await r.text().catch(() => '');
+    errors.push(`${r.status()} ${r.request().method()} ${r.url().replace(/^https?:\/\/[^/]+/, '')} ${body.slice(0, 300)}`);
+  });
   // the page is ready when it has its data from the main program
   await page.waitForFunction(() => document.getElementById('version')?.textContent);
   check('the app starts with the start page', (await page.title()) === 'DMN Workbench' && (await page.textContent('h1')) === 'DMN Workbench');
