@@ -42,7 +42,7 @@ browser would block, so that the user gets no button that fails.
 | Copy | Copies the record to the clipboard. | Shows the record in a text field, selected, for Ctrl C. |
 | Download | Saves the record as a Markdown file. | Shows the same text field, with a note. |
 | Print (with `print` in `export.explicitActions`) | Opens the print dialog. | The button is off, with a note. |
-| Submit (with `export.submit`) | The button is off, with a note: there is no page to send to. | Works. |
+| Submit (with `export.submit`, and `submit` in `export.explicitActions`) | The button is off, with a note: there is no page to send to. | Works. |
 | The answers | Kept only while the page is open. | The same. The wizard saves nothing. |
 
 So in a sandboxed frame, Submit is the way to keep the result: the parent page saves it.
@@ -55,8 +55,10 @@ pixels the wizard uses its layout for a narrow screen.
 
 ## Get the result: Submit
 
-With `export.submit` in the sidecar (or in `sidecarOverrides` at build time), the result page has a Submit
-button. The wizard then posts a message to the parent page, and waits for the answer. The message, the
+Submit needs two keys in the sidecar (or in `sidecarOverrides` at build time): the map `export.submit`, and
+the word `submit` in the list `export.explicitActions`. With only one of them there is no Submit button.
+Keep the other words that you want in the list (for example `[print, submit]`). With the two keys, the
+result page has a Submit button. The wizard then posts a message to the parent page, and waits for the answer. The message, the
 answer and their JSON Schemas are in [wizard-sidecar.md](wizard-sidecar.md), part "Submit".
 
 Three rules for the parent page:
