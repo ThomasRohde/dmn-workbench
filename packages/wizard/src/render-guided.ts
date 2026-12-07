@@ -302,7 +302,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
                     d.blockingReason && h('p', { class: 'wz-blocked' }, d.blockingReason),
                     gateList(d),
                     d.evidence.length
-                      ? disclosure(L.evidence, h('ul', { class: 'wz-list' }, d.evidence.map((e) => h('li', null, h('strong', null, `${e.label}: `), e.text))), { class: 'wz-details' })
+                      ? disclosure(L.evidence, h('ul', { class: 'wz-list' }, d.evidence.map((e) => h('li', null, h('strong', null, `${e.label}: `), T.line(e.text)))), { class: 'wz-details' })
                       : null,
                   ),
                 ),
