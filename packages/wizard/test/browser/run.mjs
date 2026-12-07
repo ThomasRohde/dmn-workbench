@@ -688,6 +688,68 @@ try {
     await ctx.close();
   }
 
+  // ------------------------------------------------------------------ the glossary: marked terms
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'glossary-guided');
+    await p.goto(guidedUrl);
+    const bubble = p.locator('.wz-tip');
+    await step('glossary: a term in a title is marked, and opens its meaning with Enter', async () => {
+      for (const a of ['no', 'internal']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'handover-owner');
+      const term = p.locator('.wz-title .wz-term');
+      assert.equal(await term.innerText(), 'handover');
+      assert.equal(await p.locator('.wz-title').innerText(), 'Is there a named team that runs the report after handover?');
+      await term.focus();
+      await p.keyboard.press('Enter');
+      await bubble.waitFor();
+      assert.equal(await term.getAttribute('aria-expanded'), 'true');
+      assert.equal(await bubble.locator('.wz-tip-title').innerText(), 'handover');
+      assert.match(await bubble.innerText(), /The moment when the team that built the report gives it to the team that runs it\./);
+      assert.equal(await bubble.locator('.wz-tip-note').innerText(), 'Glossary');
+      await shot(p, 'glossary-guided-title-1280', false);
+      await p.keyboard.press('Escape');
+      assert.equal(await bubble.count(), 0);
+    });
+    await step('glossary: a term is marked only the first time on a page, in any case', async () => {
+      for (const a of ['named', 'no']) await p.locator(`[data-option="${a}"]`).click();
+      // with no schedule there is no question about failure cover: start again with a schedule
+      await p.locator('[data-action="restart"]').click();
+      for (const a of ['yes', 'internal', 'named', 'no']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'failure-cover');
+      assert.match(await p.locator('.wz-why').innerText(), /roster[\s\S]*roster/);
+      assert.deepEqual(await p.locator('.wz-term').allInnerTexts(), ['roster']);
+      await p.locator('.wz-term').click();
+      assert.equal(await bubble.locator('.wz-tip-note').innerText(), 'Glossary · Example operations note');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'glossary-form');
+    await p.goto(formUrl);
+    await step('glossary and Markdown in a form: the first screen, a step intro and a field help', async () => {
+      assert.deepEqual(await p.locator('.wz-start .wz-term').allInnerTexts(), ['loan request']);
+      await p.locator('[data-action="start"]').click();
+      assert.deepEqual(await p.locator('.wz-term').allInnerTexts(), ['loan request']);
+      assert.equal(await p.locator('.wz-step-head .wz-help .wz-term').count(), 1);
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      assert.equal(await p.locator('[data-field="Applicant.monthly income"] .wz-field-help strong').innerText(), 'each month');
+      const term = p.locator('[data-field="Applicant.credit score"] .wz-field-help .wz-term');
+      assert.equal(await term.innerText(), 'credit report');
+      await term.click();
+      assert.equal(await p.locator('.wz-tip .wz-tip-note').innerText(), 'Glossary · Example credit policy 4.2');
+      assert.equal(await p.evaluate(() => document.activeElement?.classList.contains('wz-input')), false, 'a term does not put the focus in the field');
+      await shot(p, 'glossary-form-field-1280', false);
+    });
+    await ctx.close();
+  }
+
   // ------------------------------------------------------------------ form, sandboxed iframe without allow-forms
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });

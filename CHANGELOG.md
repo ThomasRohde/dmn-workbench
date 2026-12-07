@@ -15,6 +15,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A tip can use a small part of Markdown: bold, italic, lists, line breaks and links. A link opens in a
   new tab. In a sandboxed frame that cannot open one (Teams, SharePoint), the tip shows the address and a
   Copy button. A link that does not start with `https://`, `http://` or `mailto:` gives a warning.
+- **A glossary**: the new key `glossary` (both modes) gives terms and their meaning, with a source and
+  other forms (`also`). The page marks a term with a dotted line the first time it is on a page, and a
+  click shows the meaning in a tip.
+- The help texts can use the same small part of Markdown as a tip: the intro, "Why we ask", the help, the
+  conditions and details of a guided question, the next step of a result, and the intro of a form step,
+  the help of a field and the message of a result.
 
 ## [1.7.1] - 2026-12-07
 

@@ -66,6 +66,19 @@ const exportNode = (required: boolean) => map('Which export buttons the result p
 /** The text of a "?" tip. The same words for each place that can have one. */
 const tipNode = (where: string): KeyNode => text(`A "?" tip ${where}. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).`);
 
+const glossary: KeyNode = {
+  doc: 'Terms and what they mean. The page marks a term with a dotted line the first time it is on a page, and a click shows the meaning. A term matches in any case, as a whole word.',
+  kind: 'map',
+  each: {
+    doc: 'What the term means: a text, or a map with "text", "source" and "also".', kind: 'any',
+    keys: {
+      text: need('What the term means. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).'),
+      source: text('Where the meaning comes from, for example a law and its article. It shows under the meaning.'),
+      also: { doc: 'Other forms of the term that are marked too, for example the singular.', kind: 'list', item: text('One other form of the term.') },
+    },
+  },
+};
+
 const resultCopy = (doc: string) => map(doc, {
   tip: tipNode('next to the title of this result'),
   tone: text('The colour of the result: positive (green), caution (amber), negative (red) or neutral.', { values: TONES }),
@@ -152,6 +165,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
   export: exportNode(false),
   language,
   labels,
+  glossary,
   navigation: map('The step bar and the text "Step 2 of 3". Both keys are optional.', {
     style: text('steps (default): the step bar above each step. none: no step bar.', { values: ['steps', 'none'] }),
     progress: text('steps (default): "Step 2 of 3" above the title of a step. none: no text.', { values: ['steps', 'none'] }),
@@ -300,6 +314,7 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
     routeActions: { doc: 'Next actions for each result, by terminal action.', kind: 'map', eachRef: 'action', each: { doc: 'The actions for this result, as a list.', kind: 'list', item: text('One action.') } },
   }),
   formalHandoff: { doc: 'Free information about the handover to the formal decision. The guide does not use it.', kind: 'any' },
+  glossary,
   language,
   labels: { ...labels, doc: `${labels.doc} A heading or a note can be an empty text (""): then the page leaves it out. That works for: ${LABELS_THAT_CAN_BE_EMPTY.join(', ')}.` },
 });

@@ -238,6 +238,17 @@ export interface GuidedSidecar {
   labels?: Record<string, string>;
   /** How the route shows: the outline, its parts, and the progress text above the question. */
   navigation?: GuidedNavigation;
+  /** Terms and what they mean. The page marks a term the first time it is on a page. */
+  glossary?: Record<string, string | GlossaryCopy>;
+}
+
+export interface GlossaryCopy {
+  /** What the term means. The small part of Markdown. */
+  text: string;
+  /** Where the meaning comes from. */
+  source?: string;
+  /** Other forms of the term that are marked too. */
+  also?: string[];
 }
 
 export interface GuidedNavigation {
@@ -362,6 +373,8 @@ export interface FormSidecar {
   labels?: Record<string, string>;
   /** `style`: the step bar (`steps`, default) or none. `progress`: "Step 2 of 3" (`steps`, default) or none. */
   navigation?: { style?: 'steps' | 'none'; progress?: 'steps' | 'none' };
+  /** Terms and what they mean. The page marks a term the first time it is on a page. */
+  glossary?: Record<string, string | GlossaryCopy>;
 }
 
 export type Sidecar = GuidedSidecar | FormSidecar;
@@ -459,6 +472,7 @@ export const DEFAULT_LABELS = {
   recordText: 'Record text',
   close: 'Close',
   help: 'Help',
+  glossary: 'Glossary',
   copyAddress: 'Copy address',
   copyAddressManual: 'The address is selected: press Ctrl+C (or Cmd+C) to copy it.',
   rejected: 'This answer cannot be used.',

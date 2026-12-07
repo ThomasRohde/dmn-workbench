@@ -349,6 +349,18 @@ routeMap:
   preferred: Preferred
   mitigation: Relies on a planned change
 
+# Terms that the page marks the first time they are on a page. A click shows the meaning.
+glossary:
+  handover:
+    text: The moment when the team that built the report gives it to the team that runs it.
+    also: [handed over]
+  roster:
+    text: A plan that says who is on duty at each hour.
+    source: Example operations note
+  delivery window:
+    text: The time in which a scheduled report must reach its readers, for example **Monday 06:00 to 07:00**.
+    also: [delivery windows]
+
 export:
   explicitActions: [print, download-markdown]
   # Descriptive only

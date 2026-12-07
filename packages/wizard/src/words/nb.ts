@@ -64,6 +64,7 @@ export const nb: Labels = {
   recordText: 'Teksten i oppsummeringen',
   close: 'Lukk',
   help: 'Hjelp',
+  glossary: 'Ordliste',
   copyAddress: 'Kopier adresse',
   copyAddressManual: 'Adressen er merket: trykk Ctrl+C (eller Cmd+C) for å kopiere den.',
   rejected: 'Dette svaret kan ikke brukes.',

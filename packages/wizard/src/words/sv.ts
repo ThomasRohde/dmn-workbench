@@ -64,6 +64,7 @@ export const sv: Labels = {
   recordText: 'Sammanställningens text',
   close: 'Stäng',
   help: 'Hjälp',
+  glossary: 'Ordlista',
   copyAddress: 'Kopiera adress',
   copyAddressManual: 'Adressen är markerad: tryck Ctrl+C (eller Cmd+C) för att kopiera den.',
   rejected: 'Det här svaret kan inte användas.',

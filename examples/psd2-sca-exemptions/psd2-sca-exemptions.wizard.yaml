@@ -669,3 +669,14 @@ labels:
   reasons: Why this result
   nextStep: What to do next
   selectHint: Select each indicator that was found, or choose the other answer.
+
+# Terms that the page marks the first time they are on a page. A click shows the meaning.
+# Short texts in plain words: the legal text is in the source.
+glossary:
+  payee:
+    text: The person or company that is to get the money of the payment.
+    source: Art. 4(9) of Directive (EU) 2015/2366
+  trusted beneficiaries:
+    text: A list of payees that the payer made or confirmed before, through the provider that holds the account.
+    source: Art. 13 of Regulation (EU) 2018/389
+    also: [trusted beneficiary]

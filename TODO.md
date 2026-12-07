@@ -84,7 +84,8 @@ Phase 2, help (in progress, for version 1.8.0):
 1. Done: the key `tip` ("?" tips) on a guided question, choice and result, and on a form step, field,
    choice (radio buttons) and result value. The small part of Markdown (bold, italic, lists, line
    breaks, links). A link opens in a new tab; in a sandboxed frame the tip shows the address and Copy.
-2. Next: `glossary` (terms marked in all texts, a tip for each) and Markdown in the other help texts.
+2. Done: `glossary` (terms marked once on each page, a tip for each, `source`, `also`) and Markdown in
+   the other help texts. Not marked: the words of a choice, a label, a link or a tip.
 3. Next: `look.help: tips | panel | inline`.
 
 Later phases: 3 pages (`inputs`, `only`, `blocks`, `showIf`); 4 look and choices (theme tokens,

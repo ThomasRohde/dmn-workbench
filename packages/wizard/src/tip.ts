@@ -27,6 +27,8 @@ export const tipWords = (L: Labels): TipWords => ({ help: L.help, close: L.close
 export interface TipOptions {
   /** The name of the button for a screen reader. Default: the word "Help". */
   name?: string;
+  /** Words in place of the "?": the button is a marked term in a text (glossary). */
+  term?: string;
   /** A heading in the tip, for example the term of a glossary entry. */
   title?: string;
   /** A line under the text, for example where a definition comes from. */
@@ -131,12 +133,13 @@ function place(open: OpenTip) {
 export function tip(text: string, words: TipWords, options: TipOptions = {}): Tip {
   listen();
   const id = uid('wz-tip');
-  const button = h(
-    'button',
-    { type: 'button', class: 'wz-tip-btn', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': options.name ?? words.help, 'data-tip': id },
-    icon('question', 18),
+  const button = (
+    options.term !== undefined
+      ? h('button', { type: 'button', class: 'wz-term', 'aria-expanded': 'false', 'aria-controls': id, 'data-tip': id }, options.term)
+      : h('button', { type: 'button', class: 'wz-tip-btn', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': options.name ?? words.help, 'data-tip': id }, icon('question', 18))
   ) as HTMLButtonElement;
-  const slot = h('div', { class: 'wz-tip-slot', role: 'status' });
+  // a span: the slot can stand in a line of text, next to a marked term
+  const slot = h('span', { class: options.term !== undefined ? 'wz-tip-slot wz-tip-slot-inline' : 'wz-tip-slot', role: 'status' });
   const rich: RichOptions = { canOpen: !isSandboxedFrame(), words };
 
   const close = (focusButton: boolean) => {

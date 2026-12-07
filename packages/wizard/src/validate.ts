@@ -40,11 +40,11 @@ const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'gover
 const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
-  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation',
+  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary',
 ];
 const GUIDED_NAV_STYLES = ['outline', 'none'];
 const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
-const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation'];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation', 'glossary'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
 const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
@@ -140,11 +140,20 @@ class Check {
 
   /** A "?" tip: a text in the small part of Markdown. A link that is not safe to open is only words. */
   tip(o: Obj, path: string): string | undefined {
-    const text = this.text(o, 'tip', path, false);
-    for (const link of linksIn(text ?? '')) {
-      if (!link.safe) this.warn(join(path, 'tip'), `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
-    }
+    return this.rich(o, 'tip', path, false);
+  }
+
+  /** A help text in the small part of Markdown. A link that is not safe to open gives a warning. */
+  rich(o: Obj, key: string, path: string, required = true): string | undefined {
+    const text = this.text(o, key, path, required);
+    this.links(text, join(path, key));
     return text;
+  }
+
+  links(text: string | undefined, path: string) {
+    for (const link of linksIn(text ?? '')) {
+      if (!link.safe) this.warn(path, `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
+    }
   }
 
   /** Warns about keys that the wizard does not use. */
@@ -245,7 +254,8 @@ function guidedShape(d: Obj, c: Check) {
       const g = c.map(guidance, id, 'gateGuidance');
       if (!g) continue;
       whyBlock(g, p, c);
-      for (const k of ['check', 'evidence', 'source']) c.text(g, k, p);
+      for (const k of ['check', 'evidence']) c.rich(g, k, p);
+      c.text(g, 'source', p);
       if (has(g, 'conditions')) c.textList(g, 'conditions', p);
       if (has(g, 'recovery') && typeof g.recovery !== 'boolean') c.error(`${p}.recovery`, `"recovery" must be true or false (without quotes), but it is ${describe(g.recovery)}.`);
       if (g.recovery === true) usesRecovery = true;
@@ -276,7 +286,7 @@ function guidedShape(d: Obj, c: Check) {
       const r = c.map(results, a, 'results');
       if (!r) continue;
       c.text(r, 'title', `results.${a}`);
-      c.text(r, 'next', `results.${a}`);
+      c.rich(r, 'next', `results.${a}`);
       c.tip(r, `results.${a}`);
       if (a === 'ASK') c.error('results.ASK', '"ASK" is the action for a question. It cannot be a result.');
     }
@@ -325,6 +335,41 @@ function guidedShape(d: Obj, c: Check) {
     }
   }
   wordsShape(d, c, true);
+  glossaryShape(d, c);
+}
+
+/**
+ * The key `glossary`: a map from a term to its meaning (a text), or to a map with `text`, `source` and
+ * `also` (other forms of the term). A term or another form can be there only once, in any case.
+ */
+function glossaryShape(d: Obj, c: Check) {
+  const g = c.map(d, 'glossary', '', false);
+  if (!g) return;
+  const seen = new Map<string, string>();
+  const name = (n: string, term: string, path: string) => {
+    const k = n.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
+    const other = seen.get(k);
+    if (other !== undefined) c.error(path, other === term ? `"${n}" is two times in the entry "${term}".` : `"${n}" is already in the glossary, in the entry "${other}". A word can mark only one entry.`);
+    else seen.set(k, term);
+  };
+  for (const term of Object.keys(g)) {
+    const p = `glossary.${term}`;
+    if (!term.trim()) {
+      c.error(p, 'A term of the glossary is empty. Write the term as the key.');
+      continue;
+    }
+    name(term, term, p);
+    const v = g[term];
+    if (typeof v === 'string') {
+      if (!v.trim()) c.error(p, `The meaning of "${term}" is empty. Add a text.`);
+      c.links(v, p);
+    } else if (isObj(v)) {
+      c.rich(v, 'text', p);
+      c.text(v, 'source', p, false);
+      c.textList(v, 'also', p, false)?.forEach((a, i) => typeof a === 'string' && a.trim() && name(a, term, `${p}.also[${i}]`));
+      c.unknownKeys(v, ['text', 'source', 'also'], p);
+    } else c.error(p, `An entry of the glossary must be a text, or a map with "text", "source" and "also", but it is ${describe(v)}.`);
+  }
 }
 
 /** The keys `language` and `labels`: the built-in words of the wizard. */
@@ -379,15 +424,16 @@ function submitShape(exp: Obj, asked: boolean, c: Check) {
 function whyBlock(o: Obj, path: string, c: Check) {
   const why = c.map(o, 'why', path);
   if (!why) return;
-  c.text(why, 'matters', `${path}.why`);
-  c.text(why, 'strategy', `${path}.why`);
+  c.rich(why, 'matters', `${path}.why`);
+  c.rich(why, 'strategy', `${path}.why`);
 }
 
 function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLabels?: Obj }, c: Check) {
   const p = `questions.${key}`;
   const q = c.map(questions, key, 'questions');
   if (!q) return;
-  for (const k of ['stage', 'title', 'source', 'help']) c.text(q, k, p);
+  for (const k of ['stage', 'title', 'source']) c.text(q, k, p);
+  c.rich(q, 'help', p);
   whyBlock(q, p, c);
 
   const control = c.text(q, 'control', p);
@@ -626,7 +672,7 @@ function formShape(d: Obj, c: Check) {
         if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
         if (input) seen.add(input);
         c.text(s, 'title', p, false);
-        c.text(s, 'intro', p, false);
+        c.rich(s, 'intro', p, false);
         c.tip(s, p);
         if (has(s, 'required') && typeof s.required !== 'boolean') c.error(`${p}.required`, `"required" must be true or false, but it is ${describe(s.required)}.`);
         const fields = c.map(s, 'fields', p, false);
@@ -634,7 +680,8 @@ function formShape(d: Obj, c: Check) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields!, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ['label', 'help', 'unit', 'placeholder', 'item', 'itemName']) c.text(copy, k, fp, false);
+          for (const k of ['label', 'unit', 'placeholder', 'item', 'itemName']) c.text(copy, k, fp, false);
+          c.rich(copy, 'help', fp, false);
           c.tip(copy, fp);
           if (has(copy, 'required') && typeof copy.required !== 'boolean') c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe(copy.required)}.`);
           if (typeof copy.item === 'string' && !/\{[^{}]+\}/.test(copy.item)) c.error(`${fp}.item`, `"item" needs a field name in braces, for example "{id} · {kind}", but it is "${copy.item}".`);
@@ -667,7 +714,7 @@ function formShape(d: Obj, c: Check) {
       const tone = c.text(r, 'tone', p, false);
       if (tone && !TONES.includes(tone)) c.error(`${p}.tone`, `"${tone}" is not a tone. Use one of: ${TONES.join(', ')}.`);
       c.text(r, 'title', p, false);
-      c.text(r, 'message', p, false);
+      c.rich(r, 'message', p, false);
       c.tip(r, p);
       c.unknownKeys(r, ['tone', 'title', 'message', 'tip'], p);
     };
@@ -726,6 +773,7 @@ function formShape(d: Obj, c: Check) {
   const exp = c.map(d, 'export', '', false);
   if (exp) exportShape(exp, c, false);
   wordsShape(d, c, false);
+  glossaryShape(d, c);
 }
 
 // ------------------------------------------------------------------ against the model
