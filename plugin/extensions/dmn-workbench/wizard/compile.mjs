@@ -16948,6 +16948,7 @@ function questionShape(questions, key, maps, c) {
   c.textMap(q, "comparisonGuidance", p, false);
   c.text(q, "mapLabel", p, false);
   if (has4(q, "mapSection")) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
+  placeholders(q, p, c);
   c.unknownKeys(
     q,
     ["stage", "title", "control", "bind", "why", "source", "help", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices"],
@@ -16964,6 +16965,25 @@ function choiceShape(choice, path, c) {
   c.text(choice, "description", path, false);
   if (has4(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
   c.unknownKeys(choice, ["label", "description", "value", "bind"], path);
+}
+function placeholders(q, p, c) {
+  const ops = [isObj2(q.bind) ? q.bind.op : void 0];
+  for (const k of ["choices", "extraChoices"]) {
+    if (isObj2(q[k])) {
+      for (const ch of Object.values(q[k])) if (isObj2(ch) && isObj2(ch.bind)) ops.push(ch.bind.op);
+    }
+  }
+  const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
+  const hasCheck = ops.includes("setCandidateMapValue");
+  for (const key of ["title", "mapLabel"]) {
+    const text = q[key];
+    if (typeof text !== "string") continue;
+    for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
+      if (name !== "design" && name !== "check") c.warn(`${p}.${key}`, `"{${name}}" is not filled in: a question text can use only {design} and {check}.`);
+      else if (name === "design" && !hasDesign) c.warn(`${p}.${key}`, '"{design}" needs a question that writes to a design (setCandidate or setCandidateMapValue). The model can ask this question with no design: then the page shows the word "Design".');
+      else if (name === "check" && !hasCheck) c.warn(`${p}.${key}`, '"{check}" needs a question that writes an answer for a check (setCandidateMapValue). The model can ask this question with no check: then the page shows the word "Check".');
+    }
+  }
 }
 function bindShape(bind, path, c) {
   if (!isObj2(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);

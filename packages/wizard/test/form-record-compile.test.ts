@@ -75,9 +75,10 @@ describe('the guided record', () => {
       '**Close the open points first** (`CLARIFY_FIRST`)',
       'Only one design is left after the checks. (`SOLE_REMAINING_DESIGN`)',
       'Preferred design: File export (c1). Not an approval',
-      '7. Designs: Which additional checks apply to this design? (File export (c1))',
+      // A title that names the design or the check with a placeholder does not repeat it in brackets.
+      '7. Designs: Which additional checks apply to the File export (c1)?  ',
       'Answer: **Archive copy** (`ARCHIVE-COPY`)',
-      '9. Designs: Can this design meet the check? (File export (c1), Delivery window)',
+      '9. Designs: Can the File export (c1) meet the check “Delivery window”?  ',
       'Answer: **Yes, if the planned change works** (`mitigated`)',
       '## Notes for the Architecture Decision Record',
       'Nothing here is verified.',
@@ -107,7 +108,7 @@ describe('the guided record', () => {
     const part = reportWizard();
     answerAll(part, [...SCOPE, 'file', ['ARCHIVE-COPY'], 'met']);
     const early = guidedRecord(part, { meta, date });
-    expect(early).toContain('No result yet. The guide stopped at the question "Can this design meet the check?"');
+    expect(early).toContain('No result yet. The guide stopped at the question "Can the File export (c1) meet the check “Delivery window”?"');
     expect(early).toContain('Not answered yet (unanswered): Delivery window (`DELIVERY-WINDOW`); Archive copy (`ARCHIVE-COPY`)');
   });
 

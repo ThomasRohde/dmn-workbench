@@ -7,7 +7,7 @@
  */
 import { labelsOf, type GuidedSidecar, type WizardMeta } from './types';
 import type { GuidedWizard } from './runtime';
-import { answerTrail, designViews, resultView, type DesignView } from './view';
+import { answerTrail, designViews, fillQuestionText, resultView, type DesignView } from './view';
 import type { FormWizard } from './form';
 import { countOf, formatNumber, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
 
@@ -83,7 +83,8 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
   } else if (wizard.fatal) {
     line(`${L.modelProblem}: ${md(wizard.fatal)}`, '');
   } else {
-    line(`No result yet. The guide stopped at the question "${md(s.questions[step!.result.question!.key].title)}".`, '');
+    const q = step!.result.question!;
+    line(`No result yet. The guide stopped at the question "${md(fillQuestionText(s, s.questions[q.key].title, step!.input, q.candidateId, q.gateId))}".`, '');
   }
 
   // Designs
@@ -121,7 +122,8 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
   const trail = answerTrail(wizard).filter((t) => !t.kept);
   if (!trail.length) line(L.noAnswers, '');
   trail.forEach((t, i) => {
-    const about = [t.designLabel, t.gateLabel].filter(Boolean).map((x) => md(x!)).join(', ');
+    // The design and the check, when the title does not already name them.
+    const about = [!t.names.design && t.designLabel, !t.names.check && t.gateLabel].filter(Boolean).map((x) => md(x as string)).join(', ');
     const ids = Array.isArray(t.answer) ? t.answer : [t.answer];
     line(`${i + 1}. ${md(t.stage)}: ${md(t.title)}${about ? ` (${about})` : ''}  `, `   Answer: **${t.answerLabels.map(md).join('; ')}** (${ids.map(code).join(', ')})`);
   });

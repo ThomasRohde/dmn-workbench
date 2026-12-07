@@ -168,7 +168,7 @@ const choice: KeyNode = {
 };
 const question: KeyNode = map('The wording and the control of one question. The key is the question key that the model asks for.', {
   stage: need('The name of the stage this question belongs to. It shows above the title.'),
-  title: need('The question, as the user reads it.'),
+  title: need('The question, as the user reads it. {design} and {check} become the labels of the design and the check that the question is about.'),
   control: need('single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.', { values: ['single', 'multiple-or-exclusive'] }),
   bind: { ...bind, required: true },
   why: { ...why, required: true },

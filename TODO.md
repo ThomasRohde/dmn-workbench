@@ -69,8 +69,8 @@ Phase 1, navigation for long routes and loops:
    list and the route map. Parts from `stage`, a group for each design, a line for each answer; on a
    narrow screen a closed button above the card. `routeMap.title`, `routeMap.boundary`,
    `routeMap.nodes` and `mapSection` give a warning (not used).
-2. Question titles with `{design}` and `{check}`, so that the 12 check questions do not have the same
-   title.
+2. Done: question titles with `{design}` and `{check}`, so that the 12 check questions do not have the
+   same title. A label that the title names is not shown again below it, nor in brackets in the record.
 3. The key `navigation`: `style` (outline, steps, none), `progress` (parts, answers, model, steps,
    none), `parts` with titles and stages, `repeat` for a loop. In the Wizard view and the skill text.
 4. Forms with more than 5 steps get the outline; progress from the model (`progress.remaining`).

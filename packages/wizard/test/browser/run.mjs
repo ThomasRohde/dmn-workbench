@@ -178,7 +178,9 @@ try {
   await step('guided: a check question shows the check guidance, conditions before help, and recovery', async () => {
     // The rationale comes from the check, not from the question.
     assert.match(await page.locator('.wz-why').innerText(), /Recipients need the specified columns/);
-    assert.match(await page.locator('.wz-about').innerText(), /File export \(c1\)[\s\S]*Required columns/);
+    // The title names the design and the check, so the page does not show them again below it.
+    assert.equal(await page.locator('.wz-question .wz-title').innerText(), 'Can the File export (c1) meet the check “Required columns”?');
+    assert.equal(await page.locator('.wz-about').count(), 0);
     const before = await page.locator('.wz-before').innerText();
     assert.ok(before.indexOf('Compare the sample report') < before.indexOf('Use sample data'));
     assert.ok(before.indexOf('Use sample data') < before.indexOf('Answer for this design'));
@@ -231,7 +233,7 @@ try {
     const path = resolve(out, 'record-guided.md');
     await download.saveAs(path);
     record = readFileSync(path, 'utf8');
-    for (const text of ['**Status: Proposed.**', 'example-report-delivery.dmn', '| Model version | 1.0 |', '| Guidance version | 1.2 |', 'example-report-delivery.wizard.yaml', new Date().toISOString().slice(0, 4), 'Close the open points first', '`CLARIFY_FIRST`', 'Not an approval', 'Planned change, not proven (a proposed change, with no evidence yet that it works): Delivery window', 'Met as declared (declared, evidence still needed)', '1. Scope: Does the report need a schedule?', 'Answer: **Yes** (`yes`)', '(File export (c1), Archive copy)', 'Notes for the Architecture Decision Record', 'Give each open point an owner and a date.']) {
+    for (const text of ['**Status: Proposed.**', 'example-report-delivery.dmn', '| Model version | 1.0 |', '| Guidance version | 1.2 |', 'example-report-delivery.wizard.yaml', new Date().toISOString().slice(0, 4), 'Close the open points first', '`CLARIFY_FIRST`', 'Not an approval', 'Planned change, not proven (a proposed change, with no evidence yet that it works): Delivery window', 'Met as declared (declared, evidence still needed)', '1. Scope: Does the report need a schedule?', 'Answer: **Yes** (`yes`)', 'Can the File export (c1) meet the check “Archive copy”?', 'Notes for the Architecture Decision Record', 'Give each open point an owner and a date.']) {
       assert.ok(record.includes(text), `the record has no "${text}"`);
     }
     assert.equal(record, await page.evaluate(() => window.dmnWizard.record()));

@@ -535,7 +535,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | Key | Necessary | What it does |
 |---|---|---|
 | `stage` | Yes | Text: the stage that the question belongs to. Each stage is a part of the [route outline](#the-route-outline). |
-| `title` | Yes | The question text. |
+| `title` | Yes | The question text. It can name the design and the check: see [Names in a question text](#names-in-a-question-text). |
 | `why` | Yes | A map with two necessary texts: `matters` and `strategy`. |
 | `source` | Yes | Text: the reference for the question. |
 | `help` | Yes | The help text. |
@@ -550,6 +550,24 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
 | `comparisonGuidance` | No | A map of texts. |
 | `mapLabel` | No | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check. |
+
+#### Names in a question text
+
+`title` and `mapLabel` can have two placeholders. The page fills them in for the question on the page:
+
+| Placeholder | Becomes |
+|---|---|
+| `{design}` | The label of the design that the question is about, for example "File export (c1)". |
+| `{check}` | The label of the check that the question is about (from `gateLabels`), for example "Delivery window". |
+
+```yaml
+gate-feasibility:
+  title: Can the {design} meet the check “{check}”?
+```
+
+Thus a loop does not show the same title for each check and each design. When the title names the design or the check, the page does not show it again below the title, and the record does not add it in brackets.
+
+The model always sends a design for a question that writes to a design (`setCandidate`, `setCandidateMapValue`), and a check for a question that writes an answer for a check (`setCandidateMapValue`). For another question, `{design}` or `{check}` gives a warning: when the model sends no design or no check, the page shows the word "Design" or "Check". Another name in braces, for example `{kind}`, is not filled in and gives a warning.
 
 Rules for the options:
 
