@@ -319,6 +319,7 @@ describe('the compiler', () => {
     expect(now).toBeLessThanOrEqual(Date.now());
     expect(meta((await compileWizard({ sidecarPath: yaml, builtAt: '2026-12-01T00:00:00Z' })).html!).builtAt).toBe('2026-12-01T00:00:00Z');
     expect(await compileWizard({ sidecarPath: yaml, builtAt: 5 as unknown as string })).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
+    for (const empty of ['', '  ']) expect(await compileWizard({ sidecarPath: yaml, builtAt: empty }), JSON.stringify(empty)).toMatchObject({ ok: false, problems: [{ path: 'builtAt' }] });
   }, 30_000);
 
   it('scripts: external gives an HTML file with no inline script, and two script files with a hash in the name', async () => {

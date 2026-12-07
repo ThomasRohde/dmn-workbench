@@ -281,7 +281,8 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? '');
   if (baseProblem) return fail(baseProblem, 'scriptBaseUrl');
 
-  if (input.builtAt !== undefined && typeof input.builtAt !== 'string') return fail('"builtAt" must be text: "inputs", "now", "none" or a time.', 'builtAt');
+  // an empty text is refused: it would give a file with no build time, and "none" is the word for that
+  if (input.builtAt !== undefined && (typeof input.builtAt !== 'string' || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', 'builtAt');
   /** The files that this build read: their newest change time is the default build time. */
   const readFiles: string[] = [];
   let sidecarText = input.sidecarText;

@@ -18076,7 +18076,7 @@ async function compileWizard(input) {
   if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', "scriptBaseUrl");
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? "");
   if (baseProblem) return fail(baseProblem, "scriptBaseUrl");
-  if (input.builtAt !== void 0 && typeof input.builtAt !== "string") return fail('"builtAt" must be text: "inputs", "now", "none" or a time.', "builtAt");
+  if (input.builtAt !== void 0 && (typeof input.builtAt !== "string" || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', "builtAt");
   const readFiles = [];
   let sidecarText = input.sidecarText;
   if (sidecarText === void 0 && input.sidecarPath) {
