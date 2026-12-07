@@ -100,6 +100,32 @@ describe('blocks on a form step', () => {
   });
 });
 
+describe('a field named "value"', () => {
+  it('is a field of the input, not the whole input', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <itemDefinition name="tData">
+        <itemComponent name="value"><typeRef>number</typeRef></itemComponent>
+        <itemComponent name="unit"><typeRef>string</typeRef></itemComponent>
+      </itemDefinition>
+      <inputData id="i" name="Data"><variable name="Data" typeRef="tData"/></inputData>
+      <inputData id="a" name="Amount"><variable name="Amount" typeRef="number"/></inputData>
+      <decision id="d" name="Big"><variable name="Big"/>
+        <informationRequirement><requiredInput href="#i"/></informationRequirement>
+        <informationRequirement><requiredInput href="#a"/></informationRequirement>
+        <literalExpression><text>Data.value > Amount</text></literalExpression></decision></definitions>`;
+    const model = api.parseDmn(xml).model!;
+    const fieldsOf = (steps: FormSidecar['steps']) => {
+      const b = buildFormPlan(api, model, { steps }).steps[0].blocks?.[0];
+      return b?.kind === 'section' ? b.fields.map((f) => [f.input, f.segments.join('.')]) : null;
+    };
+    expect(fieldsOf([{ input: 'Data', blocks: [{ section: 'Size', fields: ['value'] }] }])).toEqual([['Data', 'value']]);
+    expect(fieldsOf([{ inputs: ['Data', 'Amount'], blocks: [{ section: 'Size', fields: ['Data.value', 'Amount'] }] }])).toEqual([['Data', 'value'], ['Amount', '']]);
+    const check = (steps: unknown) => issues(validateWizard({ sidecarText: stringify({ schemaVersion: 1, mode: 'form', steps }), xml, fileName: 'data.dmn' }, api));
+    expect(check([{ input: 'Data', blocks: [{ section: 'Size', fields: ['value', 'unit'] }] }])).toEqual([]);
+    expect(check([{ inputs: ['Data', 'Amount'], blocks: [{ section: 'Size', fields: ['Data.value', 'Amount'] }] }])).toEqual([]);
+  });
+});
+
 describe('the check of blocks', () => {
   it('a block has one kind, a known tone and known keys', () => {
     expect(form((d) => (d.steps[1].blocks = 'x'))).toEqual(['error steps[1].blocks: "blocks" must be a list, but it is the text "x".']);

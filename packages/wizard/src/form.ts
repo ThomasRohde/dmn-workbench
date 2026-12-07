@@ -373,11 +373,15 @@ export function sectionFieldOf(name: string, parts: FormPart[], several: boolean
   const part = parts.find((p) => p.input === owner);
   if (!part) return null;
   const rest = several ? name.slice(part.input.length + 1) : name;
-  if (!rest || rest === 'value') return part.root.path === 'value' && (part.root.kind !== 'group' || part.root.list) ? { input: part.input, field: part.root, segments: [] } : null;
-  if (part.root.kind !== 'group' || part.root.list) return null;
-  const field = part.root.children.find((c) => c.name === rest);
-  if (!field || (part.only && !part.only.includes(field.name))) return null;
-  return { input: part.input, field, segments: [field.name] };
+  // An input with fields: a field of the first level (also a field named "value").
+  if (part.root.kind === 'group' && !part.root.list) {
+    const field = part.root.children.find((c) => c.name === rest);
+    if (!field || (part.only && !part.only.includes(field.name))) return null;
+    return { input: part.input, field, segments: [field.name] };
+  }
+  // An input without fields, or a list: the whole input.
+  const whole = rest === 'value' || (several && !rest);
+  return whole ? { input: part.input, field: part.root, segments: [] } : null;
 }
 
 /** The blocks of a page. A field is in one section only; a name that fits no field is left out (the check reports it). */
@@ -787,8 +791,17 @@ export class FormWizard {
       }
       return false;
     };
-    /** A problem of a whole input with `only` pages goes to its first page. */
-    const firstPage = (input: string) => this.plan.steps.findIndex((st) => st.parts.some((p) => p.input === input)) === stepIndex;
+    /**
+     * A problem of a whole input with `only` pages goes to its last page: a rule of the type can name fields of a
+     * later page, and the user must be able to fill them in first.
+     */
+    const lastPage = (input: string) => {
+      let last = -1;
+      this.plan.steps.forEach((st, i) => {
+        if (st.parts.some((p) => p.input === input)) last = i;
+      });
+      return last === stepIndex;
+    };
     for (const issue of this.evaluation.issues) {
       if (issue.severity !== 'error' || !issue.code.startsWith('INPUT')) continue;
       // For an input of an imported model the engine gives the name inside that model and the name of the import apart.
@@ -800,7 +813,7 @@ export class FormWizard {
       // The engine says where the problem is. The message text is not searched.
       const path = issue.path && importName && qualified === part.input && (issue.path === local || issue.path.startsWith(local + '.') || issue.path.startsWith(local + '[')) ? importName + '.' + issue.path : issue.path;
       const segments = path ? FormWizard.segmentsOf(part.input, path) : null;
-      if (part.only && (segments && segments.length ? !shows(part, segments) : !firstPage(part.input))) continue;
+      if (part.only && (segments && segments.length ? !shows(part, segments) : !lastPage(part.input))) continue;
       if (path) byLabel.set(path, [...(byLabel.get(path) ?? []), issue.message]);
       else other.push(issue.message);
     }

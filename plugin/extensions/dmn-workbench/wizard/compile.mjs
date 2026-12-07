@@ -16703,11 +16703,13 @@ function sectionFieldOf(name, parts2, several) {
   const part = parts2.find((p) => p.input === owner);
   if (!part) return null;
   const rest = several ? name.slice(part.input.length + 1) : name;
-  if (!rest || rest === "value") return part.root.path === "value" && (part.root.kind !== "group" || part.root.list) ? { input: part.input, field: part.root, segments: [] } : null;
-  if (part.root.kind !== "group" || part.root.list) return null;
-  const field = part.root.children.find((c) => c.name === rest);
-  if (!field || part.only && !part.only.includes(field.name)) return null;
-  return { input: part.input, field, segments: [field.name] };
+  if (part.root.kind === "group" && !part.root.list) {
+    const field = part.root.children.find((c) => c.name === rest);
+    if (!field || part.only && !part.only.includes(field.name)) return null;
+    return { input: part.input, field, segments: [field.name] };
+  }
+  const whole = rest === "value" || several && !rest;
+  return whole ? { input: part.input, field: part.root, segments: [] } : null;
 }
 function blocksOf(copies, parts2, several) {
   const used = /* @__PURE__ */ new Set();
