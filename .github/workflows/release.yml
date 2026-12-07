@@ -115,8 +115,8 @@ jobs:
             echo "::notice::Not published to npm: the repository has no secret NPM_TOKEN and no variable NPM_TRUSTED_PUBLISHING. The package is a file of the release."
             exit 0
           fi
-          # trusted publishing needs npm 11.5.1 or newer
-          npm install --global npm@latest
+          # trusted publishing needs npm 11.5.1 or newer; the major version is fixed so that a new major cannot break a release
+          npm install --global npm@^11.5.1
           if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
           npm publish "dmn-wizard-${GITHUB_REF_NAME#v}.tgz" --access public
 
