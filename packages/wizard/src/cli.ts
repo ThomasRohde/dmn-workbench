@@ -72,7 +72,8 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
     const a = argv[i];
     if (VALUE_OPTIONS.includes(a)) {
       const value = argv[++i];
-      if (value === undefined) return usage(`The option ${a} needs a value.`);
+      // another option is not a value: `--out --json` would write a file with the name --json
+      if (value === undefined || /^--?[a-z]/i.test(value)) return usage(`The option ${a} needs a value.`);
       options[a === '-o' ? '--out' : a] = value;
     } else if (a === '--no-sidecar') noSidecar = true;
     else if (a === '--json') json = true;

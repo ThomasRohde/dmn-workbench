@@ -63,7 +63,7 @@ ${USAGE}`);
     const a = argv[i];
     if (VALUE_OPTIONS.includes(a)) {
       const value = argv[++i];
-      if (value === void 0) return usage(`The option ${a} needs a value.`);
+      if (value === void 0 || /^--?[a-z]/i.test(value)) return usage(`The option ${a} needs a value.`);
       options[a === "-o" ? "--out" : a] = value;
     } else if (a === "--no-sidecar") noSidecar = true;
     else if (a === "--json") json = true;

@@ -70,7 +70,7 @@ describe('the npm package dmn-wizard', () => {
     const bad = cli('check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '{"export":{"explicitActions":["submit"]}}');
     expect(bad.status).toBe(1);
     expect(bad.stderr).toMatch(/error\s+export\.submit: .*\n\nNot built: 1 error\./);
-    for (const args of [[], ['make', 'x.dmn'], ['build'], ['build', join(examples, 'none.dmn')], ['build', join(examples, 'loan-pre-approval.dmn'), '--colour'], ['build', join(examples, 'loan-pre-approval.dmn'), '--script-base', 'https://a.example/'], ['check', join(examples, 'loan-pre-approval.dmn'), '--out', 'x.html']]) {
+    for (const args of [[], ['make', 'x.dmn'], ['build'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out', '--json'], ['build', join(examples, 'loan-pre-approval.dmn'), '--out'], ['check', join(examples, 'loan-pre-approval.dmn'), '--overrides', '-o'], ['build', join(examples, 'none.dmn')], ['build', join(examples, 'loan-pre-approval.dmn'), '--colour'], ['build', join(examples, 'loan-pre-approval.dmn'), '--script-base', 'https://a.example/'], ['check', join(examples, 'loan-pre-approval.dmn'), '--out', 'x.html']]) {
       const r = cli(...args);
       expect(r.status, args.join(' ')).toBe(2);
       expect(r.stderr).toMatch(/Usage:/);
