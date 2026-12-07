@@ -13,7 +13,7 @@
 import { resolveBinding, type GuidedWizard } from './runtime';
 import { candidateLabel } from './runtime';
 import type { GateState, GuidedSidecar, QuestionDef } from './types';
-import { answerTrail, designViews, gateLabel, stagesOf, type TrailEntry } from './view';
+import { answerTrail, designViews, fillQuestionText, gateLabel, stagesOf, type TrailEntry } from './view';
 
 /**
  * - `done`: answered before the page that is shown.
@@ -164,7 +164,7 @@ export function routeOutline(wizard: GuidedWizard): RouteOutline {
     const part = partOf(def.stage);
     const target = question.candidateId ? group(part, question.candidateId, step.input) : null;
     if (!wizard.events[wizard.cursor]) {
-      const line: OutlineLine = { index: null, label: question.gateId ? gateLabel(s, question.gateId) : def.mapLabel ?? def.title, answer: '', state: 'now' };
+      const line: OutlineLine = { index: null, label: question.gateId ? gateLabel(s, question.gateId) : fillQuestionText(s, def.mapLabel ?? def.title, step.input, question.candidateId, question.gateId), answer: '', state: 'now' };
       if (question.candidateId && question.gateId) line.gate = { id: question.gateId, state: gateOf(question.candidateId, question.gateId)?.state ?? 'waiting' };
       if (target) target.lines.push(line);
       else part.items.push({ kind: 'line', line });

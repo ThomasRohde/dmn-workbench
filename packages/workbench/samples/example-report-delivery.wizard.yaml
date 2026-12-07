@@ -215,7 +215,7 @@ questions:
 
   report-checks:
     stage: Designs
-    title: Which additional checks apply to this design?
+    title: Which additional checks apply to the {design}?
     why:
       matters: The guide asks about applicable checks for this design.
       strategy: The example report brief lists checks for different delivery methods.
@@ -235,7 +235,7 @@ questions:
 
   gate-feasibility:
     stage: Designs
-    title: Can this design meet the check?
+    title: Can the {design} meet the check “{check}”?
     why:
       matters: The answer records what the design is expected to meet.
       strategy: The example report brief requires teams to review their sample outputs.

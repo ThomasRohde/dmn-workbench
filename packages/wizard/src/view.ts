@@ -3,7 +3,7 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import type { GateState, GuidedSidecar, Why } from './types';
+import { labelsOf, type GateState, type GuidedSidecar, type Why } from './types';
 import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
 const has = (o: object | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -36,6 +36,22 @@ export const openItemText = (sidecar: GuidedSidecar, code: string): string => {
 };
 export const gateLabel = (sidecar: GuidedSidecar, id: string): string => (has(sidecar.gateLabels, id) ? sidecar.gateLabels![id] : id);
 
+/**
+ * A question text with `{design}` and `{check}` filled in: the label of the design and the label of the
+ * check that the question is about. When the model sends no design or no check, the word "Design" or
+ * "Check" of the language takes its place.
+ */
+export function fillQuestionText(sidecar: GuidedSidecar, text: string, input: Record<string, unknown>, candidateId: string | null, gateId: string | null): string {
+  if (!text.includes('{')) return text;
+  const L = labelsOf(sidecar);
+  return text.replace(/\{(design|check)\}/g, (_all, name: string) =>
+    name === 'design' ? (candidateId ? candidateLabel(sidecar, input, candidateId) : L.design) : gateId ? gateLabel(sidecar, gateId) : L.check,
+  );
+}
+
+/** True when the text names the design or the check with a placeholder: then the page does not repeat it. */
+export const namesInText = (text: string) => ({ design: text.includes('{design}'), check: text.includes('{check}') });
+
 /** The stage names in the order they first appear in `questions`. */
 export function stagesOf(sidecar: GuidedSidecar): string[] {
   const out: string[] = [];
@@ -50,7 +66,10 @@ export interface QuestionView {
   stage: string;
   stageIndex: number;
   stages: string[];
+  /** The title with `{design}` and `{check}` filled in. */
   title: string;
+  /** Which labels the title has, so that the page does not show them again. */
+  names: { design: boolean; check: boolean };
   /** Label of the design the question is about, or null. */
   designLabel: string | null;
   /** Label of the check the question is about, or null. */
@@ -86,7 +105,8 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     stage: def.stage,
     stageIndex: stages.indexOf(def.stage),
     stages,
-    title: def.title,
+    title: fillQuestionText(sidecar, def.title, step.input, q.candidateId, q.gateId),
+    names: namesInText(def.title),
     designLabel: q.candidateId ? candidateLabel(sidecar, step.input, q.candidateId) : null,
     gateLabel: q.gateId ? gateLabel(sidecar, q.gateId) : null,
     why: guidance ? guidance.why : def.why,
@@ -111,7 +131,10 @@ export interface TrailEntry {
   index: number;
   stage: string;
   key: string;
+  /** The title with `{design}` and `{check}` filled in. */
   title: string;
+  /** Which labels the title has. */
+  names: { design: boolean; check: boolean };
   mapLabel: string;
   candidateId: string | null;
   designLabel: string | null;
@@ -138,8 +161,9 @@ export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
       index,
       stage: def.stage,
       key,
-      title: def.title,
-      mapLabel: def.mapLabel ?? def.title,
+      title: fillQuestionText(s, def.title, step.input, candidateId, gateId),
+      names: namesInText(def.title),
+      mapLabel: fillQuestionText(s, def.mapLabel ?? def.title, step.input, candidateId, gateId),
       candidateId,
       designLabel,
       gateId,

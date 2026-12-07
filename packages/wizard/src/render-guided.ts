@@ -76,7 +76,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const questionPage = (outline: RouteOutline) => {
     const step = wizard.current!;
     const v = questionView(s, step, wizard.previousAnswer);
-    const about = [v.designLabel && [L.design, v.designLabel], v.gateLabel && [L.check, v.gateLabel]].filter(Boolean) as [string, string][];
+    // The design and the check, when the title does not already name them.
+    const about = [!v.names.design && v.designLabel && [L.design, v.designLabel], !v.names.check && v.gateLabel && [L.check, v.gateLabel]].filter(Boolean) as [string, string][];
     // The part of the route, and the design when the question is about one: "Designs · File export (c1)".
     const kicker = [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });

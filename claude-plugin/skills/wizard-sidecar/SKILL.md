@@ -53,7 +53,9 @@ Do not edit the sidecar on disk while the workbench has the model open, and neve
 
 Use **form** mode unless the model was made for guided mode (it has an intake decision, and the
 existing sidecar has `model.intakeDecision`). For guided mode, start from the existing sidecar and
-from the reference that `get_wizard_sidecar` returns: do not write one from memory.
+from the reference that `get_wizard_sidecar` returns: do not write one from memory. In a guided
+question, let `title` name the design and the check with `{design}` and `{check}`, for example
+`Can the {design} meet the check “{check}”?`: a loop then does not show the same title many times.
 
 ## Form mode
 

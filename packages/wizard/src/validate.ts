@@ -435,6 +435,7 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   c.textMap(q, 'comparisonGuidance', p, false);
   c.text(q, 'mapLabel', p, false);
   if (has(q, 'mapSection')) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
+  placeholders(q, p, c);
   c.unknownKeys(
     q,
     ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],
@@ -452,6 +453,29 @@ function choiceShape(choice: unknown, path: string, c: Check) {
   c.text(choice, 'description', path, false);
   if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c);
   c.unknownKeys(choice, ['label', 'description', 'value', 'bind'], path);
+}
+
+/**
+ * `{design}` and `{check}` in `title` and `mapLabel`. The model always sends a design for a question that
+ * writes to a design, and a check for a question that writes an answer for a check. For another question
+ * the page shows the word "Design" or "Check", so the check gives a warning.
+ */
+function placeholders(q: Obj, p: string, c: Check) {
+  const ops: unknown[] = [isObj(q.bind) ? q.bind.op : undefined];
+  for (const k of ['choices', 'extraChoices']) {
+    if (isObj(q[k])) for (const ch of Object.values(q[k] as Obj)) if (isObj(ch) && isObj(ch.bind)) ops.push(ch.bind.op);
+  }
+  const hasDesign = ops.some((op) => op === 'setCandidate' || op === 'setCandidateMapValue');
+  const hasCheck = ops.includes('setCandidateMapValue');
+  for (const key of ['title', 'mapLabel']) {
+    const text = q[key];
+    if (typeof text !== 'string') continue;
+    for (const [, name] of text.matchAll(/\{([^{}\s]*)\}/g)) {
+      if (name !== 'design' && name !== 'check') c.warn(`${p}.${key}`, `"{${name}}" is not filled in: a question text can use only {design} and {check}.`);
+      else if (name === 'design' && !hasDesign) c.warn(`${p}.${key}`, '"{design}" needs a question that writes to a design (setCandidate or setCandidateMapValue). The model can ask this question with no design: then the page shows the word "Design".');
+      else if (name === 'check' && !hasCheck) c.warn(`${p}.${key}`, '"{check}" needs a question that writes an answer for a check (setCandidateMapValue). The model can ask this question with no check: then the page shows the word "Check".');
+    }
+  }
 }
 
 function bindShape(bind: unknown, path: string, c: Check) {
