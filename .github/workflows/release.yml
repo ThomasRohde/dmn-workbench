@@ -108,6 +108,8 @@ jobs:
       # token when the package has this repository as its trusted publisher (variable NPM_TRUSTED_PUBLISHING).
       # The trusted publisher on npmjs.com: user ThomasRohde, repository dmn-workbench, workflow filename
       # release.yml, no environment. A run that tag.yml starts is a run of this file, so npm sees release.yml.
+      # When the trusted publisher allows "npm publish", the version goes to npm with no step of a person. When it
+      # allows only "npm stage publish", the version is staged and waits for an approval on npmjs.com.
       - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
@@ -123,16 +125,28 @@ jobs:
             echo "::notice::dmn-wizard $version is on npm already."
             exit 0
           fi
-          # trusted publishing needs npm 11.5.1 or newer; the major version is fixed so that a new major cannot break a release
-          npm install --global npm@^11.5.1
+          # trusted publishing needs npm 11.5.1 or newer, and staged publishing 11.15.0; the major version is fixed so
+          # that a new major cannot break a release
+          npm install --global npm@^11.15.0
           if [ -z "$NODE_AUTH_TOKEN" ]; then unset NODE_AUTH_TOKEN; fi
-          if ! npm publish "dmn-wizard-$version.tgz" --access public 2> npm-error.txt; then
+          if npm publish "dmn-wizard-$version.tgz" --access public 2> npm-error.txt; then
             cat npm-error.txt
-            if grep -q EOTP npm-error.txt; then
-              echo "::error::npm asks for a one-time password, so the token cannot publish without a person. Publish this version by hand (npm publish with the .tgz of the release), then use trusted publishing (see TODO.md)."
-            fi
+            exit 0
+          fi
+          cat npm-error.txt
+          if grep -q EOTP npm-error.txt; then
+            echo "::error::npm asks for a one-time password, so the token cannot publish without a person. Publish this version by hand (npm publish with the .tgz of the release), then use trusted publishing (see TODO.md)."
             exit 1
           fi
+          # A trusted publisher that allows only "npm stage publish": stage the version. Then a maintainer approves it
+          # on npmjs.com (the package, the tab Staged Packages) with 2FA, and only then is it on npm.
+          if grep -qi 'stage' npm-error.txt; then
+            mkdir staged && tar -xzf "dmn-wizard-$version.tgz" -C staged
+            (cd staged/package && npm stage publish --access public)
+            echo "::warning::dmn-wizard $version is staged on npm, not published. Approve it on npmjs.com: the package dmn-wizard, the tab Staged Packages, Approve (with 2FA)."
+            exit 0
+          fi
+          exit 1
 
   installer:
     name: Build and publish the Windows installer
