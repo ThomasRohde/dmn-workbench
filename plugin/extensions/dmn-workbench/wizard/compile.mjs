@@ -16649,10 +16649,11 @@ function buildFormPlan(engine2, model, sidecar) {
     const found = names.map((n) => byName.get(n)).filter((i) => !!i && !whole.has(i.name) && (only ? true : !inParts.has(i.name)));
     if (!found.length) return;
     stepRequired = copy.required === true;
-    const parts2 = found.map((input) => {
+    const titles = found.map(inputTitle);
+    const parts2 = found.map((input, i) => {
       const own2 = copiesFor(copy, input.name, several ? names : null);
       fieldCopies.set(input.name, { ...fieldCopies.get(input.name), ...own2 });
-      const label = several ? inputTitle(input) : copy.title ?? inputTitle(input);
+      const label = several ? titles.indexOf(titles[i]) !== titles.lastIndexOf(titles[i]) ? input.name : titles[i] : copy.title ?? titles[i];
       if (only) inParts.add(input.name);
       else whole.add(input.name);
       return partOf(input, own2, label, only);

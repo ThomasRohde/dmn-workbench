@@ -92,6 +92,22 @@ describe('a page with more than one input', () => {
     expect(record).toMatch(/### The loan and you\n\n- Loan request: 3 values \(below\)\n- Applicant: 4 values \(below\)\n\n\*\*Loan request\*\*\n\n- Loan amount: 180000 DKK\n[\s\S]*\*\*Applicant\*\*\n\n- Age: 40\n- Income each month: 40000/);
   });
 
+  it('two inputs with the same title keep both their values: the parts show the names of the inputs', () => {
+    const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+      <inputData id="a" name="First customer" label="Customer"><variable name="First customer" typeRef="string"/></inputData>
+      <inputData id="b" name="Second customer" label="Customer"><variable name="Second customer" typeRef="string"/></inputData>
+      <decision id="d" name="Both"><variable name="Both"/>
+        <informationRequirement><requiredInput href="#a"/></informationRequirement>
+        <informationRequirement><requiredInput href="#b"/></informationRequirement>
+        <literalExpression><text>First customer + Second customer</text></literalExpression></decision></definitions>`;
+    const w = new FormWizard(api, api.parseDmn(xml).model!, { steps: [{ inputs: ['First customer', 'Second customer'] }] });
+    expect(w.plan.steps[0].parts.map((p) => p.title)).toEqual(['First customer', 'Second customer']);
+    expect(w.plan.steps[0].title).toBe('First customer · Second customer');
+    w.setValue('First customer', [], 'Ann');
+    w.setValue('Second customer', [], 'Bo');
+    expect(w.inputDisplay(0)).toEqual({ 'First customer': 'Ann', 'Second customer': 'Bo' });
+  });
+
   it('the Submit message has each input once', () => {
     const w = new FormWizard(api, loan(), onePage);
     const content = formSubmitContent(w, { date: new Date('2026-12-07T00:00:00Z') });

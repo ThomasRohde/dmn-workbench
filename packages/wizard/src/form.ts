@@ -321,10 +321,12 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     const found = names.map((n) => byName.get(n)).filter((i): i is EngineDrgElement => !!i && !whole.has(i.name) && (only ? true : !inParts.has(i.name)));
     if (!found.length) return;
     stepRequired = copy.required === true;
-    const parts = found.map((input) => {
+    // Two inputs of one page with the same title (imports `a.Customer` and `b.Customer`) show their full names.
+    const titles = found.map(inputTitle);
+    const parts = found.map((input, i) => {
       const own = copiesFor(copy, input.name, several ? names : null);
       fieldCopies.set(input.name, { ...fieldCopies.get(input.name), ...own });
-      const label = several ? inputTitle(input) : (copy.title ?? inputTitle(input));
+      const label = several ? (titles.indexOf(titles[i]) !== titles.lastIndexOf(titles[i]) ? input.name : titles[i]) : (copy.title ?? titles[i]);
       if (only) inParts.add(input.name);
       else whole.add(input.name);
       return partOf(input, own, label, only);
@@ -1052,7 +1054,12 @@ export class FormWizard {
     if (step.parts.length === 1) return valueOf(step.parts[0]);
     // More than one input: a group by the title of each input.
     const out: Record<string, unknown> = {};
-    for (const part of step.parts) put(out, part.title, valueOf(part));
+    for (const part of step.parts) {
+      // Each input keeps its own entry, also when two titles are the same.
+      let key = part.title;
+      for (let n = 2; Object.prototype.hasOwnProperty.call(out, key); n++) key = `${part.title} (${n})`;
+      put(out, key, valueOf(part));
+    }
     return out;
   }
 

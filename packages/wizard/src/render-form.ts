@@ -639,16 +639,20 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     };
 
     /**
-     * One input of the page. A page with more than one input shows a heading for each input that has
-     * fields. With `only`, the page shows those fields of the input.
+     * One input of the page. On a page with more than one input, each input is a part of its own, and an
+     * input with fields has a heading (a list or a single value shows its label already). With `only`,
+     * the page shows those fields of the input.
      */
     const partNode = (part: FormPart, several: boolean): HTMLElement => {
       const r = part.root;
       const fields = r.kind === 'group' && !r.list ? r.children.filter((c) => !part.only || part.only.includes(c.name)) : null;
-      if (r.list) return listNode(part.input, r, [], r.label, 0);
-      if (!fields) return h('div', { class: 'wz-fields' }, control(part.input, r, [], r.label));
-      const body = h('div', { class: 'wz-fields' }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
-      return several ? h('section', { class: 'wz-part', 'data-input': part.input }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)), body) : body;
+      const body = r.list
+        ? listNode(part.input, r, [], r.label, 0)
+        : !fields
+          ? h('div', { class: 'wz-fields' }, control(part.input, r, [], r.label))
+          : h('div', { class: 'wz-fields' }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
+      if (!several) return body;
+      return h('section', { class: 'wz-part', 'data-input': part.input }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
     };
 
     /** Opens the items that hold the first problem, so that its field is on the page. */
