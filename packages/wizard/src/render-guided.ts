@@ -29,6 +29,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const L = labelsOf(s);
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
+  const style = s.navigation?.style ?? 'outline';
+  const progress = s.navigation?.progress ?? 'parts';
   // What the user opened or closed stays that way between pages.
   const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   const openParts = new Map<string, boolean>();
@@ -48,7 +50,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const draw = () => {
     const outline = wizard.fatal ? null : routeOutline(wizard);
     const page = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
-    root.replaceChildren(header(), h('div', { class: 'wz-body' }, outline ? routeRail(outline) : null, h('main', { class: 'wz-main' }, page)));
+    const rail = outline && style === 'outline' ? routeRail(outline) : null;
+    root.replaceChildren(header(), h('div', { class: rail ? 'wz-body' : 'wz-body wz-body-single' }, rail, h('main', { class: 'wz-main' }, page)));
     if (!first) root.querySelector<HTMLElement>(notice ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
@@ -79,14 +82,21 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     // The design and the check, when the title does not already name them.
     const about = [!v.names.design && v.designLabel && [L.design, v.designLabel], !v.names.check && v.gateLabel && [L.check, v.gateLabel]].filter(Boolean) as [string, string][];
     // The part of the route, and the design when the question is about one: "Designs · File export (c1)".
-    const kicker = [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
+    // Or the number of answers so far, or what the model expects, or nothing (navigation.progress).
+    const n = wizard.cursor;
+    const left = progress === 'model' ? step.result.progress?.remaining ?? null : null;
+    const kicker =
+      progress === 'none' ? ''
+      : progress === 'answers' ? (n === 0 ? L.firstQuestion : n === 1 ? L.oneAnswerSoFar : fillWords(L.answersSoFar, { count: n }))
+      : left !== null ? (left <= 1 ? L.lastQuestion : fillWords(L.questionsLeft, { count: left }))
+      : [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     append(card, [
       h(
         'div',
         { class: 'wz-card-body' },
         wizard.cursor === 0 && h('p', { class: 'wz-intro' }, s.presentation.intro),
-        h('p', { class: 'wz-kicker' }, kicker),
+        kicker ? h('p', { class: 'wz-kicker', 'data-progress': progress }, kicker) : null,
         h('h2', { class: 'wz-title', tabindex: '-1' }, v.title),
         about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
 

@@ -15475,6 +15475,11 @@ var da = {
   answerCount: "{count} svar",
   oneAnswer: "1 svar",
   moreCanFollow: "Flere kan f\xF8lge",
+  answersSoFar: "{count} svar indtil nu",
+  oneAnswerSoFar: "1 svar indtil nu",
+  firstQuestion: "F\xF8rste sp\xF8rgsm\xE5l",
+  questionsLeft: "Cirka {count} sp\xF8rgsm\xE5l tilbage",
+  lastQuestion: "Sandsynligvis det sidste sp\xF8rgsm\xE5l",
   change: "Ret",
   changeAnswer: "Ret dette svar",
   answers: "Dine svar",
@@ -15599,6 +15604,11 @@ var de = {
   answerCount: "{count} Antworten",
   oneAnswer: "1 Antwort",
   moreCanFollow: "Weitere k\xF6nnen folgen",
+  answersSoFar: "{count} Antworten bisher",
+  oneAnswerSoFar: "1 Antwort bisher",
+  firstQuestion: "Erste Frage",
+  questionsLeft: "Etwa {count} Fragen \xFCbrig",
+  lastQuestion: "Wahrscheinlich die letzte Frage",
   change: "\xC4ndern",
   changeAnswer: "Diese Antwort \xE4ndern",
   answers: "Ihre Antworten",
@@ -15723,6 +15733,11 @@ var nb = {
   answerCount: "{count} svar",
   oneAnswer: "1 svar",
   moreCanFollow: "Flere kan f\xF8lge",
+  answersSoFar: "{count} svar s\xE5 langt",
+  oneAnswerSoFar: "1 svar s\xE5 langt",
+  firstQuestion: "F\xF8rste sp\xF8rsm\xE5l",
+  questionsLeft: "Omtrent {count} sp\xF8rsm\xE5l igjen",
+  lastQuestion: "Sannsynligvis det siste sp\xF8rsm\xE5let",
   change: "Endre",
   changeAnswer: "Endre dette svaret",
   answers: "Dine svar",
@@ -15847,6 +15862,11 @@ var sv = {
   answerCount: "{count} svar",
   oneAnswer: "1 svar",
   moreCanFollow: "Fler kan f\xF6lja",
+  answersSoFar: "{count} svar hittills",
+  oneAnswerSoFar: "1 svar hittills",
+  firstQuestion: "F\xF6rsta fr\xE5gan",
+  questionsLeft: "Cirka {count} fr\xE5gor kvar",
+  lastQuestion: "Troligen den sista fr\xE5gan",
   change: "\xC4ndra",
   changeAnswer: "\xC4ndra det h\xE4r svaret",
   answers: "Dina svar",
@@ -15981,6 +16001,11 @@ var DEFAULT_LABELS = {
   answerCount: "{count} answers",
   oneAnswer: "1 answer",
   moreCanFollow: "More can follow",
+  answersSoFar: "{count} answers so far",
+  oneAnswerSoFar: "1 answer so far",
+  firstQuestion: "First question",
+  questionsLeft: "About {count} questions left",
+  lastQuestion: "Probably the last question",
   change: "Change",
   changeAnswer: "Change this answer",
   answers: "Your answers",
@@ -16195,6 +16220,13 @@ function readGuidedResult(value, sidecar) {
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText("basis")) return fail('"basis" must be a text or null.');
   if (!optionalText("preferredCandidateId")) return fail('"preferredCandidateId" must be a text or null.');
+  let progress = null;
+  if (v.progress !== void 0 && v.progress !== null) {
+    const raw = isObj(v.progress) ? v.progress.remaining : void 0;
+    const remaining = typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+    if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+    progress = { remaining: Math.round(remaining) };
+  }
   return {
     result: {
       action: v.action,
@@ -16218,7 +16250,8 @@ function readGuidedResult(value, sidecar) {
       provisionalCandidateIds: [...v.provisionalCandidateIds],
       basis: v.basis ?? null,
       preferredCandidateId: v.preferredCandidateId ?? null,
-      comparisonLenses: [...v.comparisonLenses]
+      comparisonLenses: [...v.comparisonLenses],
+      progress
     }
   };
 }
@@ -16226,7 +16259,9 @@ var findCandidate = (input, id) => Array.isArray(input.candidates) ? input.candi
 function candidateLabel(sidecar, input, candidateId) {
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : void 0;
-  return kind ? `${kind} (${candidateId})` : candidateId;
+  if (!kind) return candidateId;
+  const template = sidecar.navigation?.parts?.find((p) => p.repeat?.title)?.repeat?.title;
+  return template ? template.replace(/\{(kind|id)\}/g, (_all, name) => name === "kind" ? kind : candidateId) : `${kind} (${candidateId})`;
 }
 var choiceLabel = (c) => typeof c === "string" ? c : c.label;
 function assembleOptions(sidecar, question, input) {
@@ -16610,9 +16645,12 @@ var GUIDED_KEYS = [
   "adr",
   "formalHandoff",
   "labels",
-  "language"
+  "language",
+  "navigation"
 ];
-var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language"];
+var GUIDED_NAV_STYLES = ["outline", "none"];
+var GUIDED_PROGRESS = ["parts", "answers", "model", "none"];
+var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentation", "steps", "results", "record", "export", "labels", "language", "navigation"];
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
@@ -16788,6 +16826,7 @@ function guidedShape(d, c) {
     if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
     for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
   }
+  if (has4(d, "navigation")) guidedNavigation(d, questions, c);
   const results = c.map(d, "results", "");
   let actions = [];
   if (results) {
@@ -16966,6 +17005,53 @@ function choiceShape(choice, path, c) {
   if (has4(choice, "bind")) bindShape(choice.bind, `${path}.bind`, c);
   c.unknownKeys(choice, ["label", "description", "value", "bind"], path);
 }
+function guidedNavigation(d, questions, c) {
+  const nav = c.map(d, "navigation", "");
+  if (!nav) return;
+  c.unknownKeys(nav, ["style", "progress", "parts"], "navigation");
+  const style = c.text(nav, "style", "navigation", false);
+  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error("navigation.style", `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(" or ")}.`);
+  const progress = c.text(nav, "progress", "navigation", false);
+  if (progress && !GUIDED_PROGRESS.includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(", ")}.`);
+  if (!has4(nav, "parts")) return;
+  const parts2 = nav.parts;
+  if (!Array.isArray(parts2) || !parts2.length) return c.error("navigation.parts", `"parts" must be a list with at least one part, but it is ${describe2(parts2)}.`);
+  const defs = Object.values(questions ?? {}).filter(isObj2);
+  const stages = [];
+  for (const q of defs) if (typeof q.stage === "string" && !stages.includes(q.stage)) stages.push(q.stage);
+  const placed = /* @__PURE__ */ new Map();
+  const titles = /* @__PURE__ */ new Set();
+  let repeats = 0;
+  parts2.forEach((part, i) => {
+    const p = `navigation.parts[${i}]`;
+    if (!isObj2(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
+    c.unknownKeys(part, ["title", "stages", "repeat"], p);
+    const title = c.text(part, "title", p);
+    if (title !== void 0) {
+      if (titles.has(title)) c.error(`${p}.title`, `The title "${title}" is already the title of another part. Give each part its own title.`);
+      titles.add(title);
+    }
+    const own2 = c.textList(part, "stages", p) ?? [];
+    for (const [j, stage] of own2.entries()) {
+      if (questions && !stages.includes(stage)) c.error(`${p}.stages[${j}]`, `"${stage}" is not a stage of a question. The stages are: ${quote(stages)}.`);
+      else if (placed.has(stage)) c.error(`${p}.stages[${j}]`, `The stage "${stage}" is already in the part "${placed.get(stage)}". A stage can be in one part only.`);
+      else placed.set(stage, title ?? String(i + 1));
+    }
+    if (!has4(part, "repeat")) return;
+    repeats++;
+    const repeat = c.map(part, "repeat", p);
+    if (!repeat) return;
+    c.unknownKeys(repeat, ["title"], `${p}.repeat`);
+    const itemTitle = c.text(repeat, "title", `${p}.repeat`, false);
+    for (const [, name] of (itemTitle ?? "").matchAll(/\{([^{}\s]*)\}/g)) {
+      if (name !== "kind" && name !== "id") c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
+    }
+    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj2(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj2(ch) ? ch.bind : void 0))].some((b) => isObj2(b) && b.op === "addCandidate"));
+    if (questions && !adds) c.warn(`${p}.repeat`, `No question of the part "${title ?? i + 1}" adds a design (addCandidate), so the designs are not in this part. Put "repeat" on the part that adds them.`);
+  });
+  if (repeats > 1) c.error("navigation.parts", 'Only one part can have "repeat": the designs are one loop.');
+  for (const stage of stages) if (!placed.has(stage)) c.error("navigation.parts", `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
+}
 function placeholders(q, p, c) {
   const ops = [isObj2(q.bind) ? q.bind.op : void 0];
   for (const k of ["choices", "extraChoices"]) {
@@ -17038,6 +17124,14 @@ function formShape(d, c) {
     c.text(model, "decision", "model", false);
     c.text(model, "version", "model", false);
     c.unknownKeys(model, ["file", "decision", "version", "specification"], "model");
+  }
+  const nav = c.map(d, "navigation", "", false);
+  if (nav) {
+    c.unknownKeys(nav, ["style", "progress"], "navigation");
+    const style = c.text(nav, "style", "navigation", false);
+    if (style && !["steps", "none"].includes(style)) c.error("navigation.style", `"${style}" is not a style of a form. Use steps or none.`);
+    const progress = c.text(nav, "progress", "navigation", false);
+    if (progress && !["steps", "none"].includes(progress)) c.error("navigation.progress", `"${progress}" is not a progress of a form. Use steps or none.`);
   }
   const pres = c.map(d, "presentation", "", false);
   if (pres) {

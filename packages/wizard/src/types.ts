@@ -230,6 +230,20 @@ export interface GuidedSidecar {
   language?: string;
   /** Addition to the spec: other words for the built-in buttons and headings (see DEFAULT_LABELS). */
   labels?: Record<string, string>;
+  /** How the route shows: the outline, its parts, and the progress text above the question. */
+  navigation?: GuidedNavigation;
+}
+
+export interface GuidedNavigation {
+  /** `outline` (default): the route outline. `none`: no outline. */
+  style?: 'outline' | 'none';
+  /**
+   * The text above the question. `parts` (default): the part and the design. `answers`: "14 answers so far".
+   * `model`: "About 9 questions left", from `progress.remaining` of the intake decision. `none`: nothing.
+   */
+  progress?: 'parts' | 'answers' | 'model' | 'none';
+  /** The parts of the outline, in order. Each stage of the questions is in exactly one part. */
+  parts?: { title: string; stages: string[]; repeat?: { title?: string } }[];
 }
 
 /** Keys of `results` that are not terminal actions. */
@@ -328,6 +342,8 @@ export interface FormSidecar {
   /** The language of the built-in words: `en` (default), `da`, `sv`, `nb` or `de`. */
   language?: string;
   labels?: Record<string, string>;
+  /** `style`: the step bar (`steps`, default) or none. `progress`: "Step 2 of 3" (`steps`, default) or none. */
+  navigation?: { style?: 'steps' | 'none'; progress?: 'steps' | 'none' };
 }
 
 export type Sidecar = GuidedSidecar | FormSidecar;
@@ -382,6 +398,11 @@ export const DEFAULT_LABELS = {
   answerCount: '{count} answers',
   oneAnswer: '1 answer',
   moreCanFollow: 'More can follow',
+  answersSoFar: '{count} answers so far',
+  oneAnswerSoFar: '1 answer so far',
+  firstQuestion: 'First question',
+  questionsLeft: 'About {count} questions left',
+  lastQuestion: 'Probably the last question',
   change: 'Change',
   changeAnswer: 'Change this answer',
   answers: 'Your answers',

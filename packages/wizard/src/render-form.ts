@@ -103,6 +103,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
     );
 
+  // navigation: the step bar (style) and "Step 2 of 3" (progress) can be left out.
+  const stepBar = (current: number) => (s?.navigation?.style === 'none' ? null : stepper(current));
+  const showProgress = s?.navigation?.progress !== 'none';
+
   /** The steps by name, with the place of the user. Steps that were visited are buttons. */
   const stepper = (current: number) => {
     const done = current >= steps.length;
@@ -628,8 +632,13 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const card = h(
       'article',
       { class: 'wz-card wz-step', 'data-step': step.input },
-      stepper(index),
-      h('div', { class: 'wz-card-body' }, h('div', { class: 'wz-step-head' }, h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`), h('h2', { class: 'wz-title', tabindex: '-1' }, step.title), step.intro ? h('p', { class: 'wz-help' }, step.intro) : null), form),
+      stepBar(index),
+      h(
+        'div',
+        { class: 'wz-card-body' },
+        h('div', { class: 'wz-step-head' }, showProgress ? h('p', { class: 'wz-kicker' }, `${L.step} ${index + 1} ${L.of} ${steps.length}`) : null, h('h2', { class: 'wz-title', tabindex: '-1' }, step.title), step.intro ? h('p', { class: 'wz-help' }, step.intro) : null),
+        form,
+      ),
     );
     refreshLive();
     return card;
@@ -756,7 +765,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     return h(
       'article',
       { class: `wz-card wz-result wz-tone-${r.tone}`, 'data-result': none ? '' : r.copyKey || r.valueText },
-      stepper(steps.length),
+      stepBar(steps.length),
       h(
         'div',
         { class: 'wz-card-body' },

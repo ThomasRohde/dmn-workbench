@@ -39,9 +39,11 @@ const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'gover
 const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
-  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language',
+  'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation',
 ];
-const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language'];
+const GUIDED_NAV_STYLES = ['outline', 'none'];
+const GUIDED_PROGRESS = ['parts', 'answers', 'model', 'none'];
+const FORM_KEYS = ['schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'steps', 'results', 'record', 'export', 'labels', 'language', 'navigation'];
 const TONES = ['positive', 'caution', 'negative', 'neutral'];
 const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
@@ -252,6 +254,7 @@ function guidedShape(d: Obj, c: Check) {
     if (!Object.keys(questions).length) c.error('questions', '"questions" is empty. Add at least one question.');
     for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels }, c);
   }
+  if (has(d, 'navigation')) guidedNavigation(d, questions, c);
 
   // results
   const results = c.map(d, 'results', '');
@@ -456,6 +459,58 @@ function choiceShape(choice: unknown, path: string, c: Check) {
 }
 
 /**
+ * `navigation` of a guided wizard: the style, the progress text, and the parts of the route outline.
+ * When `parts` is there, each stage of the questions must be in exactly one part.
+ */
+function guidedNavigation(d: Obj, questions: Obj | undefined, c: Check) {
+  const nav = c.map(d, 'navigation', '');
+  if (!nav) return;
+  c.unknownKeys(nav, ['style', 'progress', 'parts'], 'navigation');
+  const style = c.text(nav, 'style', 'navigation', false);
+  if (style && !GUIDED_NAV_STYLES.includes(style)) c.error('navigation.style', `"${style}" is not a style of a guided wizard. Use ${GUIDED_NAV_STYLES.join(' or ')}.`);
+  const progress = c.text(nav, 'progress', 'navigation', false);
+  if (progress && !GUIDED_PROGRESS.includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a guided wizard. Use ${GUIDED_PROGRESS.join(', ')}.`);
+  if (!has(nav, 'parts')) return;
+  const parts = nav.parts;
+  if (!Array.isArray(parts) || !parts.length) return c.error('navigation.parts', `"parts" must be a list with at least one part, but it is ${describe(parts)}.`);
+  const defs = Object.values(questions ?? {}).filter(isObj);
+  const stages: string[] = [];
+  for (const q of defs) if (typeof q.stage === 'string' && !stages.includes(q.stage)) stages.push(q.stage);
+  const placed = new Map<string, string>();
+  const titles = new Set<string>();
+  let repeats = 0;
+  parts.forEach((part, i) => {
+    const p = `navigation.parts[${i}]`;
+    if (!isObj(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe(part)}.`);
+    c.unknownKeys(part, ['title', 'stages', 'repeat'], p);
+    const title = c.text(part, 'title', p);
+    if (title !== undefined) {
+      if (titles.has(title)) c.error(`${p}.title`, `The title "${title}" is already the title of another part. Give each part its own title.`);
+      titles.add(title);
+    }
+    const own = c.textList(part, 'stages', p) ?? [];
+    for (const [j, stage] of own.entries()) {
+      if (questions && !stages.includes(stage)) c.error(`${p}.stages[${j}]`, `"${stage}" is not a stage of a question. The stages are: ${quote(stages)}.`);
+      else if (placed.has(stage)) c.error(`${p}.stages[${j}]`, `The stage "${stage}" is already in the part "${placed.get(stage)}". A stage can be in one part only.`);
+      else placed.set(stage, title ?? String(i + 1));
+    }
+    if (!has(part, 'repeat')) return;
+    repeats++;
+    const repeat = c.map(part, 'repeat', p);
+    if (!repeat) return;
+    c.unknownKeys(repeat, ['title'], `${p}.repeat`);
+    const itemTitle = c.text(repeat, 'title', `${p}.repeat`, false);
+    for (const [, name] of (itemTitle ?? '').matchAll(/\{([^{}\s]*)\}/g)) {
+      if (name !== 'kind' && name !== 'id') c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
+    }
+    const adds = defs.some((q) => own.includes(q.stage as string) && [q.bind, ...['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.values(q[k] as Obj) : []).map((ch) => (isObj(ch) ? ch.bind : undefined)))].some((b) => isObj(b) && b.op === 'addCandidate'));
+    if (questions && !adds) c.warn(`${p}.repeat`, `No question of the part "${title ?? i + 1}" adds a design (addCandidate), so the designs are not in this part. Put "repeat" on the part that adds them.`);
+  });
+  if (repeats > 1) c.error('navigation.parts', 'Only one part can have "repeat": the designs are one loop.');
+  for (const stage of stages) if (!placed.has(stage)) c.error('navigation.parts', `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
+}
+
+/**
  * `{design}` and `{check}` in `title` and `mapLabel`. The model always sends a design for a question that
  * writes to a design, and a check for a question that writes an answer for a check. For another question
  * the page shows the word "Design" or "Check", so the check gives a warning.
@@ -532,6 +587,14 @@ function formShape(d: Obj, c: Check) {
     c.text(model, 'decision', 'model', false);
     c.text(model, 'version', 'model', false);
     c.unknownKeys(model, ['file', 'decision', 'version', 'specification'], 'model');
+  }
+  const nav = c.map(d, 'navigation', '', false);
+  if (nav) {
+    c.unknownKeys(nav, ['style', 'progress'], 'navigation');
+    const style = c.text(nav, 'style', 'navigation', false);
+    if (style && !['steps', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps or none.`);
+    const progress = c.text(nav, 'progress', 'navigation', false);
+    if (progress && !['steps', 'none'].includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a form. Use steps or none.`);
   }
   const pres = c.map(d, 'presentation', '', false);
   if (pres) {

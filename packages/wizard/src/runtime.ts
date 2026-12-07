@@ -52,6 +52,8 @@ export interface GuidedResult {
   basis: string | null;
   preferredCandidateId: string | null;
   comparisonLenses: string[];
+  /** Optional: how many questions the model expects, with the one on the page. For `navigation.progress: model`. */
+  progress?: { remaining: number } | null;
 }
 
 /** The selected option ID, or the list of selected IDs. Never a label or a bound value. */
@@ -164,6 +166,13 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText('basis')) return fail('"basis" must be a text or null.');
   if (!optionalText('preferredCandidateId')) return fail('"preferredCandidateId" must be a text or null.');
+  let progress: GuidedResult['progress'] = null;
+  if (v.progress !== undefined && v.progress !== null) {
+    const raw = isObj(v.progress) ? v.progress.remaining : undefined;
+    const remaining = typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+    if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+    progress = { remaining: Math.round(remaining) };
+  }
 
   return {
     result: {
@@ -189,6 +198,7 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
       basis: (v.basis as string | undefined) ?? null,
       preferredCandidateId: (v.preferredCandidateId as string | undefined) ?? null,
       comparisonLenses: [...v.comparisonLenses],
+      progress,
     },
   };
 }
@@ -198,11 +208,16 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
 const findCandidate = (input: Record<string, unknown>, id: string | null): Candidate | undefined =>
   Array.isArray(input.candidates) ? (input.candidates as Candidate[]).find((c) => isObj(c) && c.candidateId === id) : undefined;
 
-/** The label of a design: the label of its kind and its ID, for example "File export (c1)". */
+/**
+ * The label of a design: the label of its kind and its ID, for example "File export (c1)". The part with
+ * `repeat.title` in `navigation.parts` can give another form, for example `{kind}` for "File export".
+ */
 export function candidateLabel(sidecar: GuidedSidecar, input: Record<string, unknown>, candidateId: string): string {
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : undefined;
-  return kind ? `${kind} (${candidateId})` : candidateId;
+  if (!kind) return candidateId;
+  const template = sidecar.navigation?.parts?.find((p) => p.repeat?.title)?.repeat?.title;
+  return template ? template.replace(/\{(kind|id)\}/g, (_all, name: string) => (name === 'kind' ? kind : candidateId)) : `${kind} (${candidateId})`;
 }
 
 const choiceLabel = (c: Choice) => (typeof c === 'string' ? c : c.label);

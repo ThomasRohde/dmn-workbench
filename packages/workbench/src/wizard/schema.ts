@@ -143,6 +143,10 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
   export: exportNode(false),
   language,
   labels,
+  navigation: map('The step bar and the text "Step 2 of 3". Both keys are optional.', {
+    style: text('steps (default): the step bar above each step. none: no step bar.', { values: ['steps', 'none'] }),
+    progress: text('steps (default): "Step 2 of 3" above the title of a step. none: no text.', { values: ['steps', 'none'] }),
+  }),
 });
 
 const why = map('Why the guide asks this.', {
@@ -257,6 +261,21 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
     here: need('The mark for the question that is now on the page.'), notApproved: need('A note that a preference is not an approval.'),
     empty: need('The text when there is no design yet.'), compared: need('The word for designs that were compared.'), preferred: need('The word for the preferred design.'),
     mitigation: need('The word for a mitigation.'),
+  }),
+  navigation: map('How the route shows: the route outline, its parts, a title for each design, and the text above the question. All keys are optional.', {
+    style: text('outline (default): the route outline. none: no outline.', { values: ['outline', 'none'] }),
+    progress: text('The text above the question. parts (default): the part and the design. answers: "14 answers so far". model: "About 9 questions left", from progress.remaining of the intake decision. none: no text.', { values: ['parts', 'answers', 'model', 'none'] }),
+    parts: {
+      doc: 'The parts of the route outline, in order. Each stage of the questions must be in exactly one part.',
+      kind: 'list',
+      item: map('One part of the route outline.', {
+        title: need('The name of the part. Each part has its own title.'),
+        stages: { doc: 'The stages of the questions that belong to this part.', kind: 'list', required: true, item: text('The stage of one or more questions.') },
+        repeat: map('Only on the part that adds the designs: how each design is named.', {
+          title: text('The name of each design, with {kind} and {id}. Default: {kind} ({id}).'),
+        }),
+      }),
+    },
   }),
   export: exportNode(true),
   adr: map('Texts for the decision record.', {
