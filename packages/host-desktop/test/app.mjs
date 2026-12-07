@@ -34,9 +34,13 @@ await cp(resolve(here, '../../workbench/samples'), ws, { recursive: true });
 for (const name of ['fleet-insurance.dmn', 'fleet-insurance.tests.yaml']) await rm(join(ws, name), { force: true });
 
 let failed = 0;
-const check = (name, ok, detail = '') => { if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : '  → ' + detail}`); };
+let lastCheck = '(none)';
+const check = (name, ok, detail = '') => { lastCheck = name; if (!ok) failed++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : '  → ' + detail}`); };
 const exists = path => stat(path).then(() => true, () => false);
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+// The run takes about half a minute. A step that waits with no end (an app that does not answer) must stop the run with a
+// message, not hold it until the time limit of the job. unref: the timer does not keep a finished run alive.
+setTimeout(() => { console.log(`FAIL the test did not end in 5 minutes. The last check was: ${lastCheck}`); process.exit(1); }, 5 * 60 * 1000).unref();
 const until = async (test, ms = 8000) => { const end = Date.now() + ms; for (;;) { const value = await test(); if (value || Date.now() > end) return value; await sleep(100); } };
 // colorScheme: Playwright would hold the pages on the light scheme, and the theme of the app could not show
 const launch = (...args) => electron.launch({ executablePath: electronPath, colorScheme: 'no-override', args: [...(installed ? [] : [appDir]), '--data', data, ...args] });
@@ -326,7 +330,8 @@ await clean(page, 'on the start page');
   check('Show shows the token', (await dialogPage.getAttribute('#token', 'type')) === 'text');
   await clean(dialogPage, 'in the dialog');
   await shot(dialogPage, 'connect');
-  await Promise.all([dialogPage.waitForEvent('close'), dialogPage.click('#close')]);
+  // the click closes the page: when the page goes before the click reports back, the click fails, and that is no fault
+  await Promise.all([dialogPage.waitForEvent('close'), dialogPage.click('#close').catch(error => { if (!/has been closed/.test(String(error))) throw error; })]);
   check('Close closes the dialog', pagesOf(app).length === 1);
 
   // ---- links that open a window ----
@@ -386,8 +391,10 @@ await clean(page, 'on the start page');
   failed++;
   console.log('FAIL the test stopped: ' + (error?.stack ?? error));
 } finally {
-  await client?.close().catch(() => {});
-  await app?.close().catch(() => {});
+  // an app that does not close must not hold the test run until the time limit of the job
+  const orStop = (work, ms = 15000) => Promise.race([Promise.resolve(work).catch(() => {}), sleep(ms)]);
+  await orStop(client?.close());
+  if (await orStop(app?.close().then(() => true)) !== true && app) { console.log('NOTE the app did not close in time: its process is stopped'); try { app.process().kill('SIGKILL'); } catch { /* it is gone */ } }
   await sleep(300);
   for (const dir of [data, ws]) await rm(dir, { recursive: true, force: true }).catch(() => {});
 }
