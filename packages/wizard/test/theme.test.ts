@@ -44,7 +44,7 @@ describe('colours', () => {
     // 4.478 to 1: just too light, and the message does not round it up to 4.5
     expect(accentProblem('#777777')).toBe('The accent #777777 is too light: white text on it has a contrast of 4.47 to 1, and it must be 4.5 to 1 or more. Use a darker colour.');
     expect(accentProblem('#7FD3F5')).toMatch(/too light: white text on it has a contrast of 1\.6\d to 1/);
-    expect(accentProblem('teal')).toBe('"teal" is not a colour. Write it as #RRGGBB, for example "#0077A4", in quotes.');
+    expect(accentProblem('teal')).toBe('"teal" is not a colour. Write it as #RRGGBB or #RGB, for example "#0077A4", in quotes.');
   });
 });
 
@@ -99,9 +99,10 @@ describe('the page of the built file', () => {
   it('follows the surface and the mode', () => {
     expect(pageCss(undefined)).toBe('');
     expect(pageCss({ theme: { surface: 'white' } })).toBe('html,body{background:#fff}');
-    expect(pageCss({ theme: { mode: 'dark' } })).toBe('html,body{background:#0E1A22;color-scheme:dark}');
-    expect(pageCss({ theme: { mode: 'dark', surface: 'white' } })).toBe('html,body{background:#16252F;color-scheme:dark}');
-    expect(pageCss({ theme: { mode: 'auto' } })).toBe('@media (prefers-color-scheme:dark){html,body{background:#0E1A22;color-scheme:dark}}');
+    // only on a screen: a printed record is light on the whole page
+    expect(pageCss({ theme: { mode: 'dark' } })).toBe('@media screen{html,body{background:#0E1A22;color-scheme:dark}}');
+    expect(pageCss({ theme: { mode: 'dark', surface: 'white' } })).toBe('@media screen{html,body{background:#16252F;color-scheme:dark}}');
+    expect(pageCss({ theme: { mode: 'auto' } })).toBe('@media screen and (prefers-color-scheme:dark){html,body{background:#0E1A22;color-scheme:dark}}');
   });
 
   it('is in the style element, and the content security policy has the hash of the full style', async () => {
@@ -110,7 +111,7 @@ describe('the page of the built file', () => {
     data.look = { theme: { mode: 'dark', accent: '#6B2C91' } };
     const html = buildWizardHtml({ mode: 'form', sidecar: data, dmnXml: LOAN_DMN, meta: {} }, { engineIife: 'var DmnEngine={};', runtimeJs: '/* runtime */' });
     const css = /<style>([\s\S]*?)<\/style>/.exec(html)![1]!;
-    expect(css).toContain('html,body{background:#0E1A22;color-scheme:dark}');
+    expect(css).toContain('@media screen{html,body{background:#0E1A22;color-scheme:dark}}');
     const hash = createHash('sha256').update(css, 'utf8').digest('base64');
     expect(html).toContain(`style-src 'sha256-${hash}'`);
     // the accent is not in the style: the page sets it on the root element when it starts

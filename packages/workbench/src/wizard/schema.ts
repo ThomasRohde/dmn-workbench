@@ -124,7 +124,7 @@ const look = (guided: boolean): KeyNode =>
     density: text('How much room there is around the questions and the fields. comfortable (default) or compact.', { values: ['comfortable', 'compact'] }),
     theme: map('The colours, the corners and the font. All keys are optional.', {
       mode: text('light (default), dark, or auto: auto follows the light or dark setting of the system of the user. A printed record is always light.', { values: ['light', 'dark', 'auto'] }),
-      accent: text('The colour of the main button, the links and the selected option, as "#RRGGBB" in quotes (in YAML, # starts a comment). White text on it must have a contrast of 4.5 to 1 or more, so use a dark or middle colour. The light and dark tints are made from it.'),
+      accent: text('The colour of the main button, the links and the selected option, as "#RRGGBB" or "#RGB" in quotes (in YAML, # starts a comment). White text on it must have a contrast of 4.5 to 1 or more, so use a dark or middle colour. The light and dark tints are made from it.'),
       surface: text('The page behind the card. sand (default) or white.', { values: ['sand', 'white'] }),
       corners: { doc: 'The radius of the card corners in pixels: a whole number from 0 (square) to 16. Default 8. Boxes and fields get three quarters and half of it.', kind: 'number' },
       font: { doc: 'Font names, split by commas, or a list of font names, to use before the default fonts. For example: Segoe UI, Arial. The font must be on the computer of the user: the file does not contain fonts.', kind: 'any' },

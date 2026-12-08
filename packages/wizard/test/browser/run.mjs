@@ -1212,8 +1212,9 @@ try {
       await shot(p, 'theme-dark-form-step-1280', false);
     });
     await p.emulateMedia({ media: 'print' });
-    await step('look.theme dark: the printed record is light', async () => {
+    await step('look.theme dark: the printed record is light, also the page around the wizard', async () => {
       assert.equal(await css(p, '.wz', 'background-color'), 'rgb(255, 255, 255)');
+      assert.equal(await css(p, 'body', 'background-color'), 'rgb(246, 244, 242)');
     });
     await p.emulateMedia({ media: 'screen' });
     await ctx.close();

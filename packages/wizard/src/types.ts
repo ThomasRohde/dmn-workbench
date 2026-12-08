@@ -293,7 +293,7 @@ export interface LookCopy {
 export interface ThemeCopy {
   /** `light` (default), `dark`, or `auto` (follows the setting of the system of the user). */
   mode?: 'light' | 'dark' | 'auto';
-  /** The colour of the main button, the links and the selected option: `#RRGGBB`. White text on it must have a contrast of 4.5 to 1 or more. */
+  /** The colour of the main button, the links and the selected option: `#RRGGBB` or `#RGB`. White text on it must have a contrast of 4.5 to 1 or more. */
   accent?: string;
   /** The page behind the card: `sand` (default) or `white`. */
   surface?: 'sand' | 'white';

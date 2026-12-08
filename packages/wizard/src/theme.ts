@@ -59,7 +59,7 @@ const BLACK: Rgb = [0, 0, 0];
  */
 export function accentProblem(text: string): string | null {
   const c = parseHex(text);
-  if (!c) return `"${text}" is not a colour. Write it as #RRGGBB, for example "#0077A4", in quotes.`;
+  if (!c) return `"${text}" is not a colour. Write it as #RRGGBB or #RGB, for example "#0077A4", in quotes.`;
   const ratio = contrast(c, WHITE);
   if (ratio < MIN_CONTRAST) {
     return `The accent ${text} is too light: white text on it has a contrast of ${(Math.floor(ratio * 100) / 100).toFixed(2)} to 1, and it must be ${MIN_CONTRAST} to 1 or more. Use a darker colour.`;
@@ -143,8 +143,9 @@ export function applyLook(root: HTMLElement, look: LookCopy | undefined): void {
 export function pageCss(look: LookCopy | undefined): string {
   const mode = look?.theme?.mode;
   const white = look?.theme?.surface === 'white';
+  // only on a screen: a printed record is light on the whole page
   const dark = `html,body{background:${white ? DARK_PAPER : DARK_PAGE};color-scheme:dark}`;
-  if (mode === 'dark') return dark;
+  if (mode === 'dark') return `@media screen{${dark}}`;
   const light = white ? 'html,body{background:#fff}' : '';
-  return mode === 'auto' ? `${light}@media (prefers-color-scheme:dark){${dark}}` : light;
+  return mode === 'auto' ? `${light}@media screen and (prefers-color-scheme:dark){${dark}}` : light;
 }
