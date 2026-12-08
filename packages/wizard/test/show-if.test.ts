@@ -232,6 +232,15 @@ describe('showIf on a field and a block', () => {
     expect([...w.problemsOf(0).byLabel.keys()].filter((k) => k.endsWith('.id'))).toEqual([]);
   });
 
+  it('a hidden field of a new item of a list reads as null', () => {
+    const fleet = api.parseDmn(FLEET_DMN).model!;
+    const w = new FormWizard(api, fleet, { model: { decision: 'Quote summary' }, steps: [{ input: 'Fleet', fields: { 'drivers.claims': { showIf: 'false' }, 'drivers.points': { showIf: 'claims = null' } } }] });
+    w.start();
+    w.addItem('Fleet', ['drivers']);
+    expect(w.getValue('Fleet', ['drivers', 0])).toBeNull();
+    expect([...w.hidden()]).toEqual(['Fleet.drivers[1].claims']);
+  });
+
   it('a condition can name a field that has no answer yet', () => {
     const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income = null' } } }] });
     expect([...w.hidden()]).toEqual([]);
@@ -245,6 +254,12 @@ describe('the check of showIf', () => {
     expect(loanCheck((d) => (d.steps[1].fields.age.showIf = 'employment = "Employed" and monthly income > 1000'))).toEqual([]);
     expect(loanCheck((d) => (d.steps[1].fields.age.showIf = 'Loan request.amount > 100000'))).toEqual([]);
     expect(loanCheck((d) => (d.steps[1].blocks = [{ note: 'x', showIf: 'credit score < 500' }]))).toEqual([]);
+  });
+
+  it('a condition can name a field with spaces of the items of a list', () => {
+    const sidecar = { mode: 'form', model: { decision: 'Quote summary' }, steps: [{ input: 'Fleet' }, { input: 'Policy', fields: { excess: { showIf: 'some d in Fleet.drivers satisfies d.birth date < date("2000-01-01")' } } }, { input: 'Company' }] };
+    const r = validateWizard({ sidecarText: stringify(sidecar), xml: FLEET_DMN, fileName: 'fleet-insurance.dmn' }, api);
+    expect(issues(r).filter((x) => x.startsWith('error'))).toEqual([]);
   });
 
   it('reports a name that is not an answer, a field that is not there, and a text that is not FEEL', () => {

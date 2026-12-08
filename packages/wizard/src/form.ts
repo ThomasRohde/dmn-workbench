@@ -1445,8 +1445,8 @@ function hasConditions(plan: FormPlan): boolean {
   return plan.steps.some((st) => (st.blocks ?? []).some((b) => !!b.showIf) || st.parts.some((p) => field(p.root)));
 }
 
-/** The names of all the fields of the inputs of the form. */
-function fieldNames(plan: FormPlan): string[] {
+/** The names of all the fields of the inputs of the form: a condition can use them also while a value is null or an empty list. */
+export function fieldNames(plan: FormPlan): string[] {
   const out = new Set<string>();
   const walk = (f: FormField) => {
     if (f.name) out.add(f.name);
@@ -1498,9 +1498,12 @@ function markGone(view: Record<string, unknown>, path: Segment[]): void {
     let next = Array.isArray(node) && typeof k === 'number' ? node[k] : isObj(node) && typeof k === 'string' && has(node, k) ? node[k] : undefined;
     // a place inside a hidden place is hidden with it
     if (next === GONE) return;
-    if ((next === undefined || next === null) && isObj(node) && typeof k === 'string' && typeof path[i + 1] === 'string') {
-      next = {};
-      Object.defineProperty(node, k, { value: next, enumerable: true, writable: true, configurable: true });
+    // a group with no answer yet, also a new item of a list (null): it gets the mark in a new record
+    if ((next === undefined || next === null) && typeof path[i + 1] === 'string') {
+      if (isObj(node) && typeof k === 'string') {
+        next = {};
+        Object.defineProperty(node, k, { value: next, enumerable: true, writable: true, configurable: true });
+      } else if (Array.isArray(node) && typeof k === 'number' && k < node.length) node[k] = next = {};
     }
     if (!isObj(next) && !Array.isArray(next)) return;
     node = next;

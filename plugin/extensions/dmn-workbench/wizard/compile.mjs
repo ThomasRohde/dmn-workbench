@@ -16749,6 +16749,15 @@ function sentence(name) {
 }
 var HIDDEN = Object.freeze({});
 var GONE = Object.freeze({});
+function fieldNames(plan) {
+  const out = /* @__PURE__ */ new Set();
+  const walk = (f) => {
+    if (f.name) out.add(f.name);
+    f.children.forEach(walk);
+  };
+  for (const p of plan.inputs) walk(p.root);
+  return [...out];
+}
 
 // ../wizard/src/md.ts
 function safeHref(raw) {
@@ -17741,8 +17750,10 @@ function formModelCheck(s, model, engine2, c) {
     for (const f of root.children) if ((key === f.name || key.startsWith(`${f.name}.`)) && (!best || f.name.length > best.name.length)) best = f;
     return best;
   };
+  let names;
   const condition = (at, text, scopes) => {
     if (!text.trim() || !engine2.evaluateFeel) return;
+    names ??= fieldNames(plan);
     const context = {};
     const put = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
     for (const p of plan.inputs) {
@@ -17760,7 +17771,7 @@ function formModelCheck(s, model, engine2, c) {
     }
     let issues = [];
     try {
-      issues = engine2.evaluateFeel(text, context).issues;
+      issues = engine2.evaluateFeel(text, context, { names }).issues;
     } catch (e) {
       issues = [{ severity: "error", code: "FEEL_SYNTAX", message: e instanceof Error ? e.message : String(e) }];
     }
@@ -17770,8 +17781,8 @@ function formModelCheck(s, model, engine2, c) {
   (s?.steps ?? []).forEach((step, i) => {
     if (!isObj4(step)) return;
     const several = Array.isArray(step.inputs);
-    const names = several ? step.inputs.filter((n) => typeof n === "string") : typeof step.input === "string" ? [step.input] : [];
-    const missing = names.filter((n) => !inputs.includes(n));
+    const names2 = several ? step.inputs.filter((n) => typeof n === "string") : typeof step.input === "string" ? [step.input] : [];
+    const missing = names2.filter((n) => !inputs.includes(n));
     for (const n of missing) notInDecision(several ? `steps[${i}].inputs[${step.inputs.indexOf(n)}]` : `steps[${i}].input`, n);
     const planStep = plan.steps.find((st) => st.copyIndex === i);
     if (!planStep) return;
@@ -17781,9 +17792,9 @@ function formModelCheck(s, model, engine2, c) {
       const r = part.root;
       if (r.kind !== "group" || r.list) c.error(`steps[${i}].only`, `"only" needs an input with fields, but "${part.input}" is ${r.list ? "a list" : "one value"}. Remove "only".`);
       else {
-        const fieldNames = r.children.map((f) => f.name);
+        const fieldNames2 = r.children.map((f) => f.name);
         only.forEach((n, k) => {
-          if (!fieldNames.includes(n)) c.error(`steps[${i}].only[${k}]`, `The input "${part.input}" has no field "${n}". Its fields are: ${quote(fieldNames)}.`);
+          if (!fieldNames2.includes(n)) c.error(`steps[${i}].only[${k}]`, `The input "${part.input}" has no field "${n}". Its fields are: ${quote(fieldNames2)}.`);
         });
       }
     }
