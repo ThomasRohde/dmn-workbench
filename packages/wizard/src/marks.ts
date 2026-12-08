@@ -224,21 +224,29 @@ function markOptions(card: Element, v: QuestionView, def: QuestionDef, base: str
   }
 }
 
-/** The route outline and the log of the conversation: the label of each answer line (`mapLabel`) and the title of each part. */
+/**
+ * The route outline and the log of the conversation: the label of each answer line and the title of each part.
+ * The label of a line is the `mapLabel` of its question, or, for a question about a check, the label of the check (`gateLabels`).
+ */
 function markOutline(root: HTMLElement, wizard: GuidedWizard) {
   const s = wizard.sidecar;
-  const keyOf = (el: Element) => {
+  const questionOf = (el: Element): { key: string; gateId: string | null } | undefined => {
     const index = el.getAttribute('data-line');
-    return index !== null ? wizard.events[Number(index)]?.question[0] : el.classList.contains('is-now') ? wizard.current?.result.question?.key : undefined;
+    if (index !== null) {
+      const q = wizard.events[Number(index)]?.question;
+      return q ? { key: q[0], gateId: q[2] } : undefined;
+    }
+    const q = el.classList.contains('is-now') ? wizard.current?.result.question : undefined;
+    return q ? { key: q.key, gateId: q.gateId } : undefined;
   };
   for (const li of all(root, '.wz-route-line')) {
-    const key = keyOf(li);
-    if (key) mark(li.querySelector('.wz-row-label'), pathJoin('questions', key, 'mapLabel'));
+    const q = questionOf(li);
+    if (q) mark(li.querySelector('.wz-row-label'), q.gateId ? pathJoin('gateLabels', q.gateId) : pathJoin('questions', q.key, 'mapLabel'));
   }
   for (const part of all(root, '.wz-route-part[data-part]')) mark(part.querySelector('.wz-row-label'), partPath(s, part.getAttribute('data-part')));
   for (const turn of all(root, '.wz-convo-turn[data-line]')) {
-    const key = keyOf(turn);
-    if (key) mark(turn.querySelector('.wz-convo-question'), pathJoin('questions', key, 'title'));
+    const q = questionOf(turn);
+    if (q) mark(turn.querySelector('.wz-convo-question'), pathJoin('questions', q.key, 'title'));
   }
 }
 
