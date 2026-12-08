@@ -706,9 +706,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         ? listNode(part.input, r, [], r.label, 0)
         : !fields
           ? h('div', { class: 'wz-fields' }, control(part.input, r, [], r.label))
-          : h('div', { class: 'wz-fields', 'data-if': r.showIf ? part.input : null }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
+          : h('div', { class: 'wz-fields', 'data-if': wizard.inputHasCondition(part.input) ? part.input : null }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
       if (!several) return body;
-      return h('section', { class: 'wz-part', 'data-input': part.input, 'data-if': fields && r.showIf ? part.input : null }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
+      return h('section', { class: 'wz-part', 'data-input': part.input, 'data-if': fields && wizard.inputHasCondition(part.input) ? part.input : null }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
     };
 
     /** A block of the page: a section with its fields, a note, a text or a quote. A block with showIf shows only while its condition is true. */
@@ -718,7 +718,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const one = (f: SectionField) => {
           const el = f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label);
           // a field of an input with `value.showIf` hides with its input
-          if (f.segments.length && step.parts.find((p) => p.input === f.input)?.root.showIf && !el.hasAttribute('data-if')) el.setAttribute('data-if', pathOf(f.input, f.segments));
+          if (f.segments.length && wizard.inputHasCondition(f.input) && !el.hasAttribute('data-if')) el.setAttribute('data-if', pathOf(f.input, f.segments));
           return el;
         };
         return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
