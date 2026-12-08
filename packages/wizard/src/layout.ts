@@ -45,6 +45,19 @@ export interface NarrowButtonOptions extends RouteButtonOptions {
   bar?: ('done' | 'now' | 'later')[];
 }
 
+/** A bar with more steps than this is one line that fills up, not a dot for each step. */
+const NARROW_DOTS_MAX = 10;
+
+/** The small progress bar of the narrow button: a dot for each step, or one line for a long form. */
+function narrowBar(bar: readonly ('done' | 'now' | 'later')[]): HTMLElement | null {
+  if (!bar.length) return null;
+  if (bar.length <= NARROW_DOTS_MAX) return h('span', { class: 'wz-narrow-bar', 'aria-hidden': 'true' }, bar.map((state) => h('i', { class: `is-${state}` })));
+  const done = bar.filter((state) => state === 'done').length + (bar.includes('now') ? 0.5 : 0);
+  const fill = h('i', { class: 'is-done' });
+  fill.style.setProperty('width', `${Math.round((done / bar.length) * 100)}%`);
+  return h('span', { class: 'wz-narrow-bar is-line', 'aria-hidden': 'true' }, fill);
+}
+
 /**
  * The navigation of a narrow wizard (less than 480 px wide), in all styles: one button above the card with the
  * place of the user. It opens the route in the same dialog as the focus layout. In a narrow wizard the dialog
@@ -55,7 +68,7 @@ export function narrowButton(options: NarrowButtonOptions): HTMLButtonElement {
     'button',
     { type: 'button', class: 'wz-narrow-nav', 'data-action': 'route', 'aria-haspopup': 'dialog' },
     h('span', { class: 'wz-narrow-text' }, h('span', { class: 'wz-narrow-here' }, options.here), options.where ? h('span', { class: 'wz-narrow-where' }, options.where) : null),
-    options.bar?.length ? h('span', { class: 'wz-narrow-bar', 'aria-hidden': 'true' }, options.bar.map((state) => h('i', { class: `is-${state}` }))) : null,
+    narrowBar(options.bar ?? []),
     h('span', { class: 'wz-narrow-open' }, options.label, icon('chevron', 14)),
   ) as HTMLButtonElement;
   button.addEventListener('click', () => openRoute(button, options));

@@ -141,6 +141,30 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
     await page.waitForTimeout(300);
     check('select {sidecarPath} for a key of the page picks it in the preview, with the tool bar', here.shownInPreview === true && /^Line \d+ · title$/.test(await text('[data-pick-where]')) && (await frame.locator(`[data-wb-picked][data-src="questions.${third}.title"]`).count()) === 1 && (await count('[data-cursor-away]')) === 0, JSON.stringify(here).slice(0, 200));
     await page.click('[data-pick-clear]');
+    // a narrow view: the preview and the sidecar take turns. The note of a key on another page is in the pane on the screen
+    await page.setViewportSize({ width: 570, height: 1348 });
+    await page.waitForTimeout(500);
+    await page.click('.wv-switch button:has-text("Preview")');
+    const ownRoute = async () => ({ question: await inFrame('.wz-question').getAttribute('data-question'), lines: await frame.locator('.wz-route-line[data-line]').count(), count: await inFrame('.wz-route-count').textContent().catch(() => '') });
+    const mine = await ownRoute();
+    const narrowAway = (await action('select', { sidecarPath: 'questions.gate-feasibility' })).result ?? {};
+    await page.waitForTimeout(500);
+    check('width 570: select {sidecarPath} for a key of another page shows the sidecar with the note and "Show it" in view, and the page stays', narrowAway.shownInPreview === false && (await page.isVisible('.sc-editor')) && (await count('[data-cursor-away]')) === 1 && (await page.isVisible('[data-cursor-away]')) && (await page.isVisible('[data-show-place]')) && JSON.stringify(await ownRoute()) === JSON.stringify(mine), JSON.stringify({ narrowAway, mine, now: await ownRoute() }).slice(0, 300));
+    await page.click('[data-show-place]');
+    await page.waitForTimeout(500);
+    check('width 570: "Show it" shows the preview at that question on an example route', (await page.isVisible('.wv-frame')) && (await inFrame('.wz-question').getAttribute('data-question')) === 'gate-feasibility' && (await page.isVisible('[data-sample-route]')), await text('.wv-preview').catch(() => ''));
+    await page.click('[data-back-to-mine]');
+    await page.waitForTimeout(500);
+    check('width 570: "Back to my answers" brings the own route back, with all its answers', JSON.stringify(await ownRoute()) === JSON.stringify(mine), JSON.stringify({ mine, now: await ownRoute() }));
+    // the cursor of the sidecar in a narrow view: a key of the page gives no note (the hidden preview cannot see a condition), a key of another page does
+    await page.click('.wv-switch button:has-text("Sidecar")');
+    await clickLine(new RegExp(`^  ${mine.question}:`));
+    check('width 570: the cursor on the key of the question on the page gives no note', (await count('[data-cursor-away]')) === 0, await text('.wv-side').catch(() => ''));
+    await clickLine(/^  gate-feasibility:/);
+    check('width 570: the cursor on a question of another page gives the note in the sidecar pane', (await page.isVisible('[data-cursor-away]')) && (await page.isVisible('[data-show-place]')) && JSON.stringify(await ownRoute()) === JSON.stringify(mine));
+    await page.click('.wv-switch button:has-text("Preview")');
+    await page.setViewportSize({ width: 1360, height: 1348 });
+    await page.waitForTimeout(500);
     await page.click('[data-follow]');
     await clickLine(/^  gate-feasibility:/);
     check('with "Follow the cursor" off, the cursor gives no note', (await count('[data-cursor-away]')) === 0);

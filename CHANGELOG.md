@@ -12,7 +12,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   width of the frame), not the width of the screen. In a wizard less than 480 pixels wide (Teams on a phone, the
   Teams meeting panel, a narrow SharePoint column), the step bar or the outline is one button above the card. It
   shows where the user is ("Amount · Step 1 of 6", or the part and the number of answers) and opens the outline
-  from the bottom. The route dialog of the focus layout also comes from the bottom there.
+  from the bottom; a form with more than 10 steps shows one line that fills up in place of a dot for each step.
+  The route dialog of the focus layout also comes from the bottom there.
 - **`look.fields`** (form mode): `columns` (default) puts short fields two in a row when the card is wide enough;
   a one-line text joins them from a card of 700 pixels. `single` gives each field a row of its own. The Look tab
   has it in the group Page.
@@ -35,6 +36,21 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   wizard what was entered is under the title. A step to come shows what it needs, in two lines at most.
 - **The help panel of a guided wizard follows the width of the wizard**, not the width of the screen (1280
   pixels or more, as before).
+
+## [1.14.1] - 2026-12-08
+
+### Fixed
+
+- **The route outline of a guided wizard shows the answer that the model uses.** When the model asks the same
+  question again after an answer (for example, the travel claim example asks for the total again after 0 EUR),
+  the line of a closed part showed the first answer. Now it shows the later answer. The open part still has both
+  answers in their order: the first one is struck through, and a click on it goes back to it, as before. Answers
+  to the same question about different loop items or designs never replace each other.
+- **"Show it" in a narrow Wizard view.** When the preview and the sidecar take turns (a narrow view), a key of
+  another page (from the cursor of the sidecar, or from `select {sidecarPath}` of the assistant) gave its note
+  with *Show it* in the hidden preview. Now the note is in the pane on the screen. *Show it* (and "Show in the
+  preview" of the right-click menu) shows the preview first and then goes to the place. The cursor on a key of
+  the page that the preview shows no longer gives the wrong note about a condition (showIf) there.
 
 ## [1.14.0] - 2026-12-08
 

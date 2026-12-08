@@ -183,6 +183,21 @@ const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approv
 const longTabsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-tabs.wizard.yaml') }, 'form-long-tabs.html');
 const longColumnsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-columns.wizard.yaml') }, 'form-long-columns.html');
 const longOverviewUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-overview.wizard.yaml') }, 'form-long-overview.html');
+// A form with 40 steps: a model with 40 text inputs, one step for each
+{
+  const names = Array.from({ length: 40 }, (_, i) => `Input ${i + 1}`);
+  writeFileSync(
+    resolve(out, 'nav/forty.dmn'),
+    `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Forty" namespace="n">
+${names.map((name, i) => `  <inputData id="i${i}" name="${name}"><variable name="${name}" typeRef="string"/></inputData>`).join('\n')}
+  <decision id="d" name="All"><variable name="All" typeRef="string"/>
+${names.map((_, i) => `    <informationRequirement><requiredInput href="#i${i}"/></informationRequirement>`).join('\n')}
+    <literalExpression><text>${names.join(' + ')}</text></literalExpression></decision>
+</definitions>`,
+  );
+  writeFileSync(resolve(out, 'nav/forty.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', title: 'Forty steps', model: { file: 'forty.dmn', decision: 'All' }, steps: names.map((input) => ({ input })) }));
+}
+const fortyUrl = await build({ sidecarPath: resolve(out, 'nav/forty.wizard.yaml') }, 'form-forty.html');
 // the same long form in the layouts focus and document
 const longLayoutUrl = async (layout) => {
   const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
@@ -1016,6 +1031,18 @@ try {
       assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
       await noOverflow(p, 360);
     });
+    await step('form with 40 steps, 360px: the narrow button has one line that fills up, not 40 dots, and fits', async () => {
+      await p.goto(fortyUrl);
+      await p.locator('[data-action="start"]').click();
+      const button = p.locator('.wz-narrow-nav');
+      assert.equal(await button.locator('.wz-narrow-where').innerText(), 'Step 1 of 40');
+      assert.equal(await button.locator('.wz-narrow-bar.is-line > i').count(), 1);
+      const open = await button.locator('.wz-narrow-open').boundingBox();
+      const edge = await button.boundingBox();
+      assert.ok(open.x + open.width <= edge.x + edge.width, 'the label "Steps" is in the button');
+      await noOverflow(p, 360);
+      await shot(p, 'form-forty-360', false);
+    });
     await narrow.close();
   }
   // the six steps of the long form with the new styles
@@ -1216,14 +1243,48 @@ try {
       await purpose.fill('Meeting with a customer\nin Paris');
       await purpose.press('Enter');
       assert.equal(await questionOf(p), 'purpose');
+      // a new width class draws the page again: the box keeps its text, the focus and the selected text
+      await purpose.evaluate((el) => el.setSelectionRange(0, 7));
+      for (const [width, cls] of [[900, 'm'], [1280, 'l']]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.locator(`.wz[data-w="${cls}"]`).waitFor();
+        assert.deepEqual(await p.evaluate(() => {
+          const el = document.activeElement;
+          return [el?.getAttribute('data-answer-box'), el?.value, el?.selectionStart, el?.selectionEnd];
+        }), ['text', 'Meeting with a customer\nin Paris\n', 0, 7]);
+      }
       await p.locator('[data-action="confirm"]').click();
       const result = await p.locator('.wz-result').innerText();
       assert.match(result, /Your claim needs the approval of your manager/);
       assert.match(result, /The total is more than 2000 EUR\./);
-      // the outline has the answers as the user reads them (a done part shows the first two, and the number of the others)
-      const about = await p.locator('.wz-route [data-part="About the claim"]').innerText();
-      assert.match(about, /First day: 2 Mar 2026 · Total: 0\sEUR · 2 more/);
+      // the outline has the answers as the user reads them: a closed part has the answers that the model uses, so the
+      // total that the model asked again for (0 EUR) is not in it
+      const about = p.locator('.wz-route [data-part="About the claim"]');
+      const closed = await about.innerText();
+      assert.match(closed, /First day: 2 Mar 2026 · Total: 2,?450\.75\sEUR · Purpose: Meeting with a customer\sin Paris/);
+      assert.doesNotMatch(closed, /Total: 0\sEUR/);
       await shot(p, 'travel-claim-typed-result-1280');
+    });
+    await step('the model asked again: the open part keeps both answers, and Back and replay use both', async () => {
+      const about = p.locator('.wz-route [data-part="About the claim"]');
+      await about.locator(':scope > .wz-row').click();
+      assert.equal(await about.locator('.wz-route-line').count(), 4);
+      const replaced = about.locator('.wz-route-line.is-replaced');
+      assert.equal(await replaced.count(), 1);
+      assert.match(await replaced.innerText(), /Total[\s\S]*0\sEUR/);
+      // a click on the first answer goes back to it; the same answers again give the same route and the same result
+      await replaced.locator('.wz-row').click();
+      assert.equal(await questionOf(p), 'total');
+      assert.equal(await p.locator('[data-answer-box="number"]').inputValue(), '0');
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      assert.equal(await p.locator('[data-reason="TOTAL_ZERO"]').count(), 1);
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      assert.equal(await questionOf(p), 'purpose');
+      await p.locator('[data-action="confirm"]').click();
+      assert.match(await p.locator('.wz-result').innerText(), /Your claim needs the approval of your manager/);
+      // the part stays open as the user left it, with the same two answers to the total
+      assert.equal(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line.is-replaced').count(), 1);
+      assert.match(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line:not(.is-replaced)').nth(1).innerText(), /Total[\s\S]*2,?450\.75\sEUR/);
     });
     await ctx.close();
   }

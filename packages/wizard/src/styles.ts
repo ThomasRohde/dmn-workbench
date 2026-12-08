@@ -281,6 +281,9 @@ button.wz-row:hover { background: var(--wz-sky-50); }
 .is-kept > .wz-row > .wz-mk { border-style: dashed; border-color: var(--wz-sky-700); }
 .is-kept > .wz-row .wz-row-label, .is-later > .wz-row .wz-row-label, .is-skipped > .wz-row .wz-row-label { color: var(--wz-n-600); font-weight: 400; }
 .is-skipped > .wz-row > .wz-mk { border-style: dashed; color: var(--wz-n-500); }
+/* an answer that a later answer replaced (the model asked again): it stays for Back, but the model does not use it */
+.wz-route-line.is-replaced > .wz-row .wz-row-label { color: var(--wz-n-600); font-weight: 400; }
+.wz-route-line.is-replaced > .wz-row .wz-row-sub { text-decoration: line-through; }
 .is-maybe > .wz-row { font-style: italic; color: var(--wz-n-600); }
 .is-maybe > .wz-row > .wz-mk { border-style: dashed; }
 .is-done[data-state="failed"] > .wz-row > .wz-mk, .wz-route-group[data-state="failed"] > .wz-row > .wz-mk { background: var(--wz-danger); border-color: var(--wz-danger); }
@@ -690,6 +693,8 @@ button.wz-col:hover { border-color: var(--wz-sky-500); background: var(--wz-sky-
 .wz-narrow-bar > i { width: 6px; height: 6px; border-radius: 50%; background: var(--wz-n-300); }
 .wz-narrow-bar > i.is-done { background: var(--wz-sky-700); }
 .wz-narrow-bar > i.is-now { width: 14px; border-radius: 3px; background: var(--wz-sky-500); }
+.wz-narrow-bar.is-line { width: 64px; height: 6px; border-radius: 3px; background: var(--wz-n-300); overflow: hidden; }
+.wz-narrow-bar.is-line > i { display: block; height: 100%; border-radius: 0; }
 .wz-narrow-open { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); }
 .wz-narrow-open .wz-icon { transform: rotate(90deg); }
 .wz[data-w="xs"] .wz-drawer { inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 85%; }

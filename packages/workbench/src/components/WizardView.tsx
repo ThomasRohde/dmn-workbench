@@ -699,6 +699,22 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     if (place && goPlace(place)) setTimeout(() => { if (!preview.frame?.here(path, true) && preview.frame?.hidden(path)) hiddenNote(); }, 0);
   };
   const backToMine = () => { if (sample) preview.restart?.(sample.saved); setSample(null); };
+  /**
+   * In a narrow view the preview and the sidecar take turns. A hidden preview has no layout, so it cannot show or
+   * mark a part: "Show it" shows the preview first, and goes to the place when the preview is on the screen.
+   */
+  const blind = narrow && pane !== 'preview';
+  const [showNext, setShowNext] = useState<string | null>(null);
+  const showInPreview = (path: string) => {
+    if (!blind) { showPlace(path); return; }
+    setShowNext(path);
+    setPane('preview');
+  };
+  useEffect(() => {
+    if (showNext === null || blind) return;
+    setShowNext(null);
+    showPlace(showNext);
+  }, [showNext, blind]);
 
   /**
    * The preview follows the cursor of the sidecar: it marks the part of the key when the page shows it. When
@@ -713,7 +729,8 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       const path = at && at.length ? pathText(at) : null;
       if (!path) { frame.here(null); setAway(null); return; }
       if (frame.here(path, true)) { setAway(null); return; }
-      if (frame.hidden(path)) { setAway({ path, place: null, hidden: true }); return; }
+      // a hidden preview (the sidecar in a narrow view) shows no part: a part of the page is not "away" then
+      if (blind ? frame.textAt(path) !== null : frame.hidden(path)) { setAway(blind ? null : { path, place: null, hidden: true }); return; }
       const place = placeOf(path, guided, form);
       setAway(place ? { path, place } : null);
     }, 200);
@@ -724,6 +741,8 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     const frame = preview.frame;
     if (!away || !frame) return;
     if (frame.here(away.path, true)) { setAway(null); return; }
+    // a hidden preview cannot tell a part that a condition hides; when the new page has the part, a note "not on this page" goes
+    if (blind) { if (!away.hidden && frame.textAt(away.path) !== null) setAway(null); return; }
     const hidden = frame.hidden(away.path);
     if (hidden !== !!away.hidden) {
       const place = hidden ? null : placeOf(away.path, guided, form);
@@ -743,7 +762,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       label: `Tools for ${path}`,
       title: path,
       items: [
-        { key: 'show', label: 'Show in the preview', run: () => { showPlace(path); setPane('preview'); } },
+        { key: 'show', label: 'Show in the preview', run: () => showInPreview(path) },
         { key: 'copy', label: 'Copy reference', run: () => { void copyText(reference([pick]), 'The reference is on the clipboard.'); } },
       ],
       targets: [pickTarget([pick])],
@@ -827,6 +846,18 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     : <Sources rows={rows} page={page} onSidecar={showSidecarPath} />;
   const tabs: [InfoTab, string][] = [['sources', 'Where each part comes from'], ['problems', check.problems.length ? `Problems (${check.problems.length})` : 'Problems'], ['help', 'Help']];
 
+  /** The note when the sidecar cursor (or a select of the assistant) is on a key that the page does not show. It is in the pane on the screen. */
+  const awayNote = away && (!sample || away.hidden) && (
+    <p class="wv-away small" role="status" data-cursor-away>
+      {away.hidden
+        ? <span>The cursor is on <span class="mono">{away.path}</span>. A condition (showIf) hides it on this page now.</span>
+        : <>
+            <span>The cursor is on <span class="mono">{away.path}</span>. {blind ? 'The page in the preview does not show it.' : 'This page does not show it.'}</span>
+            <button class="btn sm ghost" data-show-place onClick={() => showInPreview(away.path)}>Show it</button>
+          </>}
+    </p>
+  );
+
   const previewPane = (
     <section class="wv-preview" aria-label="Wizard preview" hidden={narrow && pane !== 'preview'} ref={previewRef}>
       <div class="wv-preview-head">
@@ -843,16 +874,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           <button class="btn sm" data-back-to-mine onClick={backToMine}>Back to my answers</button>
         </p>
       )}
-      {away && (!sample || away.hidden) && (
-        <p class="wv-away small" role="status" data-cursor-away>
-          {away.hidden
-            ? <span>The cursor is on <span class="mono">{away.path}</span>. A condition (showIf) hides it on this page now.</span>
-            : <>
-                <span>The cursor is on <span class="mono">{away.path}</span>. This page does not show it.</span>
-                <button class="btn sm ghost" data-show-place onClick={() => showPlace(away.path)}>Show it</button>
-              </>}
-        </p>
-      )}
+      {!blind && awayNote}
       {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
       {!check.ok && current && (
         <div class="wv-stale" role="alert" data-preview-stale>
@@ -892,6 +914,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           <span class="grow" />
           {(s.sidecar !== null || proposedSidecar) && statusPill}
         </header>
+        {blind && awayNote}
         {proposedSidecar ? (
           <>
             <p class="banner prop" role="status"><b>{Who()} proposes {s.sidecar === null ? 'this sidecar' : 'these changes of the sidecar'}.</b> Accept or reject the proposal at the top of the canvas.</p>
