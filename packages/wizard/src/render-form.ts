@@ -489,7 +489,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       // a long list: a search box. It hides the items that do not match. The open item stays.
       const searchStatus = h('p', { class: 'wz-search-status', role: 'status', hidden: true });
       const searchText = (i: number) => {
-        const v = wizard.getValue(input, [...segments, i]);
+        const v = wizard.shownValue(input, [...segments, i]);
         const line = wizard.itemLine(f, v, i);
         const own = v && typeof v === 'object' ? Object.values(v as object).filter((x) => x !== null && typeof x !== 'object').join(' ') : String(v ?? '');
         return `${line.title} ${line.summary} ${own}`.toLowerCase();
@@ -547,7 +547,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           { class: 'wz-rows', role: 'table', 'aria-label': labelText },
           grid(h('div', { class: 'wz-row wz-row-head', role: 'row' }, h('span', { class: 'wz-row-no', role: 'columnheader' }, h('span', { class: 'wz-sr' }, '#')), f.children.map((c) => columnHead(c)), h('span', { class: 'wz-row-tools', role: 'columnheader' }, h('span', { class: 'wz-sr' }, L.edit)))),
           items.map((_, i) => {
-            const rowLabel = wizard.itemLine(f, wizard.getValue(input, [...segments, i]), i).title;
+            const rowLabel = wizard.itemLine(f, wizard.shownValue(input, [...segments, i]), i).title;
             const errors = h('div', { class: 'wz-row-errors' });
             return grid(
               h(
@@ -563,7 +563,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         );
       } else {
         // items as cards: one line when closed, the fields when open
-        const open = openItems.get(path) ?? (items.length === 1 && wizard.itemLine(f, items[0], 0).empty ? 0 : -1);
+        const open = openItems.get(path) ?? (items.length === 1 && wizard.itemLine(f, wizard.shownValue(input, [...segments, 0]), 0).empty ? 0 : -1);
         body = h(
           'ol',
           { class: 'wz-items' },
@@ -572,7 +572,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             const titleEl = h('span', { class: 'wz-item-title' });
             const summaryEl = h('span', { class: 'wz-item-summary' });
             const update = () => {
-              const line = wizard.itemLine(f, wizard.getValue(input, [...segments, i]), i);
+              const line = wizard.itemLine(f, wizard.shownValue(input, [...segments, i]), i);
               titleEl.textContent = line.title;
               summaryEl.textContent = line.summary;
               summaryEl.hidden = !line.summary;
@@ -667,7 +667,12 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const blockNode = (b: FormBlock, blockIndex: number): HTMLElement => {
       const node = (() => {
         if (b.kind !== 'section') return textBlockNode(b, T);
-        const one = (f: SectionField) => (f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label));
+        const one = (f: SectionField) => {
+          const el = f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label);
+          // a field of an input with `value.showIf` hides with its input
+          if (f.segments.length && step.parts.find((p) => p.input === f.input)?.root.showIf && !el.hasAttribute('data-if')) el.setAttribute('data-if', pathOf(f.input, f.segments));
+          return el;
+        };
         return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
       })();
       if (b.showIf) node.setAttribute('data-if', FormWizard.blockKey(index, blockIndex));

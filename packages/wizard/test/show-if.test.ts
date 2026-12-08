@@ -110,6 +110,48 @@ describe('showIf on a field and a block', () => {
     w.setValue('Fleet', ['vehicles'], [{ id: 'A', mileage: 20000, garaged: true }, { id: 'B', mileage: 500, garaged: true }]);
     expect([...w.hidden()]).toEqual(['Fleet.vehicles[2].garaged']);
     expect((w.engineValues().Fleet as { vehicles: unknown[] }).vehicles).toEqual([{ id: 'A', mileage: 20000, garaged: true }, { id: 'B', mileage: 500 }]);
+    // the line of a card does not show a hidden field
+    expect(w.itemLine(w.plan.steps[0].parts[0].root.children.find((c) => c.name === 'vehicles')!, w.shownValue('Fleet', ['vehicles', 1]), 1).summary).not.toMatch(/garaged/i);
+    expect(w.itemLine(w.plan.steps[0].parts[0].root.children.find((c) => c.name === 'vehicles')!, w.shownValue('Fleet', ['vehicles', 0]), 0).summary).toMatch(/garaged/i);
+  });
+
+  it('an input that is hidden (value.showIf) hides its fields in sections too', () => {
+    const w = new FormWizard(api, loan(), {
+      steps: [
+        { input: 'Loan request' },
+        { input: 'Applicant', fields: { value: { showIf: 'Loan request.amount > 100000' } }, blocks: [{ section: 'You', fields: ['age'] }] },
+      ],
+    });
+    w.setValue('Loan request', ['amount'], 200000);
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()]).toEqual([]);
+    w.setValue('Loan request', ['amount'], 50000);
+    expect([...w.hidden()]).toEqual(['Applicant', 'Applicant.age']);
+    expect(w.engineValues()).not.toHaveProperty('Applicant');
+  });
+
+  it('a field inside an input that is hidden first does not stop the page', () => {
+    const w = new FormWizard(api, loan(), {
+      steps: [
+        { input: 'Loan request' },
+        { input: 'Applicant', fields: { value: { showIf: 'Loan request.amount > 100000' } }, blocks: [{ section: 'Age', fields: ['age'], showIf: 'Applicant != null' }] },
+      ],
+    });
+    w.setValue('Loan request', ['amount'], 200000);
+    w.setValue('Applicant', [], applicant);
+    expect([...w.hidden()]).toEqual([]);
+    w.setValue('Loan request', ['amount'], 50000);
+    expect([...w.hidden()]).toEqual(['Applicant', 'Applicant.age']);
+    expect(() => w.engineValues()).not.toThrow();
+    expect(() => w.stepSummary(1)).not.toThrow();
+    expect(w.engineValues()).not.toHaveProperty('Applicant');
+  });
+
+  it('a condition can name a field that has no answer yet', () => {
+    const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income = null' } } }] });
+    expect([...w.hidden()]).toEqual([]);
+    w.setValue('Applicant', ['monthly income'], 10000);
+    expect([...w.hidden()]).toEqual(['Applicant.age']);
   });
 });
 
