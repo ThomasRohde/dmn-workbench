@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-08
+
 ### Added
 
 - **Find a part of the wizard preview in the sidecar, and back.** Click a text in the preview of the

@@ -15413,7 +15413,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.12.2";
+var ENGINE_VERSION = "1.13.0";
 
 // ../wizard/src/image-files.ts
 import { readFileSync, realpathSync, statSync } from "node:fs";
@@ -17380,7 +17380,7 @@ function pageCss(look) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.12.2";
+var WIZARD_VERSION = "1.13.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;
