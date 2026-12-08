@@ -6,6 +6,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **A description on a form choice**: a choice of a form field can have `description`, a second line under
+  the label, as a guided choice has. It shows with radio buttons and the displays `list`, `cards` and
+  `tiles`. Before, the cards of a form showed only the label.
+
 ## [1.10.0] - 2026-12-08
 
 This is the fourth part of the richer wizard look and sidecar: look and choices.

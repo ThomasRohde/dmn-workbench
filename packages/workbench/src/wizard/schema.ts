@@ -197,7 +197,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
           display: text(`How the permitted values show. It wins over widget. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
           choices: {
             doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', eachRef: 'allowedValue',
-            each: { doc: 'The label for this value, or a map with one or more of "label", "tip" and "icon".', kind: 'any', keys: { label: text('The label for this value.'), tip: tipNode('next to this choice. It shows with radio buttons (widget radio) and with the displays list, cards, tiles and chips'), icon: iconNode } },
+            each: { doc: 'The label for this value, or a map with one or more of "label", "description", "tip" and "icon".', kind: 'any', keys: { label: text('The label for this value.'), description: text('A second line under the label, with radio buttons and the displays list, cards and tiles.'), tip: tipNode('next to this choice. It shows with radio buttons (widget radio) and with the displays list, cards, tiles and chips'), icon: iconNode } },
           },
           item: text('For a list of groups: the label of one item, with field names in braces, for example "{id} · {kind}".'),
           itemName: text('For a list: the word for one item, for example vehicle. Used in "Add a vehicle".'),

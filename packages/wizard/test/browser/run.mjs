@@ -234,7 +234,7 @@ const displayUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-d
   const employment = data.steps[1].fields.employment;
   delete employment.widget;
   employment.display = 'tiles';
-  employment.choices = { Employed: { label: 'Employed', icon: 'building' }, 'Self-employed': { label: 'Self-employed', icon: 'store', tip: 'You work for yourself.' }, Student: { label: 'Student', icon: 'document' }, Retired: { label: 'Retired', icon: 'leaf' } };
+  employment.choices = { Employed: { label: 'Employed', icon: 'building', description: 'With a contract' }, 'Self-employed': { label: 'Self-employed', icon: 'store', tip: 'You work for yourself.' }, Student: { label: 'Student', icon: 'document' }, Retired: { label: 'Retired', icon: 'leaf' } };
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const formTilesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-tiles.html');
@@ -1467,6 +1467,9 @@ try {
       assert.equal(await group.locator('.wz-radio-row').count(), 4);
       assert.equal(await group.locator('.wz-option-icon svg').count(), 4);
       assert.equal(await group.locator('.wz-tip-btn').count(), 1);
+      // a description is a second line under the label
+      assert.equal(await group.locator('.wz-radio-row', { hasText: 'Employed' }).first().locator('.wz-option-desc').innerText(), 'With a contract');
+      assert.equal(await group.locator('.wz-option-desc').count(), 1);
       await group.locator('.wz-radio-row', { hasText: 'Student' }).click();
       assert.equal(await group.locator('input:checked').count(), 1);
       assert.equal(await group.locator('.wz-radio-row', { hasText: 'Student' }).locator('.wz-choice-mark').isVisible(), true);

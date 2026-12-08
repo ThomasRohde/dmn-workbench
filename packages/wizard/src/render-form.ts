@@ -426,7 +426,9 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             radio.addEventListener('change', () => set(c.value));
             const mark = f.display === 'chips' || f.display === 'tiles' ? h('span', { class: 'wz-choice-mark' }, icon('check', 14)) : null;
             const pic = c.icon ? h('span', { class: 'wz-option-icon' }, choiceIconNode(c.icon, size, options.images)) : null;
-            const row = h('label', { class: 'wz-radio-row', for: `${id}-${i}` }, radio, mark, pic, h('span', { class: 'wz-radio-label' }, c.label));
+            // chips are short: no description (as in guided mode)
+            const text = c.description && f.display !== 'chips' ? h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-radio-label' }, c.label), h('span', { class: 'wz-option-desc' }, c.description)) : h('span', { class: 'wz-radio-label' }, c.label);
+            const row = h('label', { class: 'wz-radio-row', for: `${id}-${i}` }, radio, mark, pic, text);
             if (!c.tip) return row;
             const box = h('div', { class: 'wz-choice-row' }, row);
             const t = tip(c.tip, words, { name: `${L.help}: ${c.label}`, zone: () => box });
