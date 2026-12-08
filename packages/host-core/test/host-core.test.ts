@@ -220,7 +220,7 @@ describe('a workbench with the options of a host', () => {
       // busy two times, then the rename works
       writeFileSync(part, 'new');
       let calls = 0;
-      replaceWith(part, file, (from, to) => { calls++; if (calls < 3) throw busy('EPERM'); renameSync(from, to); });
+      replaceWith(part, file, (from, to) => { calls++; if (calls < 3) throw busy('EPERM'); renameSync(from, to); }, 10);
       expect(calls).toBe(3);
       expect(readFileSync(file, 'utf8')).toBe('new');
       // always busy: the error goes up after the last try, and the part file is gone
@@ -233,8 +233,13 @@ describe('a workbench with the options of a host', () => {
       // another error gets no second try
       writeFileSync(part, 'newer');
       calls = 0;
-      expect(() => replaceWith(part, file, () => { calls++; throw busy('ENOSPC'); })).toThrow('ENOSPC');
+      expect(() => replaceWith(part, file, () => { calls++; throw busy('ENOSPC'); }, 10)).toThrow('ENOSPC');
       expect(calls).toBe(1);
+      // the default: more tries only on Windows
+      writeFileSync(part, 'newer');
+      calls = 0;
+      expect(() => replaceWith(part, file, () => { calls++; throw busy('EPERM'); })).toThrow('EPERM');
+      expect(calls).toBe(process.platform === 'win32' ? 10 : 1);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
   it('has no dev routes when the host does not ask for them', async () => {

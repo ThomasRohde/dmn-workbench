@@ -792,8 +792,9 @@ function writeView(file, view) {
   replaceWith(part, file);
 }
 var BUSY = /* @__PURE__ */ new Set(["EPERM", "EACCES", "EBUSY"]);
-var pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-function replaceWith(part, file, rename2 = renameSync, tries = 10) {
+var waitCell = null;
+var pause = (ms) => Atomics.wait(waitCell ??= new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+function replaceWith(part, file, rename2 = renameSync, tries = process.platform === "win32" ? 10 : 1) {
   for (let i = 1; ; i++) {
     try {
       rename2(part, file);

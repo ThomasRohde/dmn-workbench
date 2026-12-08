@@ -43,14 +43,16 @@ export function writeView(file: string, view: ViewStore): void {
 
 /** The errors of a rename on Windows while another program (a virus scanner, the search index) has the file open for a moment. */
 const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
-const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+let waitCell: Int32Array | null = null;
+const pause = (ms: number) => Atomics.wait((waitCell ??= new Int32Array(new SharedArrayBuffer(4))), 0, 0, ms);
 
 /**
  * Puts the file `part` in the place of `file`. On Windows a rename fails when another program reads `file` at that
- * moment (Windows Defender scans a file that was just written), so a busy file gets some more tries, for at most
- * about half a second. When all tries fail, `part` is removed and the error goes up.
+ * moment (Windows Defender scans a file that was just written), so on Windows a busy file gets some more tries, for at
+ * most about half a second. On other systems these errors are real (no permission), so they go up at once. When the
+ * rename fails, `part` is removed and the error goes up.
  */
-export function replaceWith(part: string, file: string, rename: (from: string, to: string) => void = renameSync, tries = 10): void {
+export function replaceWith(part: string, file: string, rename: (from: string, to: string) => void = renameSync, tries = process.platform === 'win32' ? 10 : 1): void {
   for (let i = 1; ; i++) {
     try {
       rename(part, file);
