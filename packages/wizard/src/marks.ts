@@ -119,10 +119,27 @@ function markGuided(root: HTMLElement, wizard: GuidedWizard) {
       : left !== null ? (left <= 1 ? 'lastQuestion' : 'questionsLeft') : null;
     mark(kicker, label ? pathJoin('labels', label) : partPath(s, kicker.textContent?.split(' · ')[0]) ?? pathJoin(base, 'stage'));
   }
-  mark(card.querySelector('.wz-title'), pathJoin(base, 'title'));
+  const title = card.querySelector('.wz-title');
+  mark(title, pathJoin(base, 'title'));
+  markTitleTip(openTip(title?.nextElementSibling), s, v, base, gate);
   markGuidedHelp(scope, s, v, def, base, gate, q.gateId);
   markBlocks(card, def.blocks, base);
   markOptions(card, v, def, base);
+}
+
+/**
+ * The open "?" tip of the title of a question: its `tip`. With `look.help: tips` the tip also holds "Why we ask"
+ * (the heading, why it matters, the strategy) and the source: each part gets its own key, when the parts can be told apart.
+ */
+function markTitleTip(bubble: Element | null, s: GuidedSidecar, v: QuestionView, base: string, gate: string | null) {
+  if (!bubble) return;
+  if (!(s.look?.help === 'tips' && v.why)) return mark(bubble, pathJoin(base, 'tip'));
+  const own = gate ?? base;
+  const parts = [v.tip && pathJoin(base, 'tip'), wordPath(s, 'whyTitle', true), v.why.matters && pathJoin(own, 'why', 'matters'), v.why.strategy && pathJoin(own, 'why', 'strategy')]
+    .filter((p): p is string => !!p);
+  const blocks = all(bubble, ':scope > :not(.wz-tip-title):not(.wz-tip-note):not(.wz-tip-close)');
+  if (blocks.length === parts.length) blocks.forEach((b, i) => mark(b, parts[i]));
+  mark(bubble.querySelector(':scope > .wz-tip-note'), pathJoin(own, 'source'));
 }
 
 function markGuidedHelp(scope: Element, s: GuidedSidecar, v: QuestionView, def: QuestionDef, base: string, gate: string | null, gateId: string | null) {
@@ -149,7 +166,8 @@ function markGuidedHelp(scope: Element, s: GuidedSidecar, v: QuestionView, def: 
   const lenses = scope.querySelector('.wz-lenses');
   if (lenses) {
     mark(lenses.querySelector(':scope > h3'), wordPath(s, 'lenses'));
-    all(lenses, '.wz-lens').forEach((el, i) => { const l = v.lenses[i]; if (l) mark(el, pathJoin(base, 'comparisonGuidance', l.label)); });
+    // the name of a lens comes from the model: only its guidance has a key in the sidecar
+    all(lenses, '.wz-lens').forEach((el, i) => { const l = v.lenses[i]; if (l) mark(el.querySelector(':scope > dd'), pathJoin(base, 'comparisonGuidance', l.label)); });
   }
   const details = scope.querySelector('.wz-details, .wz-panel-more');
   if (details) {
@@ -220,8 +238,15 @@ function markOptions(card: Element, v: QuestionView, def: QuestionDef, base: str
     if (object) {
       mark(el.querySelector('.wz-option-label'), pathJoin(path, 'label'));
       mark(el.querySelector('.wz-option-desc'), pathJoin(path, 'description'));
+      // an open "?" tip of the answer is next to the row of the answer
+      if (o.tip) mark(openTip(el.closest('.wz-option-row')?.nextElementSibling), pathJoin(path, 'tip'));
     }
   }
+}
+
+/** The bubble of an open "?" tip in this slot, or null (the bubble is there only while the tip is open). */
+function openTip(slot: Element | null | undefined): Element | null {
+  return slot?.matches('.wz-tip-slot') ? slot.querySelector(':scope > .wz-tip') : null;
 }
 
 /**
@@ -256,7 +281,9 @@ function markGuidedResult(root: HTMLElement, wizard: GuidedWizard) {
   if (!card || !action || !has(wizard.sidecar.results, action)) return;
   const base = pathJoin('results', action);
   mark(card, base);
-  mark(card.querySelector('.wz-title'), pathJoin(base, 'title'));
+  const title = card.querySelector('.wz-title');
+  mark(title, pathJoin(base, 'title'));
+  mark(openTip(title?.nextElementSibling), pathJoin(base, 'tip'));
   mark(card.querySelector('.wz-next'), pathJoin(base, 'next'));
   for (const el of all(card, '[data-basis]')) mark(el, pathJoin('results', 'reasons', el.getAttribute('data-basis')!));
   for (const el of all(card, '[data-open-item]')) mark(el, pathJoin('results', 'openItems', el.getAttribute('data-open-item')!));
