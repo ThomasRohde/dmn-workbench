@@ -111,8 +111,6 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
    */
   let tiles = true;
   let tilesAt = 0;
-  /** overview: the steps that the user finished with Next. A step with values and no problems is done too. */
-  const finished = new Set<number>();
   const showTiles = () => {
     showProblems = false;
     tiles = true;
@@ -206,7 +204,6 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const restart = () => {
     showProblems = false;
-    finished.clear();
     tiles = true;
     tilesAt = 0;
     openItems.clear();
@@ -423,7 +420,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const isDone = (i: number) => {
     const p = wizard.problemsOf(i);
     if (p.byLabel.size || p.other.length) return false;
-    return finished.has(i) || !!wizard.stepSummary(i);
+    return wizard.finished.has(steps[i]!.key) || !!wizard.stepSummary(i);
   };
   /** overview: the next step that is not done, after `from` and then from the start (not `from` itself). The result when all others are done. */
   const nextOpen = (from: number) => {
@@ -1087,7 +1084,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         notice = '';
         // overview: the step is done; go on to the next step that is not done, or to the result
         if (overview) {
-          finished.add(index);
+          wizard.finished.add(steps[index]!.key);
           wizard.goTo(nextOpen(index));
         }
         return;
