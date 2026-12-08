@@ -5,7 +5,6 @@
  * the context from the canvas, and how to answer. No UI here.
  */
 import { chatHost, chatName } from '../chat-name';
-import { parse as parseYaml } from 'yaml';
 import type { State } from '../store';
 import { viewInUse } from '../tiles';
 import type { DecisionTable, DmnModel, ItemDefinition } from '../engine';
@@ -13,6 +12,7 @@ import { exprOf, findNode, linksOf, neighbours, nodeLabel, inputsOf, decisionsOf
 import { elementText, show } from '../describe';
 import { tableCheck, gapCells } from '../insight';
 import { contextText, HOW, HOW_WIZARD } from '../ask';
+import { keyLines, numberedLines, sidecarPathArg } from '../wizard/key-lines';
 
 /** Where an action shows. */
 export type Place =
@@ -49,6 +49,13 @@ export interface Target {
   sidecarPath?: string;
   source?: string;
   line?: number;
+  /**
+   * The parts picked in the preview of the wizard: the path of each one in the sidecar (null for a text
+   * that comes from the model) and its text on the screen. The request gets the lines of each path.
+   */
+  parts?: { path: string | null; text: string }[];
+  /** How the preview got to the page of the parts: one line for each answer, or the step. */
+  route?: string[];
 }
 
 /**
@@ -307,8 +314,17 @@ export const ACTIONS: CopilotAction[] = [
     request: c => `Explain this problem of the wizard sidecar in plain words: what it means, why the check reports it, and how to fix it.\n${c.t.issue}`,
   },
   {
-    id: 'improve-wording', label: 'Improve this wording', hint: 'A shorter, clearer text for this part of the wizard.', places: ['wizardPart'], expects: 'choices',
-    request: c => `Improve the wording of this part of the wizard: ${c.t.part}. Write it for a person who fills in the wizard and does not know the model: short, plain, no jargon. Keep the meaning. ${c.t.sidecarPath ? `Propose the new text with set_sidecar {path: "${c.t.sidecarPath}"}.` : 'The text comes from a name in the model now: add a text for it to the sidecar with set_sidecar (get_wizard_sidecar says where it goes), and do not rename anything in the model.'}`,
+    id: 'improve-wording', label: c => (many(c) ? 'Improve the wording of these parts' : 'Improve this wording'), hint: 'A shorter, clearer text for this part of the wizard.', places: ['wizardPart'], expects: 'choices',
+    request: c => `Improve the wording of ${aboutParts(c)}. Write it for a person who fills in the wizard and does not know the model: short, plain, no jargon. Keep the meaning. ${howToSet(c)}`,
+  },
+  {
+    id: 'shorten-wording', label: c => (many(c) ? 'Make these texts shorter' : 'Make this text shorter'), hint: 'The same meaning in fewer words.', places: ['wizardPart'], expects: 'choices',
+    request: c => `Make the text of ${aboutParts(c)} shorter: about half as long, with the same meaning and the same facts. Keep links, numbers and names from the model as they are. ${howToSet(c)}`,
+  },
+  {
+    id: 'ask-wizard-part', label: c => (many(c) ? 'Ask about these parts…' : 'Ask about this part…'), hint: 'Your own request about the picked parts of the wizard.', places: ['wizardPart'], expects: 'either',
+    input: { label: 'Your request', placeholder: 'For example: add a help text that says where the user finds the amount.', long: true },
+    request: c => `My request below is about ${aboutParts(c)}, as the preview shows it. Do what it asks. When it needs a change of the sidecar, propose it with set_sidecar or remove_sidecar on the paths below, and check it with validate_wizard first. Do not change the model unless the request asks for that.`,
   },
   {
     id: 'improve-all-wording', label: 'Improve the wording of the whole wizard', hint: 'Shorter, clearer texts for the people who fill in the wizard.', places: ['wizard'], expects: 'proposal', when: c => c.s.sidecar !== null,
@@ -324,7 +340,7 @@ export const ACTIONS: CopilotAction[] = [
 export const actionById = (id: string) => ACTIONS.find(a => a.id === id);
 export const labelOf = (s: State, a: CopilotAction, t: Target) => (typeof a.label === 'string' ? a.label : a.label(ctxOf(s, t)));
 
-const companionEditActions = new Set(['tests-limits', 'write-examples', 'fix-expectation', 'cases-near', 'missing-cases', 'fix-sidecar-problem', 'improve-wording', 'improve-all-wording', 'first-sidecar']);
+const companionEditActions = new Set(['tests-limits', 'write-examples', 'fix-expectation', 'cases-near', 'missing-cases', 'fix-sidecar-problem', 'improve-wording', 'shorten-wording', 'improve-all-wording', 'first-sidecar']);
 
 /** The actions that fit a target, in the order of the menu. */
 export function actionsFor(s: State, t: Target): CopilotAction[] {
@@ -356,7 +372,7 @@ const GETS: Record<Place, string> = {
   types: 'the data types, the inputs that use them and the values in the test cases',
   type: 'this data type, where it is used and the values in the test cases',
   wizardProblem: 'this problem, the lines of the sidecar around it and the whole sidecar',
-  wizardPart: 'this part of the wizard, its text now and the whole sidecar',
+  wizardPart: 'the picked parts of the wizard with their text on the screen, their lines of the sidecar, the answers that lead to the page, and the whole sidecar',
   wizard: 'the sidecar, its problems and the names in the model',
 };
 const ANSWER: Record<Expects, string> = {
@@ -414,13 +430,53 @@ function typesText(s: State, only?: string): string[] {
   return out;
 }
 
-function sidecarValue(text: string | null, path: string | undefined): unknown {
-  if (!text || !path) return undefined;
-  try {
-    let v: unknown = parseYaml(text);
-    for (const key of path.split(/\.|\[(\d+)\]/).filter(Boolean)) v = v && typeof v === 'object' ? (v as Record<string, unknown>)[key] : undefined;
-    return v;
-  } catch { return undefined; }
+/** The picked parts of a target: `parts`, or the one part of the older form (part, sidecarPath). */
+function partsOf(t: Target): { path: string | null; text: string }[] {
+  if (t.parts?.length) return t.parts;
+  return [{ path: t.sidecarPath ?? null, text: t.part ?? '' }];
+}
+const many = (c: Ctx) => partsOf(c.t).length > 1;
+/** "this part of the wizard: “How much?” (questions.amount.title)", or "these 3 parts of the wizard (listed below)". */
+function aboutParts(c: Ctx): string {
+  const parts = partsOf(c.t);
+  if (parts.length > 1) return `these ${parts.length} parts of the wizard (listed below)`;
+  const p = parts[0];
+  return `this part of the wizard: ${c.t.parts ? `“${cut(p.text, 120)}”` : c.t.part}${p.path ? ` (${p.path})` : ''}`;
+}
+/** How to give the new text: on the path of each part, or as a new key for a text from the model. */
+function howToSet(c: Ctx): string {
+  const parts = partsOf(c.t);
+  // a part that is a whole map (a block, a field, a question): its words are keys inside it, and its other keys stay
+  const maps = c.s.sidecar !== null ? parts.filter(p => p.path && keyLines(c.s.sidecar!, p.path)?.map).map(p => p.path!) : [];
+  if (maps.length) return `${maps.length > 1 ? 'Some parts are' : `“${maps[0]}” is`} a map of the sidecar, not one text: set only the text keys inside it (for example note, text, quote, caption, label, description, title or help) with set_sidecar on their own paths, and keep its other keys.`;
+  if (parts.every(p => p.path)) {
+    // a key of `fields` with a dot in it goes as a list, so that it stays one key
+    const lists = parts.map(p => sidecarPathArg(p.path!)).filter(Array.isArray);
+    const asList = lists.length ? ` Give the path of ${lists.map(l => `“${l[3]}”`).join(', ')} as a list, because the key has a dot in it: ${lists.map(l => JSON.stringify(l)).join(', ')}.` : '';
+    return (parts.length > 1 ? 'Propose the new texts with set_sidecar on the path of each part, in one proposal.' : `Propose the new text with set_sidecar {path: ${JSON.stringify(sidecarPathArg(parts[0].path!))}}.`) + (parts.length > 1 ? asList : '');
+  }
+  return 'A text without a path comes from a name in the model now: add a text for it to the sidecar with set_sidecar (get_wizard_sidecar says where it goes), and do not rename anything in the model.';
+}
+
+/** What the request is about, for picked parts: each part with its text on the screen and its lines of the sidecar, then the route to the page. */
+function partsText(s: State, t: Target): string[] {
+  const parts = partsOf(t);
+  const picked = !!t.parts?.length;
+  const out: string[] = [!picked ? `One part of the wizard: ${t.part ?? ''}` : parts.length > 1 ? `${parts.length} parts of the wizard, picked in the preview:` : 'One part of the wizard, picked in the preview:'];
+  parts.forEach((p, i) => {
+    const n = parts.length > 1 ? `${i + 1}. ` : '';
+    if (picked) out.push(`${n}Text on the screen: “${cut(p.text, 400)}”`);
+    if (!p.path) { out.push(`   It comes from the model: ${t.source ?? 'a name in the model'}. The sidecar has no text for it yet.`); return; }
+    const lines = s.sidecar !== null ? keyLines(s.sidecar, p.path) : null;
+    if (lines?.exact) {
+      out.push(`   Sidecar path: ${p.path}, ${lines.from === lines.to ? `line ${lines.from}` : `lines ${lines.from} to ${lines.to}`}:`, ...numberedLines(s.sidecar!, lines.from, lines.to).map(l => '   ' + l));
+    } else {
+      out.push(`   Sidecar path: ${p.path}. The sidecar does not have this key yet: the text on the screen is the default. Add the key to change the text.`);
+      if (lines) out.push(`   The nearest key that it has: ${lines.path}, line ${lines.from}.`);
+    }
+  });
+  if (t.route?.length) out.push('How the preview got to this page:', ...t.route.map(r => `  ${r}`));
+  return out;
 }
 
 /** A few words for what a target is: "rule 3 of “Credit risk category”". Shown in the menu and in the answer panel. */
@@ -447,7 +503,7 @@ export function targetLabel(s: State, t: Target): string {
     case 'types': return 'the data types';
     case 'type': return `data type “${t.typeName}”`;
     case 'wizardProblem': return 'a problem of the wizard';
-    case 'wizardPart': return `the wizard: ${cut(t.part ?? '', 40)}`;
+    case 'wizardPart': return (t.parts?.length ?? 0) > 1 ? `${t.parts!.length} parts of the wizard` : `the wizard: ${cut(t.part ?? '', 40)}`;
     case 'wizard': return 'the wizard';
   }
 }
@@ -594,12 +650,7 @@ export function focusText(s: State, t: Target): string {
       }
       break;
     }
-    case 'wizardPart': {
-      out.push(`One part of the wizard: ${t.part}`);
-      if (t.sidecarPath) { const v = sidecarValue(s.sidecar, t.sidecarPath); out.push(`  in the sidecar at: ${t.sidecarPath}`, `  its value now: ${v === undefined ? '(not found)' : cut(json(v), 400)}`); }
-      else out.push(`  it comes from the model: ${t.source ?? 'a name in the model'}. The sidecar has no text for it yet.`);
-      break;
-    }
+    case 'wizardPart': out.push(...partsText(s, t)); break;
     case 'wizard': out.push('The wizard of this model and its sidecar. They are in the context below.'); break;
   }
   if (out.length === 1) out.push('An element that does not exist any more.');

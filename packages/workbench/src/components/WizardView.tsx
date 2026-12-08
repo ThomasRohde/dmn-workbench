@@ -9,8 +9,8 @@
 import { chatHost, chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState } from '@dmn-workbench/wizard';
-import { imagesOf } from '@dmn-workbench/wizard';
+import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState, FoundRoute } from '@dmn-workbench/wizard';
+import { answerTrail, findRoutes, imagesOf, labelsOf } from '@dmn-workbench/wizard';
 import * as engine from '../engine';
 import * as api from '../api';
 import {
@@ -23,7 +23,12 @@ import { baseName, sidecarPathFor } from '../wizard/files';
 import { modelFacts } from '../wizard/facts';
 import { lineDiff } from '../wizard/sidecar-edit';
 import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizard/sources';
-import type { WizardFrameApi } from '../wizard-frame';
+import type { Box, PickEvent, WizardFrameApi } from '../wizard-frame';
+import { keyLines, sidecarPathArg } from '../wizard/key-lines';
+import { pathAt, pathText } from '../wizard/yaml-context';
+import { applySidecarOperations } from '../wizard/sidecar-edit';
+import { actionById, actionsFor, type Target } from '../copilot/actions';
+import { openMenu, runAction, useUi } from '../copilot/ui';
 import { wizardFrameDoc } from '../wizard-frame-doc';
 import { Dialog } from './Dialogs';
 import { WizardLook } from './WizardLook';
@@ -65,6 +70,9 @@ interface PreviewState {
   failure: string | null;
   /** Start the wizard again with these answers. */
   restart?: (state: WizardState) => void;
+  /** The page in the frame, and the frame: for the picked parts and the place of the cursor of the sidecar. */
+  frame?: WizardFrameApi;
+  frameEl?: HTMLIFrameElement | null;
 }
 
 /**
@@ -88,7 +96,7 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
     if (!frame) { onChange({ handle: null, note: null, failure: wizardFrameDoc === null ? 'The preview could not load. Build the workbench again (wizard-frame.js is missing).' : 'The preview could not load: this app does not permit the frame of the preview. Open the model in the standalone workbench to see the wizard.' }); return; }
     const state = live.current;
     // With an error in the sidecar or the model, the last wizard that worked stays on screen.
-    if (!check.ok) { onChange({ handle: state.handle, note: null, failure: null, restart }); return; }
+    if (!check.ok) { onChange({ handle: state.handle, note: null, failure: null, restart, frame, frameEl: frameRef.current }); return; }
     try { if (state.handle) state.kept = state.handle.state(); } catch { /* keep what was kept before */ }
     const from = state.forced ?? state.kept;
     state.forced = null;
@@ -99,7 +107,7 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
       const note = !dropped ? null : handle.mode === 'form' ? 'Some inputs are gone from the model. Their values were dropped.'
         : `${handle.restored.kept ? `Only the first ${count(handle.restored.kept, 'answer')} still fit` : 'The answers no longer fit'} the model and the sidecar. The later answers were dropped.`;
       state.handle = handle;
-      const tell = () => onChange({ handle, note, failure: null, restart });
+      const tell = () => onChange({ handle, note, failure: null, restart, frame, frameEl: frameRef.current });
       state.stop = handle.wizard.subscribe(tell);
       tell();
     } catch (e) {
@@ -118,7 +126,16 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
 
 // ------------------------------------------------------------------ the sidecar editor
 
-function Editor({ text, problems, links, positions, onCursor, hidden }: { text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions']; onCursor: (pos: number) => void; hidden?: boolean }) {
+function Editor({ text, problems, links, positions, onCursor, onMenu, marks, hidden }: {
+  text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions'];
+  /** The cursor moved. `byUser`: the editor has the focus, so the user moved it. */
+  onCursor: (pos: number, byUser: boolean) => void;
+  /** A right click in the text: true when the view opened its menu. */
+  onMenu: (pos: number, at: { x: number; y: number }) => boolean;
+  /** The lines of the parts picked in the preview. `scroll` changes when the editor must show the first one. */
+  marks: { ranges: { from: number; to: number }[]; scroll: number };
+  hidden?: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<SidecarEditor | null>(null);
   const s = useStore();
@@ -127,7 +144,8 @@ function Editor({ text, problems, links, positions, onCursor, hidden }: { text: 
     const e = createSidecarEditor({
       parent: host.current!, doc: text, readOnly: chatHost.readOnlyCompanions,
       onChange: value => editSidecar(value),
-      onCursor,
+      onCursor: pos => onCursor(pos, !!editor.current?.view.hasFocus),
+      onContextMenu: (pos, ev) => onMenu(pos, { x: ev.clientX, y: ev.clientY }),
       suggest: (doc, pos) => suggestionsAt(doc, pos, model()),
       help: (doc, pos) => helpAt(doc, pos),
       onUndo: undo, onRedo: redo,
@@ -147,6 +165,13 @@ function Editor({ text, problems, links, positions, onCursor, hidden }: { text: 
     editor.current?.setRefs(marks);
   }, [links, positions, problems]);
   useEffect(() => { if (s.sidecarJump) editor.current?.jump(s.sidecarJump.line, s.sidecarJump.column); }, [s.sidecarJump?.at]);
+  const scrolled = useRef(marks.scroll);
+  const rangeKey = JSON.stringify(marks.ranges);
+  useEffect(() => {
+    const scroll = scrolled.current !== marks.scroll;
+    scrolled.current = marks.scroll;
+    editor.current?.markLines(marks.ranges, scroll);
+  }, [rangeKey, marks.scroll, text]);
   // hidden while the Look tab is open: the editor keeps its place and its history
   return <div class="sc-editor" ref={host} hidden={hidden} id="wv-side-text" role="tabpanel" aria-labelledby="wv-side-tab-text" />;
 }
@@ -329,6 +354,81 @@ function BuildResult({ s }: { s: State }) {
   );
 }
 
+// ------------------------------------------------------------------ picked parts and the place of the cursor
+
+const ACTION_LABEL: Record<string, string> = { 'improve-wording': 'Improve', 'shorten-wording': 'Shorter', 'ask-wizard-part': 'Ask…' };
+
+/** The small tool bar above the parts picked in the preview: where it is in the sidecar, the requests to the assistant, and more. */
+function PickBar({ picks, at, barRef, lines, actions, onShow, onAction, onMore, onClear }: {
+  picks: Pick[]; at: { left: number; top: number } | null; barRef: { current: HTMLDivElement | null }; lines: ReturnType<typeof keyLines>;
+  actions: string[]; onShow: () => void; onAction: (id: string) => void; onMore: (el: Element) => void; onClear: () => void;
+}) {
+  const first = picks[0];
+  const where = picks.length > 1 ? `${picks.length} parts`
+    : !first.path ? 'From the model'
+    : lines?.exact ? `Line ${lines.from} · ${lastKey(first.path)}`
+    : `Not in the sidecar · ${lastKey(first.path)}`;
+  const tip = picks.length > 1 ? picks.map(p => p.path ?? 'from the model').join('\n') : first.path ? `${first.path}. Show it in the sidecar.` : 'This text comes from a name in the model. Show where.';
+  return (
+    <div class="wv-pick-bar" role="toolbar" aria-label="Tools for the picked part" ref={barRef} data-pick-bar
+      style={at ? { left: `${at.left}px`, top: `${at.top}px` } : { visibility: 'hidden' }}
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClear(); } }}>
+      <button class="wv-pick-where" data-pick-where title={tip} onClick={onShow}>{where}</button>
+      {actions.map(id => (
+        <button key={id} class="btn ghost sm" data-pick-action={id} onClick={() => onAction(id)}>{id === 'improve-wording' && <IconAssistant />}{ACTION_LABEL[id]}</button>
+      ))}
+      <button class="btn ghost sm icon" data-pick-more aria-haspopup="menu" aria-label="More tools" title="More tools" onClick={e => onMore(e.currentTarget as Element)}>⋯</button>
+      <button class="btn ghost sm icon" data-pick-clear aria-label="Clear the selection" title="Clear the selection (Esc)" onClick={onClear}><IconClose /></button>
+    </div>
+  );
+}
+
+/** A part of the preview that the user picked: its path in the sidecar (null for a text from the model) and its text on the screen. */
+interface Pick { path: string | null; text: string; box: Box }
+
+const FOLLOW_KEY = 'dmnwb.wizard.follow';
+const readFollow = () => { try { return localStorage.getItem(FOLLOW_KEY) !== 'off'; } catch { return true; } };
+
+/** Short routes to the questions, checks and results of a guided wizard, kept for each checked sidecar. A place that was not found is kept as null. */
+const routeCache = new WeakMap<object, Map<string, FoundRoute | null>>();
+function routeTo(g: GuidedWizard, place: string): FoundRoute | null {
+  let routes = routeCache.get(g.sidecar);
+  if (!routes) routeCache.set(g.sidecar, (routes = new Map()));
+  if (!routes.has(place)) {
+    // the wizard has the evaluator of its model; the route finder walks the routes with it
+    const evaluate = (g as unknown as { evaluate: Parameters<typeof findRoutes>[1] }).evaluate;
+    try {
+      const found = typeof evaluate === 'function' ? findRoutes(g.sidecar, evaluate, undefined, place) : new Map<string, FoundRoute>();
+      for (const [key, route] of found) if (!routes.get(key)) routes.set(key, route);
+    } catch { /* no route */ }
+    if (!routes.has(place)) routes.set(place, null);
+  }
+  return routes.get(place) ?? null;
+}
+
+/** The page that shows a path of the sidecar: `q:amount` (a question), `g:check`, `a:action` (a result) or `s:2` (a step). Null for a key of the whole wizard. */
+function placeOf(path: string, g: GuidedWizard | null, f: FormWizard | null): string | null {
+  if (g) {
+    const s = g.sidecar;
+    const keyIn = (base: string, map: object | null | undefined) => Object.keys(map ?? {}).find(k => path === `${base}.${k}` || path.startsWith(`${base}.${k}.`) || path.startsWith(`${base}.${k}[`));
+    const q = keyIn('questions', s.questions);
+    if (q) return 'q:' + q;
+    const gate = keyIn('gateGuidance', s.gateGuidance);
+    if (gate) return 'g:' + gate;
+    const action = keyIn('results', s.results);
+    if (action && action !== 'reasons' && action !== 'openItems') return 'a:' + action;
+    return null;
+  }
+  if (f && /^results(\.|\[|$)/.test(path)) return 'r:';
+  const step = f ? /^steps\[(\d+)\]/.exec(path) : null;
+  return step ? 's:' + step[1] : null;
+}
+
+/** Keys with a text that the page shows: "Add to the sidecar" writes them with the text on the screen. */
+const TEXT_KEY = /(^|\.)(title|label|help|intro|next|message|mapLabel|description|disclaimer|stage|check|source|example|matters|strategy|unit|section)$|^(labels|presentation)\.[^.[]+$/;
+const cutText = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+const lastKey = (path: string) => /([^.[\]]+)\]?$/.exec(path)?.[1] ?? path;
+
 // ------------------------------------------------------------------ the view
 
 /** The values of a finished form wizard as test case inputs: numbers as numbers, nothing for empty fields. */
@@ -417,6 +517,231 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const handle = preview.handle;
   const form = handle?.mode === 'form' ? (handle.wizard as FormWizard) : null;
   const guided = handle?.mode === 'guided' ? (handle.wizard as GuidedWizard) : null;
+
+  // ---- the parts picked in the preview, and the preview that follows the cursor of the sidecar
+  const [picks, setPicksNow] = useState<Pick[]>([]);
+  const picksRef = useRef<Pick[]>([]);
+  const setPicks = (next: Pick[]) => { picksRef.current = next; setPicksNow(next); };
+  // the editor shows the first picked line when this number changes
+  const [pickScroll, setPickScroll] = useState(0);
+  const [barAt, setBarAt] = useState<{ left: number; top: number } | null>(null);
+  const [follow, setFollowNow] = useState(readFollow);
+  const setFollow = (on: boolean) => { try { localStorage.setItem(FOLLOW_KEY, on ? 'on' : 'off'); } catch { /* the setting lasts until the page closes */ } setFollowNow(on); if (!on) { preview.frame?.here(null); setAway(null); } };
+  const [followAt, setFollowAt] = useState<{ pos: number; n: number } | null>(null);
+  // the cursor of the sidecar is on a key that the page in the preview does not show
+  const [away, setAway] = useState<{ path: string; place: string | null; hidden?: boolean } | null>(null);
+  // the preview shows another place than the answers of the user (`saved`); `answers` > 0: on an example route
+  const [sample, setSample] = useState<{ saved: WizardState; answers: number } | null>(null);
+  const previewRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  const ui = useUi();
+  useEffect(() => { setPicks([]); setSample(null); setAway(null); }, [filePath]);
+
+  /** Where the tool bar goes: above the last picked part that the page shows, or below it when there is no room above. None when the parts are out of view. */
+  const placeBar = () => {
+    const frame = preview.frame, el = preview.frameEl, sec = previewRef.current, list = picksRef.current;
+    if (!frame || !el || !sec || !list.length) { setBarAt(null); return; }
+    const f = el.getBoundingClientRect(), r = sec.getBoundingClientRect();
+    const boxes = list.map(p => (p.path ? frame.boxOf(p.path) : p.box)).filter((b): b is Box => !!b);
+    if (!boxes.length) {
+      // the page changed and does not show the parts any more
+      if (list.every(p => p.path)) setPicks([]);
+      setBarAt(null);
+      return;
+    }
+    const box = [...boxes].reverse().find(b => b.bottom >= 0 && b.top <= f.height);
+    if (!box) { setBarAt(null); return; }
+    const height = 34, width = barRef.current?.offsetWidth ?? 360;
+    const top = f.top - r.top + (box.top - height - 6 >= 0 ? box.top - height - 6 : Math.min(box.bottom + 6, f.height - height));
+    const left = Math.max(8, Math.min(f.left - r.left + box.left, r.width - width - 8));
+    setBarAt(was => (was && was.left === left && was.top === top ? was : { left, top }));
+  };
+  const placeRef = useRef(placeBar);
+  placeRef.current = placeBar;
+
+  /** The route to the page of the parts, for a request: the answers so far, or the step. */
+  const routeText = (): string[] => {
+    try {
+      if (guided) {
+        const trail = answerTrail(guided).filter(e => !e.kept).map(e => `${e.mapLabel}: ${e.answerLabels.join(', ')}`);
+        return [...trail, guided.atResult ? `Then the result “${guided.current?.result.action ?? ''}”.` : `Then the question “${guided.current?.result.question?.key ?? ''}”.`];
+      }
+      if (form) return [!form.started ? 'The first screen of the form.' : form.atResult ? 'The result page of the form.' : `Step ${form.cursor + 1} of ${form.plan.steps.length}: “${form.step?.title ?? ''}”.`];
+    } catch { /* the route is extra */ }
+    return [];
+  };
+  const pickTarget = (list: Pick[]): Target => {
+    const one = list.length === 1 ? list[0] : null;
+    return {
+      place: 'wizardPart', part: one ? `“${cutText(one.text, 60)}”` : `${list.length} parts`,
+      ...(one?.path ? { sidecarPath: one.path } : {}),
+      ...(list.some(p => !p.path) ? { source: 'a name in the model' } : {}),
+      parts: list.map(p => ({ path: p.path, text: p.text })), route: routeText(),
+    };
+  };
+  const linesOf = (p: Pick) => (p.path && s.sidecar !== null ? keyLines(s.sidecar, p.path) : null);
+  const canAdd = (p: Pick) => !!p.path && !!p.text && s.sidecar !== null && !proposal && !chatHost.readOnlyCompanions && TEXT_KEY.test(p.path) && !linesOf(p)?.exact;
+  const addToSidecar = (p: Pick) => {
+    try {
+      // a built-in word can have a count in it ("2 answers so far"): write its template ("{count} answers so far"), not the text on the screen
+      const word = /^labels\.([A-Za-z]+)$/.exec(p.path!)?.[1];
+      const template = word ? (labelsOf(check.sidecar) as Record<string, string>)[word] : undefined;
+      const value = typeof template === 'string' && template.includes('{') ? template : p.text;
+      editSidecar(applySidecarOperations(s.sidecar, [{ op: 'set_sidecar', path: sidecarPathArg(p.path!), value }]), 'Add to the sidecar');
+      toast(value === p.text ? `Added ${p.path} to the sidecar, with the text on the screen. Change it there.` : `Added ${p.path} to the sidecar, with its template “${value}”. Change it there, and keep {count}.`);
+    } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); }
+  };
+  const reference = (list: Pick[]) => list.map(p => {
+    const l = linesOf(p);
+    return `${sidecarFile}${l?.exact ? `, line ${l.from === l.to ? l.from : `${l.from}-${l.to}`}` : ''}, ${p.path ?? 'not in the sidecar (from the model)'}: “${cutText(p.text, 200)}”`;
+  }).join('\n');
+  const showPick = (p: Pick) => { if (p.path) showSidecarPath(p.path); else { setTab('sources'); setPane('sidecar'); } };
+  const moreMenu = (at: Element | { x: number; y: number }, list: Pick[]) => {
+    const one = list.length === 1 ? list[0] : null;
+    openMenu(at, {
+      label: one ? 'Tools for the picked part' : `Tools for ${list.length} picked parts`,
+      items: [
+        ...(one ? [{ key: 'show', label: one.path ? 'Show in the sidecar' : 'Show where it comes from', run: () => showPick(one) }] : []),
+        ...(one && canAdd(one) ? [{ key: 'add', label: 'Add to the sidecar', title: 'Write this key into the sidecar, with the text on the screen', run: () => addToSidecar(one) }] : []),
+        { key: 'copy', label: 'Copy reference', title: 'Copy the file, the line, the path and the text, to paste into a chat', run: () => { void copyText(reference(list), 'The reference is on the clipboard.').then(ok => { if (!ok) toast('The clipboard cannot be used here.', 'error'); }); } },
+        { key: 'clear', label: 'Clear the selection', run: () => setPicks([]) },
+      ],
+      targets: [pickTarget(list)],
+    });
+  };
+
+  // the frame tells the view about picks and moves; the newest functions of the view answer
+  const pickRef = useRef<(e: PickEvent) => void>(() => {});
+  pickRef.current = e => {
+    if (!e.part) { setPicks([]); return; }
+    const part = e.part;
+    const now = picksRef.current;
+    const same = (a: Pick) => a.path === part.path && (a.path !== null || a.text === part.text);
+    const next = e.add ? (now.some(same) ? now.filter(p => !same(p)) : [...now, part]) : e.menu && now.some(same) ? now : [part];
+    setPicks(next);
+    setPickScroll(n => n + 1);
+    if (e.menu && next.length && preview.frameEl) {
+      const r = preview.frameEl.getBoundingClientRect();
+      moreMenu({ x: r.left + e.menu.x, y: r.top + e.menu.y }, next);
+    }
+  };
+  useEffect(() => {
+    const frame = preview.frame;
+    if (!frame) return;
+    frame.onPick(e => pickRef.current(e));
+    frame.onMove(() => placeRef.current());
+    return () => { frame.onPick(null); frame.onMove(null); };
+  }, [preview.frame]);
+  useEffect(() => {
+    preview.frame?.pick(picks.filter(p => p.path).map(p => p.path!));
+    placeBar();
+  }, [picks, preview.frame]);
+  const lineMarks = useMemo(() => {
+    if (s.sidecar === null || proposedSidecar) return [];
+    return picks.flatMap(p => { const l = linesOf(p); return !l ? [] : l.exact ? [{ from: l.from, to: l.to }] : [{ from: l.from, to: l.from }]; });
+  }, [picks, s.sidecar, proposedSidecar]);
+
+  /**
+   * Go to the page that shows a place: back on the route of the user, or on an example route. Only a click
+   * of the user does this ("Show it", "Show in the preview"): the cursor of the sidecar alone never changes
+   * the answers or the page, so that a test of the wizard in the preview is not disturbed. The answers of
+   * the user are kept first, and "Back to my answers" brings them back. True when the page changed.
+   */
+  const goPlace = (place: string): boolean => {
+    if (!handle) return false;
+    const saved = sample?.saved ?? handle.state();
+    if (form) {
+      // the result page of the form
+      if (place === 'r:') {
+        if (form.atResult || !form.goTo(form.plan.steps.length)) return false;
+        setSample({ saved, answers: 0 });
+        return true;
+      }
+      const ci = Number(place.slice(2));
+      const index = form.plan.steps.findIndex(st => st.copyIndex === ci);
+      if (index < 0 || (form.started && !form.atResult && form.cursor === index)) return false;
+      if (!form.goTo(index)) { if (form.started) return false; form.start(); }
+      setSample({ saved, answers: 0 });
+      return true;
+    }
+    if (!guided || guided.fatal) return false;
+    const [kind, key] = [place.slice(0, 1), place.slice(2)];
+    const now = guided.current?.result;
+    if (kind === 'q' && !guided.atResult && now?.question?.key === key) return false;
+    if (kind === 'g' && !guided.atResult && now?.question?.gateId === key) return false;
+    if (kind === 'a' && guided.atResult && now?.action === key) return false;
+    // an answer earlier on the route of the user: go back to it, the later answers stay
+    const own = kind === 'a' ? -1 : guided.events.findIndex((e, i) => i < guided.cursor && (kind === 'q' ? e.question[0] === key : e.question[2] === key));
+    if (own >= 0) {
+      if (!guided.goTo(own)) return false;
+      setSample({ saved, answers: 0 });
+      return true;
+    }
+    const route = routeTo(guided, place);
+    if (!route || !guided.load(route.events).ok) return false;
+    setSample({ saved, answers: route.events.length });
+    return true;
+  };
+  const showPlace = (path: string) => {
+    const hiddenNote = () => toast('The page has this part, but a condition (showIf) hides it now. An answer that meets the condition shows it.');
+    const frame = preview.frame;
+    setAway(null);
+    if (!frame || frame.here(path, true)) return;
+    if (frame.hidden(path)) { hiddenNote(); return; }
+    const place = placeOf(path, guided, form);
+    if (place && goPlace(place)) setTimeout(() => { if (!preview.frame?.here(path, true) && preview.frame?.hidden(path)) hiddenNote(); }, 0);
+  };
+  const backToMine = () => { if (sample) preview.restart?.(sample.saved); setSample(null); };
+
+  /**
+   * The preview follows the cursor of the sidecar: it marks the part of the key when the page shows it. When
+   * the page does not show it, a note offers to go there. It does not change the answers or the page itself.
+   */
+  useEffect(() => {
+    if (!followAt || !follow || s.sidecar === null || proposedSidecar || !preview.frame) return;
+    const text = s.sidecar;
+    const timer = setTimeout(() => {
+      const frame = preview.frame!;
+      const at = pathAt(text, followAt.pos);
+      const path = at && at.length ? pathText(at) : null;
+      if (!path) { frame.here(null); setAway(null); return; }
+      if (frame.here(path, true)) { setAway(null); return; }
+      if (frame.hidden(path)) { setAway({ path, place: null, hidden: true }); return; }
+      const place = placeOf(path, guided, form);
+      setAway(place ? { path, place } : null);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [followAt]);
+  // a new page (an answer, a new step) can show the place of the cursor
+  useEffect(() => {
+    const frame = preview.frame;
+    if (!away || !frame) return;
+    if (frame.here(away.path, true)) { setAway(null); return; }
+    const hidden = frame.hidden(away.path);
+    if (hidden !== !!away.hidden) {
+      const place = hidden ? null : placeOf(away.path, guided, form);
+      setAway(hidden ? { path: away.path, place: null, hidden: true } : place ? { path: away.path, place } : null);
+    }
+  }, [preview]);
+  const menuRef = useRef<(pos: number, at: { x: number; y: number }) => boolean>(() => false);
+  menuRef.current = (pos, at) => editorMenu(pos, at);
+  const editorMenu = (pos: number, at: { x: number; y: number }): boolean => {
+    if (s.sidecar === null) return false;
+    const p = pathAt(s.sidecar, pos);
+    const path = p && p.length ? pathText(p) : null;
+    if (!path) return false;
+    const value = (() => { const l = keyLines(s.sidecar!, path); return l?.exact ? s.sidecar!.split('\n').slice(l.from - 1, l.to).join(' ').replace(/^\s*[^:]+:\s*/, '').replace(/\s+/g, ' ').trim() : ''; })();
+    const pick: Pick = { path, text: value, box: { left: 0, top: 0, right: 0, bottom: 0 } };
+    return openMenu(at, {
+      label: `Tools for ${path}`,
+      title: path,
+      items: [
+        { key: 'show', label: 'Show in the preview', run: () => { showPlace(path); setPane('preview'); } },
+        { key: 'copy', label: 'Copy reference', run: () => { void copyText(reference([pick]), 'The reference is on the clipboard.'); } },
+      ],
+      targets: [pickTarget([pick])],
+    });
+  };
   const rows = useMemo<SourceRow[]>(() => {
     try {
       if (form) return formSources(form, (form.sidecar ?? null) as FormSidecar | null, settled.model);
@@ -457,10 +782,31 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const tabs: [InfoTab, string][] = [['sources', 'Where each part comes from'], ['problems', check.problems.length ? `Problems (${check.problems.length})` : 'Problems'], ['help', 'Help']];
 
   const previewPane = (
-    <section class="wv-preview" aria-label="Wizard preview" hidden={narrow && pane !== 'preview'}>
+    <section class="wv-preview" aria-label="Wizard preview" hidden={narrow && pane !== 'preview'} ref={previewRef}>
       <div class="wv-preview-head">
-        <span class="muted small">Preview. This is what the user sees in the HTML file. It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}.</span>
+        <span class="muted small">Preview. This is what the user sees in the HTML file. It runs on the model and the sidecar as they are now{isDirty(s) ? ', with the changes that are not saved' : ''}. Click a text to find it in the sidecar (Alt and a click for an answer or a button).</span>
+        {s.sidecar !== null && !proposedSidecar && (
+          <label class="wv-follow small" title="When you move the cursor in the sidecar, the preview marks that part. It never changes your answers or the page.">
+            <input type="checkbox" checked={follow} data-follow onChange={e => setFollow((e.target as HTMLInputElement).checked)} />Follow the cursor
+          </label>
+        )}
       </div>
+      {sample && (
+        <p class="banner prop wv-sample" role="status" data-sample-route={sample.answers || undefined}>
+          <span>{sample.answers ? `The preview shows an example route (${count(sample.answers, 'answer')}) to this place.` : 'The preview shows this place.'} Your own answers are kept.</span>
+          <button class="btn sm" data-back-to-mine onClick={backToMine}>Back to my answers</button>
+        </p>
+      )}
+      {away && follow && (!sample || away.hidden) && (
+        <p class="wv-away small" role="status" data-cursor-away>
+          {away.hidden
+            ? <span>The cursor is on <span class="mono">{away.path}</span>. A condition (showIf) hides it on this page now.</span>
+            : <>
+                <span>The cursor is on <span class="mono">{away.path}</span>. This page does not show it.</span>
+                <button class="btn sm ghost" data-show-place onClick={() => showPlace(away.path)}>Show it</button>
+              </>}
+        </p>
+      )}
       {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
       {!check.ok && current && (
         <div class="wv-stale" role="alert" data-preview-stale>
@@ -472,6 +818,14 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       {preview.failure && <p class="expect-fail" role="alert">{preview.failure}</p>}
       {preview.note && check.ok && <p class="banner warn" role="status">{preview.note}</p>}
       <Preview key={filePath} check={check} meta={meta} images={images} onChange={state => { setPreview(state); setTick(n => n + 1); }} />
+      {picks.length > 0 && <PickBar
+        picks={picks} at={barAt} barRef={barRef} lines={linesOf(picks[0])}
+        actions={ui.hidden ? [] : ['improve-wording', 'shorten-wording', 'ask-wizard-part'].filter(id => { const a = actionById(id); return !!a && actionsFor(s, pickTarget(picks)).includes(a); })}
+        onShow={() => showPick(picks[0])}
+        onAction={id => { const a = actionById(id); if (a) runAction(a, pickTarget(picks)); }}
+        onMore={el => moreMenu(el, picks)}
+        onClear={() => setPicks([])}
+      />}
     </section>
   );
 
@@ -513,7 +867,9 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           </div>
         ) : (
           <>
-            <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions} onCursor={setCursor} hidden={sideTab === 'look'} />
+            <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions}
+              onCursor={(pos, byUser) => { setCursor(pos); if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 })); }}
+              onMenu={(pos, at) => menuRef.current(pos, at)} marks={{ ranges: lineMarks, scroll: pickScroll }} hidden={sideTab === 'look'} />
             {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
           </>
         )}

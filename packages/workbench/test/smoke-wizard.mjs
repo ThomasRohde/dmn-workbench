@@ -27,6 +27,123 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   const source = path => page.locator(`.wv-src[data-from="sidecar"] button:text-is("${path}")`).first();
   const showSource = async path => { await source(path).click(); await page.waitForTimeout(200); };
   const tab = name => page.click(`.wv-tabs [data-tab="${name}"]`);
+  /** The request text that an action sends: the last request of the dev server after `act`. */
+  const sentAsk = async act => { const before = (await (await fetch(URL + 'dev/asks')).json()).asks.length; await act(); for (let i = 0; i < 40; i++) { const asks = (await (await fetch(URL + 'dev/asks')).json()).asks; if (asks.length > before) return asks[asks.length - 1].prompt ?? ''; await page.waitForTimeout(100); } return ''; };
+
+  const pathsNow = () => page.evaluate(() => document.querySelector('.wv-frame').contentWindow.DmnWizardFrame.paths());
+  // each path that the page marks is a key of the sidecar, or a key that the page shows with a default text
+  const DEFAULTS = [/^labels\./, /^presentation\./, /\.mapLabel$/, /\.stage$/, /^results\.(reasons|openItems)\./];
+  const missing = async () => {
+    const yaml = (await import('yaml')).default;
+    const data = yaml.parse((await st()).sidecar);
+    const has = path => {
+      let v = data;
+      for (const part of path.split('.')) {
+        const m = /^([^[\]]*)((?:\[\d+\])*)$/.exec(part);
+        if (m[1]) { if (!v || typeof v !== 'object' || !(m[1] in v)) return false; v = v[m[1]]; }
+        for (const n of m[2].matchAll(/\[(\d+)\]/g)) { if (!Array.isArray(v) || v[Number(n[1])] === undefined) return false; v = v[Number(n[1])]; }
+      }
+      return true;
+    };
+    return (await pathsNow()).filter(p => !has(p) && !DEFAULTS.some(re => re.test(p)));
+  };
+  /** A click on a part of the preview finds its line in the sidecar, the tool bar works, and the cursor of the sidecar marks the part without a change of the answers. */
+  async function linkChecks() {
+    await frame.locator('button:has-text("Start again")').first().click().catch(() => {});
+    await page.waitForTimeout(300);
+    const first = await pathsNow();
+    check('the preview marks each text of the page with its key in the sidecar', first.includes('presentation.title') && first.some(p => /^questions\.[^.]+\.title$/.test(p)) && first.some(p => /^questions\.[^.]+\.choices\./.test(p)), first.join(', '));
+    let gone = await missing();
+    check('each marked key of the first question is in the sidecar', !gone.length, gone.join(', '));
+    const question = await inFrame('.wz-question').getAttribute('data-question');
+    await inFrame('.wz-question .wz-title').click();
+    await page.waitForSelector('[data-pick-bar]');
+    const where = await text('[data-pick-where]');
+    const line = Number(/Line (\d+)/.exec(where)?.[1]);
+    const lines = (await st()).sidecar.split('\n');
+    check('a click on the title of a question shows its line in the sidecar on the tool bar', /^Line \d+ · title$/.test(where) && /^\s+title:/.test(lines[line - 1] ?? '') && lines.slice(0, line).reverse().find(l => /^  \S/.test(l))?.trim() === `${question}:`, where);
+    check('the editor marks that line, and the page did not change', /title:/.test(await text('.sc-editor .cm-line.sc-picked')) && (await inFrame('.wz-question').getAttribute('data-question')) === question);
+    await frame.locator('.wz-options [data-option]').first().click({ modifiers: ['Shift'] });
+    await page.waitForTimeout(250);
+    check('Shift and a click on an answer adds it to the selection, and does not answer', /^2 parts/.test(await text('[data-pick-where]')) && (await inFrame('.wz-question').getAttribute('data-question')) === question, await text('[data-pick-where]'));
+    let asked = await sentAsk(() => page.click('[data-pick-action="improve-wording"]'));
+    check('"Improve" on the tool bar asks about the picked parts, with their lines and the route', /^Improve the wording of these 2 parts/.test(asked) && /2 parts of the wizard, picked in the preview:/.test(asked) && new RegExp(`Sidecar path: questions\\.${question}\\.title, line ${line}:`).test(asked) && /How the preview got to this page:/.test(asked), asked.slice(0, 600));
+    await page.waitForSelector('.answer');
+    await page.click('.answer button[aria-label="Close the Copilot panel"]');
+    await page.waitForSelector('.answer', { state: 'detached' });
+    await page.click('[data-pick-more]');
+    await page.waitForSelector('.cp-menu');
+    const items = await page.locator('.cp-menu [role="menuitem"]').allTextContents();
+    check('the "⋯" menu has Copy reference and the other requests', items.some(t => /Copy reference/.test(t)) && items.some(t => /Ask about these parts/.test(t)), items.join(' | '));
+    await page.locator('.cp-menu [role="menuitem"]:has-text("Copy reference")').click();
+    await page.waitForTimeout(200);
+    const ref = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+    check('"Copy reference" puts the file, the line, the path and the text on the clipboard', new RegExp(`\\.wizard\\.yaml, line ${line}, questions\\.${question}\\.title: “`).test(ref), ref);
+    await page.click('[data-pick-clear]');
+    await page.waitForTimeout(250);
+    check('the × clears the selection and the marks', (await count('[data-pick-bar]')) === 0 && (await count('.sc-editor .cm-line.sc-picked')) === 0 && (await frame.locator('[data-wb-picked]').count()) === 0);
+    // a test of the wizard: a plain click on an answer still answers
+    await frame.locator('.wz-options [data-option]').first().click();
+    await page.waitForTimeout(300);
+    const second = await inFrame('.wz-question').getAttribute('data-question');
+    check('a plain click on an answer answers as before', second && second !== question && (await count('[data-pick-bar]')) === 0, String(second));
+    gone = await missing();
+    check('each marked key of the second question is in the sidecar', !gone.length, gone.join(', '));
+    // the cursor of the sidecar: a key on the page is marked; a key on another page gives a note, and the page stays
+    const putCursor = async (re) => page.evaluate(async src => {
+      const re = new RegExp(src);
+      const scroller = document.querySelector('.sc-editor .cm-scroller');
+      for (let top = 0; top <= scroller.scrollHeight; top += 150) {
+        scroller.scrollTop = top;
+        await new Promise(r => setTimeout(r, 40));
+        const line = [...document.querySelectorAll('.sc-editor .cm-line')].find(l => re.test(l.textContent));
+        if (line) {
+          // the editor draws some lines outside its box: bring the line to the middle of the box
+          const box = scroller.getBoundingClientRect();
+          scroller.scrollTop += line.getBoundingClientRect().top - box.top - box.height / 2;
+          await new Promise(r => setTimeout(r, 60));
+          const again = [...document.querySelectorAll('.sc-editor .cm-line')].find(l => re.test(l.textContent));
+          const r = again.getBoundingClientRect();
+          return { x: r.left + Math.min(60, r.width / 2), y: r.top + r.height / 2 };
+        }
+      }
+      return null;
+    }, re.source);
+    const clickLine = async re => { const at = await putCursor(re); if (at) await page.mouse.click(at.x, at.y); await page.waitForTimeout(500); return !!at; };
+    await page.evaluate(() => localStorage.removeItem('dmnwb.wizard.follow'));
+    check('"Follow the cursor" is on at first', await page.isChecked('[data-follow]'));
+    await clickLine(new RegExp(`^  ${second}:`));
+    check('the cursor on the key of the question marks the question in the preview', (await frame.locator(`[data-wb-here][data-src="questions.${second}"]`).count()) === 1 && (await count('[data-cursor-away]')) === 0, `${second} | ${await activeLine().catch(() => '-')} | ${await frame.locator('[data-wb-here]').evaluateAll(els => els.map(e => e.dataset.src).join(','))} | focus ${await page.evaluate(() => document.activeElement?.className)}`);
+    await clickLine(/^  gate-feasibility:/);
+    check('the cursor on a question of another page gives a note, and the answers and the page stay', (await count('[data-cursor-away]')) === 1 && (await inFrame('.wz-question').getAttribute('data-question')) === second && (await count('[data-sample-route]')) === 0, await text('.wv-preview').catch(() => ''));
+    await frame.locator('.wz-options [data-option]').first().click();
+    await page.waitForTimeout(300);
+    const third = await inFrame('.wz-question').getAttribute('data-question');
+    check('the user can go on with the test while the cursor is in the sidecar', third !== second && (await frame.locator('[data-wb-here]').count()) === 0, third);
+    await page.click('[data-show-place]');
+    await page.waitForTimeout(500);
+    check('"Show it" goes to that question on an example route, and keeps the own answers', (await inFrame('.wz-question').getAttribute('data-question')) === 'gate-feasibility' && /example route/.test(await text('[data-sample-route]')), await text('[data-sample-route]').catch(() => ''));
+    gone = await missing();
+    check('each marked key of a deep question is in the sidecar', !gone.length, gone.join(', '));
+    const deep = await pathsNow();
+    check('the outline line of a question about a check points to the label of the check', deep.some(p => /^gateLabels\./.test(p)) && !deep.includes('questions.gate-feasibility.mapLabel'), deep.filter(p => /gateLabels|mapLabel/.test(p)).join(', '));
+    await page.click('[data-back-to-mine]');
+    await page.waitForTimeout(500);
+    check('"Back to my answers" brings the own route back', (await inFrame('.wz-question').getAttribute('data-question')) === third && (await count('[data-sample-route]')) === 0);
+    await page.click('[data-follow]');
+    await clickLine(/^  gate-feasibility:/);
+    check('with "Follow the cursor" off, the cursor gives no note', (await count('[data-cursor-away]')) === 0);
+    await page.click('[data-follow]');
+    // a right click in the text opens the tools of the key; Shift and a right click give the menu of the browser
+    const at = await putCursor(/^  gate-feasibility:/);
+    await page.mouse.click(at.x, at.y, { button: 'right' });
+    await page.waitForSelector('.cp-menu');
+    const tools = await page.locator('.cp-menu [role="menuitem"]').allTextContents();
+    check('a right click on a key of the sidecar opens its tools', tools.some(t => /Show in the preview/.test(t)) && tools.some(t => /Copy reference/.test(t)), tools.join(' | '));
+    await page.keyboard.press('Escape');
+    await frame.locator('button:has-text("Start again")').first().click().catch(() => {});
+    await page.waitForTimeout(300);
+  }
 
   // ---------------------------------------------------------------- form mode with a sidecar
   await open('loan-pre-approval.dmn');
@@ -43,6 +160,11 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await inFrame('.wz-app-title').waitFor();
   check('the Wizard view runs the real wizard in form mode', (await page.getAttribute('[data-wizard-mode]', 'data-wizard-mode')) === 'form' && /Loan pre-approval/.test(await inFrame('.wz-app-title').textContent()) && /The loan/.test(await inFrame('.wz-title').textContent()));
   check('the labels of the fields come from the sidecar', /Loan amount/.test(await inFrame('.wz-card').textContent()) && /DKK/.test(await inFrame('.wz-card').textContent()));
+  {
+    const marks = await pathsNow();
+    const gone = await missing();
+    check('in form mode the preview marks the step, its fields and their labels with their keys', marks.some(p => /^steps\[\d+\]\.title$/.test(p)) && marks.some(p => /^steps\[\d+\]\.fields\.[^.]+\.label$/.test(p)) && !gone.length, `${marks.join(', ')} | not in the sidecar: ${gone.join(', ')}`);
+  }
   // The editor draws only the lines that are on the screen, so the bold names are counted while it scrolls.
   const refs = await page.evaluate(async () => {
     const scroller = document.querySelector('.sc-editor .cm-scroller');
@@ -112,6 +234,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.waitForFunction(() => /accent: ["']#2E7D4F["']/.test(window.__workbench.getState().sidecar));
   await page.waitForTimeout(600);
   check('an accent colour shows in the preview', (await inFrame('[data-action="next"]').evaluate(el => getComputedStyle(el).backgroundColor)) === 'rgb(46, 125, 79)');
+  const forward = await inFrame('[data-action="next"]').getAttribute('data-src');
+  check('the button that goes forward has the key of its word', /^(labels|presentation)\.(next|showResult)$/.test(forward ?? ''), String(forward));
   await page.fill('#wl-accent-text', '#FFD700');
   check('a colour that is too light is not written, and the note says why', /too light/.test(await text('[data-look="accent"] .wl-note')) && /#2E7D4F/.test((await st()).sidecar), await text('[data-look="accent"] .wl-note'));
   check('the help panel is off in a form', await page.isDisabled('[data-look="help"] button[data-value="panel"]'));
@@ -183,6 +307,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('"Use example values" in the wizard fills the step with the selected test case', (await inFrame('.wz-card input').inputValue()) !== '' && /Example values are filled in/.test(await inFrame('.wz-notice').textContent()), await inFrame('.wz-card input').inputValue());
   await frame.locator('button:has-text("Continue")').first().click();
   await inFrame('.wz-title:has-text("The applicant")').waitFor();
+  const choiceMarks = await frame.locator('[data-field="Applicant.employment"] [data-src]').evaluateAll(els => els.map(e => e.dataset.src.replace(/^steps\[1\]\.fields\.employment\./, '')));
+  check('each answer of a choice in a form has its key in choices, with its label and description', ['choices.Employed', 'choices.Employed.label', 'choices.Employed.description', 'choices.Student', 'choices.Retired.description'].every(p => choiceMarks.includes(p)), choiceMarks.join(', '));
   await frame.locator('[data-action="example"]').first().click();
   await frame.locator('[data-action="next"]').first().click();
   await inFrame('.wz-result').waitFor({ timeout: 8000 });
@@ -357,6 +483,9 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('.log-dialog button:has-text("Load")');
   await page.waitForTimeout(400);
   check('"Load answer log" plays the route again', (await count('.log-dialog')) === 0 && (await inFrame('.wz-title').textContent()) === third, await inFrame('.wz-title').textContent());
+
+  // ---------------------------------------------------------------- preview and sidecar find each other
+  await linkChecks();
 
   // a model with an intake decision and no sidecar: the guided starter
   await open('intake-only.dmn');

@@ -580,6 +580,14 @@ results:
           <li><Ui>Where each part comes from</Ui> lists the parts of the page in the preview. For each part it says if the words come from the model or from the sidecar. Click a source to go there.</li>
           <li>On a narrow panel, a switch shows the preview or the sidecar.</li>
         </ul>
+        <p><b>From the preview to the sidecar.</b> Click a text in the preview: the sidecar marks the lines of its key, and a small tool bar opens above the text. A plain click on an answer, a button or a field still works as in the HTML file. To pick one of those, hold Alt and click. Shift and a click adds a part to the selection, or takes it away.</p>
+        <ul>
+          <li>The first button of the tool bar shows the line and the key (<Code>Line 75 · title</Code>). Click it to put the cursor there.</li>
+          {hasChat() && <li><Ui>Improve</Ui>, <Ui>Shorter</Ui> and <Ui>Ask…</Ui> send a request about the picked parts to {chatName}. The request has the text on the screen, the key and the lines of each part, and the answers that lead to the page.</li>}
+          <li><Ui>⋯</Ui> has more: <Ui>Copy reference</Ui> (file, line, key and text, to paste into a chat), and <Ui>Add to the sidecar</Ui> for a text that has no key yet (a built-in word, for example). It writes the key with the text on the screen.</li>
+          <li>A right click on a text opens the same tools. Escape or <Ui>×</Ui> clears the selection.</li>
+        </ul>
+        <p><b>From the sidecar to the preview.</b> With <Ui>Follow the cursor</Ui> on, the preview marks the part of the key at the cursor with a dashed line. The cursor never changes your answers or the page, so you can test the wizard while you edit. When the page does not show the key, a note says so: <Ui>Show it</Ui> goes to a page that shows it, on your route or on an example route. Your answers are kept, and <Ui>Back to my answers</Ui> brings them back. A right click in the sidecar text opens <Ui>Show in the preview</Ui>{hasChat() ? ' and the requests for that key' : ''} (Shift and a right click gives the menu of the browser).</p>
 
         <Sub id="wizards-look">The look</Sub>
         <p>Above the sidecar, <Ui>Text</Ui> shows the sidecar as text, and <Ui>Look</Ui> shows the keys of <Code>look</Code> as buttons and fields. A change goes into the sidecar text at once, and the preview shows it with your answers.</p>
