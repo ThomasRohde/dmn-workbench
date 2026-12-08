@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:browser": "node test/loan.mjs",
     "test:claude": "node test/claude.mjs",
-    "test:codex": "node test/codex.mjs"
+    "test:codex": "node test/codex.mjs",
+    "test:folder-lock": "node test/folder-lock.mjs"
   },
   "dependencies": {
     "@dmn-workbench/host-core": "*",

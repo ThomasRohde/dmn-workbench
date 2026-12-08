@@ -17,6 +17,13 @@ import { FolderWatch } from './watch';
 import { exportFolderFile, folderIndex, folderModel, folderPath, openFolderExport, readFolderFile, removeFolderSidecar, writeFolderFile } from './folder';
 import { version } from '../package.json';
 import workbenchIcon from '../../../plugin/extensions/dmn-workbench/icon.png';
+import { homedir } from 'node:os';
+
+// Codex starts the server in the plugin folder ("cwd" in .mcp.json). Windows does not remove a folder that is the
+// working folder of a process, so the app could not uninstall the plugin, or remove the old version after an
+// upgrade, while the server ran. The server finds its own files from import.meta.url and takes only full paths from
+// the user, so it does not need that working folder.
+try { process.chdir(homedir()); } catch { /* keep the folder that the host gave */ }
 
 const sessions = new Sessions();
 // A file of an open folder changed on disk: each page with a model of that folder gets the name and the tag of the

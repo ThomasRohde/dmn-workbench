@@ -149,6 +149,9 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Windows does not remove a folder that is the working folder of a process. The chat plugin server must not
+      # keep its plugin folder, or the app cannot uninstall or upgrade the plugin while it runs.
+      - run: npm run test:folder-lock -w @dmn-workbench/host-chat
       # Playwright drives the Electron app. It needs no browser of its own for that.
       - run: npm install --global playwright@1.65.2
       # The app starts for real: the start page, a folder, an assistant over MCP, the dialog and a second start.
