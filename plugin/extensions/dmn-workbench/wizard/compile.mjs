@@ -7415,6 +7415,7 @@ __export(src_exports, {
   typeOf: () => typeOf,
   typeText: () => typeText,
   typeWarnings: () => typeWarnings,
+  unknownNamesInFeel: () => unknownNamesInFeel,
   validateModel: () => validateModel
 });
 
@@ -12270,6 +12271,27 @@ function checkFeel(text, opts = {}) {
   const c = compile(text, opts.mode ?? "expression", new NameSet(opts.names ?? []));
   return c.error ? [c.error] : [];
 }
+var BUILTIN_SET = new Set(BUILTIN_NAMES);
+function unknownNamesInFeel(text, opts) {
+  const known2 = new Set(opts.names);
+  const c = compile(text, opts.mode ?? "expression", new NameSet([.../* @__PURE__ */ new Set([...known2, ...opts.fields ?? []])]));
+  if (!c.node) return [c.error];
+  const member2 = opts.members ? (base, name) => {
+    const list2 = opts.members(base);
+    return list2 === void 0 || new Set(list2).has(name);
+  } : void 0;
+  return findUnknownNames(c.node, (n) => known2.has(n) || BUILTIN_SET.has(n), member2).map((u) => {
+    const dot = u.name.indexOf(".");
+    const field = dot > 0 && member2 && known2.has(u.name.slice(0, dot));
+    return {
+      severity: "error",
+      code: field ? "UNKNOWN_FIELD" : "UNKNOWN_NAME",
+      message: field ? `There is no field "${u.name.slice(dot + 1)}" in "${u.name.slice(0, dot)}".` : `The name "${u.name}" is not known here.`,
+      span: u.span,
+      source: text
+    };
+  });
+}
 
 // ../engine/src/feel/types.ts
 var ANY = { kind: "any" };
@@ -15450,6 +15472,7 @@ function engineWithImports(engine2, imports) {
     importedTypes: (model) => importedTypes(model, byNamespace),
     importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0,
     ...engine2.evaluateFeel ? { evaluateFeel: engine2.evaluateFeel.bind(engine2) } : {},
+    ...engine2.unknownNamesInFeel ? { unknownNamesInFeel: engine2.unknownNamesInFeel.bind(engine2) } : {},
     // the version of the engine goes into the Submit message
     ...typeof version === "string" ? { ENGINE_VERSION: version } : {}
   };
@@ -17773,6 +17796,10 @@ function formModelCheck(s, model, engine2, c) {
     let issues = [];
     try {
       issues = engine2.evaluateFeel(text, context, { names }).issues;
+      if (engine2.unknownNamesInFeel) {
+        const members = (base) => has5(context, base) && isObj4(context[base]) ? Object.keys(context[base]) : void 0;
+        issues = [...issues, ...engine2.unknownNamesInFeel(text, { names: Object.keys(context), fields: names, members })];
+      }
     } catch (e) {
       issues = [{ severity: "error", code: "FEEL_SYNTAX", message: e instanceof Error ? e.message : String(e) }];
     }

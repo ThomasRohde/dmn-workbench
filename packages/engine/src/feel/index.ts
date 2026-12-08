@@ -389,3 +389,38 @@ export function checkFeel(text: string, opts: { mode?: FeelMode; names?: string[
   const c = compile(text, opts.mode ?? 'expression', new NameSet(opts.names ?? []));
   return c.error ? [c.error] : [];
 }
+
+const BUILTIN_SET = new Set(BUILTIN_NAMES);
+
+/**
+ * The names in FEEL text that are not known: a name that is not in `names` and not a built-in function, and a
+ * field `a.b` of a known name `a` when `members(a)` gives a list without `b`. `fields`: more names that are only
+ * fields of values (`credit score`), so that a name with spaces is read as one name. The text is read, not run,
+ * so a name is found also in a branch that a run skips. The test of a filter (`list[...]`) is not read: the fields
+ * of the items are names there. A syntax error gives its one issue.
+ */
+export function unknownNamesInFeel(
+  text: string,
+  opts: { names: Iterable<string>; fields?: Iterable<string>; members?: (base: string) => Iterable<string> | undefined; mode?: FeelMode },
+): Issue[] {
+  const known = new Set(opts.names);
+  const c = compile(text, opts.mode ?? 'expression', new NameSet([...new Set([...known, ...(opts.fields ?? [])])]));
+  if (!c.node) return [c.error!];
+  const member = opts.members
+    ? (base: string, name: string) => {
+        const list = opts.members!(base);
+        return list === undefined || new Set(list).has(name);
+      }
+    : undefined;
+  return findUnknownNames(c.node, (n) => known.has(n) || BUILTIN_SET.has(n), member).map((u) => {
+    const dot = u.name.indexOf('.');
+    const field = dot > 0 && member && known.has(u.name.slice(0, dot));
+    return {
+      severity: 'error',
+      code: field ? 'UNKNOWN_FIELD' : 'UNKNOWN_NAME',
+      message: field ? `There is no field "${u.name.slice(dot + 1)}" in "${u.name.slice(0, dot)}".` : `The name "${u.name}" is not known here.`,
+      span: u.span,
+      source: text,
+    } satisfies Issue;
+  });
+}
