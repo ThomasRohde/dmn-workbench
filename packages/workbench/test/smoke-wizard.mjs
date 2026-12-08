@@ -110,6 +110,17 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('a colour that is too light is not written, and the note says why', /too light/.test(await text('[data-look="accent"] .wl-note')) && /#2E7D4F/.test((await st()).sidecar), await text('[data-look="accent"] .wl-note'));
   check('the help panel is off in a form', await page.isDisabled('[data-look="help"] button[data-value="panel"]'));
   await shot('21b-wizard-look');
+  // the text of the logo: what is typed stays while the preview starts again after the file name
+  await page.fill('#wl-logo', 'logo.svg');
+  await page.press('#wl-logo', 'Tab');
+  await page.click('#wl-logo-alt');
+  await page.keyboard.type('Example Bank', { delay: 60 });
+  await page.waitForTimeout(500);
+  check('the text of the logo stays while the preview starts again', (await page.inputValue('#wl-logo-alt')) === 'Example Bank', await page.inputValue('#wl-logo-alt'));
+  await page.press('#wl-logo-alt', 'Tab');
+  check('the logo and its text are in the sidecar', /\n  logo:\n    file: logo\.svg\n    alt: Example Bank\n/.test((await st()).sidecar), (await st()).sidecar.slice(-160));
+  await page.fill('#wl-logo', '');
+  await page.press('#wl-logo', 'Tab');
   await page.click('[data-look="accent"] [data-action="accent-default"]');
   await page.click('[data-look="layout"] button[data-value="card"]');
   await page.waitForFunction(text => window.__workbench.getState().sidecar === text, beforeLook, { timeout: 4000 }).then(() => check('the defaults take look out of the sidecar again', true), () => check('the defaults take look out of the sidecar again', false));

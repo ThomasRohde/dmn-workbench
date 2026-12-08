@@ -148,7 +148,7 @@ function Editor({ text, problems, links, positions, onCursor, hidden }: { text: 
   }, [links, positions, problems]);
   useEffect(() => { if (s.sidecarJump) editor.current?.jump(s.sidecarJump.line, s.sidecarJump.column); }, [s.sidecarJump?.at]);
   // hidden while the Look tab is open: the editor keeps its place and its history
-  return <div class="sc-editor" ref={host} hidden={hidden} />;
+  return <div class="sc-editor" ref={host} hidden={hidden} id="wv-side-text" role="tabpanel" aria-labelledby="wv-side-tab-text" />;
 }
 
 function Diff({ before, after }: { before: string; after: string }) {
@@ -485,8 +485,8 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           {s.sidecar !== null && s.sidecar !== s.sidecarSaved && <span class="dirty" aria-label="Changes not saved" title="The sidecar has changes that are not saved (Ctrl S)" />}
           {s.sidecar !== null && !proposedSidecar && (
             <div class="wv-switch wv-side-tabs" role="tablist" aria-label="Edit the sidecar as">
-              <button role="tab" aria-selected={sideTab === 'text'} class={sideTab === 'text' ? 'on' : ''} data-side-tab="text" onClick={() => setSideTab('text')}>Text</button>
-              <button role="tab" aria-selected={sideTab === 'look'} class={sideTab === 'look' ? 'on' : ''} data-side-tab="look" onClick={() => setSideTab('look')}>Look</button>
+              <button role="tab" id="wv-side-tab-text" aria-controls="wv-side-text" aria-selected={sideTab === 'text'} class={sideTab === 'text' ? 'on' : ''} data-side-tab="text" onClick={() => setSideTab('text')}>Text</button>
+              <button role="tab" id="wv-side-tab-look" aria-controls="wv-side-look" aria-selected={sideTab === 'look'} class={sideTab === 'look' ? 'on' : ''} data-side-tab="look" onClick={() => setSideTab('look')}>Look</button>
             </div>
           )}
           <span class="grow" />
@@ -514,7 +514,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         ) : (
           <>
             <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions} onCursor={setCursor} hidden={sideTab === 'look'} />
-            {sideTab === 'look' && <div class="wv-look" role="tabpanel"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
+            {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
           </>
         )}
         {!wide && (

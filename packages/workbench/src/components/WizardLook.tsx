@@ -91,6 +91,11 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
   const logoRaw = get('logo');
   const logoFile = typeof logoRaw === 'string' ? logoRaw : textOf((logoRaw as Record<string, unknown> | undefined)?.file);
   const logoAlt = typeof logoRaw === 'object' && logoRaw ? textOf((logoRaw as Record<string, unknown>).alt) : '';
+  // what is typed stays while the preview starts again; it goes into the sidecar when the field is left
+  const [logoDraft, setLogoDraft] = useState(logoFile);
+  useEffect(() => setLogoDraft(logoFile), [logoFile]);
+  const [altDraft, setAltDraft] = useState(logoAlt);
+  useEffect(() => setAltDraft(logoAlt), [logoAlt]);
   const writeLogo = (file: string) => {
     const f = file.trim();
     if (!f) return set(['logo'], undefined, 'logo');
@@ -104,7 +109,7 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
   };
 
   return (
-    <div class="wl" data-look-panel aria-label="Look of the wizard">
+    <div class="wl" data-look-panel>
       <p class="muted small">The look of the wizard. Each change goes into <code>look</code> in the sidecar, and the preview shows it. A value that is the default is not written.</p>
       {readOnly && <p class="banner warn" role="status">The sidecar is read-only in this host.</p>}
       {problem && !readOnly && <p class="banner warn" role="status">{problem}</p>}
@@ -152,12 +157,12 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
         <legend class="wl-title">Logo</legend>
         <div class="wl-row" data-look="logo">
           <label class="wl-label" for="wl-logo">Picture file</label>
-          <input id="wl-logo" class="input mono" value={logoFile} placeholder="logo.svg" spellcheck={false} onChange={e => writeLogo((e.target as HTMLInputElement).value)} />
+          <input id="wl-logo" class="input mono" value={logoDraft} placeholder="logo.svg" spellcheck={false} onInput={e => setLogoDraft((e.target as HTMLInputElement).value)} onChange={e => writeLogo((e.target as HTMLInputElement).value)} />
           <p class="wl-note">A PNG, SVG, JPEG, WebP or GIF file next to the model, at most 512 KB. The build puts it into the HTML file.</p>
         </div>
         <div class="wl-row" data-look="logo-alt">
           <label class="wl-label" for="wl-logo-alt">What the logo says</label>
-          <input id="wl-logo-alt" class="input" value={logoAlt} placeholder="For example the name of the company" disabled={!logoFile} onChange={e => writeAlt((e.target as HTMLInputElement).value)} />
+          <input id="wl-logo-alt" class="input" value={altDraft} placeholder="For example the name of the company" disabled={!logoFile} onInput={e => setAltDraft((e.target as HTMLInputElement).value)} onChange={e => writeAlt((e.target as HTMLInputElement).value)} />
         </div>
       </fieldset>
     </div>
