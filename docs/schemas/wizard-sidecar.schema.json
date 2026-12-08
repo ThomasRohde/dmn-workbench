@@ -224,7 +224,7 @@
                       "description": "Labels for the permitted values of the field, by value. Values that are not listed show as they are.",
                       "type": "object",
                       "additionalProperties": {
-                        "description": "The label for this value, or a map with one or more of \"label\", \"tip\" and \"icon\".",
+                        "description": "The label for this value, or a map with one or more of \"label\", \"description\", \"tip\" and \"icon\".",
                         "anyOf": [
                           {
                             "type": "string"
@@ -234,6 +234,10 @@
                             "properties": {
                               "label": {
                                 "description": "The label for this value.",
+                                "type": "string"
+                              },
+                              "description": {
+                                "description": "A second line under the label, with radio buttons and the displays list, cards and tiles.",
                                 "type": "string"
                               },
                               "tip": {

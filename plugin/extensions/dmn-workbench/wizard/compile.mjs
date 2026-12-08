@@ -17006,7 +17006,8 @@ function buildFormPlan(engine2, model, sidecar) {
         const label = typeof own2 === "string" ? own2 : own2 && typeof own2 === "object" && typeof own2.label === "string" ? own2.label : String(value);
         const tip = own2 && typeof own2 === "object" && typeof own2.tip === "string" && own2.tip ? own2.tip : void 0;
         const icon2 = own2 && typeof own2 === "object" && typeof own2.icon === "string" && own2.icon ? own2.icon : void 0;
-        return { value, label, ...tip ? { tip } : {}, ...icon2 ? { icon: icon2 } : {} };
+        const description2 = own2 && typeof own2 === "object" && typeof own2.description === "string" && own2.description.trim() ? own2.description : void 0;
+        return { value, label, ...description2 ? { description: description2 } : {}, ...tip ? { tip } : {}, ...icon2 ? { icon: icon2 } : {} };
       });
     }
     if (kind === "group" && depth < 12) {
@@ -18107,10 +18108,11 @@ function formShape(d, c) {
               if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
             } else if (isObj5(one)) {
               c.text(one, "label", cp, false);
+              c.text(one, "description", cp, false);
               c.tip(one, cp);
               iconShape(one, cp, c);
-              c.unknownKeys(one, ["label", "tip", "icon"], cp);
-            } else c.error(cp, `A choice must be a label (text) or a map with one or more of "label", "tip" and "icon", but it is ${describe2(one)}.`);
+              c.unknownKeys(one, ["label", "description", "tip", "icon"], cp);
+            } else c.error(cp, `A choice must be a label (text) or a map with one or more of "label", "description", "tip" and "icon", but it is ${describe2(one)}.`);
           }
           const display = c.text(copy, "display", fp, false);
           if (display && !CHOICE_DISPLAYS.includes(display)) c.error(`${fp}.display`, `"${display}" is not a display. Use one of: ${CHOICE_DISPLAYS.join(", ")}.`);

@@ -15,6 +15,9 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the title shows it with `{item}`, `itemLabels` gives its label, and the binding `setMapValue` writes the
   answer into a map by item. The new example `travel-claim` shows it. The check explains the keys and
   bindings that belong to the other contract (`review`, the default).
+- **A description on a form choice**: a choice of a form field can have `description`, a second line under
+  the label, as a guided choice has. It shows with radio buttons and the displays `list`, `cards` and
+  `tiles`. Before, the cards of a form showed only the label.
 - **JSON Schema of the sidecar**: `docs/schemas/wizard-sidecar.schema.json`, also on the web page at
   `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`. An editor with a YAML
   extension (for example VS Code with the YAML extension of Red Hat) gives completion, help on hover and
