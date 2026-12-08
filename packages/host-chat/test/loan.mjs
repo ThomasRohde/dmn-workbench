@@ -26,6 +26,10 @@ try {
   for (const suffix of ['.dmn', '.tests.yaml', '.wizard.yaml']) {
     await copyFile(resolve(root, '../workbench/samples', stem + suffix), join(dir, stem + suffix));
   }
+  // A logo next to the model: the live wizard of the Wizard view shows it from a data address.
+  await writeFile(join(dir, 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#002B45"/></svg>');
+  const sidecarPath = join(dir, stem + '.wizard.yaml');
+  await writeFile(sidecarPath, (await readFile(sidecarPath, 'utf8')) + '\nlook:\n  logo: {file: logo.svg, alt: Practice bank}\n');
   const companionPath = join(dir, stem + '.tests.yaml');
   const companion = (await readFile(companionPath, 'utf8')).replace(/^model:[^\n]*\n/m, '');
   await writeFile(companionPath, companion);
@@ -219,6 +223,11 @@ try {
     const wizard = frame.frameLocator('.wv-frame');
     await wizard.locator('.wz').first().waitFor();
     assert.equal(await frame.locator('.wv-preview .expect-fail').count(), 0);
+    // The server reads the picture files of the sidecar: the preview shows the logo, not its file name.
+    const logo = wizard.locator('.wz-logo img.wz-logo-img').first();
+    await logo.waitFor();
+    assert.match(await logo.getAttribute('src'), /^data:image\/svg\+xml;base64,/);
+    assert.equal(await logo.getAttribute('alt'), 'Practice bank');
     await wizard.locator('[data-action="start"], [data-action="next"]').first().click();
     await wizard.locator('.wz-step, .wz-card').first().waitFor();
     assert.equal(await yaml.getAttribute('contenteditable'), 'true');
