@@ -15413,7 +15413,7 @@ function analyzeTable(model, elementId, options = {}) {
 }
 
 // ../engine/src/index.ts
-var ENGINE_VERSION = "1.8.0";
+var ENGINE_VERSION = "1.9.0";
 
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);
@@ -16827,7 +16827,7 @@ function linksIn(text) {
 }
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.8.0";
+var WIZARD_VERSION = "1.9.0";
 
 // ../wizard/src/submit.ts
 var SUBMIT_TIMEOUT_MIN_MS = 1e3;

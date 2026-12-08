@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-08
+
+This is the third part of the richer wizard look and sidecar: pages for forms.
+
 ### Added
 
 - **Pages of a form**: a step of the sidecar can show more than one input with the new key `inputs`
