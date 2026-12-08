@@ -147,6 +147,11 @@ Phase 5, guided wizards for any model (for version 1.11.0):
    later answers.
 4. `look.layout: conversation`.
 
+Done after 1.10.0: the agents have the information for each key of phases 1 to 5 (skill table "Which key
+for which need", the same table in `docs/wizard-sidecar.md`, the prompt `write_wizard`, the text of
+`get_wizard_sidecar`). A test checks that the description of the format (completion, reference, JSON
+Schema) has each key of the check. Add each new key of phase 5 to the table.
+
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.
 

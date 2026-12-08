@@ -24,6 +24,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   marks wrong values for both modes. "Create sidecar" puts the line
   `# yaml-language-server: $schema=…` at the top of a new sidecar. The workbench makes the schema from the
   same description of the format as its own completion, and a test keeps the file up to date.
+- **Which key for which need**: the skill `wizard-sidecar` and `docs/wizard-sidecar.md` start with a table
+  that gives, for each need of a user, the key and a short example: route parts, tips, a glossary,
+  displays with icons and descriptions, blocks, `showIf`, the look, the language, Submit, the contract
+  `basic` and the line of the JSON Schema. The skill also says the values of `navigation.progress`, the key
+  `language`, the `picture` block and the `description` of a form choice. The prompt "Write the wizard of
+  the model" and the action `get_wizard_sidecar` tell the assistant to use the skill. This is the same in
+  each host (Copilot, the Claude and ChatGPT apps, the desktop app), because they share the skills.
+- `export.submit.timeoutMs` is in the completion of the workbench, the reference of `get_wizard_sidecar`
+  and the JSON Schema. A test now checks that each key that the wizard check knows is in that description.
 
 ### Changed
 

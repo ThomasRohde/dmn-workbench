@@ -34,6 +34,39 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
 
 Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 
+## Which key for which need
+
+Use only the keys that the user needs. Each key is optional, unless the mode says otherwise. Check each
+change with `validate_wizard`.
+
+| The user wants | Key | Short example |
+|---|---|---|
+| A guided wizard for any model | `model.contract: basic` | `bind: {op: setMapValue, field: receipts, keyFrom: question.item}` |
+| Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
+| Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
+| The steps as a bar, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: outline`, `progress: none` |
+| A short explanation for some users | `tip` | `tip: Write it as a decimal number, **0.041** is 4.1 %.` |
+| Words that users may not know | `glossary` | `payee: {text: The person who gets the money., source: Art. 4(9)}` |
+| The help in "?" tips or in a side panel | `look.help` | `help: tips` or, guided only, `help: panel` |
+| Choices as cards, tiles, chips, a bar or a list box | `display`, `icon`, `description` | `display: cards` and `{label: Remote, icon: globe, description: In an app.}` |
+| Many fields on one step, or one input on more steps (form) | `inputs`, `only` | `- {input: Fleet, only: [vehicles]}` |
+| Groups of fields on a long step (form) | `blocks` with `section` | `- {section: Money, fields: [monthly income]}` |
+| A warning, a text, a quote of the policy, a picture | `blocks` with `note`, `text`, `quote`, `picture` | `- {quote: The amount does not exceed EUR 30, source: Art. 16(a)}` |
+| A field only when it applies (form) | `showIf` (FEEL) | `showIf: employment = "Self-employed"` |
+| A brand colour, a dark page, round corners, less room | `look.theme`, `look.density` | `theme: {accent: "#0B5A7A", mode: auto}` |
+| A logo above the title | `look.logo` | `logo: {file: logo.svg, alt: Example Bank}` |
+| One question at a time, or all on one page | `look.layout` | `focus` (phones, kiosks) or `document` (forms to print) |
+| Other words on the buttons and headings | `labels`, `presentation` | `labels: {restart: Start a new check}` |
+| The built-in words in another language | `language` | `en`, `da`, `sv`, `nb` or `de` |
+| The result sent to the page that embeds the wizard | `export.submit` | `submit: {targetOrigin: 'https://example.sharepoint.com', timeoutMs: 20000}` |
+| Completion and help in an editor (VS Code) | The schema line at the top | `# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json` |
+
+The examples in the repository show these keys together: `examples/psd2-sca-exemptions` (guided: parts,
+quotes, cards and icons, a help panel, a glossary), `examples/aws-disaster-recovery` (form, layout
+`document`: sections, notes, tips, `showIf`, tiles), `packages/wizard/examples/travel-claim` (guided,
+contract `basic`, a question for each item) and `packages/wizard/examples/fleet-insurance` (form: sections,
+segments, a glossary, lists).
+
 ## YAML rules
 
 - The file is YAML 1.2. There, `yes` and `no` without quotes are text. A tool that reads YAML 1.1
@@ -72,6 +105,21 @@ A guided sidecar has a contract (`model.contract`): what the intake decision ret
 For a new guided model, use `basic` unless the model reviews designs against checks.
 Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
+`navigation.progress` sets the small text above the question: `parts` (default: the part, and the design),
+`answers` ("3 answers so far"), `model` ("About 4 questions left", from `progress.remaining` of the intake
+decision) or `none`. `navigation.style: none` takes the outline away.
+
+```yaml
+navigation:
+  progress: parts
+  parts:
+    - title: About the report
+      stages: [Scope, Handover, Requirements]
+    - title: Designs
+      stages: [Designs]
+      repeat:
+        title: '{kind}'
+```
 
 Put a short explanation that only some users need in `tip`: a "?" button next to a question, a choice, a
 result, a step or a field opens it. Keep `help` for what every user must read. A tip can use **bold**,
@@ -93,7 +141,8 @@ with more answers), `segments` (2 to 4 short labels, one answer, such as Yes / N
 `dropdown` (many choices). Keep `list` (the default) for long labels. `icon` on a choice is the name of a
 built-in icon (`globe`, `card`, `contactless`, `bank`, `person`, `team`, `building`, `shield`, `document`,
 `calendar` and more; the check lists them all), or a picture file next to the sidecar (`icons/team.svg`).
-Segments and dropdown show no tip, icon or description.
+Segments and dropdown show no tip, icon or description. A choice of a guided question and of a form field
+can have `description`: a second line under the label (with radio buttons, `list`, `cards` and `tiles`).
 
 Pictures: `look.logo: logo.svg` (or `{file, alt}`) shows a logo above the title, and a block
 `picture: images/process.png` with `alt` (necessary: what the picture shows) and `caption` shows a picture
@@ -108,6 +157,9 @@ text on it must have a contrast of 4.5 to 1, so use a dark or middle colour), `s
 fonts). `look.density: compact` gives less room, for long forms. Keep the default look unless the user
 asks for a brand colour or a dark page.
 
+`language` sets the language of the built-in words (buttons, headings, hints): `en` (default), `da`, `sv`,
+`nb` or `de`. Write the texts of the sidecar in the same language. `labels` changes one built-in word.
+
 `look.layout` sets the layout: `card` (default), `focus` (one question, large, in the middle, with the
 route behind a button; for phones and kiosks) or `document` (all parts on one long page, a part that is
 done folds to one line; for forms that people print). Use `focus` or `document` only when the user says
@@ -118,6 +170,7 @@ where the wizard runs or how it is used. The help panel is only for `card`.
 A good form sidecar for the sample model `loan-pre-approval.dmn`:
 
 ```yaml
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 schemaVersion: 1
 mode: form
 contentVersion: '1.0'
@@ -217,7 +270,7 @@ not apply; the business rules stay in the model. Make sure the model works when 
 
 `blocks` is a list. Each block has one of these keys: `section` (a heading, with `fields`: the
 fields under it), `note` (a short text in a box, with `tone`: `info`, `caution` or `positive`), `text`,
-or `quote` (with `source`). Use a section to put the fields of a long step in groups that the user
+`quote` (with `source`) or `picture` (a file, with `alt` and `caption`). Use a section to put the fields of a long step in groups that the user
 knows, a note for a warning before the fields, and a quote for the words of the policy. A section takes
 fields of the first level of the input (`address`, not `address.city`); on a step with `inputs` the name
 starts with the name of the input. A field is in one section only. The fields that no section names
@@ -227,6 +280,7 @@ come after the blocks. A guided question can have `note`, `text` and `quote` blo
 A form with more than 5 steps shows its steps at the left of the card (the outline) and not as a bar.
 The outline lists the sections of the step on the page, so give a long step sections with clear names.
 `navigation.style` can choose `steps` (the bar), `outline` or `none`; leave it out to get the default.
+`navigation.progress: none` takes "Step 2 of 3" away.
 
 ```yaml
 steps:

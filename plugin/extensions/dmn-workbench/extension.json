@@ -938,7 +938,7 @@
         },
         {
           "name": "get_wizard_sidecar",
-          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. A model without a sidecar still gives a form wizard."
+          "description": "[Explain] Returns the wizard of the open model: the text of its YAML sidecar (<name>.wizard.yaml, with unsaved changes), the mode (form: the steps come from the input data; guided: an intake decision of the model drives the questions), the problems of the check, the names in the model that a sidecar can refer to, and a short reference of the sidecar format. Call it before you write or change a sidecar. The skill wizard-sidecar says which key to use for what the user wants (route parts, tips, a glossary, displays and icons, blocks, showIf, the look, the language, Submit, the contract basic). A model without a sidecar still gives a form wizard."
         },
         {
           "name": "validate_wizard",
