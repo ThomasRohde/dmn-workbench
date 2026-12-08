@@ -59,8 +59,8 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 | A yes-no answer, or a number, a date or a text that the user writes | `control: yesno`, `number`, `date`, `text` | Guided | [Typed answers](#typed-answers-yesno-number-date-and-text) |
 | Clear names for the parts of the route outline | `navigation.parts`, `repeat.title` | Guided | [navigation](#navigation) |
 | The designs so far as cards, with a warning before a change removes answers | `repeat.display: hub` | Guided | [The hub](#the-hub-repeatdisplay-hub) |
-| Another text above the question | `navigation.progress` | Both | [navigation](#navigation), [The outline of a long form](#the-outline-of-a-long-form) |
-| The steps as a bar, at the left, or not at all | `navigation.style` | Form | [The outline of a long form](#the-outline-of-a-long-form) |
+| Another text above the question | `navigation.progress` | Both | [navigation](#navigation), [The steps of a form](#the-steps-of-a-form-navigationstyle) |
+| The steps as tabs, columns, tiles, at the left, or not at all | `navigation.style` | Form | [The steps of a form](#the-steps-of-a-form-navigationstyle) |
 | More inputs on one step, or one input on more steps | `inputs`, `only` | Form | [steps](#steps) |
 | A short explanation that only some users need | `tip` | Both | ["?" tips](#-tips) |
 | Words that users may not know | `glossary` | Both | [Glossary](#glossary) |
@@ -191,7 +191,7 @@ labels:
 | `record` | Map | The record that the user can copy, download or print. | See below. |
 | `export` | Map | The export actions. | No Print button. |
 | `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
-| `navigation` | Map | `style`: `steps` (the step bar), `outline` (the steps at the left) or `none` (in the document layout: no lines for the steps to come). `progress`: `steps` ("Step 2 of 3") or `none`. See [The outline of a long form](#the-outline-of-a-long-form). | `steps` and `steps`. A form with more than 5 steps has `outline`. |
+| `navigation` | Map | `style`: `tabs`, `columns`, `overview`, `outline` or `none` (in the document layout: no rows for the steps to come). `progress`: `steps` ("Step 2 of 3") or `none`. See [The steps of a form](#the-steps-of-a-form-navigationstyle). | `tabs` and `steps`. |
 | `glossary` | Map | Terms and what they mean. See [Glossary](#glossary). | None. |
 | `look` | Map | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp). | `inline`. |
 
@@ -262,19 +262,30 @@ steps:
     only: [drivers]
 ```
 
-#### The outline of a long form
+#### The steps of a form: `navigation.style`
 
-A form with more than 5 steps shows its steps at the left of the card (the outline), and not as a bar above it.
-Set `navigation.style` to choose: `steps` (the bar), `outline`, or `none`.
+`navigation.style` sets how the steps of a form show in the card layout. Each style uses the width of the page.
+
+| Value | What it does | Good for |
+|---|---|---|
+| `tabs` (default) | The steps are tabs across the width, above the card. A tab that is done shows what was entered (one line, two in a wizard of 1080 pixels or more), and a click goes back to that step. The last tab is the result. The card is up to 1120 pixels wide. From 480 to 719 pixels, or when a tab would get less than 110 pixels, the tabs scroll sideways and the tab of the page stays in view. | Most forms, with any number of steps. |
+| `columns` | Each step is a column. The step on the page is the wide column with the card. A step that is done is a column of 200 pixels with what was entered (5 answers, then "3 more"), and a click goes back to it. A step to come is a narrow column with its title. The page is up to 1440 pixels wide. The card keeps 600 pixels or more: first the steps to come fold to thin bars with the title written upwards, then the oldest steps that are done. Less than 720 pixels, or when the thin bars leave less than 360 pixels for the card (many steps): the steps are rows above and below the card, as in the document layout. | Forms of 3 to 6 steps where a later step uses what an earlier step gave. The check gives a warning from 8 steps. |
+| `overview` | After Start, a page shows all steps as tiles, with their state ("Done", "Up next", "Not started") and what was entered or what the step needs. A click opens the step. Next goes to the next step that is not done, or to the result when all are done. A bar above the step and "All steps" (in place of Back) go back to the tiles. "Show the result" is on when each step is done. A step is done when Next accepted it, or when it has values and no problems. 3 tiles in a row from 1080 pixels, 2 from 720 pixels, 1 below that. | Forms whose steps do not depend on one another, and that more people fill in, in any order. |
+| `outline` | The steps at the left of the card, with what was entered and the sections of the step on the page. See below. | Long steps with sections. |
+| `none` | No steps. "Your answers so far" is under the card. | Forms of one or two steps. |
+
+`steps` (the bar of names of earlier versions) is no longer a style: the check gives an error that names `tabs`.
+
+In a wizard less than 480 pixels wide, `tabs`, `columns` and `outline` are one button above the card (see [Narrow wizards](#narrow-wizards)); `overview` keeps its bar. In the focus layout, each style except `none` is the button in the header, and `overview` keeps its tiles. In the document layout the steps are in the page: there `none` takes away the rows of the steps to come, and the other styles have no effect.
+
+The outline (`navigation.style: outline`):
 
 - Each step that is done shows what was entered. A click goes back to that step.
 - The step on the page lists its sections (see [Blocks on a page](#blocks-on-a-page)). A click goes to the section.
   A section with `showIf` is in the list only while it shows.
 - The last line is the result.
 - On a screen less than 960 pixels wide, the outline is a closed button above the card. In a wizard less than 480 pixels wide, it is one button that opens the outline from the bottom (see [Narrow wizards](#narrow-wizards)).
-- With the outline, the page does not show the list "Your answers so far": the outline shows the same.
 - `navigation.progress: none` removes "Step 2 of 3" from the title of the step and from the outline.
-- In the document layout (`look.layout: document`), the steps are in the page. There, `none` takes away the lines of the steps to come, and `steps` and `outline` have no effect. See [The layout](#the-layout-looklayout).
 
 ```yaml
 navigation:
@@ -1284,8 +1295,8 @@ look:
 
 | Value | Guided mode | Form mode | For |
 |---|---|---|---|
-| `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the step bar, or the outline at the left (`navigation.style`), and "Your answers so far" under the card. | Most wizards. |
-| `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. No step bar and no "Your answers so far": the button in the header opens the outline of the steps. | Phones, tablets and kiosks. |
+| `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the steps as tabs, columns, tiles or an outline at the left (`navigation.style`). | Most wizards. |
+| `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. The button in the header opens the outline of the steps (with `overview`, the tiles stay). | Phones, tablets and kiosks. |
 | `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page, up to 1120 pixels wide. A step that is done is a row with its title, what was entered and "Change"; a click goes back to it. In a wizard less than 720 pixels wide, what was entered is under the title. The step where the user is holds the card. Each step that follows is a row with its title and what it needs (its `intro`, or the names of its fields, in two lines at most); `navigation.style: none` takes these rows away. | Forms that people print, or read from top to bottom. |
 | `conversation` | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does. | Not for forms: a form shows as with `card`, and the check gives a warning. | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
 

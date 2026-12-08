@@ -156,4 +156,13 @@ export const de: Labels = {
   removesItems: 'Sie entfernt auch {items}.',
   removeGoOn: 'Ändern und entfernen',
   removeKeep: 'Meine Antworten behalten',
+  allSteps: 'Alle Schritte',
+  stepDone: 'Fertig',
+  stepUpNext: 'Als Nächstes',
+  stepNotStarted: 'Nicht begonnen',
+  fillIn: 'Ausfüllen',
+  overviewLead: 'Füllen Sie die Schritte in beliebiger Reihenfolge aus. {done} von {count} fertig.',
+  oneStepToGo: 'Noch ein Schritt. Die Schaltfläche ist aktiv, wenn jeder Schritt fertig ist.',
+  stepsToGo: 'Noch {count} Schritte. Die Schaltfläche ist aktiv, wenn jeder Schritt fertig ist.',
+  allStepsDone: 'Alle Schritte sind fertig.',
 };

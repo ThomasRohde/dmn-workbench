@@ -129,7 +129,7 @@ const look = (guided: boolean): KeyNode =>
   map('How the page looks. All keys are optional.', {
     layout: guided
       ? text('How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.', { values: ['card', 'focus', 'document', 'conversation'] })
-      : text('How the page is laid out. card (default): a card, with the step bar or the outline. focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).', { values: ['card', 'focus', 'document'] }),
+      : text('How the page is laid out. card (default): a card, with the steps as navigation.style says (tabs, columns, overview, outline or none). focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).', { values: ['card', 'focus', 'document'] }),
     help: guided
       ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card when the wizard is 1280 pixels wide or more; a narrower wizard shows them as inline.', { values: ['inline', 'tips', 'panel'] })
       : text('Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its "?" tip; a format hint stays under the field.', { values: ['inline', 'tips'] }),
@@ -245,8 +245,8 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
   labels,
   glossary,
   look: look(false),
-  navigation: map('The step bar or the outline, and the text "Step 2 of 3". Both keys are optional.', {
-    style: text('steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither; in the document layout, none takes away the lines of the steps to come. Default: steps, and outline for a form with more than 5 steps.', { values: ['steps', 'outline', 'none'] }),
+  navigation: map('How the steps show, and the text "Step 2 of 3". Both keys are optional.', {
+    style: text('tabs (default): the steps as tabs above the card, with what was entered. columns: each step is a column, the step on the page is the wide one, and a step that is done shows its answers (for 3 to 6 steps where a later step uses an earlier one). overview: all steps as tiles on a first page, done in any order; "Show the result" is on when each step is done. outline: the steps at the left, with what was entered and the sections of the page. none: no steps; "Your answers so far" is under the card; in the document layout, none takes away the rows of the steps to come. A wizard less than 480 pixels wide has one button that opens the steps from the bottom.', { values: ['tabs', 'columns', 'overview', 'outline', 'none'] }),
     progress: text('steps (default): "Step 2 of 3" above the title of a step. none: no text.', { values: ['steps', 'none'] }),
   }),
 });

@@ -6,7 +6,7 @@
  * one place of truth: undo, save and the check work as for a change that is typed.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { LONG_FORM_STEPS, accentProblem, contrast, languageOf, parseHex } from '@dmn-workbench/wizard';
+import { accentProblem, contrast, languageOf, parseHex } from '@dmn-workbench/wizard';
 import { looseData } from '../wizard/complete';
 import { hasPrint, keyValue, lookProblem, lookValue, setKey, setLook, setPrint } from '../wizard/look-edit';
 
@@ -31,13 +31,15 @@ const SURFACES: Option[] = [['sand', 'Sand'], ['white', 'White']];
 const LANGUAGE_NAMES: Option[] = [['en', 'English'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['de', 'Deutsch']];
 const PRINT: Option[] = [['off', 'No'], ['on', 'Yes']];
 // navigation.style: what each layout can do with it
-const FORM_STYLES: Option[] = [['steps', 'A bar above'], ['outline', 'At the left'], ['none', 'None']];
+const FORM_STYLES: Option[] = [['tabs', 'Tabs'], ['columns', 'Columns'], ['overview', 'Overview'], ['outline', 'At the left'], ['none', 'None']];
 const FORM_STYLE_NOTE: Record<string, string> = {
-  steps: 'The names of the steps in a bar above the card.',
-  outline: 'The steps at the left, with what was entered. On a narrow screen, they are behind a button above the card.',
-  none: 'No bar and no list at the left. "Your answers so far" is under the card.',
+  tabs: 'The steps as tabs above the card. A tab that is done shows what was entered. For most forms.',
+  columns: 'Each step is a column, and the card is the wide one. A step that is done shows its answers. For 3 to 6 steps where a later step uses an earlier one.',
+  overview: 'All steps as tiles on a first page, done in any order. "Show the result" is on when each step is done. For steps that do not depend on one another.',
+  outline: 'The steps at the left, with what was entered and the sections of the step. For long steps with sections.',
+  none: 'No steps. "Your answers so far" is under the card.',
 };
-const BUTTON_STYLES: Option[] = [['button', 'Behind a button'], ['none', 'None']];
+const FOCUS_FORM_STYLES: Option[] = [['button', 'Behind a button'], ['overview', 'Overview'], ['none', 'None']];
 const DOCUMENT_STYLES: Option[] = [['page', 'All steps'], ['none', 'Up to this step']];
 const GUIDED_STYLES: Option[] = [['outline', 'At the left'], ['none', 'None']];
 const FOCUS_GUIDED_STYLES: Option[] = [['outline', 'Behind a button'], ['none', 'None']];
@@ -102,15 +104,18 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
   const styleRow = (() => {
     const label = mode === 'form' ? 'Steps' : 'Route outline';
     if (mode === 'form' && shownLayout === 'card') {
-      // a long form has the outline by default
-      const fallback = (formSteps ?? 0) > LONG_FORM_STEPS ? 'outline' : 'steps';
-      const current = style ?? fallback;
-      return { label, options: FORM_STYLES, value: current, onPick: (v: string) => setStyle(v === fallback ? undefined : v), note: FORM_STYLE_NOTE[current] ?? `"${current}" is not a style.` };
+      const current = style ?? 'tabs';
+      const many = (formSteps ?? 0) >= 8 && current === 'columns' ? ` This form has ${formSteps} steps: most columns are thin bars.` : '';
+      return { label, options: FORM_STYLES, value: current, onPick: (v: string) => setStyle(v === 'tabs' ? undefined : v), note: (FORM_STYLE_NOTE[current] ?? `"${current}" is not a style.`) + many };
+    }
+    if (mode === 'form' && shownLayout === 'focus') {
+      const current = style === 'none' || style === 'overview' ? style : 'button';
+      // "Behind a button" keeps tabs, columns or outline as they are: they all show as the button in the focus layout
+      return { label, options: FOCUS_FORM_STYLES, value: current, onPick: (v: string) => (v === 'button' ? (style === 'none' || style === 'overview' ? setStyle(undefined) : undefined) : setStyle(v)), note: current === 'none' ? 'No button for the steps in the header.' : current === 'overview' ? 'All steps as tiles on a first page, done in any order. The steps are also behind a button in the header.' : 'The steps are behind a button in the header.' };
     }
     if (shownLayout === 'focus') {
-      const options = mode === 'form' ? BUTTON_STYLES : FOCUS_GUIDED_STYLES;
-      const current = style === 'none' ? 'none' : options[0][0];
-      return { label, options, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : mode === 'form' ? 'The steps are behind a button in the header.' : 'The route is behind a button in the header.' };
+      const current = style === 'none' ? 'none' : 'outline';
+      return { label, options: FOCUS_GUIDED_STYLES, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : 'The route is behind a button in the header.' };
     }
     if (mode === 'form' && shownLayout === 'document') {
       const current = style === 'none' ? 'none' : 'page';
