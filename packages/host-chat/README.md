@@ -10,6 +10,8 @@ You need Node.js 22.12 or newer: the plugin server runs with `node`. The reposit
 
 **In the app.** Open **Customize**, then **Plugins**. Select **Add** and **Add a marketplace**. In **Source**, type `ThomasRohde/dmn-workbench`. Leave **Git ref** empty (the default branch) and select **Add marketplace**. On the tab **Personal**, the group **DMN Workbench** shows the plugin. Install it with **+** if it is not installed. Then select **Open plugin**, or **DMN Workbench** in the sidebar.
 
+If the app says that the marketplace `dmn-workbench` "is already added from a different source" (for example from another Git ref), remove it first: **Settings**, **Plugins**, the tab **Marketplace**, the bin icon on **DMN Workbench**. Then add it again.
+
 **With the Codex CLI:**
 
 ```sh
@@ -49,6 +51,12 @@ codex plugin add dmn-workbench@dmn-workbench
 Do the second command too: `marketplace add` alone changes the source, but the old version stays installed and runs until you install again. `codex plugin marketplace remove dmn-workbench` does not remove the installed plugin either.
 
 Your models stay where they are. **Recent models** and the practice copy of the loan example also stay: they are in `~/.dmn-workbench/chatgpt`, not in the plugin. After the switch, updates come from GitHub, and you can delete the folder of the ZIP. `codex plugin list` shows the source of the installed plugin: after the switch it is in `~/.codex/.tmp/marketplaces/dmn-workbench/codex-plugin`.
+
+## Remove the plugin
+
+**In the app.** Open **Settings**, **Plugins**, the tab **Marketplace**. Select the bin icon on **DMN Workbench**, then **Uninstall & remove**. Your models, **Recent models** and the practice copy of the loan example stay.
+
+**Windows, version 1.12.0 or older:** while the plugin runs, the app cannot remove its folder. Then **Uninstall** and the removal of the marketplace fail ("Failed to uninstall plugin"), and an **Upgrade** keeps the folder of the old version in the Codex cache. Quit the app, start it again, and remove the plugin before you open the workbench. From version 1.12.1 the plugin does not keep its folder.
 
 ## Install from a release ZIP
 
