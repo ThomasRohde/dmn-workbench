@@ -11,6 +11,7 @@ import { captureState, restoreState, type RestoreOutcome, type WizardState } fro
 import { engineWithImports, type WizardImports } from './imports';
 import { useSystemFormats } from './format';
 import { applyLook } from './theme';
+import { cleanImages } from './images';
 import { languageOf, modeOf, type EngineApi, type EngineModel, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
@@ -28,6 +29,11 @@ export interface MountOptions {
   now?: () => Date;
   /** Answers to start with: what `state()` of an earlier wizard gave. What no longer fits is dropped. */
   restore?: WizardState | null;
+  /**
+   * The picture files that the sidecar names (logo, pictures, icons), by file name, as data addresses of
+   * pictures. A file that is not here shows as a box with its name (for a preview that cannot read it).
+   */
+  images?: Record<string, string> | null;
   /**
    * Form mode: example values by input name, for the button "Use example values". The workbench
    * passes the selected test case: `{ name: case.name, values: case.inputs }`. Ignored in guided mode.
@@ -58,6 +64,9 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   const engine = engineWithImports(options.engine, options.imports);
   const meta = options.meta ?? {};
   const now = options.now ?? (() => new Date());
+  // only data addresses of pictures go into the page
+  const pictures = cleanImages(options.images);
+  const images = (file: string) => (Object.prototype.hasOwnProperty.call(pictures, file) ? pictures[file]! : null);
   const root = container.ownerDocument.createElement('div');
   root.className = `wz wz-mode-${mode}`;
   // the theme and the density of `look`
@@ -78,7 +87,7 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
     wizard = guided;
     restored = restoreState(guided, options.restore);
     record = () => guidedRecord(guided, { meta, date: now() });
-    stop = renderGuided(root, guided, { meta, now, engine, ...(model ? { model } : {}) });
+    stop = renderGuided(root, guided, { meta, now, engine, images, ...(model ? { model } : {}) });
   } else {
     const form = createFormWizard(engine, options.dmnXml, (options.sidecar ?? null) as FormSidecar | null);
     wizard = form;
@@ -86,7 +95,7 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
     if (options.example) form.setExample(options.example);
     setExample = (example) => form.setExample(example);
     record = () => formRecord(form, { meta, date: now() });
-    stop = renderForm(root, form, { meta, now });
+    stop = renderForm(root, form, { meta, now, images });
   }
   return {
     mode,

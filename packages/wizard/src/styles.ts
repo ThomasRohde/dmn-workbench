@@ -46,6 +46,9 @@ const BASE_CSS = /* css */ `
 /* ------------------------------------------------------------ header */
 .wz-top { max-width: 1120px; margin: 0 auto; padding: 20px 0 16px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; }
 .wz-top-text { min-width: 0; flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.wz-logo { display: block; margin-bottom: 8px; line-height: 0; }
+.wz-logo-img { display: block; width: auto; height: 32px; max-width: 160px; object-fit: contain; object-position: left center; }
+.wz-logo .wz-img-missing { line-height: 16px; }
 .wz-app-title { font-size: 18px; line-height: 28px; font-weight: 700; color: var(--wz-navy-500); letter-spacing: -0.005em; }
 .wz-disclaimer { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
 .wz-disclaimer .wz-icon { margin-top: 2px; color: var(--wz-navy-300); }
@@ -344,6 +347,11 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-quote blockquote { margin: 0; color: var(--wz-n-600); font-size: 15px; line-height: 22px; font-style: italic; }
 .wz-quote figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
 .wz-quote figcaption::before { content: '— '; }
+.wz-picture { margin: 0; }
+.wz-picture-img { display: block; max-width: 100%; height: auto; max-height: 480px; border-radius: var(--wz-r-box); }
+.wz-picture figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
+.wz-img-missing { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px dashed var(--wz-n-300); border-radius: var(--wz-r-ctl); color: var(--wz-n-600); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.wz-icon-img { display: block; object-fit: contain; }
 .wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }

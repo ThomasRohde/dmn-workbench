@@ -27,6 +27,7 @@ import { linksIn } from './md';
 import { DENSITIES, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
+import { imageNameProblem, isImageFile } from './images';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
@@ -165,7 +166,7 @@ class Check {
 
   /**
    * The blocks of a form step or of a guided question. Each block is a map with one kind key: `section`
-   * (form steps), `note`, `text` or `quote`. Guided blocks can have `place`.
+   * (form steps), `note`, `text`, `quote` or `picture`. Guided blocks can have `place`.
    */
   blocks(o: Obj, path: string, form: boolean) {
     if (!has(o, 'blocks')) return;
@@ -179,7 +180,7 @@ class Check {
       if (!found.length) return this.error(bp, `A block needs one of the keys ${kinds.join(', ')}.`);
       if (found.length > 1) return this.error(bp, `A block has one of the keys ${kinds.join(', ')}, but this one has ${found.join(' and ')}. Make a block for each.`);
       const kind = found[0];
-      if (kind === 'section' && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text" or "quote" here.');
+      if (kind === 'section' && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text", "quote" or "picture" here.');
       if (kind === 'section') {
         this.text(b, 'section', bp);
         const fields = this.textList(b, 'fields', bp, false);
@@ -189,6 +190,13 @@ class Check {
       } else if (kind === 'quote') {
         this.rich(b, 'quote', bp);
         this.text(b, 'source', bp, false);
+      } else if (kind === 'picture') {
+        const file = this.text(b, 'picture', bp);
+        const problem = file === undefined ? null : imageNameProblem(file);
+        if (problem) this.error(`${bp}.picture`, problem);
+        if (!has(b, 'alt')) this.error(`${bp}.alt`, 'A picture needs "alt": a short text that says what the picture shows, for people who cannot see it.');
+        else this.text(b, 'alt', bp);
+        this.text(b, 'caption', bp, false);
       } else this.rich(b, kind, bp);
       if (kind === 'note' && has(b, 'tone') && !NOTE_TONES.includes(b.tone as NoteTone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(', ')}.`);
       // a guided question places its blocks; a form step can hide a block with a condition
@@ -388,13 +396,31 @@ const HELP_PLACES = ['inline', 'tips', 'panel'];
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['help', 'density', 'theme'], 'look');
+  c.unknownKeys(look, ['help', 'density', 'theme', 'logo'], 'look');
   const help = c.text(look, 'help', 'look', false);
   if (help && !HELP_PLACES.includes(help)) c.error('look.help', `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === 'panel' && !guided) c.warn('look.help', 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
   const density = c.text(look, 'density', 'look', false);
   if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);
   themeShape(look, c);
+  logoShape(look, c);
+}
+
+/** `look.logo`: a picture file next to the sidecar, or a map with `file` and `alt`. */
+function logoShape(look: Obj, c: Check) {
+  if (!has(look, 'logo')) return;
+  const logo = look.logo;
+  let file: string | undefined;
+  let path = 'look.logo';
+  if (typeof logo === 'string') file = c.text(look, 'logo', 'look');
+  else if (isObj(logo)) {
+    path = 'look.logo.file';
+    file = c.text(logo, 'file', 'look.logo');
+    c.text(logo, 'alt', 'look.logo', false);
+    c.unknownKeys(logo, ['file', 'alt'], 'look.logo');
+  } else return c.error('look.logo', `"logo" must be a picture file next to the sidecar, for example logo.svg, or a map with "file" and "alt", but it is ${describe(logo)}.`);
+  const problem = file === undefined ? null : imageNameProblem(file);
+  if (problem) c.error(path, problem);
 }
 
 /** `look.theme`: mode, accent (with the contrast check), surface, corners and font names. */
@@ -623,10 +649,14 @@ function choiceShape(choice: unknown, path: string, c: Check) {
   c.unknownKeys(choice, ['label', 'description', 'tip', 'icon', 'value', 'bind'], path);
 }
 
-/** `icon` of a choice: the name of a built-in icon. */
+/** `icon` of a choice: the name of a built-in icon, or a picture file next to the sidecar. */
 function iconShape(choice: Obj, path: string, c: Check) {
   const name = c.text(choice, 'icon', path, false);
-  if (name !== undefined && !isIconName(name)) c.error(`${path}.icon`, `"${name}" is not a built-in icon. The icons are: ${ICON_NAMES.join(', ')}.`);
+  if (name === undefined) return;
+  if (isImageFile(name)) {
+    const problem = imageNameProblem(name);
+    if (problem) c.error(`${path}.icon`, problem);
+  } else if (!isIconName(name)) c.error(`${path}.icon`, `"${name}" is not a built-in icon or a picture file (.png, .svg, .jpg, .webp or .gif). The icons are: ${ICON_NAMES.join(', ')}.`);
 }
 
 /**

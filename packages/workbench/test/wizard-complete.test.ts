@@ -48,9 +48,10 @@ describe('completion and help in the sidecar editor', () => {
 
   it('blocks: the kind keys, and the fields of a section', () => {
     const step = 'steps:\n  - input: Applicant\n    blocks:\n';
-    expect(offer(step + '      - |')).toEqual(['section', 'fields', 'note', 'tone', 'text', 'quote', 'source', 'showIf']);
+    expect(offer(step + '      - |')).toEqual(['section', 'fields', 'note', 'tone', 'text', 'quote', 'source', 'picture', 'alt', 'caption', 'showIf']);
     // a block has one kind: a note takes "tone" and no other kind key
     expect(offer(step + '      - note: Read this\n        |')).toEqual(['tone', 'showIf']);
+    expect(offer(step + '      - picture: flow.png\n        |')).toEqual(['alt', 'caption', 'showIf']);
     expect(offer(step + '      - section: You\n        |')).toEqual(['fields', 'showIf']);
     expect(offer(step + '      - note: x\n        tone: |')).toEqual(['info', 'caution', 'positive']);
     // fields of the first level, each in one section of the step
@@ -79,7 +80,7 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('steps:\n  - input: People\n    only: [|', people)).toEqual([]);
     // a question has no sections, and can place its blocks
     const report = modelOf('example-report-delivery.dmn');
-    expect(offer('model:\n  intakeDecision: reportIntake\nquestions:\n  q1:\n    blocks:\n      - |', report)).toEqual(['note', 'tone', 'text', 'quote', 'source', 'place']);
+    expect(offer('model:\n  intakeDecision: reportIntake\nquestions:\n  q1:\n    blocks:\n      - |', report)).toEqual(['note', 'tone', 'text', 'quote', 'source', 'picture', 'alt', 'caption', 'place']);
   });
 
   it('writes a key so that typing can go on', () => {

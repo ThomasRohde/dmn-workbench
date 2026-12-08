@@ -23,7 +23,16 @@ export interface WizardBuilder {
    * `html` is the text of the built file as it is on disk now. Undefined for a file with inline scripts.
    */
   inlineCopy(fullPath: string, html: string | Uint8Array): string | undefined;
+  /**
+   * For the preview of the Wizard view: the picture files (logo, pictures, icons) that the sidecar of the model
+   * names, as data addresses by name. Only files next to the model (or in a folder below it) that are pictures.
+   * A file that cannot be used is left out: the preview shows its name.
+   */
+  images(root: string, relativeModel: unknown, files: unknown): Promise<{ images: Record<string, string> }>;
 }
+
+/** At most this many picture names in one request of the preview. */
+const MAX_PREVIEW_IMAGES = 64;
 
 export interface BuildOptions {
   /** True: look for imported models in the folder `root` only, not in its subfolders. */
@@ -129,5 +138,16 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
     };
   }
 
-  return { compilerPath, build, inlineCopy };
+  async function images(root: string, relativeModel: unknown, files: unknown) {
+    if (!Array.isArray(files) || files.length > MAX_PREVIEW_IMAGES || files.some(f => typeof f !== 'string' || f.length > 300)) throw fail(400, `"files" must be a list of at most ${MAX_PREVIEW_IMAGES} file names.`);
+    const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: '.dmn' });
+    const { readImageFiles } = await loadCompiler();
+    // an older compiler cannot read pictures: the preview shows the names
+    if (typeof readImageFiles !== 'function') return { images: {} };
+    const names = [...new Set(files as string[])];
+    const read = readImageFiles(names.map(file => ({ path: file, file })), { folder: dirname(model) });
+    return { images: read.images as Record<string, string> };
+  }
+
+  return { compilerPath, build, inlineCopy, images };
 }

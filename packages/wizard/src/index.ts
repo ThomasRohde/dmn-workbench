@@ -72,5 +72,7 @@ export { applyLook, lookClasses, themeVariables, pageCss, accentProblem, contras
 // The displays of choices and the built-in icons
 export { CHOICE_DISPLAYS, choiceDisplay, displayMisfit } from './choices';
 export { ICON_NAMES, isIconName } from './icons';
+// Picture files of the sidecar: the logo, the picture blocks and the icons that are files
+export { IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGES_BYTES, imagesOf, isImageFile, imageNameProblem, logoOf, type ImageRef } from './images';
 
 export { WIZARD_VERSION } from './version';

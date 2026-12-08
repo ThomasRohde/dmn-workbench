@@ -865,6 +865,7 @@ Rules:
 | `note` | Both | A short text in a box with an icon. | `tone`: `info` (default, blue), `caution` (amber) or `positive` (green). |
 | `text` | Both | A text on the page. | |
 | `quote` | Both | A quote, for example from the policy that the wizard follows. | `source`: where the quote comes from. It shows under the quote. |
+| `picture` | Both | A picture file next to the sidecar, for example a process drawing. See [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files). | `alt` (necessary): what the picture shows, for people who cannot see it. `caption`: a line under the picture. |
 
 On a guided question, each block can have `place`: `above` (default) puts it above the options, `below` puts it below them. A question has no sections: it shows its options.
 
@@ -906,6 +907,35 @@ questions:
       - note: Not sure? Ask the data protection officer.
         place: below
 ```
+
+## Pictures and a logo: `picture`, `look.logo` and icon files
+
+A wizard can show picture files that are next to the sidecar: a logo above the title, a picture block on a page, and an icon of a choice that is a file and not a built-in icon.
+
+```yaml
+look:
+  logo: logo.svg                      # or {file: logo.svg, alt: Example Bank}
+steps:
+  - input: Applicant
+    blocks:
+      - picture: images/process.png
+        alt: The loan process in four steps, from the request to the answer
+        caption: How we decide on a loan
+    fields:
+      employment:
+        display: tiles
+        choices:
+          Employed: {label: Employed, icon: icons/office.svg}
+```
+
+- A file name is a path from the folder of the sidecar: `logo.svg` or `images/logo.svg`. No drive, no address, no `..` and no `\`. A link that leads out of the folder is refused.
+- The files can be PNG, SVG, JPEG, WebP or GIF, at most 512 KB each and 2 MB together. The build looks at the content too: a file whose content is not the kind of its extension is refused.
+- The build puts each file into the HTML file as a data address. So the wizard still needs no network and no other files. A larger picture makes the file larger by about a third more than the picture.
+- `look.logo` shows 32 pixels high, at most 160 pixels wide, above the title. Without `alt` it is decoration, and a screen reader skips it. Give `alt` when the logo says something that the title does not, for example the name of the company.
+- A `picture` block shows the picture as wide as the page or less, at most 480 pixels high. `alt` is necessary.
+- An icon that is a file shows at the size of a built-in icon in that display, with the same place. Use a square picture.
+- The Wizard view of the workbench reads the files from the folder of the model. The preview of a chat app (ChatGPT or Claude) does not read them: it shows the file name in a box. The built file has the pictures.
+- The decision record and the Submit message do not contain the pictures.
 
 ## Show a field only when it applies: `showIf`
 
@@ -995,7 +1025,7 @@ steps:
 - The keyboard works as before: Tab goes to the choices, and the arrow keys move between them (also Left and Right).
 - With `segments` and `dropdown` the check warns about a `tip`, an `icon` or a `description` of a choice: the display has no room for them. With `chips` it warns about a `description`.
 
-An `icon` is the name of a built-in line icon. The icons are in the wizard file: no icon files and no network. The icon shows before the label in `list` and `chips`, above it in `cards` and larger in `tiles`. Another name is an error. The icons are:
+An `icon` is the name of a built-in line icon, or a picture file next to the sidecar (see [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files)). The built-in icons are in the wizard file: no icon files and no network. The icon shows before the label in `list` and `chips`, above it in `cards` and larger in `tiles`. Another name is an error. The icons are:
 
 `person`, `team`, `id-card`, `building`, `bank`, `home`, `store`, `location`, `globe`, `card`, `contactless`, `banknote`, `coins`, `transfer`, `receipt`, `percent`, `tag`, `chart`, `trend-up`, `trend-down`, `phone`, `laptop`, `kiosk`, `mail`, `chat`, `link`, `cloud`, `database`, `robot`, `upload`, `lock`, `unlock`, `shield`, `shield-check`, `key`, `eye`, `search`, `scale`, `clipboard`, `check-circle`, `cross-circle`, `question-circle`, `alert`, `warning`, `ban`, `flag`, `document`, `folder`, `calendar`, `lightning`, `truck`, `car`, `heart`, `leaf`, `sliders`, `chevron`, `back`, `check`, `cross`, `question`, `dash`, `clock`, `wrench`, `plus`, `copy`, `download`, `print`, `restart`, `info`, `star`, `up`, `down`, `trash`, `wand`, `text`, `send`.
 

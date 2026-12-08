@@ -116,7 +116,11 @@ Phase 4, look and choices (all in version 1.10.0):
 2. Done: `display` of choices (list, cards, tiles, chips, segments, dropdown) on a guided question and a
    form field, and `icon` on a choice (76 built-in line icons). Moved to the logo PR: an icon from an SVG
    file next to the sidecar (the same rules as the logo and the picture block).
-3. Next: `look.logo` and the `picture` block.
+3. Done: `look.logo` (a file, or `file` and `alt`), the `picture` block (`alt` is necessary, `caption`)
+   and an `icon` that is a picture file. PNG, SVG, JPEG, WebP or GIF next to the sidecar, at most 512 KB
+   each and 2 MB together; the build checks the content and puts each file into the HTML file as a data
+   address. The Wizard view reads the files from the folder of the model. Not done: the preview of the
+   chat apps (ChatGPT, Claude) shows the file names, not the pictures.
 4. Next: `look.layout: card | focus | document`.
 5. Next: a Look tab in the Wizard view with a live preview.
 

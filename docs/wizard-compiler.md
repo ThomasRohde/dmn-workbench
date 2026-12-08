@@ -102,10 +102,11 @@ Give at least a sidecar or a DMN file.
 | `dmnText` | Text | The DMN XML text, when it must not be read from `dmnPath`. | The file of `dmnPath` |
 | `imports` | List of texts | The DMN XML texts of the models that the model imports, and of those that they import. | With `dmnPath`: the files next to the model (the file that `locationURI` names, else a `.dmn` file with the namespace of the import) |
 | `outPath` | Text | Where to write the HTML file. The folder is made when it is not there. | Nothing is written |
-| `builtAt` | Text | The build time in the file: `inputs`, `now`, `none`, or a text of your own. See [the same input gives the same output](wizard-embedding.md#the-same-input-gives-the-same-output). | `inputs` |
+| `builtAt` | Text | The build time in the file: `inputs` (the newest change time of the files that were read, also the picture files), `now`, `none`, or a text of your own. See [the same input gives the same output](wizard-embedding.md#the-same-input-gives-the-same-output). | `inputs` |
 | `scripts` | `inline` or `external` | Where the two scripts go. See [a build without inline scripts](wizard-embedding.md#a-build-without-inline-scripts). | `inline` |
 | `scriptBaseUrl` | Text | With `scripts: 'external'`: the address of the folder that will hold the script files. | The folder of the HTML file |
 | `sidecarOverrides` | Map | Values to put on the sidecar for this build. See [change sidecar values at build time](wizard-embedding.md#change-sidecar-values-at-build-time). | |
+| `images` | Map | The picture files that the sidecar names (`look.logo`, `picture` blocks, an `icon` that is a file), by the name in the sidecar: the bytes (`Uint8Array`), or a data address. See [pictures and a logo](wizard-sidecar.md#pictures-and-a-logo-picture-looklogo-and-icon-files). | Each file is read from the folder of `sidecarPath`, else of `dmnPath` |
 
 ### The result
 

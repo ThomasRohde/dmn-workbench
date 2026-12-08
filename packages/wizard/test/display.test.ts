@@ -118,7 +118,7 @@ describe('display in guided mode', () => {
     expect(issues(guided((d) => (d.questions['schedule-needed'].display = 'buttons')))).toEqual(['error questions.schedule-needed.display: "buttons" is not a display. Use one of: list, cards, tiles, chips, segments, dropdown.']);
     const r = issues(guided((d) => (d.questions['report-audience'].choices.external.icon = 'planet')));
     expect(r).toHaveLength(1);
-    expect(r[0]).toMatch(/^error questions\.report-audience\.choices\.external\.icon: "planet" is not a built-in icon\. The icons are: person, team, id-card, /);
+    expect(r[0]).toMatch(/^error questions\.report-audience\.choices\.external\.icon: "planet" is not a built-in icon or a picture file \(\.png, \.svg, \.jpg, \.webp or \.gif\)\. The icons are: person, team, id-card, /);
   });
 
   it('warns when a display does not fit, and when a short display leaves out a tip, an icon or a description', () => {

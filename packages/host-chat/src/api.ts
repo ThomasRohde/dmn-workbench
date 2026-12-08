@@ -444,7 +444,9 @@ export const openWizardPreview = (_path: string) => folder<{ ok: boolean; url: s
 export const exportFile = async (path: string, kind: ExportKind, content: string) => { await atOpenModel(path); return folder<ExportResult>('folder_export', { kind, content }); };
 export const openExport = (path: string) => folder<{ ok: boolean }>('folder_open_export', { path });
 export const wizardHtmlUrl = () => '', wizardPreviewUrl = () => '';
+/** The preview in the chat app does not read the picture files: it shows their names. The built file has the pictures. */
+export const wizardImages = async (_path: string, _files: string[]) => ({ images: {} as Record<string, string> });
 
 ({ getInfo, listFiles, listModelIndex, readFile, readFileOrNull, hasVersion, writeFile, createFile, removeSidecarFile,
-  pushState, askCopilot, buildWizard, wizardHtmlUrl, wizardPreviewUrl, openWizardPreview, openWizardHtml,
+  pushState, askCopilot, buildWizard, wizardHtmlUrl, wizardPreviewUrl, openWizardPreview, openWizardHtml, wizardImages,
   connectEvents, exportFile, openExport }) satisfies HostApi;

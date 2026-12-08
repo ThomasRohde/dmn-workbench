@@ -100,6 +100,22 @@ describe('the extension server and files', () => {
     expect(await (await fetch(url('api/wizard/preview-frame?path=loan.wizard.html'))).text()).toBe(readFileSync(join(workspace, 'loan.wizard.html'), 'utf8'));
   }, 60_000);
 
+  it('gives the preview the picture files next to the model, and nothing else', async () => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>';
+    writeFileSync(join(workspace, 'logo.svg'), svg);
+    writeFileSync(join(workspace, 'fake.png'), 'not a picture');
+    writeFileSync(join(outside, 'private.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+    const linked = link(join(outside, 'private.png'), join(workspace, 'away.png'));
+    const r = await post('api/wizard/images', { path: 'loan.dmn', files: ['logo.svg', 'missing.png', '../private.png', 'fake.png', 'away.png', 'notes.txt'] });
+    expect(r.status).toBe(200);
+    expect(r.body.images).toEqual({ 'logo.svg': `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` });
+    if (linked) rmSync(join(workspace, 'away.png'), { force: true });
+    expect((await post('api/wizard/images', { path: 'loan.dmn', files: 'logo.svg' })).status).toBe(400);
+    expect((await post('api/wizard/images', { path: 'loan.wizard.yaml', files: [] })).status).toBe(400);
+    expect((await post('api/wizard/images', { path: '../loan.dmn', files: [] })).status).toBe(400);
+    for (const f of ['logo.svg', 'fake.png']) rmSync(join(workspace, f), { force: true });
+  }, 60_000);
+
   it('does not write the HTML file through a link that leaves the workspace', async () => {
     const secret = join(outside, 'keep.txt');
     writeFileSync(secret, 'do not change');

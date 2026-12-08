@@ -342,6 +342,10 @@ export async function startWorkbench({ root, uiDir, compilerPlaces, port = 0, ba
         const body = await readBody(req);
         return json(200, await wizard.build(root, body.path, built, buildOptionsOf(body)));
       }
+      if (req.method === 'POST' && resource === 'api/wizard/images') {
+        const body = await readBody(req);
+        return json(200, await wizard.images(root, body.path, body.files));
+      }
       if (req.method === 'GET' && resource === 'api/wizard/html') {
         // Only a file that this process built, and that did not change since, is served: the page runs on the origin of this server.
         const { show } = await builtWizard(url.searchParams.get('path') ?? '');
