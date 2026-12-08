@@ -6,6 +6,20 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Install the Codex plugin from GitHub.** The repository is now a Codex plugin marketplace too:
+  `.agents/plugins/marketplace.json` points to the built plugin in `codex-plugin`. Run
+  `codex plugin marketplace add ThomasRohde/dmn-workbench` and `codex plugin add dmn-workbench@dmn-workbench`,
+  or add the marketplace `ThomasRohde/dmn-workbench` in the app (Customize, Plugins, Add, "Add a
+  marketplace"). You need no ZIP and no build. `codex plugin marketplace upgrade dmn-workbench`, or Upgrade
+  in the app, gets the next release. The plugin guide says how to switch an install from the ZIP to GitHub:
+  your models and Recent models stay. Copilot, Claude and Codex all use the default branch. Before, Codex
+  read the Claude catalog of the repository and gave only the skills.
+- **A check of the Codex catalog** (`npm run check:codex-marketplace`): it fails when the catalog points to a
+  missing plugin folder or to a plugin that misses a file. CI also installs the plugin with the real Codex CLI
+  from the checkout and from the release ZIP, starts its server and opens a model.
+
 ## [1.11.0] - 2026-12-08
 
 This is the fifth and last part of the richer wizard look and sidecar: guided wizards for any model.

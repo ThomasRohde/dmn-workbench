@@ -8,7 +8,7 @@ Notation), with FEEL expressions and BKMs (business knowledge models). It comes 
 
 The two forms have the same workbench, the same decision engine and the same files.
 
-The [ChatGPT desktop plugin (preview)](packages/host-chat/README.md) opens local DMN files and recent models from the sidebar, with contextual Ask actions and proposal review.
+The [Codex and ChatGPT desktop plugin (preview)](packages/host-chat/README.md) opens local DMN files and recent models from the sidebar, with contextual Ask actions and proposal review. Codex installs it from this repository: see [Install the plugin in Codex](#install-the-plugin-in-codex-and-the-chatgpt-desktop-app-preview).
 
 The [Claude desktop extension (preview)](docs/claude-desktop.md) shows the same workbench in a chat of the Claude desktop app. It is one `.mcpb` file: a double-click installs it.
 
@@ -190,6 +190,29 @@ switch one of them off in the app.
 The tests of the project check the examples in the skills against the engine, the list of actions
 and the sidecar check.
 
+## Install the plugin in Codex and the ChatGPT desktop app (preview)
+
+The repository is also a Codex plugin marketplace (`.agents/plugins/marketplace.json`). Its plugin is the
+built workbench of the newest release, in the folder `codex-plugin`. You need Node.js 22.12 or newer.
+
+```
+codex plugin marketplace add ThomasRohde/dmn-workbench
+```
+
+```
+codex plugin add dmn-workbench@dmn-workbench
+```
+
+In the app, open Customize, Plugins, Add, "Add a marketplace", and type the source
+`ThomasRohde/dmn-workbench`. Leave the Git ref empty: the three hosts (Copilot, Claude and Codex) all use
+the default branch. To update, run `codex plugin marketplace upgrade dmn-workbench`, or select Upgrade in
+Settings, Plugins, Marketplace. The [plugin guide](packages/host-chat/README.md) also says how to switch an
+install from the release ZIP to GitHub.
+
+Each host reads its own catalog: Copilot `.github/plugin/marketplace.json`, Claude
+`.claude-plugin/marketplace.json`, Codex `.agents/plugins/marketplace.json`. Codex can also read the Claude
+catalog, but it takes its own catalog first, so Codex users get the workbench and not only the skills.
+
 ## Run it in a browser for development
 
 You do not need the Copilot app to work on the workbench. You need Node.js 22.12 or newer and npm. CI uses
@@ -265,6 +288,8 @@ both.
 | `packages/host-desktop` | The desktop app for Windows and Linux (Electron), and the settings of its installer and packages. |
 | `plugin/extensions/dmn-workbench` | The extension that the Copilot app loads. `extension.mjs`, `extension.json`, `ui/` and `wizard/` are built files. They are committed, and CI checks that they agree with the source. |
 | `.github/plugin/marketplace.json` | The marketplace file. It lets the Copilot app and the command line install the plugin by name. |
+| `.agents/plugins/marketplace.json` | The marketplace file for Codex. It points to `codex-plugin`. |
+| `codex-plugin` | The plugin for Codex and the ChatGPT desktop app: the build of `packages/host-chat` for the last release. It is committed, so that Codex can install it from GitHub. `npm run check:codex-marketplace` checks that it is complete. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
 | `examples` | Two worked examples, from banking and from IT. `npm run examples` builds their wizards. They are tests too. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |

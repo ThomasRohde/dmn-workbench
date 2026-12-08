@@ -1,9 +1,10 @@
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, relative, resolve, sep } from 'node:path';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { compilerFiles, pluginFiles, previewFiles, runtimeFiles, skillSources } from './package-files.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const dist = resolve(here, 'dist');
@@ -59,15 +60,7 @@ await build({
 });
 
 // Stage the shared skill guides, using the MCP edition of the workbench guide.
-const skillFiles = new Map();
-for (const place of ['../../plugin/skills', '../host-mcp/skills']) {
-  const root = resolve(here, place);
-  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const source = resolve(entry.parentPath, entry.name);
-    skillFiles.set(relative(root, source).split(sep).join('/'), source);
-  }
-}
+const skillFiles = await skillSources();
 async function copySkills(runtime) {
   for (const [file, source] of skillFiles) {
     const target = resolve(runtime, 'skills', file);
@@ -78,7 +71,6 @@ async function copySkills(runtime) {
 await copySkills(dist);
 // The wizard compiler that "Build HTML file" runs in the server: the built files of the wizard package.
 // The wizard package is built here, as the workbench build does: this build can run before that one, or alone.
-const compilerFiles = ['compile.mjs', 'assets.json'];
 const { buildWizardPackage } = await import(pathToFileURL(resolve(here, '../wizard/scripts/build.mjs')).href);
 await buildWizardPackage({ quiet: true });
 async function copyCompiler(runtime) {
@@ -88,33 +80,41 @@ async function copyCompiler(runtime) {
 await copyCompiler(dist);
 // The preview of a built wizard in a stand-in host page (packages/preview). The server gives it to the browser of the user.
 const previewDir = resolve(here, '../preview/src');
-const previewFiles = ['preview.html', 'preview.css', 'preview.js'];
 await build({ ...shared, entryPoints: [resolve(previewDir, 'preview.ts')], outfile: resolve(dist, 'preview/preview.js'), target: 'es2022', format: 'iife' });
 for (const name of ['preview.html', 'preview.css']) await copyFile(resolve(previewDir, name), resolve(dist, 'preview', name));
 async function copyPreview(runtime) {
   await mkdir(resolve(runtime, 'preview'), { recursive: true });
   for (const name of previewFiles) await copyFile(resolve(dist, 'preview', name), resolve(runtime, 'preview', name));
 }
+const writeJson = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n');
 
-// Install only the runtime and manifests. The copied plugin works without this checkout or node_modules.
+// The installable Codex plugin: only the runtime and the manifests. The copied plugin works without this checkout or
+// node_modules. The same files go into the release ZIP and into the folder codex-plugin of the repository.
+async function stagePlugin(plugin, manifest) {
+  await rm(plugin, { recursive: true, force: true });
+  await mkdir(resolve(plugin, 'dist'), { recursive: true });
+  await mkdir(resolve(plugin, 'assets'), { recursive: true });
+  await copyFile(resolve(here, '../../plugin/extensions/dmn-workbench/icon.png'), resolve(plugin, 'assets/icon.png'));
+  await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
+  for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
+  // Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
+  await copySkills(resolve(plugin, 'dist'));
+  await copyCompiler(resolve(plugin, 'dist'));
+  await copyPreview(resolve(plugin, 'dist'));
+  await writeJson(resolve(plugin, 'plugin.json'), manifest);
+  const { name, version, description } = manifest;
+  await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
+  await writeJson(resolve(plugin, '.codex-plugin/plugin.json'), {
+    name, version, description, interface: manifest.extensions['com.openai'].interface, mcpServers: './.mcp.json',
+  });
+  await writeJson(resolve(plugin, '.mcp.json'), {
+    mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
+  });
+}
+
 const preview = process.argv.includes('--preview');
 const stage = resolve(dist, preview ? 'marketplace' : 'release-marketplace');
-const catalogue = resolve(stage, '.agents/plugins');
 const plugin = resolve(stage, 'plugins/dmn-workbench');
-await mkdir(catalogue, { recursive: true });
-await mkdir(resolve(plugin, 'dist'), { recursive: true });
-await mkdir(resolve(plugin, 'assets'), { recursive: true });
-await copyFile(resolve(here, '../../plugin/extensions/dmn-workbench/icon.png'), resolve(plugin, 'assets/icon.png'));
-const marketplace = JSON.parse(await readFile(resolve(here, 'marketplace.json'), 'utf8'));
-if (preview) marketplace.name = 'dmn-workbench-prototype'; // Preserve existing local review installations and pins.
-await writeFile(resolve(catalogue, 'marketplace.json'), JSON.stringify(marketplace, null, 2));
-await copyFile(resolve(here, 'mcp.json'), resolve(plugin, 'mcp.json'));
-for (const name of ['server.mjs', 'editor.html']) await copyFile(resolve(dist, name), resolve(plugin, 'dist', name));
-
-// Desktop versions using the Codex manifest resolve cwd relative to the installed plugin.
-await copySkills(resolve(plugin, 'dist'));
-await copyCompiler(resolve(plugin, 'dist'));
-await copyPreview(resolve(plugin, 'dist'));
 const manifestPath = resolve(plugin, 'plugin.json');
 const manifest = JSON.parse(await readFile(resolve(here, 'plugin.json'), 'utf8'));
 // Desktop keeps loaded versions open and chooses the greatest cache version. A bare content hash can sort backwards.
@@ -125,21 +125,47 @@ if (preview) {
   manifest.version = previous?.version?.startsWith(prefix) && previous.version.endsWith('.h' + stamp)
     ? previous.version : prefix + Date.now() + '.h' + stamp;
 }
-await writeFile(manifestPath, JSON.stringify(manifest, null, 2));
-const { name, version, description } = manifest;
-await mkdir(resolve(plugin, '.codex-plugin'), { recursive: true });
-await writeFile(resolve(plugin, '.codex-plugin/plugin.json'), JSON.stringify({
-  name, version, description, interface: manifest.extensions['com.openai'].interface, mcpServers: './.mcp.json',
-}, null, 2));
-await writeFile(resolve(plugin, '.mcp.json'), JSON.stringify({
-  mcpServers: { 'dmn-workbench': { command: 'node', args: ['dist/server.mjs'], cwd: '.' } },
-}, null, 2));
+const { version } = manifest;
+const marketplace = JSON.parse(await readFile(resolve(here, 'marketplace.json'), 'utf8'));
+if (preview) marketplace.name = 'dmn-workbench-prototype'; // Preserve existing local review installations and pins.
+await mkdir(resolve(stage, '.agents/plugins'), { recursive: true });
+await writeJson(resolve(stage, '.agents/plugins/marketplace.json'), marketplace);
+await stagePlugin(plugin, manifest);
+
+// The same plugin in the repository: Codex installs it from GitHub with
+// `codex plugin marketplace add ThomasRohde/dmn-workbench`. Codex reads the catalog .agents/plugins/marketplace.json
+// of the repository root. Like the Copilot extension in plugin/, the folder is committed. It is the build of the last
+// release: the build writes it again only when the version changes (in the version pull request), or with
+// --codex-copy. Codex keeps an installed plugin by its version, and the desktop app keeps the page of a version. So a
+// new build must come with a new version, or a user can get a new server with an old page.
+if (!preview) {
+  const repository = resolve(here, '../..');
+  const folder = 'codex-plugin';
+  const committed = await readFile(resolve(repository, folder, 'plugin.json'), 'utf8').then(JSON.parse).catch(() => null);
+  if (process.argv.includes('--codex-copy') || committed?.version !== version) {
+    await stagePlugin(resolve(repository, folder), manifest);
+    await writeFile(resolve(repository, folder, 'README.md'), [
+      '# DMN Workbench plugin for Codex and ChatGPT desktop',
+      '',
+      'The files in this folder are built. Do not change them by hand. They are the build of the last release:',
+      '`npm run build` makes them again from `packages/host-chat` when the version changes. To make them again',
+      'on purpose, run `npm run build -w @dmn-workbench/host-chat -- --codex-copy`.',
+      '',
+      'Codex finds this folder through the catalog `.agents/plugins/marketplace.json` of the repository.',
+      'For the install, see [packages/host-chat/README.md](../packages/host-chat/README.md).',
+      '',
+    ].join('\n'));
+    await mkdir(resolve(repository, '.agents/plugins'), { recursive: true });
+    await writeJson(resolve(repository, '.agents/plugins/marketplace.json'), {
+      ...marketplace,
+      plugins: marketplace.plugins.map(entry => ({ ...entry, source: { source: 'local', path: './' + folder } })),
+    });
+  }
+}
 
 // The extension for the Claude desktop app (.mcpb): the same server, with the page that says "Claude".
 const claude = resolve(dist, 'claude-extension');
-const claudeFiles = ['manifest.json', 'icon.png', ...[
-  'server.mjs', 'editor.html', ...compilerFiles.map(name => 'wizard/' + name), ...previewFiles.map(name => 'preview/' + name), ...Array.from(skillFiles.keys(), file => 'skills/' + file),
-].map(file => 'dist/' + file)];
+const claudeFiles = ['manifest.json', 'icon.png', ...(await runtimeFiles()).map(file => 'dist/' + file)];
 if (!preview) {
   await rm(claude, { recursive: true, force: true });
   await mkdir(resolve(claude, 'dist'), { recursive: true });
@@ -157,9 +183,7 @@ if (process.argv.includes('--pack')) {
   const zip = resolve(dist, 'dmn-workbench-chatgpt-v' + version + '.zip');
   const temp = zip + '.new.zip';
   await rm(temp, { force: true });
-  const files = ['.agents/plugins/marketplace.json', ...[
-    'plugin.json', 'mcp.json', '.codex-plugin/plugin.json', '.mcp.json', 'assets/icon.png', 'dist/server.mjs', 'dist/editor.html', ...compilerFiles.map(name => 'dist/wizard/' + name), ...previewFiles.map(name => 'dist/preview/' + name), ...Array.from(skillFiles.keys(), file => 'dist/skills/' + file),
-  ].map(file => 'plugins/dmn-workbench/' + file)];
+  const files = ['.agents/plugins/marketplace.json', ...(await pluginFiles()).map(file => 'plugins/dmn-workbench/' + file)];
   try {
     if (process.platform === 'win32') execFileSync('tar.exe', ['--format', 'zip', '-cf', temp, ...files], { cwd: stage });
     else execFileSync('zip', ['-q', '-X', temp, ...files], { cwd: stage });

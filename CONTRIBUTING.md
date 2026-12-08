@@ -54,6 +54,33 @@ Do not change the files in `ui/` and `wizard/`, or `extension.mjs` in the same f
 The source of `extension.mjs` is in `packages/host-canvas` (the Copilot part) and
 `packages/host-core` (the server, the file rules and the agent actions).
 
+### The built Codex plugin
+
+The folder `codex-plugin` and the file `.agents/plugins/marketplace.json` are built too. Codex installs
+the plugin from them when a user adds the repository as a marketplace (`codex plugin marketplace add
+ThomasRohde/dmn-workbench`). `packages/host-chat/build.mjs` makes them with the same files as the ZIP of
+the release.
+
+They are the build of the last release, not of each change. `npm run build` writes them again only when
+the version changes. So the version pull request holds the new build: commit `codex-plugin` and `.agents`
+with it. Codex keeps an installed plugin by its version number, and the desktop app keeps the page of a
+version. A new build with an old number can give a user a new server with an old page.
+
+To write them again on purpose:
+
+```
+npm run build -w @dmn-workbench/host-chat -- --codex-copy
+```
+
+Run it with `npm run -w` as shown. CI and the release workflow do the same, and the built wizard compiler
+has paths that depend on the folder where the build runs.
+
+CI runs `npm run check:codex-marketplace`. It fails when the catalog points to a folder that is not there,
+or to a plugin that misses a manifest, the server, the page, the wizard compiler, the preview page or a
+skill guide. CI also installs the plugin with the real Codex CLI (`npm run test:codex -w
+@dmn-workbench/host-chat`), from the checkout and from the folder of the ZIP. When the pull request changes
+the version, CI builds the Codex plugin again and fails if the committed files are different.
+
 ### TODO.md
 
 `TODO.md` is the list of open work, known limits and postponed work. Keep it up to date:

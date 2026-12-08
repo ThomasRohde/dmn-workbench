@@ -1,0 +1,16 @@
+{
+  "name": "dmn-workbench",
+  "version": "1.11.0",
+  "description": "Open local DMN models, revisit recent files and review ChatGPT proposals before saving.",
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "DMN Workbench",
+        "shortDescription": "Edit and test DMN decision models",
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png"
+      }
+    }
+  }
+}

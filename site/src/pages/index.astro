@@ -158,7 +158,7 @@ const hitPolicies = [
             Get the Windows app
           </a>
         </div>
-        <p class="cta-note">Version {release.version}. <a href="#install">Install the Copilot canvas</a> ({sizeKb} KB), get the <a href="#desktop">standalone desktop app</a>, or open your models in <a href="#claude">Claude desktop</a> or <a href="#chatgpt">ChatGPT desktop</a>. MIT licence.</p>
+        <p class="cta-note">Version {release.version}. <a href="#install">Install the Copilot canvas</a> ({sizeKb} KB), get the <a href="#desktop">standalone desktop app</a>, or open your models in <a href="#claude">Claude desktop</a>, or in <a href="#chatgpt">Codex and ChatGPT desktop</a> from GitHub. MIT licence.</p>
       </div>
       <div class="wrap hero-shot">
         <Shot src={tiles} eager sizes="(min-width: 1240px) 1160px, 94vw"
@@ -471,19 +471,40 @@ const hitPolicies = [
 
     <section class="examples" id="chatgpt" aria-labelledby="chatgpt-title">
       <div class="wrap">
-        <p class="kicker">ChatGPT desktop preview</p>
+        <p class="kicker">Codex and ChatGPT desktop preview</p>
         <h2 id="chatgpt-title">Open your DMN models in ChatGPT</h2>
         <p class="section-lead">Select <strong>DMN Workbench</strong> in the sidebar. Choose <strong>Open model</strong> to browse your folders or enter a full path. <strong>Recent models</strong> reopens a file you’ve worked on. Choose <strong>Loan pre-approval</strong> to practise with the bundled example.</p>
         <div class="way">
           <div class="way-text">
-            <h3>Install the desktop plugin</h3>
-            <p>{release.chatgptFile ? <>Download the <a href={chatgptDownload}>ChatGPT plugin ZIP</a>.</> : <>The plugin ZIP will be available on <a href={chatgptDownload}>GitHub Releases</a>. Until then, <a href={`${repo}/tree/main/packages/host-chat#build-and-package-from-source`}>build the ZIP from source</a>.</>} Extract the ZIP to a folder you can keep. With Node.js 22.12 or newer and the Codex CLI installed, run these commands inside the folder containing <code>.agents</code> and <code>plugins</code>. Reopen ChatGPT desktop and select DMN Workbench in the sidebar.</p>
+            <h3>Install the plugin from GitHub</h3>
+            <p>You need Node.js 22.12 or newer. In the app, open <strong>Customize</strong>, <strong>Plugins</strong>, <strong>Add</strong> and <strong>Add a marketplace</strong>. Type the source <code>ThomasRohde/dmn-workbench</code>, leave <strong>Git ref</strong> empty and select <strong>Add marketplace</strong>. On the tab <strong>Personal</strong>, install DMN Workbench with <strong>+</strong>. Or use the Codex CLI: run the two commands, then quit the app and start it again.</p>
+            <p>Codex takes the plugin from the default branch of the repository. It is the build of the newest release, so you need no ZIP and no build.</p>
           </div>
           <div class="way-code">
-            <pre aria-label="Install the ChatGPT plugin"><code>{`codex plugin marketplace add .
+            <pre aria-label="Install the plugin with the Codex CLI"><code>{`codex plugin marketplace add ThomasRohde/dmn-workbench
 codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
         </div>
+        <div class="way">
+          <div class="way-text">
+            <h3>Update the plugin</h3>
+            <p>In the app, open <strong>Settings</strong>, <strong>Plugins</strong>, the tab <strong>Marketplace</strong>, and select <strong>Upgrade</strong> on DMN Workbench. Or run the command. Codex gets the newest default branch and installs the new version. Then open the workbench again.</p>
+          </div>
+          <div class="way-code">
+            <pre aria-label="Update the plugin with the Codex CLI"><code>codex plugin marketplace upgrade dmn-workbench</code></pre>
+          </div>
+        </div>
+        <div class="way">
+          <div class="way-text">
+            <h3>Switch from the ZIP to GitHub</h3>
+            <p>The ZIP and the repository have the same marketplace name. Add the repository as above: it replaces the ZIP folder. With the CLI, also install the plugin again, because <code>marketplace add</code> alone keeps the old version. Your models, Recent models and the loan practice copy stay. Later updates come from GitHub, and you can delete the ZIP folder.</p>
+          </div>
+          <div class="way-code">
+            <pre aria-label="Switch the plugin from the ZIP to GitHub"><code>{`codex plugin marketplace add ThomasRohde/dmn-workbench
+codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
+          </div>
+        </div>
+        <p class="small">No access to GitHub from your computer? {release.chatgptFile ? <>Download the <a href={chatgptDownload}>plugin ZIP</a></> : <>Get the plugin ZIP from <a href={chatgptDownload}>GitHub Releases</a></>}, extract it to a folder you can keep, and run <code>codex plugin marketplace add .</code> and <code>codex plugin add dmn-workbench@dmn-workbench</code> in the folder that contains <code>.agents</code> and <code>plugins</code>. The <a href={`${repo}/tree/main/packages/host-chat#install-from-github`}>plugin guide</a> has all the steps.</p>
         <p>For project models, <strong>Save</strong> writes to the full file path shown above the editor. For the loan example it writes to a private practice copy in <code>~/.dmn-workbench/chatgpt/loan-pre-approval.dmn</code>.</p>
         <p>The folder of the model is the workspace. You change test cases and the wizard there, import other models of the folder, export the diagram and the documentation, build the wizard as one HTML file and open it in a preview. ChatGPT can propose changes to the model, its test cases and its wizard. You accept or reject each proposal, and only you save.</p>
         <h3 class="way-head">Try an unsaved edit in the loan example</h3>
@@ -652,7 +673,7 @@ codex plugin add dmn-workbench@dmn-workbench`}</code></pre>
           </div>
           <div>
             <h3>No Copilot app?</h3>
-            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, install the <a href="#claude">Claude desktop extension</a> or the <a href="#chatgpt">ChatGPT desktop plugin</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
+            <p>Use the <a href="#desktop">desktop app for Windows or Linux</a>, install the <a href="#claude">Claude desktop extension</a> or the <a href="#chatgpt">plugin for Codex and ChatGPT desktop</a>, or <a href={`${repo}#run-it-in-a-browser-for-development`}>run the workbench in a browser from source</a>.</p>
           </div>
         </div>
       </div>

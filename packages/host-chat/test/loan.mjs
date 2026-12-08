@@ -34,7 +34,16 @@ try {
   const companion = (await readFile(companionPath, 'utf8')).replace(/^model:[^\n]*\n/m, '');
   await writeFile(companionPath, companion);
   let server = join(root, 'dist/server.mjs');
-  if (release) {
+  // --plugin <folder>: the server of an installed plugin, for example the one that Codex put in its cache.
+  const pluginAt = process.argv.indexOf('--plugin');
+  const pluginArg = pluginAt > 0 ? process.argv[pluginAt + 1] : undefined;
+  if (pluginAt > 0 && (!pluginArg || pluginArg.startsWith('--'))) throw new Error('--plugin needs the folder of the installed plugin.');
+  const installed = pluginArg ? resolve(pluginArg) : undefined;
+  if (installed) {
+    const legacy = JSON.parse(await readFile(join(installed, '.codex-plugin/plugin.json'), 'utf8'));
+    const config = JSON.parse(await readFile(join(installed, legacy.mcpServers), 'utf8'));
+    server = resolve(installed, config.mcpServers['dmn-workbench'].args[0]);
+  } else if (release) {
     const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
     const archive = join(root, 'dist', 'dmn-workbench-chatgpt-v' + version + '.zip');
     const extracted = join(dir, 'release');
@@ -51,7 +60,7 @@ try {
     const config = JSON.parse(await readFile(join(plugin, legacy.mcpServers), 'utf8'));
     server = resolve(plugin, config.mcpServers['dmn-workbench'].args[0]);
   }
-  client = live ? await connectLive(dir, release ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
+  client = live ? await connectLive(dir, release || installed ? server : undefined) : new Client({ name: 'chatgpt-host-check', version: '1' });
   if (!live) {
     await client.connect(new StdioClientTransport({ command: process.execPath, args: [server], env: { DMN_WORKBENCH_SAMPLE_DIR: sampleDir, DMN_WORKBENCH_TEST_NO_BROWSER: '1' } }));
   }
