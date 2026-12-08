@@ -303,6 +303,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-quote blockquote { margin: 0; color: var(--wz-n-600); font-size: 15px; line-height: 22px; font-style: italic; }
 .wz-quote figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
 .wz-quote figcaption::before { content: '— '; }
+.wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

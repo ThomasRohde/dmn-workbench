@@ -132,6 +132,16 @@ const formBlocksUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-appr
   writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
 }
 const guidedBlocksUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-blocks.html');
+// showIf: the credit score only for a person who is not a student, and a note only for a student; a cell of a row.
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.steps[1].fields['credit score'] = { ...data.steps[1].fields['credit score'], required: true, showIf: 'employment != "Student"' };
+  data.steps[1].blocks = [{ note: 'A student loan has its own form. You can still see the answer here.', showIf: 'employment = "Student"' }];
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const showIfUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-show-if.html');
+writeFileSync(resolve(out, 'nav/fleet-insurance.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', model: { file: 'fleet-insurance.dmn', decision: 'Quote summary' }, steps: [{ input: 'Fleet', fields: { 'vehicles.garaged': { showIf: 'mileage > 10000' } } }] }));
+const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insurance.wizard.yaml') }, 'fleet-show-if.html');
 // Help texts with paragraphs and lists keep them: the recovery advice and the guidance of a comparison lens.
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -660,6 +670,54 @@ try {
     assert.ok(order.includes('option'));
     assert.equal(await nav.locator('.wz-quote figcaption').innerText(), 'GDPR, Article 4(1)');
     await shot(nav, 'guided-blocks-1280');
+  });
+  await nav.goto(showIfUrl);
+  await step('showIf: a field and a note show and hide while the user answers, without a new page', async () => {
+    await nav.locator('[data-action="start"]').click();
+    for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
+    await nav.locator('[data-action="next"]').click();
+    const score = nav.locator('[data-field="Applicant.credit score"]');
+    const note = nav.locator('.wz-step [data-block="note"]');
+    // no answer yet: null != "Student" is true, null = "Student" is not
+    assert.equal(await score.isVisible(), true);
+    assert.equal(await note.isVisible(), false);
+    const form = await nav.locator('.wz-step form').elementHandle();
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
+    assert.equal(await score.isVisible(), false);
+    assert.equal(await note.isVisible(), true);
+    // the page is the same page: the user does not lose the place
+    assert.equal(await form.evaluate((el) => el.isConnected), true);
+    await shot(nav, 'form-show-if-student-1280');
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Retired' }).click();
+    assert.equal(await score.isVisible(), true);
+    assert.equal(await note.isVisible(), false);
+    // "required" counts only while the field shows
+    await nav.locator('[data-action="next"]').click();
+    assert.equal(await nav.locator('.wz-step').count(), 1);
+    assert.match(await score.innerText(), /Fill in this field/);
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
+    for (const [field, value] of [['Applicant.age', '22'], ['Applicant.monthly income', '1200']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
+    await nav.locator('[data-action="next"]').click();
+    await nav.locator('.wz-result').waitFor();
+    assert.doesNotMatch(await nav.locator('.wz-result').textContent(), /Credit score/);
+  });
+  await nav.goto(showIfFleetUrl);
+  await step('showIf: a cell of a row reads the fields of its own item, and keeps its place in the row', async () => {
+    await nav.locator('[data-action="start"]').click();
+    await nav.locator('[data-list="Fleet.vehicles"] [data-action="add"]').first().click();
+    await nav.locator('[data-list="Fleet.vehicles"] [data-action="add"]').last().click();
+    const cell = (n) => nav.locator(`[data-field="Fleet.vehicles[${n}].garaged"]`);
+    await nav.locator('[data-field="Fleet.vehicles[1].mileage"] input').fill('20000');
+    await nav.locator('[data-field="Fleet.vehicles[2].mileage"] input').fill('500');
+    assert.equal(await cell(1).getAttribute('data-off'), null);
+    assert.equal(await cell(2).getAttribute('data-off'), '');
+    assert.equal(await cell(2).evaluate((el) => getComputedStyle(el).visibility), 'hidden');
+    // the cells of the second row stay under their column heads
+    const left = async (n) => (await cell(n).boundingBox()).x;
+    assert.equal(await left(2), await left(1));
+    await shot(nav, 'fleet-show-if-cell-1280');
+    await nav.locator('[data-field="Fleet.vehicles[2].mileage"] input').fill('15000');
+    assert.equal(await cell(2).getAttribute('data-off'), null);
   });
   await nav.goto(richGuidanceUrl);
   await step('guided: the recovery advice and the guidance of a lens keep their paragraphs and lists', async () => {

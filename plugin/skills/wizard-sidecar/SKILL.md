@@ -166,8 +166,14 @@ starts with the name of the input: `Applicant.monthly income`. A path that the i
 an error. An input is on one step, or on steps that each have `only`; never both.
 
 Keys of a field: `label`, `help`, `unit`, `placeholder`, `widget`, `choices` (a label for each
-allowed value), `required` (`true`: the step waits while the field is empty), and for a list
-`itemName` and `item`.
+allowed value), `required` (`true`: the step waits while the field is empty), `showIf` (see below),
+and for a list `itemName` and `item`.
+
+`showIf` (on a field or on a block of a form step) is a FEEL condition on the answers. The field or
+block shows only while it is true. It can name the inputs (`Applicant.employment = "Self-employed"`)
+and, in a field, the fields of the same input or list item alone (`employment`). A hidden field sends
+null to the model, and `required` counts only while it shows. Use it only to hide a question that does
+not apply; the business rules stay in the model. Make sure the model works when the field is empty.
 
 `blocks` is a list. Each block has one of these keys: `section` (a heading, with `fields`: the
 fields under it), `note` (a short text in a box, with `tone`: `info`, `caution` or `positive`), `text`,

@@ -99,8 +99,10 @@ Phase 3, pages for forms (in progress, for version 1.9.0):
 2. Done: `blocks` on a form step (`section` with `fields`, `note` with `tone`, `text`, `quote` with
    `source`) and on a guided question (`note`, `text`, `quote`, with `place: above|below`). Moved to
    phase 4: the `picture` block, with the logo (both need the same rules for images in a sandboxed frame).
-3. Next: `showIf` (FEEL on the answers; hides a field or a block; a hidden field sends null).
-4. The outline for long forms (moved from phase 1).
+3. Done: `showIf` on a field or a block of a form step (FEEL on the answers; a hidden field sends null,
+   is not required and is not in the record). Not done: a rename of a field in a path such as
+   `Applicant.income` inside a condition (the check reports it); `showIf` on a whole step.
+4. Next: the outline for long forms (moved from phase 1).
 
 Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo, the `picture` block); 5 the basic contract,
 typed answers in guided mode, hub, conversation.

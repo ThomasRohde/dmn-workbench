@@ -233,6 +233,7 @@ Each field can have these keys:
 | `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
 | `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
 | `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
+| `showIf` | Text | A FEEL condition. The field shows only while it is true. See [Show a field only when it applies](#show-a-field-only-when-it-applies-showif). |
 
 The widgets are `radio`, `select`, `toggle`, `textarea`, `number`, `text` and `date`. Another word is an error.
 A widget is used only when it fits the type of the field. If it does not fit, the default is used.
@@ -846,6 +847,8 @@ Rules:
 
 On a guided question, each block can have `place`: `above` (default) puts it above the options, `below` puts it below them. A question has no sections: it shows its options.
 
+On a form step, each block can have `showIf`: the block shows only while the condition is true. A section that is hidden hides its fields too. See [Show a field only when it applies](#show-a-field-only-when-it-applies-showif).
+
 The texts of `note`, `text` and `quote` can use [Markdown](#markdown-in-help-texts), and the [glossary](#glossary) marks its terms in them.
 
 The fields of a section:
@@ -882,6 +885,42 @@ questions:
       - note: Not sure? Ask the data protection officer.
         place: below
 ```
+
+## Show a field only when it applies: `showIf`
+
+A field of a form step (`steps[].fields.<field>.showIf`) and a block of a form step (`steps[].blocks[].showIf`) can have a condition in FEEL. The field or the block shows only while the condition is `true`. When the condition is `false` or `null` (for example because an answer is not given yet), it is hidden.
+
+```yaml
+steps:
+  - input: Applicant
+    fields:
+      years in business:
+        unit: years
+        showIf: employment = "Self-employed"
+    blocks:
+      - note: Use the numbers of your last tax return, not of this year.
+        tone: caution
+        showIf: employment = "Self-employed"
+```
+
+The names in a condition:
+
+- Each input of the decision, by its name: `Applicant.employment = "Self-employed"`, `Loan request.amount > 100000`.
+- In the condition of a field: the fields of the same input alone, `employment`. In a list, also the fields of the same item: `mileage > 10000` for a field of a vehicle.
+- In the condition of a block: on a step with one input, the fields of that input alone. On a step with `inputs`, the inputs only.
+- A name of a field wins over the name of an input.
+
+A condition reads the answers as the user gives them. A number field is a number. A date is a text such as `"2026-03-01"`: compare it with another text in the same form (`start date >= "2026-01-01"`), or use `date(start date)`.
+
+The rules of a hidden field:
+
+- A condition only shows or hides. It never sets a value, and it never reads a decision.
+- A hidden field sends null to the model: it is not given. The record, the Submit message and "Your answers" do not show it. The value that the user typed stays, so the field has it again when it shows again.
+- `required` counts only while the field shows.
+- A hidden field reads as null for each condition. So a field whose condition names a hidden field is hidden too, when its condition is not true with null.
+- The model must work when a hidden field is null. Test the model with the field empty.
+
+The check reads each condition with the engine: a text that is not FEEL, a name that is not an answer and a field that the input does not have are errors. A rename in the model changes the names of the inputs in a condition, and the fields of the input that it names alone.
 
 ## Markdown in help texts
 

@@ -75,6 +75,7 @@ export function engineWithImports(engine: EngineApi, imports: WizardImports | un
     validateModel: (model, options) => engine.validateModel(model, { ...(options ?? {}), imports: byNamespace }),
     importedTypes: (model) => importedTypes(model, byNamespace),
     importedModel: (namespace) => (has(byNamespace, namespace) ? byNamespace[namespace] : undefined),
+    ...(engine.evaluateFeel ? { evaluateFeel: engine.evaluateFeel.bind(engine) } : {}),
     // the version of the engine goes into the Submit message
     ...(typeof version === 'string' ? { ENGINE_VERSION: version } : {}),
   };

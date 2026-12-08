@@ -92,7 +92,7 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
       const c = copy?.fields && has(copy.fields, key) ? copy.fields[key] : undefined;
       const name = f.path === 'value' ? part.input : several ? key : f.path;
       if (c) {
-        const parts = Object.keys(c).filter(k => ['label', 'help', 'unit', 'placeholder', 'widget', 'choices'].includes(k));
+        const parts = Object.keys(c).filter(k => ['label', 'help', 'unit', 'placeholder', 'widget', 'choices', 'showIf'].includes(k));
         side(`${parts.includes('label') ? 'Label' : 'Wording'} of “${name}”${parts.filter(k => k !== 'label').length ? ` (and ${parts.filter(k => k !== 'label').join(', ')})` : ''}`, `steps[${index}].fields.${key}`);
       }
       if (!c?.label && f.kind !== 'group') fromModel(`Label of “${name}”`, 'the field name in the model');

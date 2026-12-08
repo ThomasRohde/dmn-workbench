@@ -15449,6 +15449,7 @@ function engineWithImports(engine2, imports) {
     validateModel: (model, options) => engine2.validateModel(model, { ...options ?? {}, imports: byNamespace }),
     importedTypes: (model) => importedTypes(model, byNamespace),
     importedModel: (namespace) => has(byNamespace, namespace) ? byNamespace[namespace] : void 0,
+    ...engine2.evaluateFeel ? { evaluateFeel: engine2.evaluateFeel.bind(engine2) } : {},
     // the version of the engine goes into the Submit message
     ...typeof version === "string" ? { ENGINE_VERSION: version } : {}
   };
@@ -16589,7 +16590,8 @@ function buildFormPlan(engine2, model, sidecar) {
       ...copy.tip ? { tip: copy.tip } : {},
       ...copy.unit ? { unit: copy.unit } : {},
       ...copy.placeholder ? { placeholder: copy.placeholder } : {},
-      ...typeof copy.required === "boolean" ? { required: copy.required } : {}
+      ...typeof copy.required === "boolean" ? { required: copy.required } : {},
+      ...typeof copy.showIf === "string" && copy.showIf.trim() ? { showIf: copy.showIf } : {}
     };
     if (kind === "number" && !values) {
       const hint = rangeHint(allowed, labelsOf(sidecar));
@@ -16711,6 +16713,7 @@ function sectionFieldOf(name, parts2, several) {
   const whole = rest === "value" || several && !rest;
   return whole ? { input: part.input, field: part.root, segments: [] } : null;
 }
+var showIfOf = (copy) => typeof copy.showIf === "string" && copy.showIf.trim() ? { showIf: copy.showIf } : {};
 function blocksOf(copies, parts2, several) {
   const used = /* @__PURE__ */ new Set();
   const out = [];
@@ -16726,11 +16729,11 @@ function blocksOf(copies, parts2, several) {
         used.add(key);
         fields.push(f);
       }
-      out.push({ kind: "section", title: copy.section, fields });
+      out.push({ kind: "section", title: copy.section, fields, ...showIfOf(copy) });
       continue;
     }
     const text = textBlockOf(copy);
-    if (text) out.push(text);
+    if (text) out.push({ ...text, ...showIfOf(copy) });
   }
   return out;
 }
@@ -16744,6 +16747,7 @@ function sentence(name) {
   if (!s) return name;
   return s[0].toUpperCase() + (s === s.toUpperCase() ? s.slice(1) : s.slice(1).replace(/ ([A-Z])(?=[a-z])/g, (_, c) => ` ${c.toLowerCase()}`));
 }
+var HIDDEN = Object.freeze({});
 
 // ../wizard/src/md.ts
 function safeHref(raw) {
@@ -16973,9 +16977,10 @@ var Check = class {
         this.text(b, "source", bp, false);
       } else this.rich(b, kind, bp);
       if (kind === "note" && has5(b, "tone") && !NOTE_TONES.includes(b.tone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(", ")}.`);
-      const placeKey = !form ? ["place"] : [];
+      const more = form ? ["showIf"] : ["place"];
       if (!form && has5(b, "place") && b.place !== "above" && b.place !== "below") this.error(`${bp}.place`, `"place" must be above or below, but it is ${describe2(b.place)}.`);
-      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...placeKey], bp);
+      if (form) this.text(b, "showIf", bp, false);
+      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...more], bp);
     });
   }
   /** Warns about keys that the wizard does not use. */
@@ -17477,7 +17482,7 @@ function formShape(d, c) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ["label", "unit", "placeholder", "item", "itemName"]) c.text(copy, k, fp, false);
+          for (const k of ["label", "unit", "placeholder", "item", "itemName", "showIf"]) c.text(copy, k, fp, false);
           c.rich(copy, "help", fp, false);
           c.tip(copy, fp);
           if (has5(copy, "required") && typeof copy.required !== "boolean") c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe2(copy.required)}.`);
@@ -17496,7 +17501,7 @@ function formShape(d, c) {
               c.unknownKeys(one, ["label", "tip"], cp);
             } else c.error(cp, `A choice must be a label (text) or a map with "label" and "tip", but it is ${describe2(one)}.`);
           }
-          c.unknownKeys(copy, ["label", "help", "tip", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
+          c.unknownKeys(copy, ["label", "help", "tip", "unit", "placeholder", "widget", "choices", "item", "itemName", "required", "showIf"], fp);
         }
         c.blocks(s, p, true);
         c.unknownKeys(s, ["input", "inputs", "only", "title", "intro", "tip", "required", "fields", "blocks"], p);
@@ -17683,6 +17688,24 @@ function walkRoutes(s, evaluate2, c) {
     }
   }
 }
+function emptyOf(f) {
+  if (f.list) return [];
+  if (f.kind !== "group") return null;
+  const out = {};
+  for (const c of f.children) Object.defineProperty(out, c.name, { value: emptyOf(c), enumerable: true, writable: true, configurable: true });
+  return out;
+}
+function scopesOf(root, target) {
+  const find = (f, around) => {
+    if (f === target) return around;
+    for (const c of f.children) {
+      const hit = find(c, f.list && f.kind === "group" ? [...around, f] : around);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return [root, ...find(root, []) ?? []];
+}
 function sectionProblem(name, parts2, several) {
   const owner = several ? ownerOf(name, parts2.map((p) => p.input)) : parts2[0]?.input;
   const part = parts2.find((p) => p.input === owner);
@@ -17716,6 +17739,32 @@ function formModelCheck(s, model, engine2, c) {
     let best;
     for (const f of root.children) if ((key === f.name || key.startsWith(`${f.name}.`)) && (!best || f.name.length > best.name.length)) best = f;
     return best;
+  };
+  const condition = (at, text, scopes) => {
+    if (!text.trim() || !engine2.evaluateFeel) return;
+    const context = {};
+    const put = (target, key, value) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+    for (const p of plan.inputs) {
+      const dot = p.input.indexOf(".");
+      if (dot > 0) {
+        const ns = p.input.slice(0, dot);
+        const box = isObj4(context[ns]) ? context[ns] : {};
+        put(box, p.input.slice(dot + 1), emptyOf(p.root));
+        put(context, ns, box);
+      } else put(context, p.input, emptyOf(p.root));
+    }
+    for (const f of scopes) {
+      const v = emptyOf({ ...f, list: false });
+      if (isObj4(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
+    }
+    let issues = [];
+    try {
+      issues = engine2.evaluateFeel(text, context).issues;
+    } catch (e) {
+      issues = [{ severity: "error", code: "FEEL_SYNTAX", message: e instanceof Error ? e.message : String(e) }];
+    }
+    const fault = issues.find((x) => x.severity === "error" || ["FEEL_SYNTAX", "UNKNOWN_NAME", "UNKNOWN_FIELD"].includes(x.code));
+    if (fault) c.error(at, `The condition cannot be used: ${fault.message} A condition can name the inputs (${quote(inputs.slice(0, 4))}${inputs.length > 4 ? ", \u2026" : ""})${scopes.length ? " and the fields next to it" : ""}.`);
   };
   (s?.steps ?? []).forEach((step, i) => {
     if (!isObj4(step)) return;
@@ -17787,7 +17836,11 @@ function formModelCheck(s, model, engine2, c) {
           for (const name of templateFields(copy.item)) if (!itemNames.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${path}" has no such field. Its fields are: ${quote(itemNames)}.`);
         }
       }
+      if (typeof copy.showIf === "string") condition(`${fp}.showIf`, copy.showIf, field === part.root ? [] : scopesOf(part.root, field));
     }
+    (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
+      if (isObj4(b) && typeof b.showIf === "string") condition(`steps[${i}].blocks[${j}].showIf`, b.showIf, planStep.parts.length === 1 && planStep.parts[0].root.kind === "group" && !planStep.parts[0].root.list ? [planStep.parts[0].root] : []);
+    });
   });
   for (const part of plan.inputs) {
     const onPages = plan.steps.flatMap((st) => st.parts.filter((p) => p.input === part.input && p.only));
@@ -18304,6 +18357,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-quote blockquote { margin: 0; color: var(--wz-n-600); font-size: 15px; line-height: 22px; font-style: italic; }
 .wz-quote figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
 .wz-quote figcaption::before { content: '\u2014 '; }
+.wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

@@ -6,7 +6,7 @@
  * Renames change only the characters of the name, so comments and layout stay as they are.
  */
 import YAML, { isMap, isScalar, isSeq, type Scalar, type YAMLMap } from 'yaml';
-import type { DmnModel } from '../engine';
+import { renameInFeel, type DmnModel } from '../engine';
 import { inputsOf } from '../model-ops';
 import { fieldsOfType } from './facts';
 import { yamlText } from './starter';
@@ -117,8 +117,40 @@ export function renameInSidecar(text: string, changes: NameChanges): string {
     const blocks = get(step, 'blocks')?.value;
     if (isSeq(blocks)) for (const b of blocks.items) items(get(b, 'fields')?.value, to);
   };
+  /**
+   * A showIf is FEEL: a new name of an input or an import, and of a field of the input of the field (`fields`, the
+   * names that the condition can use alone), changes there. A path such as `Applicant.income` keeps its field name;
+   * the check then reports it.
+   */
+  const condition = (map: unknown, own: [string, string][]) => {
+    const node = get(map, 'showIf')?.value;
+    if (!isScalar(node) || typeof node.value !== 'string') return;
+    let feel = node.value;
+    const pairs = [...changes.inputs, ...(changes.prefixes ?? []), ...own.filter(([from]) => !from.includes('.'))];
+    // the old and the new names, so that a name with spaces is read as one name before and after its rename
+    const known = pairs.flat();
+    for (const [from, to] of pairs) feel = (from && to && from !== to ? renameInFeel(feel, from, to, known) : null) ?? feel;
+    const s = feel !== node.value && rewrite(node, text, feel);
+    if (s) splices.push(s);
+  };
   const steps = get(root, 'steps')?.value;
   if (isSeq(steps)) for (const step of steps.items) {
+    // the conditions of the blocks of the step: on a step with one input, its fields are names too
+    const stepInput = get(step, 'input')?.value;
+    const stepOwn = isScalar(stepInput) ? changes.fields.find(f => f.input === (renamed(changes.inputs, stepInput.value, true) ?? stepInput.value))?.paths ?? [] : [];
+    const blockList = get(step, 'blocks')?.value;
+    if (isSeq(blockList)) for (const b of blockList.items) condition(b, stepOwn);
+    // the conditions of the fields
+    const fieldMap = get(step, 'fields')?.value;
+    const list0 = get(step, 'inputs')?.value;
+    const stepNames = isSeq(list0) ? list0.items.filter(isScalar).map(i => i.value).filter((v): v is string => typeof v === 'string') : null;
+    if (isMap(fieldMap)) for (const p of (fieldMap as YAMLMap).items) {
+      if (!isScalar(p.key) || typeof p.key.value !== 'string') continue;
+      const key = p.key.value;
+      const owner = stepNames ? stepNames.filter(n => key === n || key.startsWith(`${n}.`)).sort((x, y) => y.length - x.length)[0] : isScalar(stepInput) ? String(stepInput.value) : undefined;
+      const now = owner === undefined ? undefined : renamed(changes.inputs, owner, true) ?? owner;
+      condition(p.value, now === undefined ? [] : changes.fields.find(f => f.input === now)?.paths ?? []);
+    }
     const inputNode = get(step, 'input')?.value;
     const was = isScalar(inputNode) ? String(inputNode.value) : '';
     value(step, 'input', changes.inputs);

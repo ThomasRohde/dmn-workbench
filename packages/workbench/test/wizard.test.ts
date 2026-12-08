@@ -182,6 +182,12 @@ describe('a rename in the model changes the sidecar', () => {
     expect(out).toBe('steps:\n  - inputs: [Loan request, Customer]\n    fields:\n      Customer.income: {label: Income}\n      Loan request.amount: {unit: DKK}\n  - input: Fleet\n    only: [cars]\n');
   });
 
+  it('changes the names in a showIf: inputs, and the fields of the input that the condition names alone', () => {
+    const text = 'steps:\n  - input: Applicant\n    blocks:\n      - note: x\n        showIf: monthly income > 100\n    fields:\n      age: {showIf: \'Applicant.employment = "Student" and monthly income < 10\'}\n  - inputs: [Loan request, Applicant]\n    fields:\n      Applicant.age:\n        showIf: monthly income > Loan request.amount\n';
+    const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer'], ['Loan request', 'Loan']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }] });
+    expect(out).toBe('steps:\n  - input: Customer\n    blocks:\n      - note: x\n        showIf: \'income > 100\'\n    fields:\n      age: {showIf: \'Customer.employment = "Student" and income < 10\'}\n  - inputs: [Loan, Customer]\n    fields:\n      Customer.age:\n        showIf: \'income > Loan.amount\'\n');
+  });
+
   it('changes the names of fields in the sections of a step', () => {
     const text = 'steps:\n  - inputs: [Loan request, Applicant]\n    blocks:\n      - section: You\n        fields: [Applicant.monthly income, Loan request.amount]\n      - note: Read this\n  - input: Fleet\n    blocks:\n      - section: Cars\n        fields:\n          - vehicles\n';
     const out = renameInSidecar(text, { decisions: [], inputs: [['Applicant', 'Customer']], fields: [{ input: 'Customer', paths: [['monthly income', 'income']] }, { input: 'Fleet', paths: [['vehicles', 'cars']] }] });

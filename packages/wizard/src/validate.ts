@@ -8,6 +8,7 @@ import {
   modeOf,
   type EngineApi,
   type EngineDrgElement,
+  type EngineIssue,
   type EngineModel,
   type FormSidecar,
   type GuidedSidecar,
@@ -186,9 +187,11 @@ class Check {
         this.text(b, 'source', bp, false);
       } else this.rich(b, kind, bp);
       if (kind === 'note' && has(b, 'tone') && !NOTE_TONES.includes(b.tone as NoteTone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(', ')}.`);
-      const placeKey = !form ? ['place'] : [];
+      // a guided question places its blocks; a form step can hide a block with a condition
+      const more = form ? ['showIf'] : ['place'];
       if (!form && has(b, 'place') && b.place !== 'above' && b.place !== 'below') this.error(`${bp}.place`, `"place" must be above or below, but it is ${describe(b.place)}.`);
-      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...placeKey], bp);
+      if (form) this.text(b, 'showIf', bp, false);
+      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...more], bp);
     });
   }
 
@@ -761,7 +764,7 @@ function formShape(d: Obj, c: Check) {
           const fp = `${p}.fields.${f}`;
           const copy = c.map(fields!, f, `${p}.fields`);
           if (!copy) continue;
-          for (const k of ['label', 'unit', 'placeholder', 'item', 'itemName']) c.text(copy, k, fp, false);
+          for (const k of ['label', 'unit', 'placeholder', 'item', 'itemName', 'showIf']) c.text(copy, k, fp, false);
           c.rich(copy, 'help', fp, false);
           c.tip(copy, fp);
           if (has(copy, 'required') && typeof copy.required !== 'boolean') c.error(`${fp}.required`, `"required" must be true or false, but it is ${describe(copy.required)}.`);
@@ -780,7 +783,7 @@ function formShape(d: Obj, c: Check) {
               c.unknownKeys(one, ['label', 'tip'], cp);
             } else c.error(cp, `A choice must be a label (text) or a map with "label" and "tip", but it is ${describe(one)}.`);
           }
-          c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
+          c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required', 'showIf'], fp);
         }
         c.blocks(s, p, true);
         c.unknownKeys(s, ['input', 'inputs', 'only', 'title', 'intro', 'tip', 'required', 'fields', 'blocks'], p);
@@ -1004,6 +1007,28 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
   }
 }
 
+/** An answer with no values: a group has its fields (empty), a list is empty, a value is null. */
+function emptyOf(f: FormField): unknown {
+  if (f.list) return [];
+  if (f.kind !== 'group') return null;
+  const out: Record<string, unknown> = {};
+  for (const c of f.children) Object.defineProperty(out, c.name, { value: emptyOf(c), enumerable: true, writable: true, configurable: true });
+  return out;
+}
+
+/** The groups whose fields a condition of a field can name: the input, and the item of each list around the field. */
+function scopesOf(root: FormField, target: FormField): FormField[] {
+  const find = (f: FormField, around: FormField[]): FormField[] | null => {
+    if (f === target) return around;
+    for (const c of f.children) {
+      const hit = find(c, f.list && f.kind === 'group' ? [...around, f] : around);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  return [root, ...(find(root, []) ?? [])];
+}
+
 /** Why a name in "fields" of a section fits no field of the step. */
 function sectionProblem(name: string, parts: FormPart[], several: boolean): string {
   const owner = several ? ownerOf(name, parts.map((p) => p.input)) : parts[0]?.input;
@@ -1042,6 +1067,36 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
     let best: FormField | undefined;
     for (const f of root.children) if ((key === f.name || key.startsWith(`${f.name}.`)) && (!best || f.name.length > best.name.length)) best = f;
     return best;
+  };
+  /**
+   * Checks a showIf with the engine: the text must be FEEL, and each name must be an answer. The values are
+   * empty here, so only faults of the text and of the names are reported.
+   */
+  const condition = (at: string, text: string, scopes: FormField[]) => {
+    if (!text.trim() || !engine.evaluateFeel) return;
+    const context: Record<string, unknown> = {};
+    const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+    for (const p of plan.inputs) {
+      const dot = p.input.indexOf('.');
+      if (dot > 0) {
+        const ns = p.input.slice(0, dot);
+        const box = isObj(context[ns]) ? (context[ns] as Record<string, unknown>) : {};
+        put(box, p.input.slice(dot + 1), emptyOf(p.root));
+        put(context, ns, box);
+      } else put(context, p.input, emptyOf(p.root));
+    }
+    for (const f of scopes) {
+      const v = emptyOf({ ...f, list: false });
+      if (isObj(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
+    }
+    let issues: EngineIssue[] = [];
+    try {
+      issues = engine.evaluateFeel(text, context).issues;
+    } catch (e) {
+      issues = [{ severity: 'error', code: 'FEEL_SYNTAX', message: e instanceof Error ? e.message : String(e) }];
+    }
+    const fault = issues.find((x) => x.severity === 'error' || ['FEEL_SYNTAX', 'UNKNOWN_NAME', 'UNKNOWN_FIELD'].includes(x.code));
+    if (fault) c.error(at, `The condition cannot be used: ${fault.message} A condition can name the inputs (${quote(inputs.slice(0, 4))}${inputs.length > 4 ? ', …' : ''})${scopes.length ? ' and the fields next to it' : ''}.`);
   };
   (s?.steps ?? []).forEach((step, i) => {
     if (!isObj(step as unknown)) return;
@@ -1118,7 +1173,13 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
           for (const name of templateFields(copy.item)) if (!itemNames.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${path}" has no such field. Its fields are: ${quote(itemNames)}.`);
         }
       }
+      // A condition of a field can name the inputs, the fields of its input, and the fields of the item of a list around it.
+      if (typeof copy.showIf === 'string') condition(`${fp}.showIf`, copy.showIf, field === part.root ? [] : scopesOf(part.root, field));
     }
+    // A condition of a block can name the inputs, and on a step with one input the fields of that input.
+    (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
+      if (isObj(b as unknown) && typeof b.showIf === 'string') condition(`steps[${i}].blocks[${j}].showIf`, b.showIf, planStep.parts.length === 1 && planStep.parts[0].root.kind === 'group' && !planStep.parts[0].root.list ? [planStep.parts[0].root] : []);
+    });
   });
   // An input that is on steps with "only": each of its fields must be on one of them, or the model gets no value for it.
   for (const part of plan.inputs) {

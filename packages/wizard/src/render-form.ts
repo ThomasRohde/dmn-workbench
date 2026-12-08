@@ -387,7 +387,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const boxed = f.unit ? h('div', { class: 'wz-input-unit' }, input, h('span', { class: 'wz-unit', 'aria-hidden': compact ? 'true' : null }, f.unit)) : input;
       if (cell) {
         if (cell.errors) cell.errors.appendChild(error);
-        return h('div', { class: `wz-cell wz-cell-${f.kind}`, role: cell.role ?? null, 'data-field': path }, boxed, cell.errors ? null : error);
+        return h('div', { class: `wz-cell wz-cell-${f.kind}`, role: cell.role ?? null, 'data-field': path, 'data-if': f.showIf ? path : null }, boxed, cell.errors ? null : error);
       }
       const label = labelRow(f, labelText, `${id}-l`, grouped ? null : id);
       // the "?" is next to the label, not in it: a click on a label goes to its field
@@ -395,7 +395,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: (): Element | null => fieldBox, prefer: 'above' }) : null;
       const fieldBox: HTMLElement = h(
         'div',
-        { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path },
+        { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path, 'data-if': f.showIf ? path : null },
         t ? [h('div', { class: 'wz-label-row' }, label, t.button), t.slot] : label,
         over,
         boxed,
@@ -617,7 +617,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       }
       if (items.length > 1) dragToMove(body, { title: L.dragToMove, enabled: () => !(listQuery.get(path) ?? '').trim(), onMove: drop });
       if (searchBox) applySearch();
-      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(rowWidth(f.children)) : null, 'data-depth': String(depth) }, head, helpText, searchBox ? searchStatus : null, body, items.length ? addButton() : null, listError);
+      return h('section', { class: `wz-list-block${depth ? ' wz-list-nested' : ''}`, 'data-field': path, 'data-list': path, 'data-if': f.showIf ? path : null, 'data-mode': !items.length ? 'empty' : asRows ? 'rows' : f.kind === 'group' ? 'cards' : 'values', 'data-flat': flat ? String(rowWidth(f.children)) : null, 'data-depth': String(depth) }, head, helpText, searchBox ? searchStatus : null, body, items.length ? addButton() : null, listError);
     };
 
     /** The fields of a group, side by side where they are short. */
@@ -634,7 +634,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: () => legend }) : null;
         if (t) legend.append(t.button);
         const groupHelp = helpOf(f);
-        return h('fieldset', { class: 'wz-group' }, legend, t?.slot, groupHelp && T.block('p', { class: 'wz-field-help' }, groupHelp), fieldsNode(input, f, segments, depth + 1));
+        return h('fieldset', { class: 'wz-group', 'data-if': f.showIf ? pathOf(input, segments) : null }, legend, t?.slot, groupHelp && T.block('p', { class: 'wz-field-help' }, groupHelp), fieldsNode(input, f, segments, depth + 1));
       }
       return control(input, f, segments, labelText);
     };
@@ -658,17 +658,34 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
         ? listNode(part.input, r, [], r.label, 0)
         : !fields
           ? h('div', { class: 'wz-fields' }, control(part.input, r, [], r.label))
-          : h('div', { class: 'wz-fields' }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
+          : h('div', { class: 'wz-fields', 'data-if': r.showIf ? part.input : null }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
       if (!several) return body;
-      return h('section', { class: 'wz-part', 'data-input': part.input }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
+      return h('section', { class: 'wz-part', 'data-input': part.input, 'data-if': fields && r.showIf ? part.input : null }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
     };
 
-    /** A block of the page: a section with its fields, a note, a text or a quote. */
-    const blockNode = (b: FormBlock): HTMLElement => {
-      if (b.kind !== 'section') return textBlockNode(b, T);
-      const one = (f: SectionField) => (f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label));
-      return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
+    /** A block of the page: a section with its fields, a note, a text or a quote. A block with showIf shows only while its condition is true. */
+    const blockNode = (b: FormBlock, blockIndex: number): HTMLElement => {
+      const node = (() => {
+        if (b.kind !== 'section') return textBlockNode(b, T);
+        const one = (f: SectionField) => (f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label));
+        return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
+      })();
+      if (b.showIf) node.setAttribute('data-if', FormWizard.blockKey(index, blockIndex));
+      return node;
     };
+
+    /**
+     * Fields and blocks with a showIf: hidden while the condition is not true. A cell of a row keeps its place in
+     * the row (it is only not visible), so that the columns stay in line.
+     */
+    live.push(() => {
+      const off = wizard.hidden();
+      for (const el of form.querySelectorAll<HTMLElement>('[data-if]')) {
+        const hide = off.has(el.getAttribute('data-if') ?? '');
+        if (el.classList.contains('wz-cell')) el.toggleAttribute('data-off', hide);
+        else el.hidden = hide;
+      }
+    });
 
     /** Opens the items that hold the first problem, so that its field is on the page. */
     const openProblem = (): string | null => {

@@ -48,10 +48,10 @@ describe('completion and help in the sidecar editor', () => {
 
   it('blocks: the kind keys, and the fields of a section', () => {
     const step = 'steps:\n  - input: Applicant\n    blocks:\n';
-    expect(offer(step + '      - |')).toEqual(['section', 'fields', 'note', 'tone', 'text', 'quote', 'source']);
+    expect(offer(step + '      - |')).toEqual(['section', 'fields', 'note', 'tone', 'text', 'quote', 'source', 'showIf']);
     // a block has one kind: a note takes "tone" and no other kind key
-    expect(offer(step + '      - note: Read this\n        |')).toEqual(['tone']);
-    expect(offer(step + '      - section: You\n        |')).toEqual(['fields']);
+    expect(offer(step + '      - note: Read this\n        |')).toEqual(['tone', 'showIf']);
+    expect(offer(step + '      - section: You\n        |')).toEqual(['fields', 'showIf']);
     expect(offer(step + '      - note: x\n        tone: |')).toEqual(['info', 'caution', 'positive']);
     // fields of the first level, each in one section of the step
     expect(offer(step + '      - section: Money\n        fields: [monthly income]\n      - section: You\n        fields: [|')).toEqual(['age', 'credit score', 'employment']);
