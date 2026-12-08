@@ -171,6 +171,15 @@ describe('the read of picture files', () => {
     ]);
   });
 
+  it('a folder with the name of a picture gives a problem, and the other files are still read', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'wizard-images-'));
+    mkdirSync(join(dir, 'logo.png'));
+    writeFileSync(join(dir, 'ok.png'), PNG);
+    const r = readImageFiles([{ path: 'look.logo', file: 'logo.png' }, { path: 'x', file: 'ok.png' }], { folder: dir });
+    expect(Object.keys(r.images)).toEqual(['ok.png']);
+    expect(issues(r)).toEqual(['error look.logo: "logo.png" is not a file next to the sidecar (it is a folder or another kind of entry).']);
+  });
+
   it('all the pictures together can be 2 MB at most', () => {
     const dir = mkdtempSync(join(tmpdir(), 'wizard-images-'));
     const names = ['a.png', 'b.png', 'c.png', 'd.png', 'e.png'];
@@ -183,11 +192,12 @@ describe('the read of picture files', () => {
   it('given files win over the folder; without a folder a file cannot be read', () => {
     const png = `data:image/png;base64,${PNG.toString('base64')}`;
     const refs = [{ path: 'look.logo', file: 'logo.png' }, { path: 'x', file: 'x.svg' }, { path: 'y', file: 'y.svg' }, { path: 'z', file: 'z.png' }];
-    const r = readImageFiles(refs, { given: { 'logo.png': png, 'x.svg': png, 'y.svg': SVG } });
+    const r = readImageFiles([...refs, { path: 'w', file: 'w.png' }], { given: { 'logo.png': png, 'x.svg': png, 'y.svg': SVG, 'w.png': 42 as never } });
     expect(r.images).toEqual({ 'logo.png': png, 'y.svg': `data:image/svg+xml;base64,${SVG.toString('base64')}` });
     expect(issues(r)).toEqual([
       'error x: The picture "x.svg" that was given is not a data address with the type image/svg+xml.',
       'error z: The picture "z.png" cannot be read: give the path of the sidecar file, so that the build can find the files next to it.',
+      'error w: The picture "w.png" that was given must be bytes (Uint8Array) or a data address (text).',
     ]);
   });
 });

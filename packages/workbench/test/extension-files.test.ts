@@ -3,7 +3,7 @@
  * and only a wizard sidecar can be removed. Runs the real server in dev mode on a temporary folder.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -106,14 +106,15 @@ describe('the extension server and files', () => {
     writeFileSync(join(workspace, 'fake.png'), 'not a picture');
     writeFileSync(join(outside, 'private.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
     const linked = link(join(outside, 'private.png'), join(workspace, 'away.png'));
-    const r = await post('api/wizard/images', { path: 'loan.dmn', files: ['logo.svg', 'missing.png', '../private.png', 'fake.png', 'away.png', 'notes.txt'] });
+    mkdirSync(join(workspace, 'folder.png'));
+    const r = await post('api/wizard/images', { path: 'loan.dmn', files: ['folder.png', 'logo.svg', 'missing.png', '../private.png', 'fake.png', 'away.png', 'notes.txt'] });
     expect(r.status).toBe(200);
     expect(r.body.images).toEqual({ 'logo.svg': `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` });
     if (linked) rmSync(join(workspace, 'away.png'), { force: true });
     expect((await post('api/wizard/images', { path: 'loan.dmn', files: 'logo.svg' })).status).toBe(400);
     expect((await post('api/wizard/images', { path: 'loan.wizard.yaml', files: [] })).status).toBe(400);
     expect((await post('api/wizard/images', { path: '../loan.dmn', files: [] })).status).toBe(400);
-    for (const f of ['logo.svg', 'fake.png']) rmSync(join(workspace, f), { force: true });
+    for (const f of ['logo.svg', 'fake.png', 'folder.png']) rmSync(join(workspace, f), { recursive: true, force: true });
   }, 60_000);
 
   it('does not write the HTML file through a link that leaves the workspace', async () => {

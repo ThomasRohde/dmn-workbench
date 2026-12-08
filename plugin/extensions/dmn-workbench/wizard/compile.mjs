@@ -15543,7 +15543,10 @@ function readImageFiles(refs, options = {}) {
       }
       bytes = Buffer.from(given.slice(given.indexOf(",") + 1), "base64");
     } else if (given instanceof Uint8Array) bytes = given;
-    else {
+    else if (given !== void 0) {
+      error(ref.path, `The picture "${ref.file}" that was given must be bytes (Uint8Array) or a data address (text).`);
+      continue;
+    } else {
       if (!options.folder || !realFolder) {
         error(ref.path, `The picture "${ref.file}" cannot be read: give the path of the sidecar file, so that the build can find the files next to it.`);
         continue;
@@ -15560,12 +15563,21 @@ function readImageFiles(refs, options = {}) {
         error(ref.path, `The picture file "${ref.file}" is a link to a place outside the folder of the sidecar. Copy the file into the folder.`);
         continue;
       }
-      const size = statSync(real).size;
-      if (size > MAX_IMAGE_BYTES) {
-        error(ref.path, `The picture file "${ref.file}" is ${kb(size)}. A picture can be ${kb(MAX_IMAGE_BYTES)} at most: make it smaller.`);
+      try {
+        const info = statSync(real);
+        if (!info.isFile()) {
+          error(ref.path, `"${ref.file}" is not a file next to the sidecar (it is a folder or another kind of entry).`);
+          continue;
+        }
+        if (info.size > MAX_IMAGE_BYTES) {
+          error(ref.path, `The picture file "${ref.file}" is ${kb(info.size)}. A picture can be ${kb(MAX_IMAGE_BYTES)} at most: make it smaller.`);
+          continue;
+        }
+        bytes = readFileSync(real);
+      } catch (e) {
+        error(ref.path, `The picture file "${ref.file}" cannot be read (${e.code ?? String(e)}).`);
         continue;
       }
-      bytes = readFileSync(real);
       read.push(real);
     }
     if (bytes.byteLength > MAX_IMAGE_BYTES) {
