@@ -106,6 +106,16 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     draw();
   };
 
+  /**
+   * The user changes the answer while the warning is on the page: the warning was for the answer before, so it
+   * goes. The next Next or Confirm checks the new answer.
+   */
+  const dropRemoval = () => {
+    if (!removal) return;
+    removal = null;
+    root.querySelector('.wz-removal')?.remove();
+  };
+
   /** The warning before a changed answer removes later answers, with its two buttons. */
   const removalWarning = (r: { answer: unknown; count: number; items: string[] }) =>
     h(
@@ -321,6 +331,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const next = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm', disabled: !select.value }, L.next, icon('chevron'));
     select.addEventListener('change', () => {
       pending = { key, ids: select.value ? [select.value] : [] };
+      dropRemoval();
       next.disabled = !select.value;
     });
     next.addEventListener('click', () => select.value && answerWith(select.value));
@@ -408,6 +419,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     };
     input.addEventListener('input', () => {
       pending = { key, ids: [input.value] };
+      dropRemoval();
       if (!error.hidden) showProblem(null);
     });
     if (input instanceof HTMLInputElement) {
@@ -487,6 +499,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       input.addEventListener('change', () => {
         const ids = boxes.filter((b) => b.input.checked).map((b) => b.input.value);
         pending = { key, ids };
+        dropRemoval();
         confirm.disabled = !ids.length;
       });
       const mark = v.display === 'chips' || v.display === 'tiles' ? h('span', { class: 'wz-choice-mark' }, icon('check', 14)) : null;
