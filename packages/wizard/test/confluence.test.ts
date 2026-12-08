@@ -4,7 +4,7 @@
  * The button itself is tested in the browser test (test/browser/run.mjs).
  */
 import { createHash } from 'node:crypto';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +16,7 @@ import { createFormWizard } from '../src/form';
 import { parse } from 'yaml';
 import { formRecordRows, guidedRecordRows, plainFromMarkdown, recordTable } from '../src/record-table';
 import { loadSidecar } from '../src/sidecar';
-import type { FormSidecar, Sidecar } from '../src/types';
+import { labelsOf, type FormSidecar, type Sidecar } from '../src/types';
 import { LOAN_DMN, LOAN_YAML, SCOPE, answerAll, api, example, reportWizard } from './helpers';
 
 const guidedPath = fileURLToPath(new URL('../examples/example-report-delivery.wizard.yaml', import.meta.url));
@@ -177,6 +177,16 @@ describe('the record table of "Copy for Confluence"', () => {
       expect(text).toContain(String(vehicle.year));
     }
     expect(text).not.toMatch(/: \(\d+\)|\(\d+\), \(\d+\)/);
+  });
+
+  it('a result that is a group: its numbers have the unit and the decimals of the sidecar', () => {
+    const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../../examples/aws-disaster-recovery/${name}`, import.meta.url)), 'utf8');
+    const w = createFormWizard(api, file('disaster-recovery-plan.dmn'), loadSidecar(file('disaster-recovery-plan.wizard.yaml')).sidecar as FormSidecar);
+    w.setExample({ name: 'base', values: (parse(file('disaster-recovery-plan.tests.yaml')).cases as { inputs: Record<string, unknown> }[])[0].inputs });
+    expect(w.useExample()).toBe(true);
+    const result = formRecordRows(w, { date }).find((r) => r.key === labelsOf(w.sidecar).result)!.value;
+    expect(result).toMatch(/: 6 months\b/);
+    expect(result).toMatch(/: 3 months\b/);
   });
 
   it('is a table with the names in header cells, and the same rows as text with tabs', () => {

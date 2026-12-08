@@ -5,7 +5,7 @@
  * for each name.
  * No DOM.
  */
-import { formatNumber, labelOf } from './format';
+import { formatNumber, labelOf, numberFormatFor, type NumberFormat } from './format';
 import type { FormWizard } from './form';
 import { parseMarkdown, type Inline } from './md';
 import { isTypedAnswer, type GuidedWizard } from './runtime';
@@ -83,7 +83,7 @@ export function formRecordRows(wizard: FormWizard, options: RecordRowOptions = {
   add(L.record, s?.record?.title ?? s?.presentation?.title ?? r.decision);
   add('Status', L.proposed);
   if (r.value === null) add(L.result, L.noResult);
-  else if (Array.isArray(r.value) || isGroup(r.value)) add(L.result, `${r.title}: ${inlineValue(r.value, words)}`);
+  else if (Array.isArray(r.value) || isGroup(r.value)) add(L.result, `${r.title}: ${inlineValue(r.value, words, { path: [r.decision], format: (path) => wizard.formatOf(path), label: (path) => wizard.labelAt(path) })}`);
   else add(L.result, r.title !== r.valueText ? `${r.title} (${r.valueText})` : r.title);
   add('Decision', r.decision);
   add('Date', day(options.date ?? new Date()));
@@ -92,7 +92,7 @@ export function formRecordRows(wizard: FormWizard, options: RecordRowOptions = {
   add('Guidance version', s?.contentVersion);
   wizard.plan.steps.forEach((step, i) => {
     const shown = wizard.inputDisplay(i, false);
-    add(step.root.label || step.title, inlineValue(shown, { ...words, none: L.notGiven }));
+    add(step.root.label || step.title, inlineValue(shown, { ...words, none: L.notGiven }, { keepKeys: true }));
   });
   return rows;
 }
@@ -102,23 +102,37 @@ const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v ==
 /** Deeper than this, a value is cut (a guard only: the values of a wizard are plain data of a few levels). */
 const MAX_DEPTH = 12;
 
+interface InlineContext {
+  /** Where the value is in a result: the decision name first, then field names. List items add no name. */
+  path?: string[];
+  /** The number format (unit, decimals) that the sidecar gives for a place in a result. */
+  format?: (path: string[]) => NumberFormat | undefined;
+  /** The label of a field at a place in a result, from the sidecar. */
+  label?: (path: string[]) => string | undefined;
+  /** The keys are labels already (the inputs as the wizard shows them): do not change them. */
+  keepKeys?: boolean;
+}
+
 /**
  * A value on one line: a group as "name: value; name: value", a list as "a, b", and a group in a list in
- * brackets, at every level, so that the fields of each list item stay in the record.
+ * brackets, at every level, so that the fields of each list item stay in the record. A number of a result
+ * has the unit and the decimals that the sidecar gives for its place, as in the Markdown record.
  */
-function inlineValue(v: unknown, words: { none: string; yes: string; no: string }, depth = 0): string {
+function inlineValue(v: unknown, words: { none: string; yes: string; no: string }, ctx: InlineContext = {}, depth = 0): string {
+  const path = ctx.path ?? [];
   if (v === null || v === undefined || v === '') return words.none;
   if (typeof v === 'boolean') return v ? words.yes : words.no;
-  if (typeof v === 'number') return formatNumber(v, { group: false }).replace(/ /g, ' ');
+  if (typeof v === 'number') return formatNumber(v, { ...(ctx.format ? numberFormatFor(ctx.format(path), [v]) : {}), group: false }).replace(/\u00a0/g, ' ');
   if (depth > MAX_DEPTH) return '…';
   if (Array.isArray(v)) {
     if (!v.length) return words.none;
-    return v.map((x) => (isGroup(x) ? `(${inlineValue(x, words, depth + 1)})` : inlineValue(x, words, depth + 1))).join(', ');
+    return v.map((x) => (isGroup(x) ? `(${inlineValue(x, words, ctx, depth + 1)})` : inlineValue(x, words, ctx, depth + 1))).join(', ');
   }
   if (isGroup(v)) {
     const keys = Object.keys(v);
     if (!keys.length) return words.none;
-    return keys.map((k) => `${labelOf(k)}: ${inlineValue(v[k], words, depth + 1)}`).join('; ');
+    const name = (k: string) => (ctx.keepKeys ? k : (ctx.label?.([...path, k]) ?? labelOf(k)));
+    return keys.map((k) => `${name(k)}: ${inlineValue(v[k], words, { ...ctx, path: [...path, k] }, depth + 1)}`).join('; ');
   }
   return oneLine(String(v));
 }
