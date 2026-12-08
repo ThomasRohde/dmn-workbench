@@ -48,7 +48,7 @@ export interface FormField {
   widget: string;
   /** A choice field: how the choices show (`display` of the sidecar when it fits). With `dropdown` the widget is `select`, else `radio`. */
   display?: ChoiceDisplay;
-  choices?: { value: string | number | boolean; label: string; tip?: string; icon?: string }[];
+  choices?: { value: string | number | boolean; label: string; description?: string; tip?: string; icon?: string }[];
   /** A choice of numbers: a value with more digits than a JavaScript number is a text here, and still a number. */
   numeric?: true;
   /** True when the model allows a list of these values. */
@@ -271,7 +271,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
         const label = typeof own === 'string' ? own : own && typeof own === 'object' && typeof own.label === 'string' ? own.label : String(value);
         const tip = own && typeof own === 'object' && typeof own.tip === 'string' && own.tip ? own.tip : undefined;
         const icon = own && typeof own === 'object' && typeof own.icon === 'string' && own.icon ? own.icon : undefined;
-        return { value, label, ...(tip ? { tip } : {}), ...(icon ? { icon } : {}) };
+        const description = own && typeof own === 'object' && typeof own.description === 'string' && own.description.trim() ? own.description : undefined;
+        return { value, label, ...(description ? { description } : {}), ...(tip ? { tip } : {}), ...(icon ? { icon } : {}) };
       });
     }
     if (kind === 'group' && depth < 12) {

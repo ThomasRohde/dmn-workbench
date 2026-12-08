@@ -248,7 +248,7 @@ Each field can have these keys:
 | `placeholder` | Text | An example in the empty field. |
 | `widget` | Text | How the field is shown. See the table below. |
 | `display` | Text | How the allowed values show: `list`, `cards`, `tiles`, `chips`, `segments` or `dropdown`. It wins over `widget`. See [How choices show](#how-choices-show-display-and-icon). |
-| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with one or more of `label`, `tip` and `icon`: the tip shows next to the choice when the field has radio buttons (widget `radio`, or the displays `list`, `cards`, `tiles` and `chips`). With another widget the check gives a warning. |
+| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with one or more of `label`, `description`, `tip` and `icon`. The description is a second line under the label, and the tip shows next to the choice, when the field has radio buttons (widget `radio`, or the displays `list`, `cards` and `tiles`; `chips` show the tip but no description). With another widget the check gives a warning. |
 | `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
 | `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
 | `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
