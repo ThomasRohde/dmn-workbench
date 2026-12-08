@@ -65,6 +65,32 @@ writeFileSync(
 </script>`,
 );
 const hostSubmitUrl = pathToFileURL(resolve(out, 'host-submit.html')).href;
+// A Confluence page with the HTML macro "HTML Just Add+": the macro puts the file into a sandboxed srcdoc frame, and adds a
+// script of its own that tells the page the height of the wizard. The policy tag of a standard build blocks that script.
+const justAddHost = (file, name) => {
+  const html = readFileSync(resolve(out, file), 'utf8');
+  const end = html.lastIndexOf('</body>');
+  const injected = "<script>new ResizeObserver(() => parent.postMessage({ height: document.documentElement.scrollHeight }, '*')).observe(document.documentElement);</script>";
+  const srcdoc = html.slice(0, end) + injected + html.slice(end);
+  writeFileSync(
+    resolve(out, name),
+    `<!doctype html><meta charset="utf-8"><title>Confluence</title><style>html,body{margin:0}iframe{border:0;width:100%;height:150px;display:block}</style><iframe id="frame" sandbox="allow-scripts allow-forms allow-modals allow-downloads" title="Wizard"></iframe>
+<script>
+  const frame = document.getElementById('frame');
+  window.heights = [];
+  addEventListener('message', (e) => {
+    if (e.source !== frame.contentWindow || typeof e.data?.height !== 'number') return;
+    window.heights.push(e.data.height);
+    frame.style.height = e.data.height + 'px';
+  });
+  frame.srcdoc = ${JSON.stringify(srcdoc).replace(/<\/script/gi, '<\\/script')};
+</script>`,
+  );
+  return pathToFileURL(resolve(out, name)).href;
+};
+await build({ sidecarPath: resolve(out, 'submit/loan-pre-approval.wizard.yaml'), target: 'confluence' }, 'form-confluence.html');
+const confluenceUrl = justAddHost('form-confluence.html', 'host-confluence.html');
+const confluenceStandardUrl = justAddHost('form-submit.html', 'host-confluence-standard.html');
 // The report guide with the key navigation: own parts, a title for each design, and another progress text.
 const yaml = createRequire(resolve(root, 'x.js'))('yaml');
 mkdirSync(resolve(out, 'nav'), { recursive: true });
@@ -2269,6 +2295,67 @@ try {
     await shot(bare, 'form-no-sidecar-result-360');
   });
   await bareContext.close();
+
+  // ------------------------------------------------------------------ a build for Confluence, in a page like the HTML macro "HTML Just Add+"
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    watch(page, 'confluence');
+    await step('confluence: the script of the macro runs, so the frame takes the height of the wizard; a standard build blocks it', async () => {
+      await page.goto(confluenceUrl);
+      await page.waitForFunction(() => window.heights.length && window.heights.at(-1) > 300);
+      const f = page.frameLocator('#frame');
+      assert.equal(await f.locator('meta[http-equiv="Content-Security-Policy"]').count(), 0);
+      // The standard build: its policy tag blocks the script of the macro, and the frame stays at 150 px.
+      // This page is not watched: the browser logs the blocked script as an error.
+      const standard = await ctx.newPage();
+      await standard.goto(confluenceStandardUrl);
+      await standard.frameLocator('#frame').locator('[data-action="start"]').waitFor();
+      await standard.waitForTimeout(1000);
+      assert.deepEqual(await standard.evaluate(() => window.heights), []);
+      await standard.close();
+    });
+    await step('confluence: no Submit and no Print; "Copy for Confluence" puts the record as a table on the clipboard', async () => {
+      const f = page.frameLocator('#frame');
+      await f.locator('[data-action="start"]').click();
+      for (const [i, v] of ['180000', '0.041', '240'].entries()) await f.locator('.wz-input').nth(i).fill(v);
+      await f.locator('[data-action="next"]').click();
+      const boxes = f.locator('.wz-input');
+      await boxes.nth(0).fill('34');
+      await boxes.nth(1).fill('5200');
+      await boxes.nth(2).fill('668');
+      await f.locator('.wz-radio-row', { hasText: 'Employed' }).first().click();
+      await f.locator('[data-action="next"]').click();
+      await f.locator('.wz-result').waitFor();
+      assert.equal(await f.locator('[data-action="submit"]').count(), 0);
+      assert.equal(await f.locator('[data-action="print"]').count(), 0);
+      const button = f.locator('[data-action="copy-confluence"]');
+      assert.equal((await button.innerText()).trim(), 'Copy for Confluence');
+      // with no Submit, the Confluence copy is the main button; the plain copy is not
+      assert.match(await button.getAttribute('class'), /\bwz-btn-primary\b/);
+      assert.doesNotMatch(await f.locator('[data-action="copy"]').getAttribute('class'), /\bwz-btn-primary\b/);
+      // the page grows with the wizard: the result page is higher than the start page
+      const heights = await page.evaluate(() => window.heights);
+      assert.ok(heights.at(-1) > heights[0], `heights ${heights}`);
+      const frame = page.frames().find((x) => x !== page.mainFrame());
+      await frame.evaluate(() => {
+        window.copied = null;
+        window.addEventListener('copy', (e) => (window.copied = { html: e.clipboardData.getData('text/html'), text: e.clipboardData.getData('text/plain') }));
+      });
+      await button.click();
+      const status = await f.locator('.wz-export-status', { hasText: /Copied as a table|Copy is blocked/ }).innerText();
+      const copied = await frame.evaluate(() => window.copied);
+      if (/Copied as a table/.test(status)) {
+        assert.match(copied.html, /^<table><tbody><tr><th>Record<\/th><td>Loan pre-approval record<\/td><\/tr><tr><th>Status<\/th><td>Proposed<\/td><\/tr><tr><th>Result<\/th><td>The loan can be pre-approved \(Approved\)<\/td><\/tr>/);
+        assert.match(copied.text, /^Record\tLoan pre-approval record\nStatus\tProposed\n[\s\S]*\nDecision\tPre-approval\n/);
+      } else {
+        // the browser blocked the copy: the rows are shown as text, selected
+        assert.match(await f.locator('.wz-record-text').inputValue(), /^Record\tLoan pre-approval record\n/);
+      }
+      await shot(page, 'confluence-result', false);
+    });
+    await ctx.close();
+  }
 
   // ------------------------------------------------------------------ a large model: fleet insurance, no sidecar
   const fleetContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });

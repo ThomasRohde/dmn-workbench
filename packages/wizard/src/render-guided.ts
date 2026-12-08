@@ -10,6 +10,7 @@ import { pageTexts } from './glossary';
 import { routeButton } from './layout';
 import { addsItem, routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
+import { guidedRecordRows } from './record-table';
 import { checkTypedValue, isTypedAnswer, type GuidedWizard, type Option, type TypedProblem } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
@@ -631,6 +632,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           fileName: () => recordFileName(P.title, options.now()),
           print: (s.export?.explicitActions ?? []).includes('print'),
           ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now(), engine: options.engine, model: options.model }), memory: submitMemory, now: options.now } } : {}),
+          ...((s.export?.explicitActions ?? []).includes('copy-confluence') ? { confluence: { rows: () => guidedRecordRows(wizard, { meta: options.meta, date: options.now() }) } } : {}),
         }),
         footer(),
       ),

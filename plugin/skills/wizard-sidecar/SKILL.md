@@ -36,6 +36,10 @@ the logic. `build_wizard` makes `name.wizard.html`, one HTML file that runs alon
    `build_wizard` with `scripts: "external"`. The engine and the wizard program are then two `.js`
    files next to the HTML file. Give `scriptBaseUrl` with the address of the folder that will hold
    them, when the user knows it. Tell the user to publish all three files.
+7. When the wizard must run in a Confluence Cloud page with the macro HTML Just Add+, call
+   `build_wizard` with `target: "confluence"`. That file has no Submit and no Print, and it has a
+   "Copy for Confluence" button that copies the record as a table. Tell the user to paste the
+   whole file into the macro with the source "Type your own" (see `docs/wizard-confluence.md`).
 
 Do not edit the sidecar on disk while the workbench has the model open, and never edit the HTML file.
 
@@ -275,7 +279,7 @@ export:
 | `steps` | A list. Each entry is one page: one input data element, more inputs (`inputs`), or a part of one input (`only`). |
 | `results` | The wording of the result page. |
 | `record` | `title`, `sections` (from `result`, `reasons`, `inputs`, `problems`) and `note`. |
-| `export.explicitActions` | `[print]` adds a Print button. `[submit]` adds a Submit button; it needs `export.submit`. |
+| `export.explicitActions` | `[print]` adds a Print button. `[submit]` adds a Submit button; it needs `export.submit`. `[copy-confluence]` adds "Copy for Confluence", which copies the record as a two-column table (a build with `target: "confluence"` adds it). |
 | `export.submit` | `targetOrigin` (the origin of the page that embeds the wizard, or `'*'`), `label?` and `timeoutMs?` (how long to wait for the answer of the page, default 15000). The wizard then sends its result to the parent page with `postMessage` when the user clicks Submit. Use it only when the user asks for it. |
 | `labels` | Other words for the built-in texts, for example `restart`, `copy`, `yes`, `no`. |
 

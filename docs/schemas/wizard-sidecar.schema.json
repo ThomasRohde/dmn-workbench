@@ -323,6 +323,7 @@
                                   "trash",
                                   "wand",
                                   "text",
+                                  "table",
                                   "send"
                                 ]
                               }
@@ -579,7 +580,7 @@
           "type": "object",
           "properties": {
             "explicitActions": {
-              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below.",
+              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below. \"copy-confluence\" adds \"Copy for Confluence\": the record as a table, for a Confluence page.",
               "type": "array",
               "items": {
                 "description": "One export action.",
@@ -587,7 +588,8 @@
                   "print",
                   "download-markdown",
                   "copy",
-                  "submit"
+                  "submit",
+                  "copy-confluence"
                 ]
               }
             },
@@ -1168,6 +1170,7 @@
                             "trash",
                             "wand",
                             "text",
+                            "table",
                             "send"
                           ]
                         },
@@ -1351,6 +1354,7 @@
                             "trash",
                             "wand",
                             "text",
+                            "table",
                             "send"
                           ]
                         },
@@ -1920,7 +1924,7 @@
           "type": "object",
           "properties": {
             "explicitActions": {
-              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below.",
+              "description": "The list of export actions. Use [] for none. \"submit\" adds a Submit button and needs the \"submit\" key below. \"copy-confluence\" adds \"Copy for Confluence\": the record as a table, for a Confluence page.",
               "type": "array",
               "items": {
                 "description": "One export action.",
@@ -1928,7 +1932,8 @@
                   "print",
                   "download-markdown",
                   "copy",
-                  "submit"
+                  "submit",
+                  "copy-confluence"
                 ]
               }
             },

@@ -351,7 +351,7 @@ An entry of `format` needs one or both of these keys:
 
 | Key | Type | What it does |
 |---|---|---|
-| `explicitActions` | List of texts | The known words are `print`, `download-markdown`, `copy` and `submit`. Another word gives a warning. |
+| `explicitActions` | List of texts | The known words are `print`, `download-markdown`, `copy`, `submit` and `copy-confluence`. Another word gives a warning. `copy-confluence` (since version 1.15) adds the button "Copy for Confluence": it copies the record as a table of two columns, for a Confluence page. A build for Confluence adds it. See [wizard-confluence.md](wizard-confluence.md). |
 | `submit` | Map | Necessary when `explicitActions` has `submit`. See "Submit" below. |
 
 The renderer reads `print` and `submit` from this list. With `print`, the result page has a Print button.

@@ -6,6 +6,23 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Wizards for Confluence Cloud.** A build with `target: "confluence"` (`dmn-wizard build --target confluence`,
+  or `build_wizard` with `target`) runs in the Confluence macro HTML Just Add+, with the source "Type your own".
+  The file has no security policy tag (the macro must add its own script that sets the height of the frame), no
+  Submit and no Print, and the page does not take the full height of the window. The guide
+  `docs/wizard-confluence.md` tells how to put the wizard in a page and how to keep the results.
+- **The button "Copy for Confluence"** (`export.explicitActions: [copy-confluence]`). It copies the record as a
+  table with two columns. Paste it into the Page Properties macro of a Confluence page, and a Page Properties
+  Report collects the records of all pages. A build for Confluence adds the button. It works in other builds too.
+
+### Fixed
+
+- **No raw control characters in a built wizard.** Some texts of the engine had the character U+0001 in the
+  scripts. A browser does not mind, but a page store in XML (Confluence) refused the file. The characters are
+  now written as `\u0001`. The wizard works as before.
+
 ## [1.14.1] - 2026-12-08
 
 ### Fixed

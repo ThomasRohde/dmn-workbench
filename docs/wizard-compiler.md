@@ -8,6 +8,7 @@ This document is the reference of its public interface. The interface has a vers
 `COMPILER_API_VERSION` is `1`, since DMN Workbench 1.6. [stability.md](stability.md) says what that promises.
 
 - How to put the built wizard into another page: [wizard-embedding.md](wizard-embedding.md).
+- How to run it in a Confluence page: [wizard-confluence.md](wizard-confluence.md).
 - The format of the sidecar: [wizard-sidecar.md](wizard-sidecar.md).
 
 ## Where to get it
@@ -44,6 +45,7 @@ From the folder of the extension, the same command is `node <folder>/wizard/cli.
 | `-o`, `--out <file>` | The HTML file to write. | `<name>.wizard.html` next to the input |
 | `--scripts <inline or external>` | `external`: the engine and the wizard program are two `.js` files next to the HTML file. See [wizard-embedding.md](wizard-embedding.md). | `inline` |
 | `--script-base <address>` | With `--scripts external`: the address of the folder that will hold the two script files, or a placeholder such as `__SCRIPT_BASE__`. | The folder of the HTML file |
+| `--target <standard or confluence>` | `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. See [wizard-confluence.md](wizard-confluence.md). | `standard` |
 | `--built-at <value>` | The build time in the file: `inputs`, `now`, `none`, or a text of your own. | `inputs` |
 | `--overrides <file or JSON>` | Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with `{`. | |
 | `--json` | Print the result as JSON. | |
@@ -105,6 +107,7 @@ Give at least a sidecar or a DMN file.
 | `builtAt` | Text | The build time in the file: `inputs` (the newest change time of the files that were read, also the picture files), `now`, `none`, or a text of your own. See [the same input gives the same output](wizard-embedding.md#the-same-input-gives-the-same-output). | `inputs` |
 | `scripts` | `inline` or `external` | Where the two scripts go. See [a build without inline scripts](wizard-embedding.md#a-build-without-inline-scripts). | `inline` |
 | `scriptBaseUrl` | Text | With `scripts: 'external'`: the address of the folder that will hold the script files. | The folder of the HTML file |
+| `target` | `standard` or `confluence` | Where the wizard will run. `confluence`: the HTML macro "HTML Just Add+" in a Confluence Cloud page. The file has no Content-Security-Policy tag, no Submit, no Print and no minimum height, and it has the button "Copy for Confluence". Its scripts are inline. See [wizard-confluence.md](wizard-confluence.md). Since version 1.15. | `standard` |
 | `sidecarOverrides` | Map | Values to put on the sidecar for this build. See [change sidecar values at build time](wizard-embedding.md#change-sidecar-values-at-build-time). | |
 | `images` | Map | The picture files that the sidecar names (`look.logo`, `picture` blocks, an `icon` that is a file), by the name in the sidecar: the bytes (`Uint8Array`), or a data address. See [pictures and a logo](wizard-sidecar.md#pictures-and-a-logo-picture-looklogo-and-icon-files). | Each file is read from the folder of `sidecarPath`, else of `dmnPath` |
 

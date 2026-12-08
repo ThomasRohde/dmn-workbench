@@ -623,6 +623,8 @@ export const DEFAULT_LABELS = {
   copy: 'Copy record',
   copied: 'Copied.',
   copyManual: 'Copy is blocked here. The text below is selected: press Ctrl+C (or Cmd+C) to copy it.',
+  copyConfluence: 'Copy for Confluence',
+  copiedConfluence: 'Copied as a table. Paste it into a Confluence page.',
   download: 'Download Markdown',
   downloadBlocked: 'If the download does not start, copy the text below.',
   print: 'Print',

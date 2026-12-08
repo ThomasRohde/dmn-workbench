@@ -12,6 +12,7 @@ import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
 import { routeButton } from './layout';
 import { formRecord, recordFileName } from './record';
+import { formRecordRows } from './record-table';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
@@ -998,6 +999,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       fileName: () => recordFileName(s?.record?.title ?? title(), options.now()),
       print: (s?.export?.explicitActions ?? []).includes('print'),
       ...(submitSetting ? { submit: { setting: submitSetting, content: () => formSubmitContent(wizard, { meta: options.meta, date: options.now() }), memory: submitMemory, now: options.now } } : {}),
+      ...((s?.export?.explicitActions ?? []).includes('copy-confluence') ? { confluence: { rows: () => formRecordRows(wizard, { meta: options.meta, date: options.now() }) } } : {}),
     });
 
     return h(

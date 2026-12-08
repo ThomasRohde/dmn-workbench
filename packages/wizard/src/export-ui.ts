@@ -1,9 +1,10 @@
 /**
- * The export actions on a result page: Copy, Markdown download and Print, and Submit when the sidecar asks for it.
+ * The export actions on a result page: Copy, Markdown download and Print, Submit and "Copy for Confluence" when the sidecar asks for them.
  * Everything degrades: in a sandboxed iframe the clipboard, downloads and print can be blocked,
  * so the record text is then shown in a text area that the user can select and copy.
  */
 import { h, icon, isSandboxedFrame, uid } from './dom';
+import { recordTable, type RecordRow } from './record-table';
 import { SUBMIT_TIMEOUT_MS, SUBMIT_TYPE, SUBMIT_VERSION, newSubmitId, readSubmitted, submitKey, type SubmitContent, type SubmitMemory, type SubmitMessage, type SubmitSetting } from './submit';
 import type { Labels } from './types';
 
@@ -24,6 +25,11 @@ export interface ExportOptions {
     now: () => Date;
     /** For tests: how long to wait for the answer of the parent page. */
     timeoutMs?: number;
+  };
+  /** Show "Copy for Confluence": the record as a table of two columns, for a Confluence page. Left out when the sidecar does not ask for it. */
+  confluence?: {
+    /** The rows of the table. Called when the user clicks. */
+    rows: () => RecordRow[];
   };
 }
 
@@ -89,6 +95,59 @@ export function exportParts(options: ExportOptions): ExportParts {
     } catch {
       done = false;
     }
+    say(done ? L.copied : L.copyManual);
+  };
+
+  /**
+   * Puts the record table on the clipboard as HTML and as text. A copy event gives both kinds, also in a
+   * sandboxed frame where the Clipboard API is blocked (the HTML macro of Confluence runs the wizard in one).
+   */
+  const copyTable = async () => {
+    const table = recordTable(options.confluence!.rows());
+    try {
+      if (sandboxed || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined' || !window.isSecureContext) throw new Error('no clipboard');
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([table.html], { type: 'text/html' }), 'text/plain': new Blob([table.text], { type: 'text/plain' }) })]);
+      say(L.copiedConfluence);
+      return;
+    } catch {
+      /* the copy event */
+    }
+    let given = false;
+    const onCopy = (e: ClipboardEvent) => {
+      if (!e.clipboardData) return;
+      e.clipboardData.setData('text/html', table.html);
+      e.clipboardData.setData('text/plain', table.text);
+      e.preventDefault();
+      given = true;
+    };
+    // A selected text that is not seen: some browsers copy only when there is a selection.
+    const holder = h('textarea', { class: 'wz-sr', readonly: true, 'aria-hidden': 'true', tabindex: '-1' }) as HTMLTextAreaElement;
+    holder.value = table.text;
+    // fixed at the top, so that the selection does not scroll the page
+    holder.style.position = 'fixed';
+    holder.style.top = '0';
+    holder.style.left = '0';
+    const back = document.activeElement as HTMLElement | null;
+    document.body.appendChild(holder);
+    document.addEventListener('copy', onCopy);
+    let done = false;
+    try {
+      holder.select();
+      done = document.execCommand('copy');
+    } catch {
+      done = false;
+    } finally {
+      document.removeEventListener('copy', onCopy);
+      holder.remove();
+      back?.focus?.();
+    }
+    if (done && given) return say(L.copiedConfluence);
+    // Copy is blocked: show the rows as text, selected, so that the user can copy them.
+    area.value = table.text;
+    panel.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+    area.focus();
+    area.select();
     say(done ? L.copied : L.copyManual);
   };
 
@@ -195,8 +254,9 @@ export function exportParts(options: ExportOptions): ExportParts {
     { class: 'wz-export-buttons' },
     submitButton && submitStatus,
     submitButton,
-    // Submit is the main action when it is there
-    h('button', { type: 'button', class: submitButton ? 'wz-btn' : 'wz-btn wz-btn-primary', 'data-action': 'copy', title: L.copy, onClick: copy }, icon('copy'), text(L.copy)),
+    // Submit is the main action when it is there, else "Copy for Confluence" when the sidecar asks for it, else Copy
+    options.confluence && h('button', { type: 'button', class: submitButton ? 'wz-btn' : 'wz-btn wz-btn-primary', 'data-action': 'copy-confluence', title: L.copyConfluence, onClick: () => void copyTable() }, icon('table'), text(L.copyConfluence)),
+    h('button', { type: 'button', class: submitButton || options.confluence ? 'wz-btn' : 'wz-btn wz-btn-primary', 'data-action': 'copy', title: L.copy, onClick: copy }, icon('copy'), text(L.copy)),
     h('button', { type: 'button', class: 'wz-btn', 'data-action': 'download', title: L.download, onClick: download }, icon('download'), text(L.download)),
     options.print && h('button', { type: 'button', class: 'wz-btn', 'data-action': 'print', disabled: sandboxed, title: sandboxed ? L.printBlocked : L.print, onClick: () => window.print() }, icon('print'), text(L.print)),
     toggle,

@@ -29,6 +29,7 @@ node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> [-o out.html]   # the D
 node packages/wizard/bin/build-wizard.mjs <model.dmn>    [-o out.html]   # form wizard without a sidecar
 node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> --check         # only check
 node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> --scripts external --script-base https://example.sharepoint.com/sites/team/SiteAssets/wizard/   # no inline scripts
+node packages/wizard/bin/build-wizard.mjs <sidecar.yaml> --target confluence   # for the Confluence macro HTML Just Add+
 ```
 
 The CLI prints each problem as `file:line:column  error  path: message` and ends with code 1 when there is an error.
@@ -42,6 +43,8 @@ With `export.submit` in the sidecar, a wizard in a frame can send its result to 
 
 - With `scripts: 'external'` (`--scripts external`) the two scripts are files of their own, `dmn-wizard-engine.<hash>.js` and `dmn-wizard-runtime.<hash>.js`, for a host that forbids inline scripts. See `docs/wizard-embedding.md`.
 - Content-Security-Policy: `default-src 'none'`, and only the three inline blocks are allowed by their SHA-256 hash. No `unsafe-inline`.
+- With `target: 'confluence'` (`--target confluence`) the file has no policy tag, no Submit and no Print, and a "Copy for Confluence" button. The Confluence macro HTML Just Add+ must add its own script to set the frame height. See `docs/wizard-confluence.md`.
+- The scripts have no raw control characters (they are written as `\u0001`), so the file can go into an XML page store.
 - In a sandboxed frame the clipboard, downloads and print can be blocked. Copy then selects the record in a text area; Download shows the same text; Print is switched off with a note.
 - The font is Inter when it is installed, else the system font. No font file is in this package. The built file names no font of a company.
 

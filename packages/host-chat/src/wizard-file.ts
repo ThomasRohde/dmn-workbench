@@ -14,7 +14,7 @@ const built = new Map<string, string>();
 const htmlPath = (model: string) => model.replace(/\.dmn$/i, '') + '.wizard.html';
 
 /** Builds the HTML file of the model. */
-export async function buildWizardFile(modelPath: string, input?: { scripts?: unknown; scriptBaseUrl?: unknown; sidecarOverrides?: unknown }) {
+export async function buildWizardFile(modelPath: string, input?: { scripts?: unknown; scriptBaseUrl?: unknown; sidecarOverrides?: unknown; target?: unknown }) {
   const options = buildOptionsOf(input);
   // The folder of the model is the whole workspace of this host: an imported model must be in that folder.
   const root = await realpath(dirname(modelPath));

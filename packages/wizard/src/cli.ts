@@ -32,6 +32,9 @@ Options:
   --script-base <addr>   With --scripts external: the address of the folder that will hold the two .js files, for
                          example https://example.sharepoint.com/sites/team/SiteAssets/wizard/ , or a placeholder
                          such as __SCRIPT_BASE__.
+  --target <where>       "standard" (default): a browser, a file, Teams, a SharePoint page. "confluence": the HTML
+                         macro "HTML Just Add+" in a Confluence Cloud page (paste the whole file into the macro body).
+                         No Submit, no Print, but the button "Copy for Confluence".
   --built-at <value>     The build time in the file. "inputs" (default): the newest change time of the model and
                          the sidecar, so the same files give the same bytes. "now", "none", or a text of your own.
   --overrides <value>    Values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts
@@ -45,7 +48,7 @@ export interface CliIo {
   err: (text: string) => void;
 }
 
-const VALUE_OPTIONS = ['--sidecar', '--dmn', '-o', '--out', '--scripts', '--script-base', '--built-at', '--overrides'];
+const VALUE_OPTIONS = ['--sidecar', '--dmn', '-o', '--out', '--scripts', '--script-base', '--target', '--built-at', '--overrides'];
 
 /** Runs the command with the arguments after the program name. Gives the exit code. Never throws for a wrong input. */
 export async function runCli(argv: string[], io: CliIo = { out: (t) => console.log(t), err: (t) => console.error(t) }): Promise<number> {
@@ -89,6 +92,8 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
   if (isModel && options['--dmn']) return usage('The input is a DMN file already: --dmn is for a sidecar.');
   if (noSidecar && options['--sidecar']) return usage('Give --sidecar or --no-sidecar, not both.');
   if (options['--script-base'] !== undefined && options['--scripts'] !== 'external') return usage('--script-base is only for --scripts external.');
+  if (options['--target'] !== undefined && options['--target'] !== 'standard' && options['--target'] !== 'confluence') return usage(`--target must be "standard" or "confluence", not "${options['--target']}".`);
+  if (options['--target'] === 'confluence' && options['--scripts'] === 'external') return usage('--target confluence has its scripts inline: leave out --scripts external.');
 
   const base = input.replace(/(\.wizard)?\.(ya?ml|dmn|xml)$/i, '');
   const files: CompileInput = {};
@@ -110,6 +115,7 @@ export async function runCli(argv: string[], io: CliIo = { out: (t) => console.l
   }
   if (options['--scripts'] !== undefined) files.scripts = options['--scripts'] as CompileInput['scripts'];
   if (options['--script-base'] !== undefined) files.scriptBaseUrl = options['--script-base'];
+  if (options['--target'] !== undefined) files.target = options['--target'] as CompileInput['target'];
   if (options['--built-at'] !== undefined) files.builtAt = options['--built-at'];
   const check = command === 'check';
   if (!check) files.outPath = options['--out'] ?? `${base}.wizard.html`;

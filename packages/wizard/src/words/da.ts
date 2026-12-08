@@ -50,6 +50,8 @@ export const da: Labels = {
   copy: 'Kopiér opsummering',
   copied: 'Kopieret.',
   copyManual: 'Kopiering er blokeret her. Teksten nedenfor er markeret: tryk Ctrl+C (eller Cmd+C) for at kopiere den.',
+  copyConfluence: 'Kopiér til Confluence',
+  copiedConfluence: 'Kopieret som en tabel. Indsæt den på en Confluence-side.',
   download: 'Hent Markdown',
   downloadBlocked: 'Hvis hentningen ikke starter, så kopiér teksten nedenfor.',
   print: 'Udskriv',
