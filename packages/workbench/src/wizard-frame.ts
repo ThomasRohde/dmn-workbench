@@ -45,6 +45,8 @@ style.textContent = `
 document.head.append(style);
 
 const visible = (el: Element) => el.getClientRects().length > 0;
+/** Visible, and not a cell of a table that a condition switched off (it keeps its place, but shows nothing). */
+const shown = (el: Element) => visible(el) && !el.closest('[data-off]');
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
 /**
  * Marks, counts and buttons inside a text that the wizard adds itself: "optional", "*", the count of a list, the "?"
@@ -151,14 +153,23 @@ const api = {
     const el = path ? find(path) : null;
     const src = el?.getAttribute(SOURCE_ATTRIBUTE) ?? '';
     // "nearest part around it" only counts when the page shows the key of the question, the step or the result
-    const fits = !!el && (!exact || src === path || under(path!, src) || (under(src, path!) && src.split(/[.[]/).length >= 2));
+    const near = !!el && (!exact || src === path || under(path!, src) || (under(src, path!) && src.split(/[.[]/).length >= 2));
+    // a closed section opens; a part that a condition (showIf) hides stays hidden, so the page does not show it now
+    if (near) reveal(el!, false);
+    const fits = near && shown(el!);
     here = fits && path ? [path] : [];
     showMarks();
-    if (fits) reveal(el!, true);
+    if (fits) el!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return fits;
   },
   /** The text of a part on the page now (a new draw can change it), or null when the page does not show it. */
   textAt(path: string): string | null { const el = find(path); return el ? textOf(el) : null; },
+  /** True when the page has the part of this path, but a condition (showIf) hides it now. */
+  hidden(path: string): boolean {
+    const el = find(path);
+    const src = el?.getAttribute(SOURCE_ATTRIBUTE) ?? '';
+    return !!el && (src === path || under(path, src)) && !shown(el);
+  },
   /** The place of a picked part on the page now (it moves with a scroll), or null. */
   boxOf(path: string): Box | null { const el = find(path); return el && visible(el) ? boxOf(el) : null; },
   /** The paths that the page shows now (for the tests). */

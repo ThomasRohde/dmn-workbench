@@ -199,9 +199,12 @@ export function setState(patch: Partial<State>) {
 export function setWizardPlace(place: WizardPlace | null) {
   if (JSON.stringify(place) !== JSON.stringify(state.wizardPlace)) setState({ wizardPlace: place });
 }
-const showWaits = new Map<number, (shown: boolean) => void>();
-/** The Wizard view did what select {sidecarPath} asked: `shown` is true when the page of the preview shows the key. */
-export function wizardShown(at: number, shown: boolean) {
+const showWaits = new Map<number, (shown: boolean | 'hidden') => void>();
+/**
+ * The Wizard view did what select {sidecarPath} asked: `shown` is true when the page of the preview shows the key,
+ * 'hidden' when the page has it but a condition (showIf) hides it now.
+ */
+export function wizardShown(at: number, shown: boolean | 'hidden') {
   showWaits.get(at)?.(shown);
   showWaits.delete(at);
   if (state.wizardShow?.at === at) setState({ wizardShow: null });
@@ -1361,7 +1364,7 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
         // The Wizard view marks the key in the text and picks its part in the preview, when the page shows it. It
         // never changes the answers or the page: when the page does not show the key, a note offers to go there.
         const at = ++showCount;
-        const shown = new Promise<boolean | null>(done => { showWaits.set(at, done); setTimeout(() => { showWaits.delete(at); done(null); }, 3000); });
+        const shown = new Promise<boolean | 'hidden' | null>(done => { showWaits.set(at, done); setTimeout(() => { showWaits.delete(at); done(null); }, 3000); });
         setView('wizard');
         setState({ wizardShow: { path, at } });
         const inPreview = await shown;
@@ -1370,6 +1373,7 @@ export async function handleAgentRequest(req: api.AgentRequest): Promise<unknown
           ...part,
           shownInPreview: inPreview === true,
           note: inPreview === true ? 'The Wizard view marks the lines of the key, and the preview marks its part with the tool bar.'
+            : inPreview === 'hidden' ? 'The Wizard view marks the lines of the key. The page of the preview has the part, but a condition (showIf) hides it now: an answer that meets the condition shows it. The answers of the user stay as they are.'
             : inPreview === false ? 'The Wizard view marks the lines of the key. The page of the preview does not show it now: a note under the preview offers to go there. The answers of the user stay as they are.'
             : 'The Wizard view is open. The preview was not ready yet, so the key may not be marked.',
           ...(el || input.testCase !== undefined ? { selection: buildSnapshot().selection } : {}),

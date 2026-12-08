@@ -422,6 +422,7 @@ function placeOf(path: string, g: GuidedWizard | null, f: FormWizard | null): st
     if (action && action !== 'reasons' && action !== 'openItems') return 'a:' + action;
     return null;
   }
+  if (f && /^results(\.|\[|$)/.test(path)) return 'r:';
   const step = f ? /^steps\[(\d+)\]/.exec(path) : null;
   return step ? 's:' + step[1] : null;
 }
@@ -531,7 +532,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const setFollow = (on: boolean) => { try { localStorage.setItem(FOLLOW_KEY, on ? 'on' : 'off'); } catch { /* the setting lasts until the page closes */ } setFollowNow(on); if (!on) { preview.frame?.here(null); setAway(null); } };
   const [followAt, setFollowAt] = useState<{ pos: number; n: number } | null>(null);
   // the cursor of the sidecar is on a key that the page in the preview does not show
-  const [away, setAway] = useState<{ path: string; place: string } | null>(null);
+  const [away, setAway] = useState<{ path: string; place: string | null; hidden?: boolean } | null>(null);
   // the preview shows another place than the answers of the user (`saved`); `answers` > 0: on an example route
   const [sample, setSample] = useState<{ saved: WizardState; answers: number } | null>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -657,6 +658,12 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     if (!handle) return false;
     const saved = sample?.saved ?? handle.state();
     if (form) {
+      // the result page of the form
+      if (place === 'r:') {
+        if (form.atResult || !form.goTo(form.plan.steps.length)) return false;
+        setSample({ saved, answers: 0 });
+        return true;
+      }
       const ci = Number(place.slice(2));
       const index = form.plan.steps.findIndex(st => st.copyIndex === ci);
       if (index < 0 || (form.started && !form.atResult && form.cursor === index)) return false;
@@ -683,9 +690,13 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     return true;
   };
   const showPlace = (path: string) => {
-    const place = placeOf(path, guided, form);
-    if (!preview.frame?.here(path, true) && place && goPlace(place)) setTimeout(() => preview.frame?.here(path, true), 0);
+    const hiddenNote = () => toast('The page has this part, but a condition (showIf) hides it now. An answer that meets the condition shows it.');
+    const frame = preview.frame;
     setAway(null);
+    if (!frame || frame.here(path, true)) return;
+    if (frame.hidden(path)) { hiddenNote(); return; }
+    const place = placeOf(path, guided, form);
+    if (place && goPlace(place)) setTimeout(() => { if (!preview.frame?.here(path, true) && preview.frame?.hidden(path)) hiddenNote(); }, 0);
   };
   const backToMine = () => { if (sample) preview.restart?.(sample.saved); setSample(null); };
 
@@ -702,13 +713,23 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       const path = at && at.length ? pathText(at) : null;
       if (!path) { frame.here(null); setAway(null); return; }
       if (frame.here(path, true)) { setAway(null); return; }
+      if (frame.hidden(path)) { setAway({ path, place: null, hidden: true }); return; }
       const place = placeOf(path, guided, form);
       setAway(place ? { path, place } : null);
     }, 200);
     return () => clearTimeout(timer);
   }, [followAt]);
   // a new page (an answer, a new step) can show the place of the cursor
-  useEffect(() => { if (away && preview.frame?.here(away.path, true)) setAway(null); }, [preview]);
+  useEffect(() => {
+    const frame = preview.frame;
+    if (!away || !frame) return;
+    if (frame.here(away.path, true)) { setAway(null); return; }
+    const hidden = frame.hidden(away.path);
+    if (hidden !== !!away.hidden) {
+      const place = hidden ? null : placeOf(away.path, guided, form);
+      setAway(hidden ? { path: away.path, place: null, hidden: true } : place ? { path: away.path, place } : null);
+    }
+  }, [preview]);
   const menuRef = useRef<(pos: number, at: { x: number; y: number }) => boolean>(() => false);
   menuRef.current = (pos, at) => editorMenu(pos, at);
   const editorMenu = (pos: number, at: { x: number; y: number }): boolean => {
@@ -767,10 +788,11 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     } else {
       setPicks([]);
       showSidecarPath(ask.path);
-      const place = placeOf(ask.path, guided, form);
-      setAway(place ? { path: ask.path, place } : null);
+      const hidden = frame.hidden(ask.path);
+      const place = hidden ? null : placeOf(ask.path, guided, form);
+      setAway(hidden ? { path: ask.path, place: null, hidden: true } : place ? { path: ask.path, place } : null);
     }
-    wizardShown(ask.at, !!part);
+    wizardShown(ask.at, part ? true : frame.hidden(ask.path) ? 'hidden' : false);
   }, [s.wizardShow, preview.frame]);
 
   const testCase = currentCase(s);
@@ -819,10 +841,14 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           <button class="btn sm" data-back-to-mine onClick={backToMine}>Back to my answers</button>
         </p>
       )}
-      {away && !sample && (
+      {away && (!sample || away.hidden) && (
         <p class="wv-away small" role="status" data-cursor-away>
-          <span>The cursor is on <span class="mono">{away.path}</span>. This page does not show it.</span>
-          <button class="btn sm ghost" data-show-place onClick={() => showPlace(away.path)}>Show it</button>
+          {away.hidden
+            ? <span>The cursor is on <span class="mono">{away.path}</span>. A condition (showIf) hides it on this page now.</span>
+            : <>
+                <span>The cursor is on <span class="mono">{away.path}</span>. This page does not show it.</span>
+                <button class="btn sm ghost" data-show-place onClick={() => showPlace(away.path)}>Show it</button>
+              </>}
         </p>
       )}
       {proposal && <p class="banner prop" role="status">The preview shows the wizard with the proposal from {who()}.</p>}
