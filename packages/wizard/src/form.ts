@@ -45,6 +45,8 @@ export interface FormField {
   /** `radio`, `select`, `toggle`, `textarea`, `number`, `text` or `date`. */
   widget: string;
   choices?: { value: string | number | boolean; label: string; tip?: string }[];
+  /** A choice of numbers: a value with more digits than a JavaScript number is a text here, and still a number. */
+  numeric?: true;
   /** True when the model allows a list of these values. */
   list: boolean;
   /** The fields of a group. */
@@ -231,7 +233,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
   let stepRequired = false;
   const field = (name: string, path: string, def: { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: EngineItemDefinition[]; label?: string; description?: string }, copies: Record<string, FormFieldCopy>, fallbackLabel: string, depth = 0): FormField => {
     const namedType = def.typeRef;
-    const { kind, list, allowed, values, components, description } = resolveType(types, def);
+    const { kind, list, allowed, values, components, description, typeRef: base } = resolveType(types, def);
     const copy = has(copies, path) ? copies[path] : {};
     const out: FormField = {
       path,
@@ -248,6 +250,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       ...(copy.placeholder ? { placeholder: copy.placeholder } : {}),
       ...(typeof copy.required === 'boolean' ? { required: copy.required } : {}),
       ...(typeof copy.showIf === 'string' && copy.showIf.trim() ? { showIf: copy.showIf } : {}),
+      ...(kind === 'choice' && base === 'number' ? { numeric: true as const } : {}),
     };
     if (kind === 'number' && !values) {
       const hint = rangeHint(allowed, labelsOf(sidecar));
@@ -1466,7 +1469,7 @@ function scalarValue(f: FormField, v: unknown, num: NumberReader): unknown {
   const t = v.trim();
   if (!t) return null;
   // the numbers that the engine takes as text: `10000`, `10000.`, `.5`, `1e4`
-  if (f.kind === 'number' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return num(t) ?? Number(t);
+  if ((f.kind === 'number' || f.numeric) && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return num(t) ?? Number(t);
   return t;
 }
 

@@ -16575,7 +16575,7 @@ function buildFormPlan(engine2, model, sidecar) {
   let stepRequired = false;
   const field = (name, path, def, copies2, fallbackLabel, depth = 0) => {
     const namedType = def.typeRef;
-    const { kind, list: list2, allowed, values, components, description } = resolveType(types, def);
+    const { kind, list: list2, allowed, values, components, description, typeRef: base } = resolveType(types, def);
     const copy = has4(copies2, path) ? copies2[path] : {};
     const out = {
       path,
@@ -16591,7 +16591,8 @@ function buildFormPlan(engine2, model, sidecar) {
       ...copy.unit ? { unit: copy.unit } : {},
       ...copy.placeholder ? { placeholder: copy.placeholder } : {},
       ...typeof copy.required === "boolean" ? { required: copy.required } : {},
-      ...typeof copy.showIf === "string" && copy.showIf.trim() ? { showIf: copy.showIf } : {}
+      ...typeof copy.showIf === "string" && copy.showIf.trim() ? { showIf: copy.showIf } : {},
+      ...kind === "choice" && base === "number" ? { numeric: true } : {}
     };
     if (kind === "number" && !values) {
       const hint = rangeHint(allowed, labelsOf(sidecar));
