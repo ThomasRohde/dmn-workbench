@@ -78,7 +78,14 @@ screen; good for long guidance that users read while they answer).
 with more answers), `segments` (2 to 4 short labels, one answer, such as Yes / No / Not sure yet) or
 `dropdown` (many choices). Keep `list` (the default) for long labels. `icon` on a choice is the name of a
 built-in icon (`globe`, `card`, `contactless`, `bank`, `person`, `team`, `building`, `shield`, `document`,
-`calendar` and more; the check lists them all). Segments and dropdown show no tip, icon or description.
+`calendar` and more; the check lists them all), or a picture file next to the sidecar (`icons/team.svg`).
+Segments and dropdown show no tip, icon or description.
+
+Pictures: `look.logo: logo.svg` (or `{file, alt}`) shows a logo above the title, and a block
+`picture: images/process.png` with `alt` (necessary: what the picture shows) and `caption` shows a picture
+on a page. The files are next to the sidecar (PNG, SVG, JPEG, WebP or GIF, at most 512 KB each and 2 MB
+together); the build puts them into the HTML file. Use them only for a picture that the user has: do not
+make up a file name.
 
 `look.theme` sets the colours: `mode` (`light`, `dark`, or `auto` to follow the system), `accent` (the
 colour of the main button and the links, `"#RRGGBB"` IN QUOTES, because `#` starts a YAML comment; white

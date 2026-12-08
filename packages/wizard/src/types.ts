@@ -190,6 +190,12 @@ export interface BlockCopy {
   tone?: NoteTone;
   text?: string;
   quote?: string;
+  /** A picture file next to the sidecar (PNG, SVG, JPEG, WebP or GIF). The build puts it into the HTML file. */
+  picture?: string;
+  /** For a picture: a short text that says what the picture shows, for a screen reader. */
+  alt?: string;
+  /** For a picture: a line under it. */
+  caption?: string;
   /** The reference of a quote. */
   source?: string;
   /** Guided questions: `above` the choices (default) or `below` them. */
@@ -300,6 +306,8 @@ export interface LookCopy {
   density?: 'comfortable' | 'compact';
   /** The colours, the corners and the font. */
   theme?: ThemeCopy;
+  /** A picture file next to the sidecar (PNG, SVG, JPEG, WebP or GIF) before the title, or a map with `file` and `alt`. */
+  logo?: string | { file: string; alt?: string };
 }
 
 export interface ThemeCopy {
@@ -500,6 +508,8 @@ export interface WizardBundle {
   dmnXml: string;
   /** The DMN XML of the models that the model imports (and that those import). Left out when there are none. */
   imports?: string[];
+  /** The picture files that the sidecar names (logo, pictures, icons), by file name, as data addresses. Left out when there are none. */
+  images?: Record<string, string>;
   meta: WizardMeta;
 }
 

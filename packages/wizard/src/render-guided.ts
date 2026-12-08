@@ -3,7 +3,7 @@
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
 import { append, disclosure, h, icon, uid } from './dom';
-import { textBlockNode } from './blocks';
+import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
 import { fillWords } from './format';
 import { pageTexts } from './glossary';
@@ -24,6 +24,8 @@ export interface GuidedPageOptions {
   /** The engine and the parsed model, for the types and the versions in the Submit message. */
   engine?: EngineApi;
   model?: EngineModel;
+  /** The picture files of the sidecar (logo, pictures, file icons). */
+  images?: ImageLookup;
 }
 
 /** Draws the wizard into `root` and keeps it up to date. Returns a function that stops it. */
@@ -78,7 +80,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     h(
       'header',
       { class: 'wz-top' },
-      h('div', { class: 'wz-top-text' }, h('h1', { class: 'wz-app-title' }, s.presentation.title), h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, s.presentation.disclaimer))),
+      h('div', { class: 'wz-top-text' }, logoNode(s.look, options.images), h('h1', { class: 'wz-app-title' }, s.presentation.title), h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, s.presentation.disclaimer))),
       wizard.cursor > 0 && h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => act(() => wizard.restart()) }, icon('restart'), L.restart),
     );
 
@@ -150,11 +152,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     ];
     const answer = [
       // notes, texts and quotes of the sidecar: above the choices, or below them
-      v.blocks.above.map((b) => textBlockNode(b, T)),
+      v.blocks.above.map((b) => textBlockNode(b, T, options.images)),
       notice && h('p', { class: 'wz-alert', role: 'alert', tabindex: '-1' }, notice),
       // 3. The choices
       v.control === 'single' ? singleChoices(v) : multipleChoices(v),
-      v.blocks.below.map((b) => textBlockNode(b, T)),
+      v.blocks.below.map((b) => textBlockNode(b, T, options.images)),
     ];
     const card = h('article', { class: 'wz-card wz-question', 'data-question': v.key, 'data-candidate': step.result.question!.candidateId, 'data-gate': step.result.question!.gateId });
     if (where === 'panel') {
@@ -211,7 +213,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   /** The icon of a choice: larger in a card and a tile. None in segments. */
   const ICON_SIZE: Record<ChoiceDisplay, number> = { list: 20, cards: 24, tiles: 32, chips: 16, segments: 0, dropdown: 0 };
-  const choiceIcon = (o: Option, display: ChoiceDisplay) => (o.icon && ICON_SIZE[display] ? h('span', { class: 'wz-option-icon' }, icon(o.icon, ICON_SIZE[display])) : null);
+  const choiceIcon = (o: Option, display: ChoiceDisplay) => (o.icon && ICON_SIZE[display] ? h('span', { class: 'wz-option-icon' }, choiceIconNode(o.icon, ICON_SIZE[display], options.images)) : null);
   /** The text of a choice. Chips and segments are short: no description (the tip is still there). */
   const choiceText = (o: Option, display: ChoiceDisplay) =>
     h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description && display !== 'chips' && display !== 'segments' ? h('span', { class: 'wz-option-desc' }, o.description) : null);

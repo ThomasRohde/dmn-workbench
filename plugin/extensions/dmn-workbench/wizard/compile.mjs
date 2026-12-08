@@ -4002,10 +4002,10 @@ var require_resolve_block_map = __commonJS({
       let offset = bm.offset;
       let commentEnd = null;
       for (const collItem of bm.items) {
-        const { start, key, sep, value } = collItem;
+        const { start, key, sep: sep2, value } = collItem;
         const keyProps = resolveProps.resolveProps(start, {
           indicator: "explicit-key-ind",
-          next: key ?? sep?.[0],
+          next: key ?? sep2?.[0],
           offset,
           onError,
           parentIndent: bm.indent,
@@ -4019,7 +4019,7 @@ var require_resolve_block_map = __commonJS({
             else if ("indent" in key && key.indent !== bm.indent)
               onError(offset, "BAD_INDENT", startColMsg);
           }
-          if (!keyProps.anchor && !keyProps.tag && !sep) {
+          if (!keyProps.anchor && !keyProps.tag && !sep2) {
             commentEnd = keyProps.end;
             if (keyProps.comment) {
               if (map.comment)
@@ -4043,7 +4043,7 @@ var require_resolve_block_map = __commonJS({
         ctx.atKey = false;
         if (utilMapIncludes.mapIncludes(ctx, map.items, keyNode))
           onError(keyStart, "DUPLICATE_KEY", "Map keys must be unique");
-        const valueProps = resolveProps.resolveProps(sep ?? [], {
+        const valueProps = resolveProps.resolveProps(sep2 ?? [], {
           indicator: "map-value-ind",
           next: value,
           offset: keyNode.range[2],
@@ -4059,7 +4059,7 @@ var require_resolve_block_map = __commonJS({
             if (ctx.options.strict && keyProps.start < valueProps.found.offset - 1024)
               onError(keyNode.range, "KEY_OVER_1024_CHARS", "The : indicator must be at most 1024 chars after the start of an implicit block mapping key");
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep, null, valueProps, onError);
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : composeEmptyNode(ctx, offset, sep2, null, valueProps, onError);
           if (ctx.schema.compat)
             utilFlowIndentCheck.flowIndentCheck(bm.indent, value, onError);
           offset = valueNode.range[2];
@@ -4150,7 +4150,7 @@ var require_resolve_end = __commonJS({
       let comment = "";
       if (end) {
         let hasSpace = false;
-        let sep = "";
+        let sep2 = "";
         for (const token2 of end) {
           const { source, type } = token2;
           switch (type) {
@@ -4164,13 +4164,13 @@ var require_resolve_end = __commonJS({
               if (!comment)
                 comment = cb;
               else
-                comment += sep + cb;
-              sep = "";
+                comment += sep2 + cb;
+              sep2 = "";
               break;
             }
             case "newline":
               if (comment)
-                sep += source;
+                sep2 += source;
               hasSpace = true;
               break;
             default:
@@ -4213,18 +4213,18 @@ var require_resolve_flow_collection = __commonJS({
       let offset = fc.offset + fc.start.source.length;
       for (let i = 0; i < fc.items.length; ++i) {
         const collItem = fc.items[i];
-        const { start, key, sep, value } = collItem;
+        const { start, key, sep: sep2, value } = collItem;
         const props = resolveProps.resolveProps(start, {
           flow: fcName,
           indicator: "explicit-key-ind",
-          next: key ?? sep?.[0],
+          next: key ?? sep2?.[0],
           offset,
           onError,
           parentIndent: fc.indent,
           startOnNewline: false
         });
         if (!props.found) {
-          if (!props.anchor && !props.tag && !sep && !value) {
+          if (!props.anchor && !props.tag && !sep2 && !value) {
             if (i === 0 && props.comma)
               onError(props.comma, "UNEXPECTED_TOKEN", `Unexpected , in ${fcName}`);
             else if (i < fc.items.length - 1)
@@ -4278,8 +4278,8 @@ var require_resolve_flow_collection = __commonJS({
             }
           }
         }
-        if (!isMap2 && !sep && !props.found) {
-          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep, null, props, onError);
+        if (!isMap2 && !sep2 && !props.found) {
+          const valueNode = value ? composeNode(ctx, value, props, onError) : composeEmptyNode(ctx, props.end, sep2, null, props, onError);
           coll.items.push(valueNode);
           offset = valueNode.range[2];
           if (isBlock(value))
@@ -4291,7 +4291,7 @@ var require_resolve_flow_collection = __commonJS({
           if (isBlock(key))
             onError(keyNode.range, "BLOCK_IN_FLOW", blockMsg);
           ctx.atKey = false;
-          const valueProps = resolveProps.resolveProps(sep ?? [], {
+          const valueProps = resolveProps.resolveProps(sep2 ?? [], {
             flow: fcName,
             indicator: "map-value-ind",
             next: value,
@@ -4302,8 +4302,8 @@ var require_resolve_flow_collection = __commonJS({
           });
           if (valueProps.found) {
             if (!isMap2 && !props.found && ctx.options.strict) {
-              if (sep)
-                for (const st of sep) {
+              if (sep2)
+                for (const st of sep2) {
                   if (st === valueProps.found)
                     break;
                   if (st.type === "newline") {
@@ -4320,7 +4320,7 @@ var require_resolve_flow_collection = __commonJS({
             else
               onError(valueProps.start, "MISSING_CHAR", `Missing , or : between ${fcName} items`);
           }
-          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep, null, valueProps, onError) : null;
+          const valueNode = value ? composeNode(ctx, value, valueProps, onError) : valueProps.found ? composeEmptyNode(ctx, valueProps.end, sep2, null, valueProps, onError) : null;
           if (valueNode) {
             if (isBlock(value))
               onError(valueNode.range, "BLOCK_IN_FLOW", blockMsg);
@@ -4500,7 +4500,7 @@ var require_resolve_block_scalar = __commonJS({
           chompStart = i + 1;
       }
       let value = "";
-      let sep = "";
+      let sep2 = "";
       let prevMoreIndented = false;
       for (let i = 0; i < contentStart; ++i)
         value += lines[i][0].slice(trimIndent) + "\n";
@@ -4517,24 +4517,24 @@ var require_resolve_block_scalar = __commonJS({
           indent = "";
         }
         if (type === Scalar.Scalar.BLOCK_LITERAL) {
-          value += sep + indent.slice(trimIndent) + content;
-          sep = "\n";
+          value += sep2 + indent.slice(trimIndent) + content;
+          sep2 = "\n";
         } else if (indent.length > trimIndent || content[0] === "	") {
-          if (sep === " ")
-            sep = "\n";
-          else if (!prevMoreIndented && sep === "\n")
-            sep = "\n\n";
-          value += sep + indent.slice(trimIndent) + content;
-          sep = "\n";
+          if (sep2 === " ")
+            sep2 = "\n";
+          else if (!prevMoreIndented && sep2 === "\n")
+            sep2 = "\n\n";
+          value += sep2 + indent.slice(trimIndent) + content;
+          sep2 = "\n";
           prevMoreIndented = true;
         } else if (content === "") {
-          if (sep === "\n")
+          if (sep2 === "\n")
             value += "\n";
           else
-            sep = "\n";
+            sep2 = "\n";
         } else {
-          value += sep + content;
-          sep = " ";
+          value += sep2 + content;
+          sep2 = " ";
           prevMoreIndented = false;
         }
       }
@@ -4717,25 +4717,25 @@ var require_resolve_flow_scalar = __commonJS({
         trimBoth = /^[ \t]+|[ \t]+$/g;
       }
       let res = match[1].replace(trimEnd, "");
-      let sep = " ";
+      let sep2 = " ";
       let pos = line.lastIndex;
       while (match = line.exec(source)) {
         const lm = match[1].replace(trimBoth, "");
         if (lm === "") {
-          if (sep === "\n")
-            res += sep;
+          if (sep2 === "\n")
+            res += sep2;
           else
-            sep = "\n";
+            sep2 = "\n";
         } else {
-          res += sep + lm;
-          sep = " ";
+          res += sep2 + lm;
+          sep2 = " ";
         }
         pos = line.lastIndex;
       }
       const last = /[ \t]*(.*)/sy;
       last.lastIndex = pos;
       match = last.exec(source);
-      return res + sep + (match?.[1] ?? "");
+      return res + sep2 + (match?.[1] ?? "");
     }
     function doubleQuotedValue(source, onError) {
       let res = "";
@@ -5545,14 +5545,14 @@ var require_cst_stringify = __commonJS({
         }
       }
     }
-    function stringifyItem({ start, key, sep, value }) {
+    function stringifyItem({ start, key, sep: sep2, value }) {
       let res = "";
       for (const st of start)
         res += st.source;
       if (key)
         res += stringifyToken(key);
-      if (sep)
-        for (const st of sep)
+      if (sep2)
+        for (const st of sep2)
           res += st.source;
       if (value)
         res += stringifyToken(value);
@@ -6719,18 +6719,18 @@ var require_parser = __commonJS({
         if (this.type === "map-value-ind") {
           const prev = getPrevProps(this.peek(2));
           const start = getFirstKeyStartProps(prev);
-          let sep;
+          let sep2;
           if (scalar.end) {
-            sep = scalar.end;
-            sep.push(this.sourceToken);
+            sep2 = scalar.end;
+            sep2.push(this.sourceToken);
             delete scalar.end;
           } else
-            sep = [this.sourceToken];
+            sep2 = [this.sourceToken];
           const map = {
             type: "block-map",
             offset: scalar.offset,
             indent: scalar.indent,
-            items: [{ start, key: scalar, sep }]
+            items: [{ start, key: scalar, sep: sep2 }]
           };
           this.onKeyLine = true;
           this.stack[this.stack.length - 1] = map;
@@ -6883,15 +6883,15 @@ var require_parser = __commonJS({
                 } else if (isFlowToken(it.key) && !includesToken(it.sep, "newline")) {
                   const start2 = getFirstKeyStartProps(it.start);
                   const key = it.key;
-                  const sep = it.sep;
-                  sep.push(this.sourceToken);
+                  const sep2 = it.sep;
+                  sep2.push(this.sourceToken);
                   delete it.key;
                   delete it.sep;
                   this.stack.push({
                     type: "block-map",
                     offset: this.offset,
                     indent: this.indent,
-                    items: [{ start: start2, key, sep }]
+                    items: [{ start: start2, key, sep: sep2 }]
                   });
                 } else if (start.length > 0) {
                   it.sep = it.sep.concat(start, this.sourceToken);
@@ -7085,13 +7085,13 @@ var require_parser = __commonJS({
             const prev = getPrevProps(parent);
             const start = getFirstKeyStartProps(prev);
             fixFlowSeqItems(fc);
-            const sep = fc.end.splice(1, fc.end.length);
-            sep.push(this.sourceToken);
+            const sep2 = fc.end.splice(1, fc.end.length);
+            sep2.push(this.sourceToken);
             const map = {
               type: "block-map",
               offset: fc.offset,
               indent: fc.indent,
-              items: [{ start, key: fc, sep }]
+              items: [{ start, key: fc, sep: sep2 }]
             };
             this.onKeyLine = true;
             this.stack[this.stack.length - 1] = map;
@@ -7371,8 +7371,8 @@ var require_dist = __commonJS({
 
 // ../wizard/src/compile.ts
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync as readFileSync2, readdirSync, statSync as statSync2, writeFileSync } from "node:fs";
+import { basename, dirname, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // ../engine/src/index.ts
@@ -15415,6 +15415,189 @@ function analyzeTable(model, elementId, options = {}) {
 // ../engine/src/index.ts
 var ENGINE_VERSION = "1.9.0";
 
+// ../wizard/src/image-files.ts
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { resolve, sep } from "node:path";
+
+// ../wizard/src/images.ts
+var IMAGE_TYPES = {
+  png: "image/png",
+  svg: "image/svg+xml",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif"
+};
+var MAX_IMAGE_BYTES = 512 * 1024;
+var MAX_IMAGES_BYTES = 2 * 1024 * 1024;
+var extensionOf = (name) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+var isImageFile = (name) => typeof name === "string" && Object.prototype.hasOwnProperty.call(IMAGE_TYPES, extensionOf(name.trim()));
+var imageTypeOf = (name) => IMAGE_TYPES[extensionOf(name)] ?? null;
+function imageNameProblem(name) {
+  const n = name.trim();
+  if (!isImageFile(n)) return `"${name}" is not a picture file. Use a .png, .svg, .jpg, .webp or .gif file next to the sidecar.`;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(n) || n.startsWith("/") || n.startsWith("\\") || n.includes("\\")) return `"${name}" must be a file next to the sidecar, for example logo.svg or images/logo.svg: no drive, no address and no "\\".`;
+  if (n.split("/").some((part) => part === ".." || part === "." || part === "")) return `"${name}" must be a file next to the sidecar or in a folder below it: no "..", "." or "//".`;
+  return null;
+}
+var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+function logoOf(look) {
+  if (!isObj(look)) return null;
+  const logo = look.logo;
+  if (typeof logo === "string" && logo.trim()) return { file: logo.trim(), alt: "" };
+  if (isObj(logo) && typeof logo.file === "string" && logo.file.trim()) return { file: logo.file.trim(), alt: typeof logo.alt === "string" ? logo.alt : "" };
+  return null;
+}
+function imagesOf(sidecar) {
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  const add = (path, file) => {
+    if (!isImageFile(file)) return;
+    const name = file.trim();
+    if (seen.has(name)) return;
+    seen.add(name);
+    out.push({ path, file: name });
+  };
+  if (!isObj(sidecar)) return out;
+  const logo = logoOf(sidecar.look);
+  if (logo) add(isObj(sidecar.look) && isObj(sidecar.look.logo) ? "look.logo.file" : "look.logo", logo.file);
+  const blocks = (list2, path) => {
+    if (Array.isArray(list2)) list2.forEach((b, i) => isObj(b) && add(`${path}.blocks[${i}].picture`, b.picture));
+  };
+  const choices = (map, path) => {
+    if (isObj(map)) {
+      for (const [id, c] of Object.entries(map)) if (isObj(c)) add(`${path}.${id}.icon`, c.icon);
+    }
+  };
+  if (Array.isArray(sidecar.steps)) {
+    sidecar.steps.forEach((step, i) => {
+      if (!isObj(step)) return;
+      blocks(step.blocks, `steps[${i}]`);
+      if (isObj(step.fields)) {
+        for (const [key, f] of Object.entries(step.fields)) if (isObj(f)) choices(f.choices, `steps[${i}].fields.${key}.choices`);
+      }
+    });
+  }
+  if (isObj(sidecar.questions)) {
+    for (const [key, q] of Object.entries(sidecar.questions)) {
+      if (!isObj(q)) continue;
+      blocks(q.blocks, `questions.${key}`);
+      choices(q.choices, `questions.${key}.choices`);
+      choices(q.extraChoices, `questions.${key}.extraChoices`);
+    }
+  }
+  return out;
+}
+var DATA_URL = /^data:image\/(png|svg\+xml|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+var isImageDataUrl = (url) => typeof url === "string" && DATA_URL.test(url);
+function sniffImage(bytes, name) {
+  const type = imageTypeOf(name);
+  const starts2 = (...b) => b.every((v, i) => bytes[i] === v);
+  switch (type) {
+    case "image/png":
+      return starts2(137, 80, 78, 71, 13, 10, 26, 10) ? type : null;
+    case "image/jpeg":
+      return starts2(255, 216, 255) ? type : null;
+    case "image/gif":
+      return starts2(71, 73, 70, 56) ? type : null;
+    case "image/webp":
+      return starts2(82, 73, 70, 70) && bytes[8] === 87 && bytes[9] === 69 && bytes[10] === 66 && bytes[11] === 80 ? type : null;
+    case "image/svg+xml": {
+      const head = new TextDecoder("utf-8", { fatal: false }).decode(bytes.subarray(0, 4096)).replace(/^﻿/, "");
+      return /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(head) ? type : null;
+    }
+    default:
+      return null;
+  }
+}
+
+// ../wizard/src/image-files.ts
+var kb = (bytes) => `${Math.ceil(bytes / 1024)} KB`;
+var KIND = { "image/png": "PNG", "image/svg+xml": "SVG", "image/jpeg": "JPEG", "image/webp": "WebP", "image/gif": "GIF" };
+function readWizardImages(sidecar, options = {}) {
+  return readImageFiles(imagesOf(sidecar), options);
+}
+function readImageFiles(refs, options = {}) {
+  const images = {};
+  const problems = [];
+  const read = [];
+  const error = (path, message) => problems.push({ severity: "error", path, message });
+  let total = 0;
+  let realFolder = null;
+  if (options.folder) {
+    try {
+      realFolder = realpathSync(options.folder);
+    } catch {
+      realFolder = null;
+    }
+  }
+  for (const ref of refs) {
+    if (imageNameProblem(ref.file)) continue;
+    const type = imageTypeOf(ref.file);
+    let bytes = null;
+    const given = options.given && Object.prototype.hasOwnProperty.call(options.given, ref.file) ? options.given[ref.file] : void 0;
+    if (typeof given === "string") {
+      if (!isImageDataUrl(given) || !given.startsWith(`data:${type};`)) {
+        error(ref.path, `The picture "${ref.file}" that was given is not a data address with the type ${type}.`);
+        continue;
+      }
+      bytes = Buffer.from(given.slice(given.indexOf(",") + 1), "base64");
+    } else if (given instanceof Uint8Array) bytes = given;
+    else if (given !== void 0) {
+      error(ref.path, `The picture "${ref.file}" that was given must be bytes (Uint8Array) or a data address (text).`);
+      continue;
+    } else {
+      if (!options.folder || !realFolder) {
+        error(ref.path, `The picture "${ref.file}" cannot be read: give the path of the sidecar file, so that the build can find the files next to it.`);
+        continue;
+      }
+      const full = resolve(options.folder, ref.file);
+      let real;
+      try {
+        real = realpathSync(full);
+      } catch {
+        error(ref.path, `The picture file "${ref.file}" does not exist next to the sidecar.`);
+        continue;
+      }
+      if (!real.startsWith(realFolder + sep)) {
+        error(ref.path, `The picture file "${ref.file}" is a link to a place outside the folder of the sidecar. Copy the file into the folder.`);
+        continue;
+      }
+      try {
+        const info = statSync(real);
+        if (!info.isFile()) {
+          error(ref.path, `"${ref.file}" is not a file next to the sidecar (it is a folder or another kind of entry).`);
+          continue;
+        }
+        if (info.size > MAX_IMAGE_BYTES) {
+          error(ref.path, `The picture file "${ref.file}" is ${kb(info.size)}. A picture can be ${kb(MAX_IMAGE_BYTES)} at most: make it smaller.`);
+          continue;
+        }
+        bytes = readFileSync(real);
+      } catch (e) {
+        error(ref.path, `The picture file "${ref.file}" cannot be read (${e.code ?? String(e)}).`);
+        continue;
+      }
+      read.push(real);
+    }
+    if (bytes.byteLength > MAX_IMAGE_BYTES) {
+      error(ref.path, `The picture "${ref.file}" is ${kb(bytes.byteLength)}. A picture can be ${kb(MAX_IMAGE_BYTES)} at most: make it smaller.`);
+      continue;
+    }
+    if (!sniffImage(bytes, ref.file)) {
+      error(ref.path, `The content of "${ref.file}" is not ${KIND[type]}: it does not fit the extension. Save the file again as ${KIND[type]}, or give it the right extension.`);
+      continue;
+    }
+    total += bytes.byteLength;
+    if (total > MAX_IMAGES_BYTES) {
+      error(ref.path, `The pictures of this wizard are more than ${kb(MAX_IMAGES_BYTES)} together. Make them smaller, or use fewer pictures.`);
+      break;
+    }
+    images[ref.file] = `data:${type};base64,${Buffer.from(bytes).toString("base64")}`;
+  }
+  return { images, problems, read };
+}
+
 // ../wizard/src/sidecar.ts
 var import_yaml = __toESM(require_dist(), 1);
 
@@ -16191,7 +16374,7 @@ function labelsOf(sidecar) {
 
 // ../wizard/src/runtime.ts
 var RESERVED_NAMES = ["constructor", "prototype", "__proto__"];
-var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
 var clone = (v) => v === void 0 ? v : JSON.parse(JSON.stringify(v));
@@ -16224,14 +16407,14 @@ function createGuidedEvaluator(engine2, model, sidecar) {
 var FINDING_LISTS = ["scenarioOptions", "failedGates", "unknownGates", "openItems", "mitigationGates", "evidenceRequiredFor", "skippedGates"];
 function readGuidedResult(value, sidecar) {
   const fail = (problem) => ({ problem });
-  if (!isObj(value)) return fail(`the model must return a context with "action", but it returned ${value === null || value === void 0 ? "nothing (null)" : JSON.stringify(value)}.`);
+  if (!isObj2(value)) return fail(`the model must return a context with "action", but it returned ${value === null || value === void 0 ? "nothing (null)" : JSON.stringify(value)}.`);
   const v = value;
   if (typeof v.action !== "string" || !v.action) return fail('the result has no "action" text.');
   const optionalText = (key) => v[key] === void 0 || v[key] === null || typeof v[key] === "string";
   let question = null;
   if (v.action === "ASK") {
     const q = v.question;
-    if (!isObj(q) || typeof q.key !== "string") return fail('the action is ASK, but "question" has no "key".');
+    if (!isObj2(q) || typeof q.key !== "string") return fail('the action is ASK, but "question" has no "key".');
     if (!has2(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(", ")}.`);
     for (const k of ["candidateId", "gateId"]) {
       if (q[k] !== void 0 && q[k] !== null && typeof q[k] !== "string") return fail(`"question.${k}" must be a text or null.`);
@@ -16255,7 +16438,7 @@ function readGuidedResult(value, sidecar) {
   if (!Array.isArray(v.candidateFindings)) return fail('"candidateFindings" must be a list.');
   for (const [i, f] of v.candidateFindings.entries()) {
     const where = `"candidateFindings[${i + 1}]"`;
-    if (!isObj(f)) return fail(`${where} must be a context.`);
+    if (!isObj2(f)) return fail(`${where} must be a context.`);
     for (const k of ["candidateId", "kind", "status"]) if (typeof f[k] !== "string") return fail(`${where} needs a text "${k}".`);
     if (f.blockingReason !== void 0 && f.blockingReason !== null && typeof f.blockingReason !== "string") return fail(`${where}: "blockingReason" must be a text or null.`);
     for (const k of FINDING_LISTS) if (!isTextList(f[k])) return fail(`${where} needs the list "${k}" (it can be empty).`);
@@ -16266,7 +16449,7 @@ function readGuidedResult(value, sidecar) {
   if (!optionalText("preferredCandidateId")) return fail('"preferredCandidateId" must be a text or null.');
   let progress = null;
   if (v.progress !== void 0 && v.progress !== null) {
-    const raw = isObj(v.progress) ? v.progress.remaining : void 0;
+    const raw = isObj2(v.progress) ? v.progress.remaining : void 0;
     const remaining = typeof raw === "string" && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
     if (typeof remaining !== "number" || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
     progress = { remaining: Math.round(remaining) };
@@ -16299,7 +16482,7 @@ function readGuidedResult(value, sidecar) {
     }
   };
 }
-var findCandidate = (input, id) => Array.isArray(input.candidates) ? input.candidates.find((c) => isObj(c) && c.candidateId === id) : void 0;
+var findCandidate = (input, id) => Array.isArray(input.candidates) ? input.candidates.find((c) => isObj2(c) && c.candidateId === id) : void 0;
 function candidateLabel(sidecar, input, candidateId) {
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : void 0;
@@ -16418,7 +16601,7 @@ function applyBinding(input, bind, value, question) {
     case "setCandidateMapValue": {
       const c = candidate();
       if (!question.gateId) throw new Error('The binding "setCandidateMapValue" needs a check ID, but the question names no check.');
-      if (!has2(c, bind.field) || !isObj(c[bind.field])) setOwn(c, bind.field, {});
+      if (!has2(c, bind.field) || !isObj2(c[bind.field])) setOwn(c, bind.field, {});
       setOwn(c[bind.field], question.gateId, value);
       break;
     }
@@ -16520,18 +16703,19 @@ var ICON_NAMES = [...Object.keys(CHOICE_ICONS), ...Object.keys(UI_ICONS).filter(
 var isIconName = (name) => typeof name === "string" && Object.prototype.hasOwnProperty.call(ICONS, name);
 
 // ../wizard/src/blocks.ts
-var BLOCK_KINDS = ["section", "note", "text", "quote"];
+var BLOCK_KINDS = ["section", "note", "text", "quote", "picture"];
 var NOTE_TONES = ["info", "caution", "positive"];
 var BLOCK_KEYS = {
   section: ["section", "fields"],
   note: ["note", "tone"],
   text: ["text"],
-  quote: ["quote", "source"]
+  quote: ["quote", "source"],
+  picture: ["picture", "alt", "caption"]
 };
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has3 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function kindsOf(block) {
-  return isObj2(block) ? BLOCK_KINDS.filter((k) => has3(block, k)) : [];
+  return isObj3(block) ? BLOCK_KINDS.filter((k) => has3(block, k)) : [];
 }
 function textBlockOf(block) {
   const kinds = kindsOf(block);
@@ -16540,6 +16724,7 @@ function textBlockOf(block) {
   if (kinds[0] === "note" && text(block.note)) return { kind: "note", text: block.note, tone: NOTE_TONES.includes(block.tone) ? block.tone : "info" };
   if (kinds[0] === "text" && text(block.text)) return { kind: "text", text: block.text };
   if (kinds[0] === "quote" && text(block.quote)) return { kind: "quote", text: block.quote, ...text(block.source) ? { source: block.source } : {} };
+  if (kinds[0] === "picture" && text(block.picture)) return { kind: "picture", file: block.picture.trim(), alt: typeof block.alt === "string" ? block.alt : "", ...text(block.caption) ? { caption: block.caption } : {} };
   return null;
 }
 
@@ -16642,7 +16827,7 @@ var SIMPLE4 = {
   yearMonthDuration: "duration"
 };
 var has4 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function parseAllowedValues(text) {
   if (!text || !text.trim()) return null;
   const parts2 = [];
@@ -16794,7 +16979,7 @@ function buildFormPlan(engine2, model, sidecar) {
     return { input: input.name, title: root.label, root, paths: pathsOf(root), ...only ? { only } : {} };
   };
   const copiesFor = (copy, input, names) => {
-    const all = isObj3(copy.fields) ? copy.fields : {};
+    const all = isObj4(copy.fields) ? copy.fields : {};
     if (!names) return all;
     const out = {};
     for (const [key, value] of Object.entries(all)) {
@@ -16824,7 +17009,7 @@ function buildFormPlan(engine2, model, sidecar) {
     };
   };
   copies.forEach((copy, copyIndex) => {
-    if (!isObj3(copy)) return;
+    if (!isObj4(copy)) return;
     const several = Array.isArray(copy.inputs);
     const names = several ? [...new Set(copy.inputs.filter((n) => typeof n === "string"))] : typeof copy.input === "string" ? [copy.input] : [];
     const only = !several && Array.isArray(copy.only) ? [...new Set(copy.only.filter((n) => typeof n === "string"))] : void 0;
@@ -16873,7 +17058,7 @@ function blocksOf(copies, parts2, several) {
   const used = /* @__PURE__ */ new Set();
   const out = [];
   for (const copy of copies) {
-    if (!isObj3(copy)) continue;
+    if (!isObj4(copy)) continue;
     const kinds = kindsOf(copy);
     if (kinds.length === 1 && kinds[0] === "section" && typeof copy.section === "string") {
       const fields = [];
@@ -17066,7 +17251,7 @@ var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentati
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
-var isObj4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj5 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has5 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var quote = (items) => items.map((s) => `"${s}"`).join(", ");
 var join = (path, key) => path ? `${path}.${key}` : key;
@@ -17116,7 +17301,7 @@ var Check = class {
       if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
       return void 0;
     }
-    if (!isObj4(o[key])) {
+    if (!isObj5(o[key])) {
       this.error(p, `"${key}" must be a map (key: value lines), but it is ${describe2(o[key])}.`);
       return void 0;
     }
@@ -17164,7 +17349,7 @@ var Check = class {
   }
   /**
    * The blocks of a form step or of a guided question. Each block is a map with one kind key: `section`
-   * (form steps), `note`, `text` or `quote`. Guided blocks can have `place`.
+   * (form steps), `note`, `text`, `quote` or `picture`. Guided blocks can have `place`.
    */
   blocks(o, path, form) {
     if (!has5(o, "blocks")) return;
@@ -17173,12 +17358,12 @@ var Check = class {
     const kinds = form ? BLOCK_KINDS : BLOCK_KINDS.filter((k) => k !== "section");
     o.blocks.forEach((b, i) => {
       const bp = `${p}[${i}]`;
-      if (!isObj4(b)) return this.error(bp, `A block must be a map with one of ${kinds.join(", ")}, but it is ${describe2(b)}.`);
+      if (!isObj5(b)) return this.error(bp, `A block must be a map with one of ${kinds.join(", ")}, but it is ${describe2(b)}.`);
       const found = kindsOf(b);
       if (!found.length) return this.error(bp, `A block needs one of the keys ${kinds.join(", ")}.`);
       if (found.length > 1) return this.error(bp, `A block has one of the keys ${kinds.join(", ")}, but this one has ${found.join(" and ")}. Make a block for each.`);
       const kind = found[0];
-      if (kind === "section" && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text" or "quote" here.');
+      if (kind === "section" && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text", "quote" or "picture" here.');
       if (kind === "section") {
         this.text(b, "section", bp);
         const fields = this.textList(b, "fields", bp, false);
@@ -17188,6 +17373,13 @@ var Check = class {
       } else if (kind === "quote") {
         this.rich(b, "quote", bp);
         this.text(b, "source", bp, false);
+      } else if (kind === "picture") {
+        const file = this.text(b, "picture", bp);
+        const problem = file === void 0 ? null : imageNameProblem(file);
+        if (problem) this.error(`${bp}.picture`, problem);
+        if (!has5(b, "alt")) this.error(`${bp}.alt`, 'A picture needs "alt": a short text that says what the picture shows, for people who cannot see it.');
+        else this.text(b, "alt", bp);
+        this.text(b, "caption", bp, false);
       } else this.rich(b, kind, bp);
       if (kind === "note" && has5(b, "tone") && !NOTE_TONES.includes(b.tone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(", ")}.`);
       const more = form ? ["showIf"] : ["place"];
@@ -17217,7 +17409,7 @@ function fieldNameProblem(name) {
 }
 function validateSidecarShape(data, positions) {
   const c = new Check(positions);
-  if (!isObj4(data)) {
+  if (!isObj5(data)) {
     c.error("", `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe2(data)}.`);
     return { mode: "form", problems: c.problems };
   }
@@ -17346,13 +17538,29 @@ var HELP_PLACES = ["inline", "tips", "panel"];
 function lookShape(d, c, guided) {
   const look = c.map(d, "look", "", false);
   if (!look) return;
-  c.unknownKeys(look, ["help", "density", "theme"], "look");
+  c.unknownKeys(look, ["help", "density", "theme", "logo"], "look");
   const help = c.text(look, "help", "look", false);
   if (help && !HELP_PLACES.includes(help)) c.error("look.help", `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === "panel" && !guided) c.warn("look.help", 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
   const density = c.text(look, "density", "look", false);
   if (density && !DENSITIES.includes(density)) c.error("look.density", `"${density}" is not a density. Use comfortable or compact.`);
   themeShape(look, c);
+  logoShape(look, c);
+}
+function logoShape(look, c) {
+  if (!has5(look, "logo")) return;
+  const logo = look.logo;
+  let file;
+  let path = "look.logo";
+  if (typeof logo === "string") file = c.text(look, "logo", "look");
+  else if (isObj5(logo)) {
+    path = "look.logo.file";
+    file = c.text(logo, "file", "look.logo");
+    c.text(logo, "alt", "look.logo", false);
+    c.unknownKeys(logo, ["file", "alt"], "look.logo");
+  } else return c.error("look.logo", `"logo" must be a picture file next to the sidecar, for example logo.svg, or a map with "file" and "alt", but it is ${describe2(logo)}.`);
+  const problem = file === void 0 ? null : imageNameProblem(file);
+  if (problem) c.error(path, problem);
 }
 function themeShape(look, c) {
   const theme = c.map(look, "theme", "look", false);
@@ -17410,7 +17618,7 @@ function glossaryShape(d, c) {
     if (typeof v === "string") {
       if (!v.trim()) c.error(p, `The meaning of "${term}" is empty. Add a text.`);
       c.links(v, p);
-    } else if (isObj4(v)) {
+    } else if (isObj5(v)) {
       c.rich(v, "text", p);
       c.text(v, "source", p, false);
       c.textList(v, "also", p, false)?.forEach((a, i) => typeof a === "string" && a.trim() && name(a, term, `${p}.also[${i}]`));
@@ -17515,8 +17723,8 @@ function questionShape(questions, key, maps, c) {
   displayShape(q, p, c, {
     multiple: control === "multiple-or-exclusive",
     // the labels are known when all options are fixed; with more answers the display is for the options of the model
-    labels: !has5(q, "choicesFrom") && control !== "multiple-or-exclusive" ? ["choices", "extraChoices"].flatMap((k) => isObj4(q[k]) ? Object.values(q[k]) : []).map((ch) => typeof ch === "string" ? ch : isObj4(ch) && typeof ch.label === "string" ? ch.label : "") : null,
-    choices: ["choices", "extraChoices"].flatMap((k) => isObj4(q[k]) ? Object.entries(q[k]).map(([id, ch]) => ({ path: `${p}.${k}.${id}`, choice: ch, model: false })) : [])
+    labels: !has5(q, "choicesFrom") && control !== "multiple-or-exclusive" ? ["choices", "extraChoices"].flatMap((k) => isObj5(q[k]) ? Object.values(q[k]) : []).map((ch) => typeof ch === "string" ? ch : isObj5(ch) && typeof ch.label === "string" ? ch.label : "") : null,
+    choices: ["choices", "extraChoices"].flatMap((k) => isObj5(q[k]) ? Object.entries(q[k]).map(([id, ch]) => ({ path: `${p}.${k}.${id}`, choice: ch, model: false })) : [])
   });
   const guidance = c.map(q, "guidance", p, false);
   if (guidance) {
@@ -17549,7 +17757,7 @@ function choiceShape(choice, path, c) {
     if (!choice.trim()) c.error(path, "The label of this option is empty.");
     return;
   }
-  if (!isObj4(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
+  if (!isObj5(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
   c.text(choice, "label", path);
   c.text(choice, "description", path, false);
   c.tip(choice, path);
@@ -17559,7 +17767,11 @@ function choiceShape(choice, path, c) {
 }
 function iconShape(choice, path, c) {
   const name = c.text(choice, "icon", path, false);
-  if (name !== void 0 && !isIconName(name)) c.error(`${path}.icon`, `"${name}" is not a built-in icon. The icons are: ${ICON_NAMES.join(", ")}.`);
+  if (name === void 0) return;
+  if (isImageFile(name)) {
+    const problem = imageNameProblem(name);
+    if (problem) c.error(`${path}.icon`, problem);
+  } else if (!isIconName(name)) c.error(`${path}.icon`, `"${name}" is not a built-in icon or a picture file (.png, .svg, .jpg, .webp or .gif). The icons are: ${ICON_NAMES.join(", ")}.`);
 }
 function displayShape(o, path, c, about) {
   const display = about.checked ? o.display : c.text(o, "display", path, false);
@@ -17573,7 +17785,7 @@ function displayShape(o, path, c, about) {
   if (misfit2) c.warn(`${path}.display`, `${misfit2} The page shows the choices as a list.`);
   if (misfit2 || d !== "segments" && d !== "dropdown" && d !== "chips") return;
   for (const { path: cp, choice } of about.choices) {
-    if (!isObj4(choice)) continue;
+    if (!isObj5(choice)) continue;
     if (d !== "chips" && typeof choice.tip === "string") c.warn(`${cp}.tip`, `A tip on a choice does not show with the display ${d}. Put the text in the tip of the question or the field, or use another display.`);
     if (d !== "chips" && typeof choice.icon === "string") c.warn(`${cp}.icon`, `An icon does not show with the display ${d}. Use cards, tiles, chips or list.`);
     if (typeof choice.description === "string") c.warn(`${cp}.description`, `A description does not show with the display ${d}. Use cards, tiles or list, or put the text in a tip.`);
@@ -17590,7 +17802,7 @@ function guidedNavigation(d, questions, c) {
   if (!has5(nav, "parts")) return;
   const parts2 = nav.parts;
   if (!Array.isArray(parts2) || !parts2.length) return c.error("navigation.parts", `"parts" must be a list with at least one part, but it is ${describe2(parts2)}.`);
-  const defs = Object.values(questions ?? {}).filter(isObj4);
+  const defs = Object.values(questions ?? {}).filter(isObj5);
   const stages = [];
   for (const q of defs) if (typeof q.stage === "string" && !stages.includes(q.stage)) stages.push(q.stage);
   const placed = /* @__PURE__ */ new Map();
@@ -17598,7 +17810,7 @@ function guidedNavigation(d, questions, c) {
   let repeats = 0;
   parts2.forEach((part, i) => {
     const p = `navigation.parts[${i}]`;
-    if (!isObj4(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
+    if (!isObj5(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
     c.unknownKeys(part, ["title", "stages", "repeat"], p);
     const title = c.text(part, "title", p);
     if (title !== void 0) {
@@ -17620,17 +17832,17 @@ function guidedNavigation(d, questions, c) {
     for (const [, name] of (itemTitle ?? "").matchAll(/\{([^{}\s]*)\}/g)) {
       if (name !== "kind" && name !== "id") c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
     }
-    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj4(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj4(ch) ? ch.bind : void 0))].some((b) => isObj4(b) && b.op === "addCandidate"));
+    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj5(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj5(ch) ? ch.bind : void 0))].some((b) => isObj5(b) && b.op === "addCandidate"));
     if (questions && !adds) c.warn(`${p}.repeat`, `No question of the part "${title ?? i + 1}" adds a design (addCandidate), so the designs are not in this part. Put "repeat" on the part that adds them.`);
   });
   if (repeats > 1) c.error("navigation.parts", 'Only one part can have "repeat": the designs are one loop.');
   for (const stage of stages) if (!placed.has(stage)) c.error("navigation.parts", `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
 }
 function placeholders(q, p, c) {
-  const ops = [isObj4(q.bind) ? q.bind.op : void 0];
+  const ops = [isObj5(q.bind) ? q.bind.op : void 0];
   for (const k of ["choices", "extraChoices"]) {
-    if (isObj4(q[k])) {
-      for (const ch of Object.values(q[k])) if (isObj4(ch) && isObj4(ch.bind)) ops.push(ch.bind.op);
+    if (isObj5(q[k])) {
+      for (const ch of Object.values(q[k])) if (isObj5(ch) && isObj5(ch.bind)) ops.push(ch.bind.op);
     }
   }
   const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
@@ -17646,7 +17858,7 @@ function placeholders(q, p, c) {
   }
 }
 function bindShape(bind, path, c) {
-  if (!isObj4(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
+  if (!isObj5(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
   const op = bind.op;
   const field = (forbidden) => {
     if (!has5(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
@@ -17720,7 +17932,7 @@ function formShape(d, c) {
       const parts2 = /* @__PURE__ */ new Map();
       d.steps.forEach((s, i) => {
         const p = `steps[${i}]`;
-        if (!isObj4(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe2(s)}.`);
+        if (!isObj5(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe2(s)}.`);
         let names = [];
         if (has5(s, "inputs")) {
           if (has5(s, "input")) c.error(`${p}.input`, 'A step has "input" or "inputs", not both. Put all its inputs in "inputs".');
@@ -17775,7 +17987,7 @@ function formShape(d, c) {
             const one = choices[v];
             if (typeof one === "string") {
               if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
-            } else if (isObj4(one)) {
+            } else if (isObj5(one)) {
               c.text(one, "label", cp, false);
               c.tip(one, cp);
               iconShape(one, cp, c);
@@ -18034,20 +18246,20 @@ function formModelCheck(s, model, engine2, c) {
       const dot = p.input.indexOf(".");
       if (dot > 0) {
         const ns = p.input.slice(0, dot);
-        const box = isObj4(context[ns]) ? context[ns] : {};
+        const box = isObj5(context[ns]) ? context[ns] : {};
         put(box, p.input.slice(dot + 1), emptyOf(p.root));
         put(context, ns, box);
       } else put(context, p.input, emptyOf(p.root));
     }
     for (const f of scopes) {
       const v = emptyOf({ ...f, list: false });
-      if (isObj4(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
+      if (isObj5(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
     }
     let issues = [];
     try {
       issues = engine2.evaluateFeel(text, context, { names }).issues;
       if (engine2.unknownNamesInFeel) {
-        const members = (base) => has5(context, base) && isObj4(context[base]) ? Object.keys(context[base]) : void 0;
+        const members = (base) => has5(context, base) && isObj5(context[base]) ? Object.keys(context[base]) : void 0;
         issues = [...issues, ...engine2.unknownNamesInFeel(text, { names: Object.keys(context), fields: names, members })];
       }
     } catch (e) {
@@ -18057,7 +18269,7 @@ function formModelCheck(s, model, engine2, c) {
     if (fault) c.error(at, `The condition cannot be used: ${fault.message} A condition can name the inputs (${quote(inputs.slice(0, 4))}${inputs.length > 4 ? ", \u2026" : ""})${scopes.length ? " and the fields next to it" : ""}.`);
   };
   (s?.steps ?? []).forEach((step, i) => {
-    if (!isObj4(step)) return;
+    if (!isObj5(step)) return;
     const several = Array.isArray(step.inputs);
     const names2 = several ? step.inputs.filter((n) => typeof n === "string") : typeof step.input === "string" ? [step.input] : [];
     const missing = names2.filter((n) => !inputs.includes(n));
@@ -18078,7 +18290,7 @@ function formModelCheck(s, model, engine2, c) {
     }
     const inSections = /* @__PURE__ */ new Map();
     (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
-      if (!isObj4(b) || !Array.isArray(b.fields) || typeof b.section !== "string") return;
+      if (!isObj5(b) || !Array.isArray(b.fields) || typeof b.section !== "string") return;
       b.fields.forEach((name, k) => {
         if (typeof name !== "string") return;
         const at = `steps[${i}].blocks[${j}].fields[${k}]`;
@@ -18135,7 +18347,7 @@ function formModelCheck(s, model, engine2, c) {
       if (typeof copy.showIf === "string") condition(`${fp}.showIf`, copy.showIf, field === part.root ? [] : scopesOf(part.root, field));
     }
     (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
-      if (isObj4(b) && typeof b.showIf === "string") condition(`steps[${i}].blocks[${j}].showIf`, b.showIf, planStep.parts.length === 1 && planStep.parts[0].root.kind === "group" && !planStep.parts[0].root.list ? [planStep.parts[0].root] : []);
+      if (isObj5(b) && typeof b.showIf === "string") condition(`steps[${i}].blocks[${j}].showIf`, b.showIf, planStep.parts.length === 1 && planStep.parts[0].root.kind === "group" && !planStep.parts[0].root.list ? [planStep.parts[0].root] : []);
     });
   });
   for (const part of plan.inputs) {
@@ -18396,6 +18608,9 @@ var BASE_CSS = (
 /* ------------------------------------------------------------ header */
 .wz-top { max-width: 1120px; margin: 0 auto; padding: 20px 0 16px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 24px; }
 .wz-top-text { min-width: 0; flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.wz-logo { display: block; margin-bottom: 8px; line-height: 0; }
+.wz-logo-img { display: block; width: auto; height: 32px; max-width: 160px; object-fit: contain; object-position: left center; }
+.wz-logo .wz-img-missing { line-height: 16px; }
 .wz-app-title { font-size: 18px; line-height: 28px; font-weight: 700; color: var(--wz-navy-500); letter-spacing: -0.005em; }
 .wz-disclaimer { display: flex; gap: 6px; align-items: flex-start; font-size: 13px; line-height: 20px; color: var(--wz-n-600); }
 .wz-disclaimer .wz-icon { margin-top: 2px; color: var(--wz-navy-300); }
@@ -18694,6 +18909,11 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-quote blockquote { margin: 0; color: var(--wz-n-600); font-size: 15px; line-height: 22px; font-style: italic; }
 .wz-quote figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
 .wz-quote figcaption::before { content: '\u2014 '; }
+.wz-picture { margin: 0; }
+.wz-picture-img { display: block; max-width: 100%; height: auto; max-height: 480px; border-radius: var(--wz-r-box); }
+.wz-picture figcaption { margin-top: 6px; color: var(--wz-n-600); font-size: 13px; line-height: 18px; }
+.wz-img-missing { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 6px 10px; border: 1px dashed var(--wz-n-300); border-radius: var(--wz-r-ctl); color: var(--wz-n-600); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.wz-icon-img { display: block; object-fit: contain; }
 .wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
@@ -19003,10 +19223,10 @@ var here = dirname(fileURLToPath(import.meta.url));
 var cachedAssets;
 async function loadWizardAssets() {
   if (cachedAssets) return cachedAssets;
-  const prebuilt = resolve(here, "assets.json");
-  if (existsSync(prebuilt)) return cachedAssets = JSON.parse(readFileSync(prebuilt, "utf8"));
-  const standalone = resolve(here, "standalone.ts");
-  const engineEntry = resolve(here, "../../engine/src/index.ts");
+  const prebuilt = resolve2(here, "assets.json");
+  if (existsSync(prebuilt)) return cachedAssets = JSON.parse(readFileSync2(prebuilt, "utf8"));
+  const standalone = resolve2(here, "standalone.ts");
+  const engineEntry = resolve2(here, "../../engine/src/index.ts");
   if (!existsSync(standalone) || !existsSync(engineEntry)) {
     throw new Error('The wizard scripts are not built. Run "npm run build -w @dmn-workbench/wizard" first.');
   }
@@ -19037,17 +19257,17 @@ function findImportedModels(dmnText, dmnPath, otherFiles = [], allow = () => tru
       names = readdirSync(folder).filter((n) => /\.dmn$/i.test(n)).sort();
     } catch {
     }
-    for (const path of [...names.map((n) => resolve(folder, n)), ...otherFiles.map((f) => resolve(f))]) {
+    for (const path of [...names.map((n) => resolve2(folder, n)), ...otherFiles.map((f) => resolve2(f))]) {
       try {
         if (!allow(path)) continue;
-        const text = readFileSync(path, "utf8");
+        const text = readFileSync2(path, "utf8");
         if (parse(text)?.namespace === namespace) return { path, text };
       } catch {
       }
     }
     return void 0;
   };
-  const queue = [{ model: main, path: resolve(dmnPath) }];
+  const queue = [{ model: main, path: resolve2(dmnPath) }];
   for (let item = queue.shift(); item; item = queue.shift()) {
     for (const imp of item.model.imports ?? []) {
       const ns = imp.namespace ?? "";
@@ -19056,10 +19276,10 @@ function findImportedModels(dmnText, dmnPath, otherFiles = [], allow = () => tru
       let found;
       const uri = (imp.locationURI ?? "").trim();
       if (uri && !/^[a-z][a-z0-9+.-]*:/i.test(uri)) {
-        const path = resolve(folder, uri);
+        const path = resolve2(folder, uri);
         try {
           if (allow(path) && existsSync(path)) {
-            const text = readFileSync(path, "utf8");
+            const text = readFileSync2(path, "utf8");
             if (parse(text)?.namespace === ns) found = { path, text };
           }
         } catch {
@@ -19140,7 +19360,7 @@ function readOverrides(fileOrJson) {
   let from = "The overrides";
   if (!fileOrJson.trim().startsWith("{")) {
     if (!existsSync(fileOrJson)) return { error: `The overrides file "${fileOrJson}" does not exist.` };
-    text = readFileSync(fileOrJson, "utf8");
+    text = readFileSync2(fileOrJson, "utf8");
     from = `The overrides file "${fileOrJson}"`;
   }
   const parsed = parseSidecarYaml(text);
@@ -19156,7 +19376,7 @@ function builtAtOf(asked, readFiles) {
   let newest = 0;
   for (const file of readFiles) {
     try {
-      newest = Math.max(newest, statSync(file).mtimeMs);
+      newest = Math.max(newest, statSync2(file).mtimeMs);
     } catch {
     }
   }
@@ -19175,7 +19395,7 @@ async function compileWizard(input) {
   let sidecarText = input.sidecarText;
   if (sidecarText === void 0 && input.sidecarPath) {
     if (!existsSync(input.sidecarPath)) return fail(`The sidecar file "${input.sidecarPath}" does not exist.`);
-    sidecarText = readFileSync(input.sidecarPath, "utf8");
+    sidecarText = readFileSync2(input.sidecarPath, "utf8");
     readFiles.push(input.sidecarPath);
   }
   if (sidecarText === void 0 && input.dmnText === void 0 && !input.dmnPath) return fail("Give a sidecar file or a DMN file.");
@@ -19186,22 +19406,28 @@ async function compileWizard(input) {
     if (hasErrors(parsed.problems)) return { ok: false, mode: "form", problems: parsed.problems };
     const named = parsed.data?.model?.file;
     if (typeof named !== "string" || !named.trim()) return fail('The sidecar does not name its DMN file. Add "model.file", or give the DMN file.', "model.file");
-    dmnPath = resolve(dirname(input.sidecarPath ?? "."), basename(named.trim()));
+    dmnPath = resolve2(dirname(input.sidecarPath ?? "."), basename(named.trim()));
   }
   if (dmnText === void 0) {
     if (!dmnPath || !existsSync(dmnPath)) return fail(`The DMN file "${dmnPath}" does not exist.`, "model.file");
-    dmnText = readFileSync(dmnPath, "utf8");
+    dmnText = readFileSync2(dmnPath, "utf8");
     readFiles.push(dmnPath);
   }
   const imports = input.imports ?? (dmnPath ? findImportedModels(dmnText, dmnPath) : []);
   const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports, ...input.sidecarOverrides !== void 0 ? { sidecarOverrides: input.sidecarOverrides } : {} }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
+  if (input.images !== void 0 && (typeof input.images !== "object" || input.images === null || Array.isArray(input.images))) return fail('"images" must be a map of picture files by name.', "images");
+  const folder = input.sidecarPath ? dirname(resolve2(input.sidecarPath)) : dmnPath ? dirname(resolve2(dmnPath)) : void 0;
+  const pictures = readWizardImages(checked.sidecar, { ...folder ? { folder } : {}, ...input.images ? { given: input.images } : {} });
+  if (pictures.problems.length) return { ok: false, mode: checked.mode, problems: [...checked.problems, ...pictures.problems] };
+  readFiles.push(...pictures.read);
   const builtAt = builtAtOf(input.builtAt, readFiles);
   const bundle = {
     mode: checked.mode,
     sidecar: checked.sidecar ?? null,
     dmnXml: dmnText,
     ...imports.length ? { imports } : {},
+    ...Object.keys(pictures.images).length ? { images: pictures.images } : {},
     meta: {
       ...dmnPath ? { modelFile: basename(dmnPath) } : {},
       ...input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {},
@@ -19213,12 +19439,12 @@ async function compileWizard(input) {
   const result = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, "utf8") };
   if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
   if (input.outPath) {
-    const folder = dirname(resolve(input.outPath));
-    mkdirSync(folder, { recursive: true });
+    const folder2 = dirname(resolve2(input.outPath));
+    mkdirSync(folder2, { recursive: true });
     writeFileSync(input.outPath, html, "utf8");
-    result.outPath = resolve(input.outPath);
+    result.outPath = resolve2(input.outPath);
     for (const file of result.scripts ?? []) {
-      file.path = resolve(folder, file.name);
+      file.path = resolve2(folder2, file.name);
       writeFileSync(file.path, file.text, "utf8");
     }
   }
@@ -19233,7 +19459,9 @@ export {
   findImportedModels,
   formatProblems,
   loadWizardAssets,
+  readImageFiles,
   readOverrides,
+  readWizardImages,
   scriptBaseProblem,
   validateWizard,
   wizardScriptFiles

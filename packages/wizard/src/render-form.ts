@@ -6,7 +6,7 @@
 import { append, disclosure, h, icon, uid } from './dom';
 import { exportParts } from './export-ui';
 import { FormWizard, type FormBlock, type FormField, type FormPart, type SectionField, type Segment } from './form';
-import { textBlockNode } from './blocks';
+import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
@@ -19,6 +19,8 @@ import { isStructured, plainText, valueView, type ValueViewOptions } from './val
 export interface FormPageOptions {
   meta: WizardMeta;
   now: () => Date;
+  /** The picture files of the sidecar (logo, pictures, file icons). */
+  images?: ImageLookup;
 }
 
 /** A list of groups with a few plain fields is edited as rows of a table when the screen is wide enough. */
@@ -125,7 +127,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     h(
       'header',
       { class: 'wz-top' },
-      h('div', { class: 'wz-top-text' }, h('h1', { class: 'wz-app-title' }, title())),
+      h('div', { class: 'wz-top-text' }, logoNode(s?.look, options.images), h('h1', { class: 'wz-app-title' }, title())),
       h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm wz-restart', 'data-action': 'restart', onClick: restart }, icon('restart'), L.restart),
     );
 
@@ -247,7 +249,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       h(
         'div',
         { class: 'wz-card-body' },
-        h('div', { class: 'wz-start-head' }, h('p', { class: 'wz-kicker' }, intro.answer), h('h1', { class: 'wz-title wz-title-xl', tabindex: '-1' }, intro.title), T.block('p', { class: 'wz-lead wz-intro' }, intro.lead)),
+        h('div', { class: 'wz-start-head' }, logoNode(s?.look, options.images), h('p', { class: 'wz-kicker' }, intro.answer), h('h1', { class: 'wz-title wz-title-xl', tabindex: '-1' }, intro.title), T.block('p', { class: 'wz-lead wz-intro' }, intro.lead)),
         steps.length
           ? h(
               'section',
@@ -364,7 +366,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
             const radio = h('input', { type: 'radio', name: id, id: `${id}-${i}`, class: 'wz-radio', checked: value === c.value });
             radio.addEventListener('change', () => set(c.value));
             const mark = f.display === 'chips' || f.display === 'tiles' ? h('span', { class: 'wz-choice-mark' }, icon('check', 14)) : null;
-            const pic = c.icon ? h('span', { class: 'wz-option-icon' }, icon(c.icon, size)) : null;
+            const pic = c.icon ? h('span', { class: 'wz-option-icon' }, choiceIconNode(c.icon, size, options.images)) : null;
             const row = h('label', { class: 'wz-radio-row', for: `${id}-${i}` }, radio, mark, pic, h('span', { class: 'wz-radio-label' }, c.label));
             if (!c.tip) return row;
             const box = h('div', { class: 'wz-choice-row' }, row);
@@ -723,7 +725,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     /** A block of the page: a section with its fields, a note, a text or a quote. A block with showIf shows only while its condition is true. */
     const blockNode = (b: FormBlock, blockIndex: number): HTMLElement => {
       const node = (() => {
-        if (b.kind !== 'section') return textBlockNode(b, T);
+        if (b.kind !== 'section') return textBlockNode(b, T, options.images);
         const one = (f: SectionField) => {
           const el = f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label);
           // a field of an input with `value.showIf` hides with its input

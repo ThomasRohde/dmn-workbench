@@ -587,6 +587,7 @@ import { readFile as readFile2, readdir as readdir2, realpath as realpath2 } fro
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { dirname as dirname2, join as join2, relative as relative3, resolve as resolve2, sep as sep4 } from "node:path";
 import { pathToFileURL } from "node:url";
+var MAX_PREVIEW_IMAGES = 64;
 var isWizardScript = (p) => /(^|[\\/])dmn-wizard-(engine|runtime)\.[0-9a-f]{16}\.js$/.test(p);
 var hashOf = (text2) => createHash2("sha256").update(text2).digest("hex");
 function buildOptionsOf(input) {
@@ -667,7 +668,16 @@ function createWizardBuilder(places) {
       ...sidecarOverrides !== void 0 ? { sidecarOverrides: true } : {}
     };
   }
-  return { compilerPath, build, inlineCopy };
+  async function images(root, relativeModel, files) {
+    if (!Array.isArray(files) || files.length > MAX_PREVIEW_IMAGES || files.some((f) => typeof f !== "string" || f.length > 300)) throw fail(400, `"files" must be a list of at most ${MAX_PREVIEW_IMAGES} file names.`);
+    const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: ".dmn" });
+    const { readImageFiles } = await loadCompiler();
+    if (typeof readImageFiles !== "function") return { images: {} };
+    const names = [...new Set(files)];
+    const read = readImageFiles(names.map((file) => ({ path: file, file })), { folder: dirname2(model) });
+    return { images: read.images };
+  }
+  return { compilerPath, build, inlineCopy, images };
 }
 
 // ../host-core/src/wizard-preview.ts
@@ -1075,6 +1085,10 @@ data: ${JSON.stringify({ id, action, input: input ?? {} })}
       if (req.method === "POST" && resource === "api/wizard/build") {
         const body = await readBody(req);
         return json(200, await wizard.build(root, body.path, built, buildOptionsOf(body)));
+      }
+      if (req.method === "POST" && resource === "api/wizard/images") {
+        const body = await readBody(req);
+        return json(200, await wizard.images(root, body.path, body.files));
       }
       if (req.method === "GET" && resource === "api/wizard/html") {
         const { show } = await builtWizard(url.searchParams.get("path") ?? "");

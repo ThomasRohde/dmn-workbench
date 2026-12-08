@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
+import { readWizardImages } from './image-files';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
 import { pageCss } from './theme';
@@ -44,6 +45,12 @@ export interface CompileInput {
   /** Where to write the HTML file. Without it, nothing is written and the HTML is only returned. */
   outPath?: string;
   /**
+   * The picture files that the sidecar names (`look.logo`, the `picture` blocks, an `icon` that is a file),
+   * by the name in the sidecar: the bytes, or a data address. Without an entry, the compiler reads the file
+   * from the folder of `sidecarPath` (else of `dmnPath`). The files go into the HTML file.
+   */
+  images?: Record<string, Uint8Array | string>;
+  /**
    * Values to put on the sidecar for this build, for what depends on where the wizard is published, for example
    * `{ export: { explicitActions: ['submit'], submit: { targetOrigin: 'https://example.sharepoint.com' } } }`.
    * The rules are those of a JSON Merge Patch (RFC 7396): a map is merged key by key, `null` removes a key,
@@ -53,8 +60,8 @@ export interface CompileInput {
   sidecarOverrides?: Record<string, unknown>;
   /**
    * The build time that goes into the file (`meta.builtAt`).
-   * - `inputs` (default): the newest change time of the model file and the sidecar file that the compiler
-   *   read. The same files give the same bytes on each build. When no file was read (only texts were
+   * - `inputs` (default): the newest change time of the model file, the sidecar file and the picture files
+   *   that the compiler read. The same files give the same bytes on each build. When no file was read (only texts were
    *   given), the file has no build time.
    * - `now`: the time of the build. Each build gives another file.
    * - `none`: no build time in the file.
@@ -350,12 +357,20 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   const checked = validateWizard({ sidecarText, xml: dmnText, fileName: dmnPath, imports, ...(input.sidecarOverrides !== undefined ? { sidecarOverrides: input.sidecarOverrides } : {}) }, engine);
   if (!checked.ok) return { ok: false, mode: checked.mode, problems: checked.problems };
 
+  // the logo, the pictures and the icons that are files go into the HTML file as data addresses
+  if (input.images !== undefined && (typeof input.images !== 'object' || input.images === null || Array.isArray(input.images))) return fail('"images" must be a map of picture files by name.', 'images');
+  const folder = input.sidecarPath ? dirname(resolve(input.sidecarPath)) : dmnPath ? dirname(resolve(dmnPath)) : undefined;
+  const pictures = readWizardImages(checked.sidecar as Sidecar | null, { ...(folder ? { folder } : {}), ...(input.images ? { given: input.images } : {}) });
+  if (pictures.problems.length) return { ok: false, mode: checked.mode, problems: [...checked.problems, ...pictures.problems] };
+  readFiles.push(...pictures.read);
+
   const builtAt = builtAtOf(input.builtAt, readFiles);
   const bundle: WizardBundle = {
     mode: checked.mode,
     sidecar: (checked.sidecar ?? null) as Sidecar | null,
     dmnXml: dmnText,
     ...(imports.length ? { imports } : {}),
+    ...(Object.keys(pictures.images).length ? { images: pictures.images } : {}),
     meta: {
       ...(dmnPath ? { modelFile: basename(dmnPath) } : {}),
       ...(input.sidecarPath ? { sidecarFile: basename(input.sidecarPath) } : {}),
@@ -381,4 +396,6 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
 }
 
 export { validateWizard, formatProblems, applySidecarOverrides } from './sidecar';
+export { readImageFiles, readWizardImages } from './image-files';
+export type { ReadImagesOptions, ReadImagesResult } from './image-files';
 export type { Problem, WizardBundle } from './types';

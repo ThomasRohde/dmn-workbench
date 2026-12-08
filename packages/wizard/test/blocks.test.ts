@@ -60,7 +60,7 @@ describe('blocks on a form step', () => {
   it('gives the sections with their fields, and the notes, texts and quotes, in order', () => {
     const step = buildFormPlan(api, loan(), sidecar).steps[0];
     expect(step.input).toBe('Applicant');
-    expect(step.blocks?.map((b) => (b.kind === 'section' ? [b.kind, b.title, b.fields.map((f) => f.segments.join('.'))] : [b.kind, b.text]))).toEqual([
+    expect(step.blocks?.map((b) => (b.kind === 'section' ? [b.kind, b.title, b.fields.map((f) => f.segments.join('.'))] : [b.kind, b.kind === 'picture' ? b.file : b.text]))).toEqual([
       ['note', 'Use the numbers of **this year**.'],
       ['section', 'Money', ['monthly income', 'credit score']],
       ['quote', 'A loan must fit the income.'],
@@ -129,8 +129,8 @@ describe('a field named "value"', () => {
 describe('the check of blocks', () => {
   it('a block has one kind, a known tone and known keys', () => {
     expect(form((d) => (d.steps[1].blocks = 'x'))).toEqual(['error steps[1].blocks: "blocks" must be a list, but it is the text "x".']);
-    expect(form((d) => (d.steps[1].blocks = [{ tone: 'info' }]))).toEqual(['error steps[1].blocks[0]: A block needs one of the keys section, note, text, quote.']);
-    expect(form((d) => (d.steps[1].blocks = [{ note: 'a', text: 'b' }]))).toEqual(['error steps[1].blocks[0]: A block has one of the keys section, note, text, quote, but this one has note and text. Make a block for each.']);
+    expect(form((d) => (d.steps[1].blocks = [{ tone: 'info' }]))).toEqual(['error steps[1].blocks[0]: A block needs one of the keys section, note, text, quote, picture.']);
+    expect(form((d) => (d.steps[1].blocks = [{ note: 'a', text: 'b' }]))).toEqual(['error steps[1].blocks[0]: A block has one of the keys section, note, text, quote, picture, but this one has note and text. Make a block for each.']);
     expect(form((d) => (d.steps[1].blocks = [{ note: 'a', tone: 'red' }]))).toEqual(['error steps[1].blocks[0].tone: "red" is not a tone of a note. Use info, caution, positive.']);
     expect(form((d) => (d.steps[1].blocks = [{ note: 'a', place: 'below' }]))).toEqual(['warning steps[1].blocks[0].place: "place" is not a known key here, so it is not used. Known keys: note, tone, showIf.']);
     expect(form((d) => (d.steps[1].blocks = [{ text: '' }]))).toEqual(['error steps[1].blocks[0].text: "text" is empty. Add a text.']);
@@ -162,7 +162,7 @@ describe('the check of blocks', () => {
 
   it('a guided question has no sections, and "place" is above or below', () => {
     expect(guided((d) => (d.questions['personal-data'].blocks = [{ section: 'x', fields: [] }]))).toEqual([
-      'error questions.personal-data.blocks[0].section: A section is for the steps of a form. A question shows its choices; use "note", "text" or "quote" here.',
+      'error questions.personal-data.blocks[0].section: A section is for the steps of a form. A question shows its choices; use "note", "text", "quote" or "picture" here.',
     ]);
     expect(guided((d) => (d.questions['personal-data'].blocks = [{ note: 'a', place: 'left' }]))).toEqual(['error questions.personal-data.blocks[0].place: "place" must be above or below, but it is the text "left".']);
     expect(guided((d) => (d.questions['personal-data'].blocks = [{ note: 'a', place: 'below' }, { quote: 'b', source: 'c' }]))).toEqual([]);

@@ -251,6 +251,24 @@ const formSegmentsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-ap
   writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
 }
 const dropdownPanelUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-dropdown-panel.html');
+// pictures: a logo, a picture block and icons that are files, next to the sidecar
+{
+  mkdirSync(resolve(out, 'nav/pictures'), { recursive: true });
+  const box = (x, label) => `<rect x="${x}" y="40" width="120" height="64" rx="8" fill="#E5F2F8" stroke="#0077A4" stroke-width="2"/><text x="${x + 60}" y="78" text-anchor="middle" font-family="Arial" font-size="15" fill="#002B45">${label}</text>`;
+  writeFileSync(resolve(out, 'nav/pictures/flow.svg'), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 144" width="600" height="144">${box(10, 'Request')}${box(160, 'Check')}${box(310, 'Score')}${box(460, 'Answer')}<path d="M130 72h30M280 72h30M430 72h30" stroke="#0077A4" stroke-width="2"/></svg>`);
+  writeFileSync(resolve(out, 'nav/pictures/logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 32" width="120" height="32"><rect width="32" height="32" rx="6" fill="#002B45"/><path d="M8 22l8-12 8 12z" fill="#fff"/><text x="40" y="22" font-family="Arial" font-size="16" font-weight="bold" fill="#002B45">Example</text></svg>');
+  writeFileSync(resolve(out, 'nav/pictures/student.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M1 6l7-3 7 3-7 3z" fill="none" stroke="#0077A4"/><path d="M4 8v3c2 2 6 2 8 0V8" fill="none" stroke="#0077A4"/></svg>');
+  writeFileSync(resolve(out, 'nav/pictures/retired.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  data.look = { logo: { file: 'pictures/logo.svg', alt: 'Example Bank' } };
+  data.steps[0].blocks = [{ picture: 'pictures/flow.svg', alt: 'The loan process: request, check, score and answer', caption: 'How we decide on a loan' }];
+  const employment = data.steps[1].fields.employment;
+  delete employment.widget;
+  employment.display = 'tiles';
+  employment.choices = { Employed: { label: 'Employed', icon: 'building' }, 'Self-employed': { label: 'Self-employed', icon: 'store' }, Student: { label: 'Student', icon: 'pictures/student.svg' }, Retired: { label: 'Retired', icon: 'pictures/retired.png' } };
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const picturesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-pictures.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1498,6 +1516,59 @@ try {
       assert.equal(await bar.locator('input:checked').count(), 1);
       await noOverflow(p, 360);
       await shot(p, 'display-segments-form-360');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'pictures');
+    await p.goto(picturesUrl);
+    const loaded = (sel) => p.locator(sel).evaluate((img) => img.complete && img.naturalWidth > 0);
+    await step('pictures: the logo is above the title, 32 pixels high, with its alt text, on the start page and on the steps', async () => {
+      const logo = p.locator('.wz-start-head .wz-logo img.wz-logo-img');
+      assert.equal(await logo.getAttribute('alt'), 'Example Bank');
+      assert.match(await logo.getAttribute('src'), /^data:image\/svg\+xml;base64,/);
+      assert.ok(await loaded('.wz-logo img'), 'the logo loads');
+      const box = await logo.boundingBox();
+      assert.equal(Math.round(box.height), 32);
+      assert.ok(box.y + box.height <= (await p.locator('.wz-start-head .wz-title').boundingBox()).y, 'above the title');
+      await shot(p, 'pictures-start-1280', false);
+    });
+    await step('pictures: a picture block shows the picture with its alt text and its caption, no wider than the page', async () => {
+      await p.locator('[data-action="start"]').click();
+      const figure = p.locator('figure.wz-picture');
+      await figure.waitFor();
+      const top = await p.locator('.wz-top .wz-logo img').boundingBox();
+      assert.ok(top.y + top.height <= (await p.locator('.wz-top .wz-app-title').boundingBox()).y, 'the logo is above the title of the header');
+      assert.equal(await figure.locator('img').getAttribute('alt'), 'The loan process: request, check, score and answer');
+      assert.equal(await figure.locator('figcaption').innerText(), 'How we decide on a loan');
+      assert.ok(await loaded('figure.wz-picture img'), 'the picture loads');
+      await shot(p, 'pictures-form-1280', false);
+    });
+    await step('pictures: icons that are files show in the tiles at the size of a built-in icon', async () => {
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const group = p.locator('[data-field="Applicant.employment"] .wz-display-tiles');
+      await group.waitFor();
+      assert.equal(await group.locator('img.wz-icon-img').count(), 2);
+      assert.equal(await group.locator('.wz-option-icon svg.wz-icon').count(), 2, 'the two built-in icons');
+      const student = group.locator('.wz-radio-row', { hasText: 'Student' }).locator('img.wz-icon-img');
+      assert.equal(await student.getAttribute('alt'), '', 'the icon is decoration: the label says it');
+      assert.deepEqual(await student.evaluate((img) => [img.getBoundingClientRect().width, img.getBoundingClientRect().height]), [32, 32]);
+      assert.ok(await student.evaluate((img) => img.complete && img.naturalWidth > 0));
+      await shot(p, 'pictures-tiles-1280', false);
+    });
+    await p.setViewportSize({ width: 360, height: 800 });
+    await step('pictures at 360px: no sideways scroll', async () => {
+      await p.locator('[data-action="back"]').click();
+      await p.locator('figure.wz-picture').waitFor();
+      await noOverflow(p, 360);
+      const img = await p.locator('figure.wz-picture img').boundingBox();
+      assert.ok(img.width <= 360, `the picture fits (${img.width}px)`);
+      await shot(p, 'pictures-form-360');
     });
     await ctx.close();
   }

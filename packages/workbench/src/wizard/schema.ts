@@ -48,7 +48,7 @@ const map = (doc: string, keys: Record<string, KeyNode>, more: Partial<KeyNode> 
 export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
 export const CHOICE_DISPLAYS: string[] = [...WIZARD_DISPLAYS];
 const DISPLAY_DOC = 'list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.';
-const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card. It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES });
+const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES });
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
 export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
@@ -78,12 +78,12 @@ const SHOW_IF = (what: string): KeyNode =>
 /** The blocks of a page. Each block has one kind key; the other kind keys cannot stand next to it. */
 const MARKDOWN = 'Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).';
 const blocksNode = (form: boolean): KeyNode => {
-  const kinds = form ? ['section', 'note', 'text', 'quote'] : ['note', 'text', 'quote'];
+  const kinds = form ? ['section', 'note', 'text', 'quote', 'picture'] : ['note', 'text', 'quote', 'picture'];
   const others = (...own: string[]) => kinds.filter((k) => !own.includes(k));
   return {
     doc: form
-      ? 'Sections, notes, texts and quotes on the step, in order. A section is a heading with fields. The fields that no section names come after the blocks.'
-      : 'Notes, texts and quotes on the page of the question, above the options (default) or below them ("place").',
+      ? 'Sections, notes, texts, quotes and pictures on the step, in order. A section is a heading with fields. The fields that no section names come after the blocks.'
+      : 'Notes, texts, quotes and pictures on the page of the question, above the options (default) or below them ("place").',
     kind: 'list',
     item: map(`One block. It has one of the keys ${kinds.join(', ')}.`, {
       ...(form
@@ -100,6 +100,9 @@ const blocksNode = (form: boolean): KeyNode => {
       text: text(`A text on the page. ${MARKDOWN}`, { notWith: others('text') }),
       quote: text(`A quote, for example from the policy. ${MARKDOWN}`, { notWith: others('quote') }),
       source: text('Where the quote comes from, for example a law and its article.', { notWith: others('quote') }),
+      picture: text('A picture file next to the sidecar, for example images/process.png: PNG, SVG, JPEG, WebP or GIF, at most 512 KB. The build puts it into the HTML file.', { notWith: others('picture') }),
+      alt: text('Necessary for a picture: a short text that says what the picture shows, for people who cannot see it.', { notWith: others('picture') }),
+      caption: text('A line under the picture.', { notWith: others('picture') }),
       ...(form ? { showIf: SHOW_IF('The block') } : { place: text('above (default): over the options. below: under the options.', { values: ['above', 'below'] }) }),
     }),
   };
@@ -132,6 +135,14 @@ const look = (guided: boolean): KeyNode =>
       corners: { doc: 'The radius of the card corners in pixels: a whole number from 0 (square) to 16. Default 8. Boxes and fields get three quarters and half of it.', kind: 'number' },
       font: { doc: 'Font names, split by commas, or a list of font names, to use before the default fonts. For example: Segoe UI, Arial. The font must be on the computer of the user: the file does not contain fonts.', kind: 'any' },
     }),
+    logo: {
+      doc: 'A logo above the title: a picture file next to the sidecar, for example logo.svg (PNG, SVG, JPEG, WebP or GIF, at most 512 KB), or a map with "file" and "alt". The build puts it into the HTML file. It shows 32 pixels high.',
+      kind: 'any',
+      keys: {
+        file: need('The picture file of the logo, next to the sidecar, for example logo.svg.'),
+        alt: text('What the logo says, for people who cannot see it, for example the name of the company. Without it, the logo is decoration.'),
+      },
+    },
   });
 
 const resultCopy = (doc: string) => map(doc, {

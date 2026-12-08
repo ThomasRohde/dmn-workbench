@@ -10,6 +10,7 @@ import { chatHost, chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState } from '@dmn-workbench/wizard';
+import { imagesOf } from '@dmn-workbench/wizard';
 import * as engine from '../engine';
 import * as api from '../api';
 import {
@@ -67,7 +68,7 @@ interface PreviewState {
  * The frame with the running wizard. When the checked model or sidecar changes, the wizard starts
  * again with the answers it had (`state()` and `restore` of the wizard package), as far as they still fit.
  */
-function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelFile?: string; sidecarFile?: string }; onChange: (state: PreviewState) => void }) {
+function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: { modelFile?: string; sidecarFile?: string }; images: Record<string, string>; onChange: (state: PreviewState) => void }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   // each load of the frame: a frame that moves in the page loads again, and then it needs its wizard again
   const [loads, setLoads] = useState(0);
@@ -90,7 +91,7 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
     state.forced = null;
     state.stop?.();
     try {
-      const handle = frame.mount({ sidecar: check.sidecar ?? null, dmnXml: check.xml, engine: engine.wizardEngine, meta, restore: from, ...(check.imports.length ? { imports: check.imports as never } : {}) });
+      const handle = frame.mount({ sidecar: check.sidecar ?? null, dmnXml: check.xml, engine: engine.wizardEngine, meta, restore: from, images, ...(check.imports.length ? { imports: check.imports as never } : {}) });
       const dropped = handle.restored.dropped;
       const note = !dropped ? null : handle.mode === 'form' ? 'Some inputs are gone from the model. Their values were dropped.'
         : `${handle.restored.kept ? `Only the first ${count(handle.restored.kept, 'answer')} still fit` : 'The answers no longer fit'} the model and the sidecar. The later answers were dropped.`;
@@ -104,7 +105,7 @@ function Preview({ check, meta, onChange }: { check: WizardCheck; meta: { modelF
       state.stop = undefined;
       onChange({ handle: null, note: null, failure: 'The wizard cannot start: ' + String((e as Error)?.message ?? e) });
     }
-  }, [loads, check, round]);
+  }, [loads, check, round, images]);
   useEffect(() => () => { live.current.stop?.(); }, []);
 
   // One page or two: a host that is one HTML file has the page of the frame as text.
@@ -374,6 +375,16 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const facts = useMemo(() => modelFacts(model), [model]);
   const links = useMemo(() => modelLinks(check.sidecar, check.ok ? null : looseData(settled.sidecar ?? ''), settled.model), [check, settled]);
   const meta = useMemo(() => ({ modelFile: baseName(filePath), ...(viewSidecar !== null ? { sidecarFile: baseName(sidecarPathFor(filePath)) } : {}) }), [filePath, viewSidecar === null]);
+  // the picture files of the sidecar (logo, pictures, icons): the host reads them, next to the model, for the preview
+  const imageNames = useMemo(() => (check.sidecar ? imagesOf(check.sidecar).map(r => r.file) : []), [check]);
+  const imageKey = imageNames.join('\n');
+  const [images, setImages] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!imageNames.length) { setImages(was => (Object.keys(was).length ? {} : was)); return; }
+    let live = true;
+    api.wizardImages(filePath, imageNames).then(r => { if (live) setImages(r.images ?? {}); }, () => { if (live) setImages({}); });
+    return () => { live = false; };
+  }, [filePath, imageKey]);
 
   // a new problem shows the problems; they go away again when it is solved
   const hadErrors = useRef(false);
@@ -453,7 +464,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       )}
       {preview.failure && <p class="expect-fail" role="alert">{preview.failure}</p>}
       {preview.note && check.ok && <p class="banner warn" role="status">{preview.note}</p>}
-      <Preview key={filePath} check={check} meta={meta} onChange={state => { setPreview(state); setTick(n => n + 1); }} />
+      <Preview key={filePath} check={check} meta={meta} images={images} onChange={state => { setPreview(state); setTick(n => n + 1); }} />
     </section>
   );
 

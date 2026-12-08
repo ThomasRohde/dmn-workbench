@@ -55,6 +55,8 @@ export interface WizardBuild {
 }
 /** Build <name>.wizard.html from the saved model and sidecar. */
 export const buildWizard = (path: string) => post<WizardBuild>('api/wizard/build', { path });
+/** The picture files (logo, pictures, icons) of the sidecar of a model, as data addresses by name, for the preview. */
+export const wizardImages = (path: string, files: string[]) => post<{ images: Record<string, string> }>('api/wizard/images', { path, files });
 /** The address that shows a built wizard file in a browser tab. */
 export const wizardHtmlUrl = (path: string) => 'api/wizard/html?path=' + encodeURIComponent(path);
 /** Ask the host to open a built wizard file in the browser of the user. */

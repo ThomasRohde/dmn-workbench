@@ -20,6 +20,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   A question with more answers shows the options of the model as chips, cards or tiles.
 - **Icons**: a choice can have `icon`, the name of one of 76 built-in line icons (for example `globe`,
   `card`, `contactless`, `bank`, `team`). The icons are drawn in the wizard file: no files, no network.
+- **Pictures and a logo**: `look.logo` shows a logo above the title, the new block `picture` shows a
+  picture on a page (with `alt`, which is necessary, and `caption`), and an `icon` can be a picture file.
+  The files are next to the sidecar (PNG, SVG, JPEG, WebP or GIF, at most 512 KB each and 2 MB together).
+  The build checks that the content fits the extension, refuses a link out of the folder, and puts each
+  file into the HTML file, so the wizard still needs no network. The compiler has a new input `images`.
 
 ## [1.9.0] - 2026-12-08
 
