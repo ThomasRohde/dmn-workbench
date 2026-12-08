@@ -91,3 +91,29 @@ export function isSandboxedFrame(win: Window = window): boolean {
   }
   return framed && opaque;
 }
+
+/** The selected text of a text box: start, end and direction. */
+export type TextSelection = [number, number, 'forward' | 'backward' | 'none'];
+
+/** The selected text of a control, or null for a control with no text selection (a date box, a radio button, a list box). */
+export function selectionOf(el: Element | null | undefined): TextSelection | null {
+  const box = el as HTMLInputElement | null | undefined;
+  if (!box || typeof box.setSelectionRange !== 'function') return null;
+  try {
+    if (box.selectionStart === null || box.selectionEnd === null) return null;
+    return [box.selectionStart, box.selectionEnd, box.selectionDirection ?? 'none'];
+  } catch {
+    return null;
+  }
+}
+
+/** Puts back the selected text of a control. A control with no text selection is left as it is. */
+export function setSelection(el: Element | null | undefined, range: TextSelection | null) {
+  const box = el as HTMLInputElement | null | undefined;
+  if (!box || !range || typeof box.setSelectionRange !== 'function') return;
+  try {
+    box.setSelectionRange(range[0], range[1], range[2]);
+  } catch {
+    // no text selection in this kind of control
+  }
+}

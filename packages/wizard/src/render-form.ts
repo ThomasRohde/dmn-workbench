@@ -3,7 +3,7 @@
  * result with its reasons. Vanilla DOM. All state that matters lives in the FormWizard; this file
  * only keeps what is open on the screen.
  */
-import { append, disclosure, h, icon, uid } from './dom';
+import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { exportParts } from './export-ui';
 import { FormWizard, type FormBlock, type FormField, type FormPart, type SectionField, type Segment } from './form';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
@@ -26,6 +26,8 @@ export interface FormPageOptions {
   images?: ImageLookup;
 }
 
+/** The controls of a field: the one with the focus keeps it when the page is drawn again for a new width. */
+const CONTROLS = 'input, select, textarea';
 /** A list of groups with a few plain fields is edited as rows of a table when the screen is wide enough. */
 const ROW_FIELDS_MAX = 6;
 /** A list with this many items or more has a search box. So has a choice list with this many choices. */
@@ -156,7 +158,12 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     // tabs that scroll: the tab of the page is in view
     const strip = root.querySelector<HTMLElement>('.wz-tabs.is-strip');
     const here = strip?.querySelector<HTMLElement>('[aria-current]');
-    if (strip && here) strip.scrollLeft = Math.max(0, here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2);
+    if (strip && here) {
+      // measured on the screen: the place of the tab in the strip does not depend on where a host puts the wizard
+      const from = strip.getBoundingClientRect().left;
+      const tab = here.getBoundingClientRect();
+      strip.scrollLeft = Math.max(0, strip.scrollLeft + tab.left - from - (strip.clientWidth - tab.width) / 2);
+    }
     if (samePage) {
       const target = focusNext?.();
       if (target) target.focus();
@@ -175,10 +182,21 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     if (focus) focusNext = focus;
   };
   /** Draws the page again for a new width. The field with the focus keeps it. */
+  /** Draws the page again for a new width: the same control of the same field keeps the focus (the same radio button of a group), with its selected text. */
   const redrawKeep = () => {
     const active = root.ownerDocument.activeElement;
-    const field = active && root.contains(active) ? active.closest('[data-field]')?.getAttribute('data-field') : null;
-    redraw(field ? () => find(`[data-field="${esc(field)}"] :is(input, select, textarea)`) : undefined);
+    const box = active && root.contains(active) ? active.closest('[data-field]') : null;
+    const field = box?.getAttribute('data-field');
+    if (field && active) {
+      const at = Math.max(0, [...box!.querySelectorAll(CONTROLS)].indexOf(active));
+      const range = selectionOf(active);
+      redraw(() => {
+        const again = root.querySelector(`[data-field="${esc(field)}"]`)?.querySelectorAll<HTMLElement>(CONTROLS)[at] ?? null;
+        again?.focus();
+        setSelection(again, range);
+        return null;
+      });
+    } else redraw();
     draw();
   };
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector);
@@ -392,12 +410,14 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   // ---------------------------------------------------------------- overview
 
-  /** overview: a step is done when the user finished it with Next, or when it has values and no problems. */
+  /**
+   * overview: a step is done when it has no problems now, and the user finished it with Next or it has values. A
+   * step that the user finished and then changed (a required field made empty) is open again.
+   */
   const isDone = (i: number) => {
-    if (finished.has(i)) return true;
-    if (!wizard.stepSummary(i)) return false;
     const p = wizard.problemsOf(i);
-    return !p.byLabel.size && !p.other.length;
+    if (p.byLabel.size || p.other.length) return false;
+    return finished.has(i) || !!wizard.stepSummary(i);
   };
   /** overview: the next step that is not done, after `from` and then from the start (not `from` itself). The result when all others are done. */
   const nextOpen = (from: number) => {
