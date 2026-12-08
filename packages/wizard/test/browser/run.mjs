@@ -177,6 +177,12 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
   // the same six steps with the default style (tabs), and as columns and as an overview
   for (const style of ['tabs', 'columns', 'overview']) writeFileSync(resolve(out, `nav/loan-long-${style}.wizard.yaml`), yaml.stringify(style === 'tabs' ? data : { ...data, navigation: { style } }));
+  // the overview with a required age: a step that loses a required value is open again
+  {
+    const overview = structuredClone({ ...data, navigation: { style: 'overview' } });
+    overview.steps[3].fields.age = { ...overview.steps[3].fields.age, required: true };
+    writeFileSync(resolve(out, 'nav/loan-long-overview.wizard.yaml'), yaml.stringify(overview));
+  }
   data.navigation = { style: 'outline' };
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
@@ -1036,6 +1042,31 @@ try {
       assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
       await noOverflow(p, 360);
     });
+    await step('form, a new width class: the field with the focus keeps it, with its selected text, and the same radio button', async () => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(formUrl);
+      await p.locator('[data-action="start"]').click();
+      const boxes = p.locator('.wz-step [data-field] input:not([type="radio"])');
+      for (const [i, v] of ['180000', '0.041', '240'].entries()) await boxes.nth(i).fill(v);
+      await boxes.nth(0).evaluate((el) => { el.focus(); el.setSelectionRange(1, 4); });
+      const here = () => p.evaluate(() => {
+        const el = document.activeElement;
+        return [el?.closest('[data-field]')?.getAttribute('data-field'), el?.type, el?.value, el?.selectionStart ?? null, el?.selectionEnd ?? null];
+      });
+      const before = await here();
+      await p.setViewportSize({ width: 900, height: 900 });
+      await p.locator('.wz[data-w="m"]').waitFor();
+      assert.deepEqual(await here(), before);
+      assert.deepEqual(before.slice(3), [1, 4]);
+      await p.locator('[data-action="next"]').click();
+      const radios = p.locator('.wz-step input[type="radio"]');
+      await radios.nth(1).focus();
+      const radio = await here();
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.locator('.wz[data-w="l"]').waitFor();
+      assert.deepEqual(await here(), radio);
+      await p.setViewportSize({ width: 360, height: 740 });
+    });
     await step('form with 40 steps, 360px: the narrow button has one line that fills up, not 40 dots, and fits', async () => {
       await p.goto(fortyUrl);
       await p.locator('[data-action="start"]').click();
@@ -1086,6 +1117,21 @@ try {
     assert.deepEqual(view, { scrolled: true, inView: true });
     await noOverflow(nav, 586);
     await shot(nav, 'form-long-tabs-586', false);
+    // a host puts the wizard 500 px from the left edge: the tab of the page (a middle one) is still in view
+    await nav.setViewportSize({ width: 1100, height: 900 });
+    await nav.evaluate(() => document.body.style.setProperty('margin-left', '500px'));
+    await nav.locator('nav.wz-tabs.is-strip').waitFor();
+    for (const at of [2, 3]) {
+      await nav.evaluate((i) => window.dmnWizard.wizard.goTo(i), at);
+      await nav.locator(`nav.wz-tabs [data-page="${at}"][aria-current], nav.wz-tabs [data-page="${at}"] [aria-current]`).first().waitFor();
+      const inView = await nav.locator('nav.wz-tabs').evaluate((n) => {
+        const here = n.querySelector('[aria-current]').getBoundingClientRect();
+        const box = n.getBoundingClientRect();
+        return here.left >= box.left - 1 && here.right <= box.right + 1;
+      });
+      assert.equal(inView, true, `tab ${at} is in view`);
+    }
+    await nav.evaluate(() => document.body.style.removeProperty('margin-left'));
     await nav.setViewportSize({ width: 1280, height: 900 });
   });
   await nav.goto(longOverviewUrl);
@@ -1126,6 +1172,21 @@ try {
     assert.equal(await tiles.locator('.wz-tile-step.is-done').count(), 6);
     assert.ok(await nav.locator('[data-action="show-result"]').isEnabled());
     await nav.locator('[data-action="show-result"]').click();
+    await nav.locator('.wz-result').waitFor();
+  });
+  await step('overview: a step that was done and then lost a required value is open again, and the result waits for it', async () => {
+    await nav.locator('.wz-result-bar [data-action="all-steps"]').click();
+    const tiles = nav.locator('.wz-tiles');
+    await tiles.locator('[data-open="3"]').click();
+    await nav.locator('[data-field="Applicant.age"] input').fill('');
+    await nav.locator('.wz-overview-bar [data-action="all-steps"]').click();
+    await tiles.waitFor();
+    assert.equal(await tiles.locator('.wz-tile-step.is-done').count(), 5);
+    assert.ok(!(await tiles.locator('[data-open="3"]').getAttribute('class')).includes('is-done'));
+    assert.ok(await nav.locator('[data-action="show-result"]').isDisabled());
+    await tiles.locator('[data-open="3"]').click();
+    await nav.locator('[data-field="Applicant.age"] input').fill('35');
+    await nav.locator('[data-action="next"]').click();
     await nav.locator('.wz-result').waitFor();
   });
   await nav.goto(outlineChosenUrl);

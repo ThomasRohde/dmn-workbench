@@ -19356,7 +19356,7 @@ button.wz-board-line:hover { background: var(--wz-n-100); }
 .wz-board > .wz-board-more { margin-left: 10px; }
 .wz-board-maybe { margin: 2px 6px; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
 .wz-band { padding: 8px 10px 10px; gap: 8px; }
-.wz-band-parts { gap: 6px; position: relative; }
+.wz-band-parts { gap: 6px; }
 .wz-band-part { flex: 1 1 0; min-width: 0; display: flex; }
 .wz-band-part.is-skipped { flex-grow: 0.7; }
 .wz-band-part.is-focus { flex-grow: 1.5; }
