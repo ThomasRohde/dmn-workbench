@@ -38,6 +38,8 @@ const COL = { done: 200, later: 128, thin: 52, gap: 12 } as const;
 const TAB_MIN = 110;
 /** A done column of `navigation.style: columns` shows this many answers, then "3 more". */
 const COL_ANSWERS = 5;
+/** With `navigation.style: columns`, the card keeps this width or more. When the folded columns leave less, the steps are rows. */
+const COL_CARD_MIN = 360;
 /** With `look.fields: columns`, a one-line text field is next to another short field when the card is this wide or wider. */
 const FIELD_COLUMNS_FROM = 700;
 
@@ -244,8 +246,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const narrow = () => width.cls === 'xs' && layout === 'card' && navStyle !== 'none' && !overview;
   const tabsOn = () => navStyle === 'tabs' && layout === 'card' && !narrow();
   const columnsOn = () => navStyle === 'columns' && layout === 'card' && !narrow();
-  /** Columns need 720 px or more. In a narrower wizard the steps are rows above and below the card. */
-  const wideColumns = () => width.cls === 'l' || width.cls === 'm';
+  /**
+   * Columns need 720 px or more, and room for a card of 360 px or more when the columns are folded (a long form in
+   * a narrow wizard has not). Else the steps are rows above and below the card.
+   */
+  const wideColumns = () => (width.cls === 'l' || width.cls === 'm') && columnsPlan(wizard.atResult ? steps.length : wizard.cursor).card >= COL_CARD_MIN;
   /** The tabs scroll sideways from 480 to 719 px, and when a tab would get less than 110 px. */
   const tabsStrip = () => width.cls === 's' || Math.min(width.inner(), 1120) / (steps.length + 0.6) < TAB_MIN;
   /**
@@ -269,7 +274,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const shape = () => {
     const current = wizard.atResult ? steps.length : wizard.cursor;
     if (tabsOn()) return `tabs:${tabsStrip()}`;
-    if (columnsOn() && wideColumns()) {
+    if (columnsOn()) {
+      if (!wideColumns()) return 'columns:rows';
       const plan = columnsPlan(current);
       return `columns:${plan.laterThin}:${plan.folded}`;
     }

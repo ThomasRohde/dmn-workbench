@@ -21,7 +21,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a tab above the card, with what was entered; when the tabs do not fit, they scroll and the tab on the page stays
   in view. `columns` shows the steps that are done as narrow columns at the left of the card, with their answers
   and "Change", and the steps to come as narrow bars at the right; when the card would get less than 600 pixels,
-  the oldest columns become thin bars. Below 720 pixels, columns show as the rows of the document layout.
+  the oldest columns become thin bars. Below 720 pixels, or when the thin bars leave less than 360 pixels for the
+  card, columns show as the rows of the document layout.
   `overview` starts with a page of tiles: the user fills in the steps in any order, and the result opens when all
   steps are done. The Look tab has the new styles. The check warns about `columns` in a form with 8 steps or more.
 - **Two new styles for the route of a guided wizard** (`navigation.style`). `board` (the new default) shows the

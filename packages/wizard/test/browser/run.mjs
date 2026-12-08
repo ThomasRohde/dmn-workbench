@@ -205,6 +205,7 @@ ${names.map((_, i) => `    <informationRequirement><requiredInput href="#i${i}"/
   writeFileSync(resolve(out, 'nav/forty.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', title: 'Forty steps', model: { file: 'forty.dmn', decision: 'All' }, steps: names.map((input) => ({ input })) }));
 }
 const fortyUrl = await build({ sidecarPath: resolve(out, 'nav/forty.wizard.yaml') }, 'form-forty.html');
+const fortyColumnsUrl = await build({ sidecarPath: resolve(out, 'nav/forty.wizard.yaml'), sidecarOverrides: { navigation: { style: 'columns' } } }, 'form-forty-columns.html');
 // the same long form in the layouts focus and document
 const longLayoutUrl = async (layout) => {
   const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
@@ -1078,6 +1079,18 @@ try {
       assert.ok(open.x + open.width <= edge.x + edge.width, 'the label "Steps" is in the button');
       await noOverflow(p, 360);
       await shot(p, 'form-forty-360', false);
+    });
+    await step('form with 40 steps and style columns, 1280px: the folded columns leave no room for the card, so the steps are rows', async () => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(fortyColumnsUrl);
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz[data-w="l"]').waitFor();
+      assert.equal(await p.locator('.wz-cols-row').count(), 0);
+      assert.ok((await p.locator('.wz-doc-step.is-later').count()) >= 39, 'the steps to come are rows under the card');
+      const card = await p.locator('.wz-step').boundingBox();
+      assert.ok(card && card.width >= 600, JSON.stringify(card));
+      await noOverflow(p, 1280);
+      await p.setViewportSize({ width: 360, height: 740 });
     });
     await narrow.close();
   }
