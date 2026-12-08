@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.16.1] - 2026-12-08
+
+### Changed
+
+- **The Look tab says where the wide navigation styles are.** In the layouts Focus and Document, the row Steps (or
+  Route outline) now says that Tabs, Columns, Overview and At the left (or Board, Band and At the left) are choices
+  of the layout Card. Before, these styles were not in the list there, with no word why.
+
 ## [1.16.0] - 2026-12-08
 
 ### Added
