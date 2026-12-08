@@ -1,0 +1,699 @@
+{
+  "schemaVersion": "1.0",
+  "policyVersion": "EXAMPLE-EU-BANK-1.0",
+  "asOf": "2026-12-08",
+  "bankName": "Example EU Bank",
+  "notice": "Fictional teaching policy. All numerical capabilities, costs, approvals and restrictions are invented. These are not vendor SLAs or regulatory thresholds.",
+  "limits": {
+    "components": 6,
+    "businessServices": 4,
+    "dependencies": 12,
+    "completePlans": 20000,
+    "dataGiBPerComponent": 1000,
+    "peakOpsPerSecondPerComponent": 1000,
+    "alternativesAfterPreferred": 3
+  },
+  "recoveryAccounting": {
+    "incidentDeclarationMinutes": 5,
+    "serviceValidationMinutes": 5,
+    "waves": 6,
+    "linkRecovery": "MAX_REQUIRED_LINK_TIME_BEFORE_COMPONENT_WAVES",
+    "componentRecovery": "SUM_OF_WAVE_MAXIMA",
+    "serviceRpo": "MAX_DURABLE_COMPONENT_RPO_OR_NULL_IF_NONE"
+  },
+  "classificationCaps": [
+    {
+      "id": "FP-REC-02",
+      "when": "requiredForMvb == YES",
+      "rtoMinutes": 30,
+      "rpoMinutes": 0,
+      "addScenario": "AREA_LOSS"
+    },
+    {
+      "id": "FP-REC-03",
+      "when": "supportsResolutionCriticalFunction == YES",
+      "rtoMinutes": 60,
+      "rpoMinutes": 5,
+      "addScenario": "AREA_LOSS"
+    },
+    {
+      "id": "FP-REC-04",
+      "when": "supportsDoraCriticalOrImportantFunction == YES",
+      "rtoMinutes": 120,
+      "rpoMinutes": 15,
+      "addScenario": "AREA_LOSS"
+    }
+  ],
+  "ranking": [
+    "fewestExistingComponentPlatformMoves",
+    "lowestTotalCostUnits",
+    "fewestPlatforms",
+    "lowestComplexityUnits",
+    "lexicographicallySmallestCanonicalPlanKey"
+  ],
+  "scenarios": [
+    {
+      "id": "LOCAL_FAILURE",
+      "automated": true,
+      "meaning": "Loss of one availability zone, bank site, or local compute/storage failure domain; other locations remain trustworthy."
+    },
+    {
+      "id": "AREA_LOSS",
+      "automated": true,
+      "meaning": "Loss of one AWS/Azure region or one declared bank geographic fault area. The other area and its required control, identity, network and key services remain trustworthy."
+    },
+    {
+      "id": "PROVIDER_OUTAGE",
+      "automated": false,
+      "meaning": "Failure affecting both regions of a cloud provider or an equivalent common platform dependency."
+    },
+    {
+      "id": "CYBER_CORRUPTION",
+      "automated": false,
+      "meaning": "Destructive corruption, compromised control or loss of trust requiring independent clean recovery."
+    }
+  ],
+  "platforms": [
+    {
+      "id": "AWS",
+      "boundary": "EU_APPROVED",
+      "areas": [
+        "eu-central-1",
+        "eu-west-1"
+      ],
+      "bankOwned": false
+    },
+    {
+      "id": "AZURE",
+      "boundary": "EU_APPROVED",
+      "areas": [
+        "West Europe",
+        "North Europe"
+      ],
+      "bankOwned": false
+    },
+    {
+      "id": "PRIVATE",
+      "boundary": "BANK_OWNED",
+      "areas": [
+        "DK-EAST",
+        "DK-WEST"
+      ],
+      "bankOwned": true
+    },
+    {
+      "id": "MAINFRAME",
+      "boundary": "BANK_OWNED",
+      "areas": [
+        "DK-EAST",
+        "DK-WEST"
+      ],
+      "bankOwned": true
+    }
+  ],
+  "topologyAssumptions": [
+    "DK-EAST and DK-WEST are fictional, separately assessed geographic failure areas. Both PRIVATE and MAINFRAME use them, so the two platforms share geographic risk.",
+    "PC-SYNC and MF-SYNC have qualified synchronous acknowledgement across DK-EAST and DK-WEST, reserved recovery capacity, independent quorum/witness arrangements, fencing and a verified replication latency envelope. If this topology is unavailable, these AREA_LOSS qualifications must be removed.",
+    "All durable records acknowledged by a synchronous component are committed to the surviving failure area before acknowledgement. This claim excludes corruption and provider/control compromise.",
+    "Components on a platform use its declared pair of areas. Intra-platform latency bounds conservatively include cross-area calls, including active-active callers reaching a single active writer. All cross-platform link bounds cover normal and all certified failover endpoint combinations, including a common DK-EAST failure affecting PRIVATE and MAINFRAME together.",
+    "Each pattern and link is qualified within the stated data and load envelope. Capacity is reserved for concurrent recovery of every component in the bounded request where the wave calculation assumes parallelism. CapacityPercent is available by recoveryMinutes, measured against the component's declared normal peak load. Detection, component recovery, interface readiness, integrity checks and routing have the explicitly allocated time budgets.",
+    "Approved EU placements include primary data, replicas, backups and the bank's approved access, support and key-management arrangement. An EU region name alone is not evidence that these controls are met."
+  ],
+  "patterns": [
+    {
+      "id": "AWS-BR",
+      "platform": "AWS",
+      "name": "Cross-region backup and rebuild",
+      "runtimes": [
+        "PORTABLE_CONTAINER"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 240,
+      "durableRpoMinutes": 60,
+      "capacityPercent": 100,
+      "costUnits": 1,
+      "complexityUnits": 1,
+      "replication": "BACKUP",
+      "clause": "FP-CAT-01"
+    },
+    {
+      "id": "AWS-PL",
+      "platform": "AWS",
+      "name": "Cross-region pilot light",
+      "runtimes": [
+        "PORTABLE_CONTAINER"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 60,
+      "durableRpoMinutes": 15,
+      "capacityPercent": 100,
+      "costUnits": 2,
+      "complexityUnits": 2,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-02"
+    },
+    {
+      "id": "AWS-WS",
+      "platform": "AWS",
+      "name": "Cross-region warm standby",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "AWS_SERVERLESS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 20,
+      "durableRpoMinutes": 5,
+      "capacityPercent": 50,
+      "costUnits": 4,
+      "complexityUnits": 3,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-03"
+    },
+    {
+      "id": "AWS-HS",
+      "platform": "AWS",
+      "name": "Cross-region hot standby",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "AWS_SERVERLESS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 5,
+      "durableRpoMinutes": 1,
+      "capacityPercent": 100,
+      "costUnits": 7,
+      "complexityUnits": 4,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-04"
+    },
+    {
+      "id": "AWS-AA",
+      "platform": "AWS",
+      "name": "Cross-region active-active stateless service",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "AWS_SERVERLESS"
+      ],
+      "stateKinds": [
+        "STATELESS"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 1,
+      "durableRpoMinutes": null,
+      "capacityPercent": 100,
+      "costUnits": 6,
+      "complexityUnits": 4,
+      "replication": "NO_DURABLE_STATE",
+      "clause": "FP-CAT-05"
+    },
+    {
+      "id": "AWS-ZR",
+      "platform": "AWS",
+      "name": "Multi-AZ service with synchronous zonal data protection",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "AWS_SERVERLESS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE"
+      ],
+      "recoveryMinutes": 5,
+      "durableRpoMinutes": 0,
+      "capacityPercent": 100,
+      "costUnits": 3,
+      "complexityUnits": 2,
+      "replication": "SYNC_WITHIN_AREA",
+      "clause": "FP-CAT-06"
+    },
+    {
+      "id": "AZ-BR",
+      "platform": "AZURE",
+      "name": "Second-region backup and rebuild",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM",
+        "AZURE_ANALYTICS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 240,
+      "durableRpoMinutes": 60,
+      "capacityPercent": 100,
+      "costUnits": 1,
+      "complexityUnits": 1,
+      "replication": "BACKUP",
+      "clause": "FP-CAT-07"
+    },
+    {
+      "id": "AZ-WS",
+      "platform": "AZURE",
+      "name": "Second-region warm standby",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM",
+        "AZURE_ANALYTICS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 30,
+      "durableRpoMinutes": 5,
+      "capacityPercent": 50,
+      "costUnits": 4,
+      "complexityUnits": 3,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-08"
+    },
+    {
+      "id": "AZ-HS",
+      "platform": "AZURE",
+      "name": "Second-region hot standby",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM",
+        "AZURE_ANALYTICS"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 10,
+      "durableRpoMinutes": 1,
+      "capacityPercent": 100,
+      "costUnits": 7,
+      "complexityUnits": 4,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-09"
+    },
+    {
+      "id": "AZ-AA",
+      "platform": "AZURE",
+      "name": "Second-region active-active stateless service",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM"
+      ],
+      "stateKinds": [
+        "STATELESS"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 2,
+      "durableRpoMinutes": null,
+      "capacityPercent": 100,
+      "costUnits": 6,
+      "complexityUnits": 4,
+      "replication": "NO_DURABLE_STATE",
+      "clause": "FP-CAT-10"
+    },
+    {
+      "id": "AZ-ZR",
+      "platform": "AZURE",
+      "name": "Zone-redundant service with synchronous zonal data protection",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE"
+      ],
+      "recoveryMinutes": 5,
+      "durableRpoMinutes": 0,
+      "capacityPercent": 100,
+      "costUnits": 3,
+      "complexityUnits": 2,
+      "replication": "SYNC_WITHIN_AREA",
+      "clause": "FP-CAT-11"
+    },
+    {
+      "id": "PC-BR",
+      "platform": "PRIVATE",
+      "name": "Other-area backup and rebuild",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 240,
+      "durableRpoMinutes": 60,
+      "capacityPercent": 100,
+      "costUnits": 2,
+      "complexityUnits": 2,
+      "replication": "BACKUP",
+      "clause": "FP-CAT-12"
+    },
+    {
+      "id": "PC-WS",
+      "platform": "PRIVATE",
+      "name": "Other-area asynchronous warm standby",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 30,
+      "durableRpoMinutes": 5,
+      "capacityPercent": 50,
+      "costUnits": 4,
+      "complexityUnits": 3,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-13"
+    },
+    {
+      "id": "PC-SYNC",
+      "platform": "PRIVATE",
+      "name": "Synchronous two-area private-cloud cluster",
+      "runtimes": [
+        "PORTABLE_CONTAINER",
+        "WINDOWS_VM"
+      ],
+      "stateKinds": [
+        "STATELESS",
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 5,
+      "durableRpoMinutes": 0,
+      "capacityPercent": 100,
+      "costUnits": 7,
+      "complexityUnits": 4,
+      "replication": "SYNC_ACROSS_AREAS",
+      "clause": "FP-CAT-14"
+    },
+    {
+      "id": "MF-BR",
+      "platform": "MAINFRAME",
+      "name": "Other-area immutable backup and batch restart",
+      "runtimes": [
+        "ZOS_CICS_DB2"
+      ],
+      "stateKinds": [
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 480,
+      "durableRpoMinutes": 60,
+      "capacityPercent": 100,
+      "costUnits": 3,
+      "complexityUnits": 2,
+      "replication": "BACKUP",
+      "clause": "FP-CAT-15"
+    },
+    {
+      "id": "MF-ASYNC",
+      "platform": "MAINFRAME",
+      "name": "GDPS Global-GM style asynchronous recovery",
+      "runtimes": [
+        "ZOS_CICS_DB2"
+      ],
+      "stateKinds": [
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 30,
+      "durableRpoMinutes": 1,
+      "capacityPercent": 100,
+      "costUnits": 5,
+      "complexityUnits": 3,
+      "replication": "ASYNC",
+      "clause": "FP-CAT-16"
+    },
+    {
+      "id": "MF-SYNC",
+      "platform": "MAINFRAME",
+      "name": "Qualified GDPS Metro style synchronous two-area recovery",
+      "runtimes": [
+        "ZOS_CICS_DB2"
+      ],
+      "stateKinds": [
+        "DURABLE"
+      ],
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "recoveryMinutes": 5,
+      "durableRpoMinutes": 0,
+      "capacityPercent": 100,
+      "costUnits": 8,
+      "complexityUnits": 5,
+      "replication": "SYNC_ACROSS_AREAS",
+      "clause": "FP-CAT-17"
+    }
+  ],
+  "links": [
+    {
+      "a": "AWS",
+      "b": "AWS",
+      "approved": true,
+      "maxRoundTripMs": 40,
+      "recoveryMinutes": 0,
+      "costUnits": 0,
+      "complexityUnits": 0,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-01"
+    },
+    {
+      "a": "AZURE",
+      "b": "AZURE",
+      "approved": true,
+      "maxRoundTripMs": 35,
+      "recoveryMinutes": 0,
+      "costUnits": 0,
+      "complexityUnits": 0,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-01"
+    },
+    {
+      "a": "PRIVATE",
+      "b": "PRIVATE",
+      "approved": true,
+      "maxRoundTripMs": 8,
+      "recoveryMinutes": 0,
+      "costUnits": 0,
+      "complexityUnits": 0,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-01"
+    },
+    {
+      "a": "MAINFRAME",
+      "b": "MAINFRAME",
+      "approved": true,
+      "maxRoundTripMs": 8,
+      "recoveryMinutes": 0,
+      "costUnits": 0,
+      "complexityUnits": 0,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-01"
+    },
+    {
+      "a": "AWS",
+      "b": "AZURE",
+      "approved": false,
+      "maxRoundTripMs": null,
+      "recoveryMinutes": null,
+      "costUnits": null,
+      "complexityUnits": null,
+      "scenarios": [],
+      "clause": "FP-LINK-02"
+    },
+    {
+      "a": "AWS",
+      "b": "PRIVATE",
+      "approved": true,
+      "maxRoundTripMs": 35,
+      "recoveryMinutes": 3,
+      "costUnits": 2,
+      "complexityUnits": 1,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-03"
+    },
+    {
+      "a": "AZURE",
+      "b": "PRIVATE",
+      "approved": true,
+      "maxRoundTripMs": 30,
+      "recoveryMinutes": 3,
+      "costUnits": 2,
+      "complexityUnits": 1,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-04"
+    },
+    {
+      "a": "AWS",
+      "b": "MAINFRAME",
+      "approved": true,
+      "maxRoundTripMs": 40,
+      "recoveryMinutes": 3,
+      "costUnits": 2,
+      "complexityUnits": 1,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-05"
+    },
+    {
+      "a": "AZURE",
+      "b": "MAINFRAME",
+      "approved": true,
+      "maxRoundTripMs": 35,
+      "recoveryMinutes": 3,
+      "costUnits": 2,
+      "complexityUnits": 1,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-06"
+    },
+    {
+      "a": "PRIVATE",
+      "b": "MAINFRAME",
+      "approved": true,
+      "maxRoundTripMs": 8,
+      "recoveryMinutes": 1,
+      "costUnits": 1,
+      "complexityUnits": 1,
+      "scenarios": [
+        "LOCAL_FAILURE",
+        "AREA_LOSS"
+      ],
+      "clause": "FP-LINK-07"
+    }
+  ],
+  "assuranceControls": [
+    {
+      "field": "biaApproved",
+      "applies": "ALWAYS",
+      "reason": "BIA_APPROVAL_REQUIRED"
+    },
+    {
+      "field": "dependencyInventoryVerified",
+      "applies": "ALWAYS",
+      "reason": "DEPENDENCY_INVENTORY_REVIEW_REQUIRED"
+    },
+    {
+      "field": "platformBaselineApproved",
+      "applies": "ALWAYS",
+      "reason": "PLATFORM_BASELINE_REVIEW_REQUIRED"
+    },
+    {
+      "field": "recoveryExercisePassed",
+      "applies": "ALWAYS",
+      "reason": "RECOVERY_EXERCISE_REQUIRED"
+    },
+    {
+      "field": "cloudControlsApproved",
+      "applies": "ANY_SELECTED_AWS_OR_AZURE_COMPONENT",
+      "reason": "CLOUD_CONTROLS_REVIEW_REQUIRED"
+    },
+    {
+      "field": "mvbIndependentRecoveryApproved",
+      "applies": "ANY_MVB_SERVICE",
+      "reason": "MVB_INDEPENDENT_RECOVERY_REVIEW_REQUIRED"
+    },
+    {
+      "field": "dataReconciliationApproved",
+      "applies": "ANY_SERVICE_WITH_MULTIPLE_DURABLE_COMPONENTS",
+      "reason": "DATA_RECONCILIATION_REVIEW_REQUIRED"
+    }
+  ]
+}

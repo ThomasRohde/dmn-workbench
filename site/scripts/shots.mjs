@@ -1,5 +1,5 @@
 // Makes the screenshots of the web page again: 1440 by 900 at scale 2, the font Inter, the sample models
-// and the two worked examples of the folder examples/.
+// and the three worked examples of the folder examples/.
 // Use: node scripts/shots.mjs [folder for the pictures] [name of one picture]
 // It needs the built extension (npm run build in the root), `npm ci` in this folder, and Playwright.
 // The pictures of the example wizards need the built wizards too: npm run examples in the root.
@@ -129,7 +129,7 @@ try {
   });
   await shot('coverage', 'loan-pre-approval.dmn', async ({ page }) => { await page.click('[data-coverage-open]'); await page.waitForSelector('.coverage-dialog'); });
 
-  // the two worked examples: the Map with a note open in Focus, and the built wizard
+  // the three worked examples: the Map with a note open in Focus, and the built wizard
   await shot('example-psd2', 'examples/psd2-sca-exemptions/psd2-sca-exemptions.dmn', async ({ page }) => {
     await page.locator('.map [data-node="note_about"]').first().focus(); await page.keyboard.press('Enter'); await sleep(500);
     await page.click('.note-mode button:has-text("Read")'); await page.evaluate(() => document.querySelector('.map [title="Show the whole diagram"]')?.click()); await sleep(500);
@@ -137,6 +137,23 @@ try {
   await shot('example-dr', 'examples/aws-disaster-recovery/disaster-recovery-plan.dmn', async ({ page }) => {
     await page.locator('.map [data-node="note_about"]').first().focus(); await page.keyboard.press('Enter'); await sleep(500);
     await page.click('.note-mode button:has-text("Read")'); await page.evaluate(() => document.querySelector('.map [title="Show the whole diagram"]')?.click()); await sleep(500);
+  });
+  // the diagram is wide (a row of imported elements): the Map shows its left part, the decisions of the root model
+  // the diagram is wide (a row of imported elements): the Map shows the decisions of the root model, then the note opens
+  await shot('example-placement', 'examples/eu-bank-workload-placement/workload-placement.dmn', async ({ page }) => {
+    // clicks from the page itself: a click of Playwright would scroll the tile to the button
+    for (let i = 0; i < 2; i++) { await page.evaluate(() => document.querySelector('.map [title="Zoom in"]').click()); await sleep(300); }
+    const box = await page.evaluate(() => {
+      const rects = [...document.querySelectorAll('.map [data-node^="d_"], .map [data-node^="in_"], .map [data-node^="ks_"]')].map(e => e.getBoundingClientRect());
+      const svg = document.querySelector('.map svg.map-svg').getBoundingClientRect();
+      return { x: (Math.min(...rects.map(r => r.left)) + Math.max(...rects.map(r => r.right))) / 2, y: (Math.min(...rects.map(r => r.top)) + Math.max(...rects.map(r => r.bottom))) / 2, cx: svg.left + svg.width / 2, cy: svg.top + svg.height / 2, bottom: svg.bottom, left: svg.left };
+    });
+    const from = { x: box.left + 40, y: box.bottom - 30 };
+    await page.mouse.move(from.x, from.y); await page.mouse.down();
+    await page.mouse.move(from.x + (box.cx - box.x) / 2, from.y + (box.cy - box.y) / 2, { steps: 5 });
+    await page.mouse.move(from.x + box.cx - box.x, from.y + box.cy - box.y, { steps: 5 }); await page.mouse.up(); await sleep(500);
+    await page.evaluate(() => document.querySelector('.map [data-node="note_root"]').focus({ preventScroll: true })); await page.keyboard.press('Enter'); await sleep(500);
+    await page.click('.note-mode button:has-text("Read")'); await sleep(500);
   });
   // a page in the middle of a route: the parts of the outline, a quote of the regulation and the help panel
   await wizardShot('example-psd2-wizard', 'psd2-sca-exemptions/psd2-sca-exemptions.wizard.html', async page => {
@@ -146,6 +163,15 @@ try {
   await wizardShot('example-dr-wizard', 'aws-disaster-recovery/disaster-recovery-plan.wizard.html', async page => {
     await page.locator('[data-action="start"]').click().catch(() => {});
     await sleep(300);
+  });
+  // the result of the first test case: the recommended plan of a hybrid workload
+  await wizardShot('example-placement-wizard', 'eu-bank-workload-placement/workload-placement.wizard.html', async page => {
+    const cases = createRequire(join(repo, 'x.js'))('yaml').parse(await readFile(join(repo, 'examples/eu-bank-workload-placement/workload-placement.tests.yaml'), 'utf8')).cases;
+    const flagship = cases.find(c => c.name.startsWith('F01'));
+    await page.evaluate(c => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), flagship);
+    await page.locator('.wz-start [data-action="example"]').click();
+    for (let i = 0; i < 8 && !(await page.locator('.wz-result').count()); i++) { await page.locator('[data-action="next"]').click(); await sleep(250); }
+    await page.locator('.wz-result').waitFor();
   });
 
   // the desktop app: the real page of the bar above the real workbench page

@@ -1,0 +1,921 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_workload_placement" name="EU bank workload placement" namespace="https://example.org/dmn/eu-bank-placement/workload-placement" xmlns:recovery="https://example.org/dmn/eu-bank-placement/recovery" xmlns:eligibility="https://example.org/dmn/eu-bank-placement/eligibility" xmlns:catalogue="https://example.org/dmn/eu-bank-placement/catalogue" xmlns:planning="https://example.org/dmn/eu-bank-placement/planning">
+  <description>Where should the components of a new or changed workload run, and with which recovery pattern, so that each business service meets its recovery objectives?
+The model takes the approved classifications and business impact analysis of each business service, the components and their dependencies, and the assurance evidence. It gives one recommended (or provisional) placement with its full recovery calculation, up to three alternatives, and findings with the clause of the policy.
+Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional. Every number, approval, pattern value and cost is invented. A recommendation is decision support, not an instruction to deploy infrastructure.</description>
+  <import id="imp_types" name="types" namespace="https://example.org/dmn/eu-bank-placement/types" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-types.dmn"/>
+  <import id="imp_recovery" name="recovery" namespace="https://example.org/dmn/eu-bank-placement/recovery" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="recovery-policy.dmn"/>
+  <import id="imp_catalogue" name="catalogue" namespace="https://example.org/dmn/eu-bank-placement/catalogue" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="platform-catalogue.dmn"/>
+  <import id="imp_eligibility" name="eligibility" namespace="https://example.org/dmn/eu-bank-placement/eligibility" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="component-eligibility.dmn"/>
+  <import id="imp_planning" name="planning" namespace="https://example.org/dmn/eu-bank-placement/planning" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-planning.dmn"/>
+  <inputData id="in_workload" name="Workload">
+    <description>The request: its ID, its name, NEW or CHANGE, and the placement mode. SINGLE_PLATFORM is a hard constraint.</description>
+    <variable id="var_in_workload" name="Workload" typeRef="types.tWorkload"/>
+  </inputData>
+  <inputData id="in_services" name="Business services">
+    <description>One to four business services that the workload supports, each with its approved classifications (BRRD, DORA, minimum viable bank), its business impact analysis, its minimum service and its required components.</description>
+    <variable id="var_in_services" name="Business services" typeRef="types.tBusinessServices"/>
+  </inputData>
+  <inputData id="in_components" name="Components">
+    <description>One to six components, each with its runtime, state kind, hosting boundary, change permission, current placement, recovery wave, data size and peak load.</description>
+    <variable id="var_in_components" name="Components" typeRef="types.tComponents"/>
+  </inputData>
+  <inputData id="in_dependencies" name="Dependencies">
+    <description>Zero to twelve dependencies between the components: hard or soft, recovery predecessor or not, synchronous API with a latency bound or asynchronous event.</description>
+    <variable id="var_in_dependencies" name="Dependencies" typeRef="types.tDependencies"/>
+  </inputData>
+  <inputData id="in_assurance" name="Assurance">
+    <description>The approved evidence for this design, and the reference of the evidence dossier. Evidence with no value is pending.</description>
+    <variable id="var_in_assurance" name="Assurance" typeRef="types.tAssurance"/>
+  </inputData>
+  <knowledgeSource id="ks_policy" name="Example EU Bank placement policy (fictional)">
+    <description>Example EU Bank, "Workload placement and recovery policy", version EXAMPLE-EU-BANK-1.0 of 8 December 2026. The bank and the policy are fictional. Every number, placement restriction, platform approval, pattern qualification and cost is invented for this example. See fictional-bank-policy.md and clause-list.md next to the model.</description>
+    <extensionElements>
+      <dmnwb:document version="EXAMPLE-EU-BANK-1.0, 8 December 2026"/>
+    </extensionElements>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s1" name="BRRD, Article 2(1)(35)" locationURI="https://eur-lex.europa.eu/legal-content/EN/TXT/HTML/?uri=CELEX%3A02014L0059-20260511">
+    <description>Directive 2014/59/EU (BRRD), the consolidated text of 11 May 2026 that the address names. The definition of a critical function.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The address is from the handoff of this example. An automated check on 8 December 2026 could not read the page: check the text before you rely on it.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s2" name="SRB, Critical functions" locationURI="https://www.srb.europa.eu/en/content/critical-functions">
+    <description>Single Resolution Board, "Critical functions". How resolution planning identifies a critical function.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The page was read on 8 December 2026.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s3" name="DORA, Regulation (EU) 2022/2554" locationURI="https://eur-lex.europa.eu/eli/reg/2022/2554/oj">
+    <description>Digital Operational Resilience Act. Recital 70 (critical or important functions include BRRD critical functions); Articles 3(22), 11(5), 12(6) and 12(7), 28 to 30.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The address is from the handoff of this example. An automated check on 8 December 2026 could not read the page: check the text before you rely on it.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s4" name="Uavhengig bankberedskap (MVB)" locationURI="https://www.regjeringen.no/contentassets/880f0552b3a54e89a12517c9f4d8a0c7/rapport-fra-prosjekt-uavhengig-bankberedskap.pdf">
+    <description>Report "Uavhengig bankberedskap", 30 September 2026, section 2.3, printed page 10. How Nordic banking uses the term minimum viable bank, and independent recovery.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The address is from the handoff of this example. An automated check on 8 December 2026 could not read the page: check the text before you rely on it.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s5" name="AWS, Disaster recovery options in the cloud" locationURI="https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html">
+    <description>The recovery approaches backup and restore, pilot light, warm standby and multi-site active-active.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The page was read on 8 December 2026.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s6" name="Azure, Availability zones and regions" locationURI="https://learn.microsoft.com/en-us/azure/well-architected/resiliency/regions-availability-zones">
+    <description>The difference between a zonal and a regional recovery scope. See also "Zonal resources and zone resiliency" (https://learn.microsoft.com/en-us/azure/reliability/availability-zones-zonal-resource-resiliency).
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The page was read on 8 December 2026.</description>
+  </knowledgeSource>
+  <knowledgeSource id="ks_s7" name="IBM GDPS" locationURI="https://www.ibm.com/products/gdps">
+    <description>Mainframe recovery concepts: GDPS Metro (synchronous copies) and GDPS Global-GM (asynchronous copies) across sites.
+Terminology and principles only. No number, threshold, approval or cost of this model comes from this source. The page was read on 8 December 2026.</description>
+  </knowledgeSource>
+  <decision id="d_scopes" name="Service component scopes">
+    <description>Source: FP-REC-05
+For each business service, by service ID: its required components and, again and again, the suppliers of their hard dependencies. A soft dependency adds nothing, and the scope never goes from a supplier to its consumers.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-05" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which components does the minimum service of each business service need?</question>
+    <variable id="var_d_scopes" name="Service component scopes" typeRef="types.tServiceScopes"/>
+    <informationRequirement id="req_d_scopes_1">
+      <requiredInput href="#in_services"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_scopes_2">
+      <requiredInput href="#in_dependencies"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_scopes_3">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_scope"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_scopes_4">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_id_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_scopes_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_1" typeRef="types.tServiceScopes">
+      <text>if Business services = null then [] else for s in sort(Business services, function(a, b) recovery.Id precedes(a, b)) return {serviceId: s.id, componentIds: recovery.Service scope(s.requiredComponentIds, Dependencies)}</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_input_findings" name="Input findings">
+    <description>Source: FP-VAL-01
+Source: FP-VAL-02
+Source: FP-VAL-03
+Source: FP-PLAN-02
+The checks of the workload, of each service, component and dependency, and of the request as a whole. Each finding has a status. Any finding here stops the search: the model gives no recommendation for a request that is invalid, incomplete, unsupported or too large.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>What is wrong with the request, or still missing?</question>
+    <variable id="var_d_input_findings" name="Input findings" typeRef="types.tFindings"/>
+    <informationRequirement id="req_d_input_findings_1">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_input_findings_2">
+      <requiredInput href="#in_services"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_input_findings_3">
+      <requiredInput href="#in_components"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_input_findings_4">
+      <requiredInput href="#in_dependencies"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_input_findings_5">
+      <requiredInput href="#in_assurance"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_input_findings_6">
+      <requiredDecision href="#d_scopes"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_input_findings_7">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_workload_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_8">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_workload_checks"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_9">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_service_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_10">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_service_checks"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_11">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_component_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_12">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_component_checks"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_13">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_dependency_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_14">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_dependency_checks"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_15">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_request_facts"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_16">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_request_checks"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_input_findings_17">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_id_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_input_findings_18">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_input_findings_19">
+      <requiredAuthority href="#ks_s1"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_input_findings_20">
+      <requiredAuthority href="#ks_s2"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_input_findings_21">
+      <requiredAuthority href="#ks_s3"/>
+    </authorityRequirement>
+    <context id="ctx_d_input_findings">
+      <contextEntry id="ce_d_input_findings_1">
+        <variable id="cv_d_input_findings_1" name="services" typeRef="types.tBusinessServices"/>
+        <literalExpression id="lit_2">
+          <text>if Business services = null then [] else sort(Business services, function(a, b) recovery.Id precedes(a, b))</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_input_findings_2">
+        <variable id="cv_d_input_findings_2" name="components" typeRef="types.tComponents"/>
+        <literalExpression id="lit_3">
+          <text>if Components = null then [] else sort(Components, function(a, b) recovery.Id precedes(a, b))</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_input_findings_3">
+        <variable id="cv_d_input_findings_3" name="dependencies" typeRef="types.tDependencies"/>
+        <literalExpression id="lit_4">
+          <text>if Dependencies = null then [] else sort(Dependencies, function(a, b) recovery.Id precedes(a, b))</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_input_findings_result">
+        <literalExpression id="lit_5">
+          <text>concatenate(
+  eligibility.Workload checks(eligibility.Workload facts(Workload)),
+  flatten(for s in services return eligibility.Service checks(eligibility.Service facts(s, components, flatten(for x in Service component scopes[item.serviceId = s.id] return x.componentIds)))),
+  flatten(for c in components return eligibility.Component checks(eligibility.Component facts(c, Service component scopes))),
+  flatten(for d in dependencies return eligibility.Dependency checks(eligibility.Dependency facts(d, components))),
+  eligibility.Request checks(eligibility.Request facts(Workload, services, components, dependencies, Assurance))
+)</text>
+        </literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_service_requirements" name="Effective service requirements">
+    <description>Source: FP-REC-01
+For each business service, by service ID: the strictest of its BIA objective and each cap of the policy that applies. No value when the request is invalid or incomplete: the model does not calculate with numbers that it has not checked.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which recovery objectives must each business service meet?</question>
+    <variable id="var_d_service_requirements" name="Effective service requirements" typeRef="types.tServiceRequirements"/>
+    <informationRequirement id="req_d_service_requirements_1">
+      <requiredInput href="#in_services"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_service_requirements_2">
+      <requiredDecision href="#d_input_findings"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_service_requirements_3">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_service_requirements"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_service_requirements_4">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_id_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_service_requirements_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_6" typeRef="types.tServiceRequirements">
+      <text>if some f in Input findings satisfies f.status = "INVALID_INPUT" or f.status = "INFORMATION_REQUIRED" then [] else for s in sort(Business services, function(a, b) recovery.Id precedes(a, b)) return recovery.Service requirements(s)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_component_requirements" name="Component requirements">
+    <description>Source: FP-REC-05
+Source: FP-REC-06
+For each component, by component ID: the scenarios, capacity, RPO and recovery ceiling from the services whose scope has the component.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-REC-05" document="#ks_policy"/>
+        <dmnwb:source clause="FP-REC-06" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>What must each component give?</question>
+    <variable id="var_d_component_requirements" name="Component requirements" typeRef="types.tComponentRequirements"/>
+    <informationRequirement id="req_d_component_requirements_1">
+      <requiredInput href="#in_components"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_component_requirements_2">
+      <requiredDecision href="#d_service_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_component_requirements_3">
+      <requiredDecision href="#d_scopes"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_component_requirements_4">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_component_requirement"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_component_requirements_5">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_id_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_component_requirements_6">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_7" typeRef="types.tComponentRequirements">
+      <text>if count(Effective service requirements) = 0 then [] else for c in sort(Components, function(a, b) recovery.Id precedes(a, b)) return recovery.Component requirement(c, Effective service requirements, Service component scopes)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_candidates" name="Component candidates">
+    <description>Source: FP-ELIG-01
+For each component, by component ID: the candidate test of all 17 patterns of the catalogue. The search uses every candidate.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-ELIG-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which patterns of the catalogue qualify for each component, and why do the others not?</question>
+    <variable id="var_d_candidates" name="Component candidates" typeRef="types.tComponentCandidatesList"/>
+    <informationRequirement id="req_d_candidates_1">
+      <requiredInput href="#in_components"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_candidates_2">
+      <requiredDecision href="#d_component_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_candidates_3">
+      <requiredDecision href="https://example.org/dmn/eu-bank-placement/catalogue#d_pattern_catalogue"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_candidates_4">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/eligibility#bkm_candidates"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_candidates_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_candidates_6">
+      <requiredAuthority href="#ks_s5"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_candidates_7">
+      <requiredAuthority href="#ks_s6"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_candidates_8">
+      <requiredAuthority href="#ks_s7"/>
+    </authorityRequirement>
+    <literalExpression id="lit_8" typeRef="types.tComponentCandidatesList">
+      <text>for r in Component requirements return eligibility.Component candidates(Components[item.id = r.componentId][1], r, catalogue.Pattern catalogue)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_search_summary" name="Plan search summary">
+    <description>Source: FP-PLAN-02
+The number of candidates of each component, and their product: the number of complete plans. The model searches all of them when the request has no finding, each component has a candidate and the product is at most 20 000. It never searches a part of them.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>How many complete plans are there, and may the model search them all?</question>
+    <variable id="var_d_search_summary" name="Plan search summary" typeRef="types.tSearchSummary"/>
+    <informationRequirement id="req_d_search_summary_1">
+      <requiredDecision href="#d_candidates"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_search_summary_2">
+      <requiredDecision href="#d_input_findings"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_search_summary_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <context id="ctx_d_search_summary">
+      <contextEntry id="ce_d_search_summary_1">
+        <variable id="cv_d_search_summary_1" name="counts" typeRef="types.tCandidateCounts"/>
+        <literalExpression id="lit_9">
+          <text>for c in Component candidates return {componentId: c.componentId, candidates: c.candidateCount}</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_search_summary_2">
+        <variable id="cv_d_search_summary_2" name="completeAssignments" typeRef="number"/>
+        <literalExpression id="lit_10">
+          <text>if count(counts) = 0 then 0 else product(for c in counts return c.candidates)</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_search_summary_3">
+        <variable id="cv_d_search_summary_3" name="inputBlocked" typeRef="boolean"/>
+        <literalExpression id="lit_11">
+          <text>count(Input findings) &gt; 0</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_search_summary_result">
+        <literalExpression id="lit_12">
+          <text>{
+  componentCount: count(counts),
+  candidateCounts: counts,
+  componentsWithoutCandidates: for c in Component candidates[item.candidateCount = 0] return c.componentId,
+  completeAssignments: completeAssignments,
+  assignmentLimit: 20000,
+  withinLimit: completeAssignments &lt;= 20000,
+  inputBlocked: inputBlocked,
+  searchAllowed: not(inputBlocked) and count(counts) &gt; 0 and completeAssignments &gt; 0 and completeAssignments &lt;= 20000
+}</text>
+        </literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <decision id="d_feasible" name="Feasible placements">
+    <description>Source: FP-PLAN-01
+Source: FP-PLAN-02
+Source: FP-PLAN-03
+The full search, when the summary allows it: each complete plan is checked as a whole, and the feasible plans are ranked. The result has the preferred plan and up to three alternatives, and how many plans fail each check.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which complete plans meet every hard check, and in which order?</question>
+    <variable id="var_d_feasible" name="Feasible placements" typeRef="types.tSearchResult"/>
+    <informationRequirement id="req_d_feasible_1">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_2">
+      <requiredInput href="#in_dependencies"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_3">
+      <requiredDecision href="#d_search_summary"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_4">
+      <requiredDecision href="#d_candidates"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_5">
+      <requiredDecision href="#d_service_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_6">
+      <requiredDecision href="#d_scopes"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_feasible_7">
+      <requiredDecision href="#d_component_requirements"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_feasible_8">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_search"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_feasible_9">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/recovery#bkm_id_order"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_feasible_10">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_13" typeRef="types.tSearchResult">
+      <text>if Plan search summary.searchAllowed then planning.Search plans(Component candidates, Workload.placementMode, Effective service requirements, Service component scopes, Component requirements, (if Dependencies = null then [] else sort(Dependencies, function(a, b) recovery.Id precedes(a, b)))) else {evaluatedPlanCount: 0, feasiblePlanCount: 0, rankedPlans: [], rejectionSummary: []}</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_search_findings" name="Search findings">
+    <description>Source: FP-ELIG-01
+Source: FP-PLAN-01
+Source: FP-PLAN-02
+The findings of the search: a component with no candidate, a search above the bound, or the checks that all complete plans fail. No finding when the request itself has findings, or when a plan is feasible.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-ELIG-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Why is there no plan to recommend?</question>
+    <variable id="var_d_search_findings" name="Search findings" typeRef="types.tFindings"/>
+    <informationRequirement id="req_d_search_findings_1">
+      <requiredInput href="#in_workload"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_search_findings_2">
+      <requiredDecision href="#d_search_summary"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_search_findings_3">
+      <requiredDecision href="#d_feasible"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_search_findings_4">
+      <requiredDecision href="#d_candidates"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_search_findings_5">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_search_findings"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_search_findings_6">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <literalExpression id="lit_14" typeRef="types.tFindings">
+      <text>planning.Search findings(Plan search summary, Feasible placements, Component candidates, Workload)</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_assurance_findings" name="Assurance findings">
+    <description>Source: FP-GOV-01
+The evidence checks of the preferred plan. Four controls always apply; cloud controls apply when the plan uses AWS or Azure; independent recovery when a service is in the minimum viable bank; reconciliation when a service has more than one durable store. Pending evidence makes the plan provisional.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-GOV-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Which evidence is still needed for the preferred plan?</question>
+    <variable id="var_d_assurance_findings" name="Assurance findings" typeRef="types.tFindings"/>
+    <informationRequirement id="req_d_assurance_findings_1">
+      <requiredInput href="#in_assurance"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_assurance_findings_2">
+      <requiredDecision href="#d_feasible"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_assurance_findings_3">
+      <requiredDecision href="#d_service_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_assurance_findings_4">
+      <requiredDecision href="#d_scopes"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_assurance_findings_5">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_with_assurance"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_assurance_findings_6">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <authorityRequirement id="req_d_assurance_findings_7">
+      <requiredAuthority href="#ks_s4"/>
+    </authorityRequirement>
+    <literalExpression id="lit_15" typeRef="types.tFindings">
+      <text>if count(Feasible placements.rankedPlans) = 0 then [] else planning.With assurance(Feasible placements.rankedPlans[1], Assurance, Effective service requirements, Service component scopes).assuranceFindings</text>
+    </literalExpression>
+  </decision>
+  <decision id="d_status" name="Result status">
+    <description>Source: FP-OUT-01
+The most severe class of finding decides the status. The first rule that matches wins.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_1" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_2" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_3" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_4" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_5" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_6" clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_d_status_7" clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>What is the status of the answer?</question>
+    <variable id="var_d_status" name="Result status" typeRef="types.tStatus"/>
+    <informationRequirement id="req_d_status_1">
+      <requiredDecision href="#d_input_findings"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_status_2">
+      <requiredDecision href="#d_search_findings"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_status_3">
+      <requiredDecision href="#d_feasible"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_status_4">
+      <requiredDecision href="#d_assurance_findings"/>
+    </informationRequirement>
+    <authorityRequirement id="req_d_status_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <decisionTable id="table_d_status" hitPolicy="FIRST">
+      <input id="in_d_status_1" label="Invalid input">
+        <inputExpression typeRef="boolean">
+          <text>some f in Input findings satisfies f.status = "INVALID_INPUT"</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_2" label="Information required">
+        <inputExpression typeRef="boolean">
+          <text>some f in Input findings satisfies f.status = "INFORMATION_REQUIRED"</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_3" label="Unsupported requirement">
+        <inputExpression typeRef="boolean">
+          <text>some f in Input findings satisfies f.status = "UNSUPPORTED_REQUIREMENT"</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_4" label="Model limit exceeded">
+        <inputExpression typeRef="boolean">
+          <text>some f in concatenate(Input findings, Search findings) satisfies f.status = "MODEL_LIMIT_EXCEEDED"</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_5" label="Feasible plans">
+        <inputExpression typeRef="number">
+          <text>Feasible placements.feasiblePlanCount</text>
+        </inputExpression>
+      </input>
+      <input id="in_d_status_6" label="Evidence still needed">
+        <inputExpression typeRef="number">
+          <text>count(Assurance findings)</text>
+        </inputExpression>
+      </input>
+      <output id="out_d_status_1" name="status" typeRef="types.tStatus"/>
+      <annotation name="Source"/>
+      <rule id="rule_d_status_1">
+        <inputEntry id="c_d_status_1_i1">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_1_i6">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_1_o1">
+          <text>"INVALID_INPUT"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: Contradictory or malformed input, a bad reference, an impossible recovery order or a classification conflict.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_2">
+        <inputEntry id="c_d_status_2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i2">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_2_i6">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_2_o1">
+          <text>"INFORMATION_REQUIRED"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: Mandatory information is missing, or a classification is UNKNOWN.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_3">
+        <inputEntry id="c_d_status_3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i3">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_3_i6">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_3_o1">
+          <text>"UNSUPPORTED_REQUIREMENT"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: A scenario, atomic recovery, or a size or load outside the model.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_4">
+        <inputEntry id="c_d_status_4_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_4_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_4_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_4_i4">
+          <text>true</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_4_i5">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_4_i6">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_4_o1">
+          <text>"MODEL_LIMIT_EXCEEDED"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: The request or the search is larger than the bounds of the model.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_5">
+        <inputEntry id="c_d_status_5_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_5_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_5_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_5_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_5_i5">
+          <text>&lt;= 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_5_i6">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_5_o1">
+          <text>"NO_FEASIBLE_PLACEMENT"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: A valid, bounded request with no complete plan that meets every hard check.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_6">
+        <inputEntry id="c_d_status_6_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_6_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_6_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_6_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_6_i5">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_6_i6">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_6_o1">
+          <text>"REVIEW_REQUIRED"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: A feasible preferred plan, but evidence for it is still needed.</text>
+        </annotationEntry>
+      </rule>
+      <rule id="rule_d_status_7">
+        <inputEntry id="c_d_status_7_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_7_i2">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_7_i3">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_7_i4">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_7_i5">
+          <text>&gt; 0</text>
+        </inputEntry>
+        <inputEntry id="c_d_status_7_i6">
+          <text>0</text>
+        </inputEntry>
+        <outputEntry id="c_d_status_7_o1">
+          <text>"RECOMMENDED"</text>
+        </outputEntry>
+        <annotationEntry>
+          <text>FP-OUT-01: A feasible preferred plan with all the evidence that applies.</text>
+        </annotationEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="d_recommendation" name="Placement recommendation">
+    <description>Source: FP-OUT-01
+Source: FP-GOV-01
+The answer of the model: the status, the requirements, the recommended plan (RECOMMENDED) or the provisional plan (REVIEW_REQUIRED), up to three alternatives with their evidence findings, the size of the search, all findings in a fixed order, and the topics that the model does not assess.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-GOV-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <question>Where should each component run, and with which recovery pattern?</question>
+    <variable id="var_d_recommendation" name="Placement recommendation" typeRef="types.tRecommendation"/>
+    <informationRequirement id="req_d_recommendation_1">
+      <requiredInput href="#in_assurance"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_2">
+      <requiredDecision href="#d_status"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_3">
+      <requiredDecision href="#d_feasible"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_4">
+      <requiredDecision href="#d_service_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_5">
+      <requiredDecision href="#d_component_requirements"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_6">
+      <requiredDecision href="#d_scopes"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_7">
+      <requiredDecision href="#d_search_summary"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_8">
+      <requiredDecision href="#d_input_findings"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_9">
+      <requiredDecision href="#d_search_findings"/>
+    </informationRequirement>
+    <informationRequirement id="req_d_recommendation_10">
+      <requiredDecision href="#d_assurance_findings"/>
+    </informationRequirement>
+    <knowledgeRequirement id="req_d_recommendation_11">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_with_assurance"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_recommendation_12">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_finding_precedes"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_d_recommendation_13">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/planning#bkm_not_assessed"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_d_recommendation_14">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+    <context id="ctx_d_recommendation">
+      <contextEntry id="ce_d_recommendation_1">
+        <variable id="cv_d_recommendation_1" name="ranked" typeRef="types.tPlans"/>
+        <literalExpression id="lit_16">
+          <text>Feasible placements.rankedPlans</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_recommendation_2">
+        <variable id="cv_d_recommendation_2" name="preferred" typeRef="types.tPlan"/>
+        <literalExpression id="lit_17">
+          <text>if count(ranked) &gt; 0 and (Result status = "RECOMMENDED" or Result status = "REVIEW_REQUIRED") then planning.With assurance(ranked[1], Assurance, Effective service requirements, Service component scopes) else null</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_recommendation_3">
+        <variable id="cv_d_recommendation_3" name="alternatives" typeRef="types.tPlans"/>
+        <literalExpression id="lit_18">
+          <text>if preferred = null or count(ranked) &lt; 2 then [] else for p in sublist(ranked, 2) return planning.With assurance(p, Assurance, Effective service requirements, Service component scopes)</text>
+        </literalExpression>
+      </contextEntry>
+      <contextEntry id="ce_d_recommendation_result">
+        <literalExpression id="lit_19">
+          <text>{
+  policyVersion: "EXAMPLE-EU-BANK-1.0",
+  status: Result status,
+  topology: if preferred = null then null else preferred.topology,
+  effectiveServiceRequirements: Effective service requirements,
+  componentRequirements: Component requirements,
+  recommendedPlan: if Result status = "RECOMMENDED" then preferred else null,
+  provisionalPlan: if Result status = "REVIEW_REQUIRED" then preferred else null,
+  alternatives: alternatives,
+  searchSummary: {
+    candidateCounts: Plan search summary.candidateCounts,
+    completeAssignments: Plan search summary.completeAssignments,
+    assignmentLimit: Plan search summary.assignmentLimit,
+    evaluatedPlans: Feasible placements.evaluatedPlanCount,
+    feasiblePlans: Feasible placements.feasiblePlanCount
+  },
+  findings: sort(concatenate(Input findings, Search findings, Assurance findings), function(a, b) planning.Finding precedes(a, b)),
+  notAssessed: planning.Topics not assessed()
+}</text>
+        </literalExpression>
+      </contextEntry>
+    </context>
+  </decision>
+  <textAnnotation id="note_root" textFormat="text/markdown">
+    <text># EU bank workload placement
+
+**Where should each component of a workload run, and with which recovery pattern?**
+
+1. **Service component scopes** and **Input findings**: the minimum service of each business service, and the checks of the request.
+2. **Effective service requirements** and **Component requirements**: the strictest objectives, and what each component must give.
+3. **Component candidates**: the patterns that qualify for each component.
+4. **Plan search summary** and **Feasible placements**: every complete plan (at most 20 000), checked as a whole and ranked.
+5. **Assurance findings** and **Result status**: the evidence that is still needed, and the status.
+6. **Placement recommendation**: the answer.
+
+The five imported models hold the rules: `types`, `recovery`, `catalogue`, `eligibility` and `planning`.
+
+*Example EU Bank and its policy are fictional. The real sources on the right give terminology only.*</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_workload_placement" name="DRD">
+      <dmndi:DMNShape id="shape_in_workload" dmnElementRef="in_workload">
+        <dc:Bounds x="40" y="760" width="180" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_services" dmnElementRef="in_services">
+        <dc:Bounds x="260" y="760" width="180" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_components" dmnElementRef="in_components">
+        <dc:Bounds x="480" y="760" width="180" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_dependencies" dmnElementRef="in_dependencies">
+        <dc:Bounds x="700" y="760" width="180" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_in_assurance" dmnElementRef="in_assurance">
+        <dc:Bounds x="920" y="760" width="180" height="44"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_policy" dmnElementRef="ks_policy">
+        <dc:Bounds x="1180" y="40" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s1" dmnElementRef="ks_s1">
+        <dc:Bounds x="1180" y="160" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s2" dmnElementRef="ks_s2">
+        <dc:Bounds x="1180" y="260" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s3" dmnElementRef="ks_s3">
+        <dc:Bounds x="1180" y="360" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s4" dmnElementRef="ks_s4">
+        <dc:Bounds x="1180" y="460" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s5" dmnElementRef="ks_s5">
+        <dc:Bounds x="1180" y="560" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s6" dmnElementRef="ks_s6">
+        <dc:Bounds x="1180" y="660" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_ks_s7" dmnElementRef="ks_s7">
+        <dc:Bounds x="1180" y="760" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_scopes" dmnElementRef="d_scopes">
+        <dc:Bounds x="250" y="640" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_input_findings" dmnElementRef="d_input_findings">
+        <dc:Bounds x="700" y="640" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_service_requirements" dmnElementRef="d_service_requirements">
+        <dc:Bounds x="250" y="520" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_component_requirements" dmnElementRef="d_component_requirements">
+        <dc:Bounds x="480" y="520" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_candidates" dmnElementRef="d_candidates">
+        <dc:Bounds x="480" y="400" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_search_summary" dmnElementRef="d_search_summary">
+        <dc:Bounds x="700" y="400" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_feasible" dmnElementRef="d_feasible">
+        <dc:Bounds x="480" y="280" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_search_findings" dmnElementRef="d_search_findings">
+        <dc:Bounds x="700" y="280" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_assurance_findings" dmnElementRef="d_assurance_findings">
+        <dc:Bounds x="250" y="280" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_status" dmnElementRef="d_status">
+        <dc:Bounds x="700" y="160" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_d_recommendation" dmnElementRef="d_recommendation">
+        <dc:Bounds x="480" y="40" width="200" height="56"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_root" dmnElementRef="note_root">
+        <dc:Bounds x="-500" y="40" width="480" height="520"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

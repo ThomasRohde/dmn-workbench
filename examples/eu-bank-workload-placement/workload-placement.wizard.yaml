@@ -1,0 +1,412 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+# Wizard sidecar for workload-placement.dmn: a form wizard with five steps on one page (layout "document").
+# This file has only the wording and the look. All rules, limits, values and findings are in the six models.
+# Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional. Every number, approval and cost is invented.
+schemaVersion: 1
+mode: form
+contentVersion: '1.0'
+model:
+  file: workload-placement.dmn
+  decision: Placement recommendation
+  version: EXAMPLE-EU-BANK-1.0
+
+presentation:
+  title: EU bank workload placement
+  intro: >-
+    Describe one new or changed workload: the business services that it supports, its components and their
+    dependencies, and the evidence that is approved. You get one placement for each component (a platform and a
+    recovery pattern), the full recovery time of each service, up to three alternatives, and the findings.
+  disclaimer: >-
+    This is a teaching example. Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional: every number,
+    platform approval, pattern value and cost is invented, and is not a vendor service level or a regulatory
+    threshold. The result is decision support under that fictional policy. It is not advice, and it is not an
+    instruction to deploy infrastructure.
+  start: Start the placement
+  next: Next step
+  showResult: Show the placement
+  restart: Place a different workload
+
+look:
+  layout: document
+  help: tips
+  density: compact
+  theme:
+    mode: auto
+
+glossary:
+  RTO:
+    text: Recovery time objective. The longest time from the start of a disruption to the return of the minimum service.
+    also: [recovery time objective]
+  RPO:
+    text: Recovery point objective. How much of the newest durable data can be lost, as time.
+    also: [recovery point objective]
+  BIA:
+    text: Business impact analysis. It gives the longest disruption and the data loss that the business can accept.
+    also: [business impact analysis]
+  minimum viable bank:
+    text: The minimum services of the bank in a severe disruption. In this example the bank decides which services are in it.
+    also: [MVB]
+  critical function:
+    text: A function whose stop would harm the economy or financial stability. Resolution planning identifies it (BRRD, Article 2(1)(35)).
+    source: S1, S2
+  critical or important function:
+    text: A function whose disruption would harm the bank, its compliance or its continuity (DORA, Article 3(22)). It includes the BRRD critical functions (recital 70).
+    source: S3
+  local failure:
+    text: The loss of one availability zone, one bank site, or one local compute or storage failure domain. The other locations stay trustworthy.
+  area loss:
+    text: The loss of one cloud region or one bank geographic area. The other area stays trustworthy.
+  recovery wave:
+    text: A recovery stage from 1 to 6. The components of one wave recover in parallel; the waves follow one another.
+    also: [wave, waves]
+  hard dependency:
+    text: The minimum service of the consumer cannot work without the supplier. The supplier is then in the scope of the service too.
+  recovery predecessor:
+    text: A hard supplier that must be recovered in an earlier wave than its consumer.
+  cost units:
+    text: Relative cost values of this teaching policy. They are not money, prices or a forecast.
+
+steps:
+  - input: Workload
+    title: The workload
+    intro: One request for one new or changed workload. A change gets no exception from the current policy.
+    required: true
+    fields:
+      id:
+        label: Request ID
+        placeholder: payments-2027
+        help: A letter first, then letters, digits, hyphens or underscores.
+      name:
+        label: Name of the workload
+        placeholder: Payments modernisation
+      changeType:
+        label: New or changed workload
+        display: segments
+        choices:
+          NEW: {label: New workload}
+          CHANGE: {label: Changed workload}
+      placementMode:
+        label: Placement mode
+        tip: A hard constraint, not a preference. Two regions of one cloud provider are one platform.
+        display: cards
+        choices:
+          HYBRID_ALLOWED: {label: Hybrid allowed, description: The components can run on more than one platform, icon: globe}
+          SINGLE_PLATFORM: {label: One platform, description: All components run on the same platform, icon: building}
+
+  - input: Business services
+    title: The business services
+    tip: One to four services. The model takes the approved assessments; it does not classify a function.
+    blocks:
+      - note: >-
+          Give the **approved** assessments. UNKNOWN means that an assessment is not complete: the model then asks
+          for it, and never reads it as NO.
+    fields:
+      value:
+        label: Business services
+        itemName: business service
+        item: '{name} · {id}'
+        required: true
+      id: {label: Service ID, placeholder: minimum-bank, required: true}
+      name: {label: Name, placeholder: Minimum viable payments, required: true}
+      functionRef: {label: Function in the register, placeholder: CF-PAYMENTS-01, required: true}
+      classificationEvidenceRef: {label: Reference of the classification, placeholder: CLASS-MINIMUM-BANK, required: true}
+      supportsResolutionCriticalFunction:
+        label: Supports a critical function (BRRD)
+        tip: Identified for resolution planning. BRRD YES with DORA NO is an inconsistent input.
+        display: segments
+        required: true
+      supportsDoraCriticalOrImportantFunction:
+        label: Supports a critical or important function (DORA)
+        display: segments
+        required: true
+      requiredForMvb:
+        label: Required for the minimum viable bank
+        display: segments
+        required: true
+      biaEvidenceRef: {label: Reference of the BIA, placeholder: BIA-MINIMUM-BANK, required: true}
+      maxTolerableDisruptionMinutes:
+        label: BIA limit
+        unit: minutes
+        placeholder: '90'
+        tip: The longest disruption of the minimum service that the business can accept.
+        required: true
+      safetyMarginMinutes:
+        label: Safety margin
+        unit: minutes
+        placeholder: '15'
+        tip: Headroom between the objective and the BIA limit. Above 0 and below the BIA limit. It is not time for recovery.
+        required: true
+      maxDataLossMinutes:
+        label: Data loss that the business accepts
+        unit: minutes
+        placeholder: '5'
+        required: true
+      minimumCapacityPercent:
+        label: Capacity of the minimum service
+        unit: '% of normal peak'
+        placeholder: '50'
+        required: true
+      minimumServiceDescription:
+        label: The minimum service
+        widget: textarea
+        placeholder: Balance enquiries and domestic payments at 50 % of normal peak.
+        required: true
+      requiredScenarios:
+        label: Scenarios that the business asks for
+        tip: Each service also gets local failure. MVB, BRRD and DORA services also get area loss. Provider outage and cyber corruption are outside the automated catalogue.
+        required: true
+      requiredComponentIds:
+        label: Components where the minimum service starts
+        tip: The IDs of components of the next step. Their hard suppliers are added to the scope.
+        required: true
+      consistencyMode:
+        label: Consistency of the durable stores
+        tip: SINGLE_DURABLE_STORE allows at most one durable component in the scope. RECONCILED_STORES needs approved reconciliation. Atomic recovery across stores is not supported.
+        widget: select
+        required: true
+
+  - input: Components
+    title: The components
+    tip: One to six components. The runtime is already chosen; the model does not rewrite a component for another platform.
+    fields:
+      value:
+        label: Components
+        itemName: component
+        item: '{name} · {id}'
+        required: true
+      id: {label: Component ID, placeholder: ledger, required: true}
+      name: {label: Name, placeholder: Ledger, required: true}
+      runtime: {label: Runtime, widget: select, required: true}
+      stateKind:
+        label: State
+        display: segments
+        tip: DURABLE keeps persistent business state of its own. STATELESS keeps no acknowledged business state.
+        required: true
+      hostingBoundary:
+        label: Hosting boundary
+        display: segments
+        tip: BANK_OWNED excludes AWS and Azure, also for recovery copies and backups.
+        required: true
+      changePermission:
+        label: Change permission
+        widget: select
+        tip: NEW is a new component. MOVABLE can go to any platform. PLATFORM_FIXED keeps its platform. PATTERN_FIXED keeps its platform and pattern.
+        required: true
+      currentPlatform:
+        label: Current platform
+        widget: select
+        showIf: changePermission != "NEW"
+      currentPatternId:
+        label: Current pattern
+        widget: select
+        showIf: changePermission != "NEW"
+      recoveryWave:
+        label: Recovery wave
+        placeholder: '1'
+        tip: From 1 to 6. A recovery predecessor must be in an earlier wave.
+        required: true
+      dataGiB:
+        label: Durable data
+        unit: GiB
+        placeholder: '100'
+        tip: 0 for a stateless component. The catalogue is qualified up to 1000 GiB.
+        required: true
+      peakOpsPerSecond:
+        label: Normal peak load
+        unit: operations a second
+        placeholder: '100'
+        tip: Above 0. The catalogue is qualified up to 1000.
+        required: true
+
+  - input: Dependencies
+    title: The dependencies
+    tip: Zero to twelve dependencies between the components of the previous step.
+    fields:
+      value:
+        label: Dependencies
+        itemName: dependency
+        item: '{consumerId} → {supplierId}'
+      id: {label: Dependency ID, placeholder: api-ledger, required: true}
+      consumerId: {label: Consumer (needs the other one), placeholder: api, required: true}
+      supplierId: {label: Supplier (is needed), placeholder: ledger, required: true}
+      hard:
+        label: Hard dependency
+        tip: Yes when the minimum service of the consumer cannot work without the supplier.
+        required: true
+      recoveryPredecessor:
+        label: Recover the supplier first
+        tip: Only for a hard dependency. The supplier must then be in an earlier recovery wave.
+        required: true
+      interaction:
+        label: Interaction
+        display: segments
+        required: true
+      maxLatencyMs:
+        label: Highest network round trip
+        unit: ms
+        placeholder: '10'
+        tip: For a synchronous API only. A network allowance, not an application response time.
+        showIf: interaction = "SYNC_API"
+
+  - input: Assurance
+    title: The evidence
+    tip: Pending evidence makes the plan provisional (REVIEW_REQUIRED). It is not a technical failure of the plan.
+    blocks:
+      - note: Answer yes only when the evidence is approved for **this** design, its catalogue envelope and its recovery procedure.
+    fields:
+      biaApproved: {label: The business impact analysis is approved}
+      dependencyInventoryVerified: {label: The dependency inventory is verified}
+      platformBaselineApproved: {label: 'The platform baseline is approved (identity, DNS, keys, deployment, reserved capacity, routing and failover)'}
+      recoveryExercisePassed: {label: A recovery exercise of this design and its minimum service passed}
+      cloudControlsApproved: {label: The cloud controls are approved (only needed when the plan uses AWS or Azure)}
+      mvbIndependentRecoveryApproved: {label: The independent clean recovery of the minimum viable bank is approved (only needed for an MVB service)}
+      dataReconciliationApproved: {label: The data reconciliation is approved (only needed for a service with more than one durable store)}
+      evidenceRef: {label: Reference of the evidence dossier, placeholder: ASSURANCE-2027-001, required: true}
+
+results:
+  title: The placement
+  reasonsTitle: How the model came to this placement
+  headline: [status, topology]
+  values:
+    RECOMMENDED:
+      tone: positive
+      title: A placement is recommended
+      message: >-
+        The preferred plan meets every rule of the fictional policy, and all the evidence that applies is approved.
+        The plan has the fewest platform moves, then the lowest cost, then the fewest platforms, then the lowest complexity.
+    REVIEW_REQUIRED:
+      tone: caution
+      title: A provisional placement, with evidence still needed
+      message: >-
+        The preferred plan meets every technical rule, but evidence for it is still pending. The findings say which
+        evidence. The plan is provisional until a reviewer approves the evidence.
+    NO_FEASIBLE_PLACEMENT:
+      tone: negative
+      title: No placement meets the policy
+      message: >-
+        The model checked every complete plan, and none meets every hard rule. The findings say which checks fail, and
+        how many plans fail each one. The objectives are never relaxed.
+    INVALID_INPUT:
+      tone: negative
+      title: The request has an error
+      message: Correct each finding, then show the placement again. The model does not repair an input.
+    INFORMATION_REQUIRED:
+      tone: caution
+      title: Information is missing
+      message: Give the missing information or the approved assessment in each finding, then show the placement again.
+    UNSUPPORTED_REQUIREMENT:
+      tone: negative
+      title: The request is outside this model
+      message: The findings name the scenario, the consistency or the size that the automated catalogue does not cover.
+    MODEL_LIMIT_EXCEEDED:
+      tone: caution
+      title: The request is larger than the bounds of this teaching model
+      message: A larger request is not proven to be infeasible. The model never searches only a part of the plans.
+  default: {tone: neutral, title: The placement, message: Read the findings and the reasons below.}
+  why:
+    - Result status
+    - Input findings
+    - Effective service requirements
+    - Service component scopes
+    - Component requirements
+    - Component candidates
+    - Plan search summary
+    - Search findings
+    - Assurance findings
+  decisions:
+    Result status: {label: 'Status: the most severe class of finding (FP-OUT-01)'}
+    Input findings: {label: 'Checks of the request (FP-VAL-01 to FP-VAL-03)'}
+    Effective service requirements: {label: 'Recovery objectives of each service: BIA or cap, the strictest wins (FP-REC-01 to FP-REC-04)'}
+    Service component scopes: {label: 'Components of each minimum service: hard dependencies only (FP-REC-05)'}
+    Component requirements: {label: 'What each component must give (FP-REC-05, FP-REC-06)'}
+    Component candidates: {label: 'Patterns that qualify for each component, and why the others do not (FP-ELIG-01)'}
+    Plan search summary: {label: 'Size of the search: at most 20 000 complete plans (FP-PLAN-02)'}
+    Search findings: {label: 'Why no plan is feasible (FP-PLAN-01)'}
+    Assurance findings: {label: 'Evidence still needed for the preferred plan (FP-GOV-01)'}
+    Feasible placements: {hide: true}
+  fields:
+    componentId: Component
+    serviceId: Service
+    patternId: Pattern
+    platform: Platform
+    recoveryWave: Wave
+    recoveryMinutes: Recovery (minutes)
+    durableRpoMinutes: Data loss (minutes)
+    capacityPercent: Capacity (%)
+    movedFromPlatform: Moves from
+    requiredRtoMinutes: Required RTO (minutes)
+    achievedRtoMinutes: Calculated RTO (minutes)
+    requiredRpoMinutes: Required RPO (minutes)
+    achievedRpoMinutes: Calculated RPO (minutes)
+    requiredCapacityPercent: Required capacity (%)
+    achievedCapacityPercent: Calculated capacity (%)
+    waveMinutes: Minutes of waves 1 to 6
+    linkMinutes: Link recovery (minutes)
+    totalCostUnits: Cost units
+    totalComplexityUnits: Complexity units
+    platformMoveCount: Platform moves
+    planKey: Plan
+    sourceClauses: Clauses
+    entityId: About
+    reasons: Reasons
+    rejected: Patterns that do not qualify
+    policyVersion: Policy version
+    recommendedPlan: Recommended plan
+    provisionalPlan: Provisional plan
+    alternatives: Alternatives
+    assuranceFindings: Evidence still needed
+    effectiveServiceRequirements: Recovery objectives of each service
+    componentRequirements: What each component must give
+    serviceName: Service name
+    biaRtoMinutes: BIA limit less the margin (minutes)
+    mvbScope: In the minimum viable bank
+    consistencyMode: Consistency of the durable stores
+    supportingServiceIds: Services that need it
+    stateKind: State
+    requiredScenarios: Scenarios to cover
+    scenarios: Scenarios
+    requiredRecoveryCeilingMinutes: Recovery ceiling (minutes)
+    feasible: Meets every hard rule
+    costUnits: Cost units
+    complexityUnits: Complexity units
+    dependencyId: Dependency
+    consumerId: Consumer
+    supplierId: Supplier
+    crossPlatform: Crosses platforms
+    approved: Approved link
+    roundTripMs: Round trip (ms)
+    maxLatencyMs: Highest round trip (ms)
+    pair: Platforms
+    interaction: Interaction
+    hard: Hard
+    topology: Topology
+    status: Status
+    code: Code
+    severity: Severity
+    message: Finding
+    topic: Topic
+    reason: Reason
+    placements: Placements
+    links: Links
+    serviceRecovery: Recovery of each service
+    platforms: Platforms used
+    searchSummary: Search
+    findings: Findings
+    notAssessed: Not assessed by this model
+    candidateCounts: Patterns that qualify for each component
+    candidates: Patterns
+    completeAssignments: Complete plans
+    assignmentLimit: Highest number of plans
+    evaluatedPlans: Plans checked
+    feasiblePlans: Plans that meet every rule
+
+record:
+  title: EU bank workload placement
+  sections: [result, reasons, inputs, problems]
+  note: >-
+    Made with the example "EU bank workload placement" of DMN Workbench, under the fictional policy EXAMPLE-EU-BANK-1.0
+    of the fictional Example EU Bank. Every number, approval and cost is invented. Not advice. Not an instruction to
+    deploy infrastructure.
+
+export:
+  explicitActions: [print, download-markdown, copy]

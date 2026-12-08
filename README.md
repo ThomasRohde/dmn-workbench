@@ -73,13 +73,14 @@ A model is up to four files with the same name, next to each other:
 
 ## Examples
 
-The folder [`examples`](examples/README.md) has two full models. Each one has its test cases, the
+The folder [`examples`](examples/README.md) has three full models. Each one has its test cases, the
 source of each rule, its assumptions, a wizard and the documentation export.
 
 | Example | What it decides |
 |---|---|
 | [`psd2-sca-exemptions`](examples/psd2-sca-exemptions/README.md) | Banking. Must a payment service provider apply strong customer authentication, or does an exemption apply? From Commission Delegated Regulation (EU) 2018/389. 22 decisions, 139 test cases, a guided wizard. |
 | [`aws-disaster-recovery`](examples/aws-disaster-recovery/README.md) | IT. A disaster recovery and backup plan for one workload, from the Reliability pillar of the AWS Well-Architected Framework. 15 decisions, 79 test cases, a form wizard. |
+| [`eu-bank-workload-placement`](examples/eu-bank-workload-placement/README.md) | Banking IT. Where each component of a workload runs (AWS, Azure, private cloud or mainframe), with which recovery pattern, and the full recovery time of each business service. A fictional bank policy; six models, of which five are imported. 12 decisions, 53 test cases, a form wizard. |
 
 The examples are tests too: `npm test` runs their test cases and builds their wizards.
 
@@ -291,7 +292,7 @@ both.
 | `.agents/plugins/marketplace.json` | The marketplace file for Codex. It points to `codex-plugin`. |
 | `codex-plugin` | The plugin for Codex and the ChatGPT desktop app: the build of `packages/host-chat` for the last release. It is committed, so that Codex can install it from GitHub. `npm run check:codex-marketplace` checks that it is complete. |
 | `plugin/plugin.json` | The plugin file. It makes the folder `plugin` a Copilot plugin with the extension and the skills. |
-| `examples` | Two worked examples, from banking and from IT. `npm run examples` builds their wizards. They are tests too. |
+| `examples` | Three worked examples, from banking and from IT. `npm run examples` builds their wizards. They are tests too. |
 | `plugin/skills` | The skills of the plugin: one folder with a `SKILL.md` for each skill. `packages/workbench/test/skills.test.ts` checks their examples. |
 | `.github/workflows/ci.yml` | The CI workflow. |
 | `site` | The public web page (Astro). `.github/workflows/pages.yml` publishes it on GitHub Pages, with the zip file of the newest release. See `site/README.md`. |

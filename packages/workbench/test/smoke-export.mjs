@@ -1,9 +1,14 @@
 // The Export dialog in a real browser. Called by smoke.mjs (ONLY=export runs this part alone).
 // It checks the diagram as a picture: the preview, the files that the host writes next to the model, and the
-// picture on the clipboard. And the documentation: the formatted copy, the page for print and Markdown.
+// picture on the clipboard. And the documentation: the formatted copy, the page for print and Markdown, also
+// for a model whose sources link to the web.
 import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// a worked example: its sources link to their pages on the web
+const linkedModel = fileURLToPath(new URL('../../../examples/aws-disaster-recovery/disaster-recovery-plan.dmn', import.meta.url));
 
 export async function exportChecks({ browser, startServer, samples, port, check }) {
   const ws = await mkdtemp(join(tmpdir(), 'dmnwb-export-'));
@@ -141,6 +146,26 @@ export async function exportChecks({ browser, startServer, samples, port, check 
     await page.keyboard.press('Escape');
     await page.waitForTimeout(150);
     check('Escape closes the dialog when the focus is on the page', (await page.locator('.export-dialog').count()) === 0);
+
+    // a model with sources that link to their pages on the web: the host takes a link to an https: address
+    await cp(linkedModel, join(ws, 'models', 'disaster-recovery-plan.dmn'));
+    const example = await post('dev/action/open_file', { path: 'models/disaster-recovery-plan.dmn' });
+    if (example.error) throw new Error('open: ' + example.error);
+    await page.waitForFunction(() => window.__workbench.getState().filePath?.endsWith('disaster-recovery-plan.dmn'));
+    await page.click('[data-export-open]');
+    await page.waitForSelector('.export-dialog');
+    await page.click('[data-export="save-html"]');
+    await page.waitForFunction(() => document.querySelector('[data-export-saved]')?.textContent.includes('disaster-recovery-plan.docs.html'), null, { timeout: 8000 }).catch(() => {});
+    const linkedPage = await readFile(join(ws, 'models', 'disaster-recovery-plan.docs.html'), 'utf8').catch(() => '');
+    const links = linkedPage.match(/<a href="https:\/\/[^"]+">/g) ?? [];
+    check('"Save as HTML file" writes the page of a model whose sources link to the web, with the links',
+      linkedPage.startsWith('<!doctype html>') && links.length >= 10 && links.some(l => l.includes('docs.aws.amazon.com/wellarchitected/')) && !/<script|foreignObject|src=|javascript:/.test(linkedPage),
+      JSON.stringify({ bytes: linkedPage.length, links: links.length, toast: await page.locator('.toast').first().textContent().catch(() => '') }));
+    await page.click('[data-export="save-svg"]');
+    await page.waitForFunction(() => document.querySelector('[data-export-saved]')?.textContent.includes('disaster-recovery-plan.diagram.svg'), null, { timeout: 8000 }).catch(() => {});
+    const linkedSvg = await readFile(join(ws, 'models', 'disaster-recovery-plan.diagram.svg'), 'utf8').catch(() => '');
+    check('"Save as SVG" writes the diagram of that model', linkedSvg.startsWith('<svg') && !/<a[\s>]|href=/.test(linkedSvg), String(linkedSvg.length));
+    await page.keyboard.press('Escape');
     check('the Export dialog reports no errors', errors.length === 0, errors.join(' | '));
   } finally {
     await context.close();

@@ -57,11 +57,26 @@ describe('the content of an export file', () => {
     ]) expect(() => exportBytes('svg', bad), bad).toThrow('runs in a browser');
     const html = (inside: string) => `<!doctype html><html><head><title>x</title></head><body>${inside}</body></html>`;
     for (const bad of [
-      html('<iframe src="https://example.org"></iframe>'), html('<img src="x" onerror="alert(1)">'), html('<a href="https://example.org">x</a>'), html('<form action="/x"><input></form>'),
+      html('<iframe src="https://example.org"></iframe>'), html('<img src="x" onerror="alert(1)">'), html('<form action="/x"><input></form>'),
       html('<p style="background:url(//example.org/x)">x</p>'), html('<style>@import "https://example.org/x.css";</style>'), html('<style>p { background: u/**/rl(x) }</style>'),
       html('<style></style><script>alert(1)</script>'), html('<style><!-- </style><script>alert(1)</script>'), html('<meta http-equiv="refresh" content="0;url=https://example.org">'),
       html('<link rel="stylesheet" href="x.css">'), html('<base href="https://example.org/">'), html('<svg><use href="#x"/></svg>'),
     ]) expect(() => exportBytes('html', bad), bad).toThrow('runs in a browser');
+    // a link: only to an https: address, as a browser reads it, and with no attribute that acts
+    for (const bad of [
+      html('<a href="javascript:alert(1)">x</a>'), html('<a href="jav&#97;script:alert(1)">x</a>'), html('<a href="java&#9;script:alert(1)">x</a>'),
+      html('<a href=" javascript:alert(1)">x</a>'), html('<a href=" https://example.org">x</a>'), html('<a href="https://exa&#10;mple.org">x</a>'),
+      html('<a href="https://example.org/&quot;x">x</a>'), html('<a href="https://example.org/&#0;">x</a>'), html('<a href="https://example.org/&bogus;">x</a>'),
+      html('<a href="http://example.org">x</a>'), html('<a href="//example.org">x</a>'), html('<a href="/x">x</a>'), html('<a href="#x">x</a>'),
+      html('<a href="data:text/html,x">x</a>'), html('<a href="vbscript:x">x</a>'), html('<a href>x</a>'), html('<a href="">x</a>'),
+      html('<a href="https://example.org" onclick="alert(1)">x</a>'), html('<a href="https://example.org" ping="https://example.org/p">x</a>'),
+      html('<a href="https://example.org" download>x</a>'), html('<a href="https://example.org" target="_blank">x</a>'), html('<a xlink:href="https://example.org">x</a>'),
+      html('<a href="https://example.org" style="background:url(https://example.org/x)">x</a>'), html('<a href="https://example.org" href="javascript:alert(1)">x</a>'),
+      html('<p href="https://example.org">x</p>'), html('<svg><path href="https://example.org"/></svg>'), html('<a/href="https://example.org">x</a>'),
+      html("<a href='https://example.org'>x</a>"),
+    ]) expect(() => exportBytes('html', bad), bad).toThrow('runs in a browser');
+    // a picture has no link
+    expect(() => exportBytes('svg', svg('<a href="https://example.org"><text>x</text></a>'))).toThrow('the element <a>');
     // the example of the review: a tag that is not in the plain form
     expect(() => exportBytes('html', '<!doctype html><body/onload=alert(1)>')).toThrow(/not an HTML document|runs in a browser/);
     expect(() => exportBytes('html', '<!doctype html><html><body/onload=alert(1)></html>')).toThrow('runs in a browser');
@@ -73,6 +88,11 @@ describe('the content of an export file', () => {
     expect(exportBytes('svg', '<?xml version="1.0" encoding="UTF-8"?>\n' + picture).length).toBeGreaterThan(picture.length);
     const page = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>Loan &amp; risk</title>\n<style>\n  body { font-family: 'Segoe UI', sans-serif; }\n  @page { margin: 16mm; }\n  @media print { tr { break-inside: avoid; } }\n</style>\n</head>\n<body>\n<h1 style="font-size:26px;margin:0 0 10px">Loan</h1>\n<table style="border-collapse:collapse"><thead><tr><th colspan="2" style="background:#e4eefb">When</th></tr></thead><tbody><tr><td><code style="font-family:Consolas, 'Courier New', monospace">&lt; 5</code><br>javascript: is only a word here, like url(x) and &lt;script&gt;</td></tr></tbody></table>\n<pre>a &amp;&amp; b</pre>\n<div class="diagram">${picture}</div>\n</body>\n</html>\n`;
     expect(exportBytes('html', page).toString('utf8')).toBe(page);
+    // the source of a rule, linked to its page on the web: an https: address, with a query and a fragment
+    const sources = page.replace('<pre>', '<table><tbody><tr><td><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html">REL13-BP02</a></td>'
+      + '<td><a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32018R0389&amp;from=EN#d1e1003-23-1" title="Article 18">Article 18</a></td>'
+      + '<td><a href="HTTPS://example.org/a%20b" style="color:#1c2530" lang="en"><code>x</code></a></td></tr></tbody></table>\n<pre>');
+    expect(exportBytes('html', sources).toString('utf8')).toBe(sources);
   });
   it('knows the names of export files', () => {
     expect(['a.diagram.svg', 'a.DIAGRAM.PNG', 'x/a.docs.html', 'a.docs.md'].every(isExportFile)).toBe(true);
@@ -92,6 +112,18 @@ describe('the export routes', () => {
     // a second export replaces the file
     expect((await post('api/export', { path: 'loan.dmn', kind: 'svg', content: SVG.replace('#fff', '#eee') })).status).toBe(200);
     expect(readFileSync(join(workspace, 'loan.diagram.svg'), 'utf8')).toContain('#eee');
+  });
+  it('write the documentation of a model with a source that links to its web page', async () => {
+    const page = '<!doctype html><html><head><title>Loan</title></head><body><table><tbody><tr><th>Where</th>'
+      + '<td><a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html">REL13-BP02</a></td></tr></tbody></table></body></html>';
+    const saved = await post('api/export', { path: 'loan.dmn', kind: 'html', content: page });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ ok: true, kind: 'html', path: 'loan.docs.html' });
+    expect(readFileSync(join(workspace, 'loan.docs.html'), 'utf8')).toBe(page);
+    const refused = await post('api/export', { path: 'loan.dmn', kind: 'html', content: page.replace('https://docs', 'javascript:alert(1)//docs') });
+    expect(refused.status).toBe(400);
+    expect((await refused.json() as { error: string }).error).toContain('a link that is not to an https: address');
+    expect(readFileSync(join(workspace, 'loan.docs.html'), 'utf8')).toBe(page);
   });
   it('refuse another kind, another place and a model that is not there', async () => {
     expect((await post('api/export', { path: 'loan.dmn', kind: 'exe', content: 'x' })).status).toBe(400);

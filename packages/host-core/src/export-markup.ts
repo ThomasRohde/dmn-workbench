@@ -4,14 +4,26 @@
  * The content is read tag by tag, in a strict form: `<name attr="value">`. Only elements from a short list
  * pass, and no attribute that holds an address or that runs on an event. Whatever is not in this strict form
  * is refused. So the check does not depend on how a browser repairs odd markup: odd markup does not pass.
+ *
+ * One address passes: the `https:` address of a link in an HTML document. The documentation links a source to
+ * its page on the web. A link only opens that page when a person clicks it; it does not load or run anything.
  */
 
-/** The elements of the documentation page and of the diagram. No link, no picture, no frame, no form. */
+/** The elements of the documentation page and of the diagram. No picture, no frame, no form. A link: see `LINK`. */
 const ELEMENTS = new Set([
   'html', 'head', 'meta', 'title', 'style', 'body', 'div', 'span', 'p', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption', 'colgroup', 'col', 'pre', 'code', 'b', 'i', 'em', 'strong', 'sub', 'sup', 'ul', 'ol', 'li',
   'svg', 'g', 'defs', 'marker', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'desc',
 ]);
+/** A link to a web page. Only in an HTML document, only with these attributes, and `href` only with an `https:` address. */
+const LINK = { element: 'a', attributes: new Set(['href', 'title', 'style', 'lang']) };
+/**
+ * A safe web address, as a browser reads it: `https://`, then the address with no space, quote, angle bracket,
+ * backslash or control character. A browser drops such characters and spaces from an address, so
+ * `java&#9;script:` or ` javascript:` could pass a check that took them. Here they do not pass.
+ */
+// eslint-disable-next-line no-control-regex
+const WEB_ADDRESS = /^https:\/\/[^\s"'<>\\`\u0000-\u001F\u007F]+$/i;
 /** Attributes that hold an address, or that make a page load or do something. */
 const REFUSED = new Set(['href', 'xlink:href', 'src', 'srcset', 'srcdoc', 'action', 'formaction', 'data', 'background', 'poster', 'ping', 'http-equiv', 'manifest', 'codebase', 'is', 'from', 'to', 'values', 'attributename']);
 /** Attributes with words for a person. A style rule does not apply to them. */
@@ -58,16 +70,20 @@ export function markupProblem(kind: 'svg' | 'html', content: string): string | n
     if (!tag) return `markup that is not a plain tag: "${content.slice(next, next + 24)}"`;
     const [whole, closing, rawName, attributes] = tag;
     const name = rawName.toLowerCase();
-    if (!ELEMENTS.has(name)) return `the element <${rawName}>`;
+    const link = kind === 'html' && name === LINK.element;
+    if (!ELEMENTS.has(name) && !link) return `the element <${rawName}>`;
     if (first && name !== kind) return kind === 'svg' ? 'not an SVG picture' : 'not an HTML document';
     first = false;
     if (closing && attributes.trim()) return `a closing tag with attributes: </${rawName}>`;
     for (const [, rawAttribute, rawValue = ''] of attributes.matchAll(ATTRIBUTE)) {
       const attribute = rawAttribute.toLowerCase();
-      if (attribute.startsWith('on') || REFUSED.has(attribute)) return `the attribute "${rawAttribute}"`;
+      if (link && !LINK.attributes.has(attribute)) return `the attribute "${rawAttribute}" of a link`;
+      if (attribute.startsWith('on') || (REFUSED.has(attribute) && !(link && attribute === 'href'))) return `the attribute "${rawAttribute}"`;
       const value = decoded(rawValue);
       if (value === null) return `a character reference in the attribute "${rawAttribute}"`;
-      if (attribute === 'xmlns' || attribute.startsWith('xmlns:')) {
+      if (link && attribute === 'href') {
+        if (!WEB_ADDRESS.test(value)) return `a link that is not to an https: address: "${rawValue.slice(0, 40)}"`;
+      } else if (attribute === 'xmlns' || attribute.startsWith('xmlns:')) {
         if (value !== 'http://www.w3.org/2000/svg') return `the namespace "${rawValue.slice(0, 40)}"`;
       } else if (!WORDS.has(attribute) && activeStyle(value)) return `the value of the attribute "${rawAttribute}"`;
     }

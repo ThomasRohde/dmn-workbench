@@ -1,0 +1,3085 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20230324/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" xmlns:dmnwb="https://thomasrohde.github.io/dmn-workbench/ns/1" id="definitions_component_eligibility" name="Component eligibility" namespace="https://example.org/dmn/eu-bank-placement/eligibility">
+  <description>The checks of the request and the candidate test of each component, for the fictional Example EU Bank. Each check is a row of a decision table with a clause of the policy. An invalid or incomplete request gets findings, not an error. The root model imports this model under the name "eligibility".</description>
+  <import id="imp_types" name="types" namespace="https://example.org/dmn/eu-bank-placement/types" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="placement-types.dmn"/>
+  <import id="imp_catalogue" name="catalogue" namespace="https://example.org/dmn/eu-bank-placement/catalogue" importType="https://www.omg.org/spec/DMN/20240513/MODEL/" locationURI="platform-catalogue.dmn"/>
+  <knowledgeSource id="ks_policy" name="Example EU Bank placement policy (fictional)">
+    <description>Example EU Bank, "Workload placement and recovery policy", version EXAMPLE-EU-BANK-1.0 of 8 December 2026. The bank and the policy are fictional. Every number, placement restriction, platform approval, pattern qualification and cost is invented for this example. See fictional-bank-policy.md and clause-list.md next to the model.</description>
+    <extensionElements>
+      <dmnwb:document version="EXAMPLE-EU-BANK-1.0, 8 December 2026"/>
+    </extensionElements>
+  </knowledgeSource>
+  <businessKnowledgeModel id="bkm_missing" name="Missing values">
+    <description>Source: FP-VAL-01
+The names of the mandatory fields of a record that have no value. A text field with an empty text has no value too.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_missing" name="Missing values" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_missing">
+      <formalParameter id="p_bkm_missing_record" name="record"/>
+      <formalParameter id="p_bkm_missing_textFields" name="textFields" typeRef="types.tIds"/>
+      <formalParameter id="p_bkm_missing_otherFields" name="otherFields" typeRef="types.tIds"/>
+      <literalExpression id="lit_1" typeRef="types.tIds">
+        <text>if record = null then concatenate(textFields, otherFields) else concatenate(textFields[get value(record, item) = null or get value(record, item) = ""], otherFields[get value(record, item) = null])</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_missing_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_identifier" name="Valid identifier">
+    <description>Source: FP-VAL-01
+True when an ID starts with an ASCII letter and has only ASCII letters, digits, hyphens and underscores. IDs are case-sensitive.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_identifier" name="Valid identifier" typeRef="boolean"/>
+    <encapsulatedLogic id="fn_bkm_identifier">
+      <formalParameter id="p_bkm_identifier_value" name="value" typeRef="string"/>
+      <literalExpression id="lit_2" typeRef="boolean">
+        <text>if value = null then false else matches(value, "^[A-Za-z][A-Za-z0-9_-]*$")</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_identifier_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_whole" name="Whole number in range">
+    <description>Source: FP-VAL-01
+True when a value is a whole number from "low" to "high". With no "high", there is no upper limit. The model does not round a value.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_whole" name="Whole number in range" typeRef="boolean"/>
+    <encapsulatedLogic id="fn_bkm_whole">
+      <formalParameter id="p_bkm_whole_value" name="value" typeRef="number"/>
+      <formalParameter id="p_bkm_whole_low" name="low" typeRef="number"/>
+      <formalParameter id="p_bkm_whole_high" name="high" typeRef="number"/>
+      <literalExpression id="lit_3" typeRef="boolean">
+        <text>if value = null then false else value = floor(value) and value &gt;= low and (high = null or value &lt;= high)</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_whole_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_value_text" name="Value text">
+    <description>Source: FP-OUT-01
+A value as text for a message, or "no value".</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-OUT-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_value_text" name="Value text" typeRef="string"/>
+    <encapsulatedLogic id="fn_bkm_value_text">
+      <formalParameter id="p_bkm_value_text_value" name="value"/>
+      <literalExpression id="lit_4" typeRef="string">
+        <text>if value = null then "no value" else string(value)</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_value_text_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_workload_facts" name="Workload facts">
+    <description>Source: FP-VAL-01
+The facts that the checks of the workload need.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_workload_facts" name="Workload facts"/>
+    <encapsulatedLogic id="fn_bkm_workload_facts">
+      <formalParameter id="p_bkm_workload_facts_workload" name="workload" typeRef="types.tWorkload"/>
+      <literalExpression id="lit_5">
+        <text>{
+  id: if workload.id = null then "(request)" else workload.id,
+  missing: Missing values(workload, ["id", "name"], ["changeType", "placementMode"]),
+  validId: workload.id = null or Valid identifier(workload.id),
+  knownValues: (workload.changeType = null or list contains(["NEW", "CHANGE"], workload.changeType)) and (workload.placementMode = null or list contains(["SINGLE_PLATFORM", "HYBRID_ALLOWED"], workload.placementMode))
+}</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_workload_facts_1">
+      <requiredKnowledge href="#bkm_missing"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_workload_facts_2">
+      <requiredKnowledge href="#bkm_identifier"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_workload_facts_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_workload_checks" name="Workload checks">
+    <description>Source: FP-VAL-01
+The checks of the workload. Each rule that matches gives one finding.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_workload_checks_1" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_workload_checks_2" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_workload_checks_3" clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_workload_checks" name="Workload checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_workload_checks">
+      <formalParameter id="p_bkm_workload_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_workload_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_workload_checks_1" label="Information missing">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.missing) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_workload_checks_2" label="Valid ID">
+          <inputExpression typeRef="boolean">
+            <text>facts.validId</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_workload_checks_3" label="Known values">
+          <inputExpression typeRef="boolean">
+            <text>facts.knownValues</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_workload_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_workload_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_workload_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_workload_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_workload_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_workload_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_workload_checks_1">
+          <inputEntry id="c_bkm_workload_checks_1_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o5">
+            <text>"The workload has no value for: " + string join(facts.missing, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_1_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Each mandatory field of the workload needs a value.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_workload_checks_2">
+          <inputEntry id="c_bkm_workload_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o1">
+            <text>"INVALID_IDENTIFIER"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o5">
+            <text>"The workload ID " + facts.id + " must start with a letter and use only letters, digits, hyphens and underscores."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_2_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: An ID starts with a letter and has only letters, digits, hyphens and underscores.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_workload_checks_3">
+          <inputEntry id="c_bkm_workload_checks_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_workload_checks_3_i3">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o1">
+            <text>"INVALID_ENUM_VALUE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o5">
+            <text>"The workload has a change type or a placement mode that the policy does not know."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_workload_checks_3_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A value that the policy does not know is invalid.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_workload_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_service_facts" name="Service facts">
+    <description>Source: FP-VAL-01
+The facts that the checks of one business service need. "scope" is the minimum service scope of the service.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_service_facts" name="Service facts"/>
+    <encapsulatedLogic id="fn_bkm_service_facts">
+      <formalParameter id="p_bkm_service_facts_service" name="service" typeRef="types.tBusinessService"/>
+      <formalParameter id="p_bkm_service_facts_components" name="components" typeRef="types.tComponents"/>
+      <formalParameter id="p_bkm_service_facts_scope" name="scope" typeRef="types.tIds"/>
+      <context id="ctx_bkm_service_facts">
+        <contextEntry id="ce_bkm_service_facts_1">
+          <variable id="cv_bkm_service_facts_1" name="scenarios" typeRef="types.tScenarios"/>
+          <literalExpression id="lit_6">
+            <text>if service.requiredScenarios = null then [] else service.requiredScenarios</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_2">
+          <variable id="cv_bkm_service_facts_2" name="roots" typeRef="types.tIds"/>
+          <literalExpression id="lit_7">
+            <text>if service.requiredComponentIds = null then [] else service.requiredComponentIds</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_3">
+          <variable id="cv_bkm_service_facts_3" name="classifications"/>
+          <literalExpression id="lit_8">
+            <text>[service.supportsResolutionCriticalFunction, service.supportsDoraCriticalOrImportantFunction, service.requiredForMvb]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_4">
+          <variable id="cv_bkm_service_facts_4" name="missing" typeRef="types.tIds"/>
+          <literalExpression id="lit_9">
+            <text>concatenate(Missing values(service, ["id", "name", "functionRef", "classificationEvidenceRef", "biaEvidenceRef", "minimumServiceDescription"], ["supportsResolutionCriticalFunction", "supportsDoraCriticalOrImportantFunction", "requiredForMvb", "maxTolerableDisruptionMinutes", "safetyMarginMinutes", "maxDataLossMinutes", "minimumCapacityPercent", "requiredScenarios", "requiredComponentIds", "consistencyMode"]), (if service.requiredScenarios != null and count(scenarios) = 0 then ["requiredScenarios"] else []), (if service.requiredComponentIds != null and count(roots) = 0 then ["requiredComponentIds"] else []))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_5">
+          <variable id="cv_bkm_service_facts_5" name="knownValues" typeRef="boolean"/>
+          <literalExpression id="lit_10">
+            <text>(every v in classifications satisfies v = null or list contains(["YES", "NO", "UNKNOWN"], v)) and (service.consistencyMode = null or list contains(["SINGLE_DURABLE_STORE", "RECONCILED_STORES", "ATOMIC_MULTI_STORE"], service.consistencyMode)) and (every s in scenarios satisfies list contains(["LOCAL_FAILURE", "AREA_LOSS", "PROVIDER_OUTAGE", "CYBER_CORRUPTION"], s))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_6">
+          <variable id="cv_bkm_service_facts_6" name="validNumbers" typeRef="boolean"/>
+          <literalExpression id="lit_11">
+            <text>(service.maxTolerableDisruptionMinutes = null or Whole number in range(service.maxTolerableDisruptionMinutes, 1, null)) and (service.safetyMarginMinutes = null or Whole number in range(service.safetyMarginMinutes, 1, null)) and (service.maxTolerableDisruptionMinutes = null or service.safetyMarginMinutes = null or service.safetyMarginMinutes &lt; service.maxTolerableDisruptionMinutes) and (service.maxDataLossMinutes = null or Whole number in range(service.maxDataLossMinutes, 0, null)) and (service.minimumCapacityPercent = null or Whole number in range(service.minimumCapacityPercent, 1, 100))</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_service_facts_result">
+          <literalExpression id="lit_12">
+            <text>{
+  id: if service.id = null then "(no ID)" else service.id,
+  missing: missing,
+  validId: service.id = null or Valid identifier(service.id),
+  knownValues: knownValues,
+  unknownClassification: list contains(classifications, "UNKNOWN"),
+  brrdWithoutDora: service.supportsResolutionCriticalFunction = "YES" and service.supportsDoraCriticalOrImportantFunction = "NO",
+  validNumbers: validNumbers,
+  numbers: "BIA limit " + Value text(service.maxTolerableDisruptionMinutes) + ", safety margin " + Value text(service.safetyMarginMinutes) + ", data loss " + Value text(service.maxDataLossMinutes) + " and capacity " + Value text(service.minimumCapacityPercent),
+  duplicateScenarios: count(distinct values(scenarios)) &lt; count(scenarios),
+  unsupportedScenarios: distinct values(scenarios[item = "PROVIDER_OUTAGE" or item = "CYBER_CORRUPTION"]),
+  unknownComponents: roots[item != null and not(list contains(components.id, item))],
+  consistencyMode: service.consistencyMode,
+  durableInScope: count(components[list contains(scope, item.id) and item.stateKind = "DURABLE"])
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_service_facts_1">
+      <requiredKnowledge href="#bkm_missing"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_service_facts_2">
+      <requiredKnowledge href="#bkm_identifier"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_service_facts_3">
+      <requiredKnowledge href="#bkm_whole"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_service_facts_4">
+      <requiredKnowledge href="#bkm_value_text"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_service_facts_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_service_checks" name="Service checks">
+    <description>Source: FP-VAL-01
+Source: FP-VAL-02
+Source: FP-VAL-03
+The checks of one business service. Each rule that matches gives one finding. The status of a finding decides the status of the result (FP-OUT-01).</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-02" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_1" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_2" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_3" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_4" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_5" clause="FP-VAL-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_6" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_7" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_8" clause="FP-SCN-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_9" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_10" clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_service_checks_11" clause="FP-REC-07" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_service_checks" name="Service checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_service_checks">
+      <formalParameter id="p_bkm_service_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_service_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_service_checks_1" label="Information missing">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.missing) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_2" label="Valid ID">
+          <inputExpression typeRef="boolean">
+            <text>facts.validId</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_3" label="Known values">
+          <inputExpression typeRef="boolean">
+            <text>facts.knownValues</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_4" label="A classification is UNKNOWN">
+          <inputExpression typeRef="boolean">
+            <text>facts.unknownClassification</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_5" label="BRRD YES, DORA NO">
+          <inputExpression typeRef="boolean">
+            <text>facts.brrdWithoutDora</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_6" label="Valid BIA numbers">
+          <inputExpression typeRef="boolean">
+            <text>facts.validNumbers</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_7" label="A scenario two times">
+          <inputExpression typeRef="boolean">
+            <text>facts.duplicateScenarios</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_8" label="Scenario outside the catalogue">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.unsupportedScenarios) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_9" label="Unknown component">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.unknownComponents) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_10" label="Consistency mode">
+          <inputExpression typeRef="types.tConsistencyMode">
+            <text>facts.consistencyMode</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_service_checks_11" label="Durable components in scope">
+          <inputExpression typeRef="number">
+            <text>facts.durableInScope</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_service_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_service_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_service_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_service_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_service_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_service_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_service_checks_1">
+          <inputEntry id="c_bkm_service_checks_1_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_1_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o5">
+            <text>"Service " + facts.id + " has no value for: " + string join(facts.missing, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_1_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Each mandatory field of a service needs a value.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_2">
+          <inputEntry id="c_bkm_service_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_2_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o1">
+            <text>"INVALID_IDENTIFIER"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o5">
+            <text>"The service ID " + facts.id + " must start with a letter and use only letters, digits, hyphens and underscores."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_2_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: An ID starts with a letter and has only letters, digits, hyphens and underscores.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_3">
+          <inputEntry id="c_bkm_service_checks_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i3">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_3_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o1">
+            <text>"INVALID_ENUM_VALUE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o5">
+            <text>"Service " + facts.id + " has a classification, a consistency mode or a scenario that the policy does not know."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_3_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A value that the policy does not know is invalid.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_4">
+          <inputEntry id="c_bkm_service_checks_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i4">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_4_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o1">
+            <text>"CLASSIFICATION_INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o5">
+            <text>"Service " + facts.id + " has a classification of UNKNOWN. Give the approved assessment: the model never reads UNKNOWN as NO."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_4_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: UNKNOWN is information that is still needed, never a default to an ordinary service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_5">
+          <inputEntry id="c_bkm_service_checks_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i5">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_5_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o1">
+            <text>"CLASSIFICATION_CONFLICT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o5">
+            <text>"Service " + facts.id + " supports a resolution critical function (BRRD) but not a critical or important function (DORA). DORA includes BRRD critical functions, so the two assessments disagree. The model does not repair this."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_5_o6">
+            <text>["FP-VAL-02"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-02: BRRD YES with DORA NO is inconsistent (DORA recital 70). The reverse is valid.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_6">
+          <inputEntry id="c_bkm_service_checks_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i6">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_6_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o1">
+            <text>"INVALID_BUSINESS_REQUIREMENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o5">
+            <text>"Service " + facts.id + " has " + facts.numbers + ". The BIA limit and the safety margin must be whole minutes above 0, with the margin below the limit. Data loss is a whole number of minutes, 0 or more. Capacity is a whole percentage from 1 to 100."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_6_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: The BIA numbers must be whole numbers in their ranges, and the safety margin below the BIA limit.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_7">
+          <inputEntry id="c_bkm_service_checks_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i7">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_7_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o1">
+            <text>"DUPLICATE_SCENARIO"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o5">
+            <text>"Service " + facts.id + " names a scenario more than one time."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_7_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Each scenario is given one time only.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_8">
+          <inputEntry id="c_bkm_service_checks_8_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i8">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_8_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o1">
+            <text>"UNSUPPORTED_FAILURE_SCENARIO"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o2">
+            <text>"UNSUPPORTED_REQUIREMENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o5">
+            <text>"Service " + facts.id + " asks for " + string join(facts.unsupportedScenarios, " and ") + ". The automated catalogue covers local failure and area loss only."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_8_o6">
+            <text>["FP-SCN-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-SCN-01: Provider outage and cyber corruption are not in the automated catalogue. The model does not treat them as area loss.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_9">
+          <inputEntry id="c_bkm_service_checks_9_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i9">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_9_i11">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o1">
+            <text>"UNKNOWN_COMPONENT_REFERENCE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o5">
+            <text>"Service " + facts.id + " names components that the request does not have: " + string join(facts.unknownComponents, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_9_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A required component must be a component of the request.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_10">
+          <inputEntry id="c_bkm_service_checks_10_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i10">
+            <text>"SINGLE_DURABLE_STORE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_10_i11">
+            <text>&gt; 1</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o1">
+            <text>"MULTIPLE_DURABLE_STORES_REQUIRE_CONSISTENCY_MODE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o5">
+            <text>"Service " + facts.id + " has " + string(facts.durableInScope) + " durable components in its scope, but its consistency mode is SINGLE_DURABLE_STORE. Use RECONCILED_STORES, with approved reconciliation."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_10_o6">
+            <text>["FP-VAL-03"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-03: SINGLE_DURABLE_STORE allows at most one durable component in the scope.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_service_checks_11">
+          <inputEntry id="c_bkm_service_checks_11_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i10">
+            <text>"ATOMIC_MULTI_STORE"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_service_checks_11_i11">
+            <text>&gt; 1</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o1">
+            <text>"ATOMIC_MULTI_STORE_UNSUPPORTED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o2">
+            <text>"UNSUPPORTED_REQUIREMENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o5">
+            <text>"Service " + facts.id + " asks for atomic consistency across " + string(facts.durableInScope) + " durable stores. The catalogue has no qualified atomic recovery across stores."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_service_checks_11_o6">
+            <text>["FP-REC-07"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-07: The highest RPO of the stores is no proof of consistent transactions across stores. Version 1 has no atomic multi-store recovery.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_service_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_component_facts" name="Component facts">
+    <description>Source: FP-VAL-01
+The facts that the checks of one component need. "scopes" are the minimum service scopes of all services.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_component_facts" name="Component facts"/>
+    <encapsulatedLogic id="fn_bkm_component_facts">
+      <formalParameter id="p_bkm_component_facts_component" name="component" typeRef="types.tComponent"/>
+      <formalParameter id="p_bkm_component_facts_scopes" name="scopes" typeRef="types.tServiceScopes"/>
+      <context id="ctx_bkm_component_facts">
+        <contextEntry id="ce_bkm_component_facts_1">
+          <variable id="cv_bkm_component_facts_1" name="envelope"/>
+          <literalExpression id="lit_13">
+            <text>catalogue.Qualification envelope()</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_facts_2">
+          <variable id="cv_bkm_component_facts_2" name="knownPattern" typeRef="boolean"/>
+          <literalExpression id="lit_14">
+            <text>component.currentPatternId != null and list contains(catalogue.Pattern ids(), component.currentPatternId)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_facts_3">
+          <variable id="cv_bkm_component_facts_3" name="patternPlatform" typeRef="types.tPlatform"/>
+          <literalExpression id="lit_15">
+            <text>if knownPattern then catalogue.Pattern(component.currentPatternId).platform else null</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_facts_4">
+          <variable id="cv_bkm_component_facts_4" name="existing" typeRef="boolean"/>
+          <literalExpression id="lit_16">
+            <text>list contains(["MOVABLE", "PLATFORM_FIXED", "PATTERN_FIXED"], component.changePermission)</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_component_facts_result">
+          <literalExpression id="lit_17">
+            <text>{
+  id: if component.id = null then "(no ID)" else component.id,
+  missing: Missing values(component, ["id", "name"], ["runtime", "stateKind", "hostingBoundary", "changePermission", "recoveryWave", "dataGiB", "peakOpsPerSecond"]),
+  validId: component.id = null or Valid identifier(component.id),
+  knownValues: (component.runtime = null or list contains(["PORTABLE_CONTAINER", "WINDOWS_VM", "AWS_SERVERLESS", "AZURE_ANALYTICS", "ZOS_CICS_DB2"], component.runtime)) and (component.stateKind = null or list contains(["STATELESS", "DURABLE"], component.stateKind)) and (component.hostingBoundary = null or list contains(["EU_APPROVED", "BANK_OWNED"], component.hostingBoundary)) and (component.changePermission = null or list contains(["NEW", "MOVABLE", "PLATFORM_FIXED", "PATTERN_FIXED"], component.changePermission)) and (component.currentPlatform = null or list contains(["AWS", "AZURE", "PRIVATE", "MAINFRAME"], component.currentPlatform)) and (component.currentPatternId = null or knownPattern),
+  validWave: component.recoveryWave = null or Whole number in range(component.recoveryWave, 1, 6),
+  wave: Value text(component.recoveryWave),
+  validEnvelope: (component.dataGiB = null or Whole number in range(component.dataGiB, 0, null)) and (component.peakOpsPerSecond = null or Whole number in range(component.peakOpsPerSecond, 1, null)) and not(component.stateKind = "STATELESS" and component.dataGiB != null and component.dataGiB &gt; 0),
+  withinQualification: (component.dataGiB = null or component.dataGiB &lt;= envelope.maxDataGiB) and (component.peakOpsPerSecond = null or component.peakOpsPerSecond &lt;= envelope.maxPeakOpsPerSecond),
+  size: Value text(component.dataGiB) + " GiB of data and a peak load of " + Value text(component.peakOpsPerSecond) + " operations a second",
+  validPlacement: if component.changePermission = "NEW" then component.currentPlatform = null and component.currentPatternId = null else if existing then component.currentPlatform != null and component.currentPatternId != null and patternPlatform = component.currentPlatform else true,
+  placement: "change permission " + Value text(component.changePermission) + ", current platform " + Value text(component.currentPlatform) + " and current pattern " + Value text(component.currentPatternId),
+  assigned: some s in scopes satisfies list contains(s.componentIds, component.id)
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_component_facts_1">
+      <requiredKnowledge href="#bkm_missing"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_2">
+      <requiredKnowledge href="#bkm_identifier"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_3">
+      <requiredKnowledge href="#bkm_whole"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_4">
+      <requiredKnowledge href="#bkm_value_text"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_5">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_pattern"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_6">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_pattern_ids"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_component_facts_7">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_envelope"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_component_facts_8">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_component_checks" name="Component checks">
+    <description>Source: FP-VAL-01
+Source: FP-VAL-03
+The checks of one component. Each rule that matches gives one finding.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_1" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_2" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_3" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_4" clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_5" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_6" clause="FP-CAT-18" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_7" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_component_checks_8" clause="FP-VAL-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_component_checks" name="Component checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_component_checks">
+      <formalParameter id="p_bkm_component_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_component_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_component_checks_1" label="Information missing">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.missing) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_2" label="Valid ID">
+          <inputExpression typeRef="boolean">
+            <text>facts.validId</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_3" label="Known values">
+          <inputExpression typeRef="boolean">
+            <text>facts.knownValues</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_4" label="Valid recovery wave">
+          <inputExpression typeRef="boolean">
+            <text>facts.validWave</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_5" label="Valid size and load">
+          <inputExpression typeRef="boolean">
+            <text>facts.validEnvelope</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_6" label="Within the catalogue envelope">
+          <inputExpression typeRef="boolean">
+            <text>facts.withinQualification</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_7" label="Valid current placement">
+          <inputExpression typeRef="boolean">
+            <text>facts.validPlacement</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_component_checks_8" label="In a service scope">
+          <inputExpression typeRef="boolean">
+            <text>facts.assigned</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_component_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_component_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_component_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_component_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_component_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_component_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_component_checks_1">
+          <inputEntry id="c_bkm_component_checks_1_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_1_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o5">
+            <text>"Component " + facts.id + " has no value for: " + string join(facts.missing, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_1_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Each mandatory field of a component needs a value.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_2">
+          <inputEntry id="c_bkm_component_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_2_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o1">
+            <text>"INVALID_IDENTIFIER"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o5">
+            <text>"The component ID " + facts.id + " must start with a letter and use only letters, digits, hyphens and underscores."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_2_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: An ID starts with a letter and has only letters, digits, hyphens and underscores.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_3">
+          <inputEntry id="c_bkm_component_checks_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i3">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_3_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o1">
+            <text>"INVALID_ENUM_VALUE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o5">
+            <text>"Component " + facts.id + " has a runtime, state kind, hosting boundary, change permission, platform or pattern that the policy does not know."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_3_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A value that the policy does not know is invalid.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_4">
+          <inputEntry id="c_bkm_component_checks_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i4">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_4_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o1">
+            <text>"INVALID_RECOVERY_WAVE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o5">
+            <text>"Component " + facts.id + " has recovery wave " + facts.wave + ". A wave is a whole number from 1 to 6."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_4_o6">
+            <text>["FP-VAL-03"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-03: A recovery wave is a whole number from 1 to 6.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_5">
+          <inputEntry id="c_bkm_component_checks_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i5">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_5_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o1">
+            <text>"INVALID_COMPONENT_ENVELOPE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o5">
+            <text>"Component " + facts.id + " has " + facts.size + ". Data is a whole number of GiB, 0 or more, and 0 for a stateless component. The peak load is a whole number above 0."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_5_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Data size and peak load must be whole numbers in their ranges. A stateless component has no data.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_6">
+          <inputEntry id="c_bkm_component_checks_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i6">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_6_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o1">
+            <text>"COMPONENT_ENVELOPE_EXCEEDED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o2">
+            <text>"UNSUPPORTED_REQUIREMENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o5">
+            <text>"Component " + facts.id + " has " + facts.size + ". The catalogue is qualified up to 1000 GiB and 1000 operations a second. The model does not extrapolate."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_6_o6">
+            <text>["FP-CAT-18"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-18: Above the qualification envelope the catalogue values do not apply.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_7">
+          <inputEntry id="c_bkm_component_checks_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i7">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_7_i8">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o1">
+            <text>"INVALID_CURRENT_PLACEMENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o5">
+            <text>"Component " + facts.id + " has " + facts.placement + ". A new component has no current platform or pattern. An existing component has both, and the pattern belongs to the platform."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_7_o6">
+            <text>["FP-PLAN-03"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: The current placement must agree with the change permission.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_component_checks_8">
+          <inputEntry id="c_bkm_component_checks_8_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_component_checks_8_i8">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o1">
+            <text>"UNASSIGNED_COMPONENT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o5">
+            <text>"Component " + facts.id + " is in the minimum service of no business service. Add a service for it: the model gives no default requirements."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_component_checks_8_o6">
+            <text>["FP-VAL-03"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-03: Each component must be in the scope of at least one service.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_component_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_dependency_facts" name="Dependency facts">
+    <description>Source: FP-VAL-01
+The facts that the checks of one dependency need.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_dependency_facts" name="Dependency facts"/>
+    <encapsulatedLogic id="fn_bkm_dependency_facts">
+      <formalParameter id="p_bkm_dependency_facts_dependency" name="dependency" typeRef="types.tDependency"/>
+      <formalParameter id="p_bkm_dependency_facts_components" name="components" typeRef="types.tComponents"/>
+      <context id="ctx_bkm_dependency_facts">
+        <contextEntry id="ce_bkm_dependency_facts_1">
+          <variable id="cv_bkm_dependency_facts_1" name="consumer" typeRef="types.tComponents"/>
+          <literalExpression id="lit_18">
+            <text>components[item.id = dependency.consumerId]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_dependency_facts_2">
+          <variable id="cv_bkm_dependency_facts_2" name="supplier" typeRef="types.tComponents"/>
+          <literalExpression id="lit_19">
+            <text>components[item.id = dependency.supplierId]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_dependency_facts_3">
+          <variable id="cv_bkm_dependency_facts_3" name="consumerWave" typeRef="number"/>
+          <literalExpression id="lit_20">
+            <text>if count(consumer) = 1 then consumer[1].recoveryWave else null</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_dependency_facts_4">
+          <variable id="cv_bkm_dependency_facts_4" name="supplierWave" typeRef="number"/>
+          <literalExpression id="lit_21">
+            <text>if count(supplier) = 1 then supplier[1].recoveryWave else null</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_dependency_facts_result">
+          <literalExpression id="lit_22">
+            <text>{
+  id: if dependency.id = null then "(no ID)" else dependency.id,
+  missing: Missing values(dependency, ["id", "consumerId", "supplierId"], ["hard", "recoveryPredecessor", "interaction"]),
+  validId: dependency.id = null or Valid identifier(dependency.id),
+  unknownReference: (dependency.consumerId != null and count(consumer) = 0) or (dependency.supplierId != null and count(supplier) = 0),
+  ends: "consumer " + Value text(dependency.consumerId) + " and supplier " + Value text(dependency.supplierId),
+  selfDependency: dependency.consumerId != null and dependency.consumerId = dependency.supplierId,
+  knownInteraction: dependency.interaction = null or list contains(["SYNC_API", "ASYNC_EVENT"], dependency.interaction),
+  validLatency: if dependency.interaction = "SYNC_API" then Whole number in range(dependency.maxLatencyMs, 1, null) else if dependency.interaction = "ASYNC_EVENT" then dependency.maxLatencyMs = null else true,
+  latency: Value text(dependency.interaction) + " with a bound of " + Value text(dependency.maxLatencyMs) + " ms",
+  validPredecessor: if dependency.recoveryPredecessor = true then dependency.hard = true and (supplierWave = null or consumerWave = null or supplierWave &lt; consumerWave) else true,
+  predecessor: if dependency.hard = true then "the supplier is in wave " + Value text(supplierWave) + " and the consumer in wave " + Value text(consumerWave) + ". A recovery predecessor must be in an earlier wave" else "the dependency is not hard. Only a hard dependency can be a recovery predecessor"
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_dependency_facts_1">
+      <requiredKnowledge href="#bkm_missing"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_dependency_facts_2">
+      <requiredKnowledge href="#bkm_identifier"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_dependency_facts_3">
+      <requiredKnowledge href="#bkm_whole"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_dependency_facts_4">
+      <requiredKnowledge href="#bkm_value_text"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_dependency_facts_5">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_dependency_checks" name="Dependency checks">
+    <description>Source: FP-VAL-01
+Source: FP-VAL-03
+The checks of one dependency. Each rule that matches gives one finding. A runtime cycle of hard dependencies is permitted; a recovery predecessor must always be in a strictly earlier wave, so a cycle of recovery predecessors is not possible.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-VAL-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_1" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_2" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_3" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_4" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_5" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_6" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_dependency_checks_7" clause="FP-VAL-03" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_dependency_checks" name="Dependency checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_dependency_checks">
+      <formalParameter id="p_bkm_dependency_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_dependency_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_dependency_checks_1" label="Information missing">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.missing) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_2" label="Valid ID">
+          <inputExpression typeRef="boolean">
+            <text>facts.validId</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_3" label="Unknown component">
+          <inputExpression typeRef="boolean">
+            <text>facts.unknownReference</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_4" label="Depends on itself">
+          <inputExpression typeRef="boolean">
+            <text>facts.selfDependency</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_5" label="Known interaction">
+          <inputExpression typeRef="boolean">
+            <text>facts.knownInteraction</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_6" label="Valid latency bound">
+          <inputExpression typeRef="boolean">
+            <text>facts.validLatency</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_dependency_checks_7" label="Valid recovery predecessor">
+          <inputExpression typeRef="boolean">
+            <text>facts.validPredecessor</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_dependency_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_dependency_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_dependency_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_dependency_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_dependency_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_dependency_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_dependency_checks_1">
+          <inputEntry id="c_bkm_dependency_checks_1_i1">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_1_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o5">
+            <text>"Dependency " + facts.id + " has no value for: " + string join(facts.missing, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_1_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: Each mandatory field of a dependency needs a value.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_2">
+          <inputEntry id="c_bkm_dependency_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_2_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o1">
+            <text>"INVALID_IDENTIFIER"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o5">
+            <text>"The dependency ID " + facts.id + " must start with a letter and use only letters, digits, hyphens and underscores."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_2_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: An ID starts with a letter and has only letters, digits, hyphens and underscores.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_3">
+          <inputEntry id="c_bkm_dependency_checks_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i3">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_3_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o1">
+            <text>"UNKNOWN_COMPONENT_REFERENCE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o5">
+            <text>"Dependency " + facts.id + " has " + facts.ends + ", but the request has no such component."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_3_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: The consumer and the supplier must be components of the request.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_4">
+          <inputEntry id="c_bkm_dependency_checks_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i4">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_4_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o1">
+            <text>"SELF_DEPENDENCY"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o5">
+            <text>"Dependency " + facts.id + " has the same component as consumer and supplier."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_4_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A component cannot depend on itself.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_5">
+          <inputEntry id="c_bkm_dependency_checks_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i5">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_5_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o1">
+            <text>"INVALID_ENUM_VALUE"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o5">
+            <text>"Dependency " + facts.id + " has an interaction that the policy does not know."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_5_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A value that the policy does not know is invalid.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_6">
+          <inputEntry id="c_bkm_dependency_checks_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i6">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_6_i7">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o1">
+            <text>"INVALID_LATENCY"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o5">
+            <text>"Dependency " + facts.id + " is " + facts.latency + ". A synchronous API needs a whole number of milliseconds above 0. An asynchronous event has no bound."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_6_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A synchronous API has a latency bound; an asynchronous event has none.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_dependency_checks_7">
+          <inputEntry id="c_bkm_dependency_checks_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_dependency_checks_7_i7">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o1">
+            <text>"INVALID_RECOVERY_PREDECESSOR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o5">
+            <text>"Dependency " + facts.id + ": " + facts.predecessor + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_dependency_checks_7_o6">
+            <text>["FP-VAL-03"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-03: A recovery predecessor is a hard dependency whose supplier is in a strictly earlier wave.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_dependency_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_request_facts" name="Request facts">
+    <description>Source: FP-VAL-01
+Source: FP-PLAN-02
+The facts of the request as a whole: the size of the lists, IDs that are used two times, and the evidence reference.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_request_facts" name="Request facts"/>
+    <encapsulatedLogic id="fn_bkm_request_facts">
+      <formalParameter id="p_bkm_request_facts_workload" name="workload" typeRef="types.tWorkload"/>
+      <formalParameter id="p_bkm_request_facts_services" name="services" typeRef="types.tBusinessServices"/>
+      <formalParameter id="p_bkm_request_facts_components" name="components" typeRef="types.tComponents"/>
+      <formalParameter id="p_bkm_request_facts_dependencies" name="dependencies" typeRef="types.tDependencies"/>
+      <formalParameter id="p_bkm_request_facts_assurance" name="assurance" typeRef="types.tAssurance"/>
+      <context id="ctx_bkm_request_facts">
+        <contextEntry id="ce_bkm_request_facts_1">
+          <variable id="cv_bkm_request_facts_1" name="serviceIds" typeRef="types.tIds"/>
+          <literalExpression id="lit_23">
+            <text>services.id[item != null]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_request_facts_2">
+          <variable id="cv_bkm_request_facts_2" name="componentIds" typeRef="types.tIds"/>
+          <literalExpression id="lit_24">
+            <text>components.id[item != null]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_request_facts_3">
+          <variable id="cv_bkm_request_facts_3" name="dependencyIds" typeRef="types.tIds"/>
+          <literalExpression id="lit_25">
+            <text>dependencies.id[item != null]</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_request_facts_result">
+          <literalExpression id="lit_26">
+            <text>{
+  id: if workload.id = null then "(request)" else workload.id,
+  serviceCount: count(services),
+  componentCount: count(components),
+  dependencyCount: count(dependencies),
+  duplicateIds: distinct values((for x in concatenate(serviceIds, componentIds, dependencyIds) return if count(serviceIds[item = x]) &gt; 1 or count(componentIds[item = x]) &gt; 1 or count(dependencyIds[item = x]) &gt; 1 then x else null)[item != null]),
+  evidenceMissing: assurance = null or assurance.evidenceRef = null or assurance.evidenceRef = ""
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_request_facts_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_request_checks" name="Request checks">
+    <description>Source: FP-VAL-01
+Source: FP-PLAN-02
+The checks of the request as a whole. The size limits are the bounds of this teaching model: a larger request is not proven to be infeasible.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_1" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_2" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_3" clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_4" clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_5" clause="FP-PLAN-02" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_6" clause="FP-VAL-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_request_checks_7" clause="FP-VAL-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_request_checks" name="Request checks" typeRef="types.tFindings"/>
+    <encapsulatedLogic id="fn_bkm_request_checks">
+      <formalParameter id="p_bkm_request_checks_facts" name="facts"/>
+      <decisionTable id="table_bkm_request_checks" hitPolicy="COLLECT">
+        <input id="in_bkm_request_checks_1" label="Services">
+          <inputExpression typeRef="number">
+            <text>facts.serviceCount</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_request_checks_2" label="Components">
+          <inputExpression typeRef="number">
+            <text>facts.componentCount</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_request_checks_3" label="Dependencies">
+          <inputExpression typeRef="number">
+            <text>facts.dependencyCount</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_request_checks_4" label="An ID two times">
+          <inputExpression typeRef="boolean">
+            <text>count(facts.duplicateIds) &gt; 0</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_request_checks_5" label="No evidence reference">
+          <inputExpression typeRef="boolean">
+            <text>facts.evidenceMissing</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_request_checks_1" name="code" typeRef="string"/>
+        <output id="out_bkm_request_checks_2" name="status" typeRef="types.tStatus"/>
+        <output id="out_bkm_request_checks_3" name="severity" typeRef="types.tSeverity"/>
+        <output id="out_bkm_request_checks_4" name="entityId" typeRef="string"/>
+        <output id="out_bkm_request_checks_5" name="message" typeRef="string"/>
+        <output id="out_bkm_request_checks_6" name="sourceClauses" typeRef="types.tIds"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_request_checks_1">
+          <inputEntry id="c_bkm_request_checks_1_i1">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o5">
+            <text>"The request has no business service."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_1_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A request has at least one business service.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_2">
+          <inputEntry id="c_bkm_request_checks_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_2_i2">
+            <text>0</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o5">
+            <text>"The request has no component."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_2_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: A request has at least one component.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_3">
+          <inputEntry id="c_bkm_request_checks_3_i1">
+            <text>&gt; 4</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_3_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_3_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o1">
+            <text>"SERVICE_LIMIT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o2">
+            <text>"MODEL_LIMIT_EXCEEDED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o5">
+            <text>"The request has " + string(facts.serviceCount) + " business services. The model takes at most 4."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_3_o6">
+            <text>["FP-PLAN-02"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-02: At most four business services.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_4">
+          <inputEntry id="c_bkm_request_checks_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_4_i2">
+            <text>&gt; 6</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_4_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_4_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o1">
+            <text>"COMPONENT_LIMIT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o2">
+            <text>"MODEL_LIMIT_EXCEEDED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o5">
+            <text>"The request has " + string(facts.componentCount) + " components. The model takes at most 6, and it does not drop a component."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_4_o6">
+            <text>["FP-PLAN-02"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-02: At most six components.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_5">
+          <inputEntry id="c_bkm_request_checks_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_5_i3">
+            <text>&gt; 12</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_5_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o1">
+            <text>"DEPENDENCY_LIMIT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o2">
+            <text>"MODEL_LIMIT_EXCEEDED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o5">
+            <text>"The request has " + string(facts.dependencyCount) + " dependencies. The model takes at most 12."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_5_o6">
+            <text>["FP-PLAN-02"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-02: At most twelve dependencies.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_6">
+          <inputEntry id="c_bkm_request_checks_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_6_i4">
+            <text>true</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o1">
+            <text>"DUPLICATE_ID"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o2">
+            <text>"INVALID_INPUT"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o5">
+            <text>"These IDs are used more than one time in one list: " + string join(facts.duplicateIds, ", ") + "."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_6_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: The IDs of the services, of the components and of the dependencies are unique in their list.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_request_checks_7">
+          <inputEntry id="c_bkm_request_checks_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_request_checks_7_i5">
+            <text>true</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o1">
+            <text>"MISSING_INFORMATION"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o2">
+            <text>"INFORMATION_REQUIRED"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o3">
+            <text>"ERROR"</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o4">
+            <text>facts.id</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o5">
+            <text>"The assurance evidence has no dossier reference (evidenceRef)."</text>
+          </outputEntry>
+          <outputEntry id="c_bkm_request_checks_7_o6">
+            <text>["FP-VAL-01"]</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-VAL-01: The assurance evidence needs a dossier reference.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <authorityRequirement id="req_bkm_request_checks_1">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_rejection" name="Pattern rejection reasons">
+    <description>Source: FP-ELIG-01
+The candidate test of one pattern for one component. Each rule that matches gives one reason. A pattern with no reason is a candidate. All reasons are collected, so that the explanation is complete: a zonal pattern that fails area loss is never shown as a zero-loss regional solution.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-ELIG-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_1" clause="FP-ELIG-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_2" clause="FP-ELIG-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_3" clause="FP-CAT-19" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_4" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_5" clause="FP-PLAN-03" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_6" clause="FP-REC-01" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_7" clause="FP-REC-06" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_8" clause="FP-REC-07" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_9" clause="FP-CAT-18" document="#ks_policy"/>
+        <dmnwb:source rule="rule_bkm_rejection_10" clause="FP-CAT-18" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_rejection" name="Pattern rejection reasons" typeRef="types.tIds"/>
+    <encapsulatedLogic id="fn_bkm_rejection">
+      <formalParameter id="p_bkm_rejection_component" name="component" typeRef="types.tComponent"/>
+      <formalParameter id="p_bkm_rejection_requirement" name="requirement" typeRef="types.tComponentRequirement"/>
+      <formalParameter id="p_bkm_rejection_pattern" name="pattern" typeRef="types.tPattern"/>
+      <decisionTable id="table_bkm_rejection" hitPolicy="COLLECT">
+        <input id="in_bkm_rejection_1" label="Runtime supported">
+          <inputExpression typeRef="boolean">
+            <text>list contains(pattern.runtimes, component.runtime)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_2" label="State kind supported">
+          <inputExpression typeRef="boolean">
+            <text>list contains(pattern.stateKinds, component.stateKind)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_3" label="Hosting boundary">
+          <inputExpression typeRef="types.tHostingBoundary">
+            <text>component.hostingBoundary</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_4" label="Bank-owned platform">
+          <inputExpression typeRef="boolean">
+            <text>catalogue.Platform profile(pattern.platform).bankOwned</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_5" label="Change permission">
+          <inputExpression typeRef="types.tChangePermission">
+            <text>component.changePermission</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_6" label="Current platform kept">
+          <inputExpression typeRef="boolean">
+            <text>pattern.platform = component.currentPlatform</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_7" label="Current pattern kept">
+          <inputExpression typeRef="boolean">
+            <text>pattern.id = component.currentPatternId</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_8" label="All scenarios covered">
+          <inputExpression typeRef="boolean">
+            <text>every s in requirement.requiredScenarios satisfies list contains(pattern.scenarios, s)</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_9" label="Recovery within the ceiling">
+          <inputExpression typeRef="boolean">
+            <text>pattern.recoveryMinutes &lt;= requirement.requiredRecoveryCeilingMinutes</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_10" label="Data loss within the bound">
+          <inputExpression typeRef="boolean">
+            <text>if component.stateKind = "DURABLE" then pattern.durableRpoMinutes &lt;= requirement.requiredRpoMinutes else true</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_11" label="Capacity by the deadline">
+          <inputExpression typeRef="boolean">
+            <text>pattern.capacityPercent &gt;= requirement.requiredCapacityPercent</text>
+          </inputExpression>
+        </input>
+        <input id="in_bkm_rejection_12" label="Within the envelope">
+          <inputExpression typeRef="boolean">
+            <text>component.dataGiB &lt;= catalogue.Qualification envelope().maxDataGiB and component.peakOpsPerSecond &lt;= catalogue.Qualification envelope().maxPeakOpsPerSecond</text>
+          </inputExpression>
+        </input>
+        <output id="out_bkm_rejection_1" name="reason" typeRef="string"/>
+        <annotation name="Source"/>
+        <rule id="rule_bkm_rejection_1">
+          <inputEntry id="c_bkm_rejection_1_i1">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_1_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_1_o1">
+            <text>"RUNTIME_NOT_SUPPORTED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-ELIG-01: The pattern must support the runtime of the component. The model does not rewrite a component for another platform.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_2">
+          <inputEntry id="c_bkm_rejection_2_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i2">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_2_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_2_o1">
+            <text>"STATE_KIND_NOT_SUPPORTED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-ELIG-01: The pattern must support the state kind. Active-active patterns are for stateless components; mainframe patterns for durable ones.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_3">
+          <inputEntry id="c_bkm_rejection_3_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i3">
+            <text>"BANK_OWNED"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i4">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_3_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_3_o1">
+            <text>"HOSTING_BOUNDARY_EXCLUDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-19: A bank-owned component cannot use AWS or Azure, also not for recovery copies or backups.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_4">
+          <inputEntry id="c_bkm_rejection_4_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i5">
+            <text>"PLATFORM_FIXED", "PATTERN_FIXED"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i6">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_4_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_4_o1">
+            <text>"FIXED_PLATFORM"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: A component with a fixed platform stays on its current platform. An existing placement gives no exception.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_5">
+          <inputEntry id="c_bkm_rejection_5_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i5">
+            <text>"PATTERN_FIXED"</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i7">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_5_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_5_o1">
+            <text>"FIXED_PATTERN"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-PLAN-03: A component with a fixed pattern keeps its current pattern.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_6">
+          <inputEntry id="c_bkm_rejection_6_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i8">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_6_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_6_o1">
+            <text>"SCENARIO_NOT_COVERED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-01: The pattern must cover each scenario of each service that needs the component.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_7">
+          <inputEntry id="c_bkm_rejection_7_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i9">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_7_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_7_o1">
+            <text>"RECOVERY_TOO_SLOW"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-06: The component must recover within the lowest service objective less 10 minutes.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_8">
+          <inputEntry id="c_bkm_rejection_8_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i10">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_8_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_8_o1">
+            <text>"RPO_EXCEEDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-REC-07: A durable component must keep its data loss within the lowest RPO of its services.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_9">
+          <inputEntry id="c_bkm_rejection_9_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i11">
+            <text>false</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_9_i12">
+            <text>-</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_9_o1">
+            <text>"CAPACITY_INSUFFICIENT"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-18: The capacity at the recovery time must reach the highest required capacity. 50 % does not meet 51 %.</text>
+          </annotationEntry>
+        </rule>
+        <rule id="rule_bkm_rejection_10">
+          <inputEntry id="c_bkm_rejection_10_i1">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i2">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i3">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i4">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i5">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i6">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i7">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i8">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i9">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i10">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i11">
+            <text>-</text>
+          </inputEntry>
+          <inputEntry id="c_bkm_rejection_10_i12">
+            <text>false</text>
+          </inputEntry>
+          <outputEntry id="c_bkm_rejection_10_o1">
+            <text>"QUALIFICATION_ENVELOPE_EXCEEDED"</text>
+          </outputEntry>
+          <annotationEntry>
+            <text>FP-CAT-18: The catalogue values apply up to 1000 GiB and 1000 operations a second only.</text>
+          </annotationEntry>
+        </rule>
+      </decisionTable>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_rejection_1">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_platform"/>
+    </knowledgeRequirement>
+    <knowledgeRequirement id="req_bkm_rejection_2">
+      <requiredKnowledge href="https://example.org/dmn/eu-bank-placement/catalogue#bkm_envelope"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_rejection_3">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_candidates" name="Component candidates">
+    <description>Source: FP-ELIG-01
+The candidate test of all patterns for one component: the patterns that qualify, and the other patterns with all their reasons. The search uses every candidate: a pattern is never dropped because it costs more, because it can be necessary for latency, topology or the full recovery time.</description>
+    <extensionElements>
+      <dmnwb:sources>
+        <dmnwb:source clause="FP-ELIG-01" document="#ks_policy"/>
+      </dmnwb:sources>
+    </extensionElements>
+    <variable id="var_bkm_candidates" name="Component candidates" typeRef="types.tComponentCandidates"/>
+    <encapsulatedLogic id="fn_bkm_candidates">
+      <formalParameter id="p_bkm_candidates_component" name="component" typeRef="types.tComponent"/>
+      <formalParameter id="p_bkm_candidates_requirement" name="requirement" typeRef="types.tComponentRequirement"/>
+      <formalParameter id="p_bkm_candidates_patterns" name="patterns" typeRef="types.tPatterns"/>
+      <context id="ctx_bkm_candidates">
+        <contextEntry id="ce_bkm_candidates_1">
+          <variable id="cv_bkm_candidates_1" name="checks"/>
+          <literalExpression id="lit_27">
+            <text>for p in patterns return {pattern: p, reasons: Pattern rejection reasons(component, requirement, p)}</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_candidates_2">
+          <variable id="cv_bkm_candidates_2" name="candidates" typeRef="types.tCandidates"/>
+          <literalExpression id="lit_28">
+            <text>for p in checks[count(item.reasons) = 0].pattern return {
+  componentId: component.id,
+  patternId: p.id,
+  platform: p.platform,
+  recoveryWave: component.recoveryWave,
+  stateKind: component.stateKind,
+  currentPlatform: component.currentPlatform,
+  recoveryMinutes: p.recoveryMinutes,
+  durableRpoMinutes: if component.stateKind = "DURABLE" then p.durableRpoMinutes else null,
+  capacityPercent: p.capacityPercent,
+  costUnits: p.costUnits,
+  complexityUnits: p.complexityUnits,
+  scenarios: p.scenarios
+}</text>
+          </literalExpression>
+        </contextEntry>
+        <contextEntry id="ce_bkm_candidates_result">
+          <literalExpression id="lit_29">
+            <text>{
+  componentId: component.id,
+  candidateCount: count(candidates),
+  candidates: candidates,
+  rejected: for c in checks[count(item.reasons) &gt; 0] return {patternId: c.pattern.id, platform: c.pattern.platform, reasons: c.reasons}
+}</text>
+          </literalExpression>
+        </contextEntry>
+      </context>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="req_bkm_candidates_1">
+      <requiredKnowledge href="#bkm_rejection"/>
+    </knowledgeRequirement>
+    <authorityRequirement id="req_bkm_candidates_2">
+      <requiredAuthority href="#ks_policy"/>
+    </authorityRequirement>
+  </businessKnowledgeModel>
+  <textAnnotation id="note_eligibility" textFormat="text/markdown">
+    <text># Component eligibility
+
+Two kinds of rules of the fictional **Example EU Bank**.
+
+**Checks of the request** (FP-VAL). For each workload, service, component and dependency: a *facts* BKM, then a *checks* table. Each row of a table that matches gives one finding with its status. The worst status wins (FP-OUT-01):
+
+INVALID_INPUT, INFORMATION_REQUIRED, UNSUPPORTED_REQUIREMENT, MODEL_LIMIT_EXCEEDED.
+
+**Candidate test** (FP-ELIG-01). `Pattern rejection reasons` checks one pattern for one component and collects every reason. `Component candidates` keeps the patterns with no reason.</text>
+  </textAnnotation>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="diagram_component_eligibility" name="DRD">
+      <dmndi:DMNShape id="shape_ks_policy" dmnElementRef="ks_policy">
+        <dc:Bounds x="1140" y="520" width="230" height="76"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_missing" dmnElementRef="bkm_missing">
+        <dc:Bounds x="40" y="520" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_identifier" dmnElementRef="bkm_identifier">
+        <dc:Bounds x="270" y="520" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_whole" dmnElementRef="bkm_whole">
+        <dc:Bounds x="500" y="520" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_value_text" dmnElementRef="bkm_value_text">
+        <dc:Bounds x="730" y="520" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_workload_facts" dmnElementRef="bkm_workload_facts">
+        <dc:Bounds x="40" y="380" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_workload_checks" dmnElementRef="bkm_workload_checks">
+        <dc:Bounds x="40" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_service_facts" dmnElementRef="bkm_service_facts">
+        <dc:Bounds x="270" y="380" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_service_checks" dmnElementRef="bkm_service_checks">
+        <dc:Bounds x="270" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_component_facts" dmnElementRef="bkm_component_facts">
+        <dc:Bounds x="500" y="380" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_component_checks" dmnElementRef="bkm_component_checks">
+        <dc:Bounds x="500" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_dependency_facts" dmnElementRef="bkm_dependency_facts">
+        <dc:Bounds x="730" y="380" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_dependency_checks" dmnElementRef="bkm_dependency_checks">
+        <dc:Bounds x="730" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_request_facts" dmnElementRef="bkm_request_facts">
+        <dc:Bounds x="960" y="380" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_request_checks" dmnElementRef="bkm_request_checks">
+        <dc:Bounds x="960" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_rejection" dmnElementRef="bkm_rejection">
+        <dc:Bounds x="1240" y="240" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_bkm_candidates" dmnElementRef="bkm_candidates">
+        <dc:Bounds x="1240" y="100" width="190" height="50"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="shape_note_eligibility" dmnElementRef="note_eligibility">
+        <dc:Bounds x="-480" y="100" width="450" height="420"/>
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

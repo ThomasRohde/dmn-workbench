@@ -32,12 +32,12 @@ Git ignores these files.
 
 ## The examples
 
-The part "Examples" of the page shows the two worked examples of the folder `examples`.
+The part "Examples" of the page shows the three worked examples of the folder `examples`.
 `scripts/pack-examples.mjs` runs before each build. It builds the wizard of each example and writes:
 
 - `public/examples/<folder>.zip`: the folder of the example, with the built wizard in it
 - `public/examples/<folder>/wizard.html` and `docs.html`: the wizard and the document, to open in the browser
-- `public/examples/dmn-workbench-examples.zip`: both examples
+- `public/examples/dmn-workbench-examples.zip`: all the examples
 - `public/schemas/*.schema.json`: a copy of `docs/schemas/`, the JSON Schemas of the Submit message of a wizard. The web page is their public address.
 - `src/data/examples.json`: the numbers that the page shows
 

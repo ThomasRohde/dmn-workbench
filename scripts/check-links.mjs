@@ -4,8 +4,8 @@
 // This check needs the network, so it is not a part of `npm test`. The workflow "Links" runs it when
 // an example changes, and one time each week, because a web site can move its pages.
 //
-// The server of EUR-Lex does not always give its pages to a program. Such an address is shown as
-// "not checked", and it is not a fault.
+// The server of EUR-Lex does not always give its pages to a program, and some sites first ask for a check for
+// persons (Cloudflare). Such an address is shown as "not checked", and it is not a fault.
 //
 // An address is good when the server answers 200 and the page is not an error page. When an address
 // is the link of a best practice ID (for example REL13-BP02), the title of the page must have that ID.
@@ -77,6 +77,8 @@ const check = async (url, ids) => {
       if (response.status >= 500 && attempt < 3) throw new Error(`status ${response.status}`);
       // 202 with no page: the server of EUR-Lex gives this answer to a program, and the page to a person.
       if (response.status === 202) return 'not checked: the server gives the page only to a browser';
+      // 403 with "cf-mitigated: challenge": the site asks a program to pass a check for persons first (Cloudflare).
+      if (response.status === 403 && response.headers.get('cf-mitigated') === 'challenge') return 'not checked: the site asks for a check for persons first';
       if (response.status !== 200) return `status ${response.status}`;
       const body = await response.text();
       if (ERROR_TEXT.some(p => p.test(body))) return 'the page is an error page';

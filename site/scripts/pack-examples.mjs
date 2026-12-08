@@ -5,7 +5,9 @@
 //   <folder>.zip           the folder of the example, with the built wizard in it
 //   <folder>/wizard.html   the built wizard, for the link "Try the wizard"
 //   <folder>/docs.html     the documentation export, for the link "Read the document"
-// and one file with both examples: dmn-workbench-examples.zip.
+// and one file with all the examples: dmn-workbench-examples.zip.
+// An example can import other models of its folder: the zip files have each file of the folder, and the numbers
+// count the decisions and rules of all the models of the folder.
 // It also writes src/data/examples.json, with the numbers that the page shows,
 // and public/schemas/: a copy of docs/schemas/ (the JSON Schemas of the Submit message of a wizard).
 //
@@ -24,6 +26,7 @@ const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8'
 const EXAMPLES = [
   { folder: 'psd2-sca-exemptions', model: 'psd2-sca-exemptions' },
   { folder: 'aws-disaster-recovery', model: 'disaster-recovery-plan' },
+  { folder: 'eu-bank-workload-placement', model: 'workload-placement' },
 ];
 const ALL = 'dmn-workbench-examples';
 
@@ -60,7 +63,8 @@ for (const { folder, model } of EXAMPLES) {
   git('archive', '--format=zip', `--prefix=${folder}/`, `--add-file=${wizard}`, '-o', zip, `HEAD:examples/${folder}`);
   allArgs.push(`--prefix=${ALL}/${folder}/`, `--add-file=${wizard}`);
 
-  const dmn = readFileSync(file('dmn'), 'utf8');
+  // the model and the models that it imports from its folder
+  const dmn = readdirSync(dir).filter((f) => f.endsWith('.dmn')).map((f) => readFileSync(join(dir, f), 'utf8')).join('\n');
   const tests = readFileSync(file('tests.yaml'), 'utf8');
   info.examples[folder] = {
     file: `${folder}.zip`,

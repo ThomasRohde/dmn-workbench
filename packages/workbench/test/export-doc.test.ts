@@ -1,5 +1,5 @@
 // The export of a model: the documentation as blocks, as HTML and as Markdown.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import type { DecisionTable, DmnModel } from '../src/engine';
@@ -66,6 +66,19 @@ describe('the documentation of a model', () => {
       expect(html.startsWith('<!doctype html>'), name).toBe(true);
       expect(markupProblem('html', html), name).toBeNull();
       expect(toMarkdown(blocks).startsWith('# '), name).toBe(true);
+    }
+  });
+  it('makes a page that the host takes for every worked example, with its sources as links', () => {
+    const examples = new URL('../../../examples/', import.meta.url);
+    const models = readdirSync(examples, { withFileTypes: true }).filter(d => d.isDirectory())
+      .flatMap(d => readdirSync(new URL(`${d.name}/`, examples)).filter(f => f.endsWith('.dmn')).map(f => `${d.name}/${f}`));
+    expect(models).toContain('aws-disaster-recovery/disaster-recovery-plan.dmn');
+    for (const name of models) {
+      const model = parse(readFileSync(new URL(name, examples), 'utf8').replace(/\r\n/g, '\n'));
+      const html = htmlDocument(model.name, modelDoc(model, { diagram: true }), diagramSvg(model, { measure: t => t.length * 7 })?.svg);
+      expect(markupProblem('html', html), name).toBeNull();
+      // a model with a tests file is the model of an example; a model that it imports (a module) can have no web source
+      if (existsSync(new URL(name.replace(/\.dmn$/, '.tests.yaml'), examples))) expect(html, name).toMatch(/<a href="https:\/\/[^"]+">/);
     }
   });
 });
@@ -182,6 +195,26 @@ describe('HTML', () => {
   it('puts the diagram in the page, and nothing when there is none', () => {
     expect(toHtml(blocks, '<svg xmlns="http://www.w3.org/2000/svg"></svg>')).toContain('<div class="diagram" style="margin:8px 0 14px"><svg');
     expect(toHtml([{ kind: 'diagram' }])).toBe('');
+  });
+  it('links a source only to an https: address, and shows another address as text', () => {
+    const sources: Block[] = [
+      { kind: 'table', head: [[{ text: 'Source' }]], rows: [
+        [{ text: 'REL13-BP02', href: 'https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html' }],
+        [{ text: 'Article 18', href: 'https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32018R0389&from=EN' }],
+        [{ text: 'Old page', href: 'http://example.org/old' }],
+        [{ text: 'Odd', href: 'https://example.org/a b"c' }],
+      ] },
+      { kind: 'facts', rows: [{ label: 'Where', value: 'http://example.org/policy', href: 'http://example.org/policy' }] },
+    ];
+    const html = toHtml(sources);
+    expect(html).toContain('<a href="https://docs.aws.amazon.com/wellarchitected/latest/framework/rel13-bp02.html">REL13-BP02</a>');
+    expect(html).toContain('<a href="https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:32018R0389&amp;from=EN">Article 18</a>');
+    expect(html.match(/<a /g)).toHaveLength(2);
+    // the address of a source is not lost: it is shown under the source, once
+    expect(html).toContain('Old page<br><span style="color:#5b6775">http://example.org/old</span>');
+    expect(html).toContain('Odd<br><span style="color:#5b6775">https://example.org/a b&quot;c</span>');
+    expect(html.split('http://example.org/policy')).toHaveLength(2);
+    expect(markupProblem('html', htmlDocument('Sources', sources))).toBeNull();
   });
   it('makes a page that stands alone and has rules for print', () => {
     const html = htmlDocument('Risk & <price>', blocks);

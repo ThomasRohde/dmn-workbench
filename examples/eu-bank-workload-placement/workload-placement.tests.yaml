@@ -1,0 +1,4236 @@
+# Test cases of the EU bank workload placement example.
+# F01 to F35 are the acceptance fixtures of the handoff (acceptance-fixtures.json): the inputs are complete, and the
+# expected values come from the written policy, not from a run of this model.
+# X01 to X18 are extra cases for the checks of the request, a runtime cycle and the evidence controls.
+# Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional.
+model: workload-placement.dmn
+cases:
+  - name: F01 Four platforms with service-specific recovery scopes
+    description: Proves imported policy composition, hard transitive inheritance, latency, shared dependencies and recovery waves without a global barrier.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: minimum-bank
+          name: Minimum viable payments
+          functionRef: CF-PAYMENTS-01
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 90
+          safetyMarginMinutes: 15
+          maxDataLossMinutes: 5
+          minimumCapacityPercent: 50
+          minimumServiceDescription: Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - channel
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: reporting-service
+          name: Operations reporting
+          functionRef: BF-OPERATIONS-REPORTING-01
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 600
+          safetyMarginMinutes: 120
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - reporting
+          consistencyMode: RECONCILED_STORES
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: channel
+          name: Channel
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 3
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: reporting
+          name: Reporting
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: channel-api
+          consumerId: channel
+          supplierId: api
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+        - id: reporting-ledger
+          consumerId: reporting
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Service component scopes:
+        - serviceId: minimum-bank
+          componentIds:
+            - api
+            - channel
+            - ledger
+        - serviceId: reporting-service
+          componentIds:
+            - ledger
+            - reporting
+      Effective service requirements:
+        - serviceId: minimum-bank
+          biaRtoMinutes: 75
+          requiredRtoMinutes: 30
+          requiredRpoMinutes: 0
+          requiredCapacityPercent: 50
+          requiredScenarios:
+            - AREA_LOSS
+            - LOCAL_FAILURE
+          mvbScope: true
+          sourceClauses:
+            - FP-REC-01
+            - FP-REC-02
+            - FP-REC-03
+            - FP-REC-04
+        - serviceId: reporting-service
+          biaRtoMinutes: 480
+          requiredRtoMinutes: 480
+          requiredRpoMinutes: 60
+          requiredCapacityPercent: 100
+          requiredScenarios:
+            - AREA_LOSS
+            - LOCAL_FAILURE
+          mvbScope: false
+          sourceClauses:
+            - FP-REC-01
+      Component requirements:
+        - componentId: api
+          supportingServiceIds:
+            - minimum-bank
+          requiredCapacityPercent: 50
+          requiredRpoMinutes: null
+          requiredRecoveryCeilingMinutes: 20
+        - componentId: channel
+          supportingServiceIds:
+            - minimum-bank
+          requiredCapacityPercent: 50
+          requiredRpoMinutes: null
+          requiredRecoveryCeilingMinutes: 20
+        - componentId: ledger
+          supportingServiceIds:
+            - minimum-bank
+            - reporting-service
+          requiredCapacityPercent: 100
+          requiredRpoMinutes: 0
+          requiredRecoveryCeilingMinutes: 20
+        - componentId: reporting
+          supportingServiceIds:
+            - reporting-service
+          requiredCapacityPercent: 100
+          requiredRpoMinutes: 60
+          requiredRecoveryCeilingMinutes: 470
+      Component candidates:
+        - componentId: api
+          candidateCount: 6
+        - componentId: channel
+          candidateCount: 3
+        - componentId: ledger
+          candidateCount: 1
+        - componentId: reporting
+          candidateCount: 2
+      Plan search summary:
+        componentCount: 4
+        completeAssignments: 36
+        assignmentLimit: 20000
+        withinLimit: true
+        inputBlocked: false
+        searchAllowed: true
+        componentsWithoutCandidates: []
+      Feasible placements:
+        evaluatedPlanCount: 36
+        feasiblePlanCount: 4
+        rankedPlans:
+          - planKey: api:PC-SYNC|channel:AWS-AA|ledger:MF-SYNC|reporting:AZ-BR
+            totalCostUnits: 27
+            totalComplexityUnits: 17
+            platformMoveCount: 0
+          - planKey: api:PC-SYNC|channel:AWS-HS|ledger:MF-SYNC|reporting:AZ-BR
+            totalCostUnits: 28
+          - planKey: api:PC-SYNC|channel:AWS-AA|ledger:MF-SYNC|reporting:AZ-HS
+          - planKey: api:PC-SYNC|channel:AWS-HS|ledger:MF-SYNC|reporting:AZ-HS
+      Input findings: []
+      Search findings: []
+      Assurance findings: []
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: HYBRID
+        recommendedPlan:
+          placements:
+            - componentId: api
+              patternId: PC-SYNC
+            - componentId: channel
+              patternId: AWS-AA
+            - componentId: ledger
+              patternId: MF-SYNC
+            - componentId: reporting
+              patternId: AZ-BR
+          serviceRecovery:
+            - serviceId: minimum-bank
+              achievedRtoMinutes: 24
+              achievedRpoMinutes: 0
+            - serviceId: reporting-service
+              achievedRtoMinutes: 258
+              achievedRpoMinutes: 60
+          totalCostUnits: 27
+        provisionalPlan: null
+        findings: []
+  - name: F02 Windows workload uses Azure backup and rebuild
+    description: Runtime fit and lowest-cost feasible pattern.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: AZ-BR
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 250
+              achievedRpoMinutes: 60
+          totalCostUnits: 1
+        provisionalPlan: null
+        findings: []
+  - name: F03 Bank-owned Windows workload uses private-cloud backup
+    description: Hosting boundary excludes otherwise cheaper public-cloud placement.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: BANK_OWNED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-BR
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 250
+              achievedRpoMinutes: 60
+          totalCostUnits: 2
+        provisionalPlan: null
+        findings: []
+  - name: F04 DORA classification imposes a 120-minute and 15-minute cap
+    description: DORA classification is a fictional policy input; cap numbers are explicitly fictional.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: AWS-PL
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 70
+              achievedRpoMinutes: 15
+          totalCostUnits: 2
+        provisionalPlan: null
+        findings: []
+  - name: F05 Resolution-critical service at 50 percent uses AWS warm standby
+    description: The stricter resolution caps apply; standby can meet exactly 50 percent.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 85
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 10
+          minimumCapacityPercent: 50
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: AWS-WS
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 30
+              achievedRpoMinutes: 5
+          totalCostUnits: 4
+        provisionalPlan: null
+        findings: []
+  - name: F06 Minimum viable bank durable state needs private synchronous recovery
+    description: MVB zero-loss area recovery rules out asynchronous and zone-only recovery.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 7
+        provisionalPlan: null
+        findings: []
+  - name: F07 AWS-specific durable state cannot satisfy MVB zero-loss area recovery
+    description: No assumed cross-provider rewrite or unsupported zero-loss cloud pattern.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: AWS_SERVERLESS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Component candidates:
+        - componentId: app
+          candidateCount: 0
+          candidates: []
+      Search findings:
+        - code: NO_COMPONENT_CANDIDATE
+          status: NO_FEASIBLE_PLACEMENT
+          entityId: app
+      Feasible placements:
+        evaluatedPlanCount: 0
+        feasiblePlanCount: 0
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: NO_COMPONENT_CANDIDATE
+  - name: F08 Zero loss within a local failure scope can use AWS zonal recovery
+    description: Failure scope changes feasibility independently of RTO and RPO.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - LOCAL_FAILURE
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: AWS-ZR
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 3
+        provisionalPlan: null
+        findings: []
+  - name: F09 Adding area loss excludes the zero-loss zonal cloud pattern
+    description: The same numerical objectives require a different pattern when the area-loss scope is added.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 7
+        provisionalPlan: null
+        findings: []
+  - name: F10 Individually feasible components fail a 19-minute service objective
+    description: Five-minute declaration plus two five-minute waves plus five-minute validation totals 20 minutes.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 29
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - consumer
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: supplier
+          name: Supplier
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: consumer
+          name: Consumer
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: boot
+          consumerId: consumer
+          supplierId: supplier
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: SERVICE_RTO_EXCEEDED
+  - name: F11 Exactly 20 minutes satisfies the inclusive service boundary
+    description: RTO comparison is inclusive and stateless RPO is null, not zero.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 30
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - consumer
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: supplier
+          name: Supplier
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: consumer
+          name: Consumer
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: boot
+          consumerId: consumer
+          supplierId: supplier
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: consumer
+              patternId: AWS-HS
+            - componentId: supplier
+              patternId: AWS-HS
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 20
+              achievedRpoMinutes: null
+          totalCostUnits: 14
+        provisionalPlan: null
+        findings: []
+  - name: F12 Boot predecessor must be in an earlier recovery wave
+    description: A recovery predecessor in the same wave is invalid even if the hard dependency closure is valid.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 30
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - consumer
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: supplier
+          name: Supplier
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: consumer
+          name: Consumer
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: boot
+          consumerId: consumer
+          supplierId: supplier
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_RECOVERY_PREDECESSOR
+  - name: F13 Even an optional dependency needs an approved AWS-Azure link
+    description: Platform co-existence is allowed, but an explicitly unapproved direct dependency is not.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: aws-service
+          name: Aws Service
+          functionRef: BF-AWS-SERVICE
+          classificationEvidenceRef: CLASS-AWS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-AWS-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - aws
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: azure-service
+          name: Azure Service
+          functionRef: BF-AZURE-SERVICE
+          classificationEvidenceRef: CLASS-AZURE-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-AZURE-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - azure
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: aws
+          name: Aws
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-AA
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: azure
+          name: Azure
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AZURE
+          currentPatternId: AZ-BR
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: unapproved
+          consumerId: azure
+          supplierId: aws
+          hard: false
+          recoveryPredecessor: false
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNAPPROVED_PLATFORM_LINK
+  - name: F14 An API fixed to AWS cannot meet a 10-ms mainframe dependency
+    description: Forty milliseconds exceeds the dependency bound for every AWS pattern.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - api
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: PLATFORM_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-AA
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: DEPENDENCY_LATENCY_EXCEEDED
+  - name: F15 Allowing API migration produces a private-cloud and mainframe plan
+    description: Eight-ms private/mainframe link is feasible; recovery is 5 + 1 + 5 + 5 + 5 = 21 minutes.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - api
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: MOVABLE
+          currentPlatform: AWS
+          currentPatternId: AWS-AA
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: HYBRID
+        recommendedPlan:
+          placements:
+            - componentId: api
+              patternId: PC-SYNC
+            - componentId: ledger
+              patternId: MF-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 21
+              achievedRpoMinutes: 0
+          totalCostUnits: 16
+          platformMoveCount: 1
+        provisionalPlan: null
+        findings: []
+  - name: F16 A platform-fixed AWS component cannot meet zero-loss area recovery
+    description: The model does not silently relax the fixed-platform constraint.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PLATFORM_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: NO_COMPONENT_CANDIDATE
+  - name: F17 A movable AWS component can adopt private synchronous recovery
+    description: An explicit migration permission changes the feasible set.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: MOVABLE
+          currentPlatform: AWS
+          currentPatternId: AWS-HS
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 7
+          platformMoveCount: 1
+        provisionalPlan: null
+        findings: []
+  - name: F18 A 51-percent minimum excludes all 50-percent warm standbys
+    description: AWS-HS wins the declared final canonical-key tie-break against AZ-HS and PC-SYNC.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 85
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 10
+          minimumCapacityPercent: 51
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: AWS-HS
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 1
+          totalCostUnits: 7
+        provisionalPlan: null
+        findings: []
+  - name: F19 PROVIDER_OUTAGE is outside the automated recovery catalogue
+    description: The unsupported scenario is explicit rather than treated as equivalent to geographic area loss.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+            - PROVIDER_OUTAGE
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: UNSUPPORTED_REQUIREMENT
+      Placement recommendation:
+        status: UNSUPPORTED_REQUIREMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNSUPPORTED_FAILURE_SCENARIO
+  - name: F20 CYBER_CORRUPTION is outside the automated recovery catalogue
+    description: The unsupported scenario is explicit rather than treated as equivalent to geographic area loss.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+            - CYBER_CORRUPTION
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: UNSUPPORTED_REQUIREMENT
+      Placement recommendation:
+        status: UNSUPPORTED_REQUIREMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNSUPPORTED_FAILURE_SCENARIO
+  - name: F21 Missing MVB independent-recovery assurance leaves a provisional plan
+    description: A numerically feasible placement is not labelled recommended when a necessary assurance is outstanding.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: false
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: REVIEW_REQUIRED
+      Assurance findings:
+        - code: MVB_INDEPENDENT_RECOVERY_REVIEW_REQUIRED
+          status: REVIEW_REQUIRED
+          severity: WARNING
+          sourceClauses:
+            - FP-GOV-01
+      Placement recommendation:
+        status: REVIEW_REQUIRED
+        topology: SINGLE_PLATFORM
+        recommendedPlan: null
+        provisionalPlan:
+          placements:
+            - componentId: app
+              patternId: PC-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 7
+        findings:
+          - code: MVB_INDEPENDENT_RECOVERY_REVIEW_REQUIRED
+  - name: F22 Resolution-critical YES and DORA critical-or-important NO is inconsistent
+    description: The sample records the stated inclusion constraint rather than asking the optimiser to resolve contradictory classifications.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Input findings:
+        - code: CLASSIFICATION_CONFLICT
+          status: INVALID_INPUT
+          severity: ERROR
+          entityId: service
+          sourceClauses:
+            - FP-VAL-02
+      Effective service requirements: []
+      Component requirements: []
+      Component candidates: []
+      Placement recommendation:
+        status: INVALID_INPUT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: CLASSIFICATION_CONFLICT
+  - name: F23 Unknown MVB classification requires information
+    description: Unknown is not interpreted as NO.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "UNKNOWN"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INFORMATION_REQUIRED
+      Placement recommendation:
+        status: INFORMATION_REQUIRED
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: CLASSIFICATION_INFORMATION_REQUIRED
+  - name: F24 A zero BIA safety margin is invalid
+    description: The policy requires a positive safety margin strictly below maximum tolerable disruption.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 0
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_BUSINESS_REQUIREMENT
+  - name: F25 Zero declared load is outside the valid input domain
+    description: A non-positive declared load is invalid, distinct from a positive load exceeding model qualification.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 0
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_COMPONENT_ENVELOPE
+  - name: F26 Seven components exceed the declared model size
+    description: The model reports its bounded scope without dropping a component.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - c1
+            - c2
+            - c3
+            - c4
+            - c5
+            - c6
+            - c7
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: c1
+          name: C1
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c2
+          name: C2
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c3
+          name: C3
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c4
+          name: C4
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c5
+          name: C5
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c6
+          name: C6
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c7
+          name: C7
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: MODEL_LIMIT_EXCEEDED
+      Placement recommendation:
+        status: MODEL_LIMIT_EXCEEDED
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: COMPONENT_LIMIT
+  - name: F27 A 1001-GiB component exceeds the pattern qualification envelope
+    description: The model does not extrapolate fixed recovery numbers beyond the documented data envelope.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 1001
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: UNSUPPORTED_REQUIREMENT
+      Placement recommendation:
+        status: UNSUPPORTED_REQUIREMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: COMPONENT_ENVELOPE_EXCEEDED
+  - name: F28 Two durable stores cannot claim a single-store consistency mode
+    description: Per-store RPO arithmetic is not evidence of cross-store consistency.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - one
+            - two
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: one
+          name: One
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: two
+          name: Two
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: MULTIPLE_DURABLE_STORES_REQUIRE_CONSISTENCY_MODE
+  - name: F29 Atomic consistency across multiple durable stores is unsupported
+    description: The sample has no certified atomic cross-store recovery protocol.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - one
+            - two
+          consistencyMode: ATOMIC_MULTI_STORE
+      Components:
+        - id: one
+          name: One
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: two
+          name: Two
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: UNSUPPORTED_REQUIREMENT
+      Placement recommendation:
+        status: UNSUPPORTED_REQUIREMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: ATOMIC_MULTI_STORE_UNSUPPORTED
+  - name: F30 Parallel durable stores still need reconciliation assurance
+    description: Same-wave recovery takes the maximum duration; zero RPO alone does not waive reconciliation review.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 40
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 0
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - one
+            - two
+          consistencyMode: RECONCILED_STORES
+      Components:
+        - id: one
+          name: One
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: two
+          name: Two
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: false
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: REVIEW_REQUIRED
+      Placement recommendation:
+        status: REVIEW_REQUIRED
+        topology: SINGLE_PLATFORM
+        recommendedPlan: null
+        provisionalPlan:
+          placements:
+            - componentId: one
+              patternId: PC-SYNC
+            - componentId: two
+              patternId: PC-SYNC
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+          totalCostUnits: 14
+        findings:
+          - code: DATA_RECONCILIATION_REVIEW_REQUIRED
+  - name: F31 Reordering all input lists leaves the chosen plan unchanged
+    description: Canonical component order and complete-plan ranking are deterministic.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: reporting-service
+          name: Operations reporting
+          functionRef: BF-OPERATIONS-REPORTING-01
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 600
+          safetyMarginMinutes: 120
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - reporting
+          consistencyMode: RECONCILED_STORES
+        - id: minimum-bank
+          name: Minimum viable payments
+          functionRef: CF-PAYMENTS-01
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 90
+          safetyMarginMinutes: 15
+          maxDataLossMinutes: 5
+          minimumCapacityPercent: 50
+          minimumServiceDescription: Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - channel
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: reporting
+          name: Reporting
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: channel
+          name: Channel
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 3
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: reporting-ledger
+          consumerId: reporting
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+        - id: channel-api
+          consumerId: channel
+          supplierId: api
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: HYBRID
+        recommendedPlan:
+          placements:
+            - componentId: api
+              patternId: PC-SYNC
+            - componentId: channel
+              patternId: AWS-AA
+            - componentId: ledger
+              patternId: MF-SYNC
+            - componentId: reporting
+              patternId: AZ-BR
+          serviceRecovery:
+            - serviceId: minimum-bank
+              achievedRtoMinutes: 24
+              achievedRpoMinutes: 0
+            - serviceId: reporting-service
+              achievedRtoMinutes: 258
+              achievedRpoMinutes: 60
+          totalCostUnits: 27
+        provisionalPlan: null
+        findings: []
+  - name: F32 The four-platform scenario has no single-platform solution
+    description: A runtime mix cannot be coerced onto one platform by relaxing a constraint.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: SINGLE_PLATFORM
+      Business services:
+        - id: minimum-bank
+          name: Minimum viable payments
+          functionRef: CF-PAYMENTS-01
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 90
+          safetyMarginMinutes: 15
+          maxDataLossMinutes: 5
+          minimumCapacityPercent: 50
+          minimumServiceDescription: Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - channel
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: reporting-service
+          name: Operations reporting
+          functionRef: BF-OPERATIONS-REPORTING-01
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 600
+          safetyMarginMinutes: 120
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - reporting
+          consistencyMode: RECONCILED_STORES
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: channel
+          name: Channel
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 3
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: reporting
+          name: Reporting
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: channel-api
+          consumerId: channel
+          supplierId: api
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+        - id: reporting-ledger
+          consumerId: reporting
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: NO_FEASIBLE_PLACEMENT
+      Placement recommendation:
+        status: NO_FEASIBLE_PLACEMENT
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: DEPENDENCY_LATENCY_EXCEEDED
+          - code: SERVICE_RTO_EXCEEDED
+          - code: SINGLE_PLATFORM_CONSTRAINT
+          - code: UNAPPROVED_PLATFORM_LINK
+  - name: F33 Avoiding a platform move takes precedence over one cost unit
+    description: The declared ranking keeps the existing private platform even though Azure backup would cost one unit.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: MOVABLE
+          currentPlatform: PRIVATE
+          currentPatternId: PC-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-BR
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 250
+              achievedRpoMinutes: 60
+          totalCostUnits: 2
+          platformMoveCount: 0
+        provisionalPlan: null
+        findings: []
+  - name: F34 An optional dependency adds a link cost but no recovery inheritance
+    description: Soft dependencies require approved connectivity but do not enter the service closure or hard-link recovery allowance.
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: minimum-bank
+          name: Minimum Bank
+          functionRef: BF-MINIMUM-BANK
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - ledger
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: reporting-service
+          name: Reporting Service
+          functionRef: BF-REPORTING-SERVICE
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 490
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - report
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: report
+          name: Report
+          runtime: PORTABLE_CONTAINER
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: AWS
+          currentPatternId: AWS-BR
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: optional-feed
+          consumerId: report
+          supplierId: ledger
+          hard: false
+          recoveryPredecessor: false
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: HYBRID
+        recommendedPlan:
+          placements:
+            - componentId: ledger
+              patternId: MF-SYNC
+            - componentId: report
+              patternId: AWS-BR
+          serviceRecovery:
+            - serviceId: minimum-bank
+              achievedRtoMinutes: 15
+              achievedRpoMinutes: 0
+            - serviceId: reporting-service
+              achievedRtoMinutes: 250
+              achievedRpoMinutes: 60
+          totalCostUnits: 11
+        provisionalPlan: null
+        findings: []
+  - name: F35 The complete-plan bound is checked before single-platform filtering
+    description: "Six components each have eleven candidates: 11^6 = 1771561, above 20000 before mode filtering."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: SINGLE_PLATFORM
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 610
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - LOCAL_FAILURE
+          requiredComponentIds:
+            - c1
+            - c2
+            - c3
+            - c4
+            - c5
+            - c6
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: c1
+          name: C1
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c2
+          name: C2
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c3
+          name: C3
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c4
+          name: C4
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c5
+          name: C5
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: c6
+          name: C6
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: MODEL_LIMIT_EXCEEDED
+      Plan search summary:
+        completeAssignments: 1771561
+        withinLimit: false
+        inputBlocked: false
+        searchAllowed: false
+      Feasible placements:
+        evaluatedPlanCount: 0
+        rankedPlans: []
+      Search findings:
+        - code: PLAN_SPACE_LIMIT
+          status: MODEL_LIMIT_EXCEEDED
+      Placement recommendation:
+        status: MODEL_LIMIT_EXCEEDED
+        topology: null
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: PLAN_SPACE_LIMIT
+  - name: X01 An empty form needs information
+    description: Every input is empty. The model gives findings, not an error, and no plan.
+    inputs:
+      Workload: {}
+      Business services: []
+      Components: []
+      Dependencies: []
+      Assurance: {}
+    expect:
+      Result status: INFORMATION_REQUIRED
+      Input findings:
+        - code: MISSING_INFORMATION
+          message: "The workload has no value for: id, name, changeType, placementMode."
+        - code: MISSING_INFORMATION
+          message: The request has no business service.
+        - code: MISSING_INFORMATION
+          message: The request has no component.
+        - code: MISSING_INFORMATION
+          message: The assurance evidence has no dossier reference (evidenceRef).
+      Effective service requirements: []
+      Plan search summary:
+        componentCount: 0
+        inputBlocked: true
+        searchAllowed: false
+      Placement recommendation:
+        status: INFORMATION_REQUIRED
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: MISSING_INFORMATION
+          - code: MISSING_INFORMATION
+          - code: MISSING_INFORMATION
+          - code: MISSING_INFORMATION
+  - name: X02 A component cannot depend on itself
+    description: "FP-VAL-01: a dependency with the same consumer and supplier is invalid."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: loop
+          consumerId: app
+          supplierId: app
+          hard: false
+          recoveryPredecessor: false
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: SELF_DEPENDENCY
+  - name: X03 A dependency on a component that is not in the request
+    description: "FP-VAL-01: the supplier must be a component of the request."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: to-ghost
+          consumerId: app
+          supplierId: ghost
+          hard: true
+          recoveryPredecessor: false
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNKNOWN_COMPONENT_REFERENCE
+  - name: X04 Two components with the same ID
+    description: "FP-VAL-01: the IDs of one list are unique."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: app
+          name: App copy
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: DUPLICATE_ID
+  - name: X05 Evidence with no dossier reference
+    description: "FP-VAL-01: the assurance evidence needs a reference, also when each control is approved."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ""
+    expect:
+      Result status: INFORMATION_REQUIRED
+      Placement recommendation:
+        status: INFORMATION_REQUIRED
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: MISSING_INFORMATION
+  - name: X06 A component outside each service scope
+    description: "FP-VAL-03: the model gives no default requirements to a component that no service needs."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: batch
+          name: Batch
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNASSIGNED_COMPONENT
+  - name: X07 An asynchronous event with a latency bound
+    description: "FP-VAL-01: only a synchronous API has a latency bound."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - web
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: web
+          name: Web
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: web-app
+          consumerId: web
+          supplierId: app
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: 20
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_LATENCY
+  - name: X08 A new component with a current platform
+    description: "FP-PLAN-03: a new component has no current placement."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: AZURE
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_CURRENT_PLACEMENT
+  - name: X09 A scenario given two times
+    description: "FP-VAL-01: each scenario is given one time only."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: DUPLICATE_SCENARIO
+  - name: X10 Five business services exceed the model size
+    description: "FP-PLAN-02: at most four business services. A larger request is not proven to be infeasible."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service-1
+          name: Service 1
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios: &a1
+            - AREA_LOSS
+          requiredComponentIds: &a2
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: service-2
+          name: Service 2
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios: *a1
+          requiredComponentIds: *a2
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: service-3
+          name: Service 3
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios: *a1
+          requiredComponentIds: *a2
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: service-4
+          name: Service 4
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios: *a1
+          requiredComponentIds: *a2
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: service-5
+          name: Service 5
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios: *a1
+          requiredComponentIds: *a2
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: MODEL_LIMIT_EXCEEDED
+      Placement recommendation:
+        status: MODEL_LIMIT_EXCEEDED
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: SERVICE_LIMIT
+  - name: X11 Recovery wave 7 does not exist
+    description: "FP-VAL-03: a recovery wave is a whole number from 1 to 6."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 7
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_RECOVERY_WAVE
+  - name: X12 An ID that starts with a digit
+    description: "FP-VAL-01: an ID starts with a letter."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - 1app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: 1app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_IDENTIFIER
+  - name: X13 A soft dependency cannot be a recovery predecessor
+    description: "FP-VAL-03: only a hard dependency orders the recovery."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+            - web
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: web
+          name: Web
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: web-app
+          consumerId: web
+          supplierId: app
+          hard: false
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: INVALID_RECOVERY_PREDECESSOR
+  - name: X14 A service with no data-loss limit
+    description: "FP-VAL-01: each number of the BIA is mandatory. The model never assumes a default."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: null
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INFORMATION_REQUIRED
+      Input findings:
+        - code: MISSING_INFORMATION
+          entityId: service
+          message: "Service service has no value for: maxDataLossMinutes."
+      Placement recommendation:
+        status: INFORMATION_REQUIRED
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: MISSING_INFORMATION
+  - name: X15 A service that requires a component that is not in the request
+    description: "FP-VAL-01: each required component must be a component of the request."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+            - ghost
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: INVALID_INPUT
+      Placement recommendation:
+        status: INVALID_INPUT
+        recommendedPlan: null
+        provisionalPlan: null
+        findings:
+          - code: UNKNOWN_COMPONENT_REFERENCE
+  - name: X16 A runtime cycle without a recovery cycle is valid
+    description: "FP-VAL-03 and FP-REC-05: the ledger now also needs the API (a hard runtime cycle, with no recovery predecessor back). The API enters the reporting scope, which still recovers in 258 minutes, and the plan does not change."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: minimum-bank
+          name: Minimum viable payments
+          functionRef: CF-PAYMENTS-01
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 90
+          safetyMarginMinutes: 15
+          maxDataLossMinutes: 5
+          minimumCapacityPercent: 50
+          minimumServiceDescription: Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - channel
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: reporting-service
+          name: Operations reporting
+          functionRef: BF-OPERATIONS-REPORTING-01
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 600
+          safetyMarginMinutes: 120
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - reporting
+          consistencyMode: RECONCILED_STORES
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: channel
+          name: Channel
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 3
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: reporting
+          name: Reporting
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: channel-api
+          consumerId: channel
+          supplierId: api
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+        - id: reporting-ledger
+          consumerId: reporting
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+        - id: ledger-api
+          consumerId: ledger
+          supplierId: api
+          hard: true
+          recoveryPredecessor: false
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: true
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Service component scopes:
+        - serviceId: minimum-bank
+          componentIds:
+            - api
+            - channel
+            - ledger
+        - serviceId: reporting-service
+          componentIds:
+            - api
+            - ledger
+            - reporting
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: HYBRID
+        recommendedPlan:
+          placements:
+            - componentId: api
+              patternId: PC-SYNC
+            - componentId: channel
+              patternId: AWS-AA
+            - componentId: ledger
+              patternId: MF-SYNC
+            - componentId: reporting
+              patternId: AZ-BR
+          serviceRecovery:
+            - serviceId: minimum-bank
+              achievedRtoMinutes: 24
+              achievedRpoMinutes: 0
+            - serviceId: reporting-service
+              achievedRtoMinutes: 258
+              achievedRpoMinutes: 60
+          totalCostUnits: 27
+        provisionalPlan: null
+        findings: []
+  - name: X17 Pending cloud controls make the flagship plan provisional
+    description: "FP-GOV-01: the plan uses AWS and Azure, so it needs approved cloud controls. Pending evidence keeps the technical plan and makes it provisional."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: CHANGE
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: minimum-bank
+          name: Minimum viable payments
+          functionRef: CF-PAYMENTS-01
+          classificationEvidenceRef: CLASS-MINIMUM-BANK
+          supportsResolutionCriticalFunction: "YES"
+          supportsDoraCriticalOrImportantFunction: "YES"
+          requiredForMvb: "YES"
+          biaEvidenceRef: BIA-MINIMUM-BANK
+          maxTolerableDisruptionMinutes: 90
+          safetyMarginMinutes: 15
+          maxDataLossMinutes: 5
+          minimumCapacityPercent: 50
+          minimumServiceDescription: Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - channel
+          consistencyMode: SINGLE_DURABLE_STORE
+        - id: reporting-service
+          name: Operations reporting
+          functionRef: BF-OPERATIONS-REPORTING-01
+          classificationEvidenceRef: CLASS-REPORTING-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-REPORTING-SERVICE
+          maxTolerableDisruptionMinutes: 600
+          safetyMarginMinutes: 120
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - reporting
+          consistencyMode: RECONCILED_STORES
+      Components:
+        - id: ledger
+          name: Ledger
+          runtime: ZOS_CICS_DB2
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: PATTERN_FIXED
+          currentPlatform: MAINFRAME
+          currentPatternId: MF-SYNC
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+        - id: api
+          name: Api
+          runtime: PORTABLE_CONTAINER
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: channel
+          name: Channel
+          runtime: AWS_SERVERLESS
+          stateKind: STATELESS
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 3
+          dataGiB: 0
+          peakOpsPerSecond: 100
+        - id: reporting
+          name: Reporting
+          runtime: AZURE_ANALYTICS
+          stateKind: DURABLE
+          hostingBoundary: EU_APPROVED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 2
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies:
+        - id: channel-api
+          consumerId: channel
+          supplierId: api
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 50
+        - id: api-ledger
+          consumerId: api
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: SYNC_API
+          maxLatencyMs: 10
+        - id: reporting-ledger
+          consumerId: reporting
+          supplierId: ledger
+          hard: true
+          recoveryPredecessor: true
+          interaction: ASYNC_EVENT
+          maxLatencyMs: null
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: false
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: REVIEW_REQUIRED
+      Assurance findings:
+        - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+          severity: WARNING
+      Placement recommendation:
+        status: REVIEW_REQUIRED
+        topology: HYBRID
+        recommendedPlan: null
+        provisionalPlan:
+          placements:
+            - componentId: api
+              patternId: PC-SYNC
+            - componentId: channel
+              patternId: AWS-AA
+            - componentId: ledger
+              patternId: MF-SYNC
+            - componentId: reporting
+              patternId: AZ-BR
+          serviceRecovery:
+            - serviceId: minimum-bank
+              achievedRtoMinutes: 24
+              achievedRpoMinutes: 0
+            - serviceId: reporting-service
+              achievedRtoMinutes: 258
+              achievedRpoMinutes: 60
+          totalCostUnits: 27
+          assuranceFindings:
+            - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+        findings:
+          - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+        alternatives:
+          - assuranceFindings:
+              - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+          - assuranceFindings:
+              - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+          - assuranceFindings:
+              - code: CLOUD_CONTROLS_REVIEW_REQUIRED
+  - name: X18 A private-cloud plan needs no cloud controls
+    description: "FP-GOV-01: cloud controls apply only when the plan uses AWS or Azure."
+    inputs:
+      Workload:
+        id: example-workload
+        name: Example workload
+        changeType: NEW
+        placementMode: HYBRID_ALLOWED
+      Business services:
+        - id: service
+          name: Service
+          functionRef: BF-SERVICE
+          classificationEvidenceRef: CLASS-SERVICE
+          supportsResolutionCriticalFunction: "NO"
+          supportsDoraCriticalOrImportantFunction: "NO"
+          requiredForMvb: "NO"
+          biaEvidenceRef: BIA-SERVICE
+          maxTolerableDisruptionMinutes: 310
+          safetyMarginMinutes: 10
+          maxDataLossMinutes: 60
+          minimumCapacityPercent: 100
+          minimumServiceDescription: The named service provides its agreed minimum business outcomes.
+          requiredScenarios:
+            - AREA_LOSS
+          requiredComponentIds:
+            - app
+          consistencyMode: SINGLE_DURABLE_STORE
+      Components:
+        - id: app
+          name: App
+          runtime: WINDOWS_VM
+          stateKind: DURABLE
+          hostingBoundary: BANK_OWNED
+          changePermission: NEW
+          currentPlatform: null
+          currentPatternId: null
+          recoveryWave: 1
+          dataGiB: 100
+          peakOpsPerSecond: 100
+      Dependencies: []
+      Assurance:
+        biaApproved: true
+        dependencyInventoryVerified: true
+        platformBaselineApproved: true
+        recoveryExercisePassed: true
+        cloudControlsApproved: false
+        mvbIndependentRecoveryApproved: true
+        dataReconciliationApproved: true
+        evidenceRef: ASSURANCE-EXAMPLE-001
+    expect:
+      Result status: RECOMMENDED
+      Assurance findings: []
+      Placement recommendation:
+        status: RECOMMENDED
+        topology: SINGLE_PLATFORM
+        recommendedPlan:
+          placements:
+            - componentId: app
+              patternId: PC-BR
+          serviceRecovery:
+            - serviceId: service
+              achievedRtoMinutes: 250
+              achievedRpoMinutes: 60
+          totalCostUnits: 2
+        provisionalPlan: null
+        findings: []

@@ -1,0 +1,3269 @@
+{
+  "schemaVersion": "1.0",
+  "policyVersion": "EXAMPLE-EU-BANK-1.0",
+  "catalogueFile": "policy-and-catalogue.json",
+  "notice": "Fictional teaching data. Inputs are fully expanded. Expected values were explicitly authored from the written policy and cross-checked with an independent scratch reference evaluator; no DMN implementation has been executed.",
+  "comparisonContract": {
+    "inputs": "Exact root InputData names. All listed fixture input fields are supplied; no fixture patching, aliases or inheritance is required.",
+    "expect": "Partial assertions. status is exact. reasonCodesContain requires inclusion, not equality. selectedPatterns, topology, serviceRecovery, totalCostUnits and platformMoves inspect recommendedPlan for RECOMMENDED, or provisionalPlan for REVIEW_REQUIRED.",
+    "plans": "RECOMMENDED requires a non-null recommendedPlan and null provisionalPlan. REVIEW_REQUIRED requires a null recommendedPlan and non-null provisionalPlan. Other statuses require both null.",
+    "nullRpo": "A service with no durable component has rpoMinutes:null. It must not be coerced to zero.",
+    "keys": "Map key order is irrelevant. The canonical plan key must sort component IDs. Input list order must not affect the selected plan.",
+    "unassertedFields": "The implementation may return explanations, exclusions, targets, traces and alternatives in addition to the asserted fields.",
+    "nativeAdapter": "For the native typed result, selectedPatterns is componentId -> patternId from placements; serviceRecovery is serviceId -> {rtoMinutes: achievedRtoMinutes, rpoMinutes: achievedRpoMinutes}; platformMoves maps platformMoveCount. Select recommendedPlan or provisionalPlan according to status. Other fields map directly."
+  },
+  "fixtures": [
+    {
+      "id": "F01",
+      "name": "Four platforms with service-specific recovery scopes",
+      "purpose": "Proves imported policy composition, hard transitive inheritance, latency, shared dependencies and recovery waves without a global barrier.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "minimum-bank",
+            "name": "Minimum viable payments",
+            "functionRef": "CF-PAYMENTS-01",
+            "classificationEvidenceRef": "CLASS-MINIMUM-BANK",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-MINIMUM-BANK",
+            "maxTolerableDisruptionMinutes": 90,
+            "safetyMarginMinutes": 15,
+            "maxDataLossMinutes": 5,
+            "minimumCapacityPercent": 50,
+            "minimumServiceDescription": "Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "channel"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          },
+          {
+            "id": "reporting-service",
+            "name": "Operations reporting",
+            "functionRef": "BF-OPERATIONS-REPORTING-01",
+            "classificationEvidenceRef": "CLASS-REPORTING-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-REPORTING-SERVICE",
+            "maxTolerableDisruptionMinutes": 600,
+            "safetyMarginMinutes": 120,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "reporting"
+            ],
+            "consistencyMode": "RECONCILED_STORES"
+          }
+        ],
+        "Components": [
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "api",
+            "name": "Api",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "channel",
+            "name": "Channel",
+            "runtime": "AWS_SERVERLESS",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 3,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "reporting",
+            "name": "Reporting",
+            "runtime": "AZURE_ANALYTICS",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "channel-api",
+            "consumerId": "channel",
+            "supplierId": "api",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          },
+          {
+            "id": "api-ledger",
+            "consumerId": "api",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 10
+          },
+          {
+            "id": "reporting-ledger",
+            "consumerId": "reporting",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "ASYNC_EVENT",
+            "maxLatencyMs": null
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "HYBRID",
+        "selectedPatterns": {
+          "api": "PC-SYNC",
+          "channel": "AWS-AA",
+          "ledger": "MF-SYNC",
+          "reporting": "AZ-BR"
+        },
+        "serviceRecovery": {
+          "minimum-bank": {
+            "rtoMinutes": 24,
+            "rpoMinutes": 0
+          },
+          "reporting-service": {
+            "rtoMinutes": 258,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 27
+      }
+    },
+    {
+      "id": "F02",
+      "name": "Windows workload uses Azure backup and rebuild",
+      "purpose": "Runtime fit and lowest-cost feasible pattern.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "WINDOWS_VM",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "AZ-BR"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 250,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 1
+      }
+    },
+    {
+      "id": "F03",
+      "name": "Bank-owned Windows workload uses private-cloud backup",
+      "purpose": "Hosting boundary excludes otherwise cheaper public-cloud placement.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "WINDOWS_VM",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "BANK_OWNED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-BR"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 250,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 2
+      }
+    },
+    {
+      "id": "F04",
+      "name": "DORA classification imposes a 120-minute and 15-minute cap",
+      "purpose": "DORA classification is a fictional policy input; cap numbers are explicitly fictional.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "AWS-PL"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 70,
+            "rpoMinutes": 15
+          }
+        },
+        "totalCostUnits": 2
+      }
+    },
+    {
+      "id": "F05",
+      "name": "Resolution-critical service at 50 percent uses AWS warm standby",
+      "purpose": "The stricter resolution caps apply; standby can meet exactly 50 percent.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 85,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 10,
+            "minimumCapacityPercent": 50,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "AWS-WS"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 30,
+            "rpoMinutes": 5
+          }
+        },
+        "totalCostUnits": 4
+      }
+    },
+    {
+      "id": "F06",
+      "name": "Minimum viable bank durable state needs private synchronous recovery",
+      "purpose": "MVB zero-loss area recovery rules out asynchronous and zone-only recovery.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 7
+      }
+    },
+    {
+      "id": "F07",
+      "name": "AWS-specific durable state cannot satisfy MVB zero-loss area recovery",
+      "purpose": "No assumed cross-provider rewrite or unsupported zero-loss cloud pattern.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "AWS_SERVERLESS",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "NO_COMPONENT_CANDIDATE"
+        ]
+      }
+    },
+    {
+      "id": "F08",
+      "name": "Zero loss within a local failure scope can use AWS zonal recovery",
+      "purpose": "Failure scope changes feasibility independently of RTO and RPO.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "LOCAL_FAILURE"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "AWS-ZR"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 3
+      }
+    },
+    {
+      "id": "F09",
+      "name": "Adding area loss excludes the zero-loss zonal cloud pattern",
+      "purpose": "The same numerical objectives require a different pattern when the area-loss scope is added.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 7
+      }
+    },
+    {
+      "id": "F10",
+      "name": "Individually feasible components fail a 19-minute service objective",
+      "purpose": "Five-minute declaration plus two five-minute waves plus five-minute validation totals 20 minutes.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 29,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "consumer"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "supplier",
+            "name": "Supplier",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "consumer",
+            "name": "Consumer",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "boot",
+            "consumerId": "consumer",
+            "supplierId": "supplier",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "SERVICE_RTO_EXCEEDED"
+        ]
+      }
+    },
+    {
+      "id": "F11",
+      "name": "Exactly 20 minutes satisfies the inclusive service boundary",
+      "purpose": "RTO comparison is inclusive and stateless RPO is null, not zero.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 30,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "consumer"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "supplier",
+            "name": "Supplier",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "consumer",
+            "name": "Consumer",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "boot",
+            "consumerId": "consumer",
+            "supplierId": "supplier",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "consumer": "AWS-HS",
+          "supplier": "AWS-HS"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 20,
+            "rpoMinutes": null
+          }
+        },
+        "totalCostUnits": 14
+      }
+    },
+    {
+      "id": "F12",
+      "name": "Boot predecessor must be in an earlier recovery wave",
+      "purpose": "A recovery predecessor in the same wave is invalid even if the hard dependency closure is valid.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 30,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "consumer"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "supplier",
+            "name": "Supplier",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "consumer",
+            "name": "Consumer",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "boot",
+            "consumerId": "consumer",
+            "supplierId": "supplier",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INVALID_INPUT",
+        "reasonCodesContain": [
+          "INVALID_RECOVERY_PREDECESSOR"
+        ]
+      }
+    },
+    {
+      "id": "F13",
+      "name": "Even an optional dependency needs an approved AWS-Azure link",
+      "purpose": "Platform co-existence is allowed, but an explicitly unapproved direct dependency is not.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "aws-service",
+            "name": "Aws Service",
+            "functionRef": "BF-AWS-SERVICE",
+            "classificationEvidenceRef": "CLASS-AWS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-AWS-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "aws"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          },
+          {
+            "id": "azure-service",
+            "name": "Azure Service",
+            "functionRef": "BF-AZURE-SERVICE",
+            "classificationEvidenceRef": "CLASS-AZURE-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-AZURE-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "azure"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "aws",
+            "name": "Aws",
+            "runtime": "AWS_SERVERLESS",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-AA",
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "azure",
+            "name": "Azure",
+            "runtime": "AZURE_ANALYTICS",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AZURE",
+            "currentPatternId": "AZ-BR",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "unapproved",
+            "consumerId": "azure",
+            "supplierId": "aws",
+            "hard": false,
+            "recoveryPredecessor": false,
+            "interaction": "ASYNC_EVENT",
+            "maxLatencyMs": null
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "UNAPPROVED_PLATFORM_LINK"
+        ]
+      }
+    },
+    {
+      "id": "F14",
+      "name": "An API fixed to AWS cannot meet a 10-ms mainframe dependency",
+      "purpose": "Forty milliseconds exceeds the dependency bound for every AWS pattern.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "api"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "api",
+            "name": "Api",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PLATFORM_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-AA",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "api-ledger",
+            "consumerId": "api",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 10
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "DEPENDENCY_LATENCY_EXCEEDED"
+        ]
+      }
+    },
+    {
+      "id": "F15",
+      "name": "Allowing API migration produces a private-cloud and mainframe plan",
+      "purpose": "Eight-ms private/mainframe link is feasible; recovery is 5 + 1 + 5 + 5 + 5 = 21 minutes.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "api"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "api",
+            "name": "Api",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "MOVABLE",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-AA",
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "api-ledger",
+            "consumerId": "api",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 10
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "HYBRID",
+        "selectedPatterns": {
+          "api": "PC-SYNC",
+          "ledger": "MF-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 21,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 16,
+        "platformMoves": 1
+      }
+    },
+    {
+      "id": "F16",
+      "name": "A platform-fixed AWS component cannot meet zero-loss area recovery",
+      "purpose": "The model does not silently relax the fixed-platform constraint.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PLATFORM_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "NO_COMPONENT_CANDIDATE"
+        ]
+      }
+    },
+    {
+      "id": "F17",
+      "name": "A movable AWS component can adopt private synchronous recovery",
+      "purpose": "An explicit migration permission changes the feasible set.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "MOVABLE",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-HS",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 7,
+        "platformMoves": 1
+      }
+    },
+    {
+      "id": "F18",
+      "name": "A 51-percent minimum excludes all 50-percent warm standbys",
+      "purpose": "AWS-HS wins the declared final canonical-key tie-break against AZ-HS and PC-SYNC.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 85,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 10,
+            "minimumCapacityPercent": 51,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "AWS-HS"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 1
+          }
+        },
+        "totalCostUnits": 7
+      }
+    },
+    {
+      "id": "F19",
+      "name": "PROVIDER_OUTAGE is outside the automated recovery catalogue",
+      "purpose": "The unsupported scenario is explicit rather than treated as equivalent to geographic area loss.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS",
+              "PROVIDER_OUTAGE"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "UNSUPPORTED_REQUIREMENT",
+        "reasonCodesContain": [
+          "UNSUPPORTED_FAILURE_SCENARIO"
+        ]
+      }
+    },
+    {
+      "id": "F20",
+      "name": "CYBER_CORRUPTION is outside the automated recovery catalogue",
+      "purpose": "The unsupported scenario is explicit rather than treated as equivalent to geographic area loss.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS",
+              "CYBER_CORRUPTION"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "UNSUPPORTED_REQUIREMENT",
+        "reasonCodesContain": [
+          "UNSUPPORTED_FAILURE_SCENARIO"
+        ]
+      }
+    },
+    {
+      "id": "F21",
+      "name": "Missing MVB independent-recovery assurance leaves a provisional plan",
+      "purpose": "A numerically feasible placement is not labelled recommended when a necessary assurance is outstanding.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": false,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "REVIEW_REQUIRED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 7,
+        "reasonCodesContain": [
+          "MVB_INDEPENDENT_RECOVERY_REVIEW_REQUIRED"
+        ]
+      }
+    },
+    {
+      "id": "F22",
+      "name": "Resolution-critical YES and DORA critical-or-important NO is inconsistent",
+      "purpose": "The sample records the stated inclusion constraint rather than asking the optimiser to resolve contradictory classifications.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INVALID_INPUT",
+        "reasonCodesContain": [
+          "CLASSIFICATION_CONFLICT"
+        ]
+      }
+    },
+    {
+      "id": "F23",
+      "name": "Unknown MVB classification requires information",
+      "purpose": "Unknown is not interpreted as NO.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "UNKNOWN",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INFORMATION_REQUIRED",
+        "reasonCodesContain": [
+          "CLASSIFICATION_INFORMATION_REQUIRED"
+        ]
+      }
+    },
+    {
+      "id": "F24",
+      "name": "A zero BIA safety margin is invalid",
+      "purpose": "The policy requires a positive safety margin strictly below maximum tolerable disruption.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 0,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INVALID_INPUT",
+        "reasonCodesContain": [
+          "INVALID_BUSINESS_REQUIREMENT"
+        ]
+      }
+    },
+    {
+      "id": "F25",
+      "name": "Zero declared load is outside the valid input domain",
+      "purpose": "A non-positive declared load is invalid, distinct from a positive load exceeding model qualification.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 0
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INVALID_INPUT",
+        "reasonCodesContain": [
+          "INVALID_COMPONENT_ENVELOPE"
+        ]
+      }
+    },
+    {
+      "id": "F26",
+      "name": "Seven components exceed the declared model size",
+      "purpose": "The model reports its bounded scope without dropping a component.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "c1",
+              "c2",
+              "c3",
+              "c4",
+              "c5",
+              "c6",
+              "c7"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "c1",
+            "name": "C1",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c2",
+            "name": "C2",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c3",
+            "name": "C3",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c4",
+            "name": "C4",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c5",
+            "name": "C5",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c6",
+            "name": "C6",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c7",
+            "name": "C7",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "MODEL_LIMIT_EXCEEDED",
+        "reasonCodesContain": [
+          "COMPONENT_LIMIT"
+        ]
+      }
+    },
+    {
+      "id": "F27",
+      "name": "A 1001-GiB component exceeds the pattern qualification envelope",
+      "purpose": "The model does not extrapolate fixed recovery numbers beyond the documented data envelope.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 1001,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "UNSUPPORTED_REQUIREMENT",
+        "reasonCodesContain": [
+          "COMPONENT_ENVELOPE_EXCEEDED"
+        ]
+      }
+    },
+    {
+      "id": "F28",
+      "name": "Two durable stores cannot claim a single-store consistency mode",
+      "purpose": "Per-store RPO arithmetic is not evidence of cross-store consistency.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "one",
+              "two"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "one",
+            "name": "One",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "two",
+            "name": "Two",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "INVALID_INPUT",
+        "reasonCodesContain": [
+          "MULTIPLE_DURABLE_STORES_REQUIRE_CONSISTENCY_MODE"
+        ]
+      }
+    },
+    {
+      "id": "F29",
+      "name": "Atomic consistency across multiple durable stores is unsupported",
+      "purpose": "The sample has no certified atomic cross-store recovery protocol.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "one",
+              "two"
+            ],
+            "consistencyMode": "ATOMIC_MULTI_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "one",
+            "name": "One",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "two",
+            "name": "Two",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "UNSUPPORTED_REQUIREMENT",
+        "reasonCodesContain": [
+          "ATOMIC_MULTI_STORE_UNSUPPORTED"
+        ]
+      }
+    },
+    {
+      "id": "F30",
+      "name": "Parallel durable stores still need reconciliation assurance",
+      "purpose": "Same-wave recovery takes the maximum duration; zero RPO alone does not waive reconciliation review.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 40,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 0,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "one",
+              "two"
+            ],
+            "consistencyMode": "RECONCILED_STORES"
+          }
+        ],
+        "Components": [
+          {
+            "id": "one",
+            "name": "One",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "two",
+            "name": "Two",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": false,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "REVIEW_REQUIRED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "one": "PC-SYNC",
+          "two": "PC-SYNC"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          }
+        },
+        "totalCostUnits": 14,
+        "reasonCodesContain": [
+          "DATA_RECONCILIATION_REVIEW_REQUIRED"
+        ]
+      }
+    },
+    {
+      "id": "F31",
+      "name": "Reordering all input lists leaves the chosen plan unchanged",
+      "purpose": "Canonical component order and complete-plan ranking are deterministic.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "reporting-service",
+            "name": "Operations reporting",
+            "functionRef": "BF-OPERATIONS-REPORTING-01",
+            "classificationEvidenceRef": "CLASS-REPORTING-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-REPORTING-SERVICE",
+            "maxTolerableDisruptionMinutes": 600,
+            "safetyMarginMinutes": 120,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "reporting"
+            ],
+            "consistencyMode": "RECONCILED_STORES"
+          },
+          {
+            "id": "minimum-bank",
+            "name": "Minimum viable payments",
+            "functionRef": "CF-PAYMENTS-01",
+            "classificationEvidenceRef": "CLASS-MINIMUM-BANK",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-MINIMUM-BANK",
+            "maxTolerableDisruptionMinutes": 90,
+            "safetyMarginMinutes": 15,
+            "maxDataLossMinutes": 5,
+            "minimumCapacityPercent": 50,
+            "minimumServiceDescription": "Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "channel"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "reporting",
+            "name": "Reporting",
+            "runtime": "AZURE_ANALYTICS",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "channel",
+            "name": "Channel",
+            "runtime": "AWS_SERVERLESS",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 3,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "api",
+            "name": "Api",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "reporting-ledger",
+            "consumerId": "reporting",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "ASYNC_EVENT",
+            "maxLatencyMs": null
+          },
+          {
+            "id": "api-ledger",
+            "consumerId": "api",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 10
+          },
+          {
+            "id": "channel-api",
+            "consumerId": "channel",
+            "supplierId": "api",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "HYBRID",
+        "selectedPatterns": {
+          "api": "PC-SYNC",
+          "channel": "AWS-AA",
+          "ledger": "MF-SYNC",
+          "reporting": "AZ-BR"
+        },
+        "serviceRecovery": {
+          "minimum-bank": {
+            "rtoMinutes": 24,
+            "rpoMinutes": 0
+          },
+          "reporting-service": {
+            "rtoMinutes": 258,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 27
+      }
+    },
+    {
+      "id": "F32",
+      "name": "The four-platform scenario has no single-platform solution",
+      "purpose": "A runtime mix cannot be coerced onto one platform by relaxing a constraint.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "SINGLE_PLATFORM"
+        },
+        "Business services": [
+          {
+            "id": "minimum-bank",
+            "name": "Minimum viable payments",
+            "functionRef": "CF-PAYMENTS-01",
+            "classificationEvidenceRef": "CLASS-MINIMUM-BANK",
+            "supportsResolutionCriticalFunction": "YES",
+            "supportsDoraCriticalOrImportantFunction": "YES",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-MINIMUM-BANK",
+            "maxTolerableDisruptionMinutes": 90,
+            "safetyMarginMinutes": 15,
+            "maxDataLossMinutes": 5,
+            "minimumCapacityPercent": 50,
+            "minimumServiceDescription": "Balance enquiries and domestic-payment submission at 50 percent of normal peak volume, with no loss of acknowledged ledger entries.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "channel"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          },
+          {
+            "id": "reporting-service",
+            "name": "Operations reporting",
+            "functionRef": "BF-OPERATIONS-REPORTING-01",
+            "classificationEvidenceRef": "CLASS-REPORTING-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-REPORTING-SERVICE",
+            "maxTolerableDisruptionMinutes": 600,
+            "safetyMarginMinutes": 120,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "Restore the operations reporting service at full normal peak volume, accepting at most 60 minutes of missing reporting-copy data and using the approved ledger reconciliation procedure.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "reporting"
+            ],
+            "consistencyMode": "RECONCILED_STORES"
+          }
+        ],
+        "Components": [
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "api",
+            "name": "Api",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "channel",
+            "name": "Channel",
+            "runtime": "AWS_SERVERLESS",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 3,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "reporting",
+            "name": "Reporting",
+            "runtime": "AZURE_ANALYTICS",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 2,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "channel-api",
+            "consumerId": "channel",
+            "supplierId": "api",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 50
+          },
+          {
+            "id": "api-ledger",
+            "consumerId": "api",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "SYNC_API",
+            "maxLatencyMs": 10
+          },
+          {
+            "id": "reporting-ledger",
+            "consumerId": "reporting",
+            "supplierId": "ledger",
+            "hard": true,
+            "recoveryPredecessor": true,
+            "interaction": "ASYNC_EVENT",
+            "maxLatencyMs": null
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "NO_FEASIBLE_PLACEMENT",
+        "reasonCodesContain": [
+          "SINGLE_PLATFORM_CONSTRAINT"
+        ]
+      }
+    },
+    {
+      "id": "F33",
+      "name": "Avoiding a platform move takes precedence over one cost unit",
+      "purpose": "The declared ranking keeps the existing private platform even though Azure backup would cost one unit.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "app"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "app",
+            "name": "App",
+            "runtime": "WINDOWS_VM",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "MOVABLE",
+            "currentPlatform": "PRIVATE",
+            "currentPatternId": "PC-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "SINGLE_PLATFORM",
+        "selectedPatterns": {
+          "app": "PC-BR"
+        },
+        "serviceRecovery": {
+          "service": {
+            "rtoMinutes": 250,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 2,
+        "platformMoves": 0
+      }
+    },
+    {
+      "id": "F34",
+      "name": "An optional dependency adds a link cost but no recovery inheritance",
+      "purpose": "Soft dependencies require approved connectivity but do not enter the service closure or hard-link recovery allowance.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "CHANGE",
+          "placementMode": "HYBRID_ALLOWED"
+        },
+        "Business services": [
+          {
+            "id": "minimum-bank",
+            "name": "Minimum Bank",
+            "functionRef": "BF-MINIMUM-BANK",
+            "classificationEvidenceRef": "CLASS-MINIMUM-BANK",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "YES",
+            "biaEvidenceRef": "BIA-MINIMUM-BANK",
+            "maxTolerableDisruptionMinutes": 310,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "ledger"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          },
+          {
+            "id": "reporting-service",
+            "name": "Reporting Service",
+            "functionRef": "BF-REPORTING-SERVICE",
+            "classificationEvidenceRef": "CLASS-REPORTING-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-REPORTING-SERVICE",
+            "maxTolerableDisruptionMinutes": 490,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "AREA_LOSS"
+            ],
+            "requiredComponentIds": [
+              "report"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "ledger",
+            "name": "Ledger",
+            "runtime": "ZOS_CICS_DB2",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "MAINFRAME",
+            "currentPatternId": "MF-SYNC",
+            "recoveryWave": 1,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "report",
+            "name": "Report",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "DURABLE",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "PATTERN_FIXED",
+            "currentPlatform": "AWS",
+            "currentPatternId": "AWS-BR",
+            "recoveryWave": 2,
+            "dataGiB": 100,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [
+          {
+            "id": "optional-feed",
+            "consumerId": "report",
+            "supplierId": "ledger",
+            "hard": false,
+            "recoveryPredecessor": false,
+            "interaction": "ASYNC_EVENT",
+            "maxLatencyMs": null
+          }
+        ],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "RECOMMENDED",
+        "topology": "HYBRID",
+        "selectedPatterns": {
+          "ledger": "MF-SYNC",
+          "report": "AWS-BR"
+        },
+        "serviceRecovery": {
+          "minimum-bank": {
+            "rtoMinutes": 15,
+            "rpoMinutes": 0
+          },
+          "reporting-service": {
+            "rtoMinutes": 250,
+            "rpoMinutes": 60
+          }
+        },
+        "totalCostUnits": 11
+      }
+    },
+    {
+      "id": "F35",
+      "name": "The complete-plan bound is checked before single-platform filtering",
+      "purpose": "Six components each have eleven candidates: 11^6 = 1771561, above 20000 before mode filtering.",
+      "inputs": {
+        "Workload": {
+          "id": "example-workload",
+          "name": "Example workload",
+          "changeType": "NEW",
+          "placementMode": "SINGLE_PLATFORM"
+        },
+        "Business services": [
+          {
+            "id": "service",
+            "name": "Service",
+            "functionRef": "BF-SERVICE",
+            "classificationEvidenceRef": "CLASS-SERVICE",
+            "supportsResolutionCriticalFunction": "NO",
+            "supportsDoraCriticalOrImportantFunction": "NO",
+            "requiredForMvb": "NO",
+            "biaEvidenceRef": "BIA-SERVICE",
+            "maxTolerableDisruptionMinutes": 610,
+            "safetyMarginMinutes": 10,
+            "maxDataLossMinutes": 60,
+            "minimumCapacityPercent": 100,
+            "minimumServiceDescription": "The named service provides its agreed minimum business outcomes.",
+            "requiredScenarios": [
+              "LOCAL_FAILURE"
+            ],
+            "requiredComponentIds": [
+              "c1",
+              "c2",
+              "c3",
+              "c4",
+              "c5",
+              "c6"
+            ],
+            "consistencyMode": "SINGLE_DURABLE_STORE"
+          }
+        ],
+        "Components": [
+          {
+            "id": "c1",
+            "name": "C1",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c2",
+            "name": "C2",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c3",
+            "name": "C3",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c4",
+            "name": "C4",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c5",
+            "name": "C5",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          },
+          {
+            "id": "c6",
+            "name": "C6",
+            "runtime": "PORTABLE_CONTAINER",
+            "stateKind": "STATELESS",
+            "hostingBoundary": "EU_APPROVED",
+            "changePermission": "NEW",
+            "currentPlatform": null,
+            "currentPatternId": null,
+            "recoveryWave": 1,
+            "dataGiB": 0,
+            "peakOpsPerSecond": 100
+          }
+        ],
+        "Dependencies": [],
+        "Assurance": {
+          "biaApproved": true,
+          "dependencyInventoryVerified": true,
+          "platformBaselineApproved": true,
+          "recoveryExercisePassed": true,
+          "cloudControlsApproved": true,
+          "mvbIndependentRecoveryApproved": true,
+          "dataReconciliationApproved": true,
+          "evidenceRef": "ASSURANCE-EXAMPLE-001"
+        }
+      },
+      "expect": {
+        "status": "MODEL_LIMIT_EXCEEDED",
+        "reasonCodesContain": [
+          "PLAN_SPACE_LIMIT"
+        ]
+      }
+    }
+  ]
+}
