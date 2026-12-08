@@ -457,6 +457,14 @@ try {
     // the same answer keeps the later answers: no question
     await page.locator('.wz-hub [data-option="file"]').click();
     assert.equal(await questionOf(page), 'report-checks');
+    // a change of the answer while the warning shows takes the warning away: it was for the answer before
+    const extra = await page.locator('.wz-option-check input:not(:checked)').first().getAttribute('value');
+    assert.ok(extra, 'a check that is not chosen yet');
+    await page.locator(`.wz-option-check input[value="${extra}"]`).click();
+    await page.locator('[data-action="confirm"]').click();
+    assert.equal(await page.locator('.wz-removal').count(), 1);
+    await page.locator(`.wz-option-check input[value="${extra}"]`).click();
+    assert.equal(await page.locator('.wz-removal').count(), 0);
     await page.locator('[data-action="confirm"]').click();
     for (let i = 0; i < 4; i++) await page.locator('[data-option="met"]').click();
     assert.equal(await questionOf(page), 'delivery-design');
