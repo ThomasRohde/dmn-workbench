@@ -5,7 +5,8 @@
  */
 import { append, disclosure, h, icon, uid } from './dom';
 import { exportParts } from './export-ui';
-import { FormWizard, type FormField, type FormPart, type Segment } from './form';
+import { FormWizard, type FormBlock, type FormField, type FormPart, type SectionField, type Segment } from './form';
+import { textBlockNode } from './blocks';
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
@@ -638,14 +639,21 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       return control(input, f, segments, labelText);
     };
 
+    /** The fields that a section of the page shows, by input and name ("" for a whole input). */
+    const placed = new Set<string>();
+    for (const b of step.blocks ?? []) if (b.kind === 'section') for (const f of b.fields) placed.add(`${f.input}\u0000${f.segments.join('.')}`);
+    const isPlaced = (input: string, name: string) => placed.has(`${input}\u0000${name}`);
+
     /**
-     * One input of the page. On a page with more than one input, each input is a part of its own, and an
-     * input with fields has a heading (a list or a single value shows its label already). With `only`,
-     * the page shows those fields of the input.
+     * One input of the page, without the fields that a section shows. On a page with more than one input,
+     * each input is a part of its own, and an input with fields has a heading (a list or a single value
+     * shows its label already). With `only`, the page shows those fields of the input.
      */
-    const partNode = (part: FormPart, several: boolean): HTMLElement => {
+    const partNode = (part: FormPart, several: boolean): HTMLElement | null => {
       const r = part.root;
-      const fields = r.kind === 'group' && !r.list ? r.children.filter((c) => !part.only || part.only.includes(c.name)) : null;
+      if (isPlaced(part.input, '')) return null;
+      const fields = r.kind === 'group' && !r.list ? r.children.filter((c) => (!part.only || part.only.includes(c.name)) && !isPlaced(part.input, c.name)) : null;
+      if (fields && !fields.length) return null;
       const body = r.list
         ? listNode(part.input, r, [], r.label, 0)
         : !fields
@@ -653,6 +661,13 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
           : h('div', { class: 'wz-fields' }, fields.map((c) => fieldNode(part.input, c, [c.name], c.label, 0)));
       if (!several) return body;
       return h('section', { class: 'wz-part', 'data-input': part.input }, fields ? h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(r.label)) : null, body);
+    };
+
+    /** A block of the page: a section with its fields, a note, a text or a quote. */
+    const blockNode = (b: FormBlock): HTMLElement => {
+      if (b.kind !== 'section') return textBlockNode(b, T);
+      const one = (f: SectionField) => (f.segments.length ? fieldNode(f.input, f.field, f.segments, f.field.label, 0) : f.field.list ? listNode(f.input, f.field, [], f.field.label, 0) : control(f.input, f.field, [], f.field.label));
+      return h('section', { class: 'wz-part wz-section', 'data-section': b.title }, h('h3', { class: 'wz-h3 wz-part-title' }, T.plain(b.title)), b.fields.length ? h('div', { class: 'wz-fields' }, b.fields.map(one)) : null);
     };
 
     /** Opens the items that hold the first problem, so that its field is on the page. */
@@ -694,6 +709,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     append(form, [
       notice ? h('p', { class: 'wz-notice', role: 'status' }, icon('check'), h('span', null, notice)) : null,
       other,
+      // The blocks first, in their order. The fields that no section shows follow.
+      (step.blocks ?? []).map(blockNode),
       step.parts.map((part) => partNode(part, step.parts.length > 1)),
       h('div', { class: 'wz-actions' }, backButton(), h('div', { class: 'wz-actions-right' }, exampleButton(index), h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'next', onClick: go }, last ? L.showResult : L.next, icon('chevron')))),
     ]);

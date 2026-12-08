@@ -153,6 +153,31 @@ export interface QuestionDef {
   choicesFrom?: 'question.optionIds';
   labelsFrom?: LabelsFrom;
   extraChoices?: Record<string, Choice>;
+  /** Notes, texts and quotes on the page of the question, above the choices or below them (`place`). */
+  blocks?: BlockCopy[];
+}
+
+/** The look of a note: `info` (default), `caution` or `positive`. */
+export type NoteTone = 'info' | 'caution' | 'positive';
+
+/**
+ * A block on a page. Each block has one of the keys `section` (form steps only: a heading with fields),
+ * `note` (a short text in a box), `text` (text) or `quote` (a quote from the source, with `source`).
+ * The texts can use the small part of Markdown.
+ */
+export interface BlockCopy {
+  /** A heading. The fields of the section come under it. Form steps only. */
+  section?: string;
+  /** The fields of a section, by name. On a step with `inputs`, a name starts with the name of the input. */
+  fields?: string[];
+  note?: string;
+  tone?: NoteTone;
+  text?: string;
+  quote?: string;
+  /** The reference of a quote. */
+  source?: string;
+  /** Guided questions: `above` the choices (default) or `below` them. */
+  place?: 'above' | 'below';
 }
 
 export interface GateGuidance {
@@ -337,6 +362,8 @@ export interface FormStepCopy {
    * On a page with `inputs`, the path starts with the name of the input: `Applicant.address.city`, or `Applicant` for an input without fields.
    */
   fields?: Record<string, FormFieldCopy>;
+  /** Sections, notes, texts and quotes on the page, in order. Fields that no section names follow after the blocks. */
+  blocks?: BlockCopy[];
 }
 
 export interface FormResultCopy {

@@ -6,7 +6,7 @@
  */
 import YAML from 'yaml';
 import type { DmnModel } from '../engine';
-import { fieldsOfInput, modelFacts, resultValues } from './facts';
+import { fieldsOfInput, inputIsList, modelFacts, resultValues } from './facts';
 import { LABEL_KEYS, REF_WORDS, nodeAt, schemaFor, type KeyNode, type Ref, type SidecarPath } from './schema';
 import { inputsFor, sentence, yamlText } from './starter';
 import { contextAt, pathAt, pathText } from './yaml-context';
@@ -49,7 +49,7 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
     const several = stepInputs();
     if (!several) return fieldsOfInput(model, stepInput());
     // an input without fields has the one field "value": its key is the name of the input
-    return several.flatMap(name => fieldsOfInput(model, name).map(f => ({ ...f, path: f.path === 'value' ? name : `${name}.${f.path}` })));
+    return several.flatMap(name => fieldsOfInput(model, name).map(f => ({ ...f, path: f.whole ? name : `${name}.${f.path}` })));
   };
   switch (ref) {
     case 'decision': return facts.decisions;
@@ -65,6 +65,7 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
     case 'field': {
       // "only" takes the fields of the first level of the input
       if (path[2] === 'only') {
+        if (inputIsList(model, stepInput())) return [];
         const fields = fieldsOfInput(model, stepInput());
         // a field is on one step: not the ones in "only" of this step or of another step of the same input
         const taken = new Set<unknown>();
@@ -73,6 +74,22 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
           if (isObj(st) && st.input === stepInput() && Array.isArray(st.only)) st.only.forEach((n, k) => { if (i !== path[1] || k !== path[3]) taken.add(n); });
         });
         return fields.filter(f => !fields.some(g => g.group && f.path.startsWith(`${g.path}.`)) && !taken.has(f.path)).map(f => f.path);
+      }
+      // a section takes fields of the first level of the step, each in one section
+      if (path[2] === 'blocks') {
+        const firstLevel = (fields: ReturnType<typeof fieldsOfInput>) => fields.filter(f => !fields.some(g => g.group && f.path.startsWith(`${g.path}.`)));
+        const several = stepInputs();
+        const only = getIn(data, ['steps', path[1], 'only']);
+        // a list (also a list of records) is one whole value: `value`, or the name of the input on a page with "inputs"
+        const names = several
+          ? several.flatMap(name => (inputIsList(model, name) ? [name] : firstLevel(fieldsOfInput(model, name)).map(f => (f.whole ? name : `${name}.${f.path}`))))
+          : inputIsList(model, stepInput())
+            ? ['value']
+            : firstLevel(fieldsOfInput(model, stepInput())).map(f => f.path).filter(n => !Array.isArray(only) || only.includes(n));
+        const taken = new Set<unknown>();
+        const blocks = getIn(data, ['steps', path[1], 'blocks']);
+        if (Array.isArray(blocks)) blocks.forEach((b, j) => { if (isObj(b) && Array.isArray(b.fields)) b.fields.forEach((n, k) => { if (j !== path[3] || k !== path[5]) taken.add(n); }); });
+        return names.filter(n => !taken.has(n));
       }
       return stepFields().map(f => f.path);
     }

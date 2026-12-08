@@ -11,13 +11,15 @@ import {
   type EngineModel,
   type FormSidecar,
   type GuidedSidecar,
+  type NoteTone,
   type Problem,
   type Sidecar,
   type WizardMode,
 } from './types';
 import type { Evaluate, Intake } from './runtime';
 import { RESERVED_NAMES, applyBinding, assembleOptions, checkAsk, createGuidedEvaluator, readGuidedResult, resolveBinding, terminalActions } from './runtime';
-import { buildFormPlan, ownerOf, type FormField } from './form';
+import { buildFormPlan, ownerOf, sectionFieldOf, type FormField, type FormPart } from './form';
+import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
@@ -154,6 +156,40 @@ class Check {
     for (const link of linksIn(text ?? '')) {
       if (!link.safe) this.warn(path, `The link to "${link.href}" does not open: a link must start with https://, http:// or mailto:. The page shows only its words.`);
     }
+  }
+
+  /**
+   * The blocks of a form step or of a guided question. Each block is a map with one kind key: `section`
+   * (form steps), `note`, `text` or `quote`. Guided blocks can have `place`.
+   */
+  blocks(o: Obj, path: string, form: boolean) {
+    if (!has(o, 'blocks')) return;
+    const p = join(path, 'blocks');
+    if (!Array.isArray(o.blocks)) return this.error(p, `"blocks" must be a list, but it is ${describe(o.blocks)}.`);
+    const kinds = form ? BLOCK_KINDS : BLOCK_KINDS.filter((k) => k !== 'section');
+    o.blocks.forEach((b, i) => {
+      const bp = `${p}[${i}]`;
+      if (!isObj(b)) return this.error(bp, `A block must be a map with one of ${kinds.join(', ')}, but it is ${describe(b)}.`);
+      const found = kindsOf(b);
+      if (!found.length) return this.error(bp, `A block needs one of the keys ${kinds.join(', ')}.`);
+      if (found.length > 1) return this.error(bp, `A block has one of the keys ${kinds.join(', ')}, but this one has ${found.join(' and ')}. Make a block for each.`);
+      const kind = found[0];
+      if (kind === 'section' && !form) return this.error(`${bp}.section`, 'A section is for the steps of a form. A question shows its choices; use "note", "text" or "quote" here.');
+      if (kind === 'section') {
+        this.text(b, 'section', bp);
+        const fields = this.textList(b, 'fields', bp, false);
+        (fields ?? []).forEach((f, k) => {
+          if (typeof f === 'string' && fields!.indexOf(f) !== k) this.error(`${bp}.fields[${k}]`, `"${f}" is in "fields" two times.`);
+        });
+      } else if (kind === 'quote') {
+        this.rich(b, 'quote', bp);
+        this.text(b, 'source', bp, false);
+      } else this.rich(b, kind, bp);
+      if (kind === 'note' && has(b, 'tone') && !NOTE_TONES.includes(b.tone as NoteTone)) this.error(`${bp}.tone`, `"${String(b.tone)}" is not a tone of a note. Use ${NOTE_TONES.join(', ')}.`);
+      const placeKey = !form ? ['place'] : [];
+      if (!form && has(b, 'place') && b.place !== 'above' && b.place !== 'below') this.error(`${bp}.place`, `"place" must be above or below, but it is ${describe(b.place)}.`);
+      this.unknownKeys(b, [...BLOCK_KEYS[kind], ...placeKey], bp);
+    });
   }
 
   /** Warns about keys that the wizard does not use. */
@@ -508,11 +544,12 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   c.textMap(q, 'comparisonGuidance', p, false);
   c.text(q, 'mapLabel', p, false);
   c.tip(q, p);
+  c.blocks(q, p, false);
   if (has(q, 'mapSection')) c.warn(`${p}.mapSection`, '"mapSection" is not used: the route outline puts each answer in the part of its "stage". Remove it.');
   placeholders(q, p, c);
   c.unknownKeys(
     q,
-    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices'],
+    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'blocks'],
     p,
   );
 }
@@ -745,7 +782,8 @@ function formShape(d: Obj, c: Check) {
           }
           c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required'], fp);
         }
-        c.unknownKeys(s, ['input', 'inputs', 'only', 'title', 'intro', 'tip', 'required', 'fields'], p);
+        c.blocks(s, p, true);
+        c.unknownKeys(s, ['input', 'inputs', 'only', 'title', 'intro', 'tip', 'required', 'fields', 'blocks'], p);
       });
     }
   }
@@ -966,6 +1004,22 @@ function walkRoutes(s: GuidedSidecar, evaluate: Evaluate, c: Check) {
   }
 }
 
+/** Why a name in "fields" of a section fits no field of the step. */
+function sectionProblem(name: string, parts: FormPart[], several: boolean): string {
+  const owner = several ? ownerOf(name, parts.map((p) => p.input)) : parts[0]?.input;
+  const part = parts.find((p) => p.input === owner);
+  if (!part) return `"${name}" does not start with the name of an input of this step. The inputs are: ${quote(parts.map((p) => p.input))}.`;
+  const rest = several ? name.slice(part.input.length + 1) : name;
+  const r = part.root;
+  if (r.kind !== 'group' || r.list) return `"${part.input}" has no fields, so a section takes it whole: write ${several ? `"${part.input}"` : '"value"'}.`;
+  const names = r.children.filter((f) => !part.only || part.only.includes(f.name)).map((f) => f.name);
+  const prefix = several ? `${part.input}.` : '';
+  if (!rest || rest === 'value') return `A section takes fields of "${part.input}" by name: ${quote(names.map((n) => prefix + n))}.`;
+  if (r.children.some((f) => f.name === rest)) return `The field "${rest}" is not on this step, because "only" lists ${quote(part.only ?? [])}.`;
+  if (r.children.some((f) => rest.startsWith(`${f.name}.`))) return `A section takes fields of the first level of the input, not "${rest}". Name the group: ${quote(names.filter((n) => rest.startsWith(`${n}.`)).map((n) => prefix + n))}.`;
+  return `The input "${part.input}" has no field "${rest}". The fields on this step are: ${quote(names.map((n) => prefix + n))}.`;
+}
+
 function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: EngineApi, c: Check) {
   const decisions = model.drgElements.filter((e) => e.kind === 'decision');
   if (!decisions.length) return c.error('model.decision', 'The model has no decision, so there is nothing to answer.');
@@ -1009,6 +1063,20 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
         });
       }
     }
+    // The fields of a section: of the first level of an input, on this step, and in one section only.
+    const inSections = new Map<string, number>();
+    (Array.isArray(step.blocks) ? step.blocks : []).forEach((b, j) => {
+      if (!isObj(b as unknown) || !Array.isArray(b.fields) || typeof b.section !== 'string') return;
+      b.fields.forEach((name, k) => {
+        if (typeof name !== 'string') return;
+        const at = `steps[${i}].blocks[${j}].fields[${k}]`;
+        const f = sectionFieldOf(name, planStep.parts, several);
+        if (!f) return c.error(at, sectionProblem(name, planStep.parts, several));
+        const key = `${f.input}\u0000${f.segments.join('.')}`;
+        if (inSections.has(key) && inSections.get(key) !== j) c.error(at, `"${name}" is in two sections of this step. Put each field in one section.`);
+        inSections.set(key, j);
+      });
+    });
     for (const f of Object.keys(step.fields ?? {})) {
       const fp = `steps[${i}].fields.${f}`;
       // On a step with "inputs", a key starts with the name of the input.

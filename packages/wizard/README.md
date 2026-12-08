@@ -201,6 +201,13 @@ steps:                          # order and wording; inputs not listed follow in
       cover: {widget: radio, choices: {third party: Third party only}}
   - inputs: [Policy, Company]   # more inputs on one step; a field key then starts with the name of the input
     fields: {Policy.excess: {unit: EUR}}
+    blocks:                     # in order: sections (a heading with fields), notes, texts and quotes
+      - note: Use the numbers of the **signed** policy.
+        tone: caution           # info (default), caution or positive
+      - section: Cover
+        fields: [Policy.cover, Policy.excess]   # fields of the first level; the rest come after the blocks
+      - quote: The excess is per claim.
+        source: Terms, section 3
   # or one input over more steps: {input: Fleet, only: [vehicles]}, then {input: Fleet, only: [drivers]}
 results:
   title: Quote
@@ -226,6 +233,7 @@ export: {explicitActions: [print]}
 | `steps[].fields.<list>.itemName` | The word for one item (`vehicle`), for "Add a vehicle" and "Vehicle 3". |
 | `steps[].inputs` | More inputs on one step, each with a heading. A field key of the step starts with the name of the input: `Policy.excess`. |
 | `steps[].only` | With `input`: the fields of the input that the step shows. The input can then be on more steps, each with its own `only`. The check warns about a field that is on no step. |
+| `steps[].blocks` | Sections, notes, texts and quotes on the step, in order. `section` with `fields` puts fields of the first level under a heading; each field is in one section; the fields that no section names come after the blocks. `note` (with `tone`: `info`, `caution`, `positive`), `text` and `quote` (with `source`) can use Markdown. A guided question can have `note`, `text` and `quote` too, with `place: above` (default) or `below` the options. |
 | `steps[].required` | `true`: each field of the step is needed, unless the field says `required: false`. Lists and yes/no switches are not included. |
 | `steps[].fields.<field>.required` | `true`: the field has a mark and the step waits with "Fill in this field." while it is empty. `false`: the field is marked "optional". Without the key there is no mark: a DMN model does not say which values are needed. |
 | `tip` | A "?" tip: on a step, a field (`steps[].fields.<field>.tip`), a choice (`choices: {Student: {label: Student, tip: …}}`, with radio buttons) and a result value. A small part of Markdown: bold, italic, lists, line breaks and `https` links. See the part about "?" tips in `docs/wizard-sidecar.md`. |

@@ -68,6 +68,36 @@ const exportNode = (required: boolean) => map('Which export buttons the result p
 /** The text of a "?" tip. The same words for each place that can have one. */
 const tipNode = (where: string): KeyNode => text(`A "?" tip ${where}. It opens on a click and floats next to it. Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).`);
 
+/** The blocks of a page. Each block has one kind key; the other kind keys cannot stand next to it. */
+const MARKDOWN = 'Markdown: **bold**, *italic*, lists (- or 1.), line breaks and links [words](https://…).';
+const blocksNode = (form: boolean): KeyNode => {
+  const kinds = form ? ['section', 'note', 'text', 'quote'] : ['note', 'text', 'quote'];
+  const others = (...own: string[]) => kinds.filter((k) => !own.includes(k));
+  return {
+    doc: form
+      ? 'Sections, notes, texts and quotes on the step, in order. A section is a heading with fields. The fields that no section names come after the blocks.'
+      : 'Notes, texts and quotes on the page of the question, above the options (default) or below them ("place").',
+    kind: 'list',
+    item: map(`One block. It has one of the keys ${kinds.join(', ')}.`, {
+      ...(form
+        ? {
+            section: text('The heading of a section. The fields in "fields" come under it.', { notWith: others('section') }),
+            fields: {
+              doc: 'The fields of the section, by name: fields of the first level of the input ("value" for an input without fields). On a step with "inputs", the name starts with the name of the input. A field is in one section only.',
+              kind: 'list', item: text('The name of a field of this step.', { ref: 'field' }), notWith: others('section'),
+            } satisfies KeyNode,
+          }
+        : {}),
+      note: text(`A short text in a box. ${MARKDOWN}`, { notWith: others('note') }),
+      tone: text('The look of the note: info (default), caution or positive.', { values: ['info', 'caution', 'positive'], notWith: others('note') }),
+      text: text(`A text on the page. ${MARKDOWN}`, { notWith: others('text') }),
+      quote: text(`A quote, for example from the policy. ${MARKDOWN}`, { notWith: others('quote') }),
+      source: text('Where the quote comes from, for example a law and its article.', { notWith: others('quote') }),
+      ...(form ? {} : { place: text('above (default): over the options. below: under the options.', { values: ['above', 'below'] }) }),
+    }),
+  };
+};
+
 const glossary: KeyNode = {
   doc: 'Terms and what they mean. The page marks a term with a dotted line the first time it is on a page, and a click shows the meaning. A term matches in any case, as a whole word.',
   kind: 'map',
@@ -144,6 +174,7 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
           required: { doc: 'true: the step waits while the field is empty. false: the field is marked "optional".', kind: 'boolean', values: ['true', 'false'] },
         }),
       },
+      blocks: blocksNode(true),
     }),
   },
   results: map('The wording of the result page.', {
@@ -228,6 +259,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
   choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
   labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom.', { values: ['candidateKinds', 'gateLabels', 'candidates'] }),
   extraChoices: { doc: 'Fixed options that come after the options from the model, by option ID.', kind: 'map', each: choice },
+  blocks: blocksNode(false),
 });
 const terminal = map('The wording for one result (terminal action) of the model.', {
   title: need('The heading of this result.'),

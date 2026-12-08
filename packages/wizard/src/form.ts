@@ -16,10 +16,12 @@ import type {
   EngineModel,
   FormFieldCopy,
   FormNumberFormat,
+  BlockCopy,
   FormSidecar,
   FormStepCopy,
   Tone,
 } from './types';
+import { kindsOf, textBlockOf, type TextBlock } from './blocks';
 import { labelsOf, languageOf } from './types';
 import { countOf, fillTemplate, fillWords, formatDate, formatNumber, formatTypedNumber, isDateText, lowerFirst, rangeHint, sentenceList, singular } from './format';
 
@@ -70,6 +72,16 @@ export interface FormPart {
   only?: string[];
 }
 
+/** A field of a section: a field of the first level of an input, or a whole input (`segments` is empty). */
+export interface SectionField {
+  input: string;
+  field: FormField;
+  segments: Segment[];
+}
+
+/** A block of a page: a section with fields, or a block that is only text. */
+export type FormBlock = { kind: 'section'; title: string; fields: SectionField[] } | TextBlock;
+
 /** A page of the form. Most pages have one input; a page can have more (`inputs`), or a part of one (`only`). */
 export interface FormStep {
   /** Name of the first input on the page. */
@@ -88,6 +100,8 @@ export interface FormStep {
   key: string;
   /** The place of the page in the `steps` of the sidecar. Missing when the sidecar does not list it. */
   copyIndex?: number;
+  /** Sections, notes, texts and quotes, in order. Fields that no section names follow after them. */
+  blocks?: FormBlock[];
 }
 
 export interface FormPlan {
@@ -310,6 +324,7 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
       ...(copy?.intro ? { intro: copy.intro } : {}),
       ...(copy?.tip ? { tip: copy.tip } : {}),
       ...(copyIndex !== undefined ? { copyIndex } : {}),
+      ...(copy && Array.isArray(copy.blocks) ? { blocks: blocksOf(copy.blocks, parts, Array.isArray(copy.inputs)) } : {}),
     };
   };
   copies.forEach((copy, copyIndex) => {
@@ -346,6 +361,52 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     return partOf(input, fieldCopies.get(input.name) ?? {}, one ? one.title : inputTitle(input));
   });
   return { decision: { id: decision.id, name: decision.name, ...(decision.question ? { question: decision.question } : {}) }, modelName: typeof model.name === 'string' ? model.name.trim() : '', steps, inputs: planInputs, notes };
+}
+
+/**
+ * The field of a section that a name gives. On a page with `inputs`, the name starts with the name of the
+ * input; the name of an input alone is the whole input. Else the name is a field of the first level of the
+ * input (`value` for the whole input). Null when the page has no such field.
+ */
+export function sectionFieldOf(name: string, parts: FormPart[], several: boolean): SectionField | null {
+  const owner = several ? ownerOf(name, parts.map((p) => p.input)) : parts[0]?.input;
+  const part = parts.find((p) => p.input === owner);
+  if (!part) return null;
+  const rest = several ? name.slice(part.input.length + 1) : name;
+  // An input with fields: a field of the first level (also a field named "value").
+  if (part.root.kind === 'group' && !part.root.list) {
+    const field = part.root.children.find((c) => c.name === rest);
+    if (!field || (part.only && !part.only.includes(field.name))) return null;
+    return { input: part.input, field, segments: [field.name] };
+  }
+  // An input without fields, or a list: the whole input.
+  const whole = rest === 'value' || (several && !rest);
+  return whole ? { input: part.input, field: part.root, segments: [] } : null;
+}
+
+/** The blocks of a page. A field is in one section only; a name that fits no field is left out (the check reports it). */
+function blocksOf(copies: BlockCopy[], parts: FormPart[], several: boolean): FormBlock[] {
+  const used = new Set<string>();
+  const out: FormBlock[] = [];
+  for (const copy of copies) {
+    if (!isObj(copy as unknown)) continue;
+    const kinds = kindsOf(copy);
+    if (kinds.length === 1 && kinds[0] === 'section' && typeof copy.section === 'string') {
+      const fields: SectionField[] = [];
+      for (const name of Array.isArray(copy.fields) ? copy.fields : []) {
+        const f = typeof name === 'string' ? sectionFieldOf(name, parts, several) : null;
+        const key = f ? `${f.input}\u0000${f.segments.join('.')}` : '';
+        if (!f || used.has(key)) continue;
+        used.add(key);
+        fields.push(f);
+      }
+      out.push({ kind: 'section', title: copy.section, fields });
+      continue;
+    }
+    const text = textBlockOf(copy);
+    if (text) out.push(text);
+  }
+  return out;
 }
 
 /**

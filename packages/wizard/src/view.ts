@@ -3,7 +3,8 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import { labelsOf, type GateState, type GuidedSidecar, type Why } from './types';
+import { labelsOf, type BlockCopy, type GateState, type GuidedSidecar, type Why } from './types';
+import { textBlockOf, type TextBlock } from './blocks';
 import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
 const has = (o: object | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -91,7 +92,19 @@ export interface QuestionView {
   evidence: string | null;
   control: 'single' | 'multiple-or-exclusive';
   options: Option[];
+  /** Notes, texts and quotes of the question, above the choices and below them. */
+  blocks: { above: TextBlock[]; below: TextBlock[] };
   previousAnswer?: Answer;
+}
+
+/** The text blocks of a question: `place: below` goes below the choices, the rest above them. */
+function questionBlocks(copies: BlockCopy[] | undefined): { above: TextBlock[]; below: TextBlock[] } {
+  const out = { above: [] as TextBlock[], below: [] as TextBlock[] };
+  for (const copy of Array.isArray(copies) ? copies : []) {
+    const block = copy && typeof copy === 'object' ? textBlockOf(copy) : null;
+    if (block) out[copy.place === 'below' ? 'below' : 'above'].push(block);
+  }
+  return out;
 }
 
 export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?: Answer): QuestionView {
@@ -123,6 +136,7 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     evidence: guidance ? guidance.evidence : null,
     control: def.control,
     options: step.options,
+    blocks: questionBlocks(def.blocks),
     ...(previousAnswer !== undefined ? { previousAnswer } : {}),
   };
 }
