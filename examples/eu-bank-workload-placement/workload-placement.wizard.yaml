@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
-# Wizard sidecar for workload-placement.dmn: a form wizard with five steps on one page (layout "document").
+# Wizard sidecar for workload-placement.dmn: a form wizard with five steps as columns (navigation style "columns"):
+# the components stay in view while the dependencies name them.
 # This file has only the wording and the look. All rules, limits, values and findings are in the six models.
 # Example EU Bank and its policy EXAMPLE-EU-BANK-1.0 are fictional. Every number, approval and cost is invented.
 schemaVersion: 1
@@ -26,8 +27,10 @@ presentation:
   showResult: Show the placement
   restart: Place a different workload
 
+navigation:
+  style: columns
+
 look:
-  layout: document
   help: tips
   density: compact
   theme:

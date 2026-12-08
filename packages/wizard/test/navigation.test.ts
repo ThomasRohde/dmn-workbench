@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { routeOutline } from '../src/outline';
 import { createGuidedEvaluator, readGuidedResult } from '../src/runtime';
 import { guidedRecord } from '../src/record';
-import { loadSidecar } from '../src/sidecar';
+import { loadSidecar, validateWizard } from '../src/sidecar';
 import type { GuidedSidecar } from '../src/types';
 import { questionView } from '../src/view';
 import { LOAN_YAML, REPORT_DMN, REPORT_YAML, SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
@@ -126,16 +126,37 @@ describe('progress from the model', () => {
 describe('navigation in a form sidecar', () => {
   const form = (navigation: unknown) => loadSidecar(`${LOAN_YAML}\nnavigation: ${JSON.stringify(navigation)}\n`).problems.map((p) => [p.severity, p.path, p.message]);
 
-  it('can leave out the step bar and "Step 2 of 3", or show the outline', () => {
+  it('takes each style of a form, and can leave out "Step 2 of 3"', () => {
     expect(form({ style: 'none', progress: 'none' })).toEqual([]);
-    expect(form({ style: 'steps', progress: 'steps' })).toEqual([]);
-    expect(form({ style: 'outline' })).toEqual([]);
+    for (const style of ['tabs', 'columns', 'overview', 'outline']) expect(form({ style, progress: 'steps' }), style).toEqual([]);
+  });
+
+  it('says that steps is now tabs', () => {
+    expect(form({ style: 'steps' })).toEqual([['error', 'navigation.style', '"steps" is now "tabs": the steps as tabs above the card, with what was entered. Use tabs (the default), columns, overview, outline or none.']]);
+  });
+
+  it('warns about columns in a form with 8 steps or more', () => {
+    /** A model with n text inputs and one decision that uses all of them; the form has one step for each input. */
+    const columnsCheck = (n: number) => {
+      const names = Array.from({ length: n }, (_, i) => `Input ${i + 1}`);
+      const xml = `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="m" namespace="n">
+        ${names.map((name, i) => `<inputData id="i${i}" name="${name}"><variable name="${name}" typeRef="string"/></inputData>`).join('')}
+        <decision id="d" name="All"><variable name="All"/>
+          ${names.map((_, i) => `<informationRequirement><requiredInput href="#i${i}"/></informationRequirement>`).join('')}
+          <literalExpression><text>${names.join(' + ')}</text></literalExpression></decision></definitions>`;
+      const sidecarText = stringify({ schemaVersion: 1, mode: 'form', title: 'Many steps', model: { decision: 'All' }, navigation: { style: 'columns' }, steps: names.map((input) => ({ input })) });
+      return validateWizard({ sidecarText, xml, fileName: 'many.dmn' }, api).problems.filter((p) => p.path === 'navigation.style').map((p) => [p.severity, p.message]);
+    };
+    expect(columnsCheck(7)).toEqual([]);
+    expect(columnsCheck(8)).toEqual([
+      ['warning', 'The form has 8 steps. With columns, most of them are thin bars. Use tabs or outline for a form with 8 steps or more.'],
+    ]);
   });
 
   it('refuses another style, a progress of a guided wizard, and parts', () => {
     expect(form({ style: 'map', progress: 'answers', parts: [] }).sort()).toEqual([
       ['error', 'navigation.progress', '"answers" is not a progress of a form. Use steps or none.'],
-      ['error', 'navigation.style', '"map" is not a style of a form. Use steps, outline or none.'],
+      ['error', 'navigation.style', '"map" is not a style of a form. Use tabs, columns, overview, outline, none.'],
       ['warning', 'navigation.parts', expect.stringMatching(/not a known key/)],
     ]);
   });

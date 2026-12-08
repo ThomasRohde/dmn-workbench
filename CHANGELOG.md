@@ -16,9 +16,20 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`look.fields`** (form mode): `columns` (default) puts short fields two in a row when the card is wide enough;
   a one-line text joins them from a card of 700 pixels. `single` gives each field a row of its own. The Look tab
   has it in the group Page.
+- **Three new styles for the steps of a form** (`navigation.style`). `tabs` (the new default) shows each step as
+  a tab above the card, with what was entered; when the tabs do not fit, they scroll and the tab on the page stays
+  in view. `columns` shows the steps that are done as narrow columns at the left of the card, with their answers
+  and "Change", and the steps to come as narrow bars at the right; when the card would get less than 600 pixels,
+  the oldest columns become thin bars. Below 720 pixels, columns show as the rows of the document layout.
+  `overview` starts with a page of tiles: the user fills in the steps in any order, and the result opens when all
+  steps are done. The Look tab has the new styles. The check warns about `columns` in a form with 8 steps or more.
 
 ### Changed
 
+- **`navigation.style: steps` of a form is now `tabs`**, and a long form no longer gets the outline by itself.
+  The check says to use `tabs` in place of `steps`. Use `outline` to keep the outline.
+- **The worked examples use the new styles:** the EU bank workload placement uses `columns`, and the AWS
+  disaster recovery plan uses `overview`. Both use the card layout now.
 - **The document layout of a form uses the width.** The card and the rows are up to 1120 pixels wide (before:
   800). A step that is done is a row with its title, what was entered and "Change" in one line; in a narrow
   wizard what was entered is under the title. A step to come shows what it needs, in two lines at most.

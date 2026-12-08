@@ -87,7 +87,7 @@ describe('the key look.layout', () => {
     // none takes away the lines of the steps to come
     data.navigation = { style: 'none', progress: 'none' };
     expect(check()).toEqual([]);
-    for (const style of ['steps', 'outline']) {
+    for (const style of ['tabs', 'columns', 'overview', 'outline']) {
       data.navigation = { style };
       expect(check()).toEqual([`warning navigation.style: The document layout shows the steps in the page, so "style: ${style}" has no effect. Use "none" to show only the steps that are done and the step on the page. Or use the layout card or focus.`]);
     }

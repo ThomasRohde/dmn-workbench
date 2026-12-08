@@ -156,4 +156,13 @@ export const nb: Labels = {
   removesItems: 'Den fjerner også {items}.',
   removeGoOn: 'Endre og fjern',
   removeKeep: 'Behold svarene mine',
+  allSteps: 'Alle trinn',
+  stepDone: 'Ferdig',
+  stepUpNext: 'Neste',
+  stepNotStarted: 'Ikke startet',
+  fillIn: 'Fyll ut',
+  overviewLead: 'Fyll ut trinnene i hvilken som helst rekkefølge. {done} av {count} ferdige.',
+  oneStepToGo: 'Ett trinn igjen. Knappen virker når hvert trinn er ferdig.',
+  stepsToGo: '{count} trinn igjen. Knappen virker når hvert trinn er ferdig.',
+  allStepsDone: 'Alle trinn er ferdige.',
 };

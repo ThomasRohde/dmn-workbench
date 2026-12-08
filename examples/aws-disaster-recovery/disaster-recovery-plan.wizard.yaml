@@ -1,5 +1,6 @@
 # yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
-# Wizard sidecar for disaster-recovery-plan.dmn: a form wizard with six steps on one page (layout "document").
+# Wizard sidecar for disaster-recovery-plan.dmn: a form wizard with six steps as tiles (navigation style "overview"):
+# the backup team and the test team can fill in their steps in any order.
 # This file has only the wording and the look. All rules, limits and findings are in the model.
 # The model is an example. It is not from AWS and is not approved by AWS.
 schemaVersion: 1
@@ -27,8 +28,10 @@ presentation:
 
 # All steps on one long page: a step that is done is one line, and a click goes back to it.
 # The help of a field is in its "?" tip, for readers who know the subject.
+navigation:
+  style: overview
+
 look:
-  layout: document
   help: tips
 
 # The terms are marked once on each page. Own words, after the AWS Well-Architected Framework, Reliability pillar.

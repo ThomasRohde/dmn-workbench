@@ -30,8 +30,12 @@ export interface FormPageOptions {
 const ROW_FIELDS_MAX = 6;
 /** A list with this many items or more has a search box. So has a choice list with this many choices. */
 const SEARCH_FROM = 10;
-/** A form with more steps than this has the outline at the left, when `navigation.style` does not say otherwise. */
-export const LONG_FORM_STEPS = 5;
+/** The widths of the columns of `navigation.style: columns`: a step that is done, a step to come, a thin bar, and the gap. */
+const COL = { done: 200, later: 128, thin: 52, gap: 12 } as const;
+/** A tab of `navigation.style: tabs` is at least this wide. When the tabs have less room, they scroll sideways. */
+const TAB_MIN = 110;
+/** A done column of `navigation.style: columns` shows this many answers, then "3 more". */
+const COL_ANSWERS = 5;
 /** With `look.fields: columns`, a one-line text field is next to another short field when the card is this wide or wider. */
 const FIELD_COLUMNS_FROM = 700;
 
@@ -67,12 +71,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const width = watchWidth(
     root,
     win,
-    () => {
-      const active = root.ownerDocument.activeElement;
-      const field = active && root.contains(active) ? active.closest('[data-field]')?.getAttribute('data-field') : null;
-      redraw(field ? () => find(`[data-field="${esc(field)}"] :is(input, select, textarea)`) : undefined);
-      draw();
-    },
+    () => redrawKeep(),
     () => onResize(),
   );
   const title = () => wizard.intro().title;
@@ -102,7 +101,24 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   /** The outline is open on a wide screen. On a narrow screen it is above the card, and closed. */
   let railOpen = win.matchMedia?.('(min-width: 960px)').matches ?? true;
 
-  const pageKey = () => (!wizard.started ? 'start' : wizard.atResult ? 'result' : `step-${wizard.cursor}`);
+  /**
+   * overview: the page with all steps as tiles is on after Start and after "All steps", until the user opens a step
+   * (any change of the place of the user opens that place).
+   */
+  let tiles = true;
+  let tilesAt = 0;
+  /** overview: the steps that the user finished with Next. A step with values and no problems is done too. */
+  const finished = new Set<number>();
+  const showTiles = () => {
+    showProblems = false;
+    tiles = true;
+    tilesAt = wizard.cursor;
+    redrawWanted = true;
+    draw();
+  };
+  const pageKey = () => (!wizard.started ? 'start' : overview && tiles && wizard.cursor === tilesAt ? 'tiles' : wizard.atResult ? 'result' : `step-${wizard.cursor}`);
+  /** The width decisions of the page that is drawn: a new width that changes one of them draws the page again. */
+  let drawnShape = '';
 
   const draw = () => {
     const key = pageKey();
@@ -120,24 +136,35 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     T.reset();
     rail = null;
     pageSections = [];
-    const card = key === 'start' ? startPage() : key === 'result' ? resultPage() : stepPage();
-    // document: all the steps are in the page, and the step where the user is holds the card
-    const page = layout === 'document' && key !== 'start' ? documentPage(wizard.atResult ? steps.length : wizard.cursor, card) : card;
-    // The outline shows what was entered on each step: then the list "Your answers so far" is not needed.
-    // The focus layout has the outline behind a button, and the document layout has the steps in the page.
-    const side = key.startsWith('step-') && !rail && layout === 'card' ? soFar() : null;
-    // a narrow wizard: one button with the place of the user, above the card. It opens the outline.
-    const nav = key !== 'start' && narrow() ? narrowNav(wizard.atResult ? steps.length : wizard.cursor) : null;
+    drawnShape = shape();
+    const current = wizard.atResult ? steps.length : wizard.cursor;
+    const card = key === 'start' ? startPage() : key === 'tiles' ? tilesPage() : key === 'result' ? resultPage() : stepPage();
+    // document: all the steps are in the page, and the step where the user is holds the card.
+    // columns: each step is a column, and the step where the user is holds the card (rows in a narrower wizard).
+    const page =
+      key === 'start' || key === 'tiles' ? card
+      : layout === 'document' || (columnsOn() && !wideColumns()) ? documentPage(current, card)
+      : columnsOn() ? columnsPage(current, card)
+      : card;
+    // With navigation.style none, "Your answers so far" is under the card: each other style shows what was entered.
+    const side = key.startsWith('step-') && layout === 'card' && navStyle === 'none' ? soFar() : null;
+    // Above the card: one button in a narrow wizard, the tabs, or the bar of the overview.
+    const nav = key === 'start' || key === 'tiles' ? null : narrow() ? narrowNav(current) : tabsOn() ? tabsNav(current) : overview ? overviewBar(current) : null;
     fieldColumns();
-    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}` }, rail, h('main', { class: 'wz-main' }, nav, page, side))].filter((x): x is HTMLElement => !!x));
+    const wide = columnsOn() && wideColumns() && key !== 'start' ? ' wz-body-cols' : cardMax() > 800 || key === 'tiles' ? ' wz-body-wide' : '';
+    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${wide}` }, rail, h('main', { class: 'wz-main' }, nav, page, side))].filter((x): x is HTMLElement => !!x));
+    // tabs that scroll: the tab of the page is in view
+    const strip = root.querySelector<HTMLElement>('.wz-tabs.is-strip');
+    const here = strip?.querySelector<HTMLElement>('[aria-current]');
+    if (strip && here) strip.scrollLeft = Math.max(0, here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2);
     if (samePage) {
       const target = focusNext?.();
       if (target) target.focus();
     } else if (!first) {
       root.querySelector<HTMLElement>('.wz-title')?.focus({ preventScroll: true });
-      // document: the steps that are done come before the card, so the card is brought into view
-      const here = layout === 'document' ? root.querySelector<HTMLElement>('.wz-doc-here') : null;
-      if (here) here.scrollIntoView({ block: 'start' });
+      // document (and columns as rows): the steps that are done come before the card, so the card is brought into view
+      const card = root.querySelector<HTMLElement>('.wz-doc-here');
+      if (card) card.scrollIntoView({ block: 'start' });
       else if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block: 'start' });
     }
     focusNext = null;
@@ -147,11 +174,21 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     redrawWanted = true;
     if (focus) focusNext = focus;
   };
+  /** Draws the page again for a new width. The field with the focus keeps it. */
+  const redrawKeep = () => {
+    const active = root.ownerDocument.activeElement;
+    const field = active && root.contains(active) ? active.closest('[data-field]')?.getAttribute('data-field') : null;
+    redraw(field ? () => find(`[data-field="${esc(field)}"] :is(input, select, textarea)`) : undefined);
+    draw();
+  };
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector);
   const esc = (text: string) => text.replace(/["\\]/g, '\\$&');
 
   const restart = () => {
     showProblems = false;
+    finished.clear();
+    tiles = true;
+    tilesAt = 0;
     openItems.clear();
     notice = '';
     redrawWanted = true;
@@ -178,14 +215,48 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   // Without a style, a long form has the outline. "Step 2 of 3" (progress) can be left out.
   // Only the card layout has the step bar or the outline in the page. In the document layout, none takes away
   // the lines of the steps to come.
-  const navStyle = s?.navigation?.style ?? (steps.length > LONG_FORM_STEPS ? 'outline' : 'steps');
+  const navStyle = s?.navigation?.style ?? 'tabs';
+  /** overview: the first page shows all steps as tiles, and the steps can be done in any order (not in the document layout). */
+  const overview = navStyle === 'overview' && layout !== 'document';
   /**
    * A wizard less than 480 px wide (a phone, the Teams meeting panel): each style is one button above the card,
-   * and the button opens the outline from the bottom. The focus layout has its button in the header, and the
-   * document layout has the steps in the page.
+   * and the button opens the outline from the bottom. The focus layout has its button in the header, the
+   * document layout has the steps in the page, and the overview has its own bar.
    */
-  const narrow = () => width.cls === 'xs' && layout === 'card' && navStyle !== 'none';
-  const stepBar = (current: number) => (navStyle === 'steps' && layout === 'card' && !narrow() ? stepper(current) : null);
+  const narrow = () => width.cls === 'xs' && layout === 'card' && navStyle !== 'none' && !overview;
+  const tabsOn = () => navStyle === 'tabs' && layout === 'card' && !narrow();
+  const columnsOn = () => navStyle === 'columns' && layout === 'card' && !narrow();
+  /** Columns need 720 px or more. In a narrower wizard the steps are rows above and below the card. */
+  const wideColumns = () => width.cls === 'l' || width.cls === 'm';
+  /** The tabs scroll sideways from 480 to 719 px, and when a tab would get less than 110 px. */
+  const tabsStrip = () => width.cls === 's' || Math.min(width.inner(), 1120) / (steps.length + 0.6) < TAB_MIN;
+  /**
+   * columns: the room of the card. The card keeps 600 px or more (480 on the result page): first the steps to
+   * come fold to thin bars, then the oldest steps that are done.
+   */
+  const columnsPlan = (current: number) => {
+    const atResult = current >= steps.length;
+    const total = Math.min(width.inner(), 1440);
+    const done = Math.min(current, steps.length);
+    // the steps to come and the result
+    const later = atResult ? 0 : steps.length - current;
+    const least = atResult ? 480 : 600;
+    let laterThin = false;
+    let folded = 0;
+    const room = () => total - (done - folded) * (COL.done + COL.gap) - folded * (COL.thin + COL.gap) - later * ((laterThin ? COL.thin : COL.later) + COL.gap);
+    if (room() < least) laterThin = true;
+    while (room() < least && folded < done) folded++;
+    return { laterThin, folded, card: Math.max(room(), 0) };
+  };
+  const shape = () => {
+    const current = wizard.atResult ? steps.length : wizard.cursor;
+    if (tabsOn()) return `tabs:${tabsStrip()}`;
+    if (columnsOn() && wideColumns()) {
+      const plan = columnsPlan(current);
+      return `columns:${plan.laterThin}:${plan.folded}`;
+    }
+    return '';
+  };
   const showProgress = s?.navigation?.progress !== 'none';
   /** "Step 2 of 5", or "5 steps" on the result page. Empty with progress none. */
   const progressText = (current: number) => (!showProgress ? '' : current >= steps.length ? fillWords(L.steps, { count: steps.length }) : `${L.step} ${current + 1} ${L.of} ${steps.length}`);
@@ -252,6 +323,148 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       content: () => outlineTree(current, pageSections),
     });
 
+  /** Where a step is, from the step on the page: done, now, or later. */
+  const stateOf = (i: number, current: number) => (i < current ? 'done' : i === current ? 'now' : 'later');
+
+  /**
+   * navigation.style tabs: the steps as tabs across the width, above the card. A tab that is done shows what was
+   * entered and goes back to its step. The last tab is the result.
+   */
+  const tabsNav = (current: number) => {
+    const atResult = current >= steps.length;
+    const tab = (title: string, i: number) => {
+      const state = stateOf(i, current);
+      const head = h('span', { class: 'wz-tab-head' }, rowMark(state === 'done'), `${L.step} ${i + 1}`);
+      const text = h('span', { class: 'wz-tab-title' }, title);
+      const sub = state === 'done' ? h('span', { class: 'wz-tab-sub' }, wizard.stepSummary(i) || L.nothingEntered) : state === 'now' ? h('span', { class: 'wz-tab-sub' }, L.now) : null;
+      const attrs = { class: `wz-tab is-${state}`, 'data-page': String(i), 'aria-current': state === 'now' ? 'step' : null };
+      return state === 'done'
+        ? h('li', null, h('button', { ...attrs, type: 'button', 'data-goto': String(i), title: `${L.change}: ${title}`, onClick: () => goBackTo(i) }, head, text, sub))
+        : h('li', null, h('div', attrs, head, text, sub));
+    };
+    const result = h('li', null, h('div', { class: `wz-tab wz-tab-result is-${atResult ? 'now' : 'later'}`, 'data-page': 'result', 'aria-current': atResult ? 'step' : null }, h('span', { class: 'wz-tab-head' }, h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, icon('star', 10))), h('span', { class: 'wz-tab-title' }, L.result), atResult ? h('span', { class: 'wz-tab-sub' }, L.now) : null));
+    const nav = h('nav', { class: `wz-tabs${tabsStrip() ? ' is-strip' : ''}`, 'aria-label': L.route }, h('ol', null, steps.map((st, i) => tab(st.title, i)), result));
+    nav.style.setProperty('--wz-tab-count', String(steps.length));
+    return nav;
+  };
+
+  /**
+   * navigation.style columns: each step is a column, and the step on the page is the wide column with the card. A
+   * step that is done shows what was entered and goes back to its step. When the card would get too little room,
+   * the steps to come fold to thin bars, then the oldest steps that are done.
+   */
+  const columnsPage = (current: number, card: HTMLElement) => {
+    const atResult = current >= steps.length;
+    const plan = columnsPlan(current);
+    const vertical = (text: string) => h('span', { class: 'wz-col-vt' }, text);
+    const head = (done: boolean, label: string) => h('span', { class: 'wz-col-head' }, rowMark(done), label);
+    const column = (title: string, i: number) => {
+      if (i === current) return h('div', { class: 'wz-col-here', 'data-page': String(i) }, card);
+      if (i < current) {
+        const summary = wizard.stepSummary(i) || L.nothingEntered;
+        const attrs = { type: 'button', 'data-goto': String(i), 'data-page': String(i), onClick: () => goBackTo(i) };
+        if (i < plan.folded) return h('button', { ...attrs, class: 'wz-col is-done is-thin', title: `${title}: ${summary}`, 'aria-label': `${L.change}: ${title}` }, rowMark(true), vertical(title));
+        const answers = wizard.stepAnswers(i);
+        return h(
+          'button',
+          { ...attrs, class: 'wz-col is-done', title: `${L.change}: ${title}` },
+          head(true, `${L.step} ${i + 1}`),
+          h('span', { class: 'wz-col-title' }, title),
+          answers.length
+            ? h('span', { class: 'wz-col-answers' }, answers.slice(0, COL_ANSWERS).map((a) => h('span', { class: 'wz-col-answer' }, h('span', { class: 'wz-col-key' }, a.label), h('span', { class: 'wz-col-value' }, a.value))))
+            : h('span', { class: 'wz-col-none' }, L.nothingEntered),
+          answers.length > COL_ANSWERS ? h('span', { class: 'wz-col-more' }, fillWords(L.more, { count: answers.length - COL_ANSWERS })) : null,
+          h('span', { class: 'wz-col-change' }, L.change),
+        );
+      }
+      return plan.laterThin
+        ? h('div', { class: 'wz-col is-later is-thin', 'data-page': String(i), title }, rowMark(false), vertical(title))
+        : h('div', { class: 'wz-col is-later', 'data-page': String(i) }, head(false, `${L.step} ${i + 1}`), h('span', { class: 'wz-col-title' }, title));
+    };
+    const star = h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, icon('star', 10));
+    const result = atResult
+      ? h('div', { class: 'wz-col-here', 'data-page': 'result' }, card)
+      : plan.laterThin
+        ? h('div', { class: 'wz-col is-later is-thin', 'data-page': 'result', title: L.result }, star, vertical(L.result))
+        : h('div', { class: 'wz-col is-later', 'data-page': 'result' }, h('span', { class: 'wz-col-head' }, star), h('span', { class: 'wz-col-title' }, L.result));
+    return h('div', { class: 'wz-cols-row' }, steps.map((st, i) => column(st.title, i)), result);
+  };
+
+  // ---------------------------------------------------------------- overview
+
+  /** overview: a step is done when the user finished it with Next, or when it has values and no problems. */
+  const isDone = (i: number) => {
+    if (finished.has(i)) return true;
+    if (!wizard.stepSummary(i)) return false;
+    const p = wizard.problemsOf(i);
+    return !p.byLabel.size && !p.other.length;
+  };
+  /** overview: the next step that is not done, after `from` and then from the start (not `from` itself). The result when all others are done. */
+  const nextOpen = (from: number) => {
+    for (let k = 1; k < steps.length; k++) {
+      const i = (from + k) % steps.length;
+      if (!isDone(i)) return i;
+    }
+    return steps.length;
+  };
+
+  /** overview: the first page. All steps as tiles, with their state and what was entered, then the result. */
+  const tilesPage = () => {
+    refreshLive = () => {};
+    const done = steps.map((_, i) => isDone(i));
+    const left = done.filter((d) => !d).length;
+    const upNext = done.indexOf(false);
+    const open = (i: number) => {
+      showProblems = false;
+      tiles = false;
+      if (!wizard.goTo(i)) {
+        redrawWanted = true;
+        draw();
+      }
+    };
+    const tile = (title: string, i: number) => {
+      const d = done[i];
+      const state = d ? L.stepDone : i === upNext ? L.stepUpNext : L.stepNotStarted;
+      const sub = d ? wizard.stepSummary(i) : wizard.intro().steps[i]?.needs ?? '';
+      return h(
+        'li',
+        null,
+        h(
+          'button',
+          { type: 'button', class: `wz-tile-step is-${d ? 'done' : i === upNext ? 'next' : 'open'}`, 'data-open': String(i), onClick: () => open(i) },
+          h('span', { class: 'wz-tile-head' }, rowMark(d), `${L.step} ${i + 1}`, h('span', { class: `wz-pill${d ? ' wz-pill-done' : ''}` }, state)),
+          h('span', { class: 'wz-tile-title' }, title),
+          sub ? h('span', { class: 'wz-tile-sub' }, sub) : null,
+          h('span', { class: 'wz-tile-go' }, d ? L.change : L.fillIn, icon('chevron', 14)),
+        ),
+      );
+    };
+    const result = h(
+      'li',
+      { class: 'wz-tile-result' },
+      h('span', { class: 'wz-tile-head' }, h('span', { class: 'wz-mk', 'aria-hidden': 'true' }, icon('star', 10)), L.result),
+      h('span', { class: 'wz-tile-title' }, s?.presentation?.showResult ?? L.showResult),
+      h('span', { class: 'wz-tile-sub' }, left === 0 ? L.allStepsDone : left === 1 ? L.oneStepToGo : fillWords(L.stepsToGo, { count: left })),
+      h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'show-result', disabled: left > 0, onClick: () => open(steps.length) }, s?.presentation?.showResult ?? L.showResult, icon('chevron')),
+    );
+    return h(
+      'section',
+      { class: 'wz-tiles-page', 'data-tiles': '' },
+      h('div', { class: 'wz-tiles-head' }, h('h2', { class: 'wz-title', tabindex: '-1' }, L.allSteps), h('p', { class: 'wz-tiles-lead' }, fillWords(L.overviewLead, { done: steps.length - left, count: steps.length }))),
+      h('ol', { class: 'wz-tiles' }, steps.map((st, i) => tile(st.title, i)), result),
+    );
+  };
+
+  /** overview: the bar above a step or the result: back to all steps, the place, and a dot for each step. */
+  const overviewBar = (current: number) =>
+    h(
+      'div',
+      { class: 'wz-overview-bar' },
+      h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-btn-sm', 'data-action': 'all-steps', onClick: showTiles }, icon('back'), L.allSteps),
+      h('span', { class: 'wz-overview-where' }, current >= steps.length ? L.result : `${progressText(current) || `${L.step} ${current + 1}`} · ${steps[current].title}`),
+      h('span', { class: 'wz-overview-dots', 'aria-hidden': 'true' }, steps.map((_, i) => h('i', { class: i === current ? 'is-now' : isDone(i) ? 'is-done' : '' }))),
+    );
+
   /**
    * The document layout: every step in the page, one below the other, then the result. A step that is done is a
    * row with its title, what was entered and "Change"; a click goes back to it. A step to come is a row with its
@@ -278,43 +491,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     );
   };
 
-  /** The steps by name, with the place of the user. Steps that were visited are buttons. */
-  const stepper = (current: number) => {
-    const done = current >= steps.length;
-    const item = (label: string, index: number, state: 'done' | 'current' | 'todo', last = false) => {
-      const mark = h('span', { class: 'wz-stepper-mark', 'aria-hidden': 'true' }, state === 'done' ? icon('check', 14) : last ? icon('star', 14) : String(index + 1));
-      const text = h('span', { class: 'wz-stepper-label', title: label }, label);
-      const inner =
-        state === 'done' && !last
-          ? h('button', { type: 'button', class: 'wz-stepper-button', 'data-goto': String(index), title: `${L.change}: ${label}`, onClick: () => { showProblems = false; wizard.goTo(index); } }, mark, text)
-          : h('span', { class: 'wz-stepper-button' }, mark, text);
-      return h('li', { class: `wz-stepper-item is-${state}`, 'aria-current': state === 'current' ? 'step' : null }, inner);
-    };
-    const nav = h(
-      'nav',
-      { class: 'wz-stepper', 'aria-label': done ? L.result : `${L.step} ${current + 1} ${L.of} ${steps.length}: ${steps[current]?.title ?? ''}` },
-      h('ol', null, steps.map((st, i) => item(st.title, i, i < current ? 'done' : i === current ? 'current' : 'todo')), item(L.result, steps.length, done ? 'current' : 'todo', true)),
-    );
-    fitStepper(nav);
-    return nav;
-  };
-
-  /**
-   * When the names of the steps do not fit in one line, each name would be cut to a few letters. Then only the
-   * step where the user is shows its name, in full, and the other steps show their number (the name is the tooltip).
-   */
-  const fitStepper = (nav: HTMLElement) => {
-    const fit = () => {
-      nav.classList.remove('is-tight');
-      const cut = Array.from(nav.querySelectorAll<HTMLElement>('.wz-stepper-label')).some(label => label.scrollWidth > label.clientWidth + 1);
-      nav.classList.toggle('is-tight', cut);
-    };
-    // the observer also calls once when the stepper is on the page, and again when its width changes
-    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(fit).observe(nav);
-  };
-
   const backButton = () =>
-    h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: L.back, onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.showStart(); } else wizard.back(); } }, icon('back'), h('span', { class: 'wz-btn-label' }, L.back));
+    overview
+      ? h('button', { type: 'button', class: 'wz-btn', 'data-action': 'all-steps', title: L.allSteps, onClick: showTiles }, icon('back'), h('span', { class: 'wz-btn-label' }, L.allSteps))
+      : h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', title: L.back, onClick: () => { showProblems = false; if (wizard.cursor === 0) { redrawWanted = true; wizard.showStart(); } else wizard.back(); } }, icon('back'), h('span', { class: 'wz-btn-label' }, L.back));
 
   const exampleButton = (stepIndex?: number) =>
     wizard.hasExample(stepIndex)
@@ -344,6 +524,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const intro = wizard.intro();
     const go = () => {
       redrawWanted = true;
+      tiles = true;
+      tilesAt = wizard.cursor;
       wizard.start();
     };
     return h(
@@ -377,7 +559,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   const stepPage = () => {
     const index = wizard.cursor;
     const step = steps[index];
-    const last = index === steps.length - 1;
+    // overview: the last step that is not done goes to the result
+    const last = overview ? nextOpen(index) === steps.length : index === steps.length - 1;
     const pathOf = (input: string, segments: Segment[]) => FormWizard.engineLabel(input, segments);
     /** Places that can show a message, by the place of the field. */
     const slots = new Map<string, { el: HTMLElement; control: HTMLElement | null }>();
@@ -876,6 +1059,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const out = wizard.next();
       if (out.ok) {
         notice = '';
+        // overview: the step is done; go on to the next step that is not done, or to the result
+        if (overview) {
+          finished.add(index);
+          wizard.goTo(nextOpen(index));
+        }
         return;
       }
       showProblems = true;
@@ -909,7 +1097,6 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     const card = h(
       'article',
       { class: 'wz-card wz-step', 'data-step': step.key },
-      stepBar(index),
       h(
         'div',
         { class: 'wz-card-body' },
@@ -936,12 +1123,17 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
    */
   const rowWidth = (fields: FormField[]) => 116 + fields.reduce((sum, c) => sum + 8 + cellWidth(c), 0);
   const rowsFit = (width: number, depth: number) => mainWidth() - 64 - depth * 34 >= width;
-  /** The widest card: the document layout has the card and the rows up to 1120 px wide. */
-  const cardMax = () => (layout === 'document' ? 1120 : 800);
-  /** The width of the card, from the width of the wizard. With the outline at the left (a wide screen), the card has less room. */
+  /**
+   * The widest card. The document layout, the tabs, the overview and the columns as rows have the card up to
+   * 1120 px wide; the outline, none and the focus layout up to 800 px.
+   */
+  const cardMax = () => (layout === 'document' || (layout === 'card' && ['tabs', 'overview', 'columns'].includes(navStyle)) ? 1120 : 800);
+  /** The width of the card, from the width of the wizard. With the outline at the left (a wide screen) or the columns, the card has less room. */
   const mainWidth = () => {
     const inner = width.inner();
-    return navStyle === 'outline' && layout === 'card' && !narrow() && win.innerWidth >= 960 ? Math.min(inner, 1120) - 336 : Math.min(inner, cardMax());
+    if (navStyle === 'outline' && layout === 'card' && !narrow() && win.innerWidth >= 960) return Math.min(inner, 1120) - 336;
+    if (columnsOn() && wideColumns()) return columnsPlan(wizard.atResult ? steps.length : wizard.cursor).card;
+    return Math.min(inner, cardMax());
   };
   /** look.fields: columns (default) puts a one-line text next to another short field when the card is wide enough. */
   const fieldColumns = () => root.classList.toggle('wz-cols', s?.look?.fields !== 'single' && mainWidth() >= FIELD_COLUMNS_FROM);
@@ -1054,7 +1246,6 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     return h(
       'article',
       { class: `wz-card wz-result wz-tone-${r.tone}`, 'data-result': none ? '' : r.copyKey || r.valueText },
-      stepBar(steps.length),
       h(
         'div',
         { class: 'wz-card-body' },
@@ -1071,6 +1262,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const onResize = () => {
     fieldColumns();
+    // the tabs start or stop to scroll, or a column folds: the page is drawn again, and the field keeps the focus
+    if (shape() !== drawnShape) return redrawKeep();
     // A list changes between cards and rows when the width crosses its limit.
     for (const el of root.querySelectorAll<HTMLElement>('[data-list][data-flat]')) {
       const mode = el.getAttribute('data-mode');

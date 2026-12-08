@@ -156,4 +156,13 @@ export const da: Labels = {
   removesItems: 'Den fjerner også {items}.',
   removeGoOn: 'Ændr og fjern',
   removeKeep: 'Behold mine svar',
+  allSteps: 'Alle trin',
+  stepDone: 'Færdig',
+  stepUpNext: 'Næste',
+  stepNotStarted: 'Ikke startet',
+  fillIn: 'Udfyld',
+  overviewLead: 'Udfyld trinene i vilkårlig rækkefølge. {done} af {count} færdige.',
+  oneStepToGo: 'Ét trin tilbage. Knappen virker, når hvert trin er færdigt.',
+  stepsToGo: '{count} trin tilbage. Knappen virker, når hvert trin er færdigt.',
+  allStepsDone: 'Alle trin er færdige.',
 };

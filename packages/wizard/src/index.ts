@@ -64,8 +64,6 @@ export type { WizardState, RestoreOutcome } from './state';
 
 // The renderer
 export { mountWizard, mountWizardCore, WIZARD_CSS, injectWizardStyles } from './render';
-// A form with more steps than this has the outline at the left, when `navigation.style` does not say otherwise
-export { LONG_FORM_STEPS } from './render-form';
 export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render';
 
 // The theme of `look`: classes and CSS variables for the root element, and the contrast check

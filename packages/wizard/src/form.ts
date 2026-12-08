@@ -1354,6 +1354,32 @@ export class FormWizard {
   }
 
   /**
+   * What was entered on a step, one entry for each field with a value: the label and the value as text. A list
+   * is one entry with the number of items. For the columns of `navigation.style: columns`.
+   */
+  stepAnswers(stepIndex: number): { label: string; value: string }[] {
+    const step = this.plan.steps[stepIndex];
+    if (!step) return [];
+    const shown = this.masked(true);
+    const out: { label: string; value: string }[] = [];
+    const walk = (f: FormField, v: unknown, only?: string[]) => {
+      if (v === HIDDEN) return;
+      if (f.list) {
+        if (Array.isArray(v) && v.length) out.push({ label: f.label, value: countOf(v.length, f.itemName ?? this.lower(f.label), this.lower(f.label)) });
+        return;
+      }
+      if (f.kind === 'group') {
+        for (const c of f.children) if (!only || only.includes(c.name)) walk(c, isObj(v) && has(v, c.name) ? v[c.name] : undefined);
+        return;
+      }
+      const text = this.prettyValue(f, v);
+      if (text) out.push({ label: f.label, value: text });
+    };
+    for (const part of step.parts) walk(part.root, has(shown, part.input) ? shown[part.input] : undefined, part.only);
+    return out;
+  }
+
+  /**
    * The values of a step with the labels of the fields, as plain data for a view or for the record:
    * a group is a map by label, a list is a list, a value is its text. `pretty` gives numbers with
    * digit groups and readable dates; without it the text is as typed. Null means "not given".

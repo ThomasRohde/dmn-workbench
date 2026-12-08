@@ -674,7 +674,7 @@
           "type": "object",
           "properties": {
             "layout": {
-              "description": "How the page is laid out. card (default): a card, with the step bar or the outline. focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).",
+              "description": "How the page is laid out. card (default): a card, with the steps as navigation.style says (tabs, columns, overview, outline or none). focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).",
               "enum": [
                 "card",
                 "focus",
@@ -761,13 +761,15 @@
           }
         },
         "navigation": {
-          "description": "The step bar or the outline, and the text \"Step 2 of 3\". Both keys are optional.",
+          "description": "How the steps show, and the text \"Step 2 of 3\". Both keys are optional.",
           "type": "object",
           "properties": {
             "style": {
-              "description": "steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither; in the document layout, none takes away the lines of the steps to come. Default: steps, and outline for a form with more than 5 steps.",
+              "description": "tabs (default): the steps as tabs above the card, with what was entered. columns: each step is a column, the step on the page is the wide one, and a step that is done shows its answers (for 3 to 6 steps where a later step uses an earlier one). overview: all steps as tiles on a first page, done in any order; \"Show the result\" is on when each step is done. outline: the steps at the left, with what was entered and the sections of the page. none: no steps; \"Your answers so far\" is under the card; in the document layout, none takes away the rows of the steps to come. A wizard less than 480 pixels wide has one button that opens the steps from the bottom.",
               "enum": [
-                "steps",
+                "tabs",
+                "columns",
+                "overview",
                 "outline",
                 "none"
               ]

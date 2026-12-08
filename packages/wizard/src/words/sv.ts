@@ -156,4 +156,13 @@ export const sv: Labels = {
   removesItems: 'Den tar också bort {items}.',
   removeGoOn: 'Ändra och ta bort',
   removeKeep: 'Behåll mina svar',
+  allSteps: 'Alla steg',
+  stepDone: 'Klart',
+  stepUpNext: 'Nästa',
+  stepNotStarted: 'Inte påbörjat',
+  fillIn: 'Fyll i',
+  overviewLead: 'Fyll i stegen i valfri ordning. {done} av {count} klara.',
+  oneStepToGo: 'Ett steg kvar. Knappen fungerar när varje steg är klart.',
+  stepsToGo: '{count} steg kvar. Knappen fungerar när varje steg är klart.',
+  allStepsDone: 'Alla steg är klara.',
 };

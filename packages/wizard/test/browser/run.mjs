@@ -33,6 +33,8 @@ const fleetCases = createRequire(resolve(root, 'x.js'))('yaml').parse(text('flee
 // A worked example of the repository: its model imports five other models of its folder.
 const placementDir = resolve(root, '../../examples/eu-bank-workload-placement');
 const placementUrl = await build({ sidecarPath: resolve(placementDir, 'workload-placement.wizard.yaml') }, 'eu-bank-placement.html');
+// the same example in the document layout (the sidecar has navigation.style columns)
+const placementDocUrl = await build({ sidecarPath: resolve(placementDir, 'workload-placement.wizard.yaml'), sidecarOverrides: { look: { layout: 'document' }, navigation: null } }, 'eu-bank-placement-document.html');
 // the other two worked examples: the test of the widths opens them
 const psd2Url = await build({ sidecarPath: resolve(root, '../../examples/psd2-sca-exemptions/psd2-sca-exemptions.wizard.yaml') }, 'psd2.html');
 const recoveryUrl = await build({ sidecarPath: resolve(root, '../../examples/aws-disaster-recovery/disaster-recovery-plan.wizard.yaml') }, 'aws-recovery.html');
@@ -172,8 +174,15 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
     },
   ];
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+  // the same six steps with the default style (tabs), and as columns and as an overview
+  for (const style of ['tabs', 'columns', 'overview']) writeFileSync(resolve(out, `nav/loan-long-${style}.wizard.yaml`), yaml.stringify(style === 'tabs' ? data : { ...data, navigation: { style } }));
+  data.navigation = { style: 'outline' };
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
+const longTabsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-tabs.wizard.yaml') }, 'form-long-tabs.html');
+const longColumnsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-columns.wizard.yaml') }, 'form-long-columns.html');
+const longOverviewUrl = await build({ sidecarPath: resolve(out, 'nav/loan-long-overview.wizard.yaml') }, 'form-long-overview.html');
 // the same long form in the layouts focus and document
 const longLayoutUrl = async (layout) => {
   const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
@@ -821,10 +830,10 @@ try {
     await shot(nav, 'guided-no-outline-1280');
   });
   await nav.goto(formNoStepsUrl);
-  await step('navigation: a form with style none and progress none has no step bar and no "Step 1 of 2"', async () => {
+  await step('navigation: a form with style none and progress none has no tabs and no "Step 1 of 2"', async () => {
     await nav.locator('[data-action="start"]').click();
     await nav.locator('.wz-step').waitFor();
-    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    assert.equal(await nav.locator('.wz-tabs').count(), 0);
     assert.equal(await nav.locator('.wz-step .wz-kicker').count(), 0);
     await shot(nav, 'form-no-steps-1280');
   });
@@ -837,7 +846,7 @@ try {
     assert.deepEqual(await nav.locator('.wz-part-title').allInnerTexts(), ['Loan request', 'Applicant']);
     assert.equal(await nav.locator('[data-field="Loan request.amount"] .wz-label').innerText(), 'Loan amount');
     assert.equal(await nav.locator('[data-field="Applicant.monthly income"] .wz-label').innerText(), 'Income each month');
-    assert.equal(await nav.locator('.wz-stepper-item').count(), 2);
+    assert.equal(await nav.locator('.wz-tab').count(), 2);
     for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '34'], ['Applicant.monthly income', '5200'], ['Applicant.credit score', '668']]) {
       await nav.locator(`[data-field="${field}"] input`).fill(value);
     }
@@ -845,7 +854,7 @@ try {
     await shot(nav, 'form-one-page-1280');
     await nav.locator('[data-action="next"]').click();
     await nav.locator('.wz-result').waitFor();
-    assert.match(await nav.locator('.wz-result').innerText(), /The loan and you/);
+    assert.match(await nav.locator('.wz-tabs').innerText(), /The loan and you/);
   });
   await nav.goto(splitUrl);
   await step('pages: one input on two pages with only', async () => {
@@ -853,7 +862,7 @@ try {
     assert.equal(await nav.locator('.wz-step').getAttribute('data-step'), 'Fleet: vehicles');
     assert.equal(await nav.locator('[data-list="Fleet.vehicles"]').count(), 1);
     assert.equal(await nav.locator('[data-list="Fleet.drivers"]').count(), 0);
-    assert.deepEqual(await nav.locator('.wz-stepper-label').allInnerTexts(), ['Vehicles', 'Drivers', 'Policy', 'Company', 'Result']);
+    assert.deepEqual(await nav.locator('.wz-tab-title').allInnerTexts(), ['Vehicles', 'Drivers', 'Policy', 'Company', 'Result']);
     await shot(nav, 'form-only-vehicles-1280');
     await nav.locator('[data-action="next"]').click();
     assert.equal(await nav.locator('.wz-step').getAttribute('data-step'), 'Fleet: drivers');
@@ -945,10 +954,10 @@ try {
     assert.equal(await cell(2).getAttribute('data-off'), null);
   });
   await nav.goto(longFormUrl);
-  await step('long form: the outline at the left, with what was entered, a way back, and the sections of the page', async () => {
+  await step('long form with style outline: the outline at the left, with what was entered, a way back, and the sections of the page', async () => {
     await nav.locator('[data-action="start"]').click();
     const rail = nav.locator('nav.wz-form-route');
-    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    assert.equal(await nav.locator('.wz-tabs').count(), 0);
     assert.equal(await rail.locator('.wz-route-disclosure > .wz-disclosure-button').getAttribute('aria-expanded'), 'true');
     assert.equal(await rail.locator('.wz-route-count').innerText(), 'Step 1 of 6');
     // the rail is at the left of the card
@@ -1009,11 +1018,89 @@ try {
     });
     await narrow.close();
   }
+  // the six steps of the long form with the new styles
+  const longAnswers = [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240'], ['Applicant.age', '35'], ['Applicant.monthly income', '42000']];
+  await nav.goto(longTabsUrl);
+  await step('tabs (the default): a tab for each step and the result across the width; a done tab shows what was entered and goes back', async () => {
+    await nav.locator('[data-action="start"]').click();
+    const tabs = nav.locator('nav.wz-tabs');
+    assert.equal(await tabs.locator('.wz-tab').count(), 7);
+    assert.equal(await tabs.getAttribute('class'), 'wz-tabs', 'all tabs in one row: no scroll');
+    assert.equal(await nav.locator('.wz-sofar, .wz-form-route').count(), 0);
+    for (const [field, value] of longAnswers.slice(0, 3)) {
+      await nav.locator(`[data-field="${field}"] input`).fill(value);
+      await nav.locator('[data-action="next"]').click();
+    }
+    assert.equal(await tabs.locator('button.wz-tab.is-done').count(), 3);
+    assert.match(nb(await tabs.locator('[data-page="0"] .wz-tab-sub').innerText()), /180/);
+    assert.equal(await tabs.locator('[aria-current="step"] .wz-tab-title').innerText(), 'Age');
+    // the tabs and the card have the same width, up to 1120 px
+    const [t, c] = [await tabs.boundingBox(), await nav.locator('.wz-step').boundingBox()];
+    assert.ok(Math.abs(t.width - c.width) < 2 && c.width > 1000 && c.width <= 1120, JSON.stringify({ t, c }));
+    await shot(nav, 'form-long-tabs-1280');
+    await tabs.locator('button[data-goto="1"]').click();
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Rate');
+  });
+  await step('tabs at 586 px scroll sideways, and the tab of the page is in view', async () => {
+    await nav.setViewportSize({ width: 586, height: 900 });
+    await nav.locator('nav.wz-tabs.is-strip').waitFor();
+    await nav.locator('nav.wz-tabs button[data-goto="0"]').waitFor();
+    await nav.evaluate(() => window.dmnWizard.wizard.goTo(5));
+    const view = await nav.locator('nav.wz-tabs').evaluate((n) => {
+      const here = n.querySelector('[aria-current]').getBoundingClientRect();
+      const box = n.getBoundingClientRect();
+      return { scrolled: n.scrollLeft > 0, inView: here.left >= box.left - 1 && here.right <= box.right + 1 };
+    });
+    assert.deepEqual(view, { scrolled: true, inView: true });
+    await noOverflow(nav, 586);
+    await shot(nav, 'form-long-tabs-586', false);
+    await nav.setViewportSize({ width: 1280, height: 900 });
+  });
+  await nav.goto(longOverviewUrl);
+  await step('overview: all steps as tiles; a tile opens its step; Next goes to the next step that is not done; "All steps" goes back', async () => {
+    await nav.locator('[data-action="start"]').click();
+    const tiles = nav.locator('.wz-tiles');
+    await tiles.waitFor();
+    assert.equal(await tiles.locator('.wz-tile-step').count(), 6);
+    assert.ok(await nav.locator('[data-action="show-result"]').isDisabled());
+    assert.equal(await tiles.locator('.wz-tile-step.is-next').getAttribute('data-open'), '0');
+    await shot(nav, 'form-long-overview-tiles-1280');
+    // open the fourth step first
+    await tiles.locator('[data-open="3"]').click();
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Age');
+    assert.match(await nav.locator('.wz-overview-bar').innerText(), /Age/);
+    await nav.locator('[data-field="Applicant.age"] input').fill('35');
+    await nav.locator('[data-action="next"]').click();
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Income', 'the next step that is not done');
+    await nav.locator('.wz-overview-bar [data-action="all-steps"]').click();
+    await tiles.waitFor();
+    assert.equal(await tiles.locator('.wz-tile-step.is-done').count(), 1);
+    assert.match(await nav.locator('.wz-tiles-lead').innerText(), /1 of 6 done/);
+    // the others in order: after the last step that is not done, the result comes
+    await tiles.locator('[data-open="0"]').click();
+    for (const [field, value] of [longAnswers[0], longAnswers[1], longAnswers[2], longAnswers[4]]) {
+      await nav.locator(`[data-field="${field}"] input`).fill(value);
+      await nav.locator('[data-action="next"]').click();
+    }
+    assert.equal(await nav.locator('.wz-step .wz-title').innerText(), 'Work and credit');
+    assert.match(await nav.locator('.wz-step [data-action="next"]').innerText(), /Show/);
+    await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Retired' }).click();
+    await nav.locator('[data-field="Applicant.credit score"] input').fill('700');
+    await nav.locator('[data-action="next"]').click();
+    await nav.locator('.wz-result').waitFor();
+    // from the result, "All steps" goes back to the tiles, where the result button is on
+    await nav.locator('.wz-result-bar [data-action="all-steps"]').click();
+    await tiles.waitFor();
+    assert.equal(await tiles.locator('.wz-tile-step.is-done').count(), 6);
+    assert.ok(await nav.locator('[data-action="show-result"]').isEnabled());
+    await nav.locator('[data-action="show-result"]').click();
+    await nav.locator('.wz-result').waitFor();
+  });
   await nav.goto(outlineChosenUrl);
   await step('outline by choice on a short form; a section goes to its first field that shows', async () => {
     await nav.locator('[data-action="start"]').click();
     assert.equal(await nav.locator('nav.wz-form-route').count(), 1);
-    assert.equal(await nav.locator('.wz-stepper').count(), 0);
+    assert.equal(await nav.locator('.wz-tabs').count(), 0);
     for (const [field, value] of [['Loan request.amount', '180000'], ['Loan request.rate', '0.041'], ['Loan request.months', '240']]) await nav.locator(`[data-field="${field}"] input`).fill(value);
     await nav.locator('[data-action="next"]').click();
     await nav.locator('[data-field="Applicant.employment"] .wz-radio-row', { hasText: 'Student' }).click();
@@ -1967,7 +2054,7 @@ try {
     await step('layout focus in a form: no step bar and no answers so far; the steps are behind a button', async () => {
       await p.locator('[data-action="start"]').click();
       await p.locator('.wz-step').waitFor();
-      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
+      assert.equal(await p.locator('.wz-tabs, .wz-route, .wz-sofar').count(), 0);
       await p.locator('.wz-input').nth(0).fill('180000');
       await p.locator('.wz-input').nth(1).fill('0.041');
       await p.locator('.wz-input').nth(2).fill('240');
@@ -2033,7 +2120,7 @@ try {
       await done.waitFor();
       assert.match(await done.innerText(), /180[\s,.]?000/);
       assert.equal(await p.locator('.wz-doc-step[data-page="1"].wz-doc-here .wz-step').count(), 1);
-      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
+      assert.equal(await p.locator('.wz-tabs, .wz-route, .wz-sofar').count(), 0);
       await shot(p, 'layout-document-form-1280');
       await p.emulateMedia({ media: 'print' });
       assert.equal(await p.locator('.wz-doc-change').first().isVisible(), false, 'a printed page has no "Change"');
@@ -2054,7 +2141,7 @@ try {
       await p.locator('.wz-doc-step.is-done[data-page="0"]').waitFor();
       assert.equal(await p.locator('.wz-doc-step[data-page="1"].wz-doc-here .wz-step').count(), 1);
       assert.equal(await p.locator('.wz-doc-step.is-later').count(), 0);
-      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
+      assert.equal(await p.locator('.wz-tabs, .wz-route, .wz-sofar').count(), 0);
     });
     await p.goto(fieldsSingleUrl);
     await step('look.fields single: the short fields of a wide card are one in each row, at most 560 px wide', async () => {
@@ -2315,8 +2402,8 @@ try {
   });
 
   await step('fleet: lists start with a friendly empty state; progress shows the step names', async () => {
-    assert.deepEqual(await fleet.locator('.wz-stepper-label').allInnerTexts(), ['Fleet', 'Policy', 'Company', 'Result']);
-    assert.equal(await fleet.locator('.wz-stepper-item.is-current').innerText().then((t) => t.replace(/\s+/g, ' ')), '1 Fleet');
+    assert.deepEqual(await fleet.locator('.wz-tab-title').allInnerTexts(), ['Fleet', 'Policy', 'Company', 'Result']);
+    assert.equal(await fleet.locator('.wz-tab.is-now').innerText().then((t) => t.replace(/\s+/g, ' ')), 'Step 1 Fleet Now');
     assert.deepEqual(await fleet.locator('.wz-empty-text').allInnerTexts(), ['No vehicles yet', 'No drivers yet']);
     assert.deepEqual(await fleet.locator('.wz-empty [data-action="add"]').allInnerTexts(), ['Add a vehicle', 'Add a driver']);
     await shot(fleet, 'fleet-step-empty-1280');
@@ -2418,8 +2505,9 @@ try {
     assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Policy');
   });
 
-  await step('fleet: fields by type, a summary of the earlier step, Back and step names that are links', async () => {
-    assert.equal(nb(await fleet.locator('.wz-sofar-item').innerText()).replace(/\s*\n\s*/g, ' | '), 'Fleet | 2 vehicles · 2 drivers | Change');
+  await step('fleet: fields by type, the answers of the earlier step in its tab, Back and tabs that are links', async () => {
+    // the tab of a step that is done shows what was entered
+    assert.equal(nb(await fleet.locator('.wz-tabs button.wz-tab.is-done').innerText()).replace(/\s*\n\s*/g, ' | '), 'Step 1 | Fleet | 2 vehicles · 2 drivers');
     assert.equal(await field('Policy.start date').getAttribute('type'), 'date');
     assert.equal(await field('Policy.months').getAttribute('inputmode'), 'decimal');
     assert.deepEqual(await fleet.locator('[data-field="Policy.cover"] .wz-radio-row').allInnerTexts(), ['third party', 'comprehensive']);
@@ -2430,7 +2518,7 @@ try {
     await field('Policy.region').fill('city');
     await shot(fleet, 'fleet-step-policy-1280');
     // back to the first step by its name in the progress, and forward again: nothing is lost
-    await fleet.locator('.wz-stepper [data-goto="0"]').click();
+    await fleet.locator('.wz-tabs [data-goto="0"]').click();
     assert.equal(await fleet.locator('.wz-step').getAttribute('data-step'), 'Fleet');
     assert.equal(await list('vehicles').locator('.wz-row[data-item]').count(), 2);
     await fleet.locator('[data-action="next"]').click();
@@ -2439,8 +2527,8 @@ try {
     await field('Company.name').fill('Nordic Haulage & Sons');
     await field('Company.founded').fill('1998-06-15');
     await field('Company.sector').fill('logistics');
-    assert.equal(await fleet.locator('.wz-sofar-item').count(), 2);
-    assert.match(nb(await fleet.locator('.wz-sofar-item').nth(1).innerText()), /1 Mar 2026 · 18 · comprehensive · 500 · city/);
+    assert.equal(await fleet.locator('.wz-tabs button.wz-tab.is-done').count(), 2);
+    assert.match(nb(await fleet.locator('.wz-tabs button.wz-tab.is-done .wz-tab-sub').nth(1).innerText()), /1 Mar 2026 · 18 · comprehensive · 500 · city/);
     await fleet.locator('[data-action="next"]').click();
     assert.equal(await fleet.locator('.wz-result').count(), 1);
   });
@@ -2804,7 +2892,34 @@ try {
       assert.match(await p.locator('.wz-result').innerText(), /No placement meets the policy/);
       await shot(p, 'eu-bank-placement-one-platform-1280', false);
     });
+    await step('eu bank placement, style columns: the step on the page is the wide column; a done step is a column with its answers and goes back', async () => {
+      await p.evaluate(() => window.dmnWizard.wizard.goTo(2));
+      const row = p.locator('.wz-cols-row');
+      await row.waitFor();
+      assert.equal(await row.locator('.wz-col-here .wz-step').count(), 1);
+      assert.equal(await row.locator('button.wz-col.is-done').count(), 2);
+      assert.ok((await row.locator('button.wz-col.is-done[data-page="0"] .wz-col-answer').count()) >= 2);
+      assert.equal(await row.locator('.wz-col.is-later').count(), 3, 'two steps to come and the result');
+      const card = await row.locator('.wz-col-here').boundingBox();
+      assert.ok(card.width >= 600, `card ${card.width}`);
+      assert.equal(await p.locator('.wz-tabs, .wz-sofar').count(), 0);
+      await shot(p, 'eu-bank-placement-columns-1280', false);
+      // a narrower wizard folds the steps to come to thin bars first
+      await p.setViewportSize({ width: 1000, height: 900 });
+      await p.locator('.wz-col.is-later.is-thin').first().waitFor();
+      await p.waitForTimeout(200);
+      const narrowCard = await p.locator('.wz-col-here').boundingBox();
+      assert.ok(narrowCard && narrowCard.width >= 600, JSON.stringify(narrowCard));
+      await noOverflow(p, 1000);
+      await shot(p, 'eu-bank-placement-columns-1000', false);
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.locator('button.wz-col.is-done[data-page="0"]').click();
+      assert.equal(await p.locator('.wz-step').getAttribute('data-step'), 'Workload');
+    });
     await step('eu bank placement, document layout: rows and card up to 1120 px; a row has title, answers and Change in one line; a one-line text is next to a short field', async () => {
+      await p.goto(placementDocUrl);
+      await p.evaluate((c) => window.dmnWizard.setExample({ name: c.name, values: c.inputs }), flagship);
+      await p.locator('.wz-start [data-action="example"]').click();
       await p.evaluate(() => window.dmnWizard.wizard.goTo(1));
       const card = await p.locator('.wz-doc-here .wz-step').boundingBox();
       assert.ok(card.width > 1000 && card.width <= 1120, `card ${card.width}`);
@@ -2856,7 +2971,7 @@ try {
           await p.locator('.wz-title').first().waitFor();
           const start = p.locator('.wz-start [data-action="start"]');
           if (await start.count()) await start.click();
-          await p.locator('.wz-question, .wz-step').first().waitFor();
+          await p.locator('.wz-question, .wz-step, .wz-tiles-page').first().waitFor();
           assert.equal(await p.locator('.wz').getAttribute('data-w'), width >= 1080 ? 'l' : width >= 720 ? 'm' : width >= 480 ? 's' : 'xs');
           await noOverflow(p, width);
           if (width === 360) await shot(p, `${name}-360`, false);

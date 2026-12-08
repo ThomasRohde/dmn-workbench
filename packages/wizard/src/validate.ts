@@ -29,7 +29,7 @@ import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, 
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
-import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
+import { FORM_NAV_STYLES, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, REPEAT_DISPLAYS, labelsOf, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
 /** Place of a path in the YAML text. */
@@ -415,6 +415,8 @@ function guidedShape(d: Obj, c: Check) {
 
 const HELP_PLACES = ['inline', 'tips', 'panel'];
 const FIELD_LAYOUTS = ['columns', 'single'];
+/** navigation.style columns gives a warning from this many steps. */
+const COLUMNS_WARN_FROM = 8;
 
 /** The key `look`: how the page looks: the layout, where the help goes, the density, the fields, the theme and the logo. */
 function lookShape(d: Obj, c: Check, guided: boolean) {
@@ -933,7 +935,8 @@ function formShape(d: Obj, c: Check) {
   if (nav) {
     c.unknownKeys(nav, ['style', 'progress'], 'navigation');
     const style = c.text(nav, 'style', 'navigation', false);
-    if (style && !['steps', 'outline', 'none'].includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use steps, outline or none.`);
+    if (style === 'steps') c.error('navigation.style', '"steps" is now "tabs": the steps as tabs above the card, with what was entered. Use tabs (the default), columns, overview, outline or none.');
+    else if (style && !(FORM_NAV_STYLES as readonly string[]).includes(style)) c.error('navigation.style', `"${style}" is not a style of a form. Use ${FORM_NAV_STYLES.join(', ')}.`);
     const progress = c.text(nav, 'progress', 'navigation', false);
     if (progress && !['steps', 'none'].includes(progress)) c.error('navigation.progress', `"${progress}" is not a progress of a form. Use steps or none.`);
   }
@@ -1378,6 +1381,8 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
   }
   const plan = buildFormPlan(engine, model, s);
   for (const note of plan.notes) c.warn('model.decision', note);
+  // columns: with many steps, most columns are thin bars
+  if (s?.navigation?.style === 'columns' && plan.steps.length >= COLUMNS_WARN_FROM) c.warn('navigation.style', `The form has ${plan.steps.length} steps. With columns, most of them are thin bars. Use tabs or outline for a form with ${COLUMNS_WARN_FROM} steps or more.`);
   if (!plan.steps.length) c.warn('model.decision', `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
   const inputs = plan.inputs.map((p) => p.input);
   const notInDecision = (at: string, name: string) => {
