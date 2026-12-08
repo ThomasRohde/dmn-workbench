@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-08
+
 ### Added
 
 - **Wizards for Confluence Cloud.** A build with `target: "confluence"` (`dmn-wizard build --target confluence`,
