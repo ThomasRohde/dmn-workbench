@@ -445,6 +445,10 @@ Known limits and gaps, by part. None of them stops the use of the product.
 
 ## Decided (not open)
 
+- **Links in a saved documentation page.** Thomas decided on 8 December 2026 that the host takes a link
+  (`<a>`) in a saved HTML page, only with an `https:` address and with no attribute that acts
+  (`packages/host-core/src/export-markup.ts`). The page shows another address as text. Nothing is left to do.
+
 - **Danske fonts.** Thomas decided on 1 December 2026 not to include the font files. The UI uses the
   font when it is installed, and the system font when it is not. Nothing is left to do.
 - **Metadata of the extension.** Checked in the Copilot app on 3 December 2026 (SDK 1.0.115-7). An

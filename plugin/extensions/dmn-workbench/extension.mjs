@@ -409,6 +409,8 @@ var ELEMENTS = /* @__PURE__ */ new Set([
   "tspan",
   "desc"
 ]);
+var LINK = { element: "a", attributes: /* @__PURE__ */ new Set(["href", "title", "style", "lang"]) };
+var WEB_ADDRESS = /^https:\/\/[^\s"'<>\\`\u0000-\u001F\u007F]+$/i;
 var REFUSED = /* @__PURE__ */ new Set(["href", "xlink:href", "src", "srcset", "srcdoc", "action", "formaction", "data", "background", "poster", "ping", "http-equiv", "manifest", "codebase", "is", "from", "to", "values", "attributename"]);
 var WORDS = /* @__PURE__ */ new Set(["title", "alt", "aria-label", "content", "lang", "name", "charset"]);
 var NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -451,16 +453,20 @@ function markupProblem(kind, content) {
     if (!tag) return `markup that is not a plain tag: "${content.slice(next, next + 24)}"`;
     const [whole, closing, rawName, attributes] = tag;
     const name = rawName.toLowerCase();
-    if (!ELEMENTS.has(name)) return `the element <${rawName}>`;
+    const link = kind === "html" && name === LINK.element;
+    if (!ELEMENTS.has(name) && !link) return `the element <${rawName}>`;
     if (first && name !== kind) return kind === "svg" ? "not an SVG picture" : "not an HTML document";
     first = false;
     if (closing && attributes.trim()) return `a closing tag with attributes: </${rawName}>`;
     for (const [, rawAttribute, rawValue = ""] of attributes.matchAll(ATTRIBUTE)) {
       const attribute = rawAttribute.toLowerCase();
-      if (attribute.startsWith("on") || REFUSED.has(attribute)) return `the attribute "${rawAttribute}"`;
+      if (link && !LINK.attributes.has(attribute)) return `the attribute "${rawAttribute}" of a link`;
+      if (attribute.startsWith("on") || REFUSED.has(attribute) && !(link && attribute === "href")) return `the attribute "${rawAttribute}"`;
       const value = decoded(rawValue);
       if (value === null) return `a character reference in the attribute "${rawAttribute}"`;
-      if (attribute === "xmlns" || attribute.startsWith("xmlns:")) {
+      if (link && attribute === "href") {
+        if (!WEB_ADDRESS.test(value)) return `a link that is not to an https: address: "${rawValue.slice(0, 40)}"`;
+      } else if (attribute === "xmlns" || attribute.startsWith("xmlns:")) {
         if (value !== "http://www.w3.org/2000/svg") return `the namespace "${rawValue.slice(0, 40)}"`;
       } else if (!WORDS.has(attribute) && activeStyle(value)) return `the value of the attribute "${rawAttribute}"`;
     }

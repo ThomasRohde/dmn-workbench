@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Save as HTML file" works for a model whose sources link to the web.** The Export dialog did not save
+  the documentation of such a model, for example the AWS disaster recovery example: the host refused the
+  page with "the element <a>". Now the saved page keeps the links of the sources. The host takes a link
+  only to an `https:` address, with no attribute that acts. In the page and in "Copy formatted", another
+  address (for example `http:`) is shown as text under the source, not as a link.
+
 ## [1.13.0] - 2026-12-08
 
 ### Added

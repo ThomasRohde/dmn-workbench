@@ -23,8 +23,18 @@ const HEADING: Record<number, string> = {
   3: `font-size:16px;margin:24px 0 6px`,
   4: `font-size:14px;margin:16px 0 6px`,
 };
-/** A text as a link, when it has a web address. */
-const linked = (html: string, href: string | undefined) => (href && /^https?:\/\//i.test(href) ? `<a href="${esc(href)}">${html}</a>` : html);
+/**
+ * A text as a link, when it has an `https:` address with no space, quote or control character in it. A saved
+ * page may have only such a link: the host refuses another (host-core export-markup.ts). Another address is
+ * shown as text under the text, when the text does not show it already.
+ */
+// eslint-disable-next-line no-control-regex
+const LINKABLE = /^https:\/\/[^\s"'<>\\`\u0000-\u001F\u007F]+$/i;
+const linked = (html: string, href: string | undefined) => {
+  if (!href) return html;
+  if (LINKABLE.test(href)) return `<a href="${esc(href)}">${html}</a>`;
+  return html.includes(esc(href)) ? html : `${html}<br><span style="color:${SOFT}">${esc(href)}</span>`;
+};
 const cellStyle = (extra = '') => `border:1px solid ${LINE};padding:5px 9px;text-align:left;vertical-align:top;${extra}`;
 
 function tableHtml(b: Extract<Block, { kind: 'table' }>): string {
