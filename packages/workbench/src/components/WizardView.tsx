@@ -777,6 +777,8 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   useEffect(() => {
     const ask = s.wizardShow, frame = preview.frame;
     if (!ask || ask.at === shownAt.current || !frame || s.sidecar === null) return;
+    // in a narrow view a hidden preview has no layout, so no part shows: show the preview first, then look again
+    if (narrow && pane !== 'preview') { setPane('preview'); return; }
     shownAt.current = ask.at;
     const fits = frame.here(ask.path, true);
     frame.here(null);
@@ -793,7 +795,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
       setAway(hidden ? { path: ask.path, place: null, hidden: true } : place ? { path: ask.path, place } : null);
     }
     wizardShown(ask.at, part ? true : frame.hidden(ask.path) ? 'hidden' : false);
-  }, [s.wizardShow, preview.frame]);
+  }, [s.wizardShow, preview.frame, pane]);
 
   const testCase = currentCase(s);
   // The wizard has its own button "Use example values", on the first screen and on each step: the
