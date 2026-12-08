@@ -252,12 +252,12 @@ const why = map('Why the guide asks this.', {
   strategy: need('Which rule, policy or strategy is behind it.'),
 });
 const bind: KeyNode = map('Where the answer goes in the input of the intake decision.', {
-  op: need('set: write the answer to a field. setConstant: write a fixed value. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID.', { values: ['set', 'setConstant', 'addCandidate', 'setCandidate', 'setCandidateMapValue'] }),
+  op: need('set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.', { values: ['set', 'setConstant', 'setMapValue', 'addCandidate', 'setCandidate', 'setCandidateMapValue'] }),
   field: text('The name of the field to write. A plain name: letters, digits and underscores.'),
   value: { doc: 'The fixed value for setConstant.', kind: 'any' },
   list: text('For addCandidate: always candidates.', { values: ['candidates'] }),
   fields: { doc: 'For addCandidate: always [candidateId, kind].', kind: 'list', item: text('candidateId, then kind.', { values: ['candidateId', 'kind'] }) },
-  keyFrom: text('For setCandidateMapValue: always question.gateId.', { values: ['question.gateId'] }),
+  keyFrom: text('For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.', { values: ['question.item', 'question.gateId'] }),
 });
 const choice: KeyNode = {
   doc: 'One option: a label, or a map with "label" and more.', kind: 'any',
@@ -272,12 +272,12 @@ const choice: KeyNode = {
 };
 const question: KeyNode = map('The wording and the control of one question. The key is the question key that the model asks for.', {
   stage: need('The name of the stage this question belongs to. It shows above the title.'),
-  title: need('The question, as the user reads it. {design} and {check} become the labels of the design and the check that the question is about.'),
+  title: need('The question, as the user reads it. With the contract review, {design} and {check} become the labels of the design and the check that the question is about. With the contract basic, {item} becomes the label of the loop item.'),
   control: need('single: one option, and the guide goes on at once. multiple-or-exclusive: a list of options from the model to confirm, or one fixed choice.', { values: ['single', 'multiple-or-exclusive'] }),
   bind: { ...bind, required: true },
-  why: { ...why, required: true },
-  source: need('The reference for this question, for example a policy and its section.'),
-  help: need('Help text in the closed "details" part.'),
+  why,
+  source: text('The reference for this question, for example a policy and its section.'),
+  help: text('Help text in the closed "details" part.'),
   tip: tipNode('next to the title of the question. {design} and {check} work here too'),
   guidance: map('More help in the "details" part.', {
     consider: { doc: 'Points to consider, as a list.', kind: 'list', item: text('One point.') },
@@ -289,7 +289,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
   mapLabel: text('The short name of this question in the route outline.'),
   choices: { doc: 'Fixed options, by option ID. They come first.', kind: 'map', each: choice },
   choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
-  labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom.', { values: ['candidateKinds', 'gateLabels', 'candidates'] }),
+  labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom. itemLabels is for the contract basic; the others are for the contract review.', { values: ['itemLabels', 'candidateKinds', 'gateLabels', 'candidates'] }),
   extraChoices: { doc: 'Fixed options that come after the options from the model, by option ID.', kind: 'map', each: choice },
   display: text(`How the options show. With multiple-or-exclusive it is the look of the options of the model. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
   blocks: blocksNode(false),
@@ -303,29 +303,31 @@ const terminal = map('The wording for one result (terminal action) of the model.
 export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake decision of the model decides what to ask and what the result is. This file has the wording, the controls, the answer bindings and the result texts.', {
   schemaVersion: { ...schemaVersion, required: true }, mode, contentVersion,
   model: map('Which model this guide is for, and which decisions it uses.', {
+    contract: text('What the intake decision returns. review (default): designs and checks, with validation and approval fields. basic: only action, question and modelVersion, for any model.', { values: ['review', 'basic'] }),
     file: need('The file name of the DMN model, without a folder.'),
     specification: need('Always \'OMG DMN 1.6\'.', { values: ["'OMG DMN 1.6'"] }),
     version: need('The model version. It must be the same text as "modelVersion" in the result of the intake decision.'),
     intakeDecision: need('The decision that returns the next question or the result. One FEEL expression with one input.', { ref: 'decision' }),
     intakeInput: need('The name of the one input data element of the intake decision.', { ref: 'input' }),
-    formalDecision: need('The decision for the formal review that comes after the guide. Not the intake decision.', { ref: 'decision' }),
+    formalDecision: text('The decision for the formal review that comes after the guide. Not the intake decision. Needed with the contract review.', { ref: 'decision' }),
     formalInputs: { doc: 'The inputs of the formal decision, for information.', kind: 'list', item: text('The name of an input data element.', { ref: 'input' }) },
   }, { required: true }),
-  presentation: map('The words at the top of the guide and on its fixed parts. All nine texts are needed.', {
+  presentation: map('The words at the top of the guide and on its fixed parts. Only the title is needed: the other words come from the language of the wizard.', {
     title: need('The title of the guide.'),
-    intro: need('One or two sentences under the title.'),
-    disclaimer: need('A short note that says what the answers are and what they are not.'),
-    helpDisclosure: need('The words on the closed "details" part, for example Details and evidence.'),
-    whyTitle: need('The heading above the reason for a question, for example Why we ask.'),
-    sourceLabel: need('The word before a reference, for example Reference.'),
-    conditionsTitle: need('The heading above the conditions, for example Before you answer.'),
-    back: need('The word on the Back button.'),
-    restart: need('The words on the Start again button.'),
+    intro: text('One or two sentences under the title.'),
+    disclaimer: text('A short note that says what the answers are and what they are not.'),
+    helpDisclosure: text('The words on the closed "details" part. Default: More help.'),
+    whyTitle: text('The heading above the reason for a question. Default: Why we ask.'),
+    sourceLabel: text('The word before a reference. Default: Source.'),
+    conditionsTitle: text('The heading above the conditions. Default: Before you answer.'),
+    back: text('The word on the Back button. Default: Back.'),
+    restart: text('The words on the Start again button. Default: Start again.'),
   }, { required: true }),
   replay: map('The start value of the intake input.', {
-    initial: { doc: 'The value that the intake input starts with. It must include "candidates: []". Keys are plain field names.', kind: 'map', required: true, each: { doc: 'A start value.', kind: 'any' } },
+    initial: { doc: 'The value that the intake input starts with. With the contract review it must include "candidates: []". Keys are plain field names.', kind: 'map', required: true, each: { doc: 'A start value.', kind: 'any' } },
   }, { required: true }),
   questions: { doc: 'One entry for each question that the model can ask, by question key.', kind: 'map', required: true, each: question, eachRef: 'questionKey' },
+  itemLabels: { doc: 'Contract basic: a label for each loop item (question.item) and each option of the model, by ID.', kind: 'map', each: text('The label for this item.') },
   candidateKinds: { doc: 'The kinds of design, by kind ID, with a label for each.', kind: 'map', each: text('The label for this kind.'), eachRef: 'candidateKind' },
   gateLabels: { doc: 'A label for each check, by check ID. Every check here needs an entry in "gateGuidance" too.', kind: 'map', each: text('The label for this check.'), eachRef: 'gate' },
   gateGuidance: {

@@ -131,4 +131,8 @@ export const de: Labels = {
   hintMoreThan: 'Mehr als {value}',
   hintOrLess: '{value} oder weniger',
   hintLessThan: 'Weniger als {value}',
+  whyTitle: 'Warum wir fragen',
+  sourceLabel: 'Quelle',
+  helpDisclosure: 'Mehr Hilfe',
+  conditionsTitle: 'Bevor Sie antworten',
 };

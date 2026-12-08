@@ -1,0 +1,88 @@
+# Wizard sidecar for travel-claim.dmn (guided mode, basic contract).
+#
+# The decision "Travel claim guide" gives the next question or the result. With "contract: basic" it
+# returns only "action", "question" (with "key" and the loop "item"), "modelVersion", and the optional
+# "progress" and "reason". The cost of the trip is the loop item of the question "receipt".
+# This is a fictional example.
+schemaVersion: 1
+contentVersion: '1.0'
+
+model:
+  file: travel-claim.dmn
+  specification: 'OMG DMN 1.6'
+  version: '1.0'
+  contract: basic
+  intakeDecision: Travel claim guide
+  intakeInput: intake
+
+presentation:
+  title: Is my travel claim ready?
+  intro: Answer a few questions about the trip and your receipts. The guide tells you if the claim is ready to send.
+  disclaimer: Example only. The answers are your statements.
+
+replay:
+  initial: {}
+
+# The labels of the loop items: the costs of the trip.
+itemLabels:
+  travel: Train, flight or car
+  hotel: Hotel
+  meals: Meals
+  visa: Visa
+
+navigation:
+  progress: model
+
+questions:
+  work-trip:
+    stage: The trip
+    title: Was the trip for work?
+    mapLabel: Work trip
+    help: A trip for a customer, a course or a meeting of the company is a work trip.
+    control: single
+    display: segments
+    bind: {op: set, field: workTrip}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+  trip-type:
+    stage: The trip
+    title: Where did you go?
+    mapLabel: Destination
+    control: single
+    display: cards
+    bind: {op: set, field: tripType}
+    choices:
+      domestic: {label: In the country, icon: home, value: Domestic}
+      international: {label: To another country, icon: globe, value: International, description: A trip abroad needs a receipt for the visa too.}
+
+  receipt:
+    stage: Receipts
+    title: Do you have a receipt for {item}?
+    mapLabel: '{item}'
+    tip: A photo of the receipt is enough. A bank statement is **not** a receipt.
+    control: single
+    display: segments
+    bind: {op: setMapValue, field: receipts, keyFrom: question.item}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+
+results:
+  READY:
+    title: Your claim is ready to send
+    next: Send the claim with the receipts to the travel team.
+  RECEIPTS_MISSING:
+    title: Some receipts are missing
+    next: Get the missing receipts first, or ask the travel team what to send in their place.
+  NOT_A_WORK_TRIP:
+    title: This is not a travel claim
+    next: A private trip is not paid by the company.
+  reasons:
+    ALL_RECEIPTS: You have a receipt for each cost of the trip.
+    MISSING_RECEIPTS: At least one cost of the trip has no receipt.
+    PRIVATE_TRIP: The trip was not for work.
+
+export:
+  explicitActions: [copy, download-markdown, print]

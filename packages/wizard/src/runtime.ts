@@ -11,7 +11,7 @@
  *     Scalar answers are compared exactly, multi-select answers without regard to order.
  *  4. A changed answer discards the later answers. The model computes the new route.
  */
-import { RESULT_RESERVED_KEYS, type Bind, type Choice, type EngineApi, type EngineModel, type GuidedSidecar, type QuestionDef } from './types';
+import { RESULT_RESERVED_KEYS, contractOf, type Bind, type Choice, type EngineApi, type EngineModel, type GuidedSidecar, type QuestionDef } from './types';
 
 export const RESERVED_NAMES = ['constructor', 'prototype', '__proto__'];
 
@@ -22,7 +22,9 @@ export type Candidate = Record<string, unknown> & { candidateId: string; kind: s
 
 export interface QuestionRef {
   key: string;
+  /** The design that the question is about. With the contract `basic` it is the loop item (`question.item`). */
   candidateId: string | null;
+  /** The check that the question is about. Always null with the contract `basic`. */
   gateId: string | null;
   optionIds: string[] | null;
 }
@@ -132,20 +134,28 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
   const v = value;
   if (typeof v.action !== 'string' || !v.action) return fail('the result has no "action" text.');
   const optionalText = (key: string) => v[key] === undefined || v[key] === null || typeof v[key] === 'string';
+  const basic = contractOf(sidecar) === 'basic';
 
   let question: QuestionRef | null = null;
   if (v.action === 'ASK') {
     const q = v.question;
     if (!isObj(q) || typeof q.key !== 'string') return fail('the action is ASK, but "question" has no "key".');
     if (!has(sidecar.questions, q.key)) return fail(`the model asks the question "${q.key}", but "questions" in the sidecar has no such key. The keys are: ${Object.keys(sidecar.questions).join(', ')}.`);
-    for (const k of ['candidateId', 'gateId']) {
+    const ids = basic ? ['item'] : ['candidateId', 'gateId'];
+    for (const k of ids) {
       if (q[k] !== undefined && q[k] !== null && typeof q[k] !== 'string') return fail(`"question.${k}" must be a text or null.`);
+    }
+    if (basic) {
+      // a design or a check is the review contract: say where the loop item goes instead
+      for (const k of ['candidateId', 'gateId']) {
+        if (q[k] !== undefined && q[k] !== null) return fail(`"question.${k}" belongs to the contract review. With "contract: basic" the model sends the loop item in "question.item".`);
+      }
     }
     if (q.optionIds !== undefined && q.optionIds !== null && !isTextList(q.optionIds)) return fail('"question.optionIds" must be a list of texts.');
     question = {
       key: q.key,
-      candidateId: (q.candidateId as string | undefined) ?? null,
-      gateId: (q.gateId as string | undefined) ?? null,
+      candidateId: ((basic ? q.item : q.candidateId) as string | undefined) ?? null,
+      gateId: basic ? null : ((q.gateId as string | undefined) ?? null),
       optionIds: (q.optionIds as string[] | undefined) ?? null,
     };
   } else {
@@ -155,6 +165,27 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
 
   if (String(v.modelVersion) !== sidecar.model.version || typeof v.modelVersion !== 'string') {
     return fail(`the model says modelVersion ${JSON.stringify(v.modelVersion ?? null)}, but the sidecar is for version "${sidecar.model.version}" ("model.version").`);
+  }
+  const progress = readProgress(v.progress);
+  if (progress === undefined) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
+  if (basic) {
+    if (!optionalText('reason')) return fail('"reason" must be a text (a code of "results.reasons") or null.');
+    return {
+      result: {
+        action: v.action,
+        question,
+        modelVersion: v.modelVersion,
+        // the review fields, empty: the contract basic has no designs and no approval
+        validation: '',
+        placementApproval: '',
+        candidateFindings: [],
+        provisionalCandidateIds: [],
+        basis: (v.reason as string | undefined) || null,
+        preferredCandidateId: null,
+        comparisonLenses: [],
+        progress,
+      },
+    };
   }
   if (v.validation !== 'SELF_REPORTED') return fail(`"validation" must be SELF_REPORTED, but it is ${JSON.stringify(v.validation ?? null)}.`);
   if (v.placementApproval !== 'OUTSIDE_MODEL') return fail(`"placementApproval" must be OUTSIDE_MODEL, but it is ${JSON.stringify(v.placementApproval ?? null)}.`);
@@ -170,13 +201,6 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
   if (!isTextList(v.comparisonLenses)) return fail('"comparisonLenses" must be a list of texts.');
   if (!optionalText('basis')) return fail('"basis" must be a text or null.');
   if (!optionalText('preferredCandidateId')) return fail('"preferredCandidateId" must be a text or null.');
-  let progress: GuidedResult['progress'] = null;
-  if (v.progress !== undefined && v.progress !== null) {
-    const raw = isObj(v.progress) ? v.progress.remaining : undefined;
-    const remaining = typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
-    if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0) return fail('"progress" must be a context with "remaining": a number of 0 or more (the questions still to answer, with the one on the page).');
-    progress = { remaining: Math.round(remaining) };
-  }
 
   return {
     result: {
@@ -207,6 +231,31 @@ export function readGuidedResult(value: unknown, sidecar: GuidedSidecar): { resu
   };
 }
 
+/** `progress` of a result: null when it is not there, undefined when it is not valid. */
+function readProgress(value: unknown): GuidedResult['progress'] | undefined {
+  if (value === undefined || value === null) return null;
+  const raw = isObj(value) ? value.remaining : undefined;
+  const remaining = typeof raw === 'string' && /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : raw;
+  if (typeof remaining !== 'number' || !Number.isFinite(remaining) || remaining < 0) return undefined;
+  return { remaining: Math.round(remaining) };
+}
+
+/**
+ * The result as the contract of the sidecar has it, for a message to a tool: with the contract `basic`
+ * only `action`, `question` (with `item`), `modelVersion`, `progress` and `reason`.
+ */
+export function contractResult(sidecar: GuidedSidecar, result: GuidedResult): Record<string, unknown> {
+  if (contractOf(sidecar) !== 'basic') return { ...result };
+  const q = result.question;
+  return {
+    action: result.action,
+    question: q ? { key: q.key, item: q.candidateId, optionIds: q.optionIds } : null,
+    modelVersion: result.modelVersion,
+    ...(result.progress ? { progress: result.progress } : {}),
+    ...(result.basis ? { reason: result.basis } : {}),
+  };
+}
+
 // ------------------------------------------------------------------ options
 
 const findCandidate = (input: Record<string, unknown>, id: string | null): Candidate | undefined =>
@@ -217,12 +266,17 @@ const findCandidate = (input: Record<string, unknown>, id: string | null): Candi
  * `repeat.title` in `navigation.parts` can give another form, for example `{kind}` for "File export".
  */
 export function candidateLabel(sidecar: GuidedSidecar, input: Record<string, unknown>, candidateId: string): string {
+  // the contract basic: a loop item, with its label from "itemLabels"
+  if (contractOf(sidecar) === 'basic') return itemLabel(sidecar, candidateId);
   const c = findCandidate(input, candidateId);
   const kind = c ? sidecar.candidateKinds?.[c.kind] ?? c.kind : undefined;
   if (!kind) return candidateId;
   const template = sidecar.navigation?.parts?.find((p) => p.repeat?.title)?.repeat?.title;
   return template ? template.replace(/\{(kind|id)\}/g, (_all, name: string) => (name === 'kind' ? kind : candidateId)) : `${kind} (${candidateId})`;
 }
+
+/** The label of a loop item or of an option of the model with the contract `basic`: from `itemLabels`, else the ID. */
+export const itemLabel = (sidecar: GuidedSidecar, id: string): string => (sidecar.itemLabels && has(sidecar.itemLabels, id) ? sidecar.itemLabels[id] : id);
 
 const choiceLabel = (c: Choice) => (typeof c === 'string' ? c : c.label);
 
@@ -262,6 +316,8 @@ export function assembleOptions(sidecar: GuidedSidecar, question: QuestionRef, i
       if (def.labelsFrom === 'candidateKinds') label = sidecar.candidateKinds && has(sidecar.candidateKinds, id) ? sidecar.candidateKinds[id] : undefined;
       else if (def.labelsFrom === 'gateLabels') label = sidecar.gateLabels && has(sidecar.gateLabels, id) ? sidecar.gateLabels[id] : undefined;
       else if (def.labelsFrom === 'candidates') label = findCandidate(input, id) ? candidateLabel(sidecar, input, id) : undefined;
+      // an item with no label shows its ID: the model can offer items that the sidecar does not know
+      else if (def.labelsFrom === 'itemLabels') label = itemLabel(sidecar, id);
       if (label === undefined) {
         problem ??= def.labelsFrom === 'candidates'
           ? `the model offers the design "${id}" for the question "${question.key}", but there is no design with this ID.`
@@ -294,6 +350,10 @@ export function checkAsk(result: GuidedResult, sidecar: GuidedSidecar, input: Re
     if (b.op === 'setCandidateMapValue') {
       if (!q.gateId) return `the question "${q.key}" writes an answer for a check ("setCandidateMapValue"), but the model sent no "gateId".`;
       if (RESERVED_NAMES.includes(q.gateId)) return `the check ID "${q.gateId}" is a reserved object name and cannot be used.`;
+    }
+    if (b.op === 'setMapValue') {
+      if (!q.candidateId) return `the question "${q.key}" writes an answer for a loop item ("setMapValue"), but the model sent no "question.item".`;
+      if (RESERVED_NAMES.includes(q.candidateId)) return `the item "${q.candidateId}" is a reserved object name and cannot be used.`;
     }
   }
   return assembleOptions(sidecar, q, input).problem ?? null;
@@ -388,6 +448,12 @@ export function applyBinding(input: Intake, bind: Bind, value: unknown, question
       if (!question.gateId) throw new Error('The binding "setCandidateMapValue" needs a check ID, but the question names no check.');
       if (!has(c, bind.field) || !isObj(c[bind.field])) setOwn(c, bind.field, {});
       setOwn(c[bind.field] as Record<string, unknown>, question.gateId, value);
+      break;
+    }
+    case 'setMapValue': {
+      if (!question.candidateId) throw new Error('The binding "setMapValue" needs a loop item, but the model sent no "question.item".');
+      if (!has(next, bind.field) || !isObj(next[bind.field])) setOwn(next, bind.field, {});
+      setOwn(next[bind.field] as Record<string, unknown>, question.candidateId, value);
       break;
     }
     default:

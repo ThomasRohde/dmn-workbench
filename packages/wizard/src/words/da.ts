@@ -131,4 +131,8 @@ export const da: Labels = {
   hintMoreThan: 'Mere end {value}',
   hintOrLess: '{value} eller mindre',
   hintLessThan: 'Mindre end {value}',
+  whyTitle: 'Hvorfor vi spørger',
+  sourceLabel: 'Kilde',
+  helpDisclosure: 'Mere hjælp',
+  conditionsTitle: 'Før du svarer',
 };

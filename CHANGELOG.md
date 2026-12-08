@@ -6,6 +6,22 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Guided wizards for any model**: the new key `model.contract: basic`. The intake decision returns only
+  `action`, `question` and `modelVersion` (and, if it wants, `progress` and a `reason` code for the
+  result page). It needs no designs, checks, `validation` or `placementApproval`. A question that the
+  model asks for each item of a list (for example each cost of a trip) gets the item in `question.item`:
+  the title shows it with `{item}`, `itemLabels` gives its label, and the binding `setMapValue` writes the
+  answer into a map by item. The new example `travel-claim` shows it. The check explains the keys and
+  bindings that belong to the other contract (`review`, the default).
+
+### Changed
+
+- A guided sidecar needs only `presentation.title`. The other texts (`intro`, `disclaimer`, `whyTitle`,
+  `sourceLabel`, `conditionsTitle`, `helpDisclosure`, `back`, `restart`) are optional: the defaults come
+  from the language of the wizard. `why`, `source` and `help` of a question are optional too.
+
 ## [1.10.0] - 2026-12-08
 
 This is the fourth part of the richer wizard look and sidecar: look and choices.

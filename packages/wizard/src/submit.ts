@@ -15,7 +15,7 @@
  */
 import { resolveType, sentence, typeIndex, type FieldKind, type FormField, type FormWizard, type TypeSource } from './form';
 import { formRecord, guidedRecord } from './record';
-import type { GuidedWizard } from './runtime';
+import { contractResult, type GuidedWizard } from './runtime';
 import type { EngineApi, EngineDrgElement, EngineItemDefinition, EngineModel, Sidecar, WizardMeta } from './types';
 import { WIZARD_VERSION } from './version';
 
@@ -281,7 +281,8 @@ export function guidedSubmitContent(wizard: GuidedWizard, options: { meta?: Wiza
     contentVersion: s.contentVersion ?? null,
     decision: s.model.intakeDecision,
     result: step?.result.action ?? null,
-    decisions: plain({ [s.model.intakeDecision]: step?.result ?? null }),
+    // with the contract basic: only the fields of that contract
+    decisions: plain({ [s.model.intakeDecision]: step ? contractResult(s, step.result) : null }),
     inputs: plain({ [s.model.intakeInput]: step?.input ?? null }),
     record: guidedRecord(wizard, options),
     fields,
