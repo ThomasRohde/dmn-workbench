@@ -5,7 +5,9 @@ import { outlineParts, routeOutline, type OutlineGroup, type OutlineLine, type R
 import { createGuidedEvaluator, createGuidedWizard } from '../src/runtime';
 import { loadSidecar } from '../src/sidecar';
 import type { GuidedSidecar } from '../src/types';
-import { SCOPE, answerAll, api, reportSidecar, reportWizard } from './helpers';
+import { SCOPE, answerAll, api, example, reportSidecar, reportWizard } from './helpers';
+import { answerTrail } from '../src/view';
+import { guidedSubmitContent } from '../src/submit';
 
 const part = (o: RouteOutline, title: string) => o.parts.find((p) => p.title === title)!;
 const groupsOf = (o: RouteOutline, title: string): OutlineGroup[] => part(o, title).items.flatMap((it) => (it.kind === 'group' ? [it.group] : []));
@@ -134,5 +136,65 @@ describe('the route outline of a guided wizard', () => {
       ['Payer and payee', 'skipped'],
       ['Risk analysis', 'skipped'],
     ]);
+  });
+});
+
+describe('an answer that a later answer replaces (the model asks the same question again)', () => {
+  const travel = (): GuidedSidecar => loadSidecar(example('travel-claim.wizard.yaml')).sidecar as GuidedSidecar;
+  const travelWizard = () => {
+    const s = travel();
+    return createGuidedWizard(s, createGuidedEvaluator(api, example('travel-claim.dmn'), s));
+  };
+  /** A work trip in the country with three receipts, a first day, then the total 0: the model asks for the total again. */
+  const TO_ZERO = ['yes', 'domestic', 'yes', 'yes', 'yes', { value: '2026-03-02' }, { value: 0 }];
+  const summaryOf = (lines: OutlineLine[]) => lines.filter((l) => !l.replaced).map((l) => `${l.label}: ${l.answer}`);
+
+  it('is marked as replaced; the outline keeps both lines, and the summary has the answer that the model uses', () => {
+    const w = travelWizard();
+    answerAll(w, [...TO_ZERO, { value: 2450.75 }, { value: 'Customer visit' }]);
+    expect(w.current!.result.action).toBe('MANAGER_APPROVAL');
+    const lines = linesOf(routeOutline(w), 'About the claim');
+    expect(lines.map((l) => [l.answer, l.replaced ?? false])).toEqual([
+      ['2 Mar 2026', false],
+      ['0\u00a0EUR', true],
+      ['2450.75\u00a0EUR', false],
+      ['Customer visit', false],
+    ]);
+    expect(summaryOf(lines)).toEqual(['First day: 2 Mar 2026', 'Total: 2450.75\u00a0EUR', 'Purpose: Customer visit']);
+    // the log keeps both answers: a replay gives the same route, and the Submit message has the total that the model used
+    expect(w.events.filter((e) => e.question[0] === 'total').map((e) => e.answer)).toEqual([{ value: 0 }, { value: 2450.75 }]);
+    expect((guidedSubmitContent(w).inputs as { intake: { total: number } }).intake.total).toBe(2450.75);
+  });
+
+  it('is not replaced while the later answer is not in the data of the page (after Back)', () => {
+    const w = travelWizard();
+    answerAll(w, [...TO_ZERO, { value: 2450.75 }]);
+    w.back();
+    // the page asks for the total again: the data has the 0, and the 2,450.75 is kept for a replay
+    const lines = linesOf(routeOutline(w), 'About the claim');
+    expect(lines.map((l) => [l.answer, l.state, l.replaced ?? false])).toEqual([
+      ['2 Mar 2026', 'done', false],
+      ['0\u00a0EUR', 'done', false],
+      ['2450.75\u00a0EUR', 'now', false],
+    ]);
+    // the same answer again: the later answer replaces the 0 again
+    answerAll(w, [{ value: 2450.75 }]);
+    expect(answerTrail(w).map((t) => t.replaced)).toEqual([false, false, false, false, false, false, true, false]);
+  });
+
+  it('never joins answers to the same question about different loop items or designs', () => {
+    const w = travelWizard();
+    answerAll(w, TO_ZERO);
+    // the three receipts: one question, three loop items
+    expect(answerTrail(w).filter((t) => t.key === 'receipt').map((t) => [t.candidateId, t.replaced])).toEqual([
+      ['travel', false],
+      ['hotel', false],
+      ['meals', false],
+    ]);
+    // the review contract: one question adds each design, and each design has its own checks
+    const r = reportWizard();
+    answerAll(r, LOOP);
+    expect(answerTrail(r).some((t) => t.replaced)).toBe(false);
+    expect(allLines(routeOutline(r)).some((l) => l.replaced)).toBe(false);
   });
 });

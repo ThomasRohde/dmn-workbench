@@ -7,7 +7,7 @@ import { contractOf, isTypedControl, labelsOf, type BlockCopy, type ChoiceDispla
 import { formatDate, formatNumber } from './format';
 import { choiceDisplay } from './choices';
 import { textBlockOf, type TextBlock } from './blocks';
-import { candidateLabel, isTypedAnswer, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
+import { candidateLabel, isTypedAnswer, resolveBinding, type Answer, type AnswerEvent, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
 const has = (o: object | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -219,11 +219,48 @@ export interface TrailEntry {
   answerLabels: string[];
   /** True for answers after the cursor: given before, kept, and not part of the page that is shown. */
   kept: boolean;
+  /**
+   * True for an answer before the cursor that a later answer before the cursor replaces: the later answer writes
+   * to the same place of the input (for example, the model asked the same question again after a value that
+   * does not fit). The answer stays in the log, for Back and for replay. Answers to the same question about
+   * different loop items or designs write to different places: they never replace each other.
+   */
+  replaced: boolean;
 }
+
+/**
+ * The place in the input that an answer writes to, as a path. A later answer whose path is the same, or the start of
+ * this path, replaces the answer in the data that the model reads. Null for an answer that adds a design: each one adds a new design.
+ */
+function writePath(def: QuestionDef, answer: Answer, [, candidateId, gateId]: AnswerEvent['question']): (string | null)[] | null {
+  const { bind } = resolveBinding(def, answer);
+  switch (bind.op) {
+    case 'set':
+    case 'setConstant':
+      return ['input', bind.field];
+    case 'setMapValue':
+      return ['input', bind.field, candidateId];
+    case 'setCandidate':
+      return ['design', candidateId, bind.field];
+    case 'setCandidateMapValue':
+      return ['design', candidateId, bind.field, gateId];
+    default:
+      return null;
+  }
+}
+
+/** True when the path `later` is the same as `earlier`, or the start of it. */
+const covers = (later: (string | null)[], earlier: (string | null)[]) => later.length <= earlier.length && later.every((x, i) => x === earlier[i]);
 
 /** All accepted answers with their labels. Entries after the cursor have `kept: true`. */
 export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
   const s = wizard.sidecar;
+  // only the answers before the cursor are in the data that the page shows
+  const paths = wizard.events.slice(0, wizard.cursor).map((e) => (s.questions[e.question[0]] ? writePath(s.questions[e.question[0]], e.answer, e.question) : null));
+  const replaced = (index: number) => {
+    const own = paths[index];
+    return !!own && paths.some((p, j) => j > index && !!p && covers(p, own));
+  };
   return wizard.events.map((e, index) => {
     const step = wizard.steps[index];
     const [key, candidateId, gateId] = e.question;
@@ -245,6 +282,7 @@ export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
       answer: e.answer,
       answerLabels: isTypedAnswer(e.answer) ? [typedAnswerText(def, e.answer.value)] : ids.map((id) => step.options.find((o) => o.id === id)?.label ?? id),
       kept: index >= wizard.cursor,
+      replaced: replaced(index),
     };
   });
 }

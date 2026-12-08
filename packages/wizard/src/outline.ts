@@ -8,7 +8,8 @@
  *   all write to a design joins the part where the designs are added.
  * - A group is a design (`candidateId`). Its lines are the answers about it, then its checks that the
  *   model or the user named and that have no answer yet.
- * - Each answer in the log is one line, also the answers after the page that is shown (kept after Back).
+ * - Each answer in the log is one line, also the answers after the page that is shown (kept after Back), and an
+ *   answer that a later answer replaces (`replaced`), for example after the model asked the same question again.
  */
 import { resolveBinding, type GuidedWizard } from './runtime';
 import { candidateLabel } from './runtime';
@@ -33,6 +34,8 @@ export interface OutlineLine {
   state: OutlineState;
   /** For a check of a design: its ID and the state that the model gives it. */
   gate?: { id: string; state: GateState };
+  /** Set when a later answer replaces this answer (see `TrailEntry.replaced`). The line stays, so that the user can go back to it. */
+  replaced?: true;
 }
 
 export interface OutlineGroup {
@@ -151,6 +154,7 @@ export function routeOutline(wizard: GuidedWizard): RouteOutline {
 
   const lineOf = (t: TrailEntry): OutlineLine => {
     const line: OutlineLine = { index: t.index, label: t.gateLabel ?? t.mapLabel, answer: t.answerLabels.join(', '), state: stateOf(t.index) };
+    if (t.replaced) line.replaced = true;
     if (t.candidateId && t.gateId) {
       const g = gateOf(t.candidateId, t.gateId);
       if (g) line.gate = { id: g.id, state: g.state };
