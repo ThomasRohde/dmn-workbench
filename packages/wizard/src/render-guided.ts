@@ -9,10 +9,10 @@ import { fillWords } from './format';
 import { pageTexts } from './glossary';
 import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
-import type { GuidedWizard } from './runtime';
+import type { GuidedWizard, Option } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { tip, tipWords } from './tip';
-import { labelsOf, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
+import { labelsOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
@@ -48,7 +48,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const openGroups = new Map<string, boolean>();
   let notice: string | null = null;
   let first = true;
-  /** Boxes that the user ticked and did not confirm yet: they stay when the page is drawn again for a new width. */
+  /** Boxes that the user ticked, or a list box choice, not confirmed yet: they stay when the page is drawn again for a new width. */
   let pending: { key: string; ids: string[] } | null = null;
 
   const act = (fn: () => { ok: boolean; problem?: string } | boolean | void) => {
@@ -160,7 +160,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     if (where === 'panel') {
       // The card keeps the question and the answers. The help is in a panel at the side.
       const more = detailsBody(v);
-      append(card, [h('div', { class: 'wz-card-body' }, head, answer, v.control === 'single' ? footer() : null)]);
+      append(card, [h('div', { class: 'wz-card-body' }, head, answer, v.control === 'single' && v.display !== 'dropdown' ? footer() : null)]);
       const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, s.presentation.helpDisclosure), more));
       return h('div', { class: 'wz-with-panel' }, card, panel);
     }
@@ -173,21 +173,22 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         answer,
         // 4. Details and evidence
         details(v),
-        v.control === 'single' ? footer() : null,
+        v.control === 'single' && v.display !== 'dropdown' ? footer() : null,
       ),
     ]);
     return card;
   };
 
-  /** Up and Down move between the answers, as in a menu. Tab still works as usual. */
+  /** Up and Down (and Left and Right, for cards, tiles, chips and segments) move between the answers, as in a menu. Tab still works as usual. */
   const arrowKeys = (list: HTMLElement) =>
     list.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
       const items = [...list.querySelectorAll<HTMLElement>('button.wz-option, input.wz-check')];
       const i = items.indexOf(document.activeElement as HTMLElement);
       if (i < 0) return;
       e.preventDefault();
-      items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus();
+      items[(i + step + items.length) % items.length].focus();
     });
 
   /** The title of a question or a result, with its "?" tip at the end. The tip opens below the title. */
@@ -208,22 +209,52 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return [box, t.slot];
   };
 
-  const optionButton = (o: { id: string; label: string; description?: string; tip?: string }, before: boolean) =>
-    withTip(
-      h(
-        'button',
-        { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
-        h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null),
-        before && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
-        icon('chevron'),
-      ),
-      o,
+  /** The icon of a choice: larger in a card and a tile. None in segments. */
+  const ICON_SIZE: Record<ChoiceDisplay, number> = { list: 20, cards: 24, tiles: 32, chips: 16, segments: 0, dropdown: 0 };
+  const choiceIcon = (o: Option, display: ChoiceDisplay) => (o.icon && ICON_SIZE[display] ? h('span', { class: 'wz-option-icon' }, icon(o.icon, ICON_SIZE[display])) : null);
+  /** The text of a choice. Chips and segments are short: no description (the tip is still there). */
+  const choiceText = (o: Option, display: ChoiceDisplay) =>
+    h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description && display !== 'chips' && display !== 'segments' ? h('span', { class: 'wz-option-desc' }, o.description) : null);
+
+  const optionButton = (o: Option, before: boolean, display: ChoiceDisplay = 'list') => {
+    const button = h(
+      'button',
+      { type: 'button', class: `wz-option ${before ? 'is-before' : ''}`, 'data-option': o.id, 'aria-current': before ? 'true' : null, onClick: () => act(() => wizard.answer(o.id)) },
+      choiceIcon(o, display),
+      choiceText(o, display),
+      before && L.kept && (display === 'list' || display === 'cards') ? h('span', { class: 'wz-tag' }, L.kept) : null,
+      display === 'list' ? icon('chevron') : null,
     );
+    // segments are one bar: a "?" would break it (the check says so)
+    return display === 'segments' ? button : withTip(button, o);
+  };
 
   const singleChoices = (v: QuestionView) => {
-    const list = h('div', { class: 'wz-options', role: 'group', 'aria-label': v.title }, v.options.map((o) => optionButton(o, v.previousAnswer === o.id)));
+    if (v.display === 'dropdown') return dropdownChoice(v);
+    const list = h('div', { class: `wz-options wz-display-${v.display}`, role: 'group', 'aria-label': v.title }, v.options.map((o) => optionButton(o, v.previousAnswer === o.id, v.display)));
     arrowKeys(list);
     return list;
+  };
+
+  /** One answer from a list box, with a Next button. */
+  const dropdownChoice = (v: QuestionView) => {
+    const id = uid('wz-q');
+    // a choice not confirmed yet stays when the page is drawn again for a new width
+    const key = `${wizard.cursor}:${v.key}`;
+    const chosen = pending?.key === key ? (pending.ids[0] ?? '') : typeof v.previousAnswer === 'string' ? v.previousAnswer : '';
+    const select = h(
+      'select',
+      { id, class: 'wz-input wz-select', 'aria-label': v.title, 'data-choice-select': v.key },
+      h('option', { value: '' }, `${L.choose}…`),
+      v.options.map((o) => h('option', { value: o.id, selected: chosen === o.id }, o.label)),
+    );
+    const next = h('button', { type: 'button', class: 'wz-btn wz-btn-primary', 'data-action': 'confirm', disabled: !select.value }, L.next, icon('chevron'));
+    select.addEventListener('change', () => {
+      pending = { key, ids: select.value ? [select.value] : [] };
+      next.disabled = !select.value;
+    });
+    next.addEventListener('click', () => select.value && act(() => wizard.answer(select.value)));
+    return h('div', null, h('div', { class: 'wz-options wz-display-dropdown' }, select), footer(next));
   };
 
   const multipleChoices = (v: QuestionView) => {
@@ -239,13 +270,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         pending = { key, ids };
         confirm.disabled = !ids.length;
       });
-      return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, h('span', { class: 'wz-option-text' }, h('span', { class: 'wz-option-label' }, o.label), o.description ? h('span', { class: 'wz-option-desc' }, o.description) : null)), o) };
+      const mark = v.display === 'chips' || v.display === 'tiles' ? h('span', { class: 'wz-choice-mark' }, icon('check', 14)) : null;
+      return { input, row: withTip(h('label', { class: 'wz-option wz-option-check', 'data-option': o.id }, input, mark, choiceIcon(o, v.display), choiceText(o, v.display)), o) };
     });
     confirm.addEventListener('click', () => act(() => wizard.answer(boxes.filter((b) => b.input.checked).map((b) => b.input.value))));
     const list = h(
       'div',
       { class: 'wz-options' },
-      h('fieldset', { class: 'wz-fieldset' }, (L.selectHint ? h('legend', { class: 'wz-hint' }, L.selectHint) : null), boxes.map((b) => b.row)),
+      h('fieldset', { class: `wz-fieldset wz-display-${v.display}` }, (L.selectHint ? h('legend', { class: 'wz-hint' }, L.selectHint) : null), boxes.map((b) => b.row)),
       fixed.length ? h('div', { class: 'wz-or', role: 'group', 'aria-label': L.or }, h('p', { class: 'wz-or-label' }, h('span', null, L.or)), fixed.map((o) => optionButton(o, v.previousAnswer === o.id))) : null,
     );
     arrowKeys(list);

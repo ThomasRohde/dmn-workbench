@@ -5,7 +5,7 @@
  * and the checks in packages/wizard/src/validate.ts.
  */
 
-import { DEFAULT_LABELS, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES } from '@dmn-workbench/wizard';
+import { CHOICE_DISPLAYS as WIZARD_DISPLAYS, DEFAULT_LABELS, ICON_NAMES, LABELS_THAT_CAN_BE_EMPTY, LANGUAGES } from '@dmn-workbench/wizard';
 
 /** A place where the format refers to the model (or to another part of the sidecar) by name. */
 export type Ref =
@@ -46,6 +46,9 @@ const need = (doc: string, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind
 const map = (doc: string, keys: Record<string, KeyNode>, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind: 'map', keys, ...more });
 
 export const WIDGETS = ['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date'];
+export const CHOICE_DISPLAYS: string[] = [...WIZARD_DISPLAYS];
+const DISPLAY_DOC = 'list (default): rows. cards: a grid of cards. tiles: squares with a large icon, for 2 to 8 choices. chips: small pills. segments: one bar, for 2 to 4 short choices and one answer. dropdown: a list box, for one answer. A display that does not fit shows as list.';
+const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card. It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES });
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
 export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
@@ -177,9 +180,10 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
           unit: text('A unit after the field, for example DKK or months.'),
           placeholder: text('An example value that shows in the empty field.'),
           widget: text('How the field looks. Permitted values: radio or select. Yes or no: toggle or radio. Other fields: text, textarea, number or date.', { values: WIDGETS }),
+          display: text(`How the permitted values show. It wins over widget. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
           choices: {
             doc: 'Labels for the permitted values of the field, by value. Values that are not listed show as they are.', kind: 'map', eachRef: 'allowedValue',
-            each: { doc: 'The label for this value, or a map with "label" and "tip".', kind: 'any', keys: { label: text('The label for this value.'), tip: tipNode('next to this choice. It shows with radio buttons (widget radio)') } },
+            each: { doc: 'The label for this value, or a map with one or more of "label", "tip" and "icon".', kind: 'any', keys: { label: text('The label for this value.'), tip: tipNode('next to this choice. It shows with radio buttons (widget radio) and with the displays list, cards, tiles and chips'), icon: iconNode } },
           },
           item: text('For a list of groups: the label of one item, with field names in braces, for example "{id} · {kind}".'),
           itemName: text('For a list: the word for one item, for example vehicle. Used in "Add a vehicle".'),
@@ -245,8 +249,9 @@ const choice: KeyNode = {
   doc: 'One option: a label, or a map with "label" and more.', kind: 'any',
   keys: {
     label: need('The text of the option.'),
-    description: text('A second line under the label.'),
+    description: text('A second line under the label. Not with the displays chips, segments and dropdown.'),
     tip: tipNode('next to this option'),
+    icon: iconNode,
     value: { doc: 'The value to write instead of the option ID. It can be true, false, a number or text.', kind: 'any' },
     bind: { ...bind, doc: 'A binding for this option only, instead of the binding of the question.' },
   },
@@ -272,6 +277,7 @@ const question: KeyNode = map('The wording and the control of one question. The 
   choicesFrom: text('Take options from the model. Always question.optionIds.', { values: ['question.optionIds'] }),
   labelsFrom: text('Where the labels of the model options come from. Needed with choicesFrom.', { values: ['candidateKinds', 'gateLabels', 'candidates'] }),
   extraChoices: { doc: 'Fixed options that come after the options from the model, by option ID.', kind: 'map', each: choice },
+  display: text(`How the options show. With multiple-or-exclusive it is the look of the options of the model. ${DISPLAY_DOC}`, { values: CHOICE_DISPLAYS }),
   blocks: blocksNode(false),
 });
 const terminal = map('The wording for one result (terminal action) of the model.', {

@@ -67,22 +67,27 @@ questions:
       example: A customer pays EUR 25 in a web shop with a card. The action is "Initiates a payment".
     mapLabel: Action
     control: single
+    display: cards
     bind: {op: set, field: action}
     choices:
       payment:
         label: Initiates a payment
+        icon: card
         description: An electronic payment transaction, for example a card payment or a credit transfer.
         value: Payment
       view:
         label: Looks at account information
+        icon: eye
         description: The balance or the payment transactions of a payment account, online.
         value: View account information
       trusted-list:
         label: Creates or changes a list of trusted beneficiaries
+        icon: shield-check
         description: Through the provider that holds the account of the payer.
         value: Create or amend a list of trusted beneficiaries
       series:
         label: Creates or changes a series of recurring payments
+        icon: calendar
         description: A series with the same amount and the same payee, for example a standing order.
         value: Create or amend a series of recurring transactions
 
@@ -101,13 +106,16 @@ questions:
       example: A budget app that reads the balance each morning gets access through an account information service provider.
     mapLabel: Access
     control: single
+    display: cards
     bind: {op: set, field: access}
     choices:
       direct:
         label: Directly with the provider that holds the account
+        icon: bank
         value: Direct
       aisp:
         label: Through an account information service provider
+        icon: laptop
         value: Through an account information service provider
 
   limited-scope:
@@ -137,6 +145,7 @@ questions:
     help: Sensitive payment data is data that a person can use to carry out fraud, for example personalised security credentials. Directive (EU) 2015/2366 has the definition, in Art. 4(32).
     mapLabel: Sensitive data
     control: single
+    display: segments
     bind: {op: set, field: sensitiveData}
     choices:
       'no': {label: 'No', value: false}
@@ -169,6 +178,7 @@ questions:
       example: SCA was last applied on 1 March. On 28 August, 180 days have elapsed and the exemption still applies. On 29 August, SCA is applied again.
     mapLabel: Last SCA
     control: single
+    display: segments
     bind: {op: set, field: daysSinceSca}
     choices:
       within: {label: 180 days ago or less, value: 180}
@@ -226,6 +236,7 @@ questions:
     help: The data is the total value of unauthorised or fraudulent transactions, the total value of all transactions, the fraud rate, the average transaction value, and the number of transactions under each exemption.
     mapLabel: Monitoring
     control: single
+    display: segments
     bind: {op: set, field: monitoring}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -241,6 +252,7 @@ questions:
     help: The mechanisms must look at least at lists of compromised or stolen authentication elements, the amount of each payment, known fraud scenarios, signs of malware, and the log of the use of the device or software.
     mapLabel: Article 2
     control: single
+    display: segments
     bind: {op: set, field: article2}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -258,21 +270,26 @@ questions:
       example: A card payment in a web shop is "Remote". A payment with a card held near the terminal of a shop is "Contactless".
     mapLabel: Channel
     control: single
+    display: tiles
     bind: {op: set, field: channel}
     choices:
       contactless:
         label: Contactless at a point of sale
+        icon: contactless
         value: Contactless at point of sale
       remote:
         label: Remote
+        icon: globe
         description: On the internet or in an app.
         value: Remote
       unattended:
         label: At an unattended payment terminal
+        icon: kiosk
         description: For example a ticket machine or a parking meter.
         value: Unattended terminal
       other:
         label: In another way
+        icon: question-circle
         value: Other
 
   instrument:
@@ -285,16 +302,20 @@ questions:
     help: Choose "Another kind" for a payment that is not a card-based payment and not a credit transfer, for example a direct debit.
     mapLabel: Kind of payment
     control: single
+    display: tiles
     bind: {op: set, field: instrument}
     choices:
       card:
         label: Card-based payment
+        icon: card
         value: Card
       credit-transfer:
         label: Credit transfer
+        icon: transfer
         value: Credit transfer
       other:
         label: Another kind
+        icon: question-circle
         value: Other
 
   trusted:
@@ -311,6 +332,7 @@ questions:
       Source: [Art. 13 of Regulation (EU) 2018/389](https://eur-lex.europa.eu/eli/reg_del/2018/389/oj)
     mapLabel: Trusted beneficiary
     control: single
+    display: segments
     bind: {op: set, field: trusted}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -327,6 +349,7 @@ questions:
     help: Use the amount of this one payment, in euro. A payment of exactly EUR 50 is in the limit.
     mapLabel: Amount
     control: single
+    display: segments
     bind: {op: set, field: amount}
     choices:
       within: {label: EUR 50 or less, value: 50}
@@ -344,6 +367,7 @@ questions:
       example: Three payments of EUR 40 since the last SCA give a total of EUR 120. The answer is "EUR 150 or less".
     mapLabel: Earlier total
     control: single
+    display: segments
     bind: {op: set, field: previousTotal}
     choices:
       within: {label: EUR 150 or less, value: 150}
@@ -374,6 +398,7 @@ questions:
     help: Answer No for other goods at a machine, for example fuel or snacks.
     mapLabel: Fare or parking
     control: single
+    display: segments
     bind: {op: set, field: farePayment}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -409,6 +434,7 @@ questions:
     help: Add the remote payments of the payer since SCA was last applied. Do not add this payment.
     mapLabel: Earlier total
     control: single
+    display: segments
     bind: {op: set, field: previousTotal}
     choices:
       within: {label: EUR 100 or less, value: 100}
@@ -439,6 +465,7 @@ questions:
     help: A transfer to the account of a family member, or to another company of the same group, is not a transfer to the same person.
     mapLabel: Same person
     control: single
+    display: segments
     bind: {op: set, field: samePerson}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -456,6 +483,7 @@ questions:
       example: A transfer from the current account to the savings account at the same bank. The answer is Yes.
     mapLabel: Same provider
     control: single
+    display: segments
     bind: {op: set, field: sameProvider}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -473,6 +501,7 @@ questions:
       example: A company sends payment files from its treasury system to the bank through a host-to-host connection.
     mapLabel: Corporate process
     control: single
+    display: segments
     bind: {op: set, field: corporateProcess}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -488,6 +517,7 @@ questions:
     help: Answer Yes only when you know the position of the competent authority for this process or protocol.
     mapLabel: Authorities
     control: single
+    display: segments
     bind: {op: set, field: authoritiesSatisfied}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -563,6 +593,7 @@ questions:
         - The risk scoring must also use the factors of Art. 18(3). They are a duty of the provider and not a part of this guide.
     mapLabel: Risk indicators
     control: multiple-or-exclusive
+    display: cards
     choicesFrom: question.optionIds
     labelsFrom: candidateKinds
     bind: {op: set, field: indicators}

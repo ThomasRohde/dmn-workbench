@@ -3,7 +3,8 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import { labelsOf, type BlockCopy, type GateState, type GuidedSidecar, type Why } from './types';
+import { labelsOf, type BlockCopy, type ChoiceDisplay, type GateState, type GuidedSidecar, type Why } from './types';
+import { choiceDisplay } from './choices';
 import { textBlockOf, type TextBlock } from './blocks';
 import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
@@ -92,6 +93,11 @@ export interface QuestionView {
   evidence: string | null;
   control: 'single' | 'multiple-or-exclusive';
   options: Option[];
+  /**
+   * How the choices show: `display` of the sidecar when it fits the options, else `list`. With more
+   * answers it is the look of the options of the model; the other answers stay rows.
+   */
+  display: ChoiceDisplay;
   /** Notes, texts and quotes of the question, above the choices and below them. */
   blocks: { above: TextBlock[]; below: TextBlock[] };
   previousAnswer?: Answer;
@@ -136,6 +142,9 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     evidence: guidance ? guidance.evidence : null,
     control: def.control,
     options: step.options,
+    display: def.control === 'multiple-or-exclusive'
+      ? choiceDisplay(def.display, { labels: step.options.filter((o) => o.source === 'dynamic').map((o) => o.label), multiple: true })
+      : choiceDisplay(def.display, { labels: step.options.map((o) => o.label) }),
     blocks: questionBlocks(def.blocks),
     ...(previousAnswer !== undefined ? { previousAnswer } : {}),
   };

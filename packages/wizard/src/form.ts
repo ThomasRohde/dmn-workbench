@@ -7,6 +7,7 @@
  * with the names from the model.
  */
 import type {
+  ChoiceDisplay,
   EngineApi,
   EngineDecisionResult,
   EngineDrgElement,
@@ -22,6 +23,7 @@ import type {
   Tone,
 } from './types';
 import { kindsOf, textBlockOf, type TextBlock } from './blocks';
+import { choiceDisplay } from './choices';
 import { labelsOf, languageOf } from './types';
 import { countOf, fillTemplate, fillWords, formatDate, formatNumber, formatTypedNumber, isDateText, lowerFirst, rangeHint, sentenceList, singular } from './format';
 
@@ -44,7 +46,9 @@ export interface FormField {
   kind: FieldKind;
   /** `radio`, `select`, `toggle`, `textarea`, `number`, `text` or `date`. */
   widget: string;
-  choices?: { value: string | number | boolean; label: string; tip?: string }[];
+  /** A choice field: how the choices show (`display` of the sidecar when it fits). With `dropdown` the widget is `select`, else `radio`. */
+  display?: ChoiceDisplay;
+  choices?: { value: string | number | boolean; label: string; tip?: string; icon?: string }[];
   /** A choice of numbers: a value with more digits than a JavaScript number is a text here, and still a number. */
   numeric?: true;
   /** True when the model allows a list of these values. */
@@ -266,7 +270,8 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
         const own = has(copy.choices, String(value)) ? copy.choices![String(value)] : undefined;
         const label = typeof own === 'string' ? own : own && typeof own === 'object' && typeof own.label === 'string' ? own.label : String(value);
         const tip = own && typeof own === 'object' && typeof own.tip === 'string' && own.tip ? own.tip : undefined;
-        return { value, label, ...(tip ? { tip } : {}) };
+        const icon = own && typeof own === 'object' && typeof own.icon === 'string' && own.icon ? own.icon : undefined;
+        return { value, label, ...(tip ? { tip } : {}), ...(icon ? { icon } : {}) };
       });
     }
     if (kind === 'group' && depth < 12) {
@@ -276,6 +281,11 @@ export function buildFormPlan(engine: EngineApi, model: EngineModel, sidecar?: F
     const wanted = copy.widget;
     const fits = wanted && ((kind === 'choice' && (wanted === 'radio' || wanted === 'select')) || (kind === 'boolean' && (wanted === 'toggle' || wanted === 'radio')) || (kind !== 'choice' && kind !== 'boolean' && kind !== 'group' && ['textarea', 'text', 'number', 'date'].includes(wanted)));
     out.widget = fits ? wanted! : fallback;
+    // `display` wins over `widget` for a choice field that is not a list
+    if (kind === 'choice' && !list && typeof copy.display === 'string') {
+      out.display = choiceDisplay(copy.display, { labels: out.choices!.map((c) => c.label) });
+      out.widget = out.display === 'dropdown' ? 'select' : 'radio';
+    }
     // not a list (an empty list is often right) and not a switch (a switch that is off is an answer)
     if (stepRequired && out.required === undefined && kind !== 'group' && !list && out.widget !== 'toggle') out.required = true;
     return out;

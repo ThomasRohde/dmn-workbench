@@ -14,6 +14,12 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `white`), `corners` (0 to 16 pixels) and `font` (font names before the default fonts). A printed record
   stays light. The check says why `accent: #0077A4` without quotes is empty (in YAML, `#` starts a comment).
 - **Density**: `look.density: compact` gives less room around the questions and the fields, for long forms.
+- **More ways to show choices**: the new key `display` on a guided question or a form field shows the
+  choices as `cards`, `tiles`, `chips`, `segments` or a `dropdown` (default `list`). A display that does
+  not fit the choices (for example tiles for more than 8 choices) shows as a list, and the check warns.
+  A question with more answers shows the options of the model as chips, cards or tiles.
+- **Icons**: a choice can have `icon`, the name of one of 76 built-in line icons (for example `globe`,
+  `card`, `contactless`, `bank`, `team`). The icons are drawn in the wizard file: no files, no network.
 
 ## [1.9.0] - 2026-12-08
 

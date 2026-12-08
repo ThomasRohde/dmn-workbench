@@ -122,9 +122,19 @@ export type Bind =
   | { op: 'setCandidate'; field: string }
   | { op: 'setCandidateMapValue'; field: string; keyFrom: 'question.gateId' };
 
+/**
+ * How the choices of a question or a field show. `list` (rows) is the default. `cards`: a grid of cards.
+ * `tiles`: square tiles with a large icon (2 to 8 choices). `chips`: small pills. `segments`: one bar
+ * with 2 to 4 short choices (one answer only). `dropdown`: a list box (one answer only). A display that
+ * does not fit the choices falls back to `list`.
+ */
+export type ChoiceDisplay = 'list' | 'cards' | 'tiles' | 'chips' | 'segments' | 'dropdown';
+
 export interface ChoiceObject {
   label: string;
   description?: string;
+  /** The name of a built-in line icon, for example `globe`. It shows with the displays list, cards, tiles and chips (not with segments and dropdown). */
+  icon?: string;
   /** A "?" tip next to the choice. The small part of Markdown: bold, italic, lists, line breaks and links. */
   tip?: string;
   /** When the key is present (even with `false` or `null`), this value is bound instead of the choice ID. */
@@ -157,6 +167,8 @@ export interface QuestionDef {
   choicesFrom?: 'question.optionIds';
   labelsFrom?: LabelsFrom;
   extraChoices?: Record<string, Choice>;
+  /** How the choices show. For a question with more answers, it is the look of the options of the model. */
+  display?: ChoiceDisplay;
   /** Notes, texts and quotes on the page of the question, above the choices or below them (`place`). */
   blocks?: BlockCopy[];
 }
@@ -340,6 +352,8 @@ export interface FormFieldCopy {
   placeholder?: string;
   /** How to show the field: `radio`, `select`, `toggle`, `textarea`, `number`, `text`, `date`. */
   widget?: string;
+  /** How the allowed values of a choice field show. It wins over `widget`. */
+  display?: ChoiceDisplay;
   /** Labels for the allowed values, by value. A choice with a tip: `{ label: Low, tip: … }` (the tip shows with the widget `radio`). */
   choices?: Record<string, string | FormChoiceCopy>;
   /** For a list of groups: the label of one item, with field names in braces: `{id} · {kind}`. */
@@ -357,6 +371,8 @@ export interface FormFieldCopy {
 
 export interface FormChoiceCopy {
   label?: string;
+  /** The name of a built-in line icon. It shows with the displays list, cards, tiles and chips (not with segments and dropdown). */
+  icon?: string;
   /** A "?" tip next to the choice. It shows when the field has radio buttons (widget `radio`). */
   tip?: string;
 }

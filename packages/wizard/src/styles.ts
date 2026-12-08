@@ -128,6 +128,41 @@ const BASE_CSS = /* css */ `
 .wz-or-label::before, .wz-or-label::after { content: ""; flex: 1; height: 1px; background: var(--wz-n-200); }
 .wz-tag { flex: none; font-size: 12px; line-height: 16px; padding: 2px 8px; border-radius: 999px; background: var(--wz-paper); border: 1px solid var(--wz-sky-700); color: var(--wz-sky-800); font-weight: 500; white-space: nowrap; }
 
+/* ------------------------------------------------------------ choice displays (display of a question or a field) */
+.wz-option-icon { display: inline-flex; flex: none; color: var(--wz-accent-text); }
+.wz-choice-mark { display: none; flex: none; color: var(--wz-accent-text); }
+:is(.wz-option-check, .wz-radio-row):has(:checked) > .wz-choice-mark { display: inline-flex; }
+:is(.wz-display-tiles, .wz-display-chips) :is(.wz-check, .wz-radio) { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option, .wz-radio-row) { position: relative; flex-direction: column; height: 100%; }
+:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) { position: relative; align-items: stretch; }
+:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) > .wz-tip-btn { position: absolute; bottom: 8px; right: 8px; margin: 0; }
+:is(.wz-display-cards, .wz-display-tiles) :is(.wz-option-row, .wz-choice-row) > :is(.wz-option, .wz-radio-row) { padding-right: 40px; }
+.wz-display-cards, .wz-radios.wz-display-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.wz-display-cards :is(.wz-option, .wz-radio-row) { align-items: flex-start; gap: 8px; min-height: 104px; padding: 16px; }
+.wz-display-cards .wz-option .wz-tag { margin: auto 0 0; }
+.wz-display-cards .wz-option-check .wz-check, .wz-display-cards .wz-radio { position: absolute; top: 16px; right: 16px; }
+.wz-display-cards .wz-option-check, .wz-display-cards .wz-radio-row { padding-right: 48px; }
+.wz-display-cards .wz-radio-label { font-weight: 500; }
+.wz-display-tiles, .wz-radios.wz-display-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 136px), 1fr)); gap: 12px; }
+.wz-display-tiles :is(.wz-option, .wz-radio-row) { justify-content: center; align-items: center; gap: 10px; min-height: 128px; padding: 16px 12px; text-align: center; }
+.wz-display-tiles .wz-option-text { align-items: center; }
+.wz-display-tiles .wz-option-desc { font-size: 13px; line-height: 18px; }
+.wz-display-tiles .wz-choice-mark { position: absolute; top: 10px; right: 10px; }
+.wz-display-tiles .wz-radio-label { font-weight: 500; }
+.wz-display-chips, .wz-radios.wz-display-chips { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wz-display-chips > .wz-hint { flex-basis: 100%; }
+.wz-display-chips :is(.wz-option, .wz-radio-row) { width: auto; min-height: 40px; padding: 6px 16px; gap: 6px; border-radius: 999px; }
+.wz-display-chips .wz-option-label { font-size: 15px; line-height: 20px; }
+.wz-display-chips :is(.wz-option-row, .wz-choice-row) { gap: 4px; }
+.wz-display-chips :is(.wz-option-row, .wz-choice-row) > :is(.wz-option, .wz-radio-row) { flex: none; }
+.wz-display-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 560px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
+.wz-display-segments .wz-option { justify-content: center; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; text-align: center; }
+.wz-display-segments .wz-option + .wz-option { border-left: 1px solid var(--wz-n-300); }
+.wz-display-segments .wz-option-text { align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.wz-display-segments .wz-option:focus-visible { outline-offset: -4px; }
+.wz-display-segments .wz-option.is-before { background: var(--wz-sky-700); color: var(--wz-on-fill); box-shadow: none; }
+.wz-display-dropdown .wz-select { max-width: 480px; }
+
 /* ------------------------------------------------------------ buttons */
 .wz-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-ctl); background: var(--wz-paper); color: var(--wz-navy-500); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background 120ms, border-color 120ms; }
 .wz-btn:hover:not(:disabled) { background: var(--wz-n-100); }
@@ -339,6 +374,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-radio-row:hover { background: var(--wz-sky-50); border-color: var(--wz-sky-500); }
 .wz-radio-row:has(.wz-radio:checked) { border-color: var(--wz-sky-700); box-shadow: inset 0 0 0 1px var(--wz-sky-700); background: var(--wz-sky-50); font-weight: 500; }
 .wz-radio-row:has(.wz-radio:focus-visible) { outline: 2px solid var(--wz-sky-500); outline-offset: 2px; }
+/* a chosen chip is filled: after the radio rows, which have the same weight */
+.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) { background: var(--wz-sky-700); border-color: var(--wz-sky-700); box-shadow: none; color: var(--wz-on-fill); }
+.wz-display-chips :is(.wz-option-check, .wz-radio-row):has(:checked) :is(.wz-choice-mark, .wz-option-icon) { color: var(--wz-on-fill); }
 .wz-seg-group { display: inline-flex; align-self: flex-start; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
 .wz-seg-option { position: relative; display: flex; cursor: pointer; }
 .wz-seg-option + .wz-seg-option { border-left: 1px solid var(--wz-n-300); }
@@ -348,6 +386,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-seg-option input:checked + .wz-seg-text { background: var(--wz-sky-700); color: var(--wz-on-fill); }
 .wz-seg-option input:checked + .wz-seg-text .wz-icon { display: block; }
 .wz-seg-option input:focus-visible + .wz-seg-text { outline: 2px solid var(--wz-navy-500); outline-offset: -4px; border-radius: var(--wz-r-box); }
+/* a form field with display: segments: equal parts that fit the field, also four of them on a phone */
+.wz-seg-group.wz-display-segments { display: grid; width: 100%; align-self: stretch; }
+.wz-display-segments .wz-seg-text { flex: 1; min-width: 0; padding: 6px 10px; text-align: center; overflow-wrap: anywhere; }
 .wz-group { border: 1px solid var(--wz-n-200) !important; border-radius: var(--wz-r-card); padding: 12px 16px 16px !important; display: flex; flex-direction: column; gap: 12px; }
 .wz-group > legend { padding: 0 6px !important; margin-left: -6px; color: var(--wz-navy-500); }
 
@@ -570,6 +611,11 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 @media (min-width: 600px) { .wz-compact .wz-title { font-size: 24px; line-height: 32px; } }
 .wz-compact .wz-option { min-height: 44px; padding: 8px 12px 8px 14px; }
 .wz-compact .wz-options, .wz-compact .wz-fieldset { gap: 6px; }
+.wz-compact :is(.wz-display-cards, .wz-display-tiles) { gap: 8px; }
+.wz-compact .wz-display-cards :is(.wz-option, .wz-radio-row) { min-height: 80px; padding: 12px; }
+.wz-compact .wz-display-tiles :is(.wz-option, .wz-radio-row) { min-height: 104px; padding: 12px 8px; }
+.wz-compact .wz-display-chips :is(.wz-option, .wz-radio-row) { min-height: 36px; padding: 4px 12px; }
+.wz-compact .wz-display-segments .wz-option { min-height: 40px; }
 .wz-compact .wz-radio-row { min-height: 36px; padding: 6px 12px; }
 /* only the height: the room at the sides stays, so the arrow of a list box keeps its place */
 .wz-compact .wz-input { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }

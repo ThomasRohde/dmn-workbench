@@ -69,4 +69,8 @@ export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render
 // The theme of `look`: classes and CSS variables for the root element, and the contrast check
 export { applyLook, lookClasses, themeVariables, pageCss, accentProblem, contrast, parseHex } from './theme';
 
+// The displays of choices and the built-in icons
+export { CHOICE_DISPLAYS, choiceDisplay, displayMisfit } from './choices';
+export { ICON_NAMES, isIconName } from './icons';
+
 export { WIZARD_VERSION } from './version';
