@@ -203,6 +203,15 @@ describe('showIf on a field and a block', () => {
     expect([...w.hidden()]).toEqual(['Applicant', 'Applicant.monthly income']);
   });
 
+  it('a hidden field of a new item of a list is not required', () => {
+    const fleet = api.parseDmn(FLEET_DMN).model!;
+    const w = new FormWizard(api, fleet, { model: { decision: 'Quote summary' }, steps: [{ input: 'Fleet', only: ['vehicles'], fields: { 'vehicles.id': { required: true, showIf: 'false' } } }, { input: 'Fleet', only: ['drivers'] }] });
+    w.start();
+    w.addItem('Fleet', ['vehicles']);
+    expect(w.getValue('Fleet', ['vehicles', 0])).toBeNull();
+    expect([...w.problemsOf(0).byLabel.keys()].filter((k) => k.endsWith('.id'))).toEqual([]);
+  });
+
   it('a condition can name a field that has no answer yet', () => {
     const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income = null' } } }] });
     expect([...w.hidden()]).toEqual([]);
