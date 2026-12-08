@@ -172,9 +172,16 @@ async function publishEditor(snapshot?: ReturnType<typeof buildSnapshot>) {
   if (!app.getHostCapabilities()?.updateModelContext) return;
   const file = 'DMN Workbench file ' + attachment.model + ', editorId ' + attachment.editorId;
   const wizard = wizardContextText(snapshot ?? buildSnapshot());
-  if (file + '\n' + wizard === published) return;
-  published = file + '\n' + wizard;
-  await app.updateModelContext({ content: [{ type: 'text', text: file }, ...(wizard ? [{ type: 'text' as const, text: wizard }] : [])] });
+  const text = file + '\n' + wizard;
+  if (text === published) return;
+  published = text;
+  try {
+    await app.updateModelContext({ content: [{ type: 'text', text: file }, ...(wizard ? [{ type: 'text' as const, text: wizard }] : [])] });
+  } catch (error) {
+    // the host did not take it: the next push sends it again (unless a newer update was sent in the meantime)
+    if (published === text) published = '';
+    throw error;
+  }
 }
 // Start the handshake after module evaluation, once the shared UI has installed its error handling.
 let connection: Promise<void> | undefined;
