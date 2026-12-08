@@ -332,3 +332,6 @@ marks for sources and assumptions, the actions for an assistant, the built wizar
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+The marks of the assistants (the Copilot icon of GitHub and the OpenAI Blossom) are not under the MIT
+licence. They belong to their owners. [docs/brand-marks.md](docs/brand-marks.md) gives their sources and terms.

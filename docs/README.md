@@ -20,6 +20,7 @@ These documents describe the code as it is. They are written from the source.
 | [code-signing-policy.md](code-signing-policy.md) | The code signing policy: where the release files come from, who can change them, what is signed, and what the app sends. |
 | [claude-desktop.md](claude-desktop.md) | The extension for the Claude desktop app (preview): install, use, what it does on your computer, its limits. |
 | [mcp-server.md](mcp-server.md) | The MCP server for a host without Copilot (the desktop app): the protocol version, what it uses from MCP and why, and its security. |
+| [brand-marks.md](brand-marks.md) | The marks of the assistants (Copilot, ChatGPT, Claude) next to their names: the source of each mark, the terms of its owner, and how the workbench obeys them. |
 
 Each package also has its own README:
 
