@@ -99,20 +99,25 @@ export function formRecordRows(wizard: FormWizard, options: RecordRowOptions = {
 
 const isGroup = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** A value on one line: a group as "name: value; name: value", a list as "a, b", a list of groups by its rows. */
+/** Deeper than this, a value is cut (a guard only: the values of a wizard are plain data of a few levels). */
+const MAX_DEPTH = 12;
+
+/**
+ * A value on one line: a group as "name: value; name: value", a list as "a, b", and a group in a list in
+ * brackets, at every level, so that the fields of each list item stay in the record.
+ */
 function inlineValue(v: unknown, words: { none: string; yes: string; no: string }, depth = 0): string {
   if (v === null || v === undefined || v === '') return words.none;
   if (typeof v === 'boolean') return v ? words.yes : words.no;
   if (typeof v === 'number') return formatNumber(v, { group: false }).replace(/ /g, ' ');
+  if (depth > MAX_DEPTH) return '…';
   if (Array.isArray(v)) {
     if (!v.length) return words.none;
-    if (depth > 1) return `${v.length}`;
     return v.map((x) => (isGroup(x) ? `(${inlineValue(x, words, depth + 1)})` : inlineValue(x, words, depth + 1))).join(', ');
   }
   if (isGroup(v)) {
     const keys = Object.keys(v);
     if (!keys.length) return words.none;
-    if (depth > 1) return `${keys.length}`;
     return keys.map((k) => `${labelOf(k)}: ${inlineValue(v[k], words, depth + 1)}`).join('; ');
   }
   return oneLine(String(v));

@@ -13,10 +13,11 @@ import { describe, expect, it } from 'vitest';
 import { runCli } from '../src/cli';
 import { compileWizard, forConfluence, loadWizardAssets, safeScript } from '../src/compile';
 import { createFormWizard } from '../src/form';
+import { parse } from 'yaml';
 import { formRecordRows, guidedRecordRows, plainFromMarkdown, recordTable } from '../src/record-table';
 import { loadSidecar } from '../src/sidecar';
 import type { FormSidecar, Sidecar } from '../src/types';
-import { LOAN_DMN, LOAN_YAML, SCOPE, answerAll, api, reportWizard } from './helpers';
+import { LOAN_DMN, LOAN_YAML, SCOPE, answerAll, api, example, reportWizard } from './helpers';
 
 const guidedPath = fileURLToPath(new URL('../examples/example-report-delivery.wizard.yaml', import.meta.url));
 const loanPath = fileURLToPath(new URL('../examples/loan-pre-approval.wizard.yaml', import.meta.url));
@@ -163,6 +164,19 @@ describe('the record table of "Copy for Confluence"', () => {
     expect(value('Decision')).toBe('Pre-approval');
     expect(value('Guidance version')).toBe('1.0');
     expect(rows.some((r) => /Employment: Employed/.test(r.value))).toBe(true);
+  });
+
+  it('a form wizard with lists of groups: each item keeps its fields', () => {
+    const w = createFormWizard(api, example('fleet-insurance.dmn'), loadSidecar(example('fleet-insurance.wizard.yaml')).sidecar as FormSidecar);
+    const inputs = (parse(example('fleet-insurance.tests.yaml')).cases as { inputs: { Fleet: { vehicles: { id: string; year: number }[] } } }[])[0].inputs;
+    w.setExample({ name: 'case', values: inputs });
+    expect(w.useExample()).toBe(true);
+    const text = formRecordRows(w, { date }).map((r) => r.value).join('\n');
+    for (const vehicle of inputs.Fleet.vehicles) {
+      expect(text).toContain(vehicle.id);
+      expect(text).toContain(String(vehicle.year));
+    }
+    expect(text).not.toMatch(/: \(\d+\)|\(\d+\), \(\d+\)/);
   });
 
   it('is a table with the names in header cells, and the same rows as text with tabs', () => {
