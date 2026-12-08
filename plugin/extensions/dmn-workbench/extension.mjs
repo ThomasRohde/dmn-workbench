@@ -41,7 +41,7 @@ async function askSession(session, prompt, timeout) {
 }
 
 // ../host-core/src/version.ts
-var HOST_VERSION = "1.10.0";
+var HOST_VERSION = "1.11.0";
 
 // ../host-core/src/actions.ts
 var text = { type: "string" };

@@ -6,6 +6,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-08
+
+This is the fifth and last part of the richer wizard look and sidecar: guided wizards for any model.
+
 ### Added
 
 - **The layout `conversation`** (`look.layout: conversation`) for guided wizards: the questions and the
