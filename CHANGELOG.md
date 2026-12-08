@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Pages of a form**: a step of the sidecar can show more than one input with the new key `inputs`
+  (for example `[Loan request, Applicant]`), each with a heading. A field key of such a step starts with
+  the name of the input: `Applicant.employment`. With the new key `only`, a step shows some fields of an
+  input, so a large input can be on more steps (`only: [vehicles]`, then `only: [drivers]`). The check
+  warns about a field that is on no step, and the editor completes the names.
+
 ## [1.8.0] - 2026-12-07
 
 This is the second part of the richer wizard look and sidecar: help where the user needs it.

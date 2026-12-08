@@ -37,7 +37,7 @@ A key that the wizard does not know gives a warning ("not used"). It is not an e
 
 | Mode | For | Sidecar |
 |---|---|---|
-| `form` | Any DMN model. The steps are the input data elements that the decision needs. The fields come from the data types. | Optional. Each key is optional. A model with no sidecar also gives a form wizard. |
+| `form` | Any DMN model. The steps are the input data elements that the decision needs; the sidecar can put more inputs on one step, or a part of one input on a step. The fields come from the data types. | Optional. Each key is optional. A model with no sidecar also gives a form wizard. |
 | `guided` | A model with an intake decision. That decision says which question comes next, or which result is reached. | Necessary. Many keys are necessary. |
 
 The mode is found in this order:
@@ -178,13 +178,16 @@ All keys are optional texts.
 
 ### steps
 
-`steps` is a list. Each entry is for one input data element.
-Inputs that are not in the list follow after the listed ones, in model order.
+`steps` is a list. Each entry is one page of the form. Usually a step shows one input data element.
+A step can also show more inputs (`inputs`), or a part of one input (`only`).
+Inputs that are not in the list follow after the listed ones, in model order, one step for each.
 
 | Key | What it does |
 |---|---|
-| `input` | Necessary. The name of the input data element. The decision must use this input. Each input can have only one step. An input of an imported model has a qualified name, for example `rates.Customer`. |
-| `title` | The title of the step. |
+| `input` | The name of the input data element. The decision must use this input. An input of an imported model has a qualified name, for example `rates.Customer`. Each step has `input` or `inputs`. |
+| `inputs` | A list of input data elements that the step shows together, for example `[Loan request, Applicant]`. Each input gets a heading on the page. A field key of the step then starts with the name of the input: `Applicant.employment`. |
+| `only` | With `input`: the fields of the input that this step shows, by name, for example `[vehicles]`. The input can then be on more than one step: each step lists its fields. Each field of the input must be on one of the steps, else the check gives a warning: the model gets no value for that field. |
+| `title` | The title of the step. Default: the name of the input. With `inputs`: the names of the inputs. |
 | `intro` | A text on the step. The first screen also shows it. |
 | `tip` | A ["?" tip](#-tips) next to the title of the step. |
 | `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed. |
@@ -192,7 +195,28 @@ Inputs that are not in the list follow after the listed ones, in model order.
 
 A field path is the name of the field. Use dots for nested fields: `address.city`, `drivers.claims.amount`.
 For an input without fields, use the path `value`.
+On a step with `inputs`, the path starts with the name of the input: `Applicant.address.city`. For an input without fields, use the name of the input alone.
 The check reports an error when the input has no field with that path.
+
+An input is on one step, or on steps that each show a part of it with `only`. The check reports an error when an
+input is on two steps without `only`, when a field is in `only` of two steps, and when a step has `input` and `inputs`.
+
+```yaml
+steps:
+  # two inputs on one page
+  - inputs: [Loan request, Applicant]
+    title: The loan and you
+    fields:
+      Loan request.amount: {label: Loan amount, unit: DKK}
+      Applicant.monthly income: {label: Income each month}
+  # one input on two pages
+  - input: Fleet
+    title: Vehicles
+    only: [vehicles]
+  - input: Fleet
+    title: Drivers
+    only: [drivers]
+```
 
 Each field can have these keys:
 

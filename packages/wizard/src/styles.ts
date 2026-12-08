@@ -288,6 +288,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 /* ------------------------------------------------------------ form mode: fields */
 .wz-form { display: flex; flex-direction: column; gap: 24px; }
 .wz-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; min-width: 0; }
+.wz-part { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wz-part + .wz-part { border-top: 1px solid var(--wz-n-200); padding-top: 20px; }
+.wz-part-title { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0; margin: 0; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

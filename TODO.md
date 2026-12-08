@@ -91,8 +91,17 @@ Phase 2, help (all in version 1.8.0):
    as `inline`). Form `tips`: the help of a field, a group or a list goes into its tip. A form with
    `panel` gets a warning. The PSD2 example uses `panel`.
 
-Later phases: 3 pages (`inputs`, `only`, `blocks`, `showIf`); 4 look and choices (theme tokens,
-layouts, `display`, icons, logo); 5 the basic contract, typed answers in guided mode, hub, conversation.
+Phase 3, pages for forms (in progress, for version 1.9.0):
+
+1. Done: `inputs` (more inputs on one step, field keys start with the name of the input) and `only`
+   (some fields of an input on a step; an input on more steps). The check, completion and renames in the
+   editor know both keys.
+2. Next: `blocks` (section, note, text, picture, quote) on a form step, and on a guided question.
+3. `showIf` (FEEL on the answers; hides a field or a block; a hidden field sends null).
+4. The outline for long forms (moved from phase 1).
+
+Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo); 5 the basic contract,
+typed answers in guided mode, hub, conversation.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.

@@ -142,7 +142,7 @@ export:
 | `model.file` | The file name of the model, without a folder. It must be the name of the DMN file. |
 | `model.decision` | The decision that the wizard answers. Give it when the model has more than one top decision. |
 | `presentation` | Optional texts: `title`, `intro`, `disclaimer`, `start`, `next`, `showResult`, `back`, `restart`. |
-| `steps` | A list. Each entry is for one input data element. |
+| `steps` | A list. Each entry is one page: one input data element, more inputs (`inputs`), or a part of one input (`only`). |
 | `results` | The wording of the result page. |
 | `record` | `title`, `sections` (from `result`, `reasons`, `inputs`, `problems`) and `note`. |
 | `export.explicitActions` | `[print]` adds a Print button. `[submit]` adds a Submit button; it needs `export.submit`. |
@@ -153,13 +153,16 @@ export:
 
 | Key | What it does |
 |---|---|
-| `input` | Necessary. The name of an input data element that the decision uses. One step for each input. |
+| `input` | The name of an input data element that the decision uses. Each step has `input` or `inputs`. |
+| `inputs` | More inputs on one step, for example `[Loan request, Applicant]`. Use it when the inputs are short and belong together. |
+| `only` | With `input`: the fields of the input that this step shows, for example `[vehicles]`. Use it to put a large input on more steps, each with its own `only`. Each field must be on one step. |
 | `title`, `intro` | The title and a text of the step. |
 | `fields` | A map from a field path to the wording of that field. |
 
 A field path is the name of the field, exactly as in the data type. Use dots for nested fields:
-`address.city`. For an input without fields, use the path `value`. A path that the input does not
-have is an error.
+`address.city`. For an input without fields, use the path `value`. On a step with `inputs`, the path
+starts with the name of the input: `Applicant.monthly income`. A path that the input does not have is
+an error. An input is on one step, or on steps that each have `only`; never both.
 
 Keys of a field: `label`, `help`, `unit`, `placeholder`, `widget`, `choices` (a label for each
 allowed value), `required` (`true`: the step waits while the field is empty), and for a list

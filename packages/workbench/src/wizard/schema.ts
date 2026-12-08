@@ -37,6 +37,8 @@ export interface KeyNode {
   /** Needed in guided mode. */
   required?: boolean;
   kind?: 'text' | 'map' | 'list' | 'boolean' | 'number' | 'any';
+  /** Keys that cannot stand next to this key: completion does not offer it when one of them is there. */
+  notWith?: string[];
 }
 
 const text = (doc: string, more: Partial<KeyNode> = {}): KeyNode => ({ doc, kind: 'text', ...more });
@@ -113,16 +115,18 @@ export const FORM_SCHEMA: KeyNode = map('A form mode sidecar. The model gives th
     showResult: text('The words on the button of the last step. Default: Show result.'),
   }),
   steps: {
-    doc: 'The order and the wording of the steps. Each step is one input data element of the model. Inputs that are not listed follow in model order.',
+    doc: 'The order and the wording of the steps. A step shows one input data element of the model, more of them ("inputs"), or a part of one ("only"). Inputs that are not listed follow in model order, one step for each.',
     kind: 'list',
-    item: map('One step: one input data element of the model.', {
-      input: text('The name of the input data element in the model. Needed in every step.', { ref: 'input', required: true }),
+    item: map('One step (one page of the form).', {
+      input: { ...text('The name of the input data element in the model. Each step has "input" or "inputs".', { ref: 'input' }), notWith: ['inputs'] },
+      inputs: { doc: 'Names of more input data elements, shown on one step. The field keys then start with the name of the input: Applicant.employment.', kind: 'list', item: text('The name of an input data element.', { ref: 'input' }), notWith: ['input', 'only'] },
+      only: { doc: 'With "input": the fields of the input that this step shows, by name. The input can then be on more than one step. Each field must be on one of them.', kind: 'list', item: text('The name of a field of the input.', { ref: 'field' }), notWith: ['inputs'] },
       title: text('The heading of the step. Default: the name of the input.'),
       intro: text('A sentence under the heading.'),
       tip: tipNode('next to the heading of the step'),
       required: { doc: 'true: each field of this step is needed. A field with "required: false" stays optional. Lists and yes/no switches are not included.', kind: 'boolean', values: ['true', 'false'] },
       fields: {
-        doc: 'Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and "value" for an input without fields.',
+        doc: 'Wording for the fields of this input, by field name. Use dots for nested fields (address.city) and "value" for an input without fields. On a step with "inputs", the key starts with the name of the input (Applicant.address.city, or Applicant for an input without fields).',
         kind: 'map', eachRef: 'field',
         each: map('Wording and look of one field. The type and the permitted values stay in the model.', {
           label: text('The label of the field. Default: the field name as a sentence.'),

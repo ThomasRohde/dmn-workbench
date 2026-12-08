@@ -43,16 +43,40 @@ export function namesFor(ref: Ref, path: SidecarPath, data: unknown, model: DmnM
   const facts = modelFacts(model);
   const decision = () => { const d = getIn(data, ['model', 'decision']); return typeof d === 'string' && facts.decisions.includes(d) ? d : facts.topDecision; };
   const stepInput = () => { const i = getIn(data, ['steps', path[1], 'input']); return typeof i === 'string' ? i : ''; };
+  const stepInputs = () => { const list = getIn(data, ['steps', path[1], 'inputs']); return Array.isArray(list) ? list.filter((n): n is string => typeof n === 'string') : null; };
+  /** The fields of the step: on a step with "inputs", each key starts with the name of the input. */
+  const stepFields = () => {
+    const several = stepInputs();
+    if (!several) return fieldsOfInput(model, stepInput());
+    // an input without fields has the one field "value": its key is the name of the input
+    return several.flatMap(name => fieldsOfInput(model, name).map(f => ({ ...f, path: f.path === 'value' ? name : `${name}.${f.path}` })));
+  };
   switch (ref) {
     case 'decision': return facts.decisions;
     case 'input': {
       if (path[0] !== 'steps') return facts.inputs;
-      const used = new Set((Array.isArray(getIn(data, ['steps'])) ? (getIn(data, ['steps']) as unknown[]) : []).map((s, i) => (i !== path[1] && isObj(s) ? s.input : undefined)));
+      const used = new Set((Array.isArray(getIn(data, ['steps'])) ? (getIn(data, ['steps']) as unknown[]) : []).flatMap((s, i) => (i !== path[1] && isObj(s) && !Array.isArray(s.only) ? [s.input, ...(Array.isArray(s.inputs) ? s.inputs : [])] : [])));
+      // the other names in the "inputs" of this step
+      const list = path[2] === 'inputs' ? getIn(data, ['steps', path[1], 'inputs']) : undefined;
+      if (Array.isArray(list)) list.forEach((n, k) => { if (k !== path[3]) used.add(n); });
       const wanted = inputsFor(model, decision()).map(i => i.name).filter(n => !used.has(n));
       return wanted.length ? wanted : facts.inputs;
     }
-    case 'field': return fieldsOfInput(model, stepInput()).map(f => f.path);
-    case 'allowedValue': return fieldsOfInput(model, stepInput()).find(f => f.path === path[3])?.allowed ?? [];
+    case 'field': {
+      // "only" takes the fields of the first level of the input
+      if (path[2] === 'only') {
+        const fields = fieldsOfInput(model, stepInput());
+        // a field is on one step: not the ones in "only" of this step or of another step of the same input
+        const taken = new Set<unknown>();
+        const steps = getIn(data, ['steps']);
+        if (Array.isArray(steps)) steps.forEach((st, i) => {
+          if (isObj(st) && st.input === stepInput() && Array.isArray(st.only)) st.only.forEach((n, k) => { if (i !== path[1] || k !== path[3]) taken.add(n); });
+        });
+        return fields.filter(f => !fields.some(g => g.group && f.path.startsWith(`${g.path}.`)) && !taken.has(f.path)).map(f => f.path);
+      }
+      return stepFields().map(f => f.path);
+    }
+    case 'allowedValue': return stepFields().find(f => f.path === path[3])?.allowed ?? [];
     case 'resultValue': return resultValues(model, decision());
     case 'questionKey': return facts.questionKeys;
     case 'action': return facts.actions;
@@ -98,6 +122,7 @@ export function suggestionsAt(text: string, pos: number, model: DmnModel): Sugge
       // the key that is being typed is in the data already when the line reads as "key: value"
       for (const [name, node] of Object.entries(container.keys ?? {})) {
         if (have.has(name) && name.toLowerCase() !== typed) continue;
+        if (node.notWith?.some(k => have.has(k))) continue;
         options.push({ label: name, insert: keyInsert(name, node, ctx.column, ctx.flow), kind: 'key', detail: node.required ? 'needed' : shape(node), info: node.doc });
       }
       if (container.each && container.eachRef) {

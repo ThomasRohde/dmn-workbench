@@ -16468,6 +16468,7 @@ var SIMPLE4 = {
   yearMonthDuration: "duration"
 };
 var has3 = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function parseAllowedValues(text) {
   if (!text || !text.trim()) return null;
   const parts2 = [];
@@ -16596,24 +16597,86 @@ function buildFormPlan(engine2, model, sidecar) {
   const instance = engine2.createEngine(model);
   const inputs = instance.inputsOf(decision.id);
   const copies = sidecar?.steps ?? [];
-  const ordered = [
-    ...copies.map((c) => inputs.find((i) => i.name === c.input)).filter((i) => !!i),
-    ...inputs.filter((i) => !copies.some((c) => c.input === i.name))
-  ];
-  const steps2 = ordered.map((input) => {
-    const copy = copies.find((c) => c.input === input.name);
-    const title = copy?.title ?? input.label ?? sentence(input.localName ?? input.name);
-    stepRequired = copy?.required === true;
-    const root = field("", "value", { typeRef: input.variable?.typeRef, description: input.description }, copy?.fields ?? {}, title);
+  const byName = new Map(inputs.map((i) => [i.name, i]));
+  const inputTitle = (input) => input.label ?? sentence(input.localName ?? input.name);
+  const pathsOf = (root) => {
     const paths = [];
     const walk = (f) => {
       if (f.kind !== "group" || f.path !== "value") paths.push(f.path);
       f.children.forEach(walk);
     };
     walk(root);
-    return { input: input.name, title, root, paths, ...copy?.intro ? { intro: copy.intro } : {}, ...copy?.tip ? { tip: copy.tip } : {} };
+    return paths;
+  };
+  const partOf = (input, fieldCopies2, label, only) => {
+    const root = field("", "value", { typeRef: input.variable?.typeRef, description: input.description }, fieldCopies2, label);
+    return { input: input.name, title: root.label, root, paths: pathsOf(root), ...only ? { only } : {} };
+  };
+  const copiesFor = (copy, input, names) => {
+    const all = isObj2(copy.fields) ? copy.fields : {};
+    if (!names) return all;
+    const out = {};
+    for (const [key, value] of Object.entries(all)) {
+      if (ownerOf(key, names) !== input) continue;
+      Object.defineProperty(out, key === input ? "value" : key.slice(input.length + 1), { value, enumerable: true, writable: true, configurable: true });
+    }
+    return out;
+  };
+  const whole = /* @__PURE__ */ new Set();
+  const inParts = /* @__PURE__ */ new Set();
+  const steps2 = [];
+  const fieldCopies = /* @__PURE__ */ new Map();
+  const page = (parts2, title, copy, copyIndex) => {
+    const first = parts2[0];
+    const key = parts2.length > 1 ? parts2.map((p) => p.input).join(" + ") : first.only ? `${first.input}: ${first.only.join(", ")}` : first.input;
+    return {
+      input: first.input,
+      title,
+      root: first.root,
+      paths: first.paths,
+      parts: parts2,
+      key,
+      ...copy?.intro ? { intro: copy.intro } : {},
+      ...copy?.tip ? { tip: copy.tip } : {},
+      ...copyIndex !== void 0 ? { copyIndex } : {}
+    };
+  };
+  copies.forEach((copy, copyIndex) => {
+    if (!isObj2(copy)) return;
+    const several = Array.isArray(copy.inputs);
+    const names = several ? [...new Set(copy.inputs.filter((n) => typeof n === "string"))] : typeof copy.input === "string" ? [copy.input] : [];
+    const only = !several && Array.isArray(copy.only) ? [...new Set(copy.only.filter((n) => typeof n === "string"))] : void 0;
+    const found = names.map((n) => byName.get(n)).filter((i) => !!i && !whole.has(i.name) && (only ? true : !inParts.has(i.name)));
+    if (!found.length) return;
+    stepRequired = copy.required === true;
+    const titles = found.map(inputTitle);
+    const parts2 = found.map((input, i) => {
+      const own2 = copiesFor(copy, input.name, several ? names : null);
+      fieldCopies.set(input.name, { ...fieldCopies.get(input.name), ...own2 });
+      const label = several ? titles.indexOf(titles[i]) !== titles.lastIndexOf(titles[i]) ? input.name : titles[i] : copy.title ?? titles[i];
+      if (only) inParts.add(input.name);
+      else whole.add(input.name);
+      return partOf(input, own2, label, only);
+    });
+    steps2.push(page(parts2, copy.title ?? parts2.map((p) => p.title).join(" \xB7 "), copy, copyIndex));
   });
-  return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, modelName: typeof model.name === "string" ? model.name.trim() : "", steps: steps2, notes };
+  for (const input of inputs) {
+    if (whole.has(input.name) || inParts.has(input.name)) continue;
+    stepRequired = false;
+    const title = inputTitle(input);
+    steps2.push(page([partOf(input, {}, title)], title, null));
+  }
+  stepRequired = false;
+  const planInputs = inputs.map((input) => {
+    const one = steps2.find((st) => st.parts.length === 1 && !st.parts[0].only && st.input === input.name);
+    return partOf(input, fieldCopies.get(input.name) ?? {}, one ? one.title : inputTitle(input));
+  });
+  return { decision: { id: decision.id, name: decision.name, ...decision.question ? { question: decision.question } : {} }, modelName: typeof model.name === "string" ? model.name.trim() : "", steps: steps2, inputs: planInputs, notes };
+}
+function ownerOf(key, names) {
+  let best = null;
+  for (const name of names) if ((key === name || key.startsWith(`${name}.`)) && (!best || name.length > best.length)) best = name;
+  return best;
 }
 function sentence(name) {
   const s = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_]+/g, " ").trim();
@@ -16725,7 +16788,7 @@ var FORM_KEYS = ["schemaVersion", "mode", "contentVersion", "model", "presentati
 var TONES = ["positive", "caution", "negative", "neutral"];
 var WIDGETS = ["radio", "select", "toggle", "textarea", "number", "text", "date"];
 var RECORD_SECTIONS = ["result", "reasons", "inputs", "problems"];
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has4 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var quote = (items) => items.map((s) => `"${s}"`).join(", ");
 var join = (path, key) => path ? `${path}.${key}` : key;
@@ -16775,7 +16838,7 @@ var Check = class {
       if (required) this.error(p, `"${key}" is missing. Add a map (key: value lines).`);
       return void 0;
     }
-    if (!isObj2(o[key])) {
+    if (!isObj3(o[key])) {
       this.error(p, `"${key}" must be a map (key: value lines), but it is ${describe2(o[key])}.`);
       return void 0;
     }
@@ -16842,7 +16905,7 @@ function fieldNameProblem(name) {
 }
 function validateSidecarShape(data, positions) {
   const c = new Check(positions);
-  if (!isObj2(data)) {
+  if (!isObj3(data)) {
     c.error("", `The sidecar must be a map of keys (schemaVersion, model, ...), but it is ${describe2(data)}.`);
     return { mode: "form", problems: c.problems };
   }
@@ -16997,7 +17060,7 @@ function glossaryShape(d, c) {
     if (typeof v === "string") {
       if (!v.trim()) c.error(p, `The meaning of "${term}" is empty. Add a text.`);
       c.links(v, p);
-    } else if (isObj2(v)) {
+    } else if (isObj3(v)) {
       c.rich(v, "text", p);
       c.text(v, "source", p, false);
       c.textList(v, "also", p, false)?.forEach((a, i) => typeof a === "string" && a.trim() && name(a, term, `${p}.also[${i}]`));
@@ -17129,7 +17192,7 @@ function choiceShape(choice, path, c) {
     if (!choice.trim()) c.error(path, "The label of this option is empty.");
     return;
   }
-  if (!isObj2(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
+  if (!isObj3(choice)) return c.error(path, `An option must be a label (text) or a map with "label", but it is ${describe2(choice)}.`);
   c.text(choice, "label", path);
   c.text(choice, "description", path, false);
   c.tip(choice, path);
@@ -17147,7 +17210,7 @@ function guidedNavigation(d, questions, c) {
   if (!has4(nav, "parts")) return;
   const parts2 = nav.parts;
   if (!Array.isArray(parts2) || !parts2.length) return c.error("navigation.parts", `"parts" must be a list with at least one part, but it is ${describe2(parts2)}.`);
-  const defs = Object.values(questions ?? {}).filter(isObj2);
+  const defs = Object.values(questions ?? {}).filter(isObj3);
   const stages = [];
   for (const q of defs) if (typeof q.stage === "string" && !stages.includes(q.stage)) stages.push(q.stage);
   const placed = /* @__PURE__ */ new Map();
@@ -17155,7 +17218,7 @@ function guidedNavigation(d, questions, c) {
   let repeats = 0;
   parts2.forEach((part, i) => {
     const p = `navigation.parts[${i}]`;
-    if (!isObj2(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
+    if (!isObj3(part)) return c.error(p, `A part must be a map with "title" and "stages", but it is ${describe2(part)}.`);
     c.unknownKeys(part, ["title", "stages", "repeat"], p);
     const title = c.text(part, "title", p);
     if (title !== void 0) {
@@ -17177,17 +17240,17 @@ function guidedNavigation(d, questions, c) {
     for (const [, name] of (itemTitle ?? "").matchAll(/\{([^{}\s]*)\}/g)) {
       if (name !== "kind" && name !== "id") c.warn(`${p}.repeat.title`, `"{${name}}" is not filled in: the title of a design can use only {kind} and {id}.`);
     }
-    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj2(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj2(ch) ? ch.bind : void 0))].some((b) => isObj2(b) && b.op === "addCandidate"));
+    const adds = defs.some((q) => own2.includes(q.stage) && [q.bind, ...["choices", "extraChoices"].flatMap((k) => (isObj3(q[k]) ? Object.values(q[k]) : []).map((ch) => isObj3(ch) ? ch.bind : void 0))].some((b) => isObj3(b) && b.op === "addCandidate"));
     if (questions && !adds) c.warn(`${p}.repeat`, `No question of the part "${title ?? i + 1}" adds a design (addCandidate), so the designs are not in this part. Put "repeat" on the part that adds them.`);
   });
   if (repeats > 1) c.error("navigation.parts", 'Only one part can have "repeat": the designs are one loop.');
   for (const stage of stages) if (!placed.has(stage)) c.error("navigation.parts", `The stage "${stage}" is in no part. Add it to the "stages" of a part.`);
 }
 function placeholders(q, p, c) {
-  const ops = [isObj2(q.bind) ? q.bind.op : void 0];
+  const ops = [isObj3(q.bind) ? q.bind.op : void 0];
   for (const k of ["choices", "extraChoices"]) {
-    if (isObj2(q[k])) {
-      for (const ch of Object.values(q[k])) if (isObj2(ch) && isObj2(ch.bind)) ops.push(ch.bind.op);
+    if (isObj3(q[k])) {
+      for (const ch of Object.values(q[k])) if (isObj3(ch) && isObj3(ch.bind)) ops.push(ch.bind.op);
     }
   }
   const hasDesign = ops.some((op) => op === "setCandidate" || op === "setCandidateMapValue");
@@ -17203,7 +17266,7 @@ function placeholders(q, p, c) {
   }
 }
 function bindShape(bind, path, c) {
-  if (!isObj2(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
+  if (!isObj3(bind)) return c.error(path, `"bind" must be a map such as {op: set, field: myField}, but it is ${describe2(bind)}.`);
   const op = bind.op;
   const field = (forbidden) => {
     if (!has4(bind, "field")) return c.error(`${path}.field`, `The binding "${op}" needs "field": the name of the field to write.`);
@@ -17273,13 +17336,43 @@ function formShape(d, c) {
   if (has4(d, "steps")) {
     if (!Array.isArray(d.steps)) c.error("steps", `"steps" must be a list, but it is ${describe2(d.steps)}.`);
     else {
-      const seen = /* @__PURE__ */ new Set();
+      const whole = /* @__PURE__ */ new Map();
+      const parts2 = /* @__PURE__ */ new Map();
       d.steps.forEach((s, i) => {
         const p = `steps[${i}]`;
-        if (!isObj2(s)) return c.error(p, `A step must be a map with "input", but it is ${describe2(s)}.`);
-        const input = c.text(s, "input", p);
-        if (input && seen.has(input)) c.error(`${p}.input`, `The input "${input}" has two steps. Use one step for each input.`);
-        if (input) seen.add(input);
+        if (!isObj3(s)) return c.error(p, `A step must be a map with "input" (or "inputs"), but it is ${describe2(s)}.`);
+        let names = [];
+        if (has4(s, "inputs")) {
+          if (has4(s, "input")) c.error(`${p}.input`, 'A step has "input" or "inputs", not both. Put all its inputs in "inputs".');
+          const list2 = c.textList(s, "inputs", p);
+          names = (list2 ?? []).filter((n) => typeof n === "string" && n.trim());
+          names.forEach((n, k) => {
+            if (names.indexOf(n) !== k) c.error(`${p}.inputs[${k}]`, `The input "${n}" is in "inputs" two times.`);
+          });
+          if (has4(s, "only")) c.error(`${p}.only`, '"only" is for a step with one "input". On a step with "inputs", each input shows all its fields.');
+        } else {
+          const input2 = c.text(s, "input", p);
+          if (input2) names = [input2];
+        }
+        const only = !has4(s, "inputs") && has4(s, "only") ? c.textList(s, "only", p) : void 0;
+        const input = names.length === 1 ? names[0] : null;
+        if (only && input) {
+          const own2 = parts2.get(input) ?? /* @__PURE__ */ new Map();
+          only.forEach((f, k) => {
+            if (typeof f !== "string") return;
+            if (own2.has(f)) c.error(`${p}.only[${k}]`, own2.get(f) === i ? `"${f}" is in "only" two times.` : `The field "${f}" of "${input}" is on two steps: steps[${own2.get(f)}] and this one.`);
+            else own2.set(f, i);
+          });
+          parts2.set(input, own2);
+          if (whole.has(input)) c.error(`${p}.only`, `The input "${input}" has a step of its own (steps[${whole.get(input)}]), so it cannot also be on a step with "only". Use "only" on each step that shows a part of it.`);
+        } else {
+          for (const n of [...new Set(names)]) {
+            const at = has4(s, "inputs") ? `${p}.inputs` : `${p}.input`;
+            if (whole.has(n)) c.error(at, `The input "${n}" is on two steps. Put each input on one step, or use "only" to put a part of it on each step.`);
+            else if (parts2.has(n)) c.error(at, `The input "${n}" is on a step with "only", so it cannot also be on a step of its own. Use "only" on each step that shows a part of it.`);
+            else whole.set(n, i);
+          }
+        }
         c.text(s, "title", p, false);
         c.rich(s, "intro", p, false);
         c.tip(s, p);
@@ -17302,7 +17395,7 @@ function formShape(d, c) {
             const one = choices[v];
             if (typeof one === "string") {
               if (!one.trim()) c.error(cp, `The label of the choice "${v}" is empty. Add a text.`);
-            } else if (isObj2(one)) {
+            } else if (isObj3(one)) {
               c.text(one, "label", cp, false);
               c.tip(one, cp);
               c.unknownKeys(one, ["label", "tip"], cp);
@@ -17310,7 +17403,7 @@ function formShape(d, c) {
           }
           c.unknownKeys(copy, ["label", "help", "tip", "unit", "placeholder", "widget", "choices", "item", "itemName", "required"], fp);
         }
-        c.unknownKeys(s, ["input", "title", "intro", "tip", "required", "fields"], p);
+        c.unknownKeys(s, ["input", "inputs", "only", "title", "intro", "tip", "required", "fields"], p);
       });
     }
   }
@@ -17504,43 +17597,83 @@ function formModelCheck(s, model, engine2, c) {
   const plan = buildFormPlan(engine2, model, s);
   for (const note of plan.notes) c.warn("model.decision", note);
   if (!plan.steps.length) c.warn("model.decision", `The decision "${plan.decision.name}" needs no input, so the wizard only shows the result.`);
-  const inputs = plan.steps.map((st) => st.input);
+  const inputs = plan.inputs.map((p) => p.input);
+  const notInDecision = (at, name) => {
+    const exists = model.drgElements.some((e) => e.kind === "inputData" && e.name === name);
+    c.error(at, exists ? `The decision "${plan.decision.name}" does not use the input "${name}". It uses: ${quote(inputs)}.` : `The model has no input data with the name "${name}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+  };
+  const topOf = (root, key) => {
+    let best;
+    for (const f of root.children) if ((key === f.name || key.startsWith(`${f.name}.`)) && (!best || f.name.length > best.name.length)) best = f;
+    return best;
+  };
   (s?.steps ?? []).forEach((step, i) => {
-    const planStep = plan.steps.find((st) => st.input === step.input);
-    if (!planStep) {
-      const exists = model.drgElements.some((e) => e.kind === "inputData" && e.name === step.input);
-      return c.error(`steps[${i}].input`, exists ? `The decision "${plan.decision.name}" does not use the input "${step.input}". It uses: ${quote(inputs)}.` : `The model has no input data with the name "${step.input}". The decision "${plan.decision.name}" uses: ${quote(inputs)}.`);
+    if (!isObj3(step)) return;
+    const several = Array.isArray(step.inputs);
+    const names = several ? step.inputs.filter((n) => typeof n === "string") : typeof step.input === "string" ? [step.input] : [];
+    const missing = names.filter((n) => !inputs.includes(n));
+    for (const n of missing) notInDecision(several ? `steps[${i}].inputs[${step.inputs.indexOf(n)}]` : `steps[${i}].input`, n);
+    const planStep = plan.steps.find((st) => st.copyIndex === i);
+    if (!planStep) return;
+    const only = Array.isArray(step.only) ? step.only.filter((n) => typeof n === "string") : null;
+    if (only && !several) {
+      const part = planStep.parts[0];
+      const r = part.root;
+      if (r.kind !== "group" || r.list) c.error(`steps[${i}].only`, `"only" needs an input with fields, but "${part.input}" is ${r.list ? "a list" : "one value"}. Remove "only".`);
+      else {
+        const fieldNames = r.children.map((f) => f.name);
+        only.forEach((n, k) => {
+          if (!fieldNames.includes(n)) c.error(`steps[${i}].only[${k}]`, `The input "${part.input}" has no field "${n}". Its fields are: ${quote(fieldNames)}.`);
+        });
+      }
     }
-    const paths = planStep.paths;
-    const fieldAt = (path) => {
-      const walk = (f) => f.path === path ? f : f.children.map(walk).find(Boolean);
-      return walk(planStep.root);
-    };
     for (const f of Object.keys(step.fields ?? {})) {
       const fp = `steps[${i}].fields.${f}`;
-      if (!paths.includes(f) && !(f === "value" && planStep.root.path === "value")) {
-        c.error(fp, `The input "${step.input}" has no field "${f}". Its fields are: ${quote(paths)}.`);
+      const owner = several ? ownerOf(f, planStep.parts.map((p) => p.input)) : planStep.input;
+      const part = planStep.parts.find((p) => p.input === owner);
+      if (!part) {
+        const example = planStep.parts[0];
+        c.error(fp, `"${f}" does not start with the name of an input of this step. On a step with "inputs", a field key starts with the name of the input, for example "${example.input}${example.paths.length ? `.${example.paths[0]}` : ""}". The inputs are: ${quote(planStep.parts.map((p) => p.input))}.`);
         continue;
       }
+      const path = several ? f === part.input ? "value" : f.slice(part.input.length + 1) : f;
+      const paths = part.paths;
+      if (!paths.includes(path) && !(path === "value" && part.root.path === "value")) {
+        c.error(fp, `The input "${part.input}" has no field "${path}". Its fields are: ${quote(paths)}.`);
+        continue;
+      }
+      if (part.only && path !== "value") {
+        const top = topOf(part.root, path);
+        if (top && !part.only.includes(top.name)) c.warn(fp, `The field "${top.name}" is not on this step, because "only" lists ${quote(part.only)}. Put the text on the step that shows the field.`);
+      }
       const copy = step.fields[f];
-      const field = fieldAt(f);
+      const walk = (x) => x.path === path ? x : x.children.map(walk).find(Boolean);
+      const field = walk(part.root);
       if (!field) continue;
       for (const k of ["item", "itemName"]) {
-        if (copy[k] !== void 0 && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${f}" of "${step.input}" is not a list.`);
+        if (copy[k] !== void 0 && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${path}" of "${part.input}" is not a list.`);
       }
       const choiceTips = Object.entries(copy.choices ?? {}).filter(([, one]) => one && typeof one === "object" && typeof one.tip === "string").map(([v]) => v);
       if (choiceTips.length && (field.kind !== "choice" || field.widget !== "radio" || field.list)) {
-        c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === "choice" && !field.list ? `A tip on a choice shows only with radio buttons, but "${f}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.` : `A tip on a choice shows only with radio buttons, and "${f}" has none. Put the text in the tip of the field.`);
+        c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === "choice" && !field.list ? `A tip on a choice shows only with radio buttons, but "${path}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.` : `A tip on a choice shows only with radio buttons, and "${path}" has none. Put the text in the tip of the field.`);
       }
       if (typeof copy.item === "string" && field.list) {
-        if (field.kind !== "group") c.error(`${fp}.item`, `"item" is for a list of groups, but "${f}" is a list of single values.`);
+        if (field.kind !== "group") c.error(`${fp}.item`, `"item" is for a list of groups, but "${path}" is a list of single values.`);
         else {
-          const names = field.children.map((x) => x.name);
-          for (const name of templateFields(copy.item)) if (!names.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${f}" has no such field. Its fields are: ${quote(names)}.`);
+          const itemNames = field.children.map((x) => x.name);
+          for (const name of templateFields(copy.item)) if (!itemNames.includes(name)) c.error(`${fp}.item`, `The item label names the field "${name}", but an item of "${path}" has no such field. Its fields are: ${quote(itemNames)}.`);
         }
       }
     }
   });
+  for (const part of plan.inputs) {
+    const onPages = plan.steps.flatMap((st) => st.parts.filter((p) => p.input === part.input && p.only));
+    if (!onPages.length || part.root.kind !== "group" || part.root.list) continue;
+    const shown = new Set(onPages.flatMap((p) => p.only));
+    const left = part.root.children.map((f) => f.name).filter((n) => !shown.has(n));
+    const first = plan.steps.find((st) => st.parts.some((p) => p.input === part.input && p.only));
+    if (left.length) c.warn(`steps[${first?.copyIndex ?? 0}].only`, `${left.length === 1 ? `The field ${quote(left)} of "${part.input}" is` : `The fields ${quote(left)} of "${part.input}" are`} on no step, so the model gets no value for ${left.length === 1 ? "it" : "them"}. Add ${left.length === 1 ? "it" : "them"} to "only" of a step.`);
+  }
   const known2 = Object.values(engine2.createEngine(model).evaluate({}, plan.decision.id).decisions).map((d) => d.name);
   for (const k of Object.keys(s?.results?.decisions ?? {})) {
     if (!known2.includes(k)) c.warn(`results.decisions.${k}`, `"${k}" is not a decision behind "${plan.decision.name}". The decisions are: ${quote(known2)}.`);
@@ -18033,6 +18166,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 /* ------------------------------------------------------------ form mode: fields */
 .wz-form { display: flex; flex-direction: column; gap: 24px; }
 .wz-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 16px; min-width: 0; }
+.wz-part { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wz-part + .wz-part { border-top: 1px solid var(--wz-n-200); padding-top: 20px; }
+.wz-part-title { font-size: 16px; line-height: 24px; font-weight: 500; letter-spacing: 0; margin: 0; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

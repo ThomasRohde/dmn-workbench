@@ -248,7 +248,7 @@ export function formSubmitContent(wizard: FormWizard, options: { meta?: WizardMe
     const label = (copy && Object.prototype.hasOwnProperty.call(copy, d.name) ? copy[d.name].label : undefined) ?? element?.label ?? d.name;
     put(fields.decisions, name, fieldOfType(types, source, label, (names) => wizard.labelAt([d.name, ...names]), (names) => wizard.formatOf([d.name, ...names])?.unit));
   }
-  for (const step of wizard.plan.steps) put(fields.inputs, step.input, { ...fieldOfFormField(step.root), label: step.title });
+  for (const part of wizard.plan.inputs) put(fields.inputs, part.input, { ...fieldOfFormField(part.root), label: part.title });
   return {
     model: options.meta?.modelFile ?? s?.model?.file ?? null,
     contentVersion: s?.contentVersion ?? null,

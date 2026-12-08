@@ -37,8 +37,8 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
     if (sidecar?.presentation?.intro) side('Intro text', 'presentation.intro');
     else fromModel('Intro text', wizard.plan.decision.question ? `the question of decision “${wizard.plan.decision.name}”` : `made from the decision “${wizard.plan.decision.name}” and the number of steps`, { elementId: decision?.id });
     wizard.plan.steps.forEach(step => {
-      const index = (sidecar?.steps ?? []).findIndex(s => s.input === step.input);
-      const copy = index >= 0 ? sidecar!.steps![index] : undefined;
+      const index = step.copyIndex ?? -1;
+      const copy = index >= 0 ? sidecar?.steps?.[index] : undefined;
       const input = inputsOf(model).find(i => i.name === step.input);
       if (copy?.title) side(`Step “${step.title}”`, `steps[${index}].title`); else fromModel(`Step “${step.title}”`, `input data “${step.input}”`, { elementId: input?.id });
       if (copy?.intro) side(`What “${step.title}” needs`, `steps[${index}].intro`); else fromModel(`What “${step.title}” needs`, 'the names of its fields', { types: !!input?.variable.typeRef });
@@ -66,26 +66,39 @@ export function formSources(wizard: FormWizard, sidecar: FormSidecar | null, mod
   }
   const step = wizard.step;
   if (!step) return rows;
-  const index = (sidecar?.steps ?? []).findIndex(s => s.input === step.input);
-  const copy = index >= 0 ? sidecar!.steps![index] : undefined;
-  const input = inputsOf(model).find(i => i.name === step.input);
-  fromModel('Step', `input data “${step.input}”`, { elementId: input?.id });
+  const index = step.copyIndex ?? -1;
+  const copy = index >= 0 ? sidecar?.steps?.[index] : undefined;
+  const several = step.parts.length > 1;
+  for (const part of step.parts) {
+    const input = inputsOf(model).find(i => i.name === part.input);
+    fromModel(several ? `Input “${part.input}”` : 'Step', `input data “${part.input}”`, { elementId: input?.id });
+  }
   if (index >= 0) side('Place in the sequence', `steps[${index}]`); else fromModel('Place in the sequence', 'the order of the inputs in the model');
-  if (copy?.title) side('Step title', `steps[${index}].title`); else fromModel('Step title', 'the name of the input data');
+  if (copy?.title) side('Step title', `steps[${index}].title`); else fromModel('Step title', several ? 'the names of the input data' : 'the name of the input data');
   if (copy?.intro) side('Step intro', `steps[${index}].intro`);
-  if (input?.variable.typeRef) fromModel('Fields', `type ${input.variable.typeRef}`, { types: true });
-  const walk = (f: FormField) => {
-    if (f.kind === 'group') { f.children.forEach(walk); if (f.path === 'value') return; }
-    const c = copy?.fields && has(copy.fields, f.path) ? copy.fields[f.path] : undefined;
-    const name = f.path === 'value' ? step.input : f.path;
-    if (c) {
-      const parts = Object.keys(c).filter(k => ['label', 'help', 'unit', 'placeholder', 'widget', 'choices'].includes(k));
-      side(`${parts.includes('label') ? 'Label' : 'Wording'} of “${name}”${parts.filter(k => k !== 'label').length ? ` (and ${parts.filter(k => k !== 'label').join(', ')})` : ''}`, `steps[${index}].fields.${f.path}`);
-    }
-    if (!c?.label && f.kind !== 'group') fromModel(`Label of “${name}”`, 'the field name in the model');
-    if (f.choices?.length) fromModel(`Choices of “${name}”`, 'the permitted values of the type', { types: true });
-  };
-  walk(step.root);
+  if (copy?.only) side('Fields on this step', `steps[${index}].only`);
+  for (const part of step.parts) {
+    const input = inputsOf(model).find(i => i.name === part.input);
+    if (input?.variable.typeRef) fromModel(several ? `Fields of “${part.input}”` : 'Fields', `type ${input.variable.typeRef}`, { types: true });
+    // On a step with more than one input, a field key starts with the name of the input.
+    const keyOf = (path: string) => (several ? (path === 'value' ? part.input : `${part.input}.${path}`) : path);
+    const walk = (f: FormField, top = false) => {
+      if (f.kind === 'group') {
+        f.children.filter(c => !top || !part.only || part.only.includes(c.name)).forEach(c => walk(c));
+        if (f.path === 'value') return;
+      }
+      const key = keyOf(f.path);
+      const c = copy?.fields && has(copy.fields, key) ? copy.fields[key] : undefined;
+      const name = f.path === 'value' ? part.input : several ? key : f.path;
+      if (c) {
+        const parts = Object.keys(c).filter(k => ['label', 'help', 'unit', 'placeholder', 'widget', 'choices'].includes(k));
+        side(`${parts.includes('label') ? 'Label' : 'Wording'} of “${name}”${parts.filter(k => k !== 'label').length ? ` (and ${parts.filter(k => k !== 'label').join(', ')})` : ''}`, `steps[${index}].fields.${key}`);
+      }
+      if (!c?.label && f.kind !== 'group') fromModel(`Label of “${name}”`, 'the field name in the model');
+      if (f.choices?.length) fromModel(`Choices of “${name}”`, 'the permitted values of the type', { types: true });
+    };
+    walk(part.root, true);
+  }
   fromModel('Checks of the values', 'the data types, checked by the engine');
   return rows;
 }
@@ -137,7 +150,16 @@ export function modelLinks(sidecar: Sidecar | null | undefined, data: unknown, m
   value('model.intakeInput', d.model?.intakeInput, facts.inputs);
   if (Array.isArray(d.steps)) d.steps.forEach((s: any, i: number) => {
     value(`steps[${i}].input`, s?.input, facts.inputs);
-    if (typeof s?.input === 'string') keys(`steps[${i}].fields`, s.fields, fieldsOfInput(model, s.input).map(f => f.path));
+    if (Array.isArray(s?.inputs)) {
+      // on a step with "inputs", a field key starts with the name of the input
+      s.inputs.forEach((n: unknown, k: number) => value(`steps[${i}].inputs[${k}]`, n, facts.inputs));
+      const names = s.inputs.filter((n: unknown): n is string => typeof n === 'string');
+      keys(`steps[${i}].fields`, s.fields, names.flatMap((n: string) => fieldsOfInput(model, n).map(f => (f.path === 'value' ? n : `${n}.${f.path}`))));
+    } else if (typeof s?.input === 'string') {
+      const paths = fieldsOfInput(model, s.input).map(f => f.path);
+      keys(`steps[${i}].fields`, s.fields, paths);
+      if (Array.isArray(s.only)) s.only.forEach((n: unknown, k: number) => value(`steps[${i}].only[${k}]`, n, paths));
+    }
   });
   if (d.model?.intakeDecision !== undefined) {
     keys('questions', d.questions, facts.questionKeys);
