@@ -51,10 +51,24 @@ jobs:
           test -s "$RUNNER_TEMP/try/loan.html"
           node --input-type=module -e "import { compileWizard, COMPILER_API_VERSION } from 'dmn-wizard'; if (COMPILER_API_VERSION !== 1 || typeof compileWizard !== 'function') process.exit(1);"
 
+  # The browser tests in three jobs at the same time, each with about 2 minutes of tests (they took 6 minutes in one
+  # job). The parts of the workbench smoke test are named in PARTS; together the three jobs run every part.
   browser:
-    name: Browser smoke tests
+    name: Browser smoke tests (${{ matrix.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: main page and wizard files
+            parts: core,wizard,copilot,imports
+            wizard: true
+          - name: tiles and views
+            parts: tiles,export,coverage,warnings,preview
+          - name: help, hosts and chat apps
+            parts: help,neutral,notes,types
+            chat: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -68,26 +82,32 @@ jobs:
       - run: npm install --global playwright@1.65.2
       - run: playwright install --with-deps chromium
       - run: npm run check
-      - run: npm run pack:release -w @dmn-workbench/host-chat
-      - run: npm run test:browser -w @dmn-workbench/host-chat -- --release
+        env:
+          PARTS: ${{ matrix.parts }}
+      - if: matrix.chat
+        run: npm run pack:release -w @dmn-workbench/host-chat
+      - if: matrix.chat
+        run: npm run test:browser -w @dmn-workbench/host-chat -- --release
       # The extension for the Claude desktop app, from its .mcpb file, in a host of the MCP Apps standard only.
-      - run: npm run test:claude -w @dmn-workbench/host-chat
+      - if: matrix.chat
+        run: npm run test:claude -w @dmn-workbench/host-chat
       - name: Keep the tested ChatGPT plugin for review
-        if: github.event_name == 'pull_request'
+        if: matrix.chat && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: chatgpt-plugin
           path: packages/host-chat/dist/dmn-workbench-chatgpt-v*.zip
           if-no-files-found: error
       - name: Keep the tested Claude extension for review
-        if: github.event_name == 'pull_request'
+        if: matrix.chat && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: claude-extension
           path: packages/host-chat/dist/dmn-workbench-claude-v*.mcpb
           if-no-files-found: error
       # The built wizard files in a browser: narrow and wide screens, keyboard and mouse, the record.
-      - run: npm run test:browser -w @dmn-workbench/wizard
+      - if: matrix.wizard
+        run: npm run test:browser -w @dmn-workbench/wizard
 
   desktop:
     name: Desktop app on Windows
