@@ -25,6 +25,16 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The built HTML file is the same as before: the marks are only in the preview of the workbench.
 
+## [1.12.1] - 2026-12-08
+
+### Fixed
+
+- **Windows: the ChatGPT desktop app can uninstall and upgrade the plugin while it runs.** Codex starts the
+  plugin server in the plugin folder, and Windows does not remove a folder that a process uses as its working
+  folder. So "Uninstall" and the removal of the marketplace failed ("Failed to uninstall plugin"), and an
+  Upgrade left the folder of the old version in the Codex cache. The server now leaves that folder when it
+  starts. The Claude extension (.mcpb) has the same server and gets the same fix.
+
 ## [1.12.0] - 2026-12-08
 
 Codex and the ChatGPT desktop app install the plugin from GitHub, as Copilot and Claude do.

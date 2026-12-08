@@ -1,6 +1,6 @@
 {
   "name": "@dmn-workbench/host-chat",
-  "version": "1.12.0",
+  "version": "1.12.1",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:browser": "node test/loan.mjs",
     "test:claude": "node test/claude.mjs",
-    "test:codex": "node test/codex.mjs"
+    "test:codex": "node test/codex.mjs",
+    "test:folder-lock": "node test/folder-lock.mjs"
   },
   "dependencies": {
     "@dmn-workbench/host-core": "*",

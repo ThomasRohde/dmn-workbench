@@ -6,7 +6,7 @@ import { basename } from "node:path";
 import { COMPILER_API_VERSION, compileWizard, formatProblems, readOverrides } from "./compile.mjs";
 
 // ../wizard/src/version.ts
-var WIZARD_VERSION = "1.12.0";
+var WIZARD_VERSION = "1.12.1";
 
 // ../wizard/src/cli.ts
 var USAGE = `Usage:
