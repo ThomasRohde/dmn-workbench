@@ -90,9 +90,15 @@ function redrawn() {
   });
 }
 
-/** Opens the closed sections around an element, so that it can be seen. */
+/** Opens the closed sections around an element, so that it can be seen: `details`, and the disclosures of the wizard (a button and a hidden body). */
 function reveal(el: HTMLElement, scroll: boolean) {
   for (let d = el.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])') ?? null) (d as HTMLDetailsElement).open = true;
+  for (let b = el.closest<HTMLElement>('.wz-disclosure-body[hidden]'); b; b = b.parentElement?.closest<HTMLElement>('.wz-disclosure-body[hidden]') ?? null) {
+    // the button of the disclosure opens it, so that its own state (aria-expanded) stays right
+    const button = b.id ? root().querySelector<HTMLElement>(`[aria-controls="${CSS.escape(b.id)}"]`) : null;
+    if (button) button.click();
+    else b.hidden = false;
+  }
   if (scroll) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
