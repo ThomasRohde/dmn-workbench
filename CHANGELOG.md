@@ -13,6 +13,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the line of a closed part showed the first answer. Now it shows the later answer. The open part still has both
   answers in their order: the first one is struck through, and a click on it goes back to it, as before. Answers
   to the same question about different loop items or designs never replace each other.
+- **"Show it" in a narrow Wizard view.** When the preview and the sidecar take turns (a narrow view), a key of
+  another page (from the cursor of the sidecar, or from `select {sidecarPath}` of the assistant) gave its note
+  with *Show it* in the hidden preview. Now the note is in the pane on the screen. *Show it* (and "Show in the
+  preview" of the right-click menu) shows the preview first and then goes to the place. The cursor on a key of
+  the page that the preview shows no longer gives the wrong note about a condition (showIf) there.
 
 ## [1.14.0] - 2026-12-08
 
