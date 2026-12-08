@@ -24,6 +24,16 @@ export async function buildWizardFile(modelPath: string, input?: { scripts?: unk
   return result;
 }
 
+/**
+ * For the preview of the Wizard view: the picture files (logo, pictures, icons) that the sidecar names, as data
+ * addresses by name. Only picture files next to the model, or in a folder below it. A file that cannot be used is
+ * left out: the preview shows its name. The chat app shows a picture from a data address (not from a blob address).
+ */
+export async function wizardImages(modelPath: string, files: unknown) {
+  const root = await realpath(dirname(modelPath));
+  return builder.images(root, basename(modelPath), files);
+}
+
 /** The text of a built file. Only a file that this process built, and that did not change since. */
 export async function builtWizardFile(modelPath: string) {
   const full = htmlPath(await realpath(modelPath));

@@ -12,6 +12,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the label, as a guided choice has. It shows with radio buttons and the displays `list`, `cards` and
   `tiles`. Before, the cards of a form showed only the label.
 
+### Fixed
+
+- The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
+  the sidecar. Before, it showed only their file names (the built file had the pictures).
+
 ## [1.10.0] - 2026-12-08
 
 This is the fourth part of the richer wizard look and sidecar: look and choices.
