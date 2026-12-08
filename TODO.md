@@ -119,8 +119,8 @@ Phase 4, look and choices (all in version 1.10.0):
 3. Done: `look.logo` (a file, or `file` and `alt`), the `picture` block (`alt` is necessary, `caption`)
    and an `icon` that is a picture file. PNG, SVG, JPEG, WebP or GIF next to the sidecar, at most 512 KB
    each and 2 MB together; the build checks the content and puts each file into the HTML file as a data
-   address. The Wizard view reads the files from the folder of the model. Not done: the preview of the
-   chat apps (ChatGPT, Claude) shows the file names, not the pictures.
+   address. The Wizard view reads the files from the folder of the model, also in the chat apps (ChatGPT,
+   Claude; done after 1.10.0: before, they showed the file names).
 4. Done: `look.layout: card | focus | document`. Focus: one question or step, large, with the route in a
    dialog behind a button in the header (guided: the help goes into the closed section under the choices).
    Document: all parts on one page, done parts are one line, the card is in its part. `conversation` is phase 5.
