@@ -21,7 +21,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a tab above the card, with what was entered; when the tabs do not fit, they scroll and the tab on the page stays
   in view. `columns` shows the steps that are done as narrow columns at the left of the card, with their answers
   and "Change", and the steps to come as narrow bars at the right; when the card would get less than 600 pixels,
-  the oldest columns become thin bars. Below 720 pixels, columns show as the rows of the document layout.
+  the oldest columns become thin bars. Below 720 pixels, or when the thin bars leave less than 360 pixels for the card, columns show as the rows of the document layout.
   `overview` starts with a page of tiles: the user fills in the steps in any order, and the result opens when all
   steps are done. The Look tab has the new styles. The check warns about `columns` in a form with 8 steps or more.
 
@@ -48,7 +48,7 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   to the same question about different loop items or designs never replace each other.
 - **"Show it" in a narrow Wizard view.** When the preview and the sidecar take turns (a narrow view), a key of
   another page (from the cursor of the sidecar, or from `select {sidecarPath}` of the assistant) gave its note
-  with *Show it* in the hidden preview. Now the note is in the pane on the screen. *Show it* (and "Show in the
+  with _Show it_ in the hidden preview. Now the note is in the pane on the screen. _Show it_ (and "Show in the
   preview" of the right-click menu) shows the preview first and then goes to the place. The cursor on a key of
   the page that the preview shows no longer gives the wrong note about a condition (showIf) there.
 
@@ -757,7 +757,7 @@ plugin for each version number, so the release got the next number.
     goes down (`for i in [2..1]`), and a boxed "if", filter, "some" or "every" with a test that is not
     true or false.
   - A range that is written with null as an end (`[1..null]`) has an end that is not known: `5 in
-    [1..null]` is null, and the range is not equal to `>= 1`.
+[1..null]` is null, and the range is not equal to `>= 1`.
   - `instance of` with a type of the model looks at the shape only: a structure must have each field
     of the type, and the allowed values are not checked. `{a: null} instance of context<a: string>`
     is true.

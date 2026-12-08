@@ -12,10 +12,10 @@ See also [packages/wizard/README.md](../packages/wizard/README.md). It describes
 
 ## File name and place
 
-| File | Name |
-|---|---|
-| Model | `<name>.dmn` |
-| Sidecar | `<name>.wizard.yaml`, in the same folder |
+| File         | Name                                     |
+| ------------ | ---------------------------------------- |
+| Model        | `<name>.dmn`                             |
+| Sidecar      | `<name>.wizard.yaml`, in the same folder |
 | Built wizard | `<name>.wizard.html`, in the same folder |
 
 The workbench reads and writes `<name>.wizard.yaml`. The build in the extension also accepts `<name>.wizard.yml`.
@@ -35,10 +35,10 @@ A key that the wizard does not know gives a warning ("not used"). It is not an e
 
 ## Two modes
 
-| Mode | For | Sidecar |
-|---|---|---|
-| `form` | Any DMN model. The steps are the input data elements that the decision needs; the sidecar can put more inputs on one step, or a part of one input on a step. The fields come from the data types. | Optional. Each key is optional. A model with no sidecar also gives a form wizard. |
-| `guided` | A model with an intake decision. That decision says which question comes next, or which result is reached. | Necessary. Many keys are necessary. |
+| Mode     | For                                                                                                                                                                                               | Sidecar                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `form`   | Any DMN model. The steps are the input data elements that the decision needs; the sidecar can put more inputs on one step, or a part of one input on a step. The fields come from the data types. | Optional. Each key is optional. A model with no sidecar also gives a form wizard. |
+| `guided` | A model with an intake decision. That decision says which question comes next, or which result is reached.                                                                                        | Necessary. Many keys are necessary.                                               |
 
 The mode is found in this order:
 
@@ -53,28 +53,28 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 `packages/wizard/examples/travel-claim` (guided, contract `basic`) and
 `packages/wizard/examples/fleet-insurance` (form).
 
-| You want | Key | Mode | See |
-|---|---|---|---|
-| A guided wizard for any model, also with a question for each item of a list | `model.contract: basic` | Guided | [The contract](#the-contract-what-the-intake-decision-returns) |
-| A yes-no answer, or a number, a date or a text that the user writes | `control: yesno`, `number`, `date`, `text` | Guided | [Typed answers](#typed-answers-yesno-number-date-and-text) |
-| Clear names for the parts of the route outline | `navigation.parts`, `repeat.title` | Guided | [navigation](#navigation) |
-| The designs so far as cards, with a warning before a change removes answers | `repeat.display: hub` | Guided | [The hub](#the-hub-repeatdisplay-hub) |
-| Another text above the question | `navigation.progress` | Both | [navigation](#navigation), [The steps of a form](#the-steps-of-a-form-navigationstyle) |
-| The steps as tabs, columns, tiles, at the left, or not at all | `navigation.style` | Form | [The steps of a form](#the-steps-of-a-form-navigationstyle) |
-| More inputs on one step, or one input on more steps | `inputs`, `only` | Form | [steps](#steps) |
-| A short explanation that only some users need | `tip` | Both | ["?" tips](#-tips) |
-| Words that users may not know | `glossary` | Both | [Glossary](#glossary) |
-| Groups of fields, a warning, a text, a quote, a picture | `blocks` | Both | [Blocks on a page](#blocks-on-a-page) |
-| A field or a block only when it applies | `showIf` | Form | [showIf](#show-a-field-only-when-it-applies-showif) |
-| Choices as cards, tiles, chips, a bar or a list box, with icons and descriptions | `display`, `icon`, `description` | Both | [How choices show](#how-choices-show-display-and-icon) |
-| The help in "?" tips or in a panel at the side | `look.help` | Both (panel: guided) | [Where the help goes](#where-the-help-goes-lookhelp) |
-| A brand colour, a dark page, other corners, less room | `look.theme`, `look.density` | Both | [The theme and the density](#the-theme-and-the-density-looktheme-lookdensity) |
-| Short fields two in a row, or one field in each row | `look.fields` | Form | [The fields of a step](#the-fields-of-a-step-lookfields) |
-| A logo above the title, or picture files as icons | `look.logo`, `picture`, `icon` | Both | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files) |
-| One question at a time, all parts on one page, or a chat log | `look.layout` | Both (`conversation`: guided only) | [The layout](#the-layout-looklayout) |
-| The built-in words in another language, or other words | `language`, `labels` | Both | [language](#language), [labels](#labels) |
-| The result sent to the page that embeds the wizard | `export.submit` | Both | [Submit](#submit-send-the-result-to-the-page-that-embeds-the-wizard) |
-| Completion and help in another editor | The `$schema` line at the top | Both | [The JSON Schema](#completion-in-another-editor-the-json-schema) |
+| You want                                                                         | Key                                        | Mode                               | See                                                                                    |
+| -------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------- | -------------------------------------------------------------------------------------- |
+| A guided wizard for any model, also with a question for each item of a list      | `model.contract: basic`                    | Guided                             | [The contract](#the-contract-what-the-intake-decision-returns)                         |
+| A yes-no answer, or a number, a date or a text that the user writes              | `control: yesno`, `number`, `date`, `text` | Guided                             | [Typed answers](#typed-answers-yesno-number-date-and-text)                             |
+| Clear names for the parts of the route outline                                   | `navigation.parts`, `repeat.title`         | Guided                             | [navigation](#navigation)                                                              |
+| The designs so far as cards, with a warning before a change removes answers      | `repeat.display: hub`                      | Guided                             | [The hub](#the-hub-repeatdisplay-hub)                                                  |
+| Another text above the question                                                  | `navigation.progress`                      | Both                               | [navigation](#navigation), [The steps of a form](#the-steps-of-a-form-navigationstyle) |
+| The steps as tabs, columns, tiles, at the left, or not at all                    | `navigation.style`                         | Form                               | [The steps of a form](#the-steps-of-a-form-navigationstyle)                            |
+| More inputs on one step, or one input on more steps                              | `inputs`, `only`                           | Form                               | [steps](#steps)                                                                        |
+| A short explanation that only some users need                                    | `tip`                                      | Both                               | ["?" tips](#-tips)                                                                     |
+| Words that users may not know                                                    | `glossary`                                 | Both                               | [Glossary](#glossary)                                                                  |
+| Groups of fields, a warning, a text, a quote, a picture                          | `blocks`                                   | Both                               | [Blocks on a page](#blocks-on-a-page)                                                  |
+| A field or a block only when it applies                                          | `showIf`                                   | Form                               | [showIf](#show-a-field-only-when-it-applies-showif)                                    |
+| Choices as cards, tiles, chips, a bar or a list box, with icons and descriptions | `display`, `icon`, `description`           | Both                               | [How choices show](#how-choices-show-display-and-icon)                                 |
+| The help in "?" tips or in a panel at the side                                   | `look.help`                                | Both (panel: guided)               | [Where the help goes](#where-the-help-goes-lookhelp)                                   |
+| A brand colour, a dark page, other corners, less room                            | `look.theme`, `look.density`               | Both                               | [The theme and the density](#the-theme-and-the-density-looktheme-lookdensity)          |
+| Short fields two in a row, or one field in each row                              | `look.fields`                              | Form                               | [The fields of a step](#the-fields-of-a-step-lookfields)                               |
+| A logo above the title, or picture files as icons                                | `look.logo`, `picture`, `icon`             | Both                               | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files)            |
+| One question at a time, all parts on one page, or a chat log                     | `look.layout`                              | Both (`conversation`: guided only) | [The layout](#the-layout-looklayout)                                                   |
+| The built-in words in another language, or other words                           | `language`, `labels`                       | Both                               | [language](#language), [labels](#labels)                                               |
+| The result sent to the page that embeds the wizard                               | `export.submit`                            | Both                               | [Submit](#submit-send-the-result-to-the-page-that-embeds-the-wizard)                   |
+| Completion and help in another editor                                            | The `$schema` line at the top              | Both                               | [The JSON Schema](#completion-in-another-editor-the-json-schema)                       |
 
 ## Check a sidecar
 
@@ -108,6 +108,7 @@ For both modes, the check against the model reports an error when the DMN file c
 ### Smallest example
 
 <!-- example: smallest -->
+
 ```yaml
 presentation:
   title: Loan pre-approval
@@ -118,10 +119,11 @@ presentation:
 This sidecar is valid for `packages/wizard/examples/loan-pre-approval.dmn`.
 
 <!-- example: form -->
+
 ```yaml
 schemaVersion: 1
 mode: form
-contentVersion: '1.0'
+contentVersion: "1.0"
 
 model:
   file: loan-pre-approval.dmn
@@ -139,14 +141,19 @@ steps:
     title: The loan
     intro: Use the numbers from the loan request.
     fields:
-      amount: {label: Loan amount, unit: DKK, placeholder: '180000', required: true}
-      rate: {label: Yearly interest rate, help: 'Write it as a decimal number: 0.041 is 4.1 %.'}
-      months: {label: Term, unit: months}
+      amount:
+        { label: Loan amount, unit: DKK, placeholder: "180000", required: true }
+      rate:
+        {
+          label: Yearly interest rate,
+          help: "Write it as a decimal number: 0.041 is 4.1 %.",
+        }
+      months: { label: Term, unit: months }
   - input: Applicant
     title: The applicant
     fields:
-      age: {label: Age, unit: years}
-      monthly income: {label: Monthly income, unit: DKK}
+      age: { label: Age, unit: years }
+      monthly income: { label: Monthly income, unit: DKK }
       employment:
         label: Employment
         widget: radio
@@ -157,13 +164,18 @@ results:
   title: Pre-approval
   reasonsTitle: Why this answer
   values:
-    Approved: {tone: positive, title: The loan can be pre-approved, message: You can continue with the application.}
-    Referred: {tone: caution, title: A person must review this loan}
-  default: {tone: neutral}
+    Approved:
+      {
+        tone: positive,
+        title: The loan can be pre-approved,
+        message: You can continue with the application.,
+      }
+    Referred: { tone: caution, title: A person must review this loan }
+  default: { tone: neutral }
   why: [Affordability, Credit risk category]
   decisions:
-    Affordability: {label: Can pay the monthly instalment}
-    Credit risk category: {label: Credit risk}
+    Affordability: { label: Can pay the monthly instalment }
+    Credit risk category: { label: Credit risk }
 
 record:
   title: Loan pre-approval record
@@ -179,45 +191,45 @@ labels:
 
 ### Top-level keys
 
-| Key | Type | What it does | Default |
-|---|---|---|---|
-| `schemaVersion` | The integer `1` | The version of the sidecar format. Another value is an error. | Can be left out. |
-| `mode` | `form` | Sets the mode. | See [Two modes](#two-modes). |
-| `contentVersion` | Text | The version of the wording. The record shows it as "Guidance version". | None. |
-| `model` | Map | Names the model file and the decision. | See below. |
-| `presentation` | Map | The texts of the first screen and the buttons. | See below. |
-| `steps` | List | The order and the wording of the steps and fields. | The steps are in model order, with the names from the model. |
-| `results` | Map | The wording of the result page. | See below. |
-| `record` | Map | The record that the user can copy, download or print. | See below. |
-| `export` | Map | The export actions. | No Print button. |
-| `labels` | Map of texts | Other words for the built-in texts. | The built-in English words. |
-| `navigation` | Map | `style`: `tabs`, `columns`, `overview`, `outline` or `none` (in the document layout: no rows for the steps to come). `progress`: `steps` ("Step 2 of 3") or `none`. See [The steps of a form](#the-steps-of-a-form-navigationstyle). | `tabs` and `steps`. |
-| `glossary` | Map | Terms and what they mean. See [Glossary](#glossary). | None. |
-| `look` | Map | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp). | `inline`. |
+| Key              | Type            | What it does                                                                                                                                                                                                                         | Default                                                      |
+| ---------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| `schemaVersion`  | The integer `1` | The version of the sidecar format. Another value is an error.                                                                                                                                                                        | Can be left out.                                             |
+| `mode`           | `form`          | Sets the mode.                                                                                                                                                                                                                       | See [Two modes](#two-modes).                                 |
+| `contentVersion` | Text            | The version of the wording. The record shows it as "Guidance version".                                                                                                                                                               | None.                                                        |
+| `model`          | Map             | Names the model file and the decision.                                                                                                                                                                                               | See below.                                                   |
+| `presentation`   | Map             | The texts of the first screen and the buttons.                                                                                                                                                                                       | See below.                                                   |
+| `steps`          | List            | The order and the wording of the steps and fields.                                                                                                                                                                                   | The steps are in model order, with the names from the model. |
+| `results`        | Map             | The wording of the result page.                                                                                                                                                                                                      | See below.                                                   |
+| `record`         | Map             | The record that the user can copy, download or print.                                                                                                                                                                                | See below.                                                   |
+| `export`         | Map             | The export actions.                                                                                                                                                                                                                  | No Print button.                                             |
+| `labels`         | Map of texts    | Other words for the built-in texts.                                                                                                                                                                                                  | The built-in English words.                                  |
+| `navigation`     | Map             | `style`: `tabs`, `columns`, `overview`, `outline` or `none` (in the document layout: no rows for the steps to come). `progress`: `steps` ("Step 2 of 3") or `none`. See [The steps of a form](#the-steps-of-a-form-navigationstyle). | `tabs` and `steps`.                                          |
+| `glossary`       | Map             | Terms and what they mean. See [Glossary](#glossary).                                                                                                                                                                                 | None.                                                        |
+| `look`           | Map             | `help`: `inline` or `tips`. See [Where the help goes](#where-the-help-goes-lookhelp).                                                                                                                                                | `inline`.                                                    |
 
 ### model
 
-| Key | What it does | Default |
-|---|---|---|
-| `file` | The file name of the DMN model, without a folder. The check reports an error when it is not the name of the DMN file. | Not checked. |
-| `decision` | The decision that the wizard answers, by name or id. It must be a decision of the model. | The first top decision: a decision that no other decision reads. With more than one top decision, the check gives a warning. |
-| `version` | Text. The record shows it as "Model version". | None. |
-| `specification` | Accepted. Form mode does not use it. | None. |
+| Key             | What it does                                                                                                          | Default                                                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `file`          | The file name of the DMN model, without a folder. The check reports an error when it is not the name of the DMN file. | Not checked.                                                                                                                 |
+| `decision`      | The decision that the wizard answers, by name or id. It must be a decision of the model.                              | The first top decision: a decision that no other decision reads. With more than one top decision, the check gives a warning. |
+| `version`       | Text. The record shows it as "Model version".                                                                         | None.                                                                                                                        |
+| `specification` | Accepted. Form mode does not use it.                                                                                  | None.                                                                                                                        |
 
 ### presentation
 
 All keys are optional texts.
 
-| Key | What it does | Default |
-|---|---|---|
-| `title` | The title of the wizard. | The name of the model. |
-| `intro` | The text on the first screen. | A sentence that is made from the model. |
+| Key          | What it does                                        | Default                                                                                       |
+| ------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `title`      | The title of the wizard.                            | The name of the model.                                                                        |
+| `intro`      | The text on the first screen.                       | A sentence that is made from the model.                                                       |
 | `disclaimer` | A disclaimer text. The page and the record show it. | The built-in note: "This result is a proposal. It is not verified and it is not an approval." |
-| `start` | The text of the Start button. | `Start` |
-| `next` | The text of the Next button. | `Next` |
-| `showResult` | The text of the button that shows the result. | `Show result` |
-| `back` | The text of the Back button. | `Back` |
-| `restart` | The text of the restart button. | `Start again` |
+| `start`      | The text of the Start button.                       | `Start`                                                                                       |
+| `next`       | The text of the Next button.                        | `Next`                                                                                        |
+| `showResult` | The text of the button that shows the result.       | `Show result`                                                                                 |
+| `back`       | The text of the Back button.                        | `Back`                                                                                        |
+| `restart`    | The text of the restart button.                     | `Start again`                                                                                 |
 
 ### steps
 
@@ -225,17 +237,17 @@ All keys are optional texts.
 A step can also show more inputs (`inputs`), or a part of one input (`only`).
 Inputs that are not in the list follow after the listed ones, in model order, one step for each.
 
-| Key | What it does |
-|---|---|
-| `input` | The name of the input data element. The decision must use this input. An input of an imported model has a qualified name, for example `rates.Customer`. Each step has `input` or `inputs`. |
-| `inputs` | A list of input data elements that the step shows together, for example `[Loan request, Applicant]`. Each input gets a heading on the page. A field key of the step then starts with the name of the input: `Applicant.employment`. |
-| `only` | With `input`: the fields of the input that this step shows, by name, for example `[vehicles]`. The input can then be on more than one step: each step lists its fields. Each field of the input must be on one of the steps, else the check gives a warning: the model gets no value for that field. |
-| `title` | The title of the step. Default: the name of the input. With `inputs`: the names of the inputs. |
-| `intro` | A text on the step. The first screen also shows it. |
-| `tip` | A ["?" tip](#-tips) next to the title of the step. |
-| `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed. |
-| `fields` | A map from a field path to the wording of that field. |
-| `blocks` | Sections, notes, texts and quotes on the step, in order. See [Blocks on a page](#blocks-on-a-page). |
+| Key        | What it does                                                                                                                                                                                                                                                                                         |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `input`    | The name of the input data element. The decision must use this input. An input of an imported model has a qualified name, for example `rates.Customer`. Each step has `input` or `inputs`.                                                                                                           |
+| `inputs`   | A list of input data elements that the step shows together, for example `[Loan request, Applicant]`. Each input gets a heading on the page. A field key of the step then starts with the name of the input: `Applicant.employment`.                                                                  |
+| `only`     | With `input`: the fields of the input that this step shows, by name, for example `[vehicles]`. The input can then be on more than one step: each step lists its fields. Each field of the input must be on one of the steps, else the check gives a warning: the model gets no value for that field. |
+| `title`    | The title of the step. Default: the name of the input. With `inputs`: the names of the inputs.                                                                                                                                                                                                       |
+| `intro`    | A text on the step. The first screen also shows it.                                                                                                                                                                                                                                                  |
+| `tip`      | A ["?" tip](#-tips) next to the title of the step.                                                                                                                                                                                                                                                   |
+| `required` | `true`: each field of the step is needed, as if it had `required: true`. A field with `required: false` stays optional. Lists and yes/no switches are not included: give them `required: true` when they are needed.                                                                                 |
+| `fields`   | A map from a field path to the wording of that field.                                                                                                                                                                                                                                                |
+| `blocks`   | Sections, notes, texts and quotes on the step, in order. See [Blocks on a page](#blocks-on-a-page).                                                                                                                                                                                                  |
 
 A field path is the name of the field. Use dots for nested fields: `address.city`, `drivers.claims.amount`.
 For an input without fields, use the path `value`.
@@ -251,8 +263,8 @@ steps:
   - inputs: [Loan request, Applicant]
     title: The loan and you
     fields:
-      Loan request.amount: {label: Loan amount, unit: DKK}
-      Applicant.monthly income: {label: Income each month}
+      Loan request.amount: { label: Loan amount, unit: DKK }
+      Applicant.monthly income: { label: Income each month }
   # one input on two pages
   - input: Fleet
     title: Vehicles
@@ -266,13 +278,13 @@ steps:
 
 `navigation.style` sets how the steps of a form show in the card layout. Each style uses the width of the page.
 
-| Value | What it does | Good for |
-|---|---|---|
-| `tabs` (default) | The steps are tabs across the width, above the card. A tab that is done shows what was entered (one line, two in a wizard of 1080 pixels or more), and a click goes back to that step. The last tab is the result. The card is up to 1120 pixels wide. From 480 to 719 pixels, or when a tab would get less than 110 pixels, the tabs scroll sideways and the tab of the page stays in view. | Most forms, with any number of steps. |
-| `columns` | Each step is a column. The step on the page is the wide column with the card. A step that is done is a column of 200 pixels with what was entered (5 answers, then "3 more"), and a click goes back to it. A step to come is a narrow column with its title. The page is up to 1440 pixels wide. The card keeps 600 pixels or more: first the steps to come fold to thin bars with the title written upwards, then the oldest steps that are done. Less than 720 pixels: the steps are rows above and below the card, as in the document layout. | Forms of 3 to 6 steps where a later step uses what an earlier step gave. The check gives a warning from 8 steps. |
-| `overview` | After Start, a page shows all steps as tiles, with their state ("Done", "Up next", "Not started") and what was entered or what the step needs. A click opens the step. Next goes to the next step that is not done, or to the result when all are done. A bar above the step and "All steps" (in place of Back) go back to the tiles. "Show the result" is on when each step is done. A step is done when Next accepted it, or when it has values and no problems. 3 tiles in a row from 1080 pixels, 2 from 720 pixels, 1 below that. | Forms whose steps do not depend on one another, and that more people fill in, in any order. |
-| `outline` | The steps at the left of the card, with what was entered and the sections of the step on the page. See below. | Long steps with sections. |
-| `none` | No steps. "Your answers so far" is under the card. | Forms of one or two steps. |
+| Value            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Good for                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `tabs` (default) | The steps are tabs across the width, above the card. A tab that is done shows what was entered (one line, two in a wizard of 1080 pixels or more), and a click goes back to that step. The last tab is the result. The card is up to 1120 pixels wide. From 480 to 719 pixels, or when a tab would get less than 110 pixels, the tabs scroll sideways and the tab of the page stays in view.                                                                                                                                                                                                                                 | Most forms, with any number of steps.                                                                            |
+| `columns`        | Each step is a column. The step on the page is the wide column with the card. A step that is done is a column of 200 pixels with what was entered (5 answers, then "3 more"), and a click goes back to it. A step to come is a narrow column with its title. The page is up to 1440 pixels wide. The card keeps 600 pixels or more: first the steps to come fold to thin bars with the title written upwards, then the oldest steps that are done. Less than 720 pixels, or when the thin bars leave less than 360 pixels for the card (many steps): the steps are rows above and below the card, as in the document layout. | Forms of 3 to 6 steps where a later step uses what an earlier step gave. The check gives a warning from 8 steps. |
+| `overview`       | After Start, a page shows all steps as tiles, with their state ("Done", "Up next", "Not started") and what was entered or what the step needs. A click opens the step. Next goes to the next step that is not done, or to the result when all are done. A bar above the step and "All steps" (in place of Back) go back to the tiles. "Show the result" is on when each step is done. A step is done when Next accepted it, or when it has values and no problems. 3 tiles in a row from 1080 pixels, 2 from 720 pixels, 1 below that.                                                                                       | Forms whose steps do not depend on one another, and that more people fill in, in any order.                      |
+| `outline`        | The steps at the left of the card, with what was entered and the sections of the step on the page. See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Long steps with sections.                                                                                        |
+| `none`           | No steps. "Your answers so far" is under the card.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Forms of one or two steps.                                                                                       |
 
 `steps` (the bar of names of earlier versions) is no longer a style: the check gives an error that names `tabs`.
 
@@ -294,77 +306,77 @@ navigation:
 
 Each field can have these keys:
 
-| Key | Type | What it does |
-|---|---|---|
-| `label` | Text | The label of the field. |
-| `help` | Text | A help text below the field. |
-| `tip` | Text | A ["?" tip](#-tips) next to the label. |
-| `unit` | Text | A unit after the value, for example `DKK`. |
-| `placeholder` | Text | An example in the empty field. |
-| `widget` | Text | How the field is shown. See the table below. |
-| `display` | Text | How the allowed values show: `list`, `cards`, `tiles`, `chips`, `segments` or `dropdown`. It wins over `widget`. See [How choices show](#how-choices-show-display-and-icon). |
-| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with one or more of `label`, `description`, `tip` and `icon`. The description is a second line under the label, and the tip shows next to the choice, when the field has radio buttons (widget `radio`, or the displays `list`, `cards` and `tiles`; `chips` show the tip but no description). With another widget the check gives a warning. |
-| `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
-| `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
-| `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
-| `showIf` | Text | A FEEL condition. The field shows only while it is true. See [Show a field only when it applies](#show-a-field-only-when-it-applies-showif). |
+| Key           | Type              | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `label`       | Text              | The label of the field.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `help`        | Text              | A help text below the field.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `tip`         | Text              | A ["?" tip](#-tips) next to the label.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `unit`        | Text              | A unit after the value, for example `DKK`.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `placeholder` | Text              | An example in the empty field.                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `widget`      | Text              | How the field is shown. See the table below.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `display`     | Text              | How the allowed values show: `list`, `cards`, `tiles`, `chips`, `segments` or `dropdown`. It wins over `widget`. See [How choices show](#how-choices-show-display-and-icon).                                                                                                                                                                                                                                                                             |
+| `choices`     | Map               | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with one or more of `label`, `description`, `tip` and `icon`. The description is a second line under the label, and the tip shows next to the choice, when the field has radio buttons (widget `radio`, or the displays `list`, `cards` and `tiles`; `chips` show the tip but no description). With another widget the check gives a warning. |
+| `required`    | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step.                                                                                                                                                                                               |
+| `itemName`    | Text              | Only for a list: the word for one item, for example `vehicle`.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `item`        | Text              | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item.                                                                                                                                                                                                                                                                                                      |
+| `showIf`      | Text              | A FEEL condition. The field shows only while it is true. See [Show a field only when it applies](#show-a-field-only-when-it-applies-showif).                                                                                                                                                                                                                                                                                                             |
 
 The widgets are `radio`, `select`, `toggle`, `textarea`, `number`, `text` and `date`. Another word is an error.
 A widget is used only when it fits the type of the field. If it does not fit, the default is used.
 
-| Field type | Widgets that fit | Default |
-|---|---|---|
-| A field with allowed values | `radio`, `select` | `radio` for up to five values, else `select` |
-| Boolean | `toggle`, `radio` | `toggle` |
-| Number | `number`, `text`, `textarea`, `date` | `number` |
-| Date | `date`, `text`, `textarea`, `number` | `date` |
-| A field with no type | `textarea`, `text`, `number`, `date` | `textarea` |
-| Other single values | `text`, `textarea`, `number`, `date` | `text` |
+| Field type                  | Widgets that fit                     | Default                                      |
+| --------------------------- | ------------------------------------ | -------------------------------------------- |
+| A field with allowed values | `radio`, `select`                    | `radio` for up to five values, else `select` |
+| Boolean                     | `toggle`, `radio`                    | `toggle`                                     |
+| Number                      | `number`, `text`, `textarea`, `date` | `number`                                     |
+| Date                        | `date`, `text`, `textarea`, `number` | `date`                                       |
+| A field with no type        | `textarea`, `text`, `number`, `date` | `textarea`                                   |
+| Other single values         | `text`, `textarea`, `number`, `date` | `text`                                       |
 
 ### results
 
-| Key | Type | What it does | Default |
-|---|---|---|---|
-| `title` | Text | The title of the result page. | The name of the decision. |
-| `reasonsTitle` | Text | The heading above the reasons. | `Why this result` |
-| `values` | Map | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field. | None. |
-| `default` | Map | The wording when no entry of `values` fits. | Tone `neutral`. |
-| `why` | List of names | The decisions to show under the reasons, in this order. Each name must be a decision behind the result, and a name can be there only once. | All decisions behind the result. |
-| `decisions` | Map | For each decision name: `label` (another name) or `hide: true` (leave it out). | The names from the model. |
-| `headline` | List of names | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. | The wizard guesses the answer field from its name: `decision`, `result`, `outcome`, `status`, `answer`, `verdict` or `recommendation`. |
-| `format` | Map | A number format, by decision name (`Gross premium`) or by decision name and field (`Payment schedule.amount`). | The built-in number format. |
-| `fields` | Map of texts | A label for a field of a result that is a group of values, or for a column of a list of groups. The key is the field name (`amount`), or the decision name and the field (`Payment schedule.amount`). The longer key wins. The page and the record use the label. | The name from the model, as words: `company age` shows as "Company age". |
+| Key            | Type          | What it does                                                                                                                                                                                                                                                      | Default                                                                                                                                |
+| -------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `title`        | Text          | The title of the result page.                                                                                                                                                                                                                                     | The name of the decision.                                                                                                              |
+| `reasonsTitle` | Text          | The heading above the reasons.                                                                                                                                                                                                                                    | `Why this result`                                                                                                                      |
+| `values`       | Map           | The wording for each result value. The key is the value as text: `Approved`, `true`, `42`. For a result that is a group of values, the key is the value of the answer field.                                                                                      | None.                                                                                                                                  |
+| `default`      | Map           | The wording when no entry of `values` fits.                                                                                                                                                                                                                       | Tone `neutral`.                                                                                                                        |
+| `why`          | List of names | The decisions to show under the reasons, in this order. Each name must be a decision behind the result, and a name can be there only once.                                                                                                                        | All decisions behind the result.                                                                                                       |
+| `decisions`    | Map           | For each decision name: `label` (another name) or `hide: true` (leave it out).                                                                                                                                                                                    | The names from the model.                                                                                                              |
+| `headline`     | List of names | For a result that is a group of values: the fields to show large, in this order. The first one is the answer.                                                                                                                                                     | The wizard guesses the answer field from its name: `decision`, `result`, `outcome`, `status`, `answer`, `verdict` or `recommendation`. |
+| `format`       | Map           | A number format, by decision name (`Gross premium`) or by decision name and field (`Payment schedule.amount`).                                                                                                                                                    | The built-in number format.                                                                                                            |
+| `fields`       | Map of texts  | A label for a field of a result that is a group of values, or for a column of a list of groups. The key is the field name (`amount`), or the decision name and the field (`Payment schedule.amount`). The longer key wins. The page and the record use the label. | The name from the model, as words: `company age` shows as "Company age".                                                               |
 
 An entry of `values`, and `default`, can have these keys:
 
-| Key | What it does |
-|---|---|
-| `tone` | `positive`, `caution`, `negative` or `neutral`. Another word is an error. |
-| `title` | A title for this result. |
-| `message` | A text for this result. |
-| `tip` | A ["?" tip](#-tips) next to the title. |
+| Key       | What it does                                                              |
+| --------- | ------------------------------------------------------------------------- |
+| `tone`    | `positive`, `caution`, `negative` or `neutral`. Another word is an error. |
+| `title`   | A title for this result.                                                  |
+| `message` | A text for this result.                                                   |
+| `tip`     | A ["?" tip](#-tips) next to the title.                                    |
 
 An entry of `format` needs one or both of these keys:
 
-| Key | What it does |
-|---|---|
+| Key        | What it does                                         |
+| ---------- | ---------------------------------------------------- |
 | `decimals` | A whole number from 0 to 10: the number of decimals. |
-| `unit` | A unit after the value. |
+| `unit`     | A unit after the value.                              |
 
 ### record
 
-| Key | Type | What it does | Default |
-|---|---|---|---|
-| `title` | Text | The title of the record. The file name of the download is made from it. | `presentation.title`, else the name of the decision. |
-| `sections` | List | The sections of the record, in this order. The words are `result`, `reasons`, `inputs` and `problems`. | All four, in that order. |
-| `note` | Text | A note in the record. | None. |
+| Key        | Type | What it does                                                                                           | Default                                              |
+| ---------- | ---- | ------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- |
+| `title`    | Text | The title of the record. The file name of the download is made from it.                                | `presentation.title`, else the name of the decision. |
+| `sections` | List | The sections of the record, in this order. The words are `result`, `reasons`, `inputs` and `problems`. | All four, in that order.                             |
+| `note`     | Text | A note in the record.                                                                                  | None.                                                |
 
 ### export
 
-| Key | Type | What it does |
-|---|---|---|
+| Key               | Type          | What it does                                                                                         |
+| ----------------- | ------------- | ---------------------------------------------------------------------------------------------------- |
 | `explicitActions` | List of texts | The known words are `print`, `download-markdown`, `copy` and `submit`. Another word gives a warning. |
-| `submit` | Map | Necessary when `explicitActions` has `submit`. See "Submit" below. |
+| `submit`          | Map           | Necessary when `explicitActions` has `submit`. See "Submit" below.                                   |
 
 The renderer reads `print` and `submit` from this list. With `print`, the result page has a Print button.
 With `submit`, it has a Submit button. The Copy and Download buttons do not depend on this list.
@@ -379,15 +391,15 @@ to a SharePoint list. The setting works in form mode and in guided mode.
 export:
   explicitActions: [submit]
   submit:
-    targetOrigin: https://example.sharepoint.com   # or '*'
+    targetOrigin: https://example.sharepoint.com # or '*'
     label: Submit assessment
 ```
 
-| Key | Type | What it does | Default |
-|---|---|---|---|
-| `targetOrigin` | Text | Necessary. The origin of the parent page: scheme and host, with no path. Only a page from this origin gets the result. `'*'` sends it to any parent page. | None. |
-| `label` | Text | The text of the button. | `Submit` |
-| `timeoutMs` | Whole number | How long the wizard waits for the answer of the parent page, in milliseconds. From `1000` to `600000` (one second to ten minutes). Give more time when the save is slow. Since version 1.6. | `15000` |
+| Key            | Type         | What it does                                                                                                                                                                                | Default  |
+| -------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| `targetOrigin` | Text         | Necessary. The origin of the parent page: scheme and host, with no path. Only a page from this origin gets the result. `'*'` sends it to any parent page.                                   | None.    |
+| `label`        | Text         | The text of the button.                                                                                                                                                                     | `Submit` |
+| `timeoutMs`    | Whole number | How long the wizard waits for the answer of the parent page, in milliseconds. From `1000` to `600000` (one second to ten minutes). Give more time when the save is slow. Since version 1.6. | `15000`  |
 
 Without the setting, the wizard is the same as before: no button, and nothing is sent.
 
@@ -446,15 +458,15 @@ In guided mode, `decision` is the intake decision, `result` is the action of the
 under the same name. A parent page can make a column of the right kind from it, with a title for people,
 and does not need to guess from the first value.
 
-| Key | What it is |
-|---|---|
-| `label` | The name for people. For an input: the `title` of its step. For a field of an input: its `label` in the sidecar. For a decision: `results.decisions.<name>.label`. For a field of a decision: `results.fields`. Without a text in the sidecar, the label comes from the model. |
-| `type` | `number`, `string`, `boolean`, `date`, `time`, `dateTime`, `duration`, `choice` (a value from a fixed list), `structure` (a value with fields) or `any` (the model gives no type). |
-| `list` | `true` when the value is a list of such values. Left out for one value. |
-| `typeRef` | The type name in the model, when the model gives one. |
-| `allowedValues` | For `choice`: the values that the model allows. |
-| `unit` | The unit from the sidecar. |
-| `fields` | For `structure`: the fields, by their names in the value. Each one has the same keys. |
+| Key             | What it is                                                                                                                                                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `label`         | The name for people. For an input: the `title` of its step. For a field of an input: its `label` in the sidecar. For a decision: `results.decisions.<name>.label`. For a field of a decision: `results.fields`. Without a text in the sidecar, the label comes from the model. |
+| `type`          | `number`, `string`, `boolean`, `date`, `time`, `dateTime`, `duration`, `choice` (a value from a fixed list), `structure` (a value with fields) or `any` (the model gives no type).                                                                                             |
+| `list`          | `true` when the value is a list of such values. Left out for one value.                                                                                                                                                                                                        |
+| `typeRef`       | The type name in the model, when the model gives one.                                                                                                                                                                                                                          |
+| `allowedValues` | For `choice`: the values that the model allows.                                                                                                                                                                                                                                |
+| `unit`          | The unit from the sidecar.                                                                                                                                                                                                                                                     |
+| `fields`        | For `structure`: the fields, by their names in the value. Each one has the same keys.                                                                                                                                                                                          |
 
 - The types come from the model, not from the values. A decision without a type in the model has
   `type: 'any'`. Give the decision a type in the model (the type of its variable) to get a better entry.
@@ -491,17 +503,28 @@ The parent page answers with one of these:
 A parent page with the wizard in a sandboxed frame:
 
 ```js
-const frame = document.querySelector('iframe');   // <iframe sandbox="allow-scripts" srcdoc="…">
-window.addEventListener('message', async (event) => {
+const frame = document.querySelector("iframe"); // <iframe sandbox="allow-scripts" srcdoc="…">
+window.addEventListener("message", async (event) => {
   // The origin of a sandboxed frame is "null". The frame is known by its window.
   if (event.source !== frame.contentWindow) return;
   const m = event.data;
-  if (m?.type !== 'dmn-wizard:submit' || m.version !== 1) return;
+  if (m?.type !== "dmn-wizard:submit" || m.version !== 1) return;
   try {
-    await save(m);   // your code. Use m.id to see a second try.
-    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: true }, '*');
+    await save(m); // your code. Use m.id to see a second try.
+    event.source.postMessage(
+      { type: "dmn-wizard:submitted", id: m.id, ok: true },
+      "*",
+    );
   } catch (e) {
-    event.source.postMessage({ type: 'dmn-wizard:submitted', id: m.id, ok: false, message: String(e.message ?? e) }, '*');
+    event.source.postMessage(
+      {
+        type: "dmn-wizard:submitted",
+        id: m.id,
+        ok: false,
+        message: String(e.message ?? e),
+      },
+      "*",
+    );
   }
 });
 ```
@@ -549,13 +572,13 @@ A button always needs its word: an empty text for another key is an error. In fo
 language: da
 ```
 
-| Value | Language |
-|---|---|
-| `en` | English. This is the default. |
-| `da` | Danish |
-| `sv` | Swedish |
-| `nb` | Norwegian (`no` and `nn` give the same words) |
-| `de` | German |
+| Value | Language                                      |
+| ----- | --------------------------------------------- |
+| `en`  | English. This is the default.                 |
+| `da`  | Danish                                        |
+| `sv`  | Swedish                                       |
+| `nb`  | Norwegian (`no` and `nn` give the same words) |
+| `de`  | German                                        |
 
 A region is allowed and is not used: `da-DK` is `da`. For a language that has no word list the check gives a warning, and the words are English.
 
@@ -587,20 +610,20 @@ Two full examples are in `packages/wizard/examples/`:
 
 `model.contract` says which fields the intake decision returns. There are two contracts.
 
-| Contract | For | The intake decision returns |
-|---|---|---|
-| `basic` | Any model that asks questions one at a time, also in a loop. | `action`, `question` and `modelVersion`. Optional: `progress` and `reason`. |
+| Contract           | For                                                                      | The intake decision returns                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `basic`            | Any model that asks questions one at a time, also in a loop.             | `action`, `question` and `modelVersion`. Optional: `progress` and `reason`.                                                                                                |
 | `review` (default) | A review of designs against checks, such as the report delivery example. | The fields of `basic`, and also `validation`, `placementApproval`, `candidateFindings`, `provisionalCandidateIds`, `basis`, `preferredCandidateId` and `comparisonLenses`. |
 
 With the contract `basic` the result of the intake decision has these fields:
 
-| Field | Necessary | What it is |
-|---|---|---|
-| `action` | Yes | `ASK`, or a terminal action: a key of `results`. |
-| `question` | With `ASK` | A context: `key` (a key of `questions`), `item` (optional: the loop item, see below) and `optionIds` (optional: the options of the model). `null` for a terminal action. |
-| `modelVersion` | Yes | Text. It must be equal to `model.version`. |
-| `progress` | No | `{remaining: 3}`: the questions still to ask. See [navigation](#navigation). |
-| `reason` | No | A code of `results.reasons`. The result page and the record show its text as "Why this result". With `action: "ASK"` the page shows the text above the answers: so the model can ask a question again and say why, for example after a value that does not fit. |
+| Field          | Necessary  | What it is                                                                                                                                                                                                                                                      |
+| -------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action`       | Yes        | `ASK`, or a terminal action: a key of `results`.                                                                                                                                                                                                                |
+| `question`     | With `ASK` | A context: `key` (a key of `questions`), `item` (optional: the loop item, see below) and `optionIds` (optional: the options of the model). `null` for a terminal action.                                                                                        |
+| `modelVersion` | Yes        | Text. It must be equal to `model.version`.                                                                                                                                                                                                                      |
+| `progress`     | No         | `{remaining: 3}`: the questions still to ask. See [navigation](#navigation).                                                                                                                                                                                    |
+| `reason`       | No         | A code of `results.reasons`. The result page and the record show its text as "Why this result". With `action: "ASK"` the page shows the text above the answers: so the model can ask a question again and say why, for example after a value that does not fit. |
 
 `question.item` is the loop item: the thing that the question is about, for example one cost of a trip. A question that the model asks for each item writes its answer into a map with the binding `setMapValue`, by item. The title shows the item with `{item}`, and `itemLabels` gives each item a label:
 
@@ -635,43 +658,43 @@ With the contract `basic`:
 
 ### Top-level keys
 
-| Key | Necessary | What it does |
-|---|---|---|
-| `schemaVersion` | Yes | Must be the integer `1`. |
-| `mode` | No | `guided`. Not necessary when `model.intakeDecision` is present. |
-| `contentVersion` | No | Text. The version of the wording. The record shows it as "Guidance version". |
-| `model` | Yes | Names the model and its decisions. |
-| `presentation` | Yes | The fixed texts of the page. Only `title` is necessary. |
-| `replay` | Yes | The start value of the answers. |
-| `questions` | Yes | The questions, by question key. At least one. |
-| `results` | Yes | The results, by terminal action. At least one. |
-| `itemLabels` | No | Contract `basic`: a map from a loop item (or an option of the model) to its label. |
-| `candidateKinds` | No | Contract `review`: a map from a design kind id to its label. |
-| `gateLabels` | No | A map from a check id to its label. |
-| `gateGuidance` | No | The guidance for each check. |
-| `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`. |
-| `trace` | No | The texts of the route outline and of the trace in the record. |
-| `routeMap` | No | The mark for the question on the page, and words of the result. |
-| `navigation` | No | The route outline: its parts, a title for each design, and the text above the question. See [navigation](#navigation). |
-| `glossary` | No | Terms and what they mean. See [Glossary](#glossary). |
-| `look` | No | `help`: `inline` (default), `tips` or `panel`. See [Where the help goes](#where-the-help-goes-lookhelp). |
-| `export` | No | The export actions. |
-| `adr` | No | Texts for the record. |
-| `formalHandoff` | No | Accepted. The check does not look inside it. |
-| `labels` | No | Other words for the built-in texts. See [labels](#labels). |
+| Key                | Necessary | What it does                                                                                                           |
+| ------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`    | Yes       | Must be the integer `1`.                                                                                               |
+| `mode`             | No        | `guided`. Not necessary when `model.intakeDecision` is present.                                                        |
+| `contentVersion`   | No        | Text. The version of the wording. The record shows it as "Guidance version".                                           |
+| `model`            | Yes       | Names the model and its decisions.                                                                                     |
+| `presentation`     | Yes       | The fixed texts of the page. Only `title` is necessary.                                                                |
+| `replay`           | Yes       | The start value of the answers.                                                                                        |
+| `questions`        | Yes       | The questions, by question key. At least one.                                                                          |
+| `results`          | Yes       | The results, by terminal action. At least one.                                                                         |
+| `itemLabels`       | No        | Contract `basic`: a map from a loop item (or an option of the model) to its label.                                     |
+| `candidateKinds`   | No        | Contract `review`: a map from a design kind id to its label.                                                           |
+| `gateLabels`       | No        | A map from a check id to its label.                                                                                    |
+| `gateGuidance`     | No        | The guidance for each check.                                                                                           |
+| `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`.                            |
+| `trace`            | No        | The texts of the route outline and of the trace in the record.                                                         |
+| `routeMap`         | No        | The mark for the question on the page, and words of the result.                                                        |
+| `navigation`       | No        | The route outline: its parts, a title for each design, and the text above the question. See [navigation](#navigation). |
+| `glossary`         | No        | Terms and what they mean. See [Glossary](#glossary).                                                                   |
+| `look`             | No        | `help`: `inline` (default), `tips` or `panel`. See [Where the help goes](#where-the-help-goes-lookhelp).               |
+| `export`           | No        | The export actions.                                                                                                    |
+| `adr`              | No        | Texts for the record.                                                                                                  |
+| `formalHandoff`    | No        | Accepted. The check does not look inside it.                                                                           |
+| `labels`           | No        | Other words for the built-in texts. See [labels](#labels).                                                             |
 
 ### model
 
-| Key | Necessary | What it does |
-|---|---|---|
-| `contract` | No | `review` (default) or `basic`. See [The contract](#the-contract-what-the-intake-decision-returns). |
-| `file` | Yes | The file name of the DMN model, without a folder. |
-| `specification` | Yes | Must be the text `OMG DMN 1.6`. The check gives a warning when the DMN file has another version. |
-| `version` | Yes | Text. It must be equal to the `modelVersion` that the intake decision returns. |
-| `intakeDecision` | Yes | The name of the intake decision. It must be a literal FEEL expression with exactly one input. |
-| `intakeInput` | Yes | The name of that one input. It must be a plain name. |
+| Key              | Necessary     | What it does                                                                                                    |
+| ---------------- | ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `contract`       | No            | `review` (default) or `basic`. See [The contract](#the-contract-what-the-intake-decision-returns).              |
+| `file`           | Yes           | The file name of the DMN model, without a folder.                                                               |
+| `specification`  | Yes           | Must be the text `OMG DMN 1.6`. The check gives a warning when the DMN file has another version.                |
+| `version`        | Yes           | Text. It must be equal to the `modelVersion` that the intake decision returns.                                  |
+| `intakeDecision` | Yes           | The name of the intake decision. It must be a literal FEEL expression with exactly one input.                   |
+| `intakeInput`    | Yes           | The name of that one input. It must be a plain name.                                                            |
 | `formalDecision` | With `review` | The name of another decision of the model. It must not be the intake decision. The wizard does not evaluate it. |
-| `formalInputs` | No | A list of input names. A name that the formal decision does not use gives a warning. |
+| `formalInputs`   | No            | A list of input names. A name that the formal decision does not use gives a warning.                            |
 
 A plain name starts with a letter and has only letters, digits and underscores.
 The names `constructor`, `prototype` and `__proto__` are not allowed.
@@ -680,24 +703,24 @@ The names `constructor`, `prototype` and `__proto__` are not allowed.
 
 Only `title` is necessary. The other texts are optional:
 
-| Key | Default |
-|---|---|
-| `intro` | No text below the title. |
-| `disclaimer` | No note. |
-| `helpDisclosure` | "More help", in the language of the wizard. |
-| `whyTitle` | "Why we ask". |
-| `sourceLabel` | "Source". |
-| `conditionsTitle` | "Before you answer". |
-| `back` | "Back". |
-| `restart` | "Start again". |
+| Key               | Default                                     |
+| ----------------- | ------------------------------------------- |
+| `intro`           | No text below the title.                    |
+| `disclaimer`      | No note.                                    |
+| `helpDisclosure`  | "More help", in the language of the wizard. |
+| `whyTitle`        | "Why we ask".                               |
+| `sourceLabel`     | "Source".                                   |
+| `conditionsTitle` | "Before you answer".                        |
+| `back`            | "Back".                                     |
+| `restart`         | "Start again".                              |
 
 The defaults come from the [language](#language) of the wizard (Danish, Swedish, Norwegian and German have their own words). A text in `presentation` wins over the default. A word in [labels](#labels) wins over both, as for all built-in words: `labels: {back: Previous}` changes the Back button also when `presentation.back` is there.
 Other keys in `presentation` are accepted and not used.
 
 ### replay
 
-| Key | What it does |
-|---|---|
+| Key       | What it does                                                                                                                                                                                                      |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `initial` | Necessary. A map: the value of the intake input before the first answer. With the contract `review` it must include `candidates: []`. With `basic` it can be empty: `initial: {}`. Each key must be a plain name. |
 
 Other keys in `replay` are accepted and not used.
@@ -709,41 +732,41 @@ Then the check walks the routes: it gives each option of a question as the answe
 
 `questions` is a map. Each key is a question key that the model returns in `question.key`.
 
-| Key | Necessary | What it does |
-|---|---|---|
-| `stage` | Yes | Text: the stage that the question belongs to. Each stage is a part of the [route outline](#the-route-outline). |
-| `title` | Yes | The question text. It can name the design, the check or the loop item: see [Names in a question text](#names-in-a-question-text). |
-| `why` | No | A map with two necessary texts: `matters` and `strategy`. The page shows them under `presentation.whyTitle`. |
-| `source` | No | Text: the reference for the question. |
-| `help` | No | The help text. |
-| `tip` | No | A ["?" tip](#-tips) next to the title. It can have `{design}` and `{check}`, as the title can. |
-| `control` | Yes | `single`, `multiple-or-exclusive`, `yesno`, `number`, `date` or `text`. See [Typed answers](#typed-answers-yesno-number-date-and-text). |
-| `bind` | Yes | Where the answer goes. See [Bindings](#bindings). |
-| `choices` | See below | A map from an option id to a choice. These are fixed options. |
-| `choicesFrom` | See below | Must be `question.optionIds`: the model gives the options. |
-| `labelsFrom` | With `choicesFrom` | Where the labels of the model options come from. Contract `basic`: `itemLabels`. Contract `review`: `candidateKinds`, `gateLabels` or `candidates`. |
-| `extraChoices` | No | More fixed options. They come after the options of the model. |
-| `display` | No | How the options show: `list` (default), `cards`, `tiles`, `chips`, `segments` or `dropdown`. See [How choices show](#how-choices-show-display-and-icon). |
-| `guidance` | No | A map with `consider` (a list of texts) and `example` (a text). |
-| `helpByGate` | No | A map from a check id to a help text. Each id must be in `gateLabels`. |
-| `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
-| `comparisonGuidance` | No | A map of texts. |
-| `mapLabel` | No | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check. |
-| `blocks` | No | Notes, texts and quotes on the page of the question, above the options or below them. See [Blocks on a page](#blocks-on-a-page). |
-| `unit` | No | `control: number`: the unit after the box, for example `EUR`. |
-| `placeholder` | No | `control: number`, `date` or `text`: an example in the empty box. |
-| `min`, `max` | No | `control: number`: the smallest and the largest number. `control: date`: the first and the last date, written `'YYYY-MM-DD'` in quotes. |
-| `multiline` | No | `control: text`: `true` gives a box with more lines. |
+| Key                  | Necessary          | What it does                                                                                                                                             |
+| -------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`              | Yes                | Text: the stage that the question belongs to. Each stage is a part of the [route outline](#the-route-outline).                                           |
+| `title`              | Yes                | The question text. It can name the design, the check or the loop item: see [Names in a question text](#names-in-a-question-text).                        |
+| `why`                | No                 | A map with two necessary texts: `matters` and `strategy`. The page shows them under `presentation.whyTitle`.                                             |
+| `source`             | No                 | Text: the reference for the question.                                                                                                                    |
+| `help`               | No                 | The help text.                                                                                                                                           |
+| `tip`                | No                 | A ["?" tip](#-tips) next to the title. It can have `{design}` and `{check}`, as the title can.                                                           |
+| `control`            | Yes                | `single`, `multiple-or-exclusive`, `yesno`, `number`, `date` or `text`. See [Typed answers](#typed-answers-yesno-number-date-and-text).                  |
+| `bind`               | Yes                | Where the answer goes. See [Bindings](#bindings).                                                                                                        |
+| `choices`            | See below          | A map from an option id to a choice. These are fixed options.                                                                                            |
+| `choicesFrom`        | See below          | Must be `question.optionIds`: the model gives the options.                                                                                               |
+| `labelsFrom`         | With `choicesFrom` | Where the labels of the model options come from. Contract `basic`: `itemLabels`. Contract `review`: `candidateKinds`, `gateLabels` or `candidates`.      |
+| `extraChoices`       | No                 | More fixed options. They come after the options of the model.                                                                                            |
+| `display`            | No                 | How the options show: `list` (default), `cards`, `tiles`, `chips`, `segments` or `dropdown`. See [How choices show](#how-choices-show-display-and-icon). |
+| `guidance`           | No                 | A map with `consider` (a list of texts) and `example` (a text).                                                                                          |
+| `helpByGate`         | No                 | A map from a check id to a help text. Each id must be in `gateLabels`.                                                                                   |
+| `displayContext`     | No                 | Only the list `[comparisonLenses]` is allowed.                                                                                                           |
+| `comparisonGuidance` | No                 | A map of texts.                                                                                                                                          |
+| `mapLabel`           | No                 | The short label of the question in the route outline. The default is `title`. A question about a check shows the label of the check.                     |
+| `blocks`             | No                 | Notes, texts and quotes on the page of the question, above the options or below them. See [Blocks on a page](#blocks-on-a-page).                         |
+| `unit`               | No                 | `control: number`: the unit after the box, for example `EUR`.                                                                                            |
+| `placeholder`        | No                 | `control: number`, `date` or `text`: an example in the empty box.                                                                                        |
+| `min`, `max`         | No                 | `control: number`: the smallest and the largest number. `control: date`: the first and the last date, written `'YYYY-MM-DD'` in quotes.                  |
+| `multiline`          | No                 | `control: text`: `true` gives a box with more lines.                                                                                                     |
 
 #### Names in a question text
 
 `title`, `mapLabel` and `tip` can have placeholders. The page fills them in for the question on the page:
 
-| Placeholder | Contract | Becomes |
-|---|---|---|
-| `{item}` | `basic` | The label of the loop item (`question.item`, label from `itemLabels`), for example "Hotel". |
-| `{design}` | `review` | The label of the design that the question is about, for example "File export (c1)". |
-| `{check}` | `review` | The label of the check that the question is about (from `gateLabels`), for example "Delivery window". |
+| Placeholder | Contract | Becomes                                                                                               |
+| ----------- | -------- | ----------------------------------------------------------------------------------------------------- |
+| `{item}`    | `basic`  | The label of the loop item (`question.item`, label from `itemLabels`), for example "Hotel".           |
+| `{design}`  | `review` | The label of the design that the question is about, for example "File export (c1)".                   |
+| `{check}`   | `review` | The label of the check that the question is about (from `gateLabels`), for example "Delivery window". |
 
 `{item}` needs a question that writes an answer for the loop item (`setMapValue`); another question gives a warning. With the contract `basic`, `{design}` and `{check}` give a warning, because they are not filled in.
 
@@ -772,12 +795,12 @@ Rules for the options:
 
 With these controls the user does not choose from your options:
 
-| `control` | The page shows | The value that the binding writes |
-|---|---|---|
-| `yesno` | The answers Yes and No, in the language of the wizard. The default `display` is `segments`. | `true` or `false`. |
-| `number` | A box for a number, with `unit` after it. The user can write `1250.50` or `1250,50`, as the language of the computer writes numbers. | The number. |
-| `date` | A date box. | The date as text: `'2026-03-02'`. |
-| `text` | A box for one line, or more lines with `multiline: true`. At most 2000 characters. | The text, without spaces at the start and the end. |
+| `control` | The page shows                                                                                                                       | The value that the binding writes                  |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| `yesno`   | The answers Yes and No, in the language of the wizard. The default `display` is `segments`.                                          | `true` or `false`.                                 |
+| `number`  | A box for a number, with `unit` after it. The user can write `1250.50` or `1250,50`, as the language of the computer writes numbers. | The number.                                        |
+| `date`    | A date box.                                                                                                                          | The date as text: `'2026-03-02'`.                  |
+| `text`    | A box for one line, or more lines with `multiline: true`. At most 2000 characters.                                                   | The text, without spaces at the start and the end. |
 
 ```yaml
 total:
@@ -786,7 +809,7 @@ total:
   control: number
   unit: EUR
   min: 0
-  bind: {op: set, field: total}
+  bind: { op: set, field: total }
 ```
 
 Rules:
@@ -802,28 +825,28 @@ Rules:
 
 A choice is a label (text), or a map with these keys:
 
-| Key | What it does |
-|---|---|
-| `label` | Necessary. The text of the option. |
-| `description` | A text below the label. |
-| `tip` | A ["?" tip](#-tips) next to the option. |
-| `icon` | The name of a built-in icon, for example `globe`. See [How choices show](#how-choices-show-display-and-icon). |
-| `value` | The value that is written in place of the option id. It can be any value, also `false` or an empty list. |
-| `bind` | A binding for this choice. It replaces the binding of the question. |
+| Key           | What it does                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------- |
+| `label`       | Necessary. The text of the option.                                                                            |
+| `description` | A text below the label.                                                                                       |
+| `tip`         | A ["?" tip](#-tips) next to the option.                                                                       |
+| `icon`        | The name of a built-in icon, for example `globe`. See [How choices show](#how-choices-show-display-and-icon). |
+| `value`       | The value that is written in place of the option id. It can be any value, also `false` or an empty list.      |
+| `bind`        | A binding for this choice. It replaces the binding of the question.                                           |
 
 ### Bindings
 
 A binding says where an answer goes in the value of the intake input.
 `bind` is a map with `op` and the keys of that operation. Another key in `bind` is an error.
 
-| `op` | Other keys | Rule |
-|---|---|---|
-| `set` | `field` | The field must not be `candidates`. |
-| `setConstant` | `field`, `value` | The field must not be `candidates`. |
-| `setMapValue` | `field`, `keyFrom: question.item` | Contract `basic` only. Writes the answer into the map `field`, with the loop item as the key: `receipts: {hotel: true}`. The model must send `question.item`. |
-| `addCandidate` | `list: candidates`, `fields: [candidateId, kind]` | Both keys must have exactly these values. |
-| `setCandidate` | `field` | The field must not be `candidateId`. |
-| `setCandidateMapValue` | `field`, `keyFrom: question.gateId` | The field must not be `candidateId` or `kind`. |
+| `op`                   | Other keys                                        | Rule                                                                                                                                                          |
+| ---------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `set`                  | `field`                                           | The field must not be `candidates`.                                                                                                                           |
+| `setConstant`          | `field`, `value`                                  | The field must not be `candidates`.                                                                                                                           |
+| `setMapValue`          | `field`, `keyFrom: question.item`                 | Contract `basic` only. Writes the answer into the map `field`, with the loop item as the key: `receipts: {hotel: true}`. The model must send `question.item`. |
+| `addCandidate`         | `list: candidates`, `fields: [candidateId, kind]` | Both keys must have exactly these values.                                                                                                                     |
+| `setCandidate`         | `field`                                           | The field must not be `candidateId`.                                                                                                                          |
+| `setCandidateMapValue` | `field`, `keyFrom: question.gateId`               | The field must not be `candidateId` or `kind`.                                                                                                                |
 
 Each `field` must be a plain name. `addCandidate`, `setCandidate` and `setCandidateMapValue` are for the contract `review` only.
 
@@ -838,14 +861,14 @@ Each check in `gateLabels` must have an entry in `gateGuidance`, and each entry 
 
 An entry of `gateGuidance` has these keys:
 
-| Key | Necessary | What it does |
-|---|---|---|
-| `why` | Yes | A map with the texts `matters` and `strategy`. |
-| `check` | Yes | Text: what to check. |
-| `evidence` | Yes | Text: what evidence to bring. |
-| `source` | Yes | Text: the reference. |
-| `conditions` | No | A list of texts, with at least one entry. |
-| `recovery` | No | `true` or `false`. With `true`, the page also shows the shared `recoveryGuidance`. |
+| Key          | Necessary | What it does                                                                       |
+| ------------ | --------- | ---------------------------------------------------------------------------------- |
+| `why`        | Yes       | A map with the texts `matters` and `strategy`.                                     |
+| `check`      | Yes       | Text: what to check.                                                               |
+| `evidence`   | Yes       | Text: what evidence to bring.                                                      |
+| `source`     | Yes       | Text: the reference.                                                               |
+| `conditions` | No        | A list of texts, with at least one entry.                                          |
+| `recovery`   | No        | `true` or `false`. With `true`, the page also shows the shared `recoveryGuidance`. |
 
 `recoveryGuidance` has three necessary texts: `check`, `evidence` and `source`.
 
@@ -853,12 +876,12 @@ An entry of `gateGuidance` has these keys:
 
 `results` is a map. Each key is a terminal action that the model can return, except the reserved keys.
 
-| Key | What it is |
-|---|---|
-| A terminal action, for example `REPORT_REVIEW` | A map with two necessary texts: `title` and `next`. `tip` is a ["?" tip](#-tips) next to the title. Other keys are accepted and not used. |
-| `reasons` | A map of texts, by reason code. |
-| `openItems` | A map of texts, by code. |
-| `designConditionsFrom`, `gapsFrom`, `whyFrom`, `note` | Reserved keys. They are not terminal actions. |
+| Key                                                   | What it is                                                                                                                                |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A terminal action, for example `REPORT_REVIEW`        | A map with two necessary texts: `title` and `next`. `tip` is a ["?" tip](#-tips) next to the title. Other keys are accepted and not used. |
+| `reasons`                                             | A map of texts, by reason code.                                                                                                           |
+| `openItems`                                           | A map of texts, by code.                                                                                                                  |
+| `designConditionsFrom`, `gapsFrom`, `whyFrom`, `note` | Reserved keys. They are not terminal actions.                                                                                             |
 
 `ASK` cannot be a result.
 
@@ -880,25 +903,25 @@ The heading of the card shows the part, and the design when the question is abou
 
 ```yaml
 navigation:
-  style: outline        # outline | none
-  progress: parts       # parts | answers | model | none
+  style: outline # outline | none
+  progress: parts # parts | answers | model | none
   parts:
     - title: About the report
       stages: [Scope, Handover, Requirements]
     - title: Designs
       stages: [Designs]
       repeat:
-        title: '{kind}'  # "File export", not "File export (c1)"
-        display: hub     # outline | hub
+        title: "{kind}" # "File export", not "File export (c1)"
+        display: hub # outline | hub
     - title: Your choice
       stages: [Comparison]
 ```
 
-| Key | What it does |
-|---|---|
-| `style` | `outline` (default): the route outline. `none`: no outline; the question is in one column. |
-| `progress` | The text above the question. `parts` (default): the part and the design, "Designs · File export (c1)". `answers`: "First question", "1 answer so far", "14 answers so far". `model`: "About 9 questions left", from `progress.remaining` of the intake decision (see below); without it, the text of `parts`. `none`: no text. No setting shows "Step 4 of 7", because that number can change. |
-| `parts` | The parts of the outline, in this order. Each part has a `title` (its own: no two parts can have the same title) and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part. |
+| Key              | What it does                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `style`          | `outline` (default): the route outline. `none`: no outline; the question is in one column.                                                                                                                                                                                                                                                                                                                                      |
+| `progress`       | The text above the question. `parts` (default): the part and the design, "Designs · File export (c1)". `answers`: "First question", "1 answer so far", "14 answers so far". `model`: "About 9 questions left", from `progress.remaining` of the intake decision (see below); without it, the text of `parts`. `none`: no text. No setting shows "Step 4 of 7", because that number can change.                                  |
+| `parts`          | The parts of the outline, in this order. Each part has a `title` (its own: no two parts can have the same title) and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part.                                                                                                 |
 | `parts[].repeat` | Only on one part: the part that adds the designs. `title` is the name of each design, with `{kind}` (the label from `candidateKinds`) and `{id}` (for example `c1`). The default is `{kind} ({id})`. The name shows in the outline, above the question, in `{design}`, in the options of the model and in the record. Use `{id}` when two designs can have the same kind. `display`: see [The hub](#the-hub-repeatdisplay-hub). |
 
 With `progress: model`, the intake decision can return `progress: {remaining: 9}`: the number of questions that it expects still to ask, with the question on the page. The wizard shows "About 9 questions left", and "Probably the last question" for 1. The number is the estimate of the model: the wizard does not check it. A `progress` that is not a context with a number of 0 or more stops the wizard, as other faults of the result do.
@@ -921,11 +944,11 @@ A changed answer removes all later answers (the model computes a new route from 
 
 `trace` is optional. When it is present, these keys are necessary:
 
-| Key | What it is |
-|---|---|
+| Key                              | What it is                                                                                                                          |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `inProgressTitle`, `resultTitle` | Texts: the heading of the route outline while the guide runs, and on the result page. Without `trace`, the heading is "Your route". |
-| `boundary` | Text: a note under the route outline. |
-| `gateStates` | A map with a text for each of these states: `met`, `mitigated`, `failed`, `unknown`, `waiting`, `skipped`. |
+| `boundary`                       | Text: a note under the route outline.                                                                                               |
+| `gateStates`                     | A map with a text for each of these states: `met`, `mitigated`, `failed`, `unknown`, `waiting`, `skipped`.                          |
 
 `routeReasons` is an optional map of texts. Each key must be a terminal action in `results`.
 
@@ -933,10 +956,10 @@ A changed answer removes all later answers (the model computes a new route from 
 
 `routeMap` is optional. When it is present, these keys are necessary:
 
-| Key | What it is |
-|---|---|
-| `here` | Text: the mark of the question on the page in the route outline. Without `routeMap`, the mark is "Now". |
-| `notApproved`, `empty`, `compared`, `preferred`, `mitigation` | Texts of the result page and the record. |
+| Key                                                           | What it is                                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `here`                                                        | Text: the mark of the question on the page in the route outline. Without `routeMap`, the mark is "Now". |
+| `notApproved`, `empty`, `compared`, `preferred`, `mitigation` | Texts of the result page and the record.                                                                |
 
 Up to version 1.6 the wizard had a route map with six fixed parts. The route outline replaces it. The keys `routeMap.title`, `routeMap.boundary`, `routeMap.nodes` and `mapSection` of a question are not used: they give a warning.
 
@@ -950,9 +973,9 @@ The known words and the effect are the same as in form mode: see [export](#expor
 
 `adr` is optional. When it is present, these keys are necessary:
 
-| Key | What it is |
-|---|---|
-| `scopeBoundary` | Text. |
+| Key                                                                                  | What it is                                    |
+| ------------------------------------------------------------------------------------ | --------------------------------------------- |
+| `scopeBoundary`                                                                      | Text.                                         |
 | `decisionContext`, `tradeOffReview`, `deliveryReview`, `governanceReview`, `sources` | Lists of texts, each with at least one entry. |
 
 `routeActions` is an optional map from a terminal action to a list of texts. Each key must be a terminal action in `results`.
@@ -963,26 +986,26 @@ A tip is a short help text behind a "?" button. The user clicks or taps the "?" 
 
 The key `tip` can be in these places:
 
-| Mode | Place | The "?" is next to |
-|---|---|---|
-| Guided | `questions.<key>.tip` | The title of the question. |
-| Guided | `tip` of a choice in `choices` or `extraChoices` | The option. |
-| Guided | `results.<action>.tip` | The title of the result. |
-| Form | `steps[n].tip` | The title of the step. |
-| Form | `steps[n].fields.<path>.tip` | The label of the field, the heading of a group or a list, or the column of a row editor. |
-| Form | `steps[n].fields.<path>.choices.<value>.tip` | The choice, with radio buttons. |
-| Form | `results.values.<value>.tip`, `results.default.tip` | The title of the result. |
+| Mode   | Place                                               | The "?" is next to                                                                       |
+| ------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Guided | `questions.<key>.tip`                               | The title of the question.                                                               |
+| Guided | `tip` of a choice in `choices` or `extraChoices`    | The option.                                                                              |
+| Guided | `results.<action>.tip`                              | The title of the result.                                                                 |
+| Form   | `steps[n].tip`                                      | The title of the step.                                                                   |
+| Form   | `steps[n].fields.<path>.tip`                        | The label of the field, the heading of a group or a list, or the column of a row editor. |
+| Form   | `steps[n].fields.<path>.choices.<value>.tip`        | The choice, with radio buttons.                                                          |
+| Form   | `results.values.<value>.tip`, `results.default.tip` | The title of the result.                                                                 |
 
 The text of a tip can use a small part of Markdown:
 
-| Write | To get |
-|---|---|
-| `**words**` | Bold words. |
-| `*words*` or `_words_` | Italic words. |
-| Lines that start with `- ` or `1. ` | A list. |
-| A new line | A line break. An empty line starts a new paragraph. |
+| Write                               | To get                                                |
+| ----------------------------------- | ----------------------------------------------------- |
+| `**words**`                         | Bold words.                                           |
+| `*words*` or `_words_`              | Italic words.                                         |
+| Lines that start with `- ` or `1. ` | A list.                                               |
+| A new line                          | A line break. An empty line starts a new paragraph.   |
 | `[words](https://example.com/page)` | A link. An address alone (`https://…`) is a link too. |
-| `\*` | A star that is not a mark. |
+| `\*`                                | A star that is not a mark.                            |
 
 A link must start with `https://`, `http://` or `mailto:`. Another address gives a warning, and the tip shows only the words. A link opens in a new tab. In a sandboxed frame that cannot open a new tab (Microsoft Teams, a SharePoint web part with `sandbox="allow-scripts"`), the tip shows the address and a Copy button.
 
@@ -1003,7 +1026,7 @@ questions:
 steps:
   - input: Loan request
     fields:
-      rate: { label: Yearly interest rate, tip: 'Write **0.041** for 4.1 %.' }
+      rate: { label: Yearly interest rate, tip: "Write **0.041** for 4.1 %." }
 ```
 
 ## Glossary
@@ -1021,11 +1044,11 @@ glossary:
 
 An entry is a text, or a map with these keys:
 
-| Key | What it does |
-|---|---|
-| `text` | Necessary. What the term means. It can use the small part of Markdown. |
+| Key      | What it does                                                                                |
+| -------- | ------------------------------------------------------------------------------------------- |
+| `text`   | Necessary. What the term means. It can use the small part of Markdown.                      |
 | `source` | Where the meaning comes from. The tip shows "Glossary · " and the source under the meaning. |
-| `also` | A list of other forms of the term that are marked too, for example the singular. |
+| `also`   | A list of other forms of the term that are marked too, for example the singular.            |
 
 Rules:
 
@@ -1040,13 +1063,13 @@ Rules:
 
 `blocks` is a list of blocks on a step of a form or on a guided question. The blocks show in the order of the list. Each block has one of these keys:
 
-| Key | Where | What it shows | More keys |
-|---|---|---|---|
-| `section` | Form steps | A heading. The fields in `fields` come under it. | `fields`: the fields of the section, by name. |
-| `note` | Both | A short text in a box with an icon. | `tone`: `info` (default, blue), `caution` (amber) or `positive` (green). |
-| `text` | Both | A text on the page. | |
-| `quote` | Both | A quote, for example from the policy that the wizard follows. | `source`: where the quote comes from. It shows under the quote. |
-| `picture` | Both | A picture file next to the sidecar, for example a process drawing. See [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files). | `alt` (necessary): what the picture shows, for people who cannot see it. `caption`: a line under the picture. |
+| Key       | Where      | What it shows                                                                                                                                       | More keys                                                                                                     |
+| --------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `section` | Form steps | A heading. The fields in `fields` come under it.                                                                                                    | `fields`: the fields of the section, by name.                                                                 |
+| `note`    | Both       | A short text in a box with an icon.                                                                                                                 | `tone`: `info` (default, blue), `caution` (amber) or `positive` (green).                                      |
+| `text`    | Both       | A text on the page.                                                                                                                                 |                                                                                                               |
+| `quote`   | Both       | A quote, for example from the policy that the wizard follows.                                                                                       | `source`: where the quote comes from. It shows under the quote.                                               |
+| `picture` | Both       | A picture file next to the sidecar, for example a process drawing. See [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files). | `alt` (necessary): what the picture shows, for people who cannot see it. `caption`: a line under the picture. |
 
 On a guided question, each block can have `place`: `above` (default) puts it above the options, `below` puts it below them. A question has no sections: it shows its options.
 
@@ -1095,7 +1118,7 @@ A wizard can show picture files that are next to the sidecar: a logo above the t
 
 ```yaml
 look:
-  logo: logo.svg                      # or {file: logo.svg, alt: Example Bank}
+  logo: logo.svg # or {file: logo.svg, alt: Example Bank}
 steps:
   - input: Applicant
     blocks:
@@ -1106,7 +1129,7 @@ steps:
       employment:
         display: tiles
         choices:
-          Employed: {label: Employed, icon: icons/office.svg}
+          Employed: { label: Employed, icon: icons/office.svg }
 ```
 
 - A file name is a path from the folder of the sidecar: `logo.svg` or `images/logo.svg`. No drive, no address, no `..` and no `\`. A link that leads out of the folder is refused.
@@ -1160,10 +1183,10 @@ The check reads each condition with the engine: a text that is not FEEL, a name 
 
 These texts can use the same small part of Markdown as a tip (bold, italic, lists, line breaks and links):
 
-| Mode | Texts |
-|---|---|
+| Mode   | Texts                                                                                                                                                                                                                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Guided | `presentation.intro`; `why.matters` and `why.strategy`; `help` and `helpByGate`; `guidance.consider` and `guidance.example`; `comparisonGuidance`; `check`, `evidence` and `conditions` of `gateGuidance`; `recoveryGuidance`; `next` of a result; `results.reasons`; `note`, `text` and `quote` of a block. |
-| Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value; `note`, `text` and `quote` of a block. |
+| Form   | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value; `note`, `text` and `quote` of a block.                                                                                                                                                                              |
 
 A list item, a condition and a point to consider are one line: they can have bold, italic and links, but no list. A title, a label and the words of a choice do not use Markdown. The check gives a warning for a link that does not open in a help text, as for a tip.
 
@@ -1175,10 +1198,10 @@ The key `display` sets how the choices of a guided question, or the allowed valu
 # guided mode
 questions:
   channel:
-    display: tiles          # list | cards | tiles | chips | segments | dropdown
+    display: tiles # list | cards | tiles | chips | segments | dropdown
     choices:
-      contactless: {label: Contactless at a point of sale, icon: contactless}
-      remote: {label: Remote, icon: globe}
+      contactless: { label: Contactless at a point of sale, icon: contactless }
+      remote: { label: Remote, icon: globe }
   trusted:
     display: segments
 # form mode
@@ -1188,17 +1211,17 @@ steps:
       employment:
         display: chips
         choices:
-          Employed: {label: Employed, icon: building}
+          Employed: { label: Employed, icon: building }
 ```
 
-| Display | How it looks | For |
-|---|---|---|
-| `list` (default) | One row for each choice, with its description. | Every question and field. |
-| `cards` | A grid of cards: the icon, the label and the description. | Choices that need a description, or 3 to 9 choices of the same weight. |
-| `tiles` | Square tiles with a large icon above the label. | 2 to 8 choices that an icon makes easy to see. |
-| `chips` | Small pills in a line that wraps. No description. | Short labels; also the options of a question with more answers. |
-| `segments` | One bar with the choices side by side. No description, no icon, no tip. | 2 to 4 short choices (24 characters or fewer), one answer: Yes, No, Not sure. |
-| `dropdown` | A list box, with a Next button in guided mode. No description, no icon, no tip. | Many choices, one answer. |
+| Display          | How it looks                                                                    | For                                                                           |
+| ---------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `list` (default) | One row for each choice, with its description.                                  | Every question and field.                                                     |
+| `cards`          | A grid of cards: the icon, the label and the description.                       | Choices that need a description, or 3 to 9 choices of the same weight.        |
+| `tiles`          | Square tiles with a large icon above the label.                                 | 2 to 8 choices that an icon makes easy to see.                                |
+| `chips`          | Small pills in a line that wraps. No description.                               | Short labels; also the options of a question with more answers.               |
+| `segments`       | One bar with the choices side by side. No description, no icon, no tip.         | 2 to 4 short choices (24 characters or fewer), one answer: Yes, No, Not sure. |
+| `dropdown`       | A list box, with a Next button in guided mode. No description, no icon, no tip. | Many choices, one answer.                                                     |
 
 - A display that does not fit the choices falls back to `list`, as a `widget` does. The check gives a warning when it can see this before the wizard runs: tiles with more than 8 choices, segments with long labels, segments or a dropdown on a question with more answers.
 - A guided question with `control: multiple-or-exclusive` uses the display for the options of the model (`list`, `cards`, `tiles` or `chips`). The other answers (the fixed choices) stay rows.
@@ -1216,14 +1239,14 @@ The key `look.help` sets where the longer help goes. The texts are the same; onl
 
 ```yaml
 look:
-  help: tips   # inline (default) | tips | panel
+  help: tips # inline (default) | tips | panel
 ```
 
-| Value | Guided mode | Form mode |
-|---|---|---|
-| `inline` (default) | "Why we ask", "Before you answer" and the lenses are in the card, above the choices. The details are in a closed section under the choices. | The help of a field is under the field. |
-| `tips` | "Why we ask" and its source go into the "?" tip of the title, after the `tip` of the question. The card keeps "Before you answer", the lenses, the choices and the details. | The help of a field, a group or a list goes into its "?" tip, before its `tip`. A format hint (for example "Write a date") stays under the field. |
-| `panel` | In a wizard that is 1280 pixels wide or more, "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card, and the page is wider. The card keeps the title and the choices. On a narrower screen the page is as with `inline`. | Not for forms: the check gives a warning, and the page is as with `inline`. |
+| Value              | Guided mode                                                                                                                                                                                                                                                              | Form mode                                                                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inline` (default) | "Why we ask", "Before you answer" and the lenses are in the card, above the choices. The details are in a closed section under the choices.                                                                                                                              | The help of a field is under the field.                                                                                                           |
+| `tips`             | "Why we ask" and its source go into the "?" tip of the title, after the `tip` of the question. The card keeps "Before you answer", the lenses, the choices and the details.                                                                                              | The help of a field, a group or a list goes into its "?" tip, before its `tip`. A format hint (for example "Write a date") stays under the field. |
+| `panel`            | In a wizard that is 1280 pixels wide or more, "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card, and the page is wider. The card keeps the title and the choices. On a narrower screen the page is as with `inline`. | Not for forms: the check gives a warning, and the page is as with `inline`.                                                                       |
 
 The glossary does not mark terms in a tip. With `tips`, the terms in "Why we ask" are not marked.
 
@@ -1235,23 +1258,23 @@ The keys `look.theme` and `look.density` set the colours, the corners, the font 
 
 ```yaml
 look:
-  density: compact          # comfortable (default) | compact
+  density: compact # comfortable (default) | compact
   theme:
-    mode: auto              # light (default) | dark | auto
-    accent: "#2E7D4F"       # in quotes: in YAML, # starts a comment
-    surface: white          # sand (default) | white
-    corners: 12             # 0 to 16 pixels, default 8
-    font: Segoe UI, Arial   # names split by commas, or a list
+    mode: auto # light (default) | dark | auto
+    accent: "#2E7D4F" # in quotes: in YAML, # starts a comment
+    surface: white # sand (default) | white
+    corners: 12 # 0 to 16 pixels, default 8
+    font: Segoe UI, Arial # names split by commas, or a list
 ```
 
-| Key | What it does |
-|---|---|
-| `mode` | `light` (default) or `dark`. `auto` follows the light or dark setting of the system of the user, and changes when that setting changes. A printed record is always light. |
-| `accent` | The colour of the main button, the links, the focus ring and the selected option, as `#RRGGBB` (or `#RGB`). The wizard makes the darker shade and the light tints from it, and a lighter text colour for dark mode. White text is on the main button, so the contrast of white on the accent must be 4.5 to 1 or more (WCAG AA). The check refuses a lighter colour and gives the contrast it found. |
-| `surface` | The page behind the card: `sand` (default, a warm light grey) or `white`. In dark mode, `white` makes the page the same colour as the card. |
-| `corners` | The radius of the card corners in pixels, a whole number from 0 (square) to 16. Default 8. Boxes, options and buttons get three quarters of it, fields and small controls half. |
-| `font` | Font names, split by commas, or a list of font names, that the page uses before its default fonts (Inter, the system font). The file does not contain font files: the font must be on the computer of the user, else the next name or the default is used. A name can have letters, digits, spaces, hyphens and underscores. |
-| `density` | `compact` gives less room around the questions and the fields: lower options, buttons and fields, and smaller gaps. Good for a long form or for a user who knows the subject. Touch targets stay 36 pixels or more. |
+| Key       | What it does                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `mode`    | `light` (default) or `dark`. `auto` follows the light or dark setting of the system of the user, and changes when that setting changes. A printed record is always light.                                                                                                                                                                                                                            |
+| `accent`  | The colour of the main button, the links, the focus ring and the selected option, as `#RRGGBB` (or `#RGB`). The wizard makes the darker shade and the light tints from it, and a lighter text colour for dark mode. White text is on the main button, so the contrast of white on the accent must be 4.5 to 1 or more (WCAG AA). The check refuses a lighter colour and gives the contrast it found. |
+| `surface` | The page behind the card: `sand` (default, a warm light grey) or `white`. In dark mode, `white` makes the page the same colour as the card.                                                                                                                                                                                                                                                          |
+| `corners` | The radius of the card corners in pixels, a whole number from 0 (square) to 16. Default 8. Boxes, options and buttons get three quarters of it, fields and small controls half.                                                                                                                                                                                                                      |
+| `font`    | Font names, split by commas, or a list of font names, that the page uses before its default fonts (Inter, the system font). The file does not contain font files: the font must be on the computer of the user, else the next name or the default is used. A name can have letters, digits, spaces, hyphens and underscores.                                                                         |
+| `density` | `compact` gives less room around the questions and the fields: lower options, buttons and fields, and smaller gaps. Good for a long form or for a user who knows the subject. Touch targets stay 36 pixels or more.                                                                                                                                                                                  |
 
 The built file has no style text that it makes while it runs: the page puts the colours, the corners and the font as CSS variables on the wizard when it starts, which the content security policy of the file allows. The page behind the wizard (`html` and `body`) follows the surface and the mode in the style of the file.
 
@@ -1261,13 +1284,13 @@ Form mode. The key `look.fields` sets how the fields of a step are put in the ca
 
 ```yaml
 look:
-  fields: single   # columns (default) | single
+  fields: single # columns (default) | single
 ```
 
-| Value | What it does |
-|---|---|
+| Value               | What it does                                                                                                                                                                                                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `columns` (default) | Short fields are two in a row when the card is wide enough: a number, a date, a time, yes or no and a choice list from a card of about 490 pixels; a one-line text from a card of 700 pixels. A field with more content (options as cards, a text area, a list, a group) has a row of its own. |
-| `single` | Each field has a row of its own. A short field is at most 560 pixels wide. |
+| `single`            | Each field has a row of its own. A short field is at most 560 pixels wide.                                                                                                                                                                                                                     |
 
 In a guided wizard the check gives a warning: a guided wizard has one question on each page.
 
@@ -1275,11 +1298,11 @@ In a guided wizard the check gives a warning: a guided wizard has one question o
 
 The wizard measures its own width, not the width of the screen. In a frame this is the width of the frame: a SharePoint column, the Teams meeting panel or the preview of the workbench. There are four width classes:
 
-| Width of the wizard | Typical place |
-|---|---|
-| 1080 pixels or more | A browser, a full-width SharePoint section, a Teams tab on a large screen. |
-| 720 to 1079 pixels | A SharePoint two-thirds column, a Teams tab on a laptop. |
-| 480 to 719 pixels | A SharePoint two-column section, a tablet held upright. |
+| Width of the wizard  | Typical place                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| 1080 pixels or more  | A browser, a full-width SharePoint section, a Teams tab on a large screen.             |
+| 720 to 1079 pixels   | A SharePoint two-thirds column, a Teams tab on a laptop.                               |
+| 480 to 719 pixels    | A SharePoint two-column section, a tablet held upright.                                |
 | Less than 480 pixels | Teams on a phone, the Teams meeting panel (280 pixels), a SharePoint one-third column. |
 
 In a wizard less than 480 pixels wide, the navigation of the card layout is one button above the card, for each `navigation.style` except `none`. The button shows where the user is: the step and "Step 4 of 5" with a small bar of the steps (form), or the part and the number of answers (guided). It opens the outline from the bottom of the screen. A row in it goes back to that step or answer, and closes it. The route dialog of the focus layout also comes from the bottom. The document layout keeps its rows: they are the page.
@@ -1290,15 +1313,15 @@ The key `look.layout` sets how the page is laid out. The questions, the answers,
 
 ```yaml
 look:
-  layout: focus   # card (default) | focus | document | conversation
+  layout: focus # card (default) | focus | document | conversation
 ```
 
-| Value | Guided mode | Form mode | For |
-|---|---|---|---|
-| `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the steps as tabs, columns, tiles or an outline at the left (`navigation.style`). | Most wizards. |
-| `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. The button in the header opens the outline of the steps (with `overview`, the tiles stay). | Phones, tablets and kiosks. |
-| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page, up to 1120 pixels wide. A step that is done is a row with its title, what was entered and "Change"; a click goes back to it. In a wizard less than 720 pixels wide, what was entered is under the title. The step where the user is holds the card. Each step that follows is a row with its title and what it needs (its `intro`, or the names of its fields, in two lines at most); `navigation.style: none` takes these rows away. | Forms that people print, or read from top to bottom. |
-| `conversation` | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does. | Not for forms: a form shows as with `card`, and the check gives a warning. | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
+| Value            | Guided mode                                                                                                                                                                                                                                                                                    | Form mode                                                                                                                                                                                                                                                                                                                                                                                                                                                         | For                                                                                           |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more.                                                                                                                                                                                                                  | A card, with the steps as tabs, columns, tiles or an outline at the left (`navigation.style`).                                                                                                                                                                                                                                                                                                                                                                    | Most wizards.                                                                                 |
+| `focus`          | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details.                | One step, large, in the middle. The button in the header opens the outline of the steps (with `overview`, the tiles stay).                                                                                                                                                                                                                                                                                                                                        | Phones, tablets and kiosks.                                                                   |
+| `document`       | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page, up to 1120 pixels wide. A step that is done is a row with its title, what was entered and "Change"; a click goes back to it. In a wizard less than 720 pixels wide, what was entered is under the title. The step where the user is holds the card. Each step that follows is a row with its title and what it needs (its `intro`, or the names of its fields, in two lines at most); `navigation.style: none` takes these rows away. | Forms that people print, or read from top to bottom.                                          |
+| `conversation`   | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does.       | Not for forms: a form shows as with `card`, and the check gives a warning.                                                                                                                                                                                                                                                                                                                                                                                        | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
 
 Rules:
 
