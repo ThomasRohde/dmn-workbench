@@ -6,6 +6,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-08
+
 ### Fixed
 
 - **The route outline of a guided wizard shows the answer that the model uses.** When the model asks the same
