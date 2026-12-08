@@ -121,6 +121,14 @@ const look = (guided: boolean): KeyNode =>
     help: guided
       ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card on a screen of 1280 pixels or more; a narrower screen shows them as inline.', { values: ['inline', 'tips', 'panel'] })
       : text('Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its "?" tip; a format hint stays under the field.', { values: ['inline', 'tips'] }),
+    density: text('How much room there is around the questions and the fields. comfortable (default) or compact.', { values: ['comfortable', 'compact'] }),
+    theme: map('The colours, the corners and the font. All keys are optional.', {
+      mode: text('light (default), dark, or auto: auto follows the light or dark setting of the system of the user. A printed record is always light.', { values: ['light', 'dark', 'auto'] }),
+      accent: text('The colour of the main button, the links and the selected option, as "#RRGGBB" in quotes (in YAML, # starts a comment). White text on it must have a contrast of 4.5 to 1 or more, so use a dark or middle colour. The light and dark tints are made from it.'),
+      surface: text('The page behind the card. sand (default) or white.', { values: ['sand', 'white'] }),
+      corners: { doc: 'The radius of the card corners in pixels: a whole number from 0 (square) to 16. Default 8. Boxes and fields get three quarters and half of it.', kind: 'number' },
+      font: { doc: 'A font name, or a list of font names, to use before the default fonts. For example "Segoe UI". The font must be on the computer of the user: the file does not contain fonts.', kind: 'any' },
+    }),
   });
 
 const resultCopy = (doc: string) => map(doc, {

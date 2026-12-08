@@ -284,6 +284,23 @@ export interface LookCopy {
    * `panel` (guided mode): the help of a question is in a panel at the side on a wide screen.
    */
   help?: HelpPlace;
+  /** `comfortable` (default) or `compact`: less room around the questions and the fields. */
+  density?: 'comfortable' | 'compact';
+  /** The colours, the corners and the font. */
+  theme?: ThemeCopy;
+}
+
+export interface ThemeCopy {
+  /** `light` (default), `dark`, or `auto` (follows the setting of the system of the user). */
+  mode?: 'light' | 'dark' | 'auto';
+  /** The colour of the main button, the links and the selected option: `#RRGGBB`. White text on it must have a contrast of 4.5 to 1 or more. */
+  accent?: string;
+  /** The page behind the card: `sand` (default) or `white`. */
+  surface?: 'sand' | 'white';
+  /** The radius of the card corners in pixels, 0 to 16 (default 8). Boxes and fields get less. */
+  corners?: number;
+  /** Font names to use before the default fonts, for example `Segoe UI`. The font must be on the computer of the user. */
+  font?: string | string[];
 }
 
 export interface GlossaryCopy {

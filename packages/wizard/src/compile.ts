@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import * as engineModule from '@dmn-workbench/engine';
 import { hasErrors, overridesProblem, parseSidecarYaml, validateWizard } from './sidecar';
 import { WIZARD_CSS } from './styles';
+import { pageCss } from './theme';
 import type { EngineApi, Problem, Sidecar, WizardBundle, WizardMode } from './types';
 
 const engine = engineModule as unknown as EngineApi;
@@ -228,7 +229,8 @@ export interface HtmlOptions {
 
 /** Builds the HTML text from a checked bundle and the two scripts. Pure: no file access. */
 export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, options: HtmlOptions = {}): string {
-  const css = PAGE_CSS + WIZARD_CSS;
+  // The page behind the wizard follows the surface and the mode of `look.theme`.
+  const css = PAGE_CSS + pageCss(bundle.sidecar?.look) + WIZARD_CSS;
   // "<" is escaped so that no text in the data can end the element.
   const data = JSON.stringify(bundle).replace(/</g, '\\u003c');
   const title = (bundle.sidecar?.presentation as { title?: string } | undefined)?.title ?? bundle.meta.modelFile ?? 'Wizard';

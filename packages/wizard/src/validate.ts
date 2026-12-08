@@ -23,6 +23,7 @@ import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, typ
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
+import { DENSITIES, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
@@ -384,10 +385,50 @@ const HELP_PLACES = ['inline', 'tips', 'panel'];
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['help'], 'look');
+  c.unknownKeys(look, ['help', 'density', 'theme'], 'look');
   const help = c.text(look, 'help', 'look', false);
   if (help && !HELP_PLACES.includes(help)) c.error('look.help', `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === 'panel' && !guided) c.warn('look.help', 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
+  const density = c.text(look, 'density', 'look', false);
+  if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);
+  themeShape(look, c);
+}
+
+/** `look.theme`: mode, accent (with the contrast check), surface, corners and font names. */
+function themeShape(look: Obj, c: Check) {
+  const theme = c.map(look, 'theme', 'look', false);
+  if (!theme) return;
+  const p = 'look.theme';
+  c.unknownKeys(theme, ['mode', 'accent', 'surface', 'corners', 'font'], p);
+  const mode = c.text(theme, 'mode', p, false);
+  if (mode && !(THEME_MODES as readonly string[]).includes(mode)) c.error(`${p}.mode`, `"${mode}" is not a mode. Use light, dark or auto.`);
+  if (has(theme, 'accent') && theme.accent === null) {
+    // In YAML, # starts a comment: `accent: #0077A4` is an empty value.
+    c.error(`${p}.accent`, 'The accent is empty. In YAML, "#" starts a comment: put the colour in quotes, for example accent: "#0077A4".');
+  } else {
+    const accent = c.text(theme, 'accent', p, false);
+    const problem = accent === undefined ? null : accentProblem(accent);
+    if (problem) c.error(`${p}.accent`, problem);
+  }
+  const surface = c.text(theme, 'surface', p, false);
+  if (surface && !(SURFACES as readonly string[]).includes(surface)) c.error(`${p}.surface`, `"${surface}" is not a surface. Use sand or white.`);
+  if (has(theme, 'corners') && theme.corners !== undefined) {
+    const v = theme.corners;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > MAX_CORNERS) c.error(`${p}.corners`, `"corners" must be a whole number of pixels from 0 to ${MAX_CORNERS}, but it is ${describe(v)}.`);
+  }
+  if (has(theme, 'font') && theme.font !== undefined) {
+    const v = theme.font;
+    const list = Array.isArray(v) ? v : [v];
+    if (!list.length) c.error(`${p}.font`, '"font" is an empty list. Give one or more font names, or remove the key.');
+    list.forEach((name, i) => {
+      const at = Array.isArray(v) ? `${p}.font[${i}]` : `${p}.font`;
+      if (typeof name !== 'string' || !name.trim()) c.error(at, `A font name must be a text, but it is ${describe(name)}.`);
+      else {
+        const problem = fontProblem(name.trim());
+        if (problem) c.error(at, problem);
+      }
+    });
+  }
 }
 
 /**

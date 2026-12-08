@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Theme of a wizard**: the new key `look.theme` sets `mode` (`light`, `dark`, or `auto` to follow the
+  system of the user), `accent` (the colour of the main button, the links and the selected option; the
+  check refuses a colour that white text cannot be read on, below 4.5 to 1), `surface` (`sand` or
+  `white`), `corners` (0 to 16 pixels) and `font` (font names before the default fonts). A printed record
+  stays light. The check says why `accent: #0077A4` without quotes is empty (in YAML, `#` starts a comment).
+- **Density**: `look.density: compact` gives less room around the questions and the fields, for long forms.
+
 ## [1.9.0] - 2026-12-08
 
 This is the third part of the richer wizard look and sidecar: pages for forms.

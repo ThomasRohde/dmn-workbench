@@ -184,6 +184,17 @@ const outlineChosenUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-a
   writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
 }
 const richGuidanceUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-rich-guidance.html');
+// look.theme and look.density: dark with an own accent, square corners and an own font; auto; compact on a white surface.
+const themeOf = (name, look) => {
+  const data = yaml.parse(text(name));
+  data.look = look;
+  writeFileSync(resolve(out, `nav/${name}`), yaml.stringify(data));
+  return resolve(out, `nav/${name}`);
+};
+const darkUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { theme: { mode: 'dark', accent: '#6B2C91', corners: 0, font: ['Georgia'] } }) }, 'form-dark.html');
+const darkGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'dark' } }) }, 'guided-dark.html');
+const autoUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { theme: { mode: 'auto', accent: '#2E7D4F' } }) }, 'guided-auto.html');
+const compactUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { density: 'compact', theme: { surface: 'white', corners: 16 } }) }, 'guided-compact.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1173,6 +1184,79 @@ try {
       assert.equal(await p.locator('.wz-tip strong').innerText(), 'each month');
       assert.equal(await p.locator('[data-field="Applicant.credit score"] .wz-term').count(), 0, 'a tip does not mark the terms of the glossary');
       await shot(p, 'help-tips-form-1280', false);
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ look.theme and look.density
+  {
+    const css = (p, sel, prop) => p.locator(sel).first().evaluate((el, prop) => getComputedStyle(el).getPropertyValue(prop).trim(), prop);
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'theme-dark');
+    await p.goto(darkUrl);
+    await step('look.theme dark: the built file is dark, with the accent, the corners and the font of the sidecar (no style error)', async () => {
+      assert.equal(await css(p, 'body', 'background-color'), 'rgb(14, 26, 34)', 'the page behind the wizard is dark too');
+      assert.equal(await css(p, '.wz', 'background-color'), 'rgb(14, 26, 34)');
+      assert.equal(await css(p, '.wz-card', 'background-color'), 'rgb(22, 37, 47)');
+      assert.equal(await css(p, '.wz-card', 'border-radius'), '0px');
+      assert.equal(await css(p, '[data-action="start"]', 'background-color'), 'rgb(107, 44, 145)', 'the main button has the accent');
+      assert.equal(await css(p, '[data-action="start"]', 'color'), 'rgb(255, 255, 255)');
+      assert.match(await css(p, '.wz', 'font-family'), /^Georgia, Inter, /);
+      assert.equal(await css(p, '.wz-title', 'color'), 'rgb(220, 231, 238)', 'light text');
+      await shot(p, 'theme-dark-form-1280', false);
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').first().waitFor();
+      assert.equal(await css(p, '.wz-input-unit', 'background-color'), 'rgb(22, 37, 47)', 'a field is dark');
+      assert.equal(await css(p, '.wz-input', 'color'), 'rgb(230, 237, 241)');
+      await shot(p, 'theme-dark-form-step-1280', false);
+    });
+    await p.emulateMedia({ media: 'print' });
+    await step('look.theme dark: the printed record is light', async () => {
+      assert.equal(await css(p, '.wz', 'background-color'), 'rgb(255, 255, 255)');
+    });
+    await p.emulateMedia({ media: 'screen' });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'theme-dark-guided');
+    await p.goto(darkGuidedUrl);
+    await step('look.theme dark in guided mode: options, the outline and a check question are dark and readable', async () => {
+      assert.equal(await p.locator('.wz-option').first().evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(22, 37, 47)');
+      for (const a of ['yes', 'external', 'named']) await p.locator(`[data-option="${a}"]`).click();
+      await shot(p, 'theme-dark-guided-1280', false);
+    });
+    await ctx.close();
+  }
+  for (const scheme of ['dark', 'light']) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: scheme });
+    const p = await ctx.newPage();
+    watch(p, `theme-auto-${scheme}`);
+    await p.goto(autoUrl);
+    await step(`look.theme auto: the wizard is ${scheme} when the system is ${scheme}`, async () => {
+      const bg = await p.locator('.wz').evaluate((el) => getComputedStyle(el).backgroundColor);
+      const page = await p.evaluate(() => getComputedStyle(document.body).backgroundColor);
+      assert.equal(bg, scheme === 'dark' ? 'rgb(14, 26, 34)' : 'rgb(246, 244, 242)');
+      assert.equal(page, bg);
+      if (scheme === 'dark') await shot(p, 'theme-auto-dark-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+    const p = await ctx.newPage();
+    watch(p, 'theme-compact');
+    await p.goto(compactUrl);
+    await step('look.density compact on a white surface: lower options, round corners, and no sideways scroll at 360px', async () => {
+      assert.equal(await p.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(255, 255, 255)');
+      assert.equal(await p.locator('.wz').evaluate((el) => getComputedStyle(el).backgroundColor), 'rgb(255, 255, 255)');
+      assert.equal(await p.locator('.wz-card').evaluate((el) => getComputedStyle(el).borderRadius), '16px');
+      assert.equal(await p.locator('.wz-option').first().evaluate((el) => getComputedStyle(el).borderRadius), '12px');
+      assert.equal(await p.locator('.wz-option').first().evaluate((el) => getComputedStyle(el).minHeight), '44px');
+      await noOverflow(p, 360);
+      await shot(p, 'theme-compact-360');
     });
     await ctx.close();
   }
