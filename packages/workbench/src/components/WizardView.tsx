@@ -10,7 +10,7 @@ import { chatHost, chatName } from '../chat-name';
 import { Sash } from './Sash';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { FormField, FormWizard, GuidedWizard, FormSidecar, GuidedSidecar, WizardHandle, WizardState, FoundRoute } from '@dmn-workbench/wizard';
-import { answerTrail, findRoutes, imagesOf } from '@dmn-workbench/wizard';
+import { answerTrail, findRoutes, imagesOf, labelsOf } from '@dmn-workbench/wizard';
 import * as engine from '../engine';
 import * as api from '../api';
 import {
@@ -582,8 +582,12 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const canAdd = (p: Pick) => !!p.path && !!p.text && s.sidecar !== null && !proposal && !chatHost.readOnlyCompanions && TEXT_KEY.test(p.path) && !linesOf(p)?.exact;
   const addToSidecar = (p: Pick) => {
     try {
-      editSidecar(applySidecarOperations(s.sidecar, [{ op: 'set_sidecar', path: sidecarPathArg(p.path!), value: p.text }]), 'Add to the sidecar');
-      toast(`Added ${p.path} to the sidecar, with the text on the screen. Change it there.`);
+      // a built-in word can have a count in it ("2 answers so far"): write its template ("{count} answers so far"), not the text on the screen
+      const word = /^labels\.([A-Za-z]+)$/.exec(p.path!)?.[1];
+      const template = word ? (labelsOf(check.sidecar) as Record<string, string>)[word] : undefined;
+      const value = typeof template === 'string' && template.includes('{') ? template : p.text;
+      editSidecar(applySidecarOperations(s.sidecar, [{ op: 'set_sidecar', path: sidecarPathArg(p.path!), value }]), 'Add to the sidecar');
+      toast(value === p.text ? `Added ${p.path} to the sidecar, with the text on the screen. Change it there.` : `Added ${p.path} to the sidecar, with its template “${value}”. Change it there, and keep {count}.`);
     } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); }
   };
   const reference = (list: Pick[]) => list.map(p => {

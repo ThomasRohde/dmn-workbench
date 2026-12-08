@@ -12,7 +12,7 @@
  * square brackets (`questions.amount.choices.yes.label`, `steps[0].blocks[2]`).
  */
 import type { FormWizard } from './form';
-import { type FormSidecar, type GuidedSidecar, type QuestionDef } from './types';
+import { labelsOf, type FormSidecar, type GuidedSidecar, type QuestionDef } from './types';
 import { questionView, type QuestionView } from './view';
 import { textBlockOf } from './blocks';
 import type { GuidedWizard } from './runtime';
@@ -61,6 +61,21 @@ function markFrame(root: HTMLElement, sidecar: GuidedSidecar | FormSidecar | nul
   for (const el of all(root, '.wz-disclaimer')) mark(el, 'presentation.disclaimer');
   for (const el of all(root, '[data-action="restart"]')) mark(el, wordPath(sidecar, 'restart', true));
   for (const el of all(root, '[data-action="back"]')) mark(el, wordPath(sidecar, 'back', true));
+  // the buttons that go forward: Next or Confirm (guided), Next or Show result (form), Start or Show result (start page of a form)
+  for (const el of all(root, '[data-action="confirm"]')) markButton(el, sidecar, ['next', 'confirm']);
+  for (const el of all(root, '[data-action="next"]')) markButton(el, sidecar, ['next', 'showResult']);
+  for (const el of all(root, '[data-action="start"]')) markButton(el, sidecar, ['start', 'showResult']);
+}
+
+/** The built-in words that `presentation` can also hold (see `labelsOf`). */
+const PRESENTATION_WORDS = new Set(['back', 'restart', 'next', 'showResult', 'start']);
+
+/** A button with one of some built-in words: the key whose word is the text of the button, else the first key. */
+function markButton(el: HTMLElement, sidecar: GuidedSidecar | FormSidecar | null, keys: string[]) {
+  const words = labelsOf(sidecar) as unknown as Record<string, string>;
+  const text = el.textContent?.trim();
+  const key = keys.find((k) => words[k]?.trim() === text) ?? keys[0]!;
+  mark(el, wordPath(sidecar, key, PRESENTATION_WORDS.has(key)));
 }
 
 /** The text blocks of a sidecar list that the page shows, with their place in the list: a block that cannot show is left out. */
@@ -254,7 +269,6 @@ function markForm(root: HTMLElement, wizard: FormWizard) {
   if (start) {
     mark(start.querySelector('.wz-start-head .wz-title'), 'presentation.title');
     mark(start.querySelector('.wz-start-head .wz-intro'), 'presentation.intro');
-    mark(start.querySelector('[data-action="start"]'), wordPath(s, 'start', true));
     all(start, '.wz-plan-item:not(.wz-plan-result)').forEach((li, i) => {
       const ci = wizard.plan.steps[i]?.copyIndex;
       if (ci !== undefined) {

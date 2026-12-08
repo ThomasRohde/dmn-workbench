@@ -1,5 +1,7 @@
 /* Assistant actions use the host's mark throughout the workbench. */
 :root[data-theme="dark"] [data-assistant-icon] image { filter: invert(1); }
+/* The OpenAI Blossom is black or white only: it does not take the colour of the button. */
+:root[data-theme="dark"] [data-mark="openai-blossom"] path { fill: #fff; }
 :root { --copilot: #6B4BC8; --copilot-ink: #4A2FA0; --copilot-bg: #F3EFFC; --copilot-line: #D9CEF5; }
 :root[data-theme="dark"] { --copilot: #A58BF0; --copilot-ink: #C9B8F8; --copilot-bg: #251D3D; --copilot-line: #43357A; }
 
