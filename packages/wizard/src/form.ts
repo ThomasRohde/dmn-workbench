@@ -544,6 +544,11 @@ export class FormWizard {
   cursor = 0;
   /** False while the first screen is shown. */
   started = false;
+  /**
+   * navigation.style overview: the keys of the steps that the user finished with Next. A step with only optional
+   * fields is done without values, so this is part of the state of the wizard.
+   */
+  finished = new Set<string>();
   /** Example values from the host, for "Use example values". */
   example: ExampleValues | null = null;
   /** The latest evaluation with the current values. */
@@ -1107,6 +1112,7 @@ export class FormWizard {
   }
   restart() {
     this.values = {};
+    this.finished.clear();
     this.started = false;
     this.cursor = 0;
     this.evaluation = this.run();

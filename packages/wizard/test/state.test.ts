@@ -14,7 +14,7 @@ describe('start a wizard again with the answers of another one', () => {
     first.setValue('Applicant', ['age'], '34');
     first.goTo(1);
     const state = captureState(first);
-    expect(state).toEqual({ mode: 'form', values: { 'Loan request': { amount: '180000' }, Applicant: { age: '34' } }, cursor: 1, atResult: false, started: true });
+    expect(state).toEqual({ mode: 'form', values: { 'Loan request': { amount: '180000' }, Applicant: { age: '34' } }, cursor: 1, atResult: false, started: true, finished: [] });
 
     const second = createFormWizard(api, LOAN_DMN, null);
     expect(restoreState(second, state)).toEqual({ kept: 2, dropped: 0 });
@@ -23,6 +23,21 @@ describe('start a wizard again with the answers of another one', () => {
     // the state is a copy: a later change of the first wizard does not reach the second
     first.setValue('Loan request', ['amount'], '1');
     expect(second.getValue('Loan request', ['amount'])).toBe('180000');
+  });
+
+  it('keeps the steps that the user finished (overview), but not a step that is gone, and restart clears them', () => {
+    const first = createFormWizard(api, LOAN_DMN, null);
+    const [one, two] = first.plan.steps.map((s) => s.key);
+    first.finished.add(one!);
+    const state = captureState(first);
+    expect(state.mode === 'form' && state.finished).toEqual([one]);
+
+    const second = createFormWizard(api, LOAN_DMN, null);
+    restoreState(second, state.mode === 'form' ? { ...state, finished: [one!, 'No such step'] } : state);
+    expect([...second.finished]).toEqual([one]);
+    expect(second.finished.has(two!)).toBe(false);
+    second.restart();
+    expect(second.finished.size).toBe(0);
   });
 
   it('stays on the result page, and drops the values of an input that is gone', () => {
