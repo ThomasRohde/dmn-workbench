@@ -1,11 +1,12 @@
 /**
- * The theme of a wizard (`look.theme`, `look.density`): light, dark or auto, the accent colour, the
+ * The theme of a wizard (`look.theme`, `look.density`, `look.layout`): light, dark or auto, the accent colour, the
  * surface, the corners and the font names. The static parts are classes in styles.ts. The accent,
  * the corners and the font are CSS variables on the root element of the wizard: the page sets them
  * through the CSSOM, which the content security policy of the built file allows (no style text).
  */
-import type { LookCopy } from './types';
+import type { LookCopy, WizardLayout } from './types';
 
+export const LAYOUTS = ['card', 'focus', 'document'] as const;
 export const THEME_MODES = ['light', 'dark', 'auto'] as const;
 export const SURFACES = ['sand', 'white'] as const;
 export const DENSITIES = ['comfortable', 'compact'] as const;
@@ -81,9 +82,17 @@ export function fontProblem(name: string): string | null {
   return FONT_NAME.test(name) ? null : `"${name}" is not a font name the page can use. Use only letters, digits, spaces, hyphens and underscores, for example "Segoe UI".`;
 }
 
+/** The layout of `look.layout`, or `card` when it is not one of the layouts. */
+export function layoutOf(look: LookCopy | undefined): WizardLayout {
+  const layout = look?.layout;
+  return (LAYOUTS as readonly unknown[]).includes(layout) ? (layout as WizardLayout) : 'card';
+}
+
 /** The classes for the root element (after `wz wz-mode-…`). */
 export function lookClasses(look: LookCopy | undefined): string[] {
   const out: string[] = [];
+  const layout = layoutOf(look);
+  if (layout !== 'card') out.push(`wz-layout-${layout}`);
   const mode = look?.theme?.mode;
   if (mode === 'dark') out.push('wz-dark');
   if (mode === 'auto') out.push('wz-auto');

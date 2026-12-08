@@ -121,6 +121,8 @@ const BASE_CSS = /* css */ `
 .wz-option .wz-tag + .wz-icon-chevron { margin-left: 0; }
 .wz-option-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .wz-option-label { font-size: 16px; line-height: 24px; font-weight: 500; }
+/* a word of a choice breaks only when it is longer than the line: "Self-employed" breaks after the hyphen, not in the word */
+.wz :is(.wz-option-label, .wz-radio-label, .wz-seg-text) { overflow-wrap: break-word; }
 .wz-option-desc { font-size: 14px; line-height: 20px; color: var(--wz-n-600); font-weight: 400; }
 .wz-option-check { cursor: pointer; }
 .wz-option-check:has(.wz-check:checked) { border-color: var(--wz-sky-700); box-shadow: inset 0 0 0 1px var(--wz-sky-700); background: var(--wz-sky-50); }
@@ -243,9 +245,10 @@ const BASE_CSS = /* css */ `
 .wz-route-title { font-size: 15px; font-weight: 700; }
 .wz-route-count { font-size: 13px; font-weight: 400; color: var(--wz-n-600); }
 .wz-route-disclosure > .wz-disclosure-body { padding: 0 10px 14px; font-size: 14px; line-height: 20px; }
-.wz-tree, .wz-tree ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.wz-tree ol { margin: 2px 0 6px 14px; padding-left: 8px; border-left: 2px solid var(--wz-n-200); }
-.wz-tree ol[hidden] { display: none; }
+.wz-tree, .wz-tree :is(.wz-route-part, .wz-route-group) > ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+/* only the lists of the route: in the document layout, the card of the question is in the tree */
+.wz-tree :is(.wz-route-part, .wz-route-group) > ol { margin: 2px 0 6px 14px; padding-left: 8px; border-left: 2px solid var(--wz-n-200); }
+.wz-tree :is(.wz-route-part, .wz-route-group) > ol[hidden] { display: none; }
 .wz-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; width: 100%; min-height: 32px; padding: 5px 6px; border: 0; border-radius: var(--wz-r-ctl); background: none; text-align: left; color: var(--wz-navy-500); font-size: 14px; line-height: 20px; }
 button.wz-row:hover { background: var(--wz-sky-50); }
 .wz-row-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
@@ -480,7 +483,7 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-row:focus-within { background: var(--wz-sky-50); }
 .wz-row-head:focus-within { background: var(--wz-sand); }
 /* the rows of an outline are not rows of a table */
-.wz-tree .wz-row { align-items: start; gap: 8px; padding: 5px 6px; }
+.wz-tree .wz-route-line > .wz-row, .wz-tree :is(.wz-route-part, .wz-route-group) > .wz-row { align-items: start; gap: 8px; padding: 5px 6px; }
 
 /* what was entered on the earlier steps */
 .wz-sofar { margin-top: 16px; padding: 16px 16px 8px; border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); }
@@ -602,7 +605,59 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 
 @media (prefers-reduced-motion: reduce) { .wz * { transition: none !important; } }
 
-/* ------------------------------------------------------------ print */
+/* ------------------------------------------------------------ look.layout: the tools of the header */
+.wz-top-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; }
+.wz-top-tools:empty { display: none; }
+.wz-route-btn .wz-route-btn-count { color: var(--wz-n-600); font-weight: 400; }
+.wz-route-btn .wz-route-btn-count::before { content: "·"; margin-right: 6px; }
+@media (max-width: 479px) { .wz-route-btn .wz-route-btn-count { display: none; } }
+
+/* ------------------------------------------------------------ look.layout: focus */
+/* one question, large, in the middle. The route is in a dialog at the side (layout.ts). */
+.wz-drawer { position: fixed; inset: 0 auto 0 0; width: min(400px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--wz-ink); font: 16px/24px var(--wz-font); overflow: visible; }
+.wz-drawer::backdrop { background: rgba(0, 25, 40, 0.45); }
+.wz-drawer-box { height: 100%; display: flex; flex-direction: column; background: var(--wz-paper); box-shadow: 0 2px 4px rgba(0, 55, 85, 0.08), 0 10px 28px rgba(0, 55, 85, 0.18); }
+.wz-drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 8px 10px 20px; border-bottom: 1px solid var(--wz-n-200); }
+.wz-drawer-title { display: flex; flex-direction: column; padding-top: 6px; font-size: 16px; line-height: 22px; font-weight: 700; color: var(--wz-navy-500); }
+.wz-drawer-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 10px 10px 24px; font-size: 14px; line-height: 20px; }
+.wz-layout-focus .wz-main { padding-top: 2vh; }
+.wz-layout-focus .wz-title { font-size: 28px; line-height: 36px; }
+@media (min-width: 600px) {
+  .wz-layout-focus .wz-title { font-size: 34px; line-height: 42px; }
+  .wz-layout-focus .wz-card-body { padding: 40px 40px 32px; gap: 28px; }
+}
+.wz-layout-focus .wz-display-list .wz-option { min-height: 64px; }
+.wz-layout-focus :is(.wz-display-list, .wz-display-cards) .wz-option-label { font-size: 18px; line-height: 26px; }
+.wz-layout-focus .wz-input { min-height: 48px; font-size: 17px; }
+.wz-layout-focus .wz-actions .wz-btn { min-height: 48px; }
+
+/* ------------------------------------------------------------ look.layout: document */
+/* all parts in the page: a part that is done is one line, and the part where the user is holds the card */
+.wz-doc { display: flex; flex-direction: column; gap: 8px; }
+.wz-doc-steps { list-style: none; margin: 0; padding: 0; }
+.wz-doc-row { min-height: 48px; padding: 12px 16px; border-radius: var(--wz-r-card); grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.wz-doc-row .wz-row-label { font-size: 16px; line-height: 22px; }
+.wz-doc-row .wz-row-sub { font-size: 14px; line-height: 20px; }
+.wz-doc-row > .wz-mk { margin-top: 3px; }
+.wz-doc-step.is-done > .wz-doc-row { background: var(--wz-paper); box-shadow: var(--wz-shadow); }
+.wz-doc-step.is-done > .wz-doc-row:hover { background: var(--wz-sky-50); }
+.wz-doc-step.is-later > .wz-doc-row { padding-top: 8px; padding-bottom: 8px; min-height: 40px; }
+.wz-doc-change { align-self: center; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--wz-accent-text); }
+.wz-doc-here { margin: 4px 0; }
+/* guided: the parts of the route */
+.wz-doc-tree { gap: 8px; }
+.wz-doc-tree > .wz-route-part { padding: 6px 8px; border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); }
+.wz-doc-tree > .wz-route-part:is(.is-later, .is-skipped) { background: transparent; box-shadow: none; }
+.wz-doc-tree > .wz-route-part > .wz-row { min-height: 40px; padding: 8px; font-size: 16px; line-height: 22px; }
+.wz-doc-tree > .wz-route-part > .wz-row > .wz-mk { margin-top: 3px; }
+.wz-doc-tree > .wz-route-part.is-now { padding-bottom: 10px; }
+.wz-doc-tree .wz-doc-here > .wz-card { box-shadow: none; border: 1px solid var(--wz-sky-100); }
+.wz-doc-tree .wz-doc-here > .wz-card > .wz-card-body { padding: 20px; gap: 20px; }
+@media (max-width: 599px) {
+  /* a narrow screen: the lists of the part where the user is do not move to the right, so the card keeps its width */
+  .wz-doc-tree .is-now > ol { margin-left: 0; padding-left: 0; border-left: 0; }
+}
+
 /* ------------------------------------------------------------ look: theme and density (theme.ts gives the values of a sidecar) */
 .wz-surface-white { --wz-page: var(--wz-paper); }
 @media screen {
@@ -640,11 +695,13 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
   .wz-help-panel { position: static; max-height: none; overflow: visible; box-shadow: none; border: 1px solid var(--wz-n-300); margin-top: 12pt; }
   .wz-tip-btn, .wz-tip-slot, .wz-link-copy, .wz-link-status { display: none !important; }
   .wz-term { text-decoration: none; }
+  .wz-route-btn, .wz-doc-change, .wz-drawer { display: none !important; }
+  .wz-doc-step.is-done > .wz-doc-row, .wz-doc-tree > .wz-route-part { box-shadow: none; border: 1px solid var(--wz-n-300); }
   .wz-actions, .wz-restart, .wz-export, .wz-link, .wz-export + .wz-actions, .wz-icon-chevron, .wz-stepper, .wz-result-bar, .wz-sofar { display: none !important; }
   .wz-result .wz-card-body > .wz-h3:last-of-type { display: none; }
   .wz .wz-disclosure-body[hidden] { display: flex !important; }
   .wz .wz-route-disclosure > .wz-disclosure-body[hidden] { display: block !important; }
-  .wz .wz-tree ol[hidden] { display: flex !important; }
+  .wz .wz-tree :is(.wz-route-part, .wz-route-group) > ol[hidden] { display: flex !important; }
   .wz-disclosure-button { min-height: 0; padding-top: 8pt !important; padding-bottom: 4pt !important; color: var(--wz-navy-500); }
   .wz-design, .wz-rule, .wz-stat, .wz-v-table tr, .wz-gate, .wz-route-line { break-inside: avoid; }
   .wz-title { font-size: 18pt; line-height: 1.25; }

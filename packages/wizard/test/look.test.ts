@@ -34,6 +34,38 @@ describe('the key look', () => {
 
   it('must be a map, and warns about a key that it does not know', () => {
     expect(issues(form('tips')).map((i) => i.split(':')[0])).toEqual(['error look']);
-    expect(issues(guided({ help: 'tips', layout: 'focus' }))).toEqual([expect.stringMatching(/^warning look\.layout: /)]);
+    expect(issues(guided({ help: 'tips', shape: 'round' }))).toEqual([expect.stringMatching(/^warning look\.shape: /)]);
+  });
+});
+
+describe('the key look.layout', () => {
+  it('accepts each layout in both modes', () => {
+    for (const layout of ['card', 'focus', 'document']) {
+      expect(issues(guided({ layout })), layout).toEqual([]);
+      expect(issues(form({ layout })), layout).toEqual([]);
+    }
+  });
+
+  it('refuses another layout, also the conversation of a later version', () => {
+    expect(issues(guided({ layout: 'conversation' }))).toEqual(['error look.layout: "conversation" is not a layout. Use card, focus, document.']);
+    expect(issues(form({ layout: 3 })).map((i) => i.split(':')[0])).toEqual(['error look.layout']);
+  });
+
+  it('warns that the help panel needs the card layout', () => {
+    expect(issues(guided({ layout: 'card', help: 'panel' }))).toEqual([]);
+    for (const layout of ['focus', 'document']) {
+      expect(issues(guided({ layout, help: 'panel' }))).toEqual([`warning look.help: The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`]);
+    }
+  });
+
+  it('warns that the document layout has no use for navigation.style', () => {
+    const data = parse(REPORT_YAML);
+    data.look = { layout: 'document' };
+    data.navigation = { style: 'outline', progress: 'answers' };
+    const r = validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api);
+    expect(issues(r)).toEqual(['warning navigation.style: The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.']);
+    // progress still counts: it is the line above the title of the question
+    data.navigation = { progress: 'answers' };
+    expect(issues(validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api))).toEqual([]);
   });
 });

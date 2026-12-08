@@ -7,10 +7,12 @@ import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blo
 import { exportActions } from './export-ui';
 import { fillWords } from './format';
 import { pageTexts } from './glossary';
+import { routeButton } from './layout';
 import { routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
 import type { GuidedWizard, Option } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
+import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { labelsOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
@@ -39,7 +41,10 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const T = pageTexts(s, L);
   const style = s.navigation?.style ?? 'outline';
   const progress = s.navigation?.progress ?? 'parts';
-  const helpPlace = s.look?.help ?? 'inline';
+  // look.layout: card (the route at the side), focus (the route behind a button) or document (the route is the page)
+  const layout = layoutOf(s.look);
+  // The help panel is for the card layout. In the other layouts the help is in the page, as with `inline`.
+  const helpPlace = layout !== 'card' && s.look?.help === 'panel' ? 'inline' : s.look?.help ?? 'inline';
   // The help panel needs a wide screen. On a narrow one the help is in the page, as with `inline`.
   const wide = helpPlace === 'panel' ? window.matchMedia?.('(min-width: 1280px)') ?? null : null;
   // Without a way to know the width (no matchMedia), the page has the help inline too.
@@ -66,22 +71,30 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const draw = () => {
     T.reset();
     const outline = wizard.fatal ? null : routeOutline(wizard);
-    const page = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
-    const rail = outline && style === 'outline' ? routeRail(outline) : null;
+    const card = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
+    // document: the parts of the route are the page, and the question is in its part
+    const page = outline && layout === 'document' ? documentPage(outline, card) : card;
+    const rail = outline && style === 'outline' && layout === 'card' ? routeRail(outline) : null;
     const panel = page.classList.contains('wz-with-panel');
-    root.replaceChildren(header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
+    root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
     if (!first) root.querySelector<HTMLElement>(notice ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
 
   // ---------------------------------------------------------------- header
 
-  const header = () =>
+  const header = (outline: RouteOutline | null) =>
     h(
       'header',
       { class: 'wz-top' },
       h('div', { class: 'wz-top-text' }, logoNode(s.look, options.images), h('h1', { class: 'wz-app-title' }, s.presentation.title), h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, s.presentation.disclaimer))),
-      wizard.cursor > 0 && h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => act(() => wizard.restart()) }, icon('restart'), L.restart),
+      h(
+        'div',
+        { class: 'wz-top-tools' },
+        // focus: the route is behind a button
+        outline && layout === 'focus' && style === 'outline' ? routeButton({ label: routeTitle(), count: answerCount(outline), close: L.close, content: () => routeTree(outline) }) : null,
+        wizard.cursor > 0 && h('button', { type: 'button', class: 'wz-btn wz-btn-ghost wz-restart', 'data-action': 'restart', onClick: () => act(() => wizard.restart()) }, icon('restart'), L.restart),
+      ),
     );
 
   const footer = (...right: (Node | null | false)[]) =>
@@ -171,10 +184,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         'div',
         { class: 'wz-card-body' },
         head,
-        help,
+        // focus: the question and its answers first. The help is with the details, under the answers.
+        layout === 'focus' ? null : help,
         answer,
         // 4. Details and evidence
-        details(v),
+        layout === 'focus' ? details(v, help) : details(v),
         v.control === 'single' && v.display !== 'dropdown' ? footer() : null,
       ),
     ]);
@@ -286,12 +300,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('div', null, list, footer(confirm));
   };
 
-  /** What to consider, an example, the evidence: under the choices, or in the help panel. */
-  const detailsBody = (v: QuestionView) => {
-    if (!v.consider.length && !v.example && !v.evidence && !v.recovery) return null;
+  /** What to consider, an example, the evidence: under the choices, or in the help panel. `before`: the help of the focus layout. */
+  const detailsBody = (v: QuestionView, before: (Node | null | false)[] = []) => {
+    const help = before.filter((n): n is Node => !!n);
+    if (!help.length && !v.consider.length && !v.example && !v.evidence && !v.recovery) return null;
     return h(
       'div',
       null,
+      help,
       v.consider.length ? [h('h4', { class: 'wz-h4' }, L.consider), h('ul', { class: 'wz-list' }, v.consider.map((c) => h('li', null, T.line(c))))] : null,
       v.example ? [h('h4', { class: 'wz-h4' }, L.example), T.block('p', null, v.example)] : null,
       v.evidence ? [h('h4', { class: 'wz-h4' }, L.evidence), T.block('p', null, v.evidence)] : null,
@@ -299,8 +315,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     );
   };
 
-  const details = (v: QuestionView) => {
-    const body = detailsBody(v);
+  const details = (v: QuestionView, before: (Node | null | false)[] = []) => {
+    const body = detailsBody(v, before);
     if (!body) return null;
     return disclosure(s.presentation.helpDisclosure, body, { open: open.help, class: 'wz-details', onToggle: (o) => (open.help = o) });
   };
@@ -445,6 +461,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       l.answer && stateText ? h('span', { class: 'wz-sr' }, ` (${stateText})`) : null,
       l.state === 'kept' && L.kept ? h('span', { class: 'wz-tag' }, L.kept) : null,
     ];
+    if (l.state === 'now' && docCard) {
+      const card = docCard;
+      docCard = null;
+      return h('li', { ...attrs, class: `${attrs.class} wz-doc-here` }, card);
+    }
     const parts = [mark(l.state, l.gate?.state), rowText(l.label, sub), l.state === 'now' ? nowTag() : null];
     if (l.index === null || l.state === 'now') return h('li', attrs, h('div', { class: 'wz-row', 'aria-current': l.state === 'now' ? 'step' : null }, parts));
     const index = l.index;
@@ -455,10 +476,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const groupItem = (g: OutlineGroup) => {
     // A design with a check that it cannot meet has the mark of a failed check.
     const failed = g.lines.some((l) => l.gate?.state === 'failed') ? ('failed' as const) : undefined;
-    const row = h('button', { type: 'button', class: 'wz-row' }, mark(g.state, failed, true), rowText(g.label, [g.status]), h('span', { class: 'wz-row-end' }, g.answers ? String(g.answers) : ''));
+    const attrs = { class: `wz-route-group is-${g.state}`, 'data-group': g.id, 'data-state': failed ?? null };
+    const parts = [mark(g.state, failed, true), rowText(g.label, [g.status]), h('span', { class: 'wz-row-end' }, g.answers ? String(g.answers) : '')];
+    // document: the design of the question on the page is always open, as its card is in it
+    if (layout === 'document' && g.state === 'now') return h('li', attrs, h('div', { class: 'wz-row' }, parts), h('ol', null, g.lines.map(lineItem)));
+    const row = h('button', { type: 'button', class: 'wz-row' }, parts);
     const list = h('ol', null, g.lines.map(lineItem));
     toggle(row, list, openGroups.get(g.id) ?? g.state === 'now', (o) => openGroups.set(g.id, o));
-    return h('li', { class: `wz-route-group is-${g.state}`, 'data-group': g.id, 'data-state': failed ?? null }, row, list);
+    return h('li', attrs, row, list);
   };
 
   /** What a closed part holds, in one line: "Schedule: Yes · Readers: External". */
@@ -476,23 +501,45 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     }
     const isOpen = openParts.get(p.title) ?? p.state === 'now';
     const sub = h('span', { class: 'wz-row-summary' }, summary(p));
-    const row = h('button', { type: 'button', class: 'wz-row', 'aria-current': p.state === 'now' ? 'step' : null }, mark(p.state), rowText(p.title, [sub]), end);
     const list = h(
       'ol',
       null,
       p.items.map((it) => (it.kind === 'group' ? groupItem(it.group) : lineItem(it.line))),
       p.moreCanFollow && L.moreCanFollow ? h('li', { class: 'wz-route-line is-maybe' }, h('div', { class: 'wz-row' }, mark('later'), rowText(L.moreCanFollow, []))) : null,
     );
+    // document: the part of the question on the page is always open, as its card is in it
+    if (layout === 'document' && p.state === 'now') return h('li', attrs, h('div', { class: 'wz-row', 'aria-current': 'step' }, mark(p.state), rowText(p.title, []), end), list);
+    const row = h('button', { type: 'button', class: 'wz-row', 'aria-current': p.state === 'now' ? 'step' : null }, mark(p.state), rowText(p.title, [sub]), end);
     toggle(row, list, isOpen, (o) => openParts.set(p.title, o));
     return h('li', attrs, row, list);
   };
 
+  const routeTitle = () => (wizard.atResult ? s.trace?.resultTitle ?? L.route : s.trace?.inProgressTitle ?? L.route);
+  const answerCount = (o: RouteOutline) => (o.answers === 1 ? L.oneAnswer : fillWords(L.answerCount, { count: o.answers }));
+  /** The parts of the route with their lines. */
+  const routeTree = (o: RouteOutline) => h('div', { class: 'wz-route-body' }, h('ol', { class: 'wz-tree' }, o.parts.map(partItem)), s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null);
+
   const routeRail = (o: RouteOutline) => {
-    const title = wizard.atResult ? s.trace?.resultTitle ?? L.route : s.trace?.inProgressTitle ?? L.route;
-    const count = o.answers === 1 ? L.oneAnswer : fillWords(L.answerCount, { count: o.answers });
-    const body = h('div', null, h('ol', { class: 'wz-tree' }, o.parts.map(partItem)), s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null);
-    const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, count));
-    return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, body, { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
+    const title = routeTitle();
+    const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, answerCount(o)));
+    return h('nav', { class: 'wz-route', 'aria-label': title }, disclosure(head, routeTree(o), { open: open.route, class: 'wz-route-disclosure', onToggle: (v) => (open.route = v) }));
+  };
+
+  /** The card that the line of the question on the page holds, in the document layout. */
+  let docCard: HTMLElement | null = null;
+
+  /**
+   * The document layout: the parts of the route, one below the other, in the page. A part that is done is one
+   * line, and opens on a click. The part of the question is open, and its line of the question holds the card.
+   * The result comes after the last part.
+   */
+  const documentPage = (o: RouteOutline, card: HTMLElement) => {
+    docCard = wizard.atResult ? null : card;
+    const tree = h('ol', { class: 'wz-tree wz-doc-tree' }, o.parts.map(partItem));
+    // the card is in its line; when the route has no line for it, it comes after the parts
+    const rest = docCard || wizard.atResult ? card : null;
+    docCard = null;
+    return h('div', { class: 'wz-doc' }, h('div', { class: 'wz-doc-parts' }, tree, s.trace?.boundary && wizard.atResult ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null), rest);
   };
 
   // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,

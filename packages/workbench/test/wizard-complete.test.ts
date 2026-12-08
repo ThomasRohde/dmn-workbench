@@ -97,6 +97,8 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer('steps:\n  - input: Applicant\n    fields:\n      age: {label: Age, widget: |')).toEqual(['radio', 'select', 'toggle', 'textarea', 'number', 'text', 'date']);
     expect(offer('results:\n  default: {tone: |')).toEqual(['positive', 'caution', 'negative', 'neutral']);
     expect(offer('record:\n  sections: [result, |')).toEqual(['reasons', 'inputs', 'problems']);
+    expect(offer('look:\n  layout: |')).toEqual(['card', 'focus', 'document']);
+    expect(offer('look:\n  |')).toEqual(['layout', 'help', 'density', 'theme', 'logo']);
   });
 
   it('offers what is found in the FEEL text of a guided model', () => {

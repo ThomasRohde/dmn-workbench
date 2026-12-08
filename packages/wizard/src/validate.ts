@@ -24,7 +24,7 @@ import { buildFormPlan, fieldNames, ownerOf, sectionFieldOf, type FormField, typ
 import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
-import { DENSITIES, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
+import { DENSITIES, LAYOUTS, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
 import { CHOICE_DISPLAYS, displayMisfit } from './choices';
 import { ICON_NAMES, isIconName } from './icons';
 import { imageNameProblem, isImageFile } from './images';
@@ -392,14 +392,22 @@ function guidedShape(d: Obj, c: Check) {
 
 const HELP_PLACES = ['inline', 'tips', 'panel'];
 
-/** The key `look`: how the page looks. For now only `help`: where the help of a question or a field goes. */
+/** The key `look`: how the page looks: the layout, where the help goes, the density, the theme and the logo. */
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['help', 'density', 'theme', 'logo'], 'look');
+  c.unknownKeys(look, ['layout', 'help', 'density', 'theme', 'logo'], 'look');
+  const layout = c.text(look, 'layout', 'look', false);
+  if (layout && !(LAYOUTS as readonly string[]).includes(layout)) c.error('look.layout', `"${layout}" is not a layout. Use ${LAYOUTS.join(', ')}.`);
   const help = c.text(look, 'help', 'look', false);
   if (help && !HELP_PLACES.includes(help)) c.error('look.help', `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === 'panel' && !guided) c.warn('look.help', 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
+  else if (help === 'panel' && (layout === 'focus' || layout === 'document')) c.warn('look.help', `The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`);
+  // the document layout shows all the parts in the page: there is no route to show or to hide
+  const nav = d.navigation;
+  if (layout === 'document' && nav && typeof nav === 'object' && !Array.isArray(nav) && has(nav as Obj, 'style')) {
+    c.warn('navigation.style', 'The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.');
+  }
   const density = c.text(look, 'density', 'look', false);
   if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);
   themeShape(look, c);

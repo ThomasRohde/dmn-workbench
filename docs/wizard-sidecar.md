@@ -1074,6 +1074,30 @@ look:
 
 The built file has no style text that it makes while it runs: the page puts the colours, the corners and the font as CSS variables on the wizard when it starts, which the content security policy of the file allows. The page behind the wizard (`html` and `body`) follows the surface and the mode in the style of the file.
 
+## The layout: `look.layout`
+
+The key `look.layout` sets how the page is laid out. The questions, the answers, the record and the Submit message are the same in each layout.
+
+```yaml
+look:
+  layout: focus   # card (default) | focus | document
+```
+
+| Value | Guided mode | Form mode | For |
+|---|---|---|---|
+| `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the step bar, or the outline at the left (`navigation.style`), and "Your answers so far" under the card. | Most wizards. |
+| `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. No step bar and no "Your answers so far": the button in the header opens the outline of the steps. | Phones, tablets and kiosks. |
+| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page. A step that is done is one line with what was entered, and "Change" goes back to it. The step where the user is holds the card. The steps that follow are a line each. | Forms that people print, or read from top to bottom. |
+
+Rules:
+
+- `navigation.style: none` takes the route button away in the focus layout.
+- The document layout shows all parts in the page, so `navigation.style` has no effect there. The check gives a warning when it is set. `navigation.progress` still sets the line above the title.
+- The help panel (`look.help: panel`) is only for the card layout. With `focus` or `document`, the check gives a warning, and the help is in the page, as with `inline`.
+- The dialog of the route is a `<dialog>` element: Escape closes it, and the focus goes back to the button. A sandboxed frame allows it (it is not one of the dialogs that need `allow-modals`).
+- A printed page has no buttons. In the document layout the parts that are done print as lines, with their answers in short.
+- `conversation` (a log, as in a chat) comes in a later version. Now it is an error.
+
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.

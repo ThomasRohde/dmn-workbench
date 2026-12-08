@@ -25,6 +25,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   The files are next to the sidecar (PNG, SVG, JPEG, WebP or GIF, at most 512 KB each and 2 MB together).
   The build checks that the content fits the extension, refuses a link out of the folder, and puts each
   file into the HTML file, so the wizard still needs no network. The compiler has a new input `images`.
+- **Layouts**: the new key `look.layout` sets `card` (default), `focus` or `document`. `focus` shows one
+  question or step, large, in the middle, with the route behind a button in the header (a dialog; Escape
+  closes it): for phones and kiosks. `document` shows all parts on one long page: a part that is done is
+  one line, and a click goes back to it; the question card is in its part: for forms that people print.
+
+### Fixed
+
+- A choice label such as "Self-employed" no longer breaks inside the word on a narrow screen.
 
 ## [1.9.0] - 2026-12-08
 

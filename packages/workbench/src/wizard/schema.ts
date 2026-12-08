@@ -124,6 +124,9 @@ const glossary: KeyNode = {
 /** The key `look`: how the page looks. */
 const look = (guided: boolean): KeyNode =>
   map('How the page looks. All keys are optional.', {
+    layout: guided
+      ? text('How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). The help panel (help: panel) is only for card.', { values: ['card', 'focus', 'document'] })
+      : text('How the page is laid out. card (default): a card, with the step bar or the outline. focus: one step, large, in the middle; the outline of the steps is behind a button in the header (for phones and kiosks). document: all steps on one long page; a step that is done is one line with what was entered, and a click goes back to it (for forms that people print).', { values: ['card', 'focus', 'document'] }),
     help: guided
       ? text('Where the help of a question goes. inline (default): in the card. tips: "Why we ask" and its source go into the "?" tip of the title. panel: "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card on a screen of 1280 pixels or more; a narrower screen shows them as inline.', { values: ['inline', 'tips', 'panel'] })
       : text('Where the help of a field goes. inline (default): under the field. tips: the help text of a field, a group or a list goes into its "?" tip; a format hint stays under the field.', { values: ['inline', 'tips'] }),
