@@ -15,7 +15,7 @@ import * as engine from '../engine';
 import * as api from '../api';
 import {
   useStore, getState, setState, checkWizard, editSidecar, createSidecar, jumpToSidecar, buildWizardFile, saveWizardRun, undo, redo, toast, openAsk, openFocus, openTypes, currentCase, isDirty,
-  type State, type WizardCheck,
+  setWizardPlace, wizardShown, type State, type WizardCheck,
 } from '../store';
 import { createSidecarEditor, type SidecarEditor } from '../sidecar-editor';
 import { helpAt, looseData, suggestionsAt, type KeyHelp } from '../wizard/complete';
@@ -128,8 +128,11 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
 
 function Editor({ text, problems, links, positions, onCursor, onMenu, marks, hidden }: {
   text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions'];
-  /** The cursor moved. `byUser`: the editor has the focus, so the user moved it. */
-  onCursor: (pos: number, byUser: boolean) => void;
+  /**
+   * The cursor moved. `byUser`: the editor has the focus, so the user moved it. `replaced`: a change from outside
+   * (a proposal, the Look tab) set the text, so the cursor is no longer at the place that the user chose.
+   */
+  onCursor: (pos: number, byUser: boolean, replaced: boolean) => void;
   /** A right click in the text: true when the view opened its menu. */
   onMenu: (pos: number, at: { x: number; y: number }) => boolean;
   /** The lines of the parts picked in the preview. `scroll` changes when the editor must show the first one. */
@@ -144,7 +147,7 @@ function Editor({ text, problems, links, positions, onCursor, onMenu, marks, hid
     const e = createSidecarEditor({
       parent: host.current!, doc: text, readOnly: chatHost.readOnlyCompanions,
       onChange: value => editSidecar(value),
-      onCursor: pos => onCursor(pos, !!editor.current?.view.hasFocus),
+      onCursor: (pos, replaced) => onCursor(pos, !!editor.current?.view.hasFocus, replaced),
       onContextMenu: (pos, ev) => onMenu(pos, { x: ev.clientX, y: ev.clientY }),
       suggest: (doc, pos) => suggestionsAt(doc, pos, model()),
       help: (doc, pos) => helpAt(doc, pos),
@@ -535,13 +538,17 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const previewRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const ui = useUi();
-  useEffect(() => { setPicks([]); setSample(null); setAway(null); }, [filePath]);
+  // another model: no picks, and no cursor of the old sidecar (the assistant must not get a key of the old text)
+  useEffect(() => { setPicks([]); setSample(null); setAway(null); setFollowAt(null); }, [filePath]);
 
   /** Where the tool bar goes: above the last picked part that the page shows, or below it when there is no room above. None when the parts are out of view. */
   const placeBar = () => {
     const frame = preview.frame, el = preview.frameEl, sec = previewRef.current, list = picksRef.current;
     if (!frame || !el || !sec || !list.length) { setBarAt(null); return; }
     const f = el.getBoundingClientRect(), r = sec.getBoundingClientRect();
+    // a new draw can change the words of a picked part (an edit of the sidecar): keep the text that the page shows now
+    const fresh = list.map(p => { const now = p.path ? frame.textAt(p.path) : null; return now !== null && now !== p.text ? { ...p, text: now } : p; });
+    if (fresh.some((p, i) => p !== list[i])) setPicks(fresh);
     const boxes = list.map(p => (p.path ? frame.boxOf(p.path) : p.box)).filter((b): b is Box => !!b);
     if (!boxes.length) {
       // the page changed and does not show the parts any more
@@ -751,6 +758,45 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   }, [preview, settled]);
   const page = form ? (!form.started ? 'the first screen' : form.atResult ? 'the result' : `step ${form.cursor + 1} of ${form.plan.steps.length}, “${form.step?.title ?? ''}”`) : guided ? (guided.atResult ? 'the result' : `question “${guided.current?.result.question?.key ?? ''}”`) : '';
 
+  // The assistant reads what the view shows and what the user picked (get_selection, and the context of a chat host).
+  const cursorKey = useMemo(() => {
+    if (!followAt || s.sidecar === null || proposedSidecar) return null;
+    const at = pathAt(s.sidecar, followAt.pos);
+    return at && at.length ? pathText(at) : null;
+  }, [followAt, s.sidecar, proposedSidecar]);
+  useEffect(() => {
+    setWizardPlace({ page: page || 'no page (the preview has a problem)', parts: picks.map(p => ({ path: p.path, text: p.text })), route: picks.length ? routeText() : [], cursor: cursorKey });
+  }, [page, picks, cursorKey, preview]);
+  useEffect(() => () => setWizardPlace(null), []);
+
+  /**
+   * The assistant asked to show a key (select {sidecarPath}). When the page shows it, the preview picks it, as a
+   * click of the user does; else the text shows the key and a note offers to go there. The answers and the page stay.
+   */
+  const shownAt = useRef(0);
+  useEffect(() => {
+    const ask = s.wizardShow, frame = preview.frame;
+    if (!ask || ask.at === shownAt.current || !frame || s.sidecar === null) return;
+    // in a narrow view a hidden preview has no layout, so no part shows: show the preview first, then look again
+    if (narrow && pane !== 'preview') { setPane('preview'); return; }
+    shownAt.current = ask.at;
+    const fits = frame.here(ask.path, true);
+    frame.here(null);
+    const part = fits ? frame.pick([ask.path]) : null;
+    if (part) {
+      setPicks([{ path: ask.path, text: part.text, box: part.box }]);
+      setPickScroll(n => n + 1);
+      setAway(null);
+    } else {
+      setPicks([]);
+      showSidecarPath(ask.path);
+      const hidden = frame.hidden(ask.path);
+      const place = hidden ? null : placeOf(ask.path, guided, form);
+      setAway(hidden ? { path: ask.path, place: null, hidden: true } : place ? { path: ask.path, place } : null);
+    }
+    wizardShown(ask.at, part ? true : frame.hidden(ask.path) ? 'hidden' : false);
+  }, [s.wizardShow, preview.frame, pane]);
+
   const testCase = currentCase(s);
   // The wizard has its own button "Use example values", on the first screen and on each step: the
   // example is the selected test case. That button is the one way to fill in test case values.
@@ -797,7 +843,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           <button class="btn sm" data-back-to-mine onClick={backToMine}>Back to my answers</button>
         </p>
       )}
-      {away && follow && (!sample || away.hidden) && (
+      {away && (!sample || away.hidden) && (
         <p class="wv-away small" role="status" data-cursor-away>
           {away.hidden
             ? <span>The cursor is on <span class="mono">{away.path}</span>. A condition (showIf) hides it on this page now.</span>
@@ -868,7 +914,12 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
         ) : (
           <>
             <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions}
-              onCursor={(pos, byUser) => { setCursor(pos); if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 })); }}
+              onCursor={(pos, byUser, replaced) => {
+                setCursor(pos);
+                // a change from outside moves the text under the cursor: the assistant gets no cursor until the user puts it again
+                if (replaced) setFollowAt(null);
+                else if (byUser) setFollowAt(was => ({ pos, n: (was?.n ?? 0) + 1 }));
+              }}
               onMenu={(pos, at) => menuRef.current(pos, at)} marks={{ ranges: lineMarks, scroll: pickScroll }} hidden={sideTab === 'look'} />
             {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
           </>

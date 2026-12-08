@@ -22,8 +22,8 @@ export interface SidecarEditorOptions {
   doc: string;
   readOnly?: boolean;
   onChange(text: string): void;
-  /** The cursor moved (also by typing). */
-  onCursor?(pos: number): void;
+  /** The cursor moved (also by typing). `replaced`: the text was set from outside (`setDoc`), so the cursor is not where the user put it. */
+  onCursor?(pos: number, replaced: boolean): void;
   /** A right click in the text, at `pos`. True when the caller opened its own menu. Shift and a right click give the menu of the browser. */
   onContextMenu?(pos: number, event: MouseEvent): boolean;
   suggest(text: string, pos: number): Suggestions | null;
@@ -178,8 +178,9 @@ export function createSidecarEditor(opts: SidecarEditorOptions): SidecarEditor {
       },
     }),
     EditorView.updateListener.of(u => {
-      if (u.docChanged && !u.transactions.some(tr => tr.annotation(external))) opts.onChange(u.state.doc.toString());
-      if (u.selectionSet || u.docChanged || u.focusChanged) opts.onCursor?.(u.state.selection.main.head);
+      const replaced = u.docChanged && u.transactions.some(tr => tr.annotation(external));
+      if (u.docChanged && !replaced) opts.onChange(u.state.doc.toString());
+      if (u.selectionSet || u.docChanged || u.focusChanged) opts.onCursor?.(u.state.selection.main.head, replaced);
     }),
   ];
   const view = new EditorView({ parent: opts.parent, state: EditorState.create({ doc: opts.doc, extensions }) });

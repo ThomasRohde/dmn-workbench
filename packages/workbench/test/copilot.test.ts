@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
-import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, type State } from '../src/store';
+import { buildSnapshot, evaluateAll, getState, setState, handleAgentRequest, propose, pickProposal, acceptProposal, rejectProposal, wizardContextText, wizardShown, type State } from '../src/store';
 import { contextText } from '../src/ask';
 import { onTileAsk, setActiveTile, setTiles, viewInUse } from '../src/tiles';
 import { saveWizardRun } from '../src/store';
@@ -33,6 +33,19 @@ function load(name: string, withSidecar = false): State {
   setState({
     ready: false, model, tests, filePath: `models/${name}.dmn`, sidecar: withSidecar ? sample(name + '.wizard.yaml') : null, ...evaluateAll(model, tests),
     selectedId: null, selectedIds: [], selectedLink: null, caseIndex: 0, view: 'split', showTypes: false, proposal: null, proposalOptions: [], asks: [], undo: [], redo: [], rev: 0, savedRev: 0,
+    wizardPlace: null, wizardShow: null,
+  });
+  return getState();
+}
+/** The PSD2 example: a long guided sidecar (more than 700 lines). */
+function loadPsd2(): State {
+  const file = (ext: string) => readFileSync(resolve(here, '../../../examples/psd2-sca-exemptions/psd2-sca-exemptions' + ext), 'utf8').replace(/\r\n/g, '\n');
+  const model = engine.parseDmn(file('.dmn')).model!;
+  const tests = parseTests(file('.tests.yaml')).doc;
+  setState({
+    ready: false, model, tests, filePath: 'models/psd2-sca-exemptions.dmn', sidecar: file('.wizard.yaml'), ...evaluateAll(model, tests),
+    selectedId: null, selectedIds: [], selectedLink: null, caseIndex: 0, view: 'split', showTypes: false, proposal: null, proposalOptions: [], asks: [], undo: [], redo: [], rev: 0, savedRev: 0,
+    wizardPlace: null, wizardShow: null,
   });
   return getState();
 }
@@ -211,7 +224,10 @@ describe('the request text of an action', () => {
     expect(text).toContain('One part of the wizard: Title of the wizard');
     expect(text).toMatch(/ {3}Sidecar path: presentation\.title, lines? \d+/);
     expect(text).toMatch(/ {3} +\d+ {2}(presentation:| {2}title: .+)/);
-    expect(text).toContain('```yaml');
+    // the request has the lines of its part: the sidecar comes as a map of its keys, not as the whole text
+    expect(text).not.toContain('```yaml');
+    expect(text).toMatch(/The sidecar \(loan-pre-approval\.wizard\.yaml\) has \d+ lines\. Its keys, with their lines/);
+    expect(text).toMatch(/\n {2}presentation\.title: line \d+\n/);
     expect(text).toContain('How to work on the wizard:');
     const fromModel = prompt(s, 'improve-wording', { place: 'wizardPart', part: 'Label of age', source: 'field “age” of tApplicant' });
     expect(fromModel).toContain('It comes from the model: field “age” of tApplicant');
@@ -394,6 +410,98 @@ describe('the read actions for the agent', () => {
     expect(cases.cases.length).toBe(1);
     expect(cases.cases[0].inputs).toEqual(s.tests.cases[0].inputs);
     expect(agentExtras(s, 'something_else', {}, tools)).toBeUndefined();
+  });
+});
+
+describe('the selection of the Wizard view for the assistant', () => {
+  const ask = (action: string, input: Record<string, unknown> = {}) => handleAgentRequest({ id: 't', action, input }) as Promise<any>;
+  it('a long sidecar goes into a request as a map of its keys, with the lines of the picked parts', () => {
+    const s = loadPsd2();
+    const plain = contextText(s, { wizard: true });
+    expect(plain).not.toContain('```yaml');
+    expect(plain).not.toContain('cut here');
+    expect(plain).toMatch(/has \d{3} lines\. Its keys, with their lines/);
+    expect(plain).toContain('  questions.amount-contactless: lines 371-');
+    setState({ wizardPlace: { page: 'question “amount-contactless”', parts: [{ path: 'questions.amount-contactless.title', text: 'What is the amount of the contactless payment?' }], route: ['Action: Payment', 'Then the question “amount-contactless”.'], cursor: 'questions.amount-contactless.help' } });
+    const picked = contextText(getState(), { wizard: true });
+    expect(picked).toContain('Picked in the preview (on question “amount-contactless”):');
+    expect(picked).toContain('“What is the amount of the contactless payment?” (questions.amount-contactless.title)');
+    expect(picked).toMatch(/ {3}In the sidecar at line 373:\n {3} +373 {2} {4}title: What is the amount/);
+    expect(picked).toContain('How the preview got to this page:\n  Action: Payment');
+    expect(picked).toMatch(/The cursor of the sidecar text is on questions\.amount-contactless\.help\.\n {3}In the sidecar at line 378:/);
+    // a short sidecar goes whole: then the place of a part is enough
+    load('loan-pre-approval', true);
+    setState({ wizardPlace: { page: 'the first screen', parts: [{ path: 'presentation.title', text: 'Loan' }], route: [], cursor: null } });
+    const short = contextText(getState(), { wizard: true });
+    expect(short).toContain('```yaml');
+    expect(short).toMatch(/“Loan” \(presentation\.title\)\n {3}In the sidecar at line \d+\./);
+    // a model with no sidecar: the preview shows the default texts, and the picks still go into the request
+    load('loan-pre-approval');
+    setState({ wizardPlace: { page: 'step 1 of 2, “Loan request”', parts: [{ path: 'steps[0].fields.amount.label', text: 'amount' }], route: ['Step 1 of 2: “Loan request”.'], cursor: null } });
+    const none = contextText(getState(), { wizard: true });
+    expect(none).toContain('Picked in the preview (on step 1 of 2, “Loan request”):\n“amount” (steps[0].fields.amount.label)\n   Not in the sidecar yet: the wizard shows its default text. The model has no sidecar yet.');
+    expect(none).toContain('How the preview got to this page:');
+    expect(contextText(getState(), { wizard: true, sidecarMap: true })).not.toContain('Picked in the preview');
+  });
+  it('get_selection has the page, the picked parts with their lines, and the key at the cursor', () => {
+    loadPsd2();
+    setState({ wizardPlace: { page: 'question “amount-contactless”', parts: [{ path: 'questions.amount-contactless.title', text: 'What is the amount?' }, { path: 'labels.back', text: 'Back' }, { path: null, text: 'Payment' }], route: ['Action: Payment'], cursor: 'questions.amount-contactless' } });
+    const w = (buildSnapshot().selection as any).wizard;
+    expect(w.sidecarFile).toBe('models/psd2-sca-exemptions.wizard.yaml');
+    expect(w.page).toBe('question “amount-contactless”');
+    expect(w.route).toEqual(['Action: Payment']);
+    expect(w.picked[0]).toMatchObject({ path: 'questions.amount-contactless.title', textOnScreen: 'What is the amount?', lines: '373' });
+    expect(w.picked[0].text).toMatch(/^ +373 {2} {4}title: /);
+    expect(w.picked[1]).toMatchObject({ path: 'labels.back', inSidecar: false });
+    expect(w.picked[2]).toMatchObject({ path: null, textOnScreen: 'Payment' });
+    expect(w.cursor).toMatchObject({ path: 'questions.amount-contactless', lines: expect.stringMatching(/^371-\d+$/) });
+    expect(w.note).toBeUndefined();
+    // the same in a few lines, for the context of a chat host
+    const chat = wizardContextText(buildSnapshot());
+    expect(chat).toContain('The user works in the Wizard view of DMN Workbench, on question “amount-contactless”.');
+    expect(chat).toContain('- “What is the amount?”: questions.amount-contactless.title, line 373 of models/psd2-sca-exemptions.wizard.yaml');
+    expect(chat).toContain('- “Back”: labels.back (not in the sidecar yet)');
+    expect(chat).toContain('- “Payment”: from a name in the model');
+    expect(chat).toMatch(/The cursor of the sidecar text is on questions\.amount-contactless, lines 371-\d+ of /);
+    setState({ wizardPlace: null });
+    expect((buildSnapshot().selection as any).wizard).toBeUndefined();
+    expect(wizardContextText(buildSnapshot())).toBe('');
+  });
+  it('get_wizard_sidecar gives one key or some lines with their numbers', async () => {
+    loadPsd2();
+    const whole = await ask('get_wizard_sidecar');
+    expect(whole.lineCount).toBeGreaterThan(700);
+    expect(whole.sidecar.length).toBeGreaterThan(12000);
+    const one = await ask('get_wizard_sidecar', { path: 'questions.amount-contactless.help' });
+    expect(one).toMatchObject({ path: 'questions.amount-contactless.help', lines: '378', mode: 'guided', lineCount: whole.lineCount });
+    expect(one.sidecar).toBeUndefined();
+    expect(one.text).toMatch(/^ +378 {2} {4}help: Use the amount/);
+    expect((await ask('get_wizard_sidecar', { path: ['questions', 'amount-contactless', 'title'] })).lines).toBe('373');
+    const some = await ask('get_wizard_sidecar', { lines: '371-373' });
+    expect(some.lines).toBe('371-373');
+    expect(some.text.split('\n')).toHaveLength(3);
+    expect((await ask('get_wizard_sidecar', { lines: 5 })).lines).toBe('5');
+    expect((await ask('get_wizard_sidecar', { path: 'questions.amount-contactless.tip' }))).toMatchObject({ inSidecar: false, nearestKey: { path: 'questions.amount-contactless', line: 371 } });
+    await expect(ask('get_wizard_sidecar', { path: 'nothing.here' })).rejects.toThrow(/no key on the path "nothing\.here"/);
+    await expect(ask('get_wizard_sidecar', { lines: 'abc' })).rejects.toThrow(/"lines" must be a line or a range/);
+    await expect(ask('get_wizard_sidecar', { lines: '9999' })).rejects.toThrow(/The sidecar has \d+ lines/);
+  });
+  it('select {sidecarPath} opens the Wizard view and asks it to show the key, and a wrong path changes nothing', async () => {
+    loadPsd2();
+    const answer = ask('select', { sidecarPath: 'questions.amount-contactless.title' });
+    const show = getState().wizardShow!;
+    expect(show.path).toBe('questions.amount-contactless.title');
+    expect(getState().view).toBe('wizard');
+    wizardShown(show.at, false);
+    expect(getState().wizardShow).toBeNull();
+    const r = await answer;
+    expect(r).toMatchObject({ path: 'questions.amount-contactless.title', lines: '373', shownInPreview: false });
+    expect(r.note).toMatch(/does not show it now/);
+    expect(r.note).toMatch(/answers of the user stay as they are/);
+    setState({ view: 'split' });
+    await expect(ask('select', { sidecarPath: 'nothing.here' })).rejects.toThrow(/no key on the path/);
+    expect(getState().view).toBe('split');
+    expect(getState().wizardShow).toBeNull();
   });
 });
 

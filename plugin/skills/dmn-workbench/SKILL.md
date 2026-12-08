@@ -50,7 +50,7 @@ start at 1.
 | Action | Use it to |
 |---|---|
 | `get_model_summary` | Start. See all elements, problems and test results. |
-| `get_selection` | See what the user selected. Use it when the user says "this decision" or "this case". |
+| `get_selection` | See what the user selected. Use it when the user says "this decision" or "this case". In the Wizard view, `wizard` has the parts that the user picked in the preview, with their sidecar paths and lines, and the key at the cursor of the sidecar text: use it when the user says "this text" or "this question". |
 | `get_element` | Read one element in full: its type, its connections, its table or FEEL. |
 | `get_neighbourhood` | Read an element with the elements around it (`depth` 1 to 3). |
 | `get_rule` | Read one rule of a decision table, with its problems and the test cases that match it. |
@@ -58,7 +58,7 @@ start at 1.
 | `get_model_xml` | Read the DMN XML, the tests YAML and the sidecar text as they are now. |
 | `list_imports` | Read the imports, and the other models that can be imported. |
 | `list_models` | List the `.dmn` files of the workspace. |
-| `get_wizard_sidecar` | Read the sidecar, its problems, and the names that a sidecar can refer to. |
+| `get_wizard_sidecar` | Read the sidecar, its problems, and the names that a sidecar can refer to. With `path` or `lines`, it gives only one key or some lines, with their numbers. |
 
 ### Check and test
 
@@ -82,7 +82,7 @@ start at 1.
 | `get_proposal_status` | See the proposal that waits, and what the user accepted or rejected. Just after a new proposal it can still show the one before for a moment. The answer of `propose_change` has the id of the new one. |
 | `open_file` | Open another `.dmn` file. Give `path`, from the workspace root. It is refused when the open model has unsaved changes. Wait for its answer before the next action: do not send it together with other actions. |
 | `create_model` | Make a new, empty model in a new `.dmn` file (`path`, `name`) and open it. A file that exists is never replaced. With unsaved changes or a waiting proposal the file is made but not opened: read `opened` and `note` in the answer. |
-| `select` | Select an element or a test case, so that the user sees it. |
+| `select` | Select an element or a test case, so that the user sees it. With `sidecarPath`, show a key of the wizard sidecar: the Wizard view marks its lines and its part in the preview. It never changes the answers of the user. |
 | `build_wizard` | Build `name.wizard.html`. It is refused when the canvas has unsaved changes. The answer has `previewUrl`. With `scripts: "external"` the scripts are two `.js` files next to it, for a page that forbids inline scripts. |
 | `preview_wizard` | Open the preview of the built wizard in the browser of the user: the wizard in a stand-in host page, with the message that it sends on Submit. Only when the user wants to see or try the wizard. |
 

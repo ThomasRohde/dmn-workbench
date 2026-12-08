@@ -165,6 +165,8 @@ const api = {
     if (fits) el!.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return fits;
   },
+  /** The text of a part on the page now (a new draw can change it), or null when the page does not show it. */
+  textAt(path: string): string | null { const el = find(path); return el ? textOf(el) : null; },
   /** True when the page has the part of this path, but a condition (showIf) hides it now. */
   hidden(path: string): boolean {
     const el = find(path);

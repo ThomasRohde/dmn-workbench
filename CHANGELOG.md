@@ -20,6 +20,21 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in the preview goes on as before. When the page does not show the key, **Show it** goes to a page that
   shows it, on your route or on an example route that the workbench finds. "Back to my answers" brings your
   answers back.
+- **The assistant knows what you picked in the Wizard view.** `get_selection` gives the page of the
+  preview, the picked parts (each with its sidecar path, its text on the screen and its numbered lines),
+  the answers that lead to the page, and the key at the cursor of the sidecar text. In ChatGPT and Claude,
+  the picked parts go into the context of the chat, so "this text" in your next message points to them.
+- **`select {sidecarPath}`** lets the assistant show you a key of the sidecar: the Wizard view marks its
+  lines and picks its part in the preview. It never changes your answers or the page; when the page does
+  not show the key, the note with **Show it** appears.
+- **`get_wizard_sidecar {path}` or `{lines}`** gives only one key or some lines, with their numbers and the
+  problems on them, and the answer has `lineCount`.
+
+### Changed
+
+- A request about the wizard no longer cuts a long sidecar at 12,000 characters. A long sidecar goes as a
+  map of its keys with their lines, with the numbered lines of the picked parts and of the key at the
+  cursor. A request about picked parts always gets the map, because it has the lines of its parts.
 
 ### Not changed
 

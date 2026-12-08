@@ -83,7 +83,7 @@ try {
   browser = await chromium.launch({ ...(process.platform === 'win32' ? { channel: 'msedge' } : {}), headless: true });
   const page = await browser.newPage({ viewport: { width: 1500, height: 960 } });
   page.on('pageerror', err => console.error(err.message));
-  let editorId, sent, turn, sidebar = false;
+  let editorId, sent, turn, sidebar = false, context = '';
   const tag = text => createHash('sha256').update(text).digest('hex');
   async function host(method, params) {
     if (method === 'ui/initialize') return {
@@ -106,6 +106,7 @@ try {
     if (method === 'tools/call') return client.callTool({ ...params, _meta: { 'openai/resource': { path } } });
     if (method === 'ui/update-model-context') {
       editorId = params.content[0].text.match(/editorId ([\w-]+)/)[1];
+      context = params.content.map(c => c.text).join('\n');
       return {};
     }
     if (method === 'ui/message') {
@@ -264,6 +265,21 @@ try {
     assert.equal((await at('api/wizard/preview-frame?path=other.wizard.html')).status, 404);
     assert.equal((await at('../1/preview.html')).status, 404);
     assert.equal((await fetch(shown.url.replace(/\/[0-9a-f]{32}\//, '/' + '0'.repeat(32) + '/'))).status, 404);
+    {
+      // The assistant shows a key of the sidecar: the Wizard view picks its part in the preview. The pick goes to the
+      // context of the chat, and get_selection has it with its lines.
+      const select = await action('select', { sidecarPath: 'steps[0].title' });
+      assert.equal(select.shownInPreview, true, JSON.stringify(select));
+      await frame.locator('[data-pick-bar]').waitFor();
+      for (let i = 0; i < 50 && !/Picked in the preview/.test(context); i++) await page.waitForTimeout(100);
+      assert.match(context, /The user works in the Wizard view of DMN Workbench, on step 1 of \d+, “The loan”\.\nPicked in the preview:\n- “The loan”: steps\[0\]\.title, line \d+ of /);
+      const picked = (await action('get_selection')).wizard.picked[0];
+      assert.equal(picked.path, 'steps[0].title');
+      assert.match(picked.text, /title: The loan/);
+      await frame.locator('[data-pick-clear]').click();
+      for (let i = 0; i < 50 && /Wizard view/.test(context); i++) await page.waitForTimeout(100);
+      assert.doesNotMatch(context, /Wizard view/);
+    }
     await toggleWizard();
     // Export: the server writes the file next to the model.
     await frame.locator('[data-export-open]').click();
