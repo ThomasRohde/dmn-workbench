@@ -16,7 +16,7 @@
 // ONLY=notes runs the notes with Markdown alone (smoke-notes.mjs).
 // PARTS=core,wizard,... runs these parts (a list of the names above; "core" is the part on the main page that
 // has no name of its own: load, results, keyboard, undo, save, the dividers and the widths). CI runs the parts
-// in two jobs at the same time. Each part prints the seconds it took.
+// in three jobs at the same time (.github/workflows/ci.yml). Each part prints the seconds it took.
 // Set SHOTS=<folder> to get screenshots of every screen at 570, 1360 and 2280 px.
 // Playwright is not a dependency of this repository: install it globally (npm i -g playwright) or locally.
 import { spawn, execSync } from 'node:child_process';
