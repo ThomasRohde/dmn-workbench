@@ -49,6 +49,9 @@ const GUIDED_STYLE_NOTE: Record<string, string> = {
   none: 'No route. The question is in one column.',
 };
 const FOCUS_GUIDED_STYLES: Option[] = [['outline', 'Behind a button'], ['none', 'None']];
+/** Under the steps of the focus and document layouts: the wide styles are choices of the card layout. */
+const FORM_CARD_HINT = ' Tabs, Columns and At the left are choices of the layout Card.';
+const GUIDED_CARD_HINT = ' Board, Band and At the left are choices of the layout Card.';
 // navigation.progress: the text above the title
 const FORM_PROGRESS: Option[] = [['steps', 'Step 2 of 5'], ['none', 'None']];
 const GUIDED_PROGRESS: Option[] = [['parts', 'Part'], ['answers', 'Answers so far'], ['model', 'Questions left'], ['none', 'None']];
@@ -117,15 +120,15 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
     if (mode === 'form' && shownLayout === 'focus') {
       const current = style === 'none' || style === 'overview' ? style : 'button';
       // "Behind a button" keeps tabs, columns or outline as they are: they all show as the button in the focus layout
-      return { label, options: FOCUS_FORM_STYLES, value: current, onPick: (v: string) => (v === 'button' ? (style === 'none' || style === 'overview' ? setStyle(undefined) : undefined) : setStyle(v)), note: current === 'none' ? 'No button for the steps in the header.' : current === 'overview' ? 'All steps as tiles on a first page, done in any order. The steps are also behind a button in the header.' : 'The steps are behind a button in the header.' };
+      return { label, options: FOCUS_FORM_STYLES, value: current, onPick: (v: string) => (v === 'button' ? (style === 'none' || style === 'overview' ? setStyle(undefined) : undefined) : setStyle(v)), note: (current === 'none' ? 'No button for the steps in the header.' : current === 'overview' ? 'All steps as tiles on a first page, done in any order. The steps are also behind a button in the header.' : 'The steps are behind a button in the header.') + FORM_CARD_HINT };
     }
     if (shownLayout === 'focus') {
       const current = style === 'none' ? 'none' : 'outline';
-      return { label, options: FOCUS_GUIDED_STYLES, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : 'The route is behind a button in the header.' };
+      return { label, options: FOCUS_GUIDED_STYLES, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: (current === 'none' ? 'No button for the route in the header.' : 'The route is behind a button in the header.') + GUIDED_CARD_HINT };
     }
     if (mode === 'form' && shownLayout === 'document') {
       const current = style === 'none' ? 'none' : 'page';
-      return { label, options: DOCUMENT_STYLES, value: current, onPick: (v: string) => setStyle(v === 'none' ? 'none' : undefined), note: current === 'none' ? 'The page shows the steps that are done and the step that is open. The steps to come are not shown.' : 'The steps to come are a line each, under the card.' };
+      return { label, options: DOCUMENT_STYLES, value: current, onPick: (v: string) => setStyle(v === 'none' ? 'none' : undefined), note: (current === 'none' ? 'The page shows the steps that are done and the step that is open. The steps to come are not shown.' : 'The steps to come are a line each, under the card.') + FORM_CARD_HINT.replace('Columns and', 'Columns, Overview and') };
     }
     if (mode === 'guided' && shownLayout === 'card') {
       const current = style ?? 'board';

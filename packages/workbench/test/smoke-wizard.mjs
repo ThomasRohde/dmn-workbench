@@ -267,6 +267,7 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the layout is in the sidecar text, and the answers stay', /\nlook:\n  layout: document\n/.test((await st()).sidecar) && (await inFrame('.wz-card input').inputValue()) === '180000', (await st()).sidecar.slice(-80));
   // the steps in the document layout: "Up to this step" is navigation.style none, and the lines of the steps to come go
   check('the Look tab offers the steps of the document layout', (await text('[data-look="nav-style"]')).includes('Up to this step') && (await frame.locator('.wz-doc-step.is-later').count()) >= 1);
+  check('the Look tab says that the wide styles are choices of the layout Card', (await text('[data-look="nav-style"]')).includes('Tabs, Columns, Overview and At the left are choices of the layout Card.'), await text('[data-look="nav-style"]'));
   await page.click('[data-look="nav-style"] button[data-value="none"]');
   await page.waitForFunction(() => /\nnavigation:\n  style: none\n/.test(window.__workbench.getState().sidecar));
   await frame.locator('.wz-doc-here').waitFor({ timeout: 8000 });
