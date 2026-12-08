@@ -31,8 +31,12 @@ describe('navigation in a guided sidecar', () => {
     expect((loaded.sidecar as GuidedSidecar).navigation).toEqual(NAVIGATION);
   });
 
+  it('takes each style of a guided wizard', () => {
+    for (const style of ['board', 'band', 'outline', 'none']) expect(problemsOf({ style }), style).toEqual([]);
+  });
+
   it('refuses a style or a progress that a guided wizard does not have', () => {
-    expect(problemsOf({ style: 'steps' })).toEqual([['navigation.style', '"steps" is not a style of a guided wizard. Use outline or none.']]);
+    expect(problemsOf({ style: 'steps' })).toEqual([['navigation.style', '"steps" is not a style of a guided wizard. Use board, band, outline, none.']]);
     expect(problemsOf({ progress: 'steps' })).toEqual([['navigation.progress', '"steps" is not a progress of a guided wizard. Use parts, answers, model, none.']]);
   });
 

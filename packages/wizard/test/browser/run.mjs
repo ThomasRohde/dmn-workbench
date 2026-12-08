@@ -76,7 +76,8 @@ mkdirSync(resolve(out, 'nav'), { recursive: true });
 writeFileSync(resolve(out, 'nav/example-report-delivery.dmn'), text('example-report-delivery.dmn'));
 const navigationOf = (navigation) => {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
-  data.navigation = navigation;
+  // these pages test the route outline: the example keeps it (style: outline)
+  data.navigation = { style: 'outline', ...navigation };
   return yaml.stringify(data);
 };
 writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), navigationOf({
@@ -321,7 +322,11 @@ const picturesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approv
 // look.layout: focus (the route behind a button) and document (all parts in the page), in both modes
 const focusGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'focus' }) }, 'guided-focus.html');
 const documentGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'document' }) }, 'guided-document.html');
-const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml') }, 'travel-claim.html');
+// the tests of the route outline keep the outline; the example itself has the route board (the default)
+const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { navigation: { style: 'outline' } } }, 'travel-claim.html');
+const travelBoardUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml') }, 'travel-claim-board.html');
+// all stages in one part: a column of the board with more than 4 answers
+const travelOnePartUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml'), sidecarOverrides: { navigation: { parts: [{ title: 'All', stages: ['The trip', 'Receipts', 'About the claim'] }] } } }, 'travel-claim-one-part.html');
 // the travel claim as a chat (the look of the example, with its logo, is replaced)
 writeFileSync(resolve(out, 'nav/travel-claim.dmn'), text('travel-claim.dmn'));
 const conversationUrl = await build({ sidecarPath: themeOf('travel-claim.wizard.yaml', { layout: 'conversation' }) }, 'guided-conversation.html');
@@ -1359,6 +1364,120 @@ try {
       // the part stays open as the user left it, with the same two answers to the total
       assert.equal(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line.is-replaced').count(), 1);
       assert.match(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line:not(.is-replaced)').nth(1).innerText(), /Total[\s\S]*2,?450\.75\sEUR/);
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ guided, the route board and the parts band
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'route board');
+    await p.goto(travelBoardUrl);
+    const board = p.locator('nav.wz-board');
+    const col = (part) => board.locator(`.wz-board-col[data-part="${part}"]`);
+    const values = (part) => col(part).locator('button.wz-board-line .wz-nav-value').allInnerTexts();
+    await step('route board (default): the parts are columns above the question, each with its answers', async () => {
+      assert.equal(await p.locator('.wz-route').count(), 0);
+      assert.equal(await p.locator('.wz[data-w="l"]').count(), 1);
+      assert.deepEqual(await board.locator('.wz-board-col').evaluateAll((els) => els.map((e) => e.dataset.part)), ['The trip', 'Receipts', 'About the claim']);
+      const b = await board.boundingBox();
+      assert.ok(b.y + b.height <= (await p.locator('.wz-question').boundingBox()).y, 'the board is above the question');
+      assert.equal(await col('The trip').getAttribute('aria-current'), 'step');
+      assert.equal(await col('The trip').locator('.wz-board-line.is-now').count(), 1);
+      assert.equal(await col('Receipts').locator('.wz-nav-count').innerText(), 'Later');
+      await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-option="international"]').click();
+      await p.locator('[data-option="yes"]').click();
+      assert.equal(await questionOf(p), 'receipt');
+      assert.equal((await values('The trip')).length, 2);
+      assert.match(await col('The trip').getAttribute('class'), /is-done/);
+      assert.equal(await col('The trip').locator('.wz-nav-count').innerText(), '2 answers');
+      assert.equal((await values('Receipts')).length, 1);
+      assert.equal(await col('Receipts').locator('.wz-board-line.is-now').count(), 1);
+      await shot(p, 'route-board-1280');
+    });
+    await step('route board: a click on an answer goes back to its question; the later answers are kept from before', async () => {
+      await col('The trip').locator('button.wz-board-line').first().click();
+      assert.equal(await questionOf(p), 'work-trip');
+      assert.ok((await board.locator('.wz-board-line.is-kept').count()) >= 2);
+      assert.match(await board.locator('.wz-board-line.is-kept').first().innerText(), /Kept from before/);
+      for (const a of ['yes', 'international', 'yes', 'yes', 'yes', 'yes']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'trip-start');
+      assert.equal((await values('Receipts')).length, 4);
+      assert.equal(await board.locator('.wz-board-line.is-kept').count(), 0);
+    });
+    await step('route board: the total that the model asked again for is there once, with the answer that the model uses', async () => {
+      await p.locator('[data-answer-box="date"]').fill('2026-03-02');
+      await p.locator('[data-action="confirm"]').click();
+      await p.locator('[data-answer-box="number"]').fill('0');
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      assert.equal(await p.locator('[data-reason="TOTAL_ZERO"]').count(), 1);
+      await p.locator('[data-answer-box="number"]').fill('2,450.75');
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      await p.locator('[data-answer-box="text"]').fill('Meeting in Paris');
+      await p.locator('[data-action="confirm"]').click();
+      assert.match(await p.locator('.wz-result').innerText(), /Your claim needs the approval of your manager/);
+      const about = await values('About the claim');
+      assert.equal(about.length, 3, JSON.stringify(about));
+      assert.match(about[1], /^2,?450\.75\sEUR$/);
+      assert.equal(await board.locator('.wz-board-line.is-now').count(), 0);
+      await shot(p, 'route-board-result-1280');
+    });
+    await step('parts band at 900px: the board becomes the band; a click on a part shows its answers as chips, a chip goes back', async () => {
+      await p.setViewportSize({ width: 900, height: 900 });
+      await p.locator('.wz[data-w="m"]').waitFor();
+      const band = p.locator('nav.wz-band');
+      assert.equal(await board.count(), 0);
+      assert.equal(await band.locator('.wz-band-part').count(), 3);
+      assert.equal(await band.locator('.wz-band.is-strip').count(), 0);
+      // on the result page, the chips are the answers of the last part
+      assert.equal(await band.locator('.wz-band-chips').getAttribute('data-part'), 'About the claim');
+      assert.equal(await band.locator('button.wz-band-chip').count(), 3);
+      await band.locator('.wz-band-part[data-part="The trip"] button').click();
+      assert.equal(await band.locator('.wz-band-chips').getAttribute('data-part'), 'The trip');
+      assert.equal(await band.locator('button.wz-band-chip').count(), 2);
+      assert.equal(await p.evaluate(() => document.activeElement?.closest('.wz-band-part')?.getAttribute('data-part')), 'The trip');
+      assert.equal(await band.locator('.wz-band-part[data-part="The trip"] button').getAttribute('aria-pressed'), 'true');
+      await noOverflow(p, 900);
+      await shot(p, 'parts-band-900');
+      await band.locator('button.wz-band-chip').nth(1).click();
+      assert.equal(await questionOf(p), 'trip-type');
+      assert.equal(await band.locator('.wz-band-chips').getAttribute('data-part'), 'The trip');
+      assert.equal(await band.locator('.wz-band-chip.is-now').count(), 1);
+    });
+    await step('parts band at 600px: the parts scroll sideways, the part of the question is in view, and the page does not', async () => {
+      for (const a of ['international', 'yes', 'yes']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal(await questionOf(p), 'receipt');
+      await p.setViewportSize({ width: 600, height: 900 });
+      await p.locator('.wz[data-w="s"]').waitFor();
+      const strip = p.locator('nav.wz-band.is-strip .wz-band-parts');
+      const box = await strip.boundingBox();
+      const part = await p.locator('.wz-band-part.is-focus').boundingBox();
+      assert.ok(part.x >= box.x - 1 && part.x + part.width <= box.x + box.width + 1, 'the part of the question is in view');
+      assert.equal(await p.locator('.wz-band-part.is-focus').getAttribute('data-part'), 'Receipts');
+      await noOverflow(p, 600);
+      await shot(p, 'parts-band-600');
+      await p.setViewportSize({ width: 400, height: 800 });
+      await p.locator('.wz[data-w="xs"]').waitFor();
+      assert.equal(await p.locator('nav.wz-band').count(), 0);
+      assert.equal(await p.locator('.wz-narrow-nav').count(), 1);
+      await noOverflow(p, 400);
+    });
+    await step('route board: a column shows 4 answers, then "n more"; "Show less" takes them back', async () => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(travelOnePartUrl);
+      for (const a of ['yes', 'international', 'yes', 'yes', 'yes', 'yes']) await p.locator(`[data-option="${a}"]`).click();
+      assert.equal((await values('All')).length, 4);
+      const more = board.locator('[data-action="board-more"]');
+      assert.equal(await more.innerText(), '2 more');
+      await more.click();
+      assert.equal((await values('All')).length, 6);
+      assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-action')), 'board-less');
+      await board.locator('[data-action="board-less"]').click();
+      assert.equal((await values('All')).length, 4);
+      assert.equal(await p.evaluate(() => document.activeElement?.getAttribute('data-action')), 'board-more');
+      await noOverflow(p, 1280);
     });
     await ctx.close();
   }

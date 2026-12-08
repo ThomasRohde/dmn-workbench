@@ -73,9 +73,10 @@ and `band`; `outline` and `none` stay. One minor release, in three PRs:
 1. Done in PR 196 (base): width classes from the width of the wizard (`data-w`: l, m, s, xs), one button that
    opens the outline from the bottom in a wizard less than 480 px wide, `look.fields` (columns, single), document
    rows of a form (title, answers and Change in one row; a step to come shows what it needs; up to 1120 px).
-2. In progress (PR forms): `tabs`, `columns`, `overview`; `steps` and the automatic outline of a long form go.
+2. Done in PR 198 (forms): `tabs`, `columns`, `overview`; `steps` and the automatic outline of a long form go.
    Examples: workload placement gets `columns`, disaster recovery gets `overview`. Columns warns from 8 steps.
-3. Guided: `board` and `band` (the band below 1080 px). The report delivery example keeps `outline`.
+3. In progress (PR guided): `board` and `band` (the board is the band below 1080 px; the parts scroll below
+   720 px). The report delivery example keeps `outline`.
 
 **More settings in the Look tab** (8 December 2026): Thomas wanted `navigation.style` in the Look tab (his
 screenshot: the steps to come of the EU bank example, a line each under the card in the document layout), and

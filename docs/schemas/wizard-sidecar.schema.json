@@ -1778,8 +1778,10 @@
           "type": "object",
           "properties": {
             "style": {
-              "description": "outline (default): the route outline. none: no outline.",
+              "description": "board (default): the parts of the route as columns above the question, each with its answers (4, then \"2 more\"); a click on an answer goes back to it; in a wizard less than 1080 pixels wide it is the band. band: the parts as one row above the question, and the answers of one part as chips under it; a click on a part shows its answers. outline: the route outline at the left, with the designs (best for many designs and the hub). none: no route. A wizard less than 480 pixels wide has one button that opens the route from the bottom.",
               "enum": [
+                "board",
+                "band",
                 "outline",
                 "none"
               ]
@@ -1843,7 +1845,7 @@
           "type": "object",
           "properties": {
             "layout": {
-              "description": "How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.",
+              "description": "How the page is laid out. card (default): a card, with the route as navigation.style says (board, band, outline or none). focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.",
               "enum": [
                 "card",
                 "focus",

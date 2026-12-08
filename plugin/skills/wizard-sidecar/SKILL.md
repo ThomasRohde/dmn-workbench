@@ -51,6 +51,7 @@ change with `validate_wizard`.
 | Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
 | The designs so far as cards, and a warning before a changed answer removes answers (guided, contract review) | `repeat.display: hub` | `- {title: Designs, stages: [Designs], repeat: {display: hub}}` |
 | Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
+| The route above the question, at the left, or not at all (guided) | `navigation.style` | `board` (default), `band` (short routes, question high on the page), `outline` (many designs, the hub), `none` |
 | The steps as tabs, columns, tiles, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: columns` (steps that use earlier steps), `overview` (steps in any order), `outline` (many sections), `progress: none` |
 | A short explanation for some users | `tip` | `tip: Write it as a decimal number, **0.041** is 4.1 %.` |
 | Words that users may not know | `glossary` | `payee: {text: The person who gets the money., source: Art. 4(9)}` |
@@ -143,7 +144,9 @@ and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean
 designs" as the main button. With a hub the page asks before a changed answer removes the later answers.
 `navigation.progress` sets the small text above the question: `parts` (default: the part, and the design),
 `answers` ("3 answers so far"), `model` ("About 4 questions left", from `progress.remaining` of the intake
-decision) or `none`. `navigation.style: none` takes the outline away.
+decision) or `none`. `navigation.style` sets where the route shows: `board` (default: the parts as columns
+above the question, with their answers; the band below 1080 px), `band` (the parts as one row, the answers of
+one part as chips), `outline` (at the left; best for many designs and the hub) or `none`.
 
 ```yaml
 navigation:

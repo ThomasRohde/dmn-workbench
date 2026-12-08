@@ -14,6 +14,8 @@ const form = (look: unknown) => {
 const guided = (look: unknown) => {
   const data = parse(REPORT_YAML);
   data.look = look;
+  // the example keeps the outline (style: outline); the document and conversation layouts warn about a style
+  delete data.navigation.style;
   return validateWizard({ sidecarText: stringify(data), xml: REPORT_DMN, fileName: 'example-report-delivery.dmn' }, api);
 };
 const issues = (r: { problems: { severity: string; path: string; message: string }[] }) => r.problems.map((p) => `${p.severity} ${p.path}: ${p.message}`);
