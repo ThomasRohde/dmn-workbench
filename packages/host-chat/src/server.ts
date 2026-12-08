@@ -10,7 +10,7 @@ import { Sessions } from './sessions';
 import { readLoan } from './loan';
 import { recentModels, rememberModel } from './storage';
 import { browseModels, readModel, saveModel } from './local-models';
-import { buildWizardFile, openWizardFile } from './wizard-file';
+import { buildWizardFile, openWizardFile, wizardImages } from './wizard-file';
 import { openWizardPreview } from './wizard-preview';
 import { fileTag } from '@dmn-workbench/host-core';
 import { FolderWatch } from './watch';
@@ -166,6 +166,9 @@ function extend(server: McpServer) {
     await watchFolderOf(file.destination);
     return attachmentResult(file);
   });
+  // The picture files of the sidecar for the live wizard of the Wizard view. Kept out of the content that the model sees.
+  server.registerTool('folder_wizard_images', { inputSchema: z.object({ ...credentials, files: z.array(z.string().min(1).max(300)).max(64) }), _meta: privateUI },
+    async ({ editorId, key, files }) => attachmentResult(await wizardImages(open(editorId, key), files)));
   server.registerTool('open_wizard_preview', { inputSchema: z.object(credentials), _meta: privateUI },
     async ({ editorId, key }) => result(await openWizardPreview(open(editorId, key))));
   server.registerTool('detach_editor', { inputSchema: z.object(credentials), _meta: privateUI },
