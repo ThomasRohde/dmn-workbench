@@ -37,6 +37,9 @@ https://claude.ai/artifact/LXchejV6z9jX4rXJeS6zbM (project file `design/claude-d
 - The `.mcpb` file has no signature (`mcpb sign`). An organization can demand one.
 - The data folder is `~/.dmn-workbench/chatgpt` for both chat hosts. A neutral name needs a move of the files.
 - The icon of the manifest is the icon of the desktop app (512 pixels).
+- The page shows the neutral chat mark next to "Claude", not the Claude mark. Anthropic lets others use its marks
+  only "as specifically permitted by us and only in materials we approve beforehand" (8 December 2026). With
+  written approval from Anthropic, add the mark as `docs/brand-marks.md` says.
 
 ## ChatGPT desktop preview
 
