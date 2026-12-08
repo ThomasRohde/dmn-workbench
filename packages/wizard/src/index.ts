@@ -66,4 +66,7 @@ export type { WizardState, RestoreOutcome } from './state';
 export { mountWizard, mountWizardCore, WIZARD_CSS, injectWizardStyles } from './render';
 export type { MountOptions, MountWithStyleOptions, WizardHandle } from './render';
 
+// The theme of `look`: classes and CSS variables for the root element, and the contrast check
+export { applyLook, lookClasses, themeVariables, pageCss, accentProblem, contrast, parseHex } from './theme';
+
 export { WIZARD_VERSION } from './version';

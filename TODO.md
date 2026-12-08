@@ -107,8 +107,18 @@ Phase 3, pages for forms (all in version 1.9.0):
    form with more than 5 steps; done steps show what was entered, the step on the page lists its sections.
    Not done: a jump forward to a step that was visited before (the outline goes back only, as the bar does).
 
-Later phases: 4 look and choices (theme tokens, layouts, `display`, icons, logo, the `picture` block); 5 the basic contract,
-typed answers in guided mode, hub, conversation.
+Phase 4, look and choices (all in version 1.10.0):
+
+1. Done: `look.theme` (`mode` light, dark or auto; `accent` with a contrast check of 4.5 to 1 for white
+   text, tints and a dark mode text colour made from it; `surface` sand or white; `corners` 0 to 16;
+   `font` names) and `look.density` (comfortable or compact). The colours are CSS variables on the root
+   element (no style text at run time, so the content security policy stays as it is). A printed record is light.
+2. Next: `display` of choices (cards, tiles, chips, segments, dropdown) and `icon` (built-in line icons).
+3. Next: `look.logo` and the `picture` block.
+4. Next: `look.layout: card | focus | document`.
+5. Next: a Look tab in the Wizard view with a live preview.
+
+Later phase: 5 the basic contract, typed answers in guided mode, hub, conversation.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.

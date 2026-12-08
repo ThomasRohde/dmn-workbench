@@ -73,6 +73,13 @@ whole words) the first time it is on a page. Add other forms (plural, singular) 
 good for users who know the subject) or, in guided mode only, `panel` (a panel at the side on a wide
 screen; good for long guidance that users read while they answer).
 
+`look.theme` sets the colours: `mode` (`light`, `dark`, or `auto` to follow the system), `accent` (the
+colour of the main button and the links, `"#RRGGBB"` IN QUOTES, because `#` starts a YAML comment; white
+text on it must have a contrast of 4.5 to 1, so use a dark or middle colour), `surface` (`sand` or
+`white`), `corners` (0 to 16 pixels) and `font` (font names that the users have, before the default
+fonts). `look.density: compact` gives less room, for long forms. Keep the default look unless the user
+asks for a brand colour or a dark page.
+
 ## Form mode
 
 A good form sidecar for the sample model `loan-pre-approval.dmn`:

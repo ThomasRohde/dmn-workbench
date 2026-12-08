@@ -10,6 +10,16 @@
 html, body { margin: 0; min-height: 100%; background: #F6F4F2; }
 body { min-height: 100vh; }
 #wizard-root, #wizard-root > .wz { min-height: 100vh; }
+/* the page behind the wizard follows look.theme (surface and mode), as in the built file */
+html:has(.wz-surface-white), html:has(.wz-surface-white) body { background: #fff; }
+@media screen {
+  html:has(.wz-dark), html:has(.wz-dark) body { background: #0E1A22; color-scheme: dark; }
+  html:has(.wz-dark.wz-surface-white), html:has(.wz-dark.wz-surface-white) body { background: #16252F; }
+}
+@media screen and (prefers-color-scheme: dark) {
+  html:has(.wz-auto), html:has(.wz-auto) body { background: #0E1A22; color-scheme: dark; }
+  html:has(.wz-auto.wz-surface-white), html:has(.wz-auto.wz-surface-white) body { background: #16252F; }
+}
 </style>
 </head>
 <body>

@@ -10,6 +10,7 @@ import { createGuidedEvaluator, createGuidedWizard, type GuidedWizard } from './
 import { captureState, restoreState, type RestoreOutcome, type WizardState } from './state';
 import { engineWithImports, type WizardImports } from './imports';
 import { useSystemFormats } from './format';
+import { applyLook } from './theme';
 import { languageOf, modeOf, type EngineApi, type EngineModel, type FormSidecar, type GuidedSidecar, type Sidecar, type WizardMeta, type WizardMode } from './types';
 
 export interface MountOptions {
@@ -59,6 +60,8 @@ export function mountWizardCore(container: HTMLElement, options: MountOptions): 
   const now = options.now ?? (() => new Date());
   const root = container.ownerDocument.createElement('div');
   root.className = `wz wz-mode-${mode}`;
+  // the theme and the density of `look`
+  applyLook(root, options.sidecar?.look);
   // the language of the built-in words, for screen readers and for hyphens
   root.lang = languageOf(options.sidecar);
   container.appendChild(root);
