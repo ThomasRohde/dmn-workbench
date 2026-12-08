@@ -240,6 +240,9 @@ describe('the request text of an action', () => {
     expect(actionById('ask-wizard-part')!.input).toBeTruthy();
     const model: Target = { place: 'wizardPart', part: '“Age”', source: 'a name in the model', parts: [{ path: null, text: 'Age' }] };
     expect(prompt(s, 'improve-wording', model)).toContain('A text without a path comes from a name in the model now');
+    // a whole block or field is a map: the agent changes only the text keys in it
+    const block: Target = { place: 'wizardPart', part: '“Loan”', sidecarPath: 'presentation', parts: [{ path: 'presentation', text: 'Loan' }] };
+    expect(prompt(s, 'improve-wording', block)).toContain('“presentation” is a map of the sidecar, not one text: set only the text keys inside it');
   });
   it('for a gap and an overlap: the input values, the rules and a way to choose', () => {
     s = load('order-price');

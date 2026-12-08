@@ -14,6 +14,8 @@ export interface KeyLines {
   /** 1-based, both included. */
   from: number;
   to: number;
+  /** True when the value of the key is a map (a block, a field, a question): its words are keys inside it. */
+  map?: boolean;
 }
 
 /** The parts of a path: keys and list places. `a.b[2].c` gives a, b, 2, c. */
@@ -74,7 +76,10 @@ export function keyLines(text: string, path: string): KeyLines | null {
     node = value;
     i += taken;
   }
-  if (found && found.path === path) found.exact = true;
+  if (found && found.path === path) {
+    found.exact = true;
+    if (isMap(node)) found.map = true;
+  }
   return found;
 }
 

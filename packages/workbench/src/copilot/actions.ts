@@ -446,6 +446,9 @@ function aboutParts(c: Ctx): string {
 /** How to give the new text: on the path of each part, or as a new key for a text from the model. */
 function howToSet(c: Ctx): string {
   const parts = partsOf(c.t);
+  // a part that is a whole map (a block, a field, a question): its words are keys inside it, and its other keys stay
+  const maps = c.s.sidecar !== null ? parts.filter(p => p.path && keyLines(c.s.sidecar!, p.path)?.map).map(p => p.path!) : [];
+  if (maps.length) return `${maps.length > 1 ? 'Some parts are' : `“${maps[0]}” is`} a map of the sidecar, not one text: set only the text keys inside it (for example note, text, quote, caption, label, description, title or help) with set_sidecar on their own paths, and keep its other keys.`;
   if (parts.every(p => p.path)) return parts.length > 1 ? 'Propose the new texts with set_sidecar on the path of each part, in one proposal.' : `Propose the new text with set_sidecar {path: "${parts[0].path}"}.`;
   return 'A text without a path comes from a name in the model now: add a text for it to the sidecar with set_sidecar (get_wizard_sidecar says where it goes), and do not rename anything in the model.';
 }

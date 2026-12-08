@@ -157,8 +157,23 @@ function markBlocks(card: Element, blocks: unknown, base: string) {
   let a = 0, b = 0;
   for (const el of all(card, '[data-block]:not([data-reason])')) {
     const i = isBelow(el) ? below[b++] : above[a++];
-    if (i !== undefined) mark(el, pathJoin(base, 'blocks', i));
+    if (i !== undefined) markBlock(el, pathJoin(base, 'blocks', i));
   }
+}
+
+/**
+ * A note, a text, a quote or a picture: the whole block is its entry of `blocks`, and its words are the keys in that
+ * entry, so that a change of the words keeps the other keys of the block (tone, source, alt).
+ */
+function markBlock(el: Element, path: string) {
+  mark(el, path);
+  const kind = el.getAttribute('data-block');
+  if (kind === 'note') mark(el.querySelector('.wz-note-text'), pathJoin(path, 'note'));
+  else if (kind === 'text') mark(el, pathJoin(path, 'text'));
+  else if (kind === 'quote') {
+    mark(el.querySelector(':scope > blockquote'), pathJoin(path, 'quote'));
+    mark(el.querySelector(':scope > figcaption'), pathJoin(path, 'source'));
+  } else if (kind === 'picture') mark(el.querySelector(':scope > figcaption'), pathJoin(path, 'caption'));
 }
 
 function markOptions(card: Element, v: QuestionView, def: QuestionDef, base: string) {
@@ -254,25 +269,47 @@ function markForm(root: HTMLElement, wizard: FormWizard) {
   mark(page.querySelector('.wz-step-head .wz-help'), pathJoin(base, 'intro'));
   for (const el of all(page, '[data-block-index]')) {
     const path = pathJoin(base, 'blocks', Number(el.getAttribute('data-block-index')));
-    mark(el, path);
-    if (el.matches('.wz-section')) mark(el.querySelector(':scope > .wz-part-title'), pathJoin(path, 'section'));
+    if (el.matches('.wz-section')) {
+      mark(el, path);
+      mark(el.querySelector(':scope > .wz-part-title'), pathJoin(path, 'section'));
+    } else markBlock(el, path);
   }
   // a page with `inputs`: each key of `fields` starts with the name of its input
   const several = Array.isArray(copy?.inputs);
   if (several) for (const el of all(page, '.wz-part[data-input]')) mark(el.querySelector(':scope > .wz-part-title'), pathJoin(base, 'fields', el.getAttribute('data-input')!, 'label'));
-  for (const el of all(page, '[data-field]')) {
-    const label = el.getAttribute('data-field') ?? '';
+  /** The key in `fields` of a field of the engine: `Fleet.vehicles[3].kind` is the field `vehicles.kind` of the input `Fleet`. */
+  const fieldKey = (label: string): string | null => {
     const part = step.parts.find((p) => label === p.input || label.startsWith(`${p.input}.`) || label.startsWith(`${p.input}[`));
-    if (!part) continue;
-    // `Fleet.vehicles[3].kind` is the field `vehicles.kind` of the input `Fleet`
+    if (!part) return null;
     const inner = label.slice(part.input.length).replace(/\[\d+\]/g, '').replace(/^\./, '');
-    const key = several ? (inner ? `${part.input}.${inner}` : part.input) : inner || 'value';
-    const path = pathJoin(base, 'fields', key);
+    return pathJoin(base, 'fields', several ? (inner ? `${part.input}.${inner}` : part.input) : inner || 'value');
+  };
+  for (const el of all(page, '[data-field]')) {
+    const path = fieldKey(el.getAttribute('data-field') ?? '');
+    if (!path) continue;
     mark(el, path);
     const own = (sel: string) => all(el, sel).filter((x) => x.closest('[data-field]') === el);
     for (const x of own('.wz-label, .wz-list-title')) mark(x, pathJoin(path, 'label'));
     for (const x of own('.wz-field-help')) mark(x, pathJoin(path, 'help'));
     for (const x of own('.wz-unit')) mark(x, pathJoin(path, 'unit'));
+  }
+  // A group of fields (not a list) has no field of the engine: its key is the key of its fields without the last name.
+  // It comes after the fields, because its legend and help are inside the field of a list around it.
+  const parentOf = (label: string) => label.replace(/(\.[^.[\]]+|\[\d+\])$/, '');
+  const groupLabel = (group: Element): string | null => {
+    const field = all(group, '[data-field]').find((x) => x.closest('fieldset.wz-group') === group);
+    if (field) return parentOf(field.getAttribute('data-field') ?? '') || null;
+    const inner = all(group, 'fieldset.wz-group').find((x) => x.parentElement?.closest('fieldset.wz-group') === group);
+    const label = inner ? groupLabel(inner) : null;
+    return label ? parentOf(label) || null : null;
+  };
+  for (const group of all(page, 'fieldset.wz-group')) {
+    const label = groupLabel(group);
+    const path = label ? fieldKey(label) : null;
+    if (!path) continue;
+    mark(group, path);
+    mark(group.querySelector(':scope > legend'), pathJoin(path, 'label'));
+    mark(group.querySelector(':scope > .wz-field-help'), pathJoin(path, 'help'));
   }
 }
 

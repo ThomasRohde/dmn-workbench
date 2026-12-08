@@ -24,7 +24,7 @@ const TEXT = [
 describe('keyLines', () => {
   it('gives the lines of a key with its whole value', () => {
     expect(keyLines(TEXT, 'questions.amount.help')).toEqual({ path: 'questions.amount.help', exact: true, from: 5, to: 7 });
-    expect(keyLines(TEXT, 'questions.amount')).toEqual({ path: 'questions.amount', exact: true, from: 3, to: 10 });
+    expect(keyLines(TEXT, 'questions.amount')).toEqual({ path: 'questions.amount', exact: true, from: 3, to: 10, map: true });
     expect(keyLines(TEXT, 'questions.amount.title')).toMatchObject({ from: 4, to: 4, exact: true });
   });
   it('finds list places and keys with a dot', () => {
