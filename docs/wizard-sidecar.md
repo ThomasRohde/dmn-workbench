@@ -947,7 +947,7 @@ steps:
 - `look.logo` shows 32 pixels high, at most 160 pixels wide, above the title. Without `alt` it is decoration, and a screen reader skips it. Give `alt` when the logo says something that the title does not, for example the name of the company.
 - A `picture` block shows the picture as wide as the page or less, at most 480 pixels high. `alt` is necessary.
 - An icon that is a file shows at the size of a built-in icon in that display, with the same place. Use a square picture.
-- The Wizard view of the workbench reads the files from the folder of the model. The preview of a chat app (ChatGPT or Claude) does not read them: it shows the file name in a box. The built file has the pictures.
+- The Wizard view of the workbench reads the files from the folder of the model, also in a chat app (ChatGPT or Claude). A file that cannot be used shows as its file name in a box. The built file has the pictures.
 - The decision record and the Submit message do not contain the pictures.
 
 ## Show a field only when it applies: `showIf`

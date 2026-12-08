@@ -15,6 +15,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `# yaml-language-server: $schema=…` at the top of a new sidecar. The workbench makes the schema from the
   same description of the format as its own completion, and a test keeps the file up to date.
 
+### Fixed
+
+- The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
+  the sidecar. Before, it showed only their file names (the built file had the pictures).
+
 ## [1.10.0] - 2026-12-08
 
 This is the fourth part of the richer wizard look and sidecar: look and choices.
