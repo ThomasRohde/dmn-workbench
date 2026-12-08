@@ -13,7 +13,7 @@
  * A plain click on an answer or a button still works as in the built file.
  */
 import { mountWizard, type MountOptions, type WizardHandle } from '@dmn-workbench/wizard/render';
-import { markPage, SOURCE_ATTRIBUTE } from '@dmn-workbench/wizard/marks';
+import { markPage, SOURCE_ATTRIBUTE, SOURCE_TEXT_ATTRIBUTE } from '@dmn-workbench/wizard/marks';
 
 export interface Box { left: number; top: number; right: number; bottom: number }
 /** A part of the page that the user picked. `path` is null for a text that has no key in the sidecar. */
@@ -55,6 +55,9 @@ const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); retu
 const DECORATION = '.wz-mark, .wz-count, .wz-tip-slot, button:not(.wz-term), [aria-hidden="true"]';
 /** The words of a part, without the decorations in it: the text that a key of the sidecar gives. */
 const textOf = (el: Element) => {
+  // a part that shows more than the text of its key (a help text and a hint of the wizard) names that text itself
+  const own = el.getAttribute(SOURCE_TEXT_ATTRIBUTE);
+  if (own !== null) return own.replace(/\s+/g, ' ').trim();
   let copy = el;
   if (el.querySelector(DECORATION)) {
     copy = el.cloneNode(true) as Element;
