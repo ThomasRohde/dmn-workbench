@@ -180,6 +180,29 @@ describe('showIf on a field and a block', () => {
     expect([...v.hidden()]).toEqual([]);
   });
 
+  it('reads each number text that the engine takes', () => {
+    const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income > 1000' } } }] });
+    for (const text of ['10000', '10000.', '1e4', '+10000', '.5e5']) {
+      w.setValue('Applicant', ['monthly income'], text);
+      expect([...w.hidden()]).toEqual([]);
+    }
+    w.setValue('Applicant', ['monthly income'], '999');
+    expect([...w.hidden()]).toEqual(['Applicant.age']);
+  });
+
+  it('value.showIf on one page of a split input hides each page of it', () => {
+    const w = new FormWizard(api, loan(), {
+      steps: [
+        // the condition is on the second page; the section on the first page hides too
+        { input: 'Applicant', only: ['age', 'monthly income'], blocks: [{ section: 'Money', fields: ['monthly income'] }] },
+        { input: 'Applicant', only: ['credit score', 'employment'], fields: { value: { showIf: 'false' } } },
+      ],
+    });
+    expect(w.inputHasCondition('Applicant')).toBe(true);
+    expect(w.inputHasCondition('Loan request')).toBe(false);
+    expect([...w.hidden()]).toEqual(['Applicant', 'Applicant.monthly income']);
+  });
+
   it('a condition can name a field that has no answer yet', () => {
     const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income = null' } } }] });
     expect([...w.hidden()]).toEqual([]);

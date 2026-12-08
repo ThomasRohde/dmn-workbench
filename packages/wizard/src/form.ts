@@ -601,6 +601,11 @@ export class FormWizard {
     return this.findHidden().keys;
   }
 
+  /** True when an input with fields has `value.showIf` on one of its pages: then each of its pages hides with it. */
+  inputHasCondition(input: string): boolean {
+    return this.plan.steps.some((st) => st.parts.some((p) => p.input === input && p.root.kind === 'group' && !p.root.list && !!p.root.showIf));
+  }
+
   /** The key of a block of a page in `hidden()`. */
   static blockKey(stepIndex: number, blockIndex: number): string {
     return `#block ${stepIndex} ${blockIndex}`;
@@ -703,14 +708,16 @@ export class FormWizard {
           } else if (f.kind === 'group') for (const c of f.children) walk(input, c, [...segments, c.name], scopes);
         };
         const inputScope = (part: FormPart): Scope[] => (part.root.kind === 'group' && !part.root.list ? [{ field: part.root, input: part.input, segments: [] }] : []);
-        this.plan.steps.forEach((step, si) => {
-          const placed = new Set<string>();
-          const one = step.parts.length === 1 ? step.parts[0] : null;
-          // the showIf of an input with fields (`value.showIf`) first: it hides the fields in sections too
+        // the showIf of an input with fields (`value.showIf`) first: it hides the input on each of its pages, also
+        // the fields in sections
+        for (const step of this.plan.steps)
           for (const part of step.parts) {
             const r = part.root;
             if (r.kind === 'group' && !r.list && r.showIf && !keys.has(part.input) && !shows(r.showIf, [])) hide(part.input, []);
           }
+        this.plan.steps.forEach((step, si) => {
+          const placed = new Set<string>();
+          const one = step.parts.length === 1 ? step.parts[0] : null;
           (step.blocks ?? []).forEach((b, bi) => {
             const key = FormWizard.blockKey(si, bi);
             const off = !!b.showIf && !shows(b.showIf, one ? inputScope(one) : []);
@@ -1432,7 +1439,8 @@ function typedValue(f: FormField, v: unknown): unknown {
   if (typeof v !== 'string') return v;
   const t = v.trim();
   if (!t) return null;
-  if (f.kind === 'number' && /^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  // the numbers that the engine takes as text: `10000`, `10000.`, `.5`, `1e4`
+  if (f.kind === 'number' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return Number(t);
   return t;
 }
 
