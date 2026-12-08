@@ -340,7 +340,7 @@ export interface GuidedSidecar {
 export type HelpPlace = 'inline' | 'tips' | 'panel';
 
 /** How the page is laid out: `card` (default), `focus` or `document`. */
-export type WizardLayout = 'card' | 'focus' | 'document';
+export type WizardLayout = 'card' | 'focus' | 'document' | 'conversation';
 
 export interface LookCopy {
   /**

@@ -11,11 +11,12 @@ import { lookProblem, lookValue, setLook } from '../wizard/look-edit';
 
 type Option = [value: string, label: string];
 
-const LAYOUTS: Option[] = [['card', 'Card'], ['focus', 'Focus'], ['document', 'Document']];
+const LAYOUTS: Option[] = [['card', 'Card'], ['focus', 'Focus'], ['document', 'Document'], ['conversation', 'Chat']];
 const LAYOUT_NOTE: Record<string, string> = {
   card: 'A card, with the route at the side on a wide screen. For most wizards.',
   focus: 'One question, large, in the middle. The route is behind a button. For phones and kiosks.',
   document: 'All parts on one long page. A part that is done folds to one line. For forms that people print.',
+  conversation: 'The answers so far as a chat, and the question after them. For short guided routes.',
 };
 const HELP_PLACES: Option[] = [['inline', 'In the page'], ['tips', 'In tips'], ['panel', 'In a panel']];
 const DENSITIES: Option[] = [['comfortable', 'Comfortable'], ['compact', 'Compact']];
@@ -115,7 +116,11 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
       {problem && !readOnly && <p class="banner warn" role="status">{problem}</p>}
       <fieldset class="wl-group" disabled={off}>
         <legend class="wl-title">Page</legend>
-        <Choice id="layout" label="Layout" options={LAYOUTS} value={layout} onPick={pick(['layout'], LAYOUTS, 'layout')} note={LAYOUT_NOTE[layout ?? 'card'] ?? `"${layout}" is not a layout.`} />
+        <Choice
+          id="layout" label="Layout" options={LAYOUTS} value={layout} onPick={pick(['layout'], LAYOUTS, 'layout')}
+          disabled={v => (v === 'conversation' && mode === 'form' ? 'The chat layout is for guided wizards.' : null)}
+          note={layout === 'conversation' && mode === 'form' ? 'A form shows as with the layout Card.' : LAYOUT_NOTE[layout ?? 'card'] ?? `"${layout}" is not a layout.`}
+        />
         <Choice
           id="help" label="Help texts" options={HELP_PLACES} value={help} onPick={pick(['help'], HELP_PLACES, 'help')}
           disabled={v => (v !== 'panel' ? null : mode === 'form' ? 'The help panel is for guided wizards.' : layout && layout !== 'card' ? 'The help panel needs the card layout.' : null)}

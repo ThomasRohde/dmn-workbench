@@ -81,7 +81,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const outline = wizard.fatal ? null : routeOutline(wizard);
     const card = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
     // document: the parts of the route are the page, and the question is in its part
-    const page = outline && layout === 'document' ? documentPage(outline, card) : card;
+    // conversation: the answers so far are a log, as in a chat, and the question comes after them
+    const page = outline && layout === 'document' ? documentPage(outline, card) : outline && layout === 'conversation' ? conversationPage(card) : card;
     const rail = outline && style === 'outline' && layout === 'card' ? routeRail(outline) : null;
     const panel = page.classList.contains('wz-with-panel');
     root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
@@ -745,6 +746,30 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     const rest = docCard || wizard.atResult ? card : null;
     docCard = null;
     return h('div', { class: 'wz-doc' }, h('div', { class: 'wz-doc-parts' }, tree, s.trace?.boundary && wizard.atResult ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null), rest);
+  };
+
+  /**
+   * The conversation layout: each answer so far is a turn of a chat, the question on the left and the answer on the
+   * right, with Change. The question or the result on the page comes after them. Kept answers (after Back) are not
+   * in the log: they come back when the user gives the same answers.
+   */
+  const conversationPage = (card: HTMLElement) => {
+    const turns = answerTrail(wizard)
+      .filter((t) => !t.kept)
+      .map((t) =>
+        h(
+          'li',
+          { class: 'wz-convo-turn', 'data-line': String(t.index) },
+          h('div', { class: 'wz-convo-ask' }, h('p', { class: 'wz-convo-stage' }, t.designLabel && !t.names.design ? `${t.stage} · ${t.designLabel}` : t.stage), h('p', { class: 'wz-convo-question' }, T.plain(t.title))),
+          h(
+            'div',
+            { class: 'wz-convo-answer' },
+            h('p', { class: 'wz-convo-said' }, t.answerLabels.join(', ')),
+            h('button', { type: 'button', class: 'wz-link', 'data-goto': String(t.index), 'aria-label': `${L.changeAnswer}: ${t.title}`, onClick: () => act(() => wizard.goTo(t.index)) }, L.change),
+          ),
+        ),
+      );
+    return h('div', { class: 'wz-convo' }, turns.length ? h('ol', { class: 'wz-convo-log', 'aria-label': L.soFar }, turns) : null, h('div', { class: 'wz-convo-now' }, card));
   };
 
   // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,

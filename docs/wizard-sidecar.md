@@ -70,7 +70,7 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 | The help in "?" tips or in a panel at the side | `look.help` | Both (panel: guided) | [Where the help goes](#where-the-help-goes-lookhelp) |
 | A brand colour, a dark page, other corners, less room | `look.theme`, `look.density` | Both | [The theme and the density](#the-theme-and-the-density-looktheme-lookdensity) |
 | A logo above the title, or picture files as icons | `look.logo`, `picture`, `icon` | Both | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files) |
-| One question at a time, or all parts on one page | `look.layout` | Both | [The layout](#the-layout-looklayout) |
+| One question at a time, all parts on one page, or a chat log | `look.layout` | Both (`conversation`: guided only) | [The layout](#the-layout-looklayout) |
 | The built-in words in another language, or other words | `language`, `labels` | Both | [language](#language), [labels](#labels) |
 | The result sent to the page that embeds the wizard | `export.submit` | Both | [Submit](#submit-send-the-result-to-the-page-that-embeds-the-wizard) |
 | Completion and help in another editor | The `$schema` line at the top | Both | [The JSON Schema](#completion-in-another-editor-the-json-schema) |
@@ -1248,7 +1248,7 @@ The key `look.layout` sets how the page is laid out. The questions, the answers,
 
 ```yaml
 look:
-  layout: focus   # card (default) | focus | document
+  layout: focus   # card (default) | focus | document | conversation
 ```
 
 | Value | Guided mode | Form mode | For |
@@ -1256,15 +1256,16 @@ look:
 | `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the step bar, or the outline at the left (`navigation.style`), and "Your answers so far" under the card. | Most wizards. |
 | `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. No step bar and no "Your answers so far": the button in the header opens the outline of the steps. | Phones, tablets and kiosks. |
 | `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page. A step that is done is one line with what was entered, and "Change" goes back to it. The step where the user is holds the card. The steps that follow are a line each. | Forms that people print, or read from top to bottom. |
+| `conversation` | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does. | Not for forms: a form shows as with `card`, and the check gives a warning. | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
 
 Rules:
 
 - `navigation.style: none` takes the route button away in the focus layout.
 - The document layout shows all parts in the page, so `navigation.style` has no effect there. The check gives a warning when it is set. `navigation.progress` still sets the line above the title.
-- The help panel (`look.help: panel`) is only for the card layout. With `focus` or `document`, the check gives a warning, and the help is in the page, as with `inline`.
+- The help panel (`look.help: panel`) is only for the card layout. With `focus`, `document` or `conversation`, the check gives a warning, and the help is in the page, as with `inline`.
+- The conversation layout has no outline: the log takes its place. `navigation.style` has no effect there, and the check gives a warning when it is set. `navigation.progress` still sets the line above the title. An answer that the model has not used yet (after Back, until the same answer comes again) is not in the log.
 - The dialog of the route is a `<dialog>` element: Escape closes it, and the focus goes back to the button. A sandboxed frame allows it (it is not one of the dialogs that need `allow-modals`).
 - A printed page has no buttons. In the document layout the parts that are done print as lines, with their answers in short.
-- `conversation` (a log, as in a chat) comes in a later version. Now it is an error.
 
 ## Sidecars in the workbench
 

@@ -57,7 +57,7 @@ change with `validate_wizard`.
 | A field only when it applies (form) | `showIf` (FEEL) | `showIf: employment = "Self-employed"` |
 | A brand colour, a dark page, round corners, less room | `look.theme`, `look.density` | `theme: {accent: "#0B5A7A", mode: auto}` |
 | A logo above the title | `look.logo` | `logo: {file: logo.svg, alt: Example Bank}` |
-| One question at a time, or all on one page | `look.layout` | `focus` (phones, kiosks) or `document` (forms to print) |
+| One question at a time, all on one page, or a chat log | `look.layout` | `focus` (phones, kiosks), `document` (forms to print) or `conversation` (short guided routes, chat apps) |
 | Other words on the buttons and headings | `labels`, `presentation` | `labels: {restart: Start a new check}` |
 | The built-in words in another language | `language` | `en`, `da`, `sv`, `nb` or `de` |
 | The result sent to the page that embeds the wizard | `export.submit` | `submit: {targetOrigin: 'https://example.sharepoint.com', timeoutMs: 20000}` |
@@ -192,8 +192,10 @@ asks for a brand colour or a dark page.
 
 `look.layout` sets the layout: `card` (default), `focus` (one question, large, in the middle, with the
 route behind a button; for phones and kiosks) or `document` (all parts on one long page, a part that is
-done folds to one line; for forms that people print). Use `focus` or `document` only when the user says
-where the wizard runs or how it is used. The help panel is only for `card`.
+done folds to one line; for forms that people print) or `conversation` (guided only: the questions and
+answers so far as a chat log, the question card after it; for short routes and chat apps). Use `focus`,
+`document` or `conversation` only when the user says where the wizard runs or how it is used. The help
+panel is only for `card`.
 
 ## Form mode
 

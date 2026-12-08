@@ -8,6 +8,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The layout `conversation`** (`look.layout: conversation`) for guided wizards: the questions and the
+  answers so far are a log, as in a chat, and the question card comes after it. "Change" at an answer
+  goes back to its question. The Look tab of the Wizard view has it as "Chat". A form shows as with
+  `card`, and the check gives a warning.
 - **The hub of the designs**: `navigation.parts[].repeat.display: hub` on the part that adds the designs. The
   question that adds a design shows the designs so far as cards (status, answers, checks met, and Change),
   the options of the model as cards to add one more, and "No further designs" as the main button. With a

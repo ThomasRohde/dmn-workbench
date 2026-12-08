@@ -425,11 +425,16 @@ function lookShape(d: Obj, c: Check, guided: boolean) {
   const help = c.text(look, 'help', 'look', false);
   if (help && !HELP_PLACES.includes(help)) c.error('look.help', `"${help}" is not a place for the help. Use inline, tips or panel.`);
   if (help === 'panel' && !guided) c.warn('look.help', 'The help panel is for guided wizards. A form shows the help in the page, as with "inline". Use "tips" to put the help of the fields into their "?" tips.');
-  else if (help === 'panel' && (layout === 'focus' || layout === 'document')) c.warn('look.help', `The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`);
+  else if (help === 'panel' && (layout === 'focus' || layout === 'document' || layout === 'conversation')) c.warn('look.help', `The help panel is for the card layout. With the layout ${layout}, the help is in the page, as with "inline".`);
+  if (layout === 'conversation' && !guided) c.warn('look.layout', 'The layout conversation is for guided wizards. A form shows as with the layout card. Use card, focus or document.');
   // the document layout shows all the parts in the page: there is no route to show or to hide
   const nav = d.navigation;
   if (layout === 'document' && nav && typeof nav === 'object' && !Array.isArray(nav) && has(nav as Obj, 'style')) {
     c.warn('navigation.style', 'The document layout shows all the parts in the page, so "style" has no effect. Remove it, or use the layout card or focus.');
+  }
+  // the conversation layout shows the answers as a log: there is no outline
+  if (layout === 'conversation' && guided && nav && typeof nav === 'object' && !Array.isArray(nav) && has(nav as Obj, 'style')) {
+    c.warn('navigation.style', 'The conversation layout shows the answers as a log, not as an outline, so "style" has no effect. Remove it, or use the layout card or focus.');
   }
   const density = c.text(look, 'density', 'look', false);
   if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);

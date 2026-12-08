@@ -6,7 +6,7 @@
  */
 import type { LookCopy, WizardLayout } from './types';
 
-export const LAYOUTS = ['card', 'focus', 'document'] as const;
+export const LAYOUTS = ['card', 'focus', 'document', 'conversation'] as const;
 export const THEME_MODES = ['light', 'dark', 'auto'] as const;
 export const SURFACES = ['sand', 'white'] as const;
 export const DENSITIES = ['comfortable', 'compact'] as const;

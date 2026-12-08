@@ -1834,11 +1834,12 @@
           "type": "object",
           "properties": {
             "layout": {
-              "description": "How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). The help panel (help: panel) is only for card.",
+              "description": "How the page is laid out. card (default): a card, with the route outline at the left on a wide screen. focus: one question, large, in the middle; the route is behind a button in the header (for phones and kiosks); the help is under the answers, in the disclosure. document: all parts of the route on one long page; a part that is done is one line, and the question is in its part (for people who print the page). conversation: the answers so far as a log, as in a chat (the question at the left, the answer at the right, with Change), and the question after them; for short routes. The help panel (help: panel) is only for card.",
               "enum": [
                 "card",
                 "focus",
-                "document"
+                "document",
+                "conversation"
               ]
             },
             "help": {

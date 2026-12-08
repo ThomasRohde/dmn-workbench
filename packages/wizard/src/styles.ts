@@ -645,6 +645,19 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-layout-focus .wz-input { min-height: 48px; font-size: 17px; }
 .wz-layout-focus .wz-actions .wz-btn { min-height: 48px; }
 
+/* ------------------------------------------------------------ look.layout: conversation */
+/* the answers so far are a log, as in a chat: the question at the left, the answer at the right */
+.wz-convo { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 760px; margin: 0 auto; }
+.wz-convo-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.wz-convo-turn { display: flex; flex-direction: column; gap: 6px; }
+.wz-convo-ask { align-self: flex-start; max-width: 85%; background: var(--wz-paper); box-shadow: var(--wz-shadow); border-radius: 2px var(--wz-r-card) var(--wz-r-card) var(--wz-r-card); padding: 10px 16px; }
+.wz-convo-stage { margin: 0 0 2px; font-size: 12px; line-height: 16px; color: var(--wz-n-600); }
+.wz-convo-question { margin: 0; font-size: 15px; line-height: 22px; color: var(--wz-navy-500); }
+.wz-convo-answer { align-self: flex-end; max-width: 85%; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 4px 14px; background: var(--wz-sky-100); border-radius: var(--wz-r-card) 2px var(--wz-r-card) var(--wz-r-card); padding: 10px 16px; }
+.wz-convo-said { margin: 0; font-weight: 500; color: var(--wz-navy-500); overflow-wrap: anywhere; white-space: pre-line; }
+.wz-convo-answer .wz-link { padding: 0; font-size: 13px; line-height: 20px; }
+.wz-convo-now > .wz-card { border-top-left-radius: 2px; }
+
 /* ------------------------------------------------------------ look.layout: document */
 /* all parts in the page: a part that is done is one line, and the part where the user is holds the card */
 .wz-doc { display: flex; flex-direction: column; gap: 8px; }

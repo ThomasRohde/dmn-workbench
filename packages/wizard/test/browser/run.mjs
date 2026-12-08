@@ -284,6 +284,9 @@ const picturesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approv
 const focusGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'focus' }) }, 'guided-focus.html');
 const documentGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'document' }) }, 'guided-document.html');
 const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml') }, 'travel-claim.html');
+// the travel claim as a chat (the look of the example, with its logo, is replaced)
+writeFileSync(resolve(out, 'nav/travel-claim.dmn'), text('travel-claim.dmn'));
+const conversationUrl = await build({ sidecarPath: themeOf('travel-claim.wizard.yaml', { layout: 'conversation' }) }, 'guided-conversation.html');
 const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'focus' }) }, 'form-focus.html');
 const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
 
@@ -1082,6 +1085,54 @@ try {
       const about = await p.locator('.wz-route [data-part="About the claim"]').innerText();
       assert.match(about, /First day: 2 Mar 2026 · Total: 0\sEUR · 2 more/);
       await shot(p, 'travel-claim-typed-result-1280');
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ layout conversation
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'conversation');
+    await p.goto(conversationUrl);
+    const turns = p.locator('.wz-convo-turn');
+    await step('layout conversation: the answers so far are a chat log, and the question comes after them', async () => {
+      assert.equal(await p.locator('.wz-route').count(), 0);
+      assert.equal(await p.locator('.wz-convo-log').count(), 0);
+      await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-option="domestic"]').click();
+      assert.equal(await turns.count(), 2);
+      assert.equal(await turns.nth(0).locator('.wz-convo-question').innerText(), 'Was the trip for work?');
+      assert.equal(await turns.nth(0).locator('.wz-convo-said').innerText(), 'Yes');
+      assert.equal(await turns.nth(1).locator('.wz-convo-said').innerText(), 'In the country');
+      assert.equal(await p.locator('.wz-convo-now .wz-question .wz-title').innerText(), 'Do you have a receipt for Train, flight or car?');
+      assert.equal(await p.locator('.wz-question .wz-title').evaluate((el) => el === document.activeElement), true, 'the focus is on the new question');
+      for (let i = 0; i < 3; i++) await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-answer-box="date"]').fill('2026-03-02');
+      await p.locator('[data-action="confirm"]').click();
+      await p.locator('[data-answer-box="number"]').fill('640');
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      await p.locator('[data-answer-box="text"]').fill('Course in Aarhus');
+      await p.locator('[data-action="confirm"]').click();
+      assert.match(await p.locator('.wz-convo-now .wz-result').innerText(), /Your claim is ready to send/);
+      assert.equal(await turns.count(), 8);
+      assert.match(await turns.nth(6).locator('.wz-convo-said').innerText(), /^640\sEUR$/);
+      assert.equal(await turns.nth(7).locator('.wz-convo-said').innerText(), 'Course in Aarhus');
+      await shot(p, 'layout-conversation-result-1280');
+    });
+    await step('layout conversation: Change goes back to that answer; the later answers wait until the same answer comes again', async () => {
+      await turns.nth(1).locator('[data-goto="1"]').click();
+      assert.equal(await questionOf(p), 'trip-type');
+      assert.equal(await turns.count(), 1);
+      assert.equal(await p.locator('.wz-option.is-before').getAttribute('data-option'), 'domestic');
+      await p.locator('[data-option="domestic"]').click();
+      assert.equal(await turns.count(), 2);
+      assert.equal(await p.locator('.wz-option.is-before').getAttribute('data-option'), 'yes');
+    });
+    await p.setViewportSize({ width: 360, height: 800 });
+    await step('layout conversation at 360px: no sideways scroll', async () => {
+      await noOverflow(p, 360);
+      await shot(p, 'layout-conversation-360');
     });
     await ctx.close();
   }
