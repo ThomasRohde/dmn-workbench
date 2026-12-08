@@ -1,6 +1,6 @@
 {
   "name": "dmn-wizard",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "license": "MIT",
   "type": "module",
   "description": "Builds a self-contained wizard (one HTML file) from a DMN model and a YAML sidecar: the wizard compiler of DMN Workbench as a command and as a function.",
