@@ -240,6 +240,9 @@ describe('the request text of an action', () => {
     expect(actionById('ask-wizard-part')!.input).toBeTruthy();
     const model: Target = { place: 'wizardPart', part: '“Age”', source: 'a name in the model', parts: [{ path: null, text: 'Age' }] };
     expect(prompt(s, 'improve-wording', model)).toContain('A text without a path comes from a name in the model now');
+    // a key of `fields` with a dot in it goes as a list, so that it stays one key
+    const nested: Target = { place: 'wizardPart', part: '“City”', sidecarPath: 'steps[1].fields.address.city.label', parts: [{ path: 'steps[1].fields.address.city.label', text: 'City' }] };
+    expect(prompt(s, 'improve-wording', nested)).toContain('Propose the new text with set_sidecar {path: ["steps",1,"fields","address.city","label"]}.');
     // a whole block or field is a map: the agent changes only the text keys in it
     const block: Target = { place: 'wizardPart', part: '“Loan”', sidecarPath: 'presentation', parts: [{ path: 'presentation', text: 'Loan' }] };
     expect(prompt(s, 'improve-wording', block)).toContain('“presentation” is a map of the sidecar, not one text: set only the text keys inside it');

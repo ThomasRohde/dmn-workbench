@@ -24,7 +24,7 @@ import { modelFacts } from '../wizard/facts';
 import { lineDiff } from '../wizard/sidecar-edit';
 import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizard/sources';
 import type { Box, PickEvent, WizardFrameApi } from '../wizard-frame';
-import { keyLines } from '../wizard/key-lines';
+import { keyLines, sidecarPathArg } from '../wizard/key-lines';
 import { pathAt, pathText } from '../wizard/yaml-context';
 import { applySidecarOperations } from '../wizard/sidecar-edit';
 import { actionById, actionsFor, type Target } from '../copilot/actions';
@@ -582,7 +582,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const canAdd = (p: Pick) => !!p.path && !!p.text && s.sidecar !== null && !proposal && !chatHost.readOnlyCompanions && TEXT_KEY.test(p.path) && !linesOf(p)?.exact;
   const addToSidecar = (p: Pick) => {
     try {
-      editSidecar(applySidecarOperations(s.sidecar, [{ op: 'set_sidecar', path: p.path!, value: p.text }]), 'Add to the sidecar');
+      editSidecar(applySidecarOperations(s.sidecar, [{ op: 'set_sidecar', path: sidecarPathArg(p.path!), value: p.text }]), 'Add to the sidecar');
       toast(`Added ${p.path} to the sidecar, with the text on the screen. Change it there.`);
     } catch (e) { toast(String((e as Error)?.message ?? e), 'error'); }
   };

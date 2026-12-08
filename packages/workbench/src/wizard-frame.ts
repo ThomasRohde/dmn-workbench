@@ -46,7 +46,17 @@ document.head.append(style);
 
 const visible = (el: Element) => el.getClientRects().length > 0;
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-const textOf = (el: Element) => (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+/** Marks, counts and buttons inside a text that the wizard adds itself: "optional", "*", the count of a list, the "?" of a tip. */
+const DECORATION = '.wz-mark, .wz-count, button, [aria-hidden="true"]';
+/** The words of a part, without the decorations in it: the text that a key of the sidecar gives. */
+const textOf = (el: Element) => {
+  let copy = el;
+  if (el.querySelector(DECORATION)) {
+    copy = el.cloneNode(true) as Element;
+    copy.querySelectorAll(DECORATION).forEach(x => x.remove());
+  }
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+};
 const marked = () => [...root().querySelectorAll<HTMLElement>(`[${SOURCE_ATTRIBUTE}]`)];
 const under = (path: string, src: string) => src.startsWith(path + '.') || src.startsWith(path + '[');
 
