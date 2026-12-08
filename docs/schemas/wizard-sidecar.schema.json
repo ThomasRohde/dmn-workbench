@@ -1804,12 +1804,19 @@
                     }
                   },
                   "repeat": {
-                    "description": "Only on the part that adds the designs: how each design is named.",
+                    "description": "Only on the part that adds the designs: how each design is named and how the loop shows.",
                     "type": "object",
                     "properties": {
                       "title": {
                         "description": "The name of each design, with {kind} and {id}. Default: {kind} ({id}).",
                         "type": "string"
+                      },
+                      "display": {
+                        "description": "outline (default): each design is a group in the outline. hub: the question that adds a design shows the designs so far as cards (status, answers, checks, Change), the kinds to add one more as cards, and the other answers as main buttons; the page asks before a changed answer removes later answers.",
+                        "enum": [
+                          "outline",
+                          "hub"
+                        ]
                       }
                     }
                   }

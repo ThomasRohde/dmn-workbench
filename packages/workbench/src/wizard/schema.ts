@@ -388,8 +388,9 @@ export const GUIDED_SCHEMA: KeyNode = map('A guided mode sidecar. The intake dec
       item: map('One part of the route outline.', {
         title: need('The name of the part. Each part has its own title.'),
         stages: { doc: 'The stages of the questions that belong to this part.', kind: 'list', required: true, item: text('The stage of one or more questions.') },
-        repeat: map('Only on the part that adds the designs: how each design is named.', {
+        repeat: map('Only on the part that adds the designs: how each design is named and how the loop shows.', {
           title: text('The name of each design, with {kind} and {id}. Default: {kind} ({id}).'),
+          display: text('outline (default): each design is a group in the outline. hub: the question that adds a design shows the designs so far as cards (status, answers, checks, Change), the kinds to add one more as cards, and the other answers as main buttons; the page asks before a changed answer removes later answers.', { values: ['outline', 'hub'] }),
         }),
       }),
     },

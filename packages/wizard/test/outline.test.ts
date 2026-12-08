@@ -28,6 +28,8 @@ describe('the route outline of a guided wizard', () => {
 
   it('puts a stage that only writes to designs into the part that adds the designs', () => {
     const s = reportSidecar();
+    // without own parts: the outline makes them
+    delete s.navigation;
     s.questions['report-checks'].stage = 'Checks';
     s.questions['gate-feasibility'].stage = 'Checks';
     expect(outlineParts(s).map((p) => p.stages)).toEqual([['Scope'], ['Handover'], ['Requirements'], ['Designs', 'Checks'], ['Comparison']]);

@@ -230,6 +230,17 @@ const BASE_CSS = /* css */ `
 .wz-design-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-navy-500); margin: 0; }
 .wz-blocked { font-size: 14px; line-height: 20px; color: var(--wz-danger); }
 .wz-design .wz-details { margin-top: auto; }
+.wz-hub { display: flex; flex-direction: column; gap: 12px; }
+.wz-hub .wz-h3 { margin-bottom: 0; }
+.wz-hub-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
+.wz-hub-item { border: 1px solid var(--wz-n-200); border-radius: var(--wz-r-box); background: var(--wz-paper); padding: 12px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.wz-hub-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; width: 100%; }
+.wz-hub-title { font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-navy-500); margin: 0; }
+.wz-hub-facts { font-size: 13px; line-height: 18px; color: var(--wz-n-600); margin: 0; }
+.wz-hub .wz-actions { margin-top: 8px; }
+.wz-removal { background: var(--wz-warning-bg); color: var(--wz-warning-ink); border-left: 4px solid var(--wz-warning); font-weight: 400; display: flex; flex-direction: column; gap: 10px; }
+.wz-removal p { margin: 0; }
+.wz-removal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export { display: flex; flex-direction: column; gap: 10px; margin-top: -18px; }
 .wz-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .wz-export-status { font-size: 14px; line-height: 20px; color: var(--wz-success); font-weight: 500; min-height: 0; }

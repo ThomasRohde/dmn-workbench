@@ -44,6 +44,7 @@ change with `validate_wizard`.
 | A guided wizard for any model | `model.contract: basic` | `model: {contract: basic, intakeDecision: Guide, intakeInput: intake}`; a question for each item: `bind: {op: setMapValue, field: receipts, keyFrom: question.item}` |
 | A yes-no answer, or a number, a date or a text that the user writes (guided) | `control: yesno`, `number`, `date`, `text` with `unit`, `min`, `max`, `placeholder`, `multiline` | `control: number`, `unit: EUR`, `min: 0`, `bind: {op: set, field: total}` |
 | Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
+| The designs so far as cards, and a warning before a changed answer removes answers (guided, contract review) | `repeat.display: hub` | `- {title: Designs, stages: [Designs], repeat: {display: hub}}` |
 | Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
 | The steps as a bar, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: outline`, `progress: none` |
 | A short explanation for some users | `tip` | `tip: Write it as a decimal number, **0.041** is 4.1 %.` |
@@ -130,6 +131,9 @@ total:
 
 Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
+`repeat.display: hub` on that part makes the question that adds a design a hub: the designs so far as cards
+(status, answers, checks met, Change), the options of the model as cards to add one more, and "No further
+designs" as the main button. With a hub the page asks before a changed answer removes the later answers.
 `navigation.progress` sets the small text above the question: `parts` (default: the part, and the design),
 `answers` ("3 answers so far"), `model` ("About 4 questions left", from `progress.remaining` of the intake
 decision) or `none`. `navigation.style: none` takes the outline away.
@@ -144,6 +148,7 @@ navigation:
       stages: [Designs]
       repeat:
         title: '{kind}'
+        display: hub
 ```
 
 Put a short explanation that only some users need in `tip`: a "?" button next to a question, a choice, a

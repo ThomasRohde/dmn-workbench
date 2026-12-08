@@ -58,6 +58,7 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 | A guided wizard for any model, also with a question for each item of a list | `model.contract: basic` | Guided | [The contract](#the-contract-what-the-intake-decision-returns) |
 | A yes-no answer, or a number, a date or a text that the user writes | `control: yesno`, `number`, `date`, `text` | Guided | [Typed answers](#typed-answers-yesno-number-date-and-text) |
 | Clear names for the parts of the route outline | `navigation.parts`, `repeat.title` | Guided | [navigation](#navigation) |
+| The designs so far as cards, with a warning before a change removes answers | `repeat.display: hub` | Guided | [The hub](#the-hub-repeatdisplay-hub) |
 | Another text above the question | `navigation.progress` | Both | [navigation](#navigation), [The outline of a long form](#the-outline-of-a-long-form) |
 | The steps as a bar, at the left, or not at all | `navigation.style` | Form | [The outline of a long form](#the-outline-of-a-long-form) |
 | More inputs on one step, or one input on more steps | `inputs`, `only` | Form | [steps](#steps) |
@@ -875,6 +876,7 @@ navigation:
       stages: [Designs]
       repeat:
         title: '{kind}'  # "File export", not "File export (c1)"
+        display: hub     # outline | hub
     - title: Your choice
       stages: [Comparison]
 ```
@@ -884,11 +886,23 @@ navigation:
 | `style` | `outline` (default): the route outline. `none`: no outline; the question is in one column. |
 | `progress` | The text above the question. `parts` (default): the part and the design, "Designs · File export (c1)". `answers`: "First question", "1 answer so far", "14 answers so far". `model`: "About 9 questions left", from `progress.remaining` of the intake decision (see below); without it, the text of `parts`. `none`: no text. No setting shows "Step 4 of 7", because that number can change. |
 | `parts` | The parts of the outline, in this order. Each part has a `title` (its own: no two parts can have the same title) and `stages` (a list of the `stage` names of the questions). Each stage must be in exactly one part. A design stays in the part where it was added, also when a question about it has a stage of another part. |
-| `parts[].repeat` | Only on one part: the part that adds the designs. `title` is the name of each design, with `{kind}` (the label from `candidateKinds`) and `{id}` (for example `c1`). The default is `{kind} ({id})`. The name shows in the outline, above the question, in `{design}`, in the options of the model and in the record. Use `{id}` when two designs can have the same kind. |
+| `parts[].repeat` | Only on one part: the part that adds the designs. `title` is the name of each design, with `{kind}` (the label from `candidateKinds`) and `{id}` (for example `c1`). The default is `{kind} ({id})`. The name shows in the outline, above the question, in `{design}`, in the options of the model and in the record. Use `{id}` when two designs can have the same kind. `display`: see [The hub](#the-hub-repeatdisplay-hub). |
 
 With `progress: model`, the intake decision can return `progress: {remaining: 9}`: the number of questions that it expects still to ask, with the question on the page. The wizard shows "About 9 questions left", and "Probably the last question" for 1. The number is the estimate of the model: the wizard does not check it. A `progress` that is not a context with a number of 0 or more stops the wizard, as other faults of the result do.
 
-The check gives an error for a stage that is in no part, in two parts, or that no question has; for two parts with the same title; for a second `repeat`; and for a style or progress that a guided wizard does not have. It gives a warning for another name in braces in `repeat.title`, and for `repeat` on a part that adds no design.
+The check gives an error for a stage that is in no part, in two parts, or that no question has; for two parts with the same title; for a second `repeat`; for a `repeat.display` that is not `outline` or `hub`; and for a style or progress that a guided wizard does not have. It gives a warning for another name in braces in `repeat.title`, and for `repeat` on a part that adds no design.
+
+#### The hub: `repeat.display: hub`
+
+With `display: hub` on the part that adds the designs, the question that adds a design (`addCandidate`) is a hub:
+
+- "Added so far": each design so far is a card with its name, its status, the number of answers, how many checks are met, and a Change button. Change goes back to the answer that added the design.
+- "Add one more" (or "Add the first one"): the options of the model are cards. A click adds that design. `display: tiles` on the question gives tiles.
+- The other answers of the question (for example "No further designs") are the main buttons under the cards.
+
+A changed answer removes all later answers (the model computes a new route from it). With a hub, the page asks first: "This change removes the 5 later answers. It also removes File export (c1)." The user chooses "Change and remove" or "Keep my answers". This is for each question of the wizard, not only for the hub. The same answer as before keeps the later answers, as always.
+
+`display: outline` (the default) shows each design as a group in the outline and the question as usual. The report example (`example-report-delivery.wizard.yaml`) uses the hub.
 
 ### trace
 

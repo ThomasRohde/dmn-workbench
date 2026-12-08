@@ -8,6 +8,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **The hub of the designs**: `navigation.parts[].repeat.display: hub` on the part that adds the designs. The
+  question that adds a design shows the designs so far as cards (status, answers, checks met, and Change),
+  the options of the model as cards to add one more, and "No further designs" as the main button. With a
+  hub, the page asks before a changed answer removes later answers ("This change removes the 5 later
+  answers. It also removes File export (c1).") in the language of the wizard. The report example uses it.
 - **Typed answers in a guided wizard**: four new values of `control`. `yesno` gives the answers Yes and No in
   the language of the wizard and binds `true` or `false`. `number`, `date` and `text` give a box where the
   user writes the answer: a number (with `unit`, `min` and `max`; the user can write `1250.50` or
@@ -56,6 +61,8 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The completion and the help of the sidecar editor did not know where the cursor was in a list entry that
+  is a one-line map, for example `- {title: Scope, stages: [Scope]}`.
 - A form step showed "Fill in this field" at each empty required field as soon as the user came to it with
   Next. Now a step shows its problems only after Next on that step.
 - **A numbered list keeps its first number**: a text that starts with "2." (for example a quote of

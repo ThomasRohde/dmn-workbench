@@ -145,8 +145,9 @@ Phase 5, guided wizards for any model (for version 1.11.0):
 2. Done: typed answers in guided mode (`control: yesno | number | date | text`, with `unit`, `min`, `max`,
    `placeholder`, `multiline`). Not done: a time or a date with a time; the route walk tries only
    sample values (the limits, or 0, a fixed date, a short text).
-3. Hub for a loop (`navigation.parts[].repeat.display: hub`): warn before a changed answer removes the
-   later answers.
+3. Done: hub for the loop of the designs (`navigation.parts[].repeat.display: hub`), with a warning before
+   a changed answer removes the later answers. Not done: a hub for the loop items of the contract `basic`
+   (the model chooses their order, so there is no question that adds one).
 4. `look.layout: conversation`.
 
 Done after 1.10.0: the examples use the keys of phases 1 to 4 (PSD2: parts and quotes of the regulation;
