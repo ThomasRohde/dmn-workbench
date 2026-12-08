@@ -26,6 +26,7 @@ import { formSources, guidedSources, modelLinks, type SourceRow } from '../wizar
 import type { WizardFrameApi } from '../wizard-frame';
 import { wizardFrameDoc } from '../wizard-frame-doc';
 import { Dialog } from './Dialogs';
+import { WizardLook } from './WizardLook';
 import { IconCheck, IconClose, IconCopy, IconOpen, IconPlus, IconAssistant, IconWarn } from './icons';
 import { CopilotButton, CopilotInline } from '../copilot/CopilotUI';
 import { hasChat, who, Who } from '../assistant';
@@ -33,6 +34,8 @@ import { HelpLink } from '../help/nav';
 import { clipboard } from '../windows';
 
 type Pane = 'preview' | 'sidecar';
+/** The sidecar as text, or the keys of `look` as controls. */
+type SideTab = 'text' | 'look';
 type InfoTab = 'problems' | 'help' | 'sources';
 type Problem = WizardCheck['problems'][number];
 
@@ -115,7 +118,7 @@ function Preview({ check, meta, images, onChange }: { check: WizardCheck; meta: 
 
 // ------------------------------------------------------------------ the sidecar editor
 
-function Editor({ text, problems, links, positions, onCursor }: { text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions']; onCursor: (pos: number) => void }) {
+function Editor({ text, problems, links, positions, onCursor, hidden }: { text: string; problems: Problem[] | null; links: { path: string; value?: boolean }[]; positions: WizardCheck['positions']; onCursor: (pos: number) => void; hidden?: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<SidecarEditor | null>(null);
   const s = useStore();
@@ -144,7 +147,8 @@ function Editor({ text, problems, links, positions, onCursor }: { text: string; 
     editor.current?.setRefs(marks);
   }, [links, positions, problems]);
   useEffect(() => { if (s.sidecarJump) editor.current?.jump(s.sidecarJump.line, s.sidecarJump.column); }, [s.sidecarJump?.at]);
-  return <div class="sc-editor" ref={host} />;
+  // hidden while the Look tab is open: the editor keeps its place and its history
+  return <div class="sc-editor" ref={host} hidden={hidden} id="wv-side-text" role="tabpanel" aria-labelledby="wv-side-tab-text" />;
 }
 
 function Diff({ before, after }: { before: string; after: string }) {
@@ -360,6 +364,7 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
   const viewModel = proposal ? proposal.model : model;
   const viewSidecar = proposal ? proposal.sidecar : s.sidecar;
   const [pane, setPane] = useState<Pane>('preview');
+  const [sideTab, setSideTab] = useState<SideTab>('text');
   const [tab, setTab] = useState<InfoTab>('sources');
   const [cursor, setCursor] = useState<number | null>(null);
   const [preview, setPreview] = useState<PreviewState>({ handle: null, note: null, failure: null });
@@ -399,11 +404,13 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
     let p = path, place = check.positions.get(p);
     while (!place && /[.[]/.test(p)) { p = p.replace(/(\.[^.[\]]+|\[\d+\])$/, ''); place = check.positions.get(p); }
     setPane('sidecar');
+    setSideTab('text');
     if (place) jumpToSidecar(place.line, place.column);
   };
   const jumpProblem = (p: Problem) => {
     if (s.sidecar === null || proposedSidecar) return;
     setPane('sidecar');
+    setSideTab('text');
     jumpToSidecar(p.line ?? 1, p.column ?? 1);
   };
 
@@ -476,6 +483,12 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
           {chatHost.readOnlyCompanions && <span class="muted small">Read-only</span>}
           <span class="mono muted wv-file" title={sidecarPathFor(filePath)}>{sidecarFile}</span>
           {s.sidecar !== null && s.sidecar !== s.sidecarSaved && <span class="dirty" aria-label="Changes not saved" title="The sidecar has changes that are not saved (Ctrl S)" />}
+          {s.sidecar !== null && !proposedSidecar && (
+            <div class="wv-switch wv-side-tabs" role="tablist" aria-label="Edit the sidecar as">
+              <button role="tab" id="wv-side-tab-text" aria-controls="wv-side-text" aria-selected={sideTab === 'text'} class={sideTab === 'text' ? 'on' : ''} data-side-tab="text" onClick={() => setSideTab('text')}>Text</button>
+              <button role="tab" id="wv-side-tab-look" aria-controls="wv-side-look" aria-selected={sideTab === 'look'} class={sideTab === 'look' ? 'on' : ''} data-side-tab="look" onClick={() => setSideTab('look')}>Look</button>
+            </div>
+          )}
           <span class="grow" />
           {(s.sidecar !== null || proposedSidecar) && statusPill}
         </header>
@@ -499,7 +512,10 @@ export function WizardView({ narrow, wide }: { narrow: boolean; wide: boolean })
             </>}
           </div>
         ) : (
-          <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions} onCursor={setCursor} />
+          <>
+            <Editor key={filePath} text={s.sidecar} problems={current && settled.sidecar === s.sidecar ? check.problems : null} links={links} positions={check.positions} onCursor={setCursor} hidden={sideTab === 'look'} />
+            {sideTab === 'look' && <div class="wv-look" id="wv-side-look" role="tabpanel" aria-labelledby="wv-side-tab-look"><WizardLook text={s.sidecar} mode={check.mode} readOnly={!!chatHost.readOnlyCompanions} onEdit={(next, label, key) => editSidecar(next, label, key)} /></div>}
+          </>
         )}
         {!wide && (
           <div class="wv-info">

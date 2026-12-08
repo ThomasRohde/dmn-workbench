@@ -479,6 +479,25 @@ button.pill { cursor: pointer; } button.pill:hover { filter: brightness(0.97); }
 .wv-none { padding: 24px 16px 24px 24px; display: flex; flex-direction: column; gap: 14px; max-width: 640px; overflow: auto; flex: 1 1 0; min-height: 0; }
 .wv-none h3 { font-size: 18px; line-height: 24px; font-weight: 500; color: var(--fg-brand); }
 .sc-editor { flex: 1 1 0; min-height: 120px; min-width: 0; display: flex; }
+.wv-side-tabs button { height: 28px; padding: 0 10px; }
+/* the Look tab of the Wizard view: the keys of look as controls */
+.wv-look { flex: 1 1 0; min-height: 120px; min-width: 0; overflow: auto; }
+.wl { display: flex; flex-direction: column; gap: 16px; padding: 14px 16px 20px; max-width: 560px; }
+.wl-group { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.wl-group:disabled { opacity: 0.6; }
+.wl-title { padding: 0; margin-bottom: 2px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fg-brand); text-transform: uppercase; letter-spacing: 0.04em; }
+.wl-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wl-label { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--fg-1); }
+.wl-seg { align-self: flex-start; flex-wrap: wrap; max-width: 100%; }
+.wl-seg button { font-size: 13px; line-height: 18px; padding: 6px 12px; }
+.wl-seg button:disabled { opacity: 0.5; cursor: not-allowed; }
+.wl-note { font-size: 12px; line-height: 16px; color: var(--fg-2); }
+.wl-note.bad { color: var(--color-danger); }
+.wl-inline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.wl-color { flex: none; width: 40px; height: 40px; padding: 2px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-surface); cursor: pointer; }
+.wl-hex { max-width: 140px; text-transform: uppercase; }
+.wl-inline input[type="range"] { flex: 1; max-width: 240px; accent-color: var(--color-navy-500); }
+.wl-value { color: var(--fg-2); white-space: nowrap; }
 .sc-editor .cm-editor { flex: 1; min-width: 0; height: 100%; font-size: 13px; line-height: 22px; }
 .sc-editor .cm-scroller { overflow: auto; }
 .sc-editor .cm-content { padding: 10px 0; }
