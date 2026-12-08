@@ -7,6 +7,9 @@ and how to build the files for it.
 The format of the sidecar is in [wizard-sidecar.md](wizard-sidecar.md). The compiler and the command
 `dmn-wizard` are in [wizard-compiler.md](wizard-compiler.md).
 
+For a Confluence Cloud page with the HTML macro "HTML Just Add+", read
+[wizard-confluence.md](wizard-confluence.md): it needs a build with `--target confluence`.
+
 ## In short
 
 1. Show the wizard in an `<iframe sandbox="allow-scripts">`. Give the frame its content with `srcdoc` or
@@ -106,6 +109,7 @@ of the next part.
 |---|---|
 | Allows inline scripts in frames, or loads the wizard with `src` from a place with no such rule | The normal build: one file. |
 | Forbids inline scripts (SharePoint Online) | External scripts, with the full address of the script files. |
+| Puts the file into a frame of its own and adds a script that sets the height (the HTML macro "HTML Just Add+" of Confluence) | `--target confluence`: one file with no policy tag. See [wizard-confluence.md](wizard-confluence.md). |
 
 The style of the wizard is inline, in one `<style>` element. A host that also forbids inline styles would
 block it. SharePoint Online does not do that today.

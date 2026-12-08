@@ -16,6 +16,7 @@ dmn-wizard build model.dmn --sidecar other.yaml --out public/wizard.html
 dmn-wizard check model.dmn                         # only check; exit code 1 when there is an error
 dmn-wizard build model.dmn --scripts external --script-base https://example.sharepoint.com/sites/team/SiteAssets/wizard/
 dmn-wizard build model.dmn --overrides '{"export":{"explicitActions":["submit"],"submit":{"targetOrigin":"https://example.sharepoint.com"}}}'
+dmn-wizard build model.dmn --target confluence     # for the Confluence macro HTML Just Add+ (docs/wizard-confluence.md)
 dmn-wizard build model.dmn --json                  # the result as JSON, for a script
 ```
 

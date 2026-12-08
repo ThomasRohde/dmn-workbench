@@ -24,6 +24,8 @@ const usage = `Usage: build-wizard <sidecar.yaml | model.dmn> [-o out.html] [--d
                    so the same files give the same bytes. "now": the time of the build. "none": no time. Or a time of your own.
   --overrides      values to put on the sidecar for this build: a JSON or YAML file, or JSON text that starts with "{".
                    A map is merged key by key, null removes a key, every other value replaces. The sidecar file is not changed.
+  --target         "standard" (default) or "confluence": a wizard for the Confluence macro HTML Just Add+ ("Type your own").
+                   No security policy tag, no Submit and no Print, and a "Copy for Confluence" button. Not with --scripts external.
   --check          only check the sidecar and the model. Nothing is written.`;
 
 let input;
@@ -34,6 +36,7 @@ let scripts;
 let scriptBaseUrl;
 let builtAt;
 let overrides;
+let target;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '-h' || a === '--help') {
@@ -45,6 +48,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--script-base') scriptBaseUrl = args[++i];
   else if (a === '--built-at') builtAt = args[++i];
   else if (a === '--overrides') overrides = args[++i];
+  else if (a === '--target') target = args[++i];
   else if (a === '--check') check = true;
   else if (!input && !a.startsWith('-')) input = a;
   else {
@@ -63,7 +67,7 @@ if (!existsSync(input)) {
 
 // Use the built compiler. Build it first when it is missing or older than the sources.
 const compiled = resolve(root, 'dist/compile.mjs');
-const sources = ['src/compile.ts', 'src/submit.ts', 'src/export-ui.ts', 'src/types.ts', 'src/standalone.ts', 'src/styles.ts', 'src/render-guided.ts', 'src/render-form.ts', 'src/runtime.ts', 'src/form.ts', 'src/validate.ts', 'src/sidecar.ts', 'src/record.ts', 'src/view.ts', '../engine/src/engine.ts'];
+const sources = ['src/compile.ts', 'src/submit.ts', 'src/export-ui.ts', 'src/types.ts', 'src/standalone.ts', 'src/styles.ts', 'src/render-guided.ts', 'src/render-form.ts', 'src/runtime.ts', 'src/form.ts', 'src/validate.ts', 'src/sidecar.ts', 'src/record.ts', 'src/record-table.ts', 'src/view.ts', '../engine/src/engine.ts'];
 const newest = Math.max(...sources.map((f) => (existsSync(resolve(root, f)) ? statSync(resolve(root, f)).mtimeMs : 0)));
 if (!existsSync(compiled) || statSync(compiled).mtimeMs < newest) {
   const { buildWizardPackage } = await import(pathToFileURL(resolve(root, 'scripts/build.mjs')).href);
@@ -83,7 +87,7 @@ if (overrides !== undefined) {
   }
   sidecarOverrides = read.overrides;
 }
-const more = { ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}), ...(builtAt !== undefined ? { builtAt } : {}), ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) };
+const more = { ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}), ...(builtAt !== undefined ? { builtAt } : {}), ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}), ...(target !== undefined ? { target } : {}) };
 const result = await compileWizard(isDmn ? { dmnPath: input, outPath, ...more } : { sidecarPath: input, dmnPath: dmn, outPath, ...more });
 
 if (result.problems.length) console.error(formatProblems(result.problems, basename(input)));

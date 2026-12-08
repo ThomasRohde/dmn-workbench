@@ -50,6 +50,8 @@ export const nb: Labels = {
   copy: 'Kopier oppsummeringen',
   copied: 'Kopiert.',
   copyManual: 'Kopiering er blokkert her. Teksten nedenfor er markert: trykk Ctrl+C (eller Cmd+C) for å kopiere den.',
+  copyConfluence: 'Kopier for Confluence',
+  copiedConfluence: 'Kopiert som en tabell. Lim den inn på en Confluence-side.',
   download: 'Last ned Markdown',
   downloadBlocked: 'Hvis nedlastingen ikke starter, kopier teksten nedenfor.',
   print: 'Skriv ut',

@@ -84,7 +84,7 @@ The compiler that makes a built wizard is a public interface, version 1 (`COMPIL
 [wizard-compiler.md](wizard-compiler.md) is its reference. The promise:
 
 - **The function `compileWizard`.** The fields of its input (`sidecarPath`, `sidecarText`, `dmnPath`,
-  `dmnText`, `imports`, `outPath`, `builtAt`, `scripts`, `scriptBaseUrl`, `sidecarOverrides`) and of its
+  `dmnText`, `imports`, `outPath`, `builtAt`, `scripts`, `scriptBaseUrl`, `sidecarOverrides`, `target`) and of its
   result (`ok`, `mode`, `problems`, `html`, `outPath`, `bytes`, `scripts`) keep their names and their
   meaning. A new field is optional. It does not throw for a problem in the model or the sidecar.
 - **`formatProblems`, `COMPILER_API_VERSION` and `WIZARD_VERSION`** stay.

@@ -65,6 +65,15 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**Wizards in Confluence Cloud** (8 December 2026): Thomas asked how a wizard can run in Confluence Cloud and keep
+its result. Forge is out (the admins of the bank do not install apps); the bank has the Marketplace macro HTML
+Just Add+. A test on his own site showed that Just Add+ runs the whole wizard from the macro body ("Type your
+own") when the file has no policy tag and no raw control characters. Done in PR 200 (1.16.0): `target:
+"confluence"` (`--target confluence`, `build_wizard`), control characters escaped in every build, the button
+"Copy for Confluence" (`copy-confluence`), and the guide `docs/wizard-confluence.md`. Open: a choice of the
+target in the Wizard view (now only the assistant and the command line can make such a build); a test in the
+Confluence of the bank by Thomas.
+
 **Wider navigation styles for wizards** (8 December 2026): Thomas asked for `navigation.style` options that use
 more of the horizontal space. Design page: https://claude.ai/artifact/LnppDVHcjVfNLtLQ8YQ3Mi. Thomas approved all
 five (14:22 UTC): forms `tabs` (new default, replaces `steps`), `columns`, `overview`; guided `board` (new default)

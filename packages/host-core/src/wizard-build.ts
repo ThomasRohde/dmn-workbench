@@ -43,6 +43,8 @@ export interface BuildOptions {
   scriptBaseUrl?: unknown;
   /** Values to put on the sidecar for this build only (merged into it). The sidecar file is not changed. */
   sidecarOverrides?: unknown;
+  /** `confluence`: a file for the HTML macro "HTML Just Add+" of Confluence Cloud. Default: `standard`. */
+  target?: unknown;
 }
 
 /** A script file of a wizard that was built with `scripts: 'external'`. Only such a name is written. */
@@ -50,12 +52,14 @@ export const isWizardScript = (p: string) => /(^|[\\/])dmn-wizard-(engine|runtim
 const hashOf = (text: string | Uint8Array) => createHash('sha256').update(text).digest('hex');
 
 /** The build options that an action or a request gave. Throws a clear error for a wrong value. */
-export function buildOptionsOf(input: { scripts?: unknown; scriptBaseUrl?: unknown; sidecarOverrides?: unknown } | null | undefined): Pick<BuildOptions, 'scripts' | 'scriptBaseUrl' | 'sidecarOverrides'> {
-  const { scripts, scriptBaseUrl, sidecarOverrides } = input ?? {};
+export function buildOptionsOf(input: { scripts?: unknown; scriptBaseUrl?: unknown; sidecarOverrides?: unknown; target?: unknown } | null | undefined): Pick<BuildOptions, 'scripts' | 'scriptBaseUrl' | 'sidecarOverrides' | 'target'> {
+  const { scripts, scriptBaseUrl, sidecarOverrides, target } = input ?? {};
   if (sidecarOverrides !== undefined && (typeof sidecarOverrides !== 'object' || sidecarOverrides === null || Array.isArray(sidecarOverrides))) throw fail(400, '"sidecarOverrides" must be a map, for example { "export": { "submit": { "targetOrigin": "https://example.sharepoint.com" } } }.');
   if (scripts !== undefined && scripts !== 'inline' && scripts !== 'external') throw fail(400, '"scripts" must be "inline" or "external".');
   if (scriptBaseUrl !== undefined && (typeof scriptBaseUrl !== 'string' || scriptBaseUrl.length > 2000)) throw fail(400, '"scriptBaseUrl" must be a text of at most 2000 characters.');
-  return { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}), ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}) };
+  if (target !== undefined && target !== 'standard' && target !== 'confluence') throw fail(400, '"target" must be "standard" or "confluence".');
+  if (target === 'confluence' && scripts === 'external') throw fail(400, 'A build for Confluence has its scripts inline: leave out "scripts": "external".');
+  return { ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}), ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}), ...(target !== undefined ? { target } : {}) };
 }
 
 /** `places`: where the built compiler can be. The newest one that is complete is used. */
@@ -79,7 +83,7 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
     return copy && copy.hash === hashOf(html) ? copy.html : undefined;
   };
 
-  async function build(root: string, relativeModel: unknown, built: Map<string, string>, { shallow = false, scripts, scriptBaseUrl, sidecarOverrides }: BuildOptions = {}) {
+  async function build(root: string, relativeModel: unknown, built: Map<string, string>, { shallow = false, scripts, scriptBaseUrl, sidecarOverrides, target }: BuildOptions = {}) {
     const external = scripts === 'external';
     const model = await insideRoot(root, relativeModel, { mustExist: true, allow: isModelFile, kinds: '.dmn' });
     const base = model.replace(/\.dmn$/i, '');
@@ -107,9 +111,11 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
     const imports = typeof findImportedModels === 'function' ? findImportedModels(await readFile(model, 'utf8'), model, others, inWorkspace) : [];
     // The compiler gives the text; this process writes it, so that the write cannot follow a link.
     const input = { dmnPath: model, ...(sidecar ? { sidecarPath: sidecar } : {}), ...(imports ? { imports } : {}), ...(sidecarOverrides !== undefined ? { sidecarOverrides } : {}) };
-    const result = await compileWizard({ ...input, ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}) });
+    const result = await compileWizard({ ...input, ...(scripts !== undefined ? { scripts } : {}), ...(scriptBaseUrl !== undefined ? { scriptBaseUrl } : {}), ...(target !== undefined ? { target } : {}) });
     const written: { role: string; name: string; path: string; url: string; bytes: number }[] = [];
     if (result.ok && result.html) {
+      // A compiler from before this option gives a standard file, with the policy tag that stops the height of the macro: write nothing.
+      if (target === 'confluence' && result.html.includes('http-equiv="Content-Security-Policy"')) throw fail(503, 'The wizard compiler of this installation is too old for target: "confluence". Update DMN Workbench.');
       if (external) {
         // A compiler from before this option gives a file with inline scripts and no list: say so, and write nothing.
         if (!Array.isArray(result.scripts) || result.scripts.length !== 2) throw fail(503, 'The wizard compiler of this installation is too old for scripts: "external". Update DMN Workbench.');
@@ -135,6 +141,7 @@ export function createWizardBuilder(places: string[]): WizardBuilder {
       ...(result.ok ? { path: rel(out), fullPath: out, bytes: result.bytes ?? Buffer.byteLength(result.html ?? '', 'utf8') } : {}),
       ...(result.ok && external ? { scripts: written } : {}),
       ...(sidecarOverrides !== undefined ? { sidecarOverrides: true } : {}),
+      ...(target === 'confluence' ? { target } : {}),
     };
   }
 

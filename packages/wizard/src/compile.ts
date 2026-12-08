@@ -5,6 +5,8 @@
  *
  * With `scripts: 'external'` the two scripts are separate files, for a page that forbids inline
  * scripts (SharePoint Online). The HTML file then loads them with `<script src>`.
+ *
+ * With `target: 'confluence'` the file is for the HTML macro "HTML Just Add+" of Confluence Cloud: see `CompileInput.target`.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -87,7 +89,20 @@ export interface CompileInput {
    *   when you publish the files.
    */
   scriptBaseUrl?: string;
+  /**
+   * Where the wizard will run.
+   * `standard` (default): a browser, a file, Teams, a SharePoint page.
+   * `confluence`: the HTML macro "HTML Just Add+" in a Confluence Cloud page, with the whole file in the macro body.
+   * The file then has no Content-Security-Policy tag (the macro adds a script of its own that measures the height
+   * of the page, and the tag would block it), no Submit and no Print (no page listens to Submit there, and the
+   * frame of the macro blocks print), no minimum height (the frame follows the wizard), and the button
+   * "Copy for Confluence". Its scripts are always inline.
+   */
+  target?: WizardTarget;
 }
+
+/** Where a built wizard will run. See `CompileInput.target`. */
+export type WizardTarget = 'standard' | 'confluence';
 
 export interface WizardAssets {
   /** The engine as one script that sets the global `DmnEngine`. */
@@ -197,11 +212,23 @@ export function findImportedModels(dmnText: string, dmnPath: string, otherFiles:
 }
 
 const sha256 = (text: string) => `'sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}'`;
-/** Makes script text safe inside a script element. Both replacements keep the meaning of the JavaScript. */
-const safeScript = (js: string) => js.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
+/**
+ * Makes script text safe inside a script element. All replacements keep the meaning of the JavaScript.
+ * The minifier writes a control character such as U+0001 as it is in a template literal. The HTML is valid,
+ * but a store that keeps pages as XML (Confluence) refuses the file, so such a character is written as an
+ * escape. The minified code has them only in strings, template literals and regular expressions.
+ */
+export const safeScript = (js: string) =>
+  js
+    .replace(/<\/(script)/gi, '<\\/$1')
+    .replace(/<!--/g, '<\\!--')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
+const BOOT_CSS = `.wz-boot-error,noscript{display:block;max-width:560px;margin:48px auto;padding:16px;font:16px/24px system-ui,sans-serif;color:#B3261E}`;
+const PAGE_CSS = `html,body{margin:0;min-height:100%;background:#F6F4F2}body{min-height:100vh}#wizard-root{min-height:100vh}#wizard-root>.wz{min-height:100vh}${BOOT_CSS}`;
+/** For a frame that takes the height of its page: no minimum height, or the frame could grow but never get smaller. */
+const FLOW_PAGE_CSS = `html,body{margin:0;background:#F6F4F2}${BOOT_CSS}`;
 
 /** A placeholder for the address of the scripts: two underscores, capital letters, digits or underscores, two underscores. */
 const PLACEHOLDER_BASE = /^__[A-Z0-9_]+__\/?$/;
@@ -232,12 +259,15 @@ export function wizardScriptFiles(assets: WizardAssets, scriptBaseUrl = ''): Wiz
 export interface HtmlOptions {
   scripts?: 'inline' | 'external';
   scriptBaseUrl?: string;
+  /** `confluence`: no Content-Security-Policy tag and no minimum height. See `CompileInput.target`. */
+  target?: WizardTarget;
 }
 
 /** Builds the HTML text from a checked bundle and the two scripts. Pure: no file access. */
 export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, options: HtmlOptions = {}): string {
+  const confluence = options.target === 'confluence';
   // The page behind the wizard follows the surface and the mode of `look.theme`.
-  const css = PAGE_CSS + pageCss(bundle.sidecar?.look) + WIZARD_CSS;
+  const css = (confluence ? FLOW_PAGE_CSS : PAGE_CSS) + pageCss(bundle.sidecar?.look) + WIZARD_CSS;
   // "<" is escaped so that no text in the data can end the element.
   const data = JSON.stringify(bundle).replace(/</g, '\\u003c');
   const title = (bundle.sidecar?.presentation as { title?: string } | undefined)?.title ?? bundle.meta.modelFile ?? 'Wizard';
@@ -263,7 +293,8 @@ export function buildWizardHtml(bundle: WizardBundle, assets: WizardAssets, opti
     '<html lang="en">',
     '<head>',
     '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${csp}">`,
+    // In the HTML macro of Confluence the frame of the macro isolates the wizard, and the tag would block the script of the macro.
+    ...(confluence ? [] : [`<meta http-equiv="Content-Security-Policy" content="${csp}">`]),
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     '<meta name="referrer" content="no-referrer">',
     '<meta name="generator" content="DMN Workbench wizard">',
@@ -324,6 +355,9 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   if (input.scriptBaseUrl && !external) return fail('"scriptBaseUrl" is only for scripts: "external".', 'scriptBaseUrl');
   const baseProblem = scriptBaseProblem(input.scriptBaseUrl ?? '');
   if (baseProblem) return fail(baseProblem, 'scriptBaseUrl');
+  if (input.target !== undefined && input.target !== 'standard' && input.target !== 'confluence') return fail(`"target" must be "standard" or "confluence", but it is ${JSON.stringify(input.target)}.`, 'target');
+  const confluence = input.target === 'confluence';
+  if (confluence && external) return fail('A build for Confluence has its scripts inline: the HTML macro takes one file. Leave out "scripts": "external".', 'scripts');
 
   // an empty text is refused: it would give a file with no build time, and "none" is the word for that
   if (input.builtAt !== undefined && (typeof input.builtAt !== 'string' || !input.builtAt.trim())) return fail('"builtAt" must be text that is not empty: "inputs", "now", "none" or a time.', 'builtAt');
@@ -365,9 +399,16 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
   readFiles.push(...pictures.read);
 
   const builtAt = builtAtOf(input.builtAt, readFiles);
+  const problems = [...checked.problems];
+  let sidecar = (checked.sidecar ?? null) as Sidecar | null;
+  if (confluence) {
+    const changed = forConfluence(sidecar);
+    sidecar = changed.sidecar;
+    problems.push(...changed.problems);
+  }
   const bundle: WizardBundle = {
     mode: checked.mode,
-    sidecar: (checked.sidecar ?? null) as Sidecar | null,
+    sidecar,
     dmnXml: dmnText,
     ...(imports.length ? { imports } : {}),
     ...(Object.keys(pictures.images).length ? { images: pictures.images } : {}),
@@ -378,8 +419,8 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     },
   };
   const assets = input.assets ?? (await loadWizardAssets());
-  const html = buildWizardHtml(bundle, assets, external ? { scripts: 'external', scriptBaseUrl: input.scriptBaseUrl } : {});
-  const result: CompileResult = { ok: true, mode: checked.mode, problems: checked.problems, html, bytes: Buffer.byteLength(html, 'utf8') };
+  const html = buildWizardHtml(bundle, assets, external ? { scripts: 'external', scriptBaseUrl: input.scriptBaseUrl } : confluence ? { target: 'confluence' } : {});
+  const result: CompileResult = { ok: true, mode: checked.mode, problems, html, bytes: Buffer.byteLength(html, 'utf8') };
   if (external) result.scripts = wizardScriptFiles(assets, input.scriptBaseUrl);
   if (input.outPath) {
     const folder = dirname(resolve(input.outPath));
@@ -393,6 +434,26 @@ export async function compileWizard(input: CompileInput): Promise<CompileResult>
     }
   }
   return result;
+}
+
+/**
+ * The export actions of a build for Confluence: no Submit (no page listens to it in the HTML macro) and no
+ * Print (the frame of the macro blocks it), but "Copy for Confluence". A warning says when Submit was taken out:
+ * the user may count on it. Print goes without a word, as it would be off in the frame anyway.
+ * The checked sidecar is not changed: the result is a copy.
+ */
+export function forConfluence(sidecar: Sidecar | null): { sidecar: Sidecar; problems: Problem[] } {
+  const copy = (sidecar ? JSON.parse(JSON.stringify(sidecar)) : {}) as Sidecar & { export?: { explicitActions?: string[]; submit?: unknown } };
+  const exp = { ...(copy.export ?? {}) } as { explicitActions?: string[]; submit?: unknown; [key: string]: unknown };
+  const before = Array.isArray(exp.explicitActions) ? exp.explicitActions : [];
+  const problems: Problem[] = [];
+  const path = 'export.explicitActions';
+  if (before.includes('submit')) problems.push({ severity: 'warning', path, message: 'A build for Confluence has no Submit: no page listens to it in the HTML macro. Users keep the result with "Copy for Confluence".' });
+  const kept = before.filter((a) => a !== 'submit' && a !== 'print');
+  exp.explicitActions = kept.includes('copy-confluence') ? kept : [...kept, 'copy-confluence'];
+  delete exp.submit;
+  copy.export = exp as typeof copy.export;
+  return { sidecar: copy, problems };
 }
 
 export { validateWizard, formatProblems, applySidecarOverrides } from './sidecar';

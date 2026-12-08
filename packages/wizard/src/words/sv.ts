@@ -50,6 +50,8 @@ export const sv: Labels = {
   copy: 'Kopiera sammanställningen',
   copied: 'Kopierat.',
   copyManual: 'Kopiering är blockerad här. Texten nedan är markerad: tryck Ctrl+C (eller Cmd+C) för att kopiera den.',
+  copyConfluence: 'Kopiera för Confluence',
+  copiedConfluence: 'Kopierat som en tabell. Klistra in den på en Confluence-sida.',
   download: 'Hämta Markdown',
   downloadBlocked: 'Om hämtningen inte startar, kopiera texten nedan.',
   print: 'Skriv ut',

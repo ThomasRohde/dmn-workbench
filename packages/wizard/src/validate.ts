@@ -53,7 +53,7 @@ const ROUTE_TEXTS = ['here', 'notApproved', 'empty', 'compared', 'preferred', 'm
 const ROUTE_KEYS_NOT_USED = ['title', 'boundary', 'nodes'];
 const PRESENTATION_TEXTS = ['title', 'intro', 'disclaimer', 'helpDisclosure', 'whyTitle', 'sourceLabel', 'conditionsTitle', 'back', 'restart'];
 const ADR_LISTS = ['decisionContext', 'tradeOffReview', 'deliveryReview', 'governanceReview', 'sources'];
-const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
+const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit', 'copy-confluence'];
 const GUIDED_KEYS = [
   'schemaVersion', 'mode', 'contentVersion', 'model', 'presentation', 'replay', 'questions', 'candidateKinds', 'gateLabels',
   'gateGuidance', 'recoveryGuidance', 'results', 'trace', 'routeMap', 'export', 'adr', 'formalHandoff', 'labels', 'language', 'navigation', 'glossary', 'look',

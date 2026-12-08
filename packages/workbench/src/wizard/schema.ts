@@ -53,7 +53,7 @@ const DISPLAY_DOC = 'list (default): rows. cards: a grid of cards. tiles: square
 const iconNode: KeyNode = text('The name of a built-in line icon, for example globe or card, or a picture file next to the sidecar, for example icons/team.svg (PNG, SVG, JPEG, WebP or GIF; the build puts it into the HTML file). It shows with the displays list, cards, tiles and chips.', { values: ICON_NAMES, openValues: true });
 export const TONES = ['positive', 'caution', 'negative', 'neutral'];
 export const RECORD_SECTIONS = ['result', 'reasons', 'inputs', 'problems'];
-export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit'];
+export const EXPORT_ACTIONS = ['print', 'download-markdown', 'copy', 'submit', 'copy-confluence'];
 /** The built-in words that `labels` can change: the keys of the English word list of the wizard. */
 export const LABEL_KEYS: string[] = Object.keys(DEFAULT_LABELS);
 
@@ -63,7 +63,7 @@ const contentVersion = text('Your own version of the wording, for example \'1.2\
 const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES), openValues: true });
 const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
 const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
-  explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
+  explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below. "copy-confluence" adds "Copy for Confluence": the record as a table, for a Confluence page.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },
   submit: map('For a wizard that runs inside another page: the Submit button sends the result to that page (postMessage), and the page saves it. Needs "submit" in explicitActions.', {
     targetOrigin: need('The origin of the page that embeds the wizard, for example https://example.sharepoint.com (no path after the host). Use \'*\' for any page.'),
     label: text('The text of the button. Default: Submit.'),

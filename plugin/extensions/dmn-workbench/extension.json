@@ -1017,6 +1017,14 @@
           "inputSchema": {
             "type": "object",
             "properties": {
+              "target": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "confluence"
+                ],
+                "description": "Optional. \"standard\" (default): a browser, a file, Teams, a SharePoint page. \"confluence\": a file for the HTML macro \"HTML Just Add+\" of Confluence Cloud. It has no Content-Security-Policy tag (it would stop the macro from setting the height), no Submit and no Print, and the button \"Copy for Confluence\", which copies the record as a table. Its scripts are inline."
+              },
               "scripts": {
                 "type": "string",
                 "enum": [
@@ -1035,7 +1043,7 @@
               }
             }
           },
-          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and \"previewUrl\": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give \"scripts\": \"external\": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in \"scripts\". Give \"scriptBaseUrl\" with the address of the folder that will hold them. Give \"sidecarOverrides\" to change values of the sidecar for this build only (for example the Submit target of the place where the wizard is published), without a change of the sidecar file."
+          "description": "[Build] Builds the wizard of the open model into one self-contained HTML file, <name>.wizard.html, next to the model. It builds from the saved files, so it is refused while the workbench has unsaved changes: ask the user to save first. Returns the path, the size and the problems, and \"previewUrl\": the address of the preview page of the built wizard, which the user can open in a browser on this computer. For a host page that forbids inline scripts (SharePoint Online), give \"scripts\": \"external\": the engine and the wizard script are then two .js files next to the HTML file, with a hash of the content in the name, and the answer lists them in \"scripts\". Give \"scriptBaseUrl\" with the address of the folder that will hold them. Give \"sidecarOverrides\" to change values of the sidecar for this build only (for example the Submit target of the place where the wizard is published), without a change of the sidecar file. For a Confluence Cloud page with the HTML macro \"HTML Just Add+\", give \"target\": \"confluence\": the user pastes the whole file into the macro body."
         },
         {
           "name": "preview_wizard",

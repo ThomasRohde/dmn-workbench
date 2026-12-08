@@ -50,6 +50,8 @@ export const de: Labels = {
   copy: 'Protokoll kopieren',
   copied: 'Kopiert.',
   copyManual: 'Das Kopieren ist hier gesperrt. Der Text unten ist markiert: Drücken Sie Strg+C (oder Cmd+C), um ihn zu kopieren.',
+  copyConfluence: 'Für Confluence kopieren',
+  copiedConfluence: 'Als Tabelle kopiert. Fügen Sie sie in eine Confluence-Seite ein.',
   download: 'Markdown herunterladen',
   downloadBlocked: 'Wenn der Download nicht startet, kopieren Sie den Text unten.',
   print: 'Drucken',
