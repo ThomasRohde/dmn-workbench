@@ -46,8 +46,11 @@ document.head.append(style);
 
 const visible = (el: Element) => el.getClientRects().length > 0;
 const boxOf = (el: Element): Box => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
-/** Marks, counts and buttons inside a text that the wizard adds itself: "optional", "*", the count of a list, the "?" of a tip. */
-const DECORATION = '.wz-mark, .wz-count, button, [aria-hidden="true"]';
+/**
+ * Marks, counts and buttons inside a text that the wizard adds itself: "optional", "*", the count of a list, the "?"
+ * of a tip and an open tip. A term of the glossary is a button too, but its word is part of the text: it stays.
+ */
+const DECORATION = '.wz-mark, .wz-count, .wz-tip-slot, button:not(.wz-term), [aria-hidden="true"]';
 /** The words of a part, without the decorations in it: the text that a key of the sidecar gives. */
 const textOf = (el: Element) => {
   let copy = el;
