@@ -148,9 +148,12 @@ export async function neutralChecks({ browser, startServer, samples, port, check
       const unsaved = await action('create_model', { path: 'examples/third.dmn', open: true });
       await page.waitForTimeout(300);
       const kept = await page.evaluate(() => { const s = window.__workbench.getState(); return [s.filePath, s.model.drgElements.map(e => e.name).join()]; });
+      const unsavedNow = (await action('get_model_summary')).result?.unsavedChanges;
       check(`${kind}: create_model with unsaved changes makes the file, keeps the changes, and says what to do`,
         unsaved.result?.created === 'examples/third.dmn' && unsaved.result?.opened === false && /has unsaved changes, and they are kept/.test(unsaved.result?.note ?? '') && /open_file with "examples\/third.dmn"/.test(unsaved.result?.note ?? '')
-        && kept[0] === 'examples/workload-placement.dmn' && kept[1] === 'Workload' && (await action('get_model_summary')).result?.unsavedChanges === true, JSON.stringify([unsaved, kept]).slice(0, 300));
+        && kept[0] === 'examples/workload-placement.dmn' && kept[1] === 'Workload' && unsavedNow === true,
+        // the short facts first: the message is cut at 300 characters
+        JSON.stringify([kept, unsavedNow, unsaved.result?.opened, unsaved.error, unsaved.result?.note]).slice(0, 300));
       const notOpened = await action('create_model', { path: 'examples/fourth.dmn', open: false });
       check(`${kind}: create_model with open: false only makes the file`, notOpened.result?.opened === false && (await page.evaluate(() => window.__workbench.getState().filePath)) === 'examples/workload-placement.dmn', JSON.stringify(notOpened).slice(0, 200));
       await page.keyboard.press('Control+s');

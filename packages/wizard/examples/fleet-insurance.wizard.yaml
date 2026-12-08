@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 # Form mode sidecar for fleet-insurance.dmn. Every key is optional: the wizard also works with the model alone.
 # This file shows the keys that steer a large model: item labels for lists, which decisions to
 # show under "Why", the headline fields of a result that is a group of values, and number formats.
@@ -26,10 +27,16 @@ steps:
       sector: {label: Sector, placeholder: logistics, help: 'For example logistics, construction or retail.'}
   - input: Policy
     title: The policy
+    # Sections put the fields of the policy in two groups. The values stay the same.
+    blocks:
+      - section: Dates
+        fields: [start date, months]
+      - section: Cover
+        fields: [cover, excess, region]
     fields:
       start date: {label: Start date, required: true}
       months: {label: Length, unit: months, required: true}
-      cover: {label: Cover, choices: {third party: Third party only, comprehensive: Comprehensive}}
+      cover: {label: Cover, display: segments, choices: {third party: Third party only, comprehensive: Comprehensive}}
       excess: {label: Excess, unit: EUR, help: 'From 500 the premium is lower. From 1000 it is lower again.'}
       region: {label: Region, placeholder: city, help: 'north, south or city. Any other region has no extra factor.'}
   - input: Fleet
@@ -68,6 +75,11 @@ results:
     Vehicle premiums.premium: {decimals: 2, unit: EUR}
     Payment schedule.amount: {decimals: 2, unit: EUR}
     Quote summary.company age: {unit: years}
+
+# Terms that the page marks the first time they are on a page. A click shows the meaning.
+glossary:
+  excess: The part of each claim that the company pays itself. A higher excess gives a lower premium.
+  licence points: Points on the driving licence for traffic offences. More points give a higher risk.
 
 record:
   title: Fleet insurance quote record

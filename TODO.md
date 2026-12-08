@@ -147,6 +147,10 @@ Phase 5, guided wizards for any model (for version 1.11.0):
    later answers.
 4. `look.layout: conversation`.
 
+Done after 1.10.0: the examples use the keys of phases 1 to 4 (PSD2: parts and quotes of the regulation;
+AWS: layout `document`, sections, notes, tips, `showIf`; loan, report, fleet and travel claim: displays,
+descriptions, sections, a glossary and a logo). Each example starts with the line of the JSON Schema.
+
 Done after 1.10.0: the agents have the information for each key of phases 1 to 5 (skill table "Which key
 for which need", the same table in `docs/wizard-sidecar.md`, the prompt `write_wizard`, the text of
 `get_wizard_sidecar`). A test checks that the description of the format (completion, reference, JSON

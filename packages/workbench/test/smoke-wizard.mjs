@@ -71,7 +71,13 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('the edit makes the model dirty', (await st()).dirty);
   await tab('help');
   check('the help shows the key under the cursor', (await page.getAttribute('.wv-help', 'data-help')) === 'presentation.title' && /title of the wizard/i.test(await text('.wv-help')), await text('.wv-help'));
-  await page.locator('.sc-editor .cm-line', { hasText: 'widget: radio' }).first().hover({ position: { x: 90, y: 8 } });
+  // the editor draws only the lines near the screen: scroll until the line is drawn
+  const radioLine = page.locator('.sc-editor .cm-line', { hasText: 'widget: radio' }).first();
+  for (let i = 0; i < 30 && !(await radioLine.count()); i++) {
+    await page.evaluate(() => { document.querySelector('.sc-editor .cm-scroller').scrollTop += 120; });
+    await page.waitForTimeout(80);
+  }
+  await radioLine.hover({ position: { x: 90, y: 8 } });
   await page.waitForSelector('.sc-hover', { timeout: 4000 }).then(() => {}, () => {});
   check('a hover over a key shows its help', /widget/.test((await text('.sc-hover').catch(() => '')) ?? ''), (await text('.sc-hover').catch(() => 'no tooltip')) ?? '');
   await page.mouse.move(5, 5);

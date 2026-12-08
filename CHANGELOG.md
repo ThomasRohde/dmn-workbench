@@ -24,6 +24,11 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   marks wrong values for both modes. "Create sidecar" puts the line
   `# yaml-language-server: $schema=…` at the top of a new sidecar. The workbench makes the schema from the
   same description of the format as its own completion, and a test keeps the file up to date.
+- **Examples with the new keys**: the examples use the keys of the richer wizard look. The PSD2 example
+  has parts in its route outline and quotes of the regulation, word for word. The AWS example is one page
+  (layout `document`) with sections, notes, tips, `showIf`, a glossary and cards with icons. The loan
+  example has descriptions on choices, the report example has segments and cards with icons, the fleet
+  example has sections, segments and a glossary. Each example starts with the line of the JSON Schema.
 - **Which key for which need**: the skill `wizard-sidecar` and `docs/wizard-sidecar.md` start with a table
   that gives, for each need of a user, the key and a short example: route parts, tips, a glossary,
   displays with icons and descriptions, blocks, `showIf`, the look, the language, Submit, the contract
@@ -42,6 +47,10 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A form step showed "Fill in this field" at each empty required field as soon as the user came to it with
+  Next. Now a step shows its problems only after Next on that step.
+- **A numbered list keeps its first number**: a text that starts with "2." (for example a quote of
+  paragraph 2 of an article) showed "1." in the wizard and in the record. Now it shows "2.".
 - The Wizard view in the ChatGPT and Claude apps shows the logo, the pictures and the picture icons of
   the sidecar. Before, it showed only their file names (the built file had the pictures).
 
