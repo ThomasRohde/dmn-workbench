@@ -190,6 +190,15 @@ describe('showIf on a field and a block', () => {
     expect([...w.hidden()]).toEqual(['Applicant.age']);
   });
 
+  it('keeps each digit of a big number', () => {
+    // 9007199254740993 is not a JavaScript number: Number() gives ...992
+    const w = new FormWizard(api, loan(), { steps: [{ input: 'Applicant', fields: { age: { showIf: 'monthly income = 9007199254740993' } } }] });
+    w.setValue('Applicant', ['monthly income'], '9007199254740993');
+    expect([...w.hidden()]).toEqual([]);
+    w.setValue('Applicant', ['monthly income'], '9007199254740992');
+    expect([...w.hidden()]).toEqual(['Applicant.age']);
+  });
+
   it('value.showIf on one page of a split input hides each page of it', () => {
     const w = new FormWizard(api, loan(), {
       steps: [

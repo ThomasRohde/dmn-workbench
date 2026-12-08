@@ -922,7 +922,7 @@ The rules of a hidden field:
 - Do not let two conditions read each other (`a` shows when `b` is empty, `b` shows when `a` is empty): then both fields are hidden.
 - The model must work when a hidden field is null. Test the model with the field empty.
 
-The check reads each condition with the engine: a text that is not FEEL, a name that is not an answer and a field that the input does not have are errors. A rename in the model changes the names of the inputs in a condition, and the fields of the input that it names alone.
+The check reads each condition with the engine: a text that is not FEEL, a name that is not an answer and a field that the input does not have are errors. A rename in the model changes the names of the inputs in a condition, and the fields of the input (or of the list item) that it names alone.
 
 ## Markdown in help texts
 
