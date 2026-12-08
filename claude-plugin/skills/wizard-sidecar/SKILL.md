@@ -41,7 +41,7 @@ change with `validate_wizard`.
 
 | The user wants | Key | Short example |
 |---|---|---|
-| A guided wizard for any model | `model.contract: basic` | `bind: {op: setMapValue, field: receipts, keyFrom: question.item}` |
+| A guided wizard for any model | `model.contract: basic` | `model: {contract: basic, intakeDecision: Guide, intakeInput: intake}`; a question for each item: `bind: {op: setMapValue, field: receipts, keyFrom: question.item}` |
 | Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
 | Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
 | The steps as a bar, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: outline`, `progress: none` |
