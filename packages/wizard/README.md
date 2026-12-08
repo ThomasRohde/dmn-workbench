@@ -243,6 +243,7 @@ export: {explicitActions: [print]}
 | `glossary` | Terms and their meaning: `{payee: The person …}` or `{term: {text, source, also: [other forms]}}`. The page marks a term the first time it is on a page; a click shows the meaning. Help texts (intro, step intro, field help, result message) can use the same small part of Markdown as a tip. |
 | `look.help` | Where the help goes. `inline` (default): under the field. `tips`: the help of a field, a group or a list goes into its "?" tip. In guided mode also `panel`: the help of a question is in a panel at the side on a wide screen. |
 | `look.theme` | The colours, the corners and the font: `mode` (`light`, `dark`, `auto`), `accent` (`"#RRGGBB"` or `"#RGB"` in quotes; white text on it needs a contrast of 4.5 to 1), `surface` (`sand`, `white`), `corners` (0 to 16 pixels), `font` (font names before the default fonts). |
+| `display` (question or field) | How the choices show: `list` (default), `cards`, `tiles` (2 to 8), `chips`, `segments` (2 to 4 short choices, one answer) or `dropdown`. A display that does not fit shows as `list`. A choice can have `icon`: the name of a built-in line icon. |
 | `look.density` | `comfortable` (default) or `compact`: less room around the questions and the fields. |
 | `results.headline` | For a result that is a group of values: the fields to show large, in this order. The first one is the answer. |
 | `results.values` | Tone, title and message by result value. For a group of values the key is the value of the answer field (the first headline field). |

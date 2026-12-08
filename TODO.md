@@ -113,7 +113,9 @@ Phase 4, look and choices (all in version 1.10.0):
    text, tints and a dark mode text colour made from it; `surface` sand or white; `corners` 0 to 16;
    `font` names) and `look.density` (comfortable or compact). The colours are CSS variables on the root
    element (no style text at run time, so the content security policy stays as it is). A printed record is light.
-2. Next: `display` of choices (cards, tiles, chips, segments, dropdown) and `icon` (built-in line icons).
+2. Done: `display` of choices (list, cards, tiles, chips, segments, dropdown) on a guided question and a
+   form field, and `icon` on a choice (76 built-in line icons). Moved to the logo PR: an icon from an SVG
+   file next to the sidecar (the same rules as the logo and the picture block).
 3. Next: `look.logo` and the `picture` block.
 4. Next: `look.layout: card | focus | document`.
 5. Next: a Look tab in the Wizard view with a live preview.

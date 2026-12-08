@@ -247,7 +247,8 @@ Each field can have these keys:
 | `unit` | Text | A unit after the value, for example `DKK`. |
 | `placeholder` | Text | An example in the empty field. |
 | `widget` | Text | How the field is shown. See the table below. |
-| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with `label` and `tip`: the tip shows next to the choice when the field has radio buttons (widget `radio`). With another widget the check gives a warning. |
+| `display` | Text | How the allowed values show: `list`, `cards`, `tiles`, `chips`, `segments` or `dropdown`. It wins over `widget`. See [How choices show](#how-choices-show-display-and-icon). |
+| `choices` | Map | A label for each allowed value, by value. A value with no entry shows as it is. An entry can also be a map with `label`, `tip` and `icon`: the tip shows next to the choice when the field has radio buttons (widget `radio`, or the displays `list`, `cards`, `tiles` and `chips`). With another widget the check gives a warning. |
 | `required` | `true` or `false` | `true`: the step waits while the field is empty. `false`: the field is marked "optional". Without the key, the field follows `required` of its step. When the step has no `required` too, the field has no mark and an empty field does not stop the step. |
 | `itemName` | Text | Only for a list: the word for one item, for example `vehicle`. |
 | `item` | Text | Only for a list of groups: the label of one item, with field names in braces, for example `'{id} · {kind}'`. Each name must be a field of the item. |
@@ -599,6 +600,7 @@ Then the check walks the routes: it gives each option of a question as the answe
 | `choicesFrom` | See below | Must be `question.optionIds`: the model gives the options. |
 | `labelsFrom` | With `choicesFrom` | Where the labels of the model options come from: `candidateKinds`, `gateLabels` or `candidates`. |
 | `extraChoices` | No | More fixed options. They come after the options of the model. |
+| `display` | No | How the options show: `list` (default), `cards`, `tiles`, `chips`, `segments` or `dropdown`. See [How choices show](#how-choices-show-display-and-icon). |
 | `guidance` | No | A map with `consider` (a list of texts) and `example` (a text). |
 | `helpByGate` | No | A map from a check id to a help text. Each id must be in `gateLabels`. |
 | `displayContext` | No | Only the list `[comparisonLenses]` is allowed. |
@@ -643,6 +645,7 @@ A choice is a label (text), or a map with these keys:
 | `label` | Necessary. The text of the option. |
 | `description` | A text below the label. |
 | `tip` | A ["?" tip](#-tips) next to the option. |
+| `icon` | The name of a built-in icon, for example `globe`. See [How choices show](#how-choices-show-display-and-icon). |
 | `value` | The value that is written in place of the option id. It can be any value, also `false` or an empty list. |
 | `bind` | A binding for this choice. It replaces the binding of the question. |
 
@@ -952,6 +955,49 @@ These texts can use the same small part of Markdown as a tip (bold, italic, list
 | Form | `presentation.intro`; `intro` of a step; `help` of a field; `message` of a result value; `note`, `text` and `quote` of a block. |
 
 A list item, a condition and a point to consider are one line: they can have bold, italic and links, but no list. A title, a label and the words of a choice do not use Markdown. The check gives a warning for a link that does not open in a help text, as for a tip.
+
+## How choices show: `display` and `icon`
+
+The key `display` sets how the choices of a guided question, or the allowed values of a form field, show on the page. The answer is the same with each display: only the look changes.
+
+```yaml
+# guided mode
+questions:
+  channel:
+    display: tiles          # list | cards | tiles | chips | segments | dropdown
+    choices:
+      contactless: {label: Contactless at a point of sale, icon: contactless}
+      remote: {label: Remote, icon: globe}
+  trusted:
+    display: segments
+# form mode
+steps:
+  - input: Applicant
+    fields:
+      employment:
+        display: chips
+        choices:
+          Employed: {label: Employed, icon: building}
+```
+
+| Display | How it looks | For |
+|---|---|---|
+| `list` (default) | One row for each choice, with its description. | Every question and field. |
+| `cards` | A grid of cards: the icon, the label and the description. | Choices that need a description, or 3 to 9 choices of the same weight. |
+| `tiles` | Square tiles with a large icon above the label. | 2 to 8 choices that an icon makes easy to see. |
+| `chips` | Small pills in a line that wraps. No description. | Short labels; also the options of a question with more answers. |
+| `segments` | One bar with the choices side by side. No description, no icon, no tip. | 2 to 4 short choices (24 characters or fewer), one answer: Yes, No, Not sure. |
+| `dropdown` | A list box, with a Next button in guided mode. No description, no icon, no tip. | Many choices, one answer. |
+
+- A display that does not fit the choices falls back to `list`, as a `widget` does. The check gives a warning when it can see this before the wizard runs: tiles with more than 8 choices, segments with long labels, segments or a dropdown on a question with more answers.
+- A guided question with `control: multiple-or-exclusive` uses the display for the options of the model (`list`, `cards`, `tiles` or `chips`). The other answers (the fixed choices) stay rows.
+- In a form, `display` is for a field with allowed values (not a list). It wins over `widget`: `dropdown` is a list box, the other displays are radio buttons with another look. In a row of a table (a list shown as rows), a field always has a list box.
+- The keyboard works as before: Tab goes to the choices, and the arrow keys move between them (also Left and Right).
+- With `segments` and `dropdown` the check warns about a `tip`, an `icon` or a `description` of a choice: the display has no room for them. With `chips` it warns about a `description`.
+
+An `icon` is the name of a built-in line icon. The icons are in the wizard file: no icon files and no network. The icon shows before the label in `list` and `chips`, above it in `cards` and larger in `tiles`. Another name is an error. The icons are:
+
+`person`, `team`, `id-card`, `building`, `bank`, `home`, `store`, `location`, `globe`, `card`, `contactless`, `banknote`, `coins`, `transfer`, `receipt`, `percent`, `tag`, `chart`, `trend-up`, `trend-down`, `phone`, `laptop`, `kiosk`, `mail`, `chat`, `link`, `cloud`, `database`, `robot`, `upload`, `lock`, `unlock`, `shield`, `shield-check`, `key`, `eye`, `search`, `scale`, `clipboard`, `check-circle`, `cross-circle`, `question-circle`, `alert`, `warning`, `ban`, `flag`, `document`, `folder`, `calendar`, `lightning`, `truck`, `car`, `heart`, `leaf`, `sliders`, `chevron`, `back`, `check`, `cross`, `question`, `dash`, `clock`, `wrench`, `plus`, `copy`, `download`, `print`, `restart`, `info`, `star`, `up`, `down`, `trash`, `wand`, `text`, `send`.
 
 ## Where the help goes: `look.help`
 

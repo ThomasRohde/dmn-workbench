@@ -1371,6 +1371,10 @@ try {
       await chip.click();
       assert.equal(await chip.locator('.wz-choice-mark').isVisible(), true);
       assert.equal(await chip.locator('input').isChecked(), true);
+      // a chosen chip is filled with the accent, also under the mouse (after the short colour change)
+      await p.waitForFunction(() => getComputedStyle(document.querySelector('label[data-option="ARCHIVE-COPY"]')).backgroundColor === 'rgb(0, 119, 164)', null, { timeout: 2000 });
+      assert.equal(await chip.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
+      assert.ok(!(await p.locator('[data-action="confirm"]').isDisabled()));
       await shot(p, 'display-chips-multiple-1280', false);
       await p.locator('[data-action="confirm"]').click();
       assert.equal(await questionOf(p), 'gate-feasibility');

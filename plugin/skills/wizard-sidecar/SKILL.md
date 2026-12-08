@@ -73,6 +73,13 @@ whole words) the first time it is on a page. Add other forms (plural, singular) 
 good for users who know the subject) or, in guided mode only, `panel` (a panel at the side on a wide
 screen; good for long guidance that users read while they answer).
 
+`display` on a question or a field sets how the choices show: `cards` (choices with a description),
+`tiles` (2 to 8 choices, each with an `icon`), `chips` (short labels; also the model options of a question
+with more answers), `segments` (2 to 4 short labels, one answer, such as Yes / No / Not sure yet) or
+`dropdown` (many choices). Keep `list` (the default) for long labels. `icon` on a choice is the name of a
+built-in icon (`globe`, `card`, `contactless`, `bank`, `person`, `team`, `building`, `shield`, `document`,
+`calendar` and more; the check lists them all). Segments and dropdown show no tip, icon or description.
+
 `look.theme` sets the colours: `mode` (`light`, `dark`, or `auto` to follow the system), `accent` (the
 colour of the main button and the links, `"#RRGGBB"` IN QUOTES, because `#` starts a YAML comment; white
 text on it must have a contrast of 4.5 to 1, so use a dark or middle colour), `surface` (`sand` or
