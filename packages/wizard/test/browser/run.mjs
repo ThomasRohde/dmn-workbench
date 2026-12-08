@@ -281,6 +281,7 @@ const picturesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approv
 // look.layout: focus (the route behind a button) and document (all parts in the page), in both modes
 const focusGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'focus' }) }, 'guided-focus.html');
 const documentGuidedUrl = await build({ sidecarPath: themeOf('example-report-delivery.wizard.yaml', { layout: 'document' }) }, 'guided-document.html');
+const travelUrl = await build({ sidecarPath: resolve(root, 'examples/travel-claim.wizard.yaml') }, 'travel-claim.html');
 const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'focus' }) }, 'form-focus.html');
 const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
 
@@ -944,6 +945,41 @@ try {
     await shot(nav, 'guided-rich-guidance-1280');
   });
   await navContext.close();
+
+  // ------------------------------------------------------------------ guided, contract basic
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'travel claim');
+    await p.goto(travelUrl);
+    await step('contract basic: a question for each loop item, with {item} in the title and the outline', async () => {
+      assert.equal(await questionOf(p), 'work-trip');
+      // no why, source or help text: the page has no empty sections
+      assert.equal(await p.locator('.wz-why').count(), 0);
+      assert.equal(await p.locator('.wz-source').count(), 0);
+      await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-option="international"]').click();
+      assert.equal(await p.locator('.wz-question .wz-title').innerText(), 'Do you have a receipt for Train, flight or car?');
+      assert.equal(await p.locator('.wz-kicker').innerText(), 'About 4 questions left');
+      await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-option="no"]').click();
+      assert.equal(await p.locator('.wz-question .wz-title').innerText(), 'Do you have a receipt for Meals?');
+      const outline = await p.locator('.wz-route [data-part="Receipts"]').innerText();
+      assert.match(outline, /Train, flight or car[\s\S]*Yes/);
+      assert.match(outline, /Hotel[\s\S]*No/);
+      await shot(p, 'travel-claim-receipt-1280');
+    });
+    await step('contract basic: the result shows the reason of the model, and no designs', async () => {
+      await p.locator('[data-option="yes"]').click();
+      await p.locator('[data-option="yes"]').click();
+      const result = await p.locator('.wz-result').innerText();
+      assert.match(result, /Some receipts are missing/);
+      assert.match(result, /At least one cost of the trip has no receipt\./);
+      assert.doesNotMatch(result, /Preferred design|Designs/);
+      await shot(p, 'travel-claim-result-1280');
+    });
+    await ctx.close();
+  }
 
   // ------------------------------------------------------------------ form mode
   const formContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true });
