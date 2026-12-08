@@ -202,6 +202,33 @@ const compactUrl = await build({ sidecarPath: themeOf('example-report-delivery.w
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const compactFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-compact.html');
+// display and icon: each display on a question of the guided example, and tiles with icons in a form.
+{
+  const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
+  const q = data.questions;
+  q['schedule-needed'].display = 'segments';
+  q['report-audience'].display = 'tiles';
+  q['report-audience'].choices.internal.icon = 'building';
+  q['report-audience'].choices.external.icon = 'globe';
+  q['report-audience'].choices.unknown = { label: 'Not sure yet', icon: 'question-circle' };
+  q['handover-owner'].display = 'cards';
+  q['handover-owner'].choices = { named: { label: 'Yes, a team is named', icon: 'team' }, 'not-named': { label: 'No team yet', icon: 'person' }, unknown: { label: 'Not sure yet', icon: 'question-circle' } };
+  q['personal-data'].display = 'chips';
+  q['failure-cover'].display = 'dropdown';
+  q['delivery-design'].display = 'cards';
+  q['report-checks'].display = 'chips';
+  writeFileSync(resolve(out, 'nav/example-report-delivery.wizard.yaml'), yaml.stringify(data));
+}
+const displayUrl = await build({ sidecarPath: resolve(out, 'nav/example-report-delivery.wizard.yaml') }, 'guided-displays.html');
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  const employment = data.steps[1].fields.employment;
+  delete employment.widget;
+  employment.display = 'tiles';
+  employment.choices = { Employed: { label: 'Employed', icon: 'building' }, 'Self-employed': { label: 'Self-employed', icon: 'store', tip: 'You work for yourself.' }, Student: { label: 'Student', icon: 'document' }, Retired: { label: 'Retired', icon: 'leaf' } };
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const formTilesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-tiles.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -1283,6 +1310,111 @@ try {
       await select.waitFor();
       const box = await select.evaluate((el) => { const c = getComputedStyle(el); return [c.minHeight, c.paddingTop, c.paddingRight]; });
       assert.deepEqual(box, ['36px', '6px', '36px']);
+    });
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ display and icon
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'display');
+    await p.goto(displayUrl);
+    const tops = (sel) => p.locator(sel).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    await step('display segments: the choices are one bar, side by side, and a click answers', async () => {
+      assert.equal(await p.locator('.wz-display-segments .wz-option').count(), 3);
+      assert.equal(new Set(await tops('.wz-display-segments .wz-option')).size, 1, 'one row');
+      assert.equal(await p.locator('.wz-display-segments .wz-icon-chevron').count(), 0);
+      await shot(p, 'display-segments-1280', false);
+      await p.locator('[data-option="yes"]').click();
+      assert.equal(await questionOf(p), 'report-audience');
+    });
+    await step('display tiles: icons, side by side, arrow keys move between the tiles', async () => {
+      assert.equal(await p.locator('.wz-display-tiles .wz-option').count(), 3);
+      assert.equal(await p.locator('.wz-display-tiles .wz-option-icon svg').count(), 3);
+      assert.equal(await p.locator('[data-option="external"] .wz-icon-globe').getAttribute('width'), '32');
+      assert.equal(new Set(await tops('.wz-display-tiles .wz-option')).size, 1, 'one row on a wide screen');
+      await p.locator('[data-option="internal"]').focus();
+      await p.keyboard.press('ArrowRight');
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.option), 'external');
+      await shot(p, 'display-tiles-1280', false);
+      await p.keyboard.press('Enter');
+      assert.equal(await questionOf(p), 'handover-owner');
+    });
+    await step('display cards: a grid of cards with icons', async () => {
+      assert.equal(await p.locator('.wz-display-cards .wz-option').count(), 3);
+      assert.equal(await p.locator('.wz-display-cards .wz-option-icon svg').count(), 3);
+      await shot(p, 'display-cards-1280', false);
+      await p.locator('[data-option="named"]').click();
+      assert.equal(await questionOf(p), 'personal-data');
+    });
+    await step('display chips: small pills in one line', async () => {
+      assert.equal(new Set(await tops('.wz-display-chips .wz-option')).size, 1);
+      assert.equal(await p.locator('.wz-display-chips .wz-option').first().evaluate((el) => getComputedStyle(el).borderRadius), '999px');
+      await p.locator('[data-option="no"]').click();
+      assert.equal(await questionOf(p), 'failure-cover');
+    });
+    await step('display dropdown: Next waits for a choice', async () => {
+      const select = p.locator('select[data-choice-select="failure-cover"]');
+      assert.equal(await select.getAttribute('aria-label'), 'Does someone act when a scheduled delivery fails?');
+      assert.ok(await p.locator('[data-action="confirm"]').isDisabled());
+      await select.selectOption('covered');
+      await shot(p, 'display-dropdown-1280', false);
+      await p.locator('[data-action="confirm"]').click();
+      assert.equal(await questionOf(p), 'delivery-design');
+    });
+    await step('display with more answers: the options of the model are chips; the check mark shows on a chosen chip', async () => {
+      await p.locator('[data-option="file"]').click();
+      assert.equal(await questionOf(p), 'report-checks');
+      const chip = p.locator('label[data-option="ARCHIVE-COPY"]');
+      assert.equal(await chip.locator('.wz-choice-mark').isVisible(), false);
+      await chip.click();
+      assert.equal(await chip.locator('.wz-choice-mark').isVisible(), true);
+      assert.equal(await chip.locator('input').isChecked(), true);
+      await shot(p, 'display-chips-multiple-1280', false);
+      await p.locator('[data-action="confirm"]').click();
+      assert.equal(await questionOf(p), 'gate-feasibility');
+    });
+    await step('display: Back to a question shows the earlier answer in the dropdown and in the segments', async () => {
+      for (let i = 0; i < 3; i++) await p.locator('[data-action="back"]').click();
+      assert.equal(await questionOf(p), 'failure-cover');
+      assert.equal(await p.locator('select[data-choice-select="failure-cover"]').inputValue(), 'covered');
+      assert.ok(!(await p.locator('[data-action="confirm"]').isDisabled()));
+      for (let i = 0; i < 4; i++) await p.locator('[data-action="back"]').click();
+      assert.equal(await questionOf(p), 'schedule-needed');
+      assert.equal(await p.locator('.wz-display-segments [data-option="yes"]').getAttribute('aria-current'), 'true');
+    });
+    await p.setViewportSize({ width: 360, height: 800 });
+    await step('display at 360px: segments and tiles have no sideways scroll', async () => {
+      await noOverflow(p, 360);
+      await p.locator('[data-option="yes"]').click();
+      await noOverflow(p, 360);
+      await shot(p, 'display-tiles-360');
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'display-form');
+    await p.goto(formTilesUrl);
+    await step('display tiles in a form: radio buttons as tiles with icons and a tip; the keyboard chooses', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const group = p.locator('[data-field="Applicant.employment"] .wz-display-tiles');
+      await group.waitFor();
+      assert.equal(await group.locator('.wz-radio-row').count(), 4);
+      assert.equal(await group.locator('.wz-option-icon svg').count(), 4);
+      assert.equal(await group.locator('.wz-tip-btn').count(), 1);
+      await group.locator('.wz-radio-row', { hasText: 'Student' }).click();
+      assert.equal(await group.locator('input:checked').count(), 1);
+      assert.equal(await group.locator('.wz-radio-row', { hasText: 'Student' }).locator('.wz-choice-mark').isVisible(), true);
+      await p.keyboard.press('ArrowRight');
+      assert.equal(await group.locator('.wz-radio-row', { hasText: 'Retired' }).locator('input').isChecked(), true, 'the arrow key chooses the next tile');
+      await shot(p, 'display-tiles-form-1280', false);
     });
     await ctx.close();
   }

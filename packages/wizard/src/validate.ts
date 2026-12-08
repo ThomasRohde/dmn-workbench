@@ -6,6 +6,7 @@ import { engineWithImports, type WizardImports } from './imports';
 import {
   RESULT_RESERVED_KEYS,
   modeOf,
+  type ChoiceDisplay,
   type EngineApi,
   type EngineDrgElement,
   type EngineIssue,
@@ -24,6 +25,8 @@ import { BLOCK_KEYS, BLOCK_KINDS, NOTE_TONES, kindsOf } from './blocks';
 import { templateFields } from './format';
 import { linksIn } from './md';
 import { DENSITIES, MAX_CORNERS, SURFACES, THEME_MODES, accentProblem, fontProblem } from './theme';
+import { CHOICE_DISPLAYS, displayMisfit } from './choices';
+import { ICON_NAMES, isIconName } from './icons';
 import { LABELS_THAT_CAN_BE_EMPTY, LANGUAGES, languageOf } from './types';
 import { SUBMIT_TIMEOUT_MAX_MS, SUBMIT_TIMEOUT_MIN_MS, isTargetOrigin, isTimeout } from './submit';
 
@@ -571,6 +574,12 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   if (control === 'multiple-or-exclusive' && !has(q, 'choicesFrom')) {
     c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
   }
+  displayShape(q, p, c, {
+    multiple: control === 'multiple-or-exclusive',
+    // the labels are known when all options are fixed; with more answers the display is for the options of the model
+    labels: !has(q, 'choicesFrom') && control !== 'multiple-or-exclusive' ? ['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.values(q[k] as Obj) : [])).map((ch) => (typeof ch === 'string' ? ch : isObj(ch) && typeof ch.label === 'string' ? ch.label : '')) : null,
+    choices: ['choices', 'extraChoices'].flatMap((k) => (isObj(q[k]) ? Object.entries(q[k] as Obj).map(([id, ch]) => ({ path: `${p}.${k}.${id}`, choice: ch, model: false })) : [])),
+  });
 
   // guidance
   const guidance = c.map(q, 'guidance', p, false);
@@ -595,7 +604,7 @@ function questionShape(questions: Obj, key: string, maps: { kinds?: Obj; gateLab
   placeholders(q, p, c);
   c.unknownKeys(
     q,
-    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'blocks'],
+    ['stage', 'title', 'control', 'bind', 'why', 'source', 'help', 'tip', 'guidance', 'helpByGate', 'displayContext', 'comparisonGuidance', 'mapLabel', 'mapSection', 'choices', 'choicesFrom', 'labelsFrom', 'extraChoices', 'display', 'blocks'],
     p,
   );
 }
@@ -609,8 +618,40 @@ function choiceShape(choice: unknown, path: string, c: Check) {
   c.text(choice, 'label', path);
   c.text(choice, 'description', path, false);
   c.tip(choice, path);
+  iconShape(choice, path, c);
   if (has(choice, 'bind')) bindShape(choice.bind, `${path}.bind`, c);
-  c.unknownKeys(choice, ['label', 'description', 'tip', 'value', 'bind'], path);
+  c.unknownKeys(choice, ['label', 'description', 'tip', 'icon', 'value', 'bind'], path);
+}
+
+/** `icon` of a choice: the name of a built-in icon. */
+function iconShape(choice: Obj, path: string, c: Check) {
+  const name = c.text(choice, 'icon', path, false);
+  if (name !== undefined && !isIconName(name)) c.error(`${path}.icon`, `"${name}" is not a built-in icon. The icons are: ${ICON_NAMES.join(', ')}.`);
+}
+
+/**
+ * `display` of a guided question or a form field. A display that does not fit gives a warning: the page
+ * shows a list then. `labels` are the labels of the choices when they are known before the wizard runs.
+ */
+function displayShape(o: Obj, path: string, c: Check, about: { multiple: boolean; labels: string[] | null; choices: { path: string; choice: unknown }[]; checked?: boolean }) {
+  // `checked`: the shape of the key was checked before (a form field: its shape, then its fit to the model)
+  const display = about.checked ? (o.display as string) : c.text(o, 'display', path, false);
+  if (display === undefined) return;
+  if (!(CHOICE_DISPLAYS as string[]).includes(display)) {
+    c.error(`${path}.display`, `"${display}" is not a display. Use one of: ${CHOICE_DISPLAYS.join(', ')}.`);
+    return;
+  }
+  const d = display as ChoiceDisplay;
+  const misfit = about.multiple ? displayMisfit(d, { labels: ['a', 'b'], multiple: true }) : about.labels ? displayMisfit(d, { labels: about.labels }) : null;
+  if (misfit) c.warn(`${path}.display`, `${misfit} The page shows the choices as a list.`);
+  if (misfit || (d !== 'segments' && d !== 'dropdown' && d !== 'chips')) return;
+  // what a short display leaves out
+  for (const { path: cp, choice } of about.choices) {
+    if (!isObj(choice)) continue;
+    if (d !== 'chips' && typeof choice.tip === 'string') c.warn(`${cp}.tip`, `A tip on a choice does not show with the display ${d}. Put the text in the tip of the question or the field, or use another display.`);
+    if (d !== 'chips' && typeof choice.icon === 'string') c.warn(`${cp}.icon`, `An icon does not show with the display ${d}. Use cards, tiles, chips or list.`);
+    if (typeof choice.description === 'string') c.warn(`${cp}.description`, `A description does not show with the display ${d}. Use cards, tiles or list, or put the text in a tip.`);
+  }
 }
 
 /**
@@ -823,10 +864,14 @@ function formShape(d: Obj, c: Check) {
             } else if (isObj(one)) {
               c.text(one, 'label', cp, false);
               c.tip(one, cp);
-              c.unknownKeys(one, ['label', 'tip'], cp);
-            } else c.error(cp, `A choice must be a label (text) or a map with "label" and "tip", but it is ${describe(one)}.`);
+              iconShape(one, cp, c);
+              c.unknownKeys(one, ['label', 'tip', 'icon'], cp);
+            } else c.error(cp, `A choice must be a label (text) or a map with "label", "tip" and "icon", but it is ${describe(one)}.`);
           }
-          c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'choices', 'item', 'itemName', 'required', 'showIf'], fp);
+          const display = c.text(copy, 'display', fp, false);
+          if (display && !(CHOICE_DISPLAYS as string[]).includes(display)) c.error(`${fp}.display`, `"${display}" is not a display. Use one of: ${CHOICE_DISPLAYS.join(', ')}.`);
+          if (display && widget && (CHOICE_DISPLAYS as string[]).includes(display)) c.warn(`${fp}.widget`, `"display" wins over "widget" for the choices. Remove "widget: ${widget}".`);
+          c.unknownKeys(copy, ['label', 'help', 'tip', 'unit', 'placeholder', 'widget', 'display', 'choices', 'item', 'itemName', 'required', 'showIf'], fp);
         }
         c.blocks(s, p, true);
         c.unknownKeys(s, ['input', 'inputs', 'only', 'title', 'intro', 'tip', 'required', 'fields', 'blocks'], p);
@@ -1211,8 +1256,16 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
       for (const k of ['item', 'itemName'] as const) {
         if (copy[k] !== undefined && !field.list) c.error(`${fp}.${k}`, `"${k}" is for a list, but the field "${path}" of "${part.input}" is not a list.`);
       }
+      const displayed = typeof copy.display === 'string' && (CHOICE_DISPLAYS as string[]).includes(copy.display);
+      if (displayed && (field.kind !== 'choice' || field.list)) c.warn(`${fp}.display`, `"display" is for a field with allowed values to choose one from, and "${path}" is not such a field. Remove it.`);
+      else if (displayed) {
+        // the labels are known now: the same check as for a guided question
+        const choices = Object.entries(copy.choices ?? {}).map(([v, one]) => ({ path: `${fp}.choices.${v}`, choice: one as unknown }));
+        displayShape(copy as unknown as Obj, fp, c, { multiple: false, labels: field.choices!.map((x) => x.label), choices, checked: true });
+      }
       const choiceTips = Object.entries(copy.choices ?? {}).filter(([, one]) => one && typeof one === 'object' && typeof one.tip === 'string').map(([v]) => v);
-      if (choiceTips.length && (field.kind !== 'choice' || field.widget !== 'radio' || field.list)) {
+      // with a display, the check of the display says where a tip does not show
+      if (choiceTips.length && !(displayed && field.kind === 'choice' && !field.list) && (field.kind !== 'choice' || field.widget !== 'radio' || field.list)) {
         c.warn(`${fp}.choices.${choiceTips[0]}.tip`, field.kind === 'choice' && !field.list
           ? `A tip on a choice shows only with radio buttons, but "${path}" shows a list to choose from (widget ${field.widget}). Add "widget: radio", or put the text in the tip of the field.`
           : `A tip on a choice shows only with radio buttons, and "${path}" has none. Put the text in the tip of the field.`);
