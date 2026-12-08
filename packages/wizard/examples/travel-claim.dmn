@@ -4,10 +4,10 @@
              xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
              xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/"
              id="travel_claim" name="Travel claim" namespace="https://example.org/dmn/travel-claim">
-  <description>Fictional example for a guided wizard with the basic contract. The decision "Travel claim guide" reads the answers so far and gives the next question or the result. It asks for a receipt for each cost of the trip, one cost at a time: the cost is the loop item of the question.</description>
+  <description>Fictional example for a guided wizard with the basic contract. The decision "Travel claim guide" reads the answers so far and gives the next question or the result. It asks for a receipt for each cost of the trip, one cost at a time: the cost is the loop item of the question. Then it asks for the first day of the trip (a date), the total (a number) and the purpose (a text). A trip before 2026 uses the old form; a total of 0 is asked again, with the reason; a total over 2000 EUR needs the approval of the manager.</description>
 
   <inputData id="in_intake" name="intake">
-    <description>The answers so far: "workTrip" (true or false), "tripType" (Domestic or International) and "receipts", a map from a cost (travel, hotel, meals, visa) to true or false.</description>
+    <description>The answers so far: "workTrip" (true or false), "tripType" (Domestic or International), "receipts", a map from a cost (travel, hotel, meals, visa) to true or false, "tripStart" (a date as YYYY-MM-DD), "total" (a number, in EUR) and "purpose" (a text).</description>
     <variable name="intake"/>
   </inputData>
 
@@ -30,20 +30,32 @@
   receipts: if intake.receipts = null then {} else intake.receipts,
   open: Costs of the trip[get value(receipts, item) = null],
   missing: Costs of the trip[get value(receipts, item) = false],
-  left: (if intake.workTrip = null then 1 else 0) + (if intake.tripType = null then 1 else 0) + count(open),
+  left: count([intake.workTrip, intake.tripType, intake.tripStart, intake.total, intake.purpose][item = null]) + count(open),
   next:
     if intake.workTrip = null then
-      {action: "ASK", question: {key: "work-trip", item: null, optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+      {action: "ASK", question: {key: "work-trip", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
     else if intake.workTrip = false then
-      {action: "NOT_A_WORK_TRIP", question: null, modelVersion: "1.0", reason: "PRIVATE_TRIP"}
+      {action: "NOT_A_WORK_TRIP", question: null, modelVersion: "1.1", reason: "PRIVATE_TRIP"}
     else if intake.tripType = null then
-      {action: "ASK", question: {key: "trip-type", item: null, optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+      {action: "ASK", question: {key: "trip-type", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
     else if count(open) &gt; 0 then
-      {action: "ASK", question: {key: "receipt", item: open[1], optionIds: null}, modelVersion: "1.0", progress: {remaining: left}}
+      {action: "ASK", question: {key: "receipt", item: open[1], optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
     else if count(missing) &gt; 0 then
-      {action: "RECEIPTS_MISSING", question: null, modelVersion: "1.0", reason: "MISSING_RECEIPTS"}
+      {action: "RECEIPTS_MISSING", question: null, modelVersion: "1.1", reason: "MISSING_RECEIPTS"}
+    else if intake.tripStart = null then
+      {action: "ASK", question: {key: "trip-start", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
+    else if date(intake.tripStart) &lt; date("2026-01-01") then
+      {action: "OLD_FORM", question: null, modelVersion: "1.1", reason: "TRIP_BEFORE_2026"}
+    else if intake.total = null then
+      {action: "ASK", question: {key: "total", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
+    else if intake.total &lt;= 0 then
+      {action: "ASK", question: {key: "total", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left + 1}, reason: "TOTAL_ZERO"}
+    else if intake.purpose = null then
+      {action: "ASK", question: {key: "purpose", item: null, optionIds: null}, modelVersion: "1.1", progress: {remaining: left}}
+    else if intake.total &gt; 2000 then
+      {action: "MANAGER_APPROVAL", question: null, modelVersion: "1.1", reason: "HIGH_TOTAL"}
     else
-      {action: "READY", question: null, modelVersion: "1.0", reason: "ALL_RECEIPTS"}
+      {action: "READY", question: null, modelVersion: "1.1", reason: "ALL_RECEIPTS"}
 }.next</text>
     </literalExpression>
   </decision>

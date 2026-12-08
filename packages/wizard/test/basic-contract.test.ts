@@ -26,7 +26,7 @@ const messages = (yaml: string) => problems(yaml).map((p) => `${p.severity} ${p.
 
 describe('the result of the intake decision with contract basic', () => {
   const s = travelSidecar();
-  const ask = (question: unknown, more: Record<string, unknown> = {}) => readGuidedResult({ action: 'ASK', question, modelVersion: '1.0', ...more }, s);
+  const ask = (question: unknown, more: Record<string, unknown> = {}) => readGuidedResult({ action: 'ASK', question, modelVersion: '1.1', ...more }, s);
 
   it('needs only action, question and modelVersion; the loop item is question.item', () => {
     const r = ask({ key: 'receipt', item: 'hotel' });
@@ -41,15 +41,15 @@ describe('the result of the intake decision with contract basic', () => {
   });
 
   it('takes "reason" as the reason of the result, and "progress"', () => {
-    const r = readGuidedResult({ action: 'READY', question: null, modelVersion: '1.0', reason: 'ALL_RECEIPTS', progress: { remaining: 0 } }, s);
+    const r = readGuidedResult({ action: 'READY', question: null, modelVersion: '1.1', reason: 'ALL_RECEIPTS', progress: { remaining: 0 } }, s);
     expect(r.result!.basis).toBe('ALL_RECEIPTS');
     expect(r.result!.progress).toEqual({ remaining: 0 });
-    expect(readGuidedResult({ action: 'READY', question: null, modelVersion: '1.0', reason: 4 }, s).problem).toMatch(/"reason" must be a text/);
+    expect(readGuidedResult({ action: 'READY', question: null, modelVersion: '1.1', reason: 4 }, s).problem).toMatch(/"reason" must be a text/);
   });
 
   it('a message to a tool has the fields of the contract basic only', () => {
     const r = ask({ key: 'receipt', item: 'hotel' }, { progress: { remaining: 2 } }).result!;
-    expect(contractResult(s, r)).toEqual({ action: 'ASK', question: { key: 'receipt', item: 'hotel', optionIds: null }, modelVersion: '1.0', progress: { remaining: 2 } });
+    expect(contractResult(s, r)).toEqual({ action: 'ASK', question: { key: 'receipt', item: 'hotel', optionIds: null }, modelVersion: '1.1', progress: { remaining: 2 } });
   });
 
   it('the contract review still needs its fields', () => {
@@ -80,7 +80,7 @@ describe('the travel claim example (contract basic)', () => {
 
   it('a saved answer log plays the same route again', () => {
     const w = travelWizard();
-    answerAll(w, ['yes', 'domestic', 'yes', 'yes', 'yes']);
+    answerAll(w, ['yes', 'domestic', 'yes', 'yes', 'yes', { value: '2026-03-02' }, { value: 850.5 }, { value: 'Customer visit' }]);
     expect(w.current!.result.action).toBe('READY');
     const again = travelWizard();
     expect(again.load(JSON.parse(JSON.stringify(w.events)))).toEqual({ ok: true });
@@ -113,7 +113,7 @@ describe('the travel claim example (contract basic)', () => {
     const w = travelWizard();
     answerAll(w, ['no']);
     const content = guidedSubmitContent(w);
-    expect(content.decisions).toEqual({ 'Travel claim guide': { action: 'NOT_A_WORK_TRIP', question: null, modelVersion: '1.0', reason: 'PRIVATE_TRIP' } });
+    expect(content.decisions).toEqual({ 'Travel claim guide': { action: 'NOT_A_WORK_TRIP', question: null, modelVersion: '1.1', reason: 'PRIVATE_TRIP' } });
     expect(content.inputs).toEqual({ intake: { workTrip: false } });
   });
 });

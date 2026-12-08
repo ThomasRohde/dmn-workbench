@@ -3,10 +3,11 @@
  * designs with their checks, and the result. No DOM. The renderer and the record export both use it,
  * so the page and the exported record always say the same.
  */
-import { contractOf, labelsOf, type BlockCopy, type ChoiceDisplay, type GateState, type GuidedSidecar, type Why } from './types';
+import { contractOf, isTypedControl, labelsOf, type BlockCopy, type ChoiceDisplay, type Control, type GateState, type GuidedSidecar, type QuestionDef, type TypedControl, type Why } from './types';
+import { formatDate, formatNumber } from './format';
 import { choiceDisplay } from './choices';
 import { textBlockOf, type TextBlock } from './blocks';
-import { candidateLabel, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
+import { candidateLabel, isTypedAnswer, type Answer, type CandidateFinding, type GuidedWizard, type Option, type Step } from './runtime';
 
 const has = (o: object | undefined, k: string): boolean => !!o && Object.prototype.hasOwnProperty.call(o, k);
 
@@ -98,7 +99,11 @@ export interface QuestionView {
   example: string | null;
   /** Evidence advice for the check. Shown in the disclosure. */
   evidence: string | null;
-  control: 'single' | 'multiple-or-exclusive';
+  control: Control;
+  /** Contract `basic`: the reason that the model sent with the question (a code of `results.reasons`), shown above the answers. */
+  reason: { code: string; text: string } | null;
+  /** For `control: number`, `date` or `text`: the box where the user writes the answer. `options` are then the other answers. */
+  typed: TypedBox | null;
   options: Option[];
   /**
    * How the choices show: `display` of the sidecar when it fits the options, else `list`. With more
@@ -118,6 +123,37 @@ function questionBlocks(copies: BlockCopy[] | undefined): { above: TextBlock[]; 
     if (block) out[copy.place === 'below' ? 'below' : 'above'].push(block);
   }
   return out;
+}
+
+/** The box of a typed answer. */
+export interface TypedBox {
+  kind: TypedControl;
+  unit?: string;
+  placeholder?: string;
+  /** The limits from the sidecar: numbers for `number`, dates (YYYY-MM-DD) for `date`. */
+  min?: number | string;
+  max?: number | string;
+  multiline?: boolean;
+}
+
+function typedBox(def: QuestionDef): TypedBox | null {
+  if (!isTypedControl(def.control)) return null;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
+  const limit = (v: unknown) => (def.control === 'number' ? (typeof v === 'number' && Number.isFinite(v) ? v : undefined) : def.control === 'date' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
+  const out: TypedBox = { kind: def.control };
+  if (def.control === 'number' && text(def.unit)) out.unit = def.unit;
+  if (text(def.placeholder)) out.placeholder = def.placeholder;
+  if (limit(def.min) !== undefined) out.min = limit(def.min);
+  if (limit(def.max) !== undefined) out.max = limit(def.max);
+  if (def.control === 'text' && def.multiline === true) out.multiline = true;
+  return out;
+}
+
+/** The words of a typed answer: a number with digit groups and the unit, a date in words, or the text. */
+export function typedAnswerText(def: QuestionDef, value: number | string): string {
+  if (def.control === 'number' && typeof value === 'number') return formatNumber(value, typeof def.unit === 'string' && def.unit.trim() ? { unit: def.unit } : {});
+  if (def.control === 'date' && typeof value === 'string') return formatDate(value);
+  return String(value);
 }
 
 export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?: Answer): QuestionView {
@@ -148,11 +184,16 @@ export function questionView(sidecar: GuidedSidecar, step: Step, previousAnswer?
     example: def.guidance?.example ?? null,
     evidence: guidance ? guidance.evidence : null,
     control: def.control,
+    typed: typedBox(def),
     options: step.options,
     display: def.control === 'multiple-or-exclusive'
       ? choiceDisplay(def.display, { labels: step.options.filter((o) => o.source === 'dynamic').map((o) => o.label), multiple: true })
-      : choiceDisplay(def.display, { labels: step.options.map((o) => o.label) }),
+      : isTypedControl(def.control)
+        ? 'list'
+        : choiceDisplay(def.display ?? (def.control === 'yesno' ? 'segments' : undefined), { labels: step.options.map((o) => o.label) }),
     blocks: questionBlocks(def.blocks),
+    // contract basic: the model asks again with a reason, for example after a value that does not fit
+    reason: contractOf(sidecar) === 'basic' && step.result.basis ? { code: step.result.basis, text: reasonText(sidecar, step.result.basis) } : null,
     ...(previousAnswer !== undefined ? { previousAnswer } : {}),
   };
 }
@@ -187,7 +228,7 @@ export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
     const step = wizard.steps[index];
     const [key, candidateId, gateId] = e.question;
     const def = s.questions[key];
-    const ids = Array.isArray(e.answer) ? e.answer : [e.answer];
+    const ids = isTypedAnswer(e.answer) ? [] : Array.isArray(e.answer) ? e.answer : [e.answer];
     // After addCandidate the design exists only in the next state, so look there for its label.
     const designLabel = candidateId ? candidateLabel(s, step.input, candidateId) : null;
     return {
@@ -202,7 +243,7 @@ export function answerTrail(wizard: GuidedWizard): TrailEntry[] {
       gateId,
       gateLabel: gateId ? gateLabel(s, gateId) : null,
       answer: e.answer,
-      answerLabels: ids.map((id) => step.options.find((o) => o.id === id)?.label ?? id),
+      answerLabels: isTypedAnswer(e.answer) ? [typedAnswerText(def, e.answer.value)] : ids.map((id) => step.options.find((o) => o.id === id)?.label ?? id),
       kept: index >= wizard.cursor,
     };
   });

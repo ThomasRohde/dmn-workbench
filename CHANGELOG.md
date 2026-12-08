@@ -8,6 +8,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Typed answers in a guided wizard**: four new values of `control`. `yesno` gives the answers Yes and No in
+  the language of the wizard and binds `true` or `false`. `number`, `date` and `text` give a box where the
+  user writes the answer: a number (with `unit`, `min` and `max`; the user can write `1250.50` or
+  `1250,50`), a date (with `min` and `max`) or a text (one line, or more with `multiline: true`). The
+  page checks the value before it goes on and says what is wrong in the language of the wizard. Other
+  answers such as "Not sure yet" go in `extraChoices`. The outline, the record and the Submit message
+  show the value. The check knows the new keys, and the route walk tries sample values. With the contract
+  `basic`, the model can ask a question again with a `reason`: the page shows its text above the answers.
+  The travel claim example asks for the first day of the trip, the total and the purpose.
 - **Guided wizards for any model**: the new key `model.contract: basic`. The intake decision returns only
   `action`, `question` and `modelVersion` (and, if it wants, `progress` and a `reason` code for the
   result page). It needs no designs, checks, `validation` or `placementApproval`. A question that the

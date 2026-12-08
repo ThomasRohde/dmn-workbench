@@ -42,6 +42,7 @@ change with `validate_wizard`.
 | The user wants | Key | Short example |
 |---|---|---|
 | A guided wizard for any model | `model.contract: basic` | `model: {contract: basic, intakeDecision: Guide, intakeInput: intake}`; a question for each item: `bind: {op: setMapValue, field: receipts, keyFrom: question.item}` |
+| A yes-no answer, or a number, a date or a text that the user writes (guided) | `control: yesno`, `number`, `date`, `text` with `unit`, `min`, `max`, `placeholder`, `multiline` | `control: number`, `unit: EUR`, `min: 0`, `bind: {op: set, field: total}` |
 | Clear names in the route outline (guided) | `navigation.parts`, `repeat.title` | `parts: [{title: About the report, stages: [Scope, Handover]}]` |
 | Another text above the question (guided) | `navigation.progress` | `parts`, `answers`, `model` or `none` |
 | The steps as a bar, at the left, or not at all (form) | `navigation.style`, `navigation.progress` | `style: outline`, `progress: none` |
@@ -64,8 +65,8 @@ change with `validate_wizard`.
 The examples in the repository show these keys together: `examples/psd2-sca-exemptions` (guided: parts,
 quotes, cards and icons, a help panel, a glossary), `examples/aws-disaster-recovery` (form, layout
 `document`: sections, notes, tips, `showIf`, tiles), `packages/wizard/examples/travel-claim` (guided,
-contract `basic`, a question for each item) and `packages/wizard/examples/fleet-insurance` (form: sections,
-segments, a glossary, lists).
+contract `basic`, a question for each item, yes-no, date, number and text answers) and
+`packages/wizard/examples/fleet-insurance` (form: sections, segments, a glossary, lists).
 
 ## YAML rules
 
@@ -103,6 +104,30 @@ A guided sidecar has a contract (`model.contract`): what the intake decision ret
   does not show the same title many times.
 
 For a new guided model, use `basic` unless the model reviews designs against checks.
+
+The `control` of a guided question:
+
+- `single`: one of the `choices` (or of the options of the model); the guide goes on at once.
+- `multiple-or-exclusive`: some of the options of the model (`choicesFrom`), or one fixed choice.
+- `yesno`: the answers Yes and No in the language of the wizard; the binding writes `true` or `false`.
+  No `choices`. Prefer it to `choices: {yes: ..., no: ...}`.
+- `number`, `date`, `text`: the user writes the answer in a box; the binding writes the number, the
+  date (`'2026-03-02'`) or the text. No `choices`, `choicesFrom` or `display`; the model sends no
+  `optionIds`. `number` takes `unit`, `min`, `max`; `date` takes `min`, `max` (`'YYYY-MM-DD'` in
+  quotes); `text` takes `multiline: true`; all three take `placeholder`. Other answers such as
+  "Not sure yet" go in `extraChoices` (bind a value that the model understands). Use `bind` with
+  `set` (or `setMapValue` for a loop item).
+
+```yaml
+total:
+  stage: About the claim
+  title: What did the trip cost in total?
+  control: number
+  unit: EUR
+  min: 0
+  bind: {op: set, field: total}
+```
+
 Use `navigation.parts` to give the parts of the route outline clear names (each stage in one part, each part its own title),
 and `repeat.title: '{kind}'` on the part that adds the designs when the IDs mean nothing to a user.
 `navigation.progress` sets the small text above the question: `parts` (default: the part, and the design),

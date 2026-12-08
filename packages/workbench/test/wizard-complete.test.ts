@@ -107,7 +107,7 @@ describe('completion and help in the sidecar editor', () => {
     expect(offer(head + 'questions:\n  |', report)).toEqual(expect.arrayContaining(['delivery-design', 'compare-designs']));
     expect(offer(head + 'results:\n  |', report)).toEqual(expect.arrayContaining(['reasons', 'REDESIGN', 'NO_DESIGN']));
     expect(offer(head + 'gateLabels:\n  |', report)).toContain('REQUIRED-COLUMNS');
-    expect(offer(head + 'questions:\n  a-question:\n    control: |', report)).toEqual(['single', 'multiple-or-exclusive']);
+    expect(offer(head + 'questions:\n  a-question:\n    control: |', report)).toEqual(['single', 'multiple-or-exclusive', 'number', 'date', 'text', 'yesno']);
     expect(offer(head + 'questions:\n  a-question:\n    bind: {op: |', report)).toContain('setCandidate');
   });
 

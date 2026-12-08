@@ -24,7 +24,7 @@ export function reportWizard(sidecar = reportSidecar()) {
 }
 
 /** Answers the questions in order and fails with a clear text when one is rejected. */
-export function answerAll(wizard: ReturnType<typeof reportWizard>, answers: (string | string[])[]) {
+export function answerAll(wizard: ReturnType<typeof reportWizard>, answers: (string | string[] | { value: number | string })[]) {
   for (const a of answers) {
     const before = wizard.current?.result.question?.key;
     const out = wizard.answer(a);

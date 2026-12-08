@@ -6,7 +6,7 @@
  * skipped and failed apart, and it keeps a proposed change apart from evidence that the change works.
  */
 import { contractOf, labelsOf, presentationOf, type GuidedSidecar, type WizardMeta } from './types';
-import type { GuidedWizard } from './runtime';
+import { isTypedAnswer, type GuidedWizard } from './runtime';
 import { answerTrail, designViews, fillQuestionText, resultView, type DesignView } from './view';
 import type { FormWizard } from './form';
 import { countOf, formatNumber, labelOf, numberFormatFor, type NumberFormat, type NumberTextOptions } from './format';
@@ -21,7 +21,8 @@ export interface RecordOptions {
 const day = (d: Date) => d.toISOString().slice(0, 10);
 /** Keeps user-facing text on one line and stops it from starting Markdown structure. */
 const md = (text: string) => String(text).replace(/\s*\n\s*/g, ' ').replace(/([\\`*_|<>])/g, '\\$1');
-const code = (text: string) => `\`${String(text).replace(/`/g, "'")}\``;
+/** A raw value as inline code. A line break shows as the two signs \\n, so that a text answer with lines cannot add Markdown structure. */
+const code = (text: string) => `\`${String(text).replace(/`/g, "'").replace(/\r?\n/g, '\\n')}\``;
 /**
  * A help text with the small part of Markdown (a result message, the next step, evidence): bold, italic,
  * links, lists and paragraphs stay Markdown, and all other signs are escaped as with `md`. `oneLine` is for
@@ -151,7 +152,8 @@ export function guidedRecord(wizard: GuidedWizard, options: RecordOptions = {}):
   trail.forEach((t, i) => {
     // The design and the check, when the title does not already name them.
     const about = [!t.names.design && t.designLabel, !t.names.check && t.gateLabel].filter(Boolean).map((x) => md(x as string)).join(', ');
-    const ids = Array.isArray(t.answer) ? t.answer : [t.answer];
+    // a typed answer shows its value as it went to the model
+    const ids = isTypedAnswer(t.answer) ? [String(t.answer.value)] : Array.isArray(t.answer) ? t.answer : [t.answer];
     line(`${i + 1}. ${md(t.stage)}: ${md(t.title)}${about ? ` (${about})` : ''}  `, `   Answer: **${t.answerLabels.map(md).join('; ')}** (${ids.map(code).join(', ')})`);
   });
   if (trail.length) line('');

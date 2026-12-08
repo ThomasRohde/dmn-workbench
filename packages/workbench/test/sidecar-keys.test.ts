@@ -18,11 +18,13 @@ function checkedKeys(): Set<string> {
   const strings = (list: string) => [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
   const constants = new Map<string, string[]>();
   for (const m of validateSource.matchAll(/const ([A-Z_]+) = \[([^\]]*)\];/g)) constants.set(m[1], strings(m[2]));
+  // a map by key name, used as `...Object.keys(TYPED_KEYS)`: its keys
+  for (const m of validateSource.matchAll(/const ([A-Z_]+): Record<string, [^>]+> = \{([^}]*)\};/g)) constants.set(m[1], [...m[2].matchAll(/(?:^|[{,]\s*)([A-Za-z]+):/g)].map((x) => x[1]));
   for (const m of validateSource.matchAll(/unknownKeys\(\s*[^,]+,\s*(\[[^\]]*\]|[A-Z_]+)/g)) {
     const list = m[1].startsWith('[') ? m[1] : null;
     if (list) {
       for (const k of strings(list)) keys.add(k);
-      for (const spread of list.matchAll(/\.\.\.([A-Z_]+)/g)) for (const k of constants.get(spread[1]) ?? []) keys.add(k);
+      for (const spread of list.matchAll(/\.\.\.(?:Object\.keys\()?([A-Z_]+)/g)) for (const k of constants.get(spread[1]) ?? []) keys.add(k);
     } else for (const k of constants.get(m[1]) ?? []) keys.add(k);
   }
   for (const list of Object.values(BLOCK_KEYS)) for (const k of list) keys.add(k);
@@ -49,7 +51,7 @@ describe('the description of the format knows each key of the check', () => {
   it('finds the lists of the check (the test reads the source)', () => {
     const keys = checkedKeys();
     expect(keys.size).toBeGreaterThan(80);
-    for (const k of ['intakeDecision', 'showIf', 'timeoutMs', 'repeat', 'logo', 'contract', 'description']) expect(keys, k).toContain(k);
+    for (const k of ['intakeDecision', 'showIf', 'timeoutMs', 'repeat', 'logo', 'contract', 'description', 'unit', 'multiline']) expect(keys, k).toContain(k);
   });
 
   it('each key of the check is in the description', () => {

@@ -15795,7 +15795,17 @@ var da = {
   whyTitle: "Hvorfor vi sp\xF8rger",
   sourceLabel: "Kilde",
   helpDisclosure: "Mere hj\xE6lp",
-  conditionsTitle: "F\xF8r du svarer"
+  conditionsTitle: "F\xF8r du svarer",
+  answerEmpty: "Skriv dit svar f\xF8rst.",
+  answerNotNumber: "Skriv et tal.",
+  answerNotDate: "Skriv en hel dato.",
+  answerAtLeast: "Svaret skal v\xE6re {value} eller mere.",
+  answerAtMost: "Svaret skal v\xE6re {value} eller mindre.",
+  dateAtLeast: "Datoen skal v\xE6re {value} eller senere.",
+  dateAtMost: "Datoen skal v\xE6re {value} eller tidligere.",
+  answerTooLong: "Svaret er for langt. Brug h\xF8jst {count} tegn.",
+  hintOrLater: "{value} eller senere",
+  hintOrEarlier: "{value} eller tidligere"
 };
 
 // ../wizard/src/words/de.ts
@@ -15932,7 +15942,17 @@ var de = {
   whyTitle: "Warum wir fragen",
   sourceLabel: "Quelle",
   helpDisclosure: "Mehr Hilfe",
-  conditionsTitle: "Bevor Sie antworten"
+  conditionsTitle: "Bevor Sie antworten",
+  answerEmpty: "Schreiben Sie zuerst Ihre Antwort.",
+  answerNotNumber: "Schreiben Sie eine Zahl.",
+  answerNotDate: "Schreiben Sie ein vollst\xE4ndiges Datum.",
+  answerAtLeast: "Die Antwort muss {value} oder mehr sein.",
+  answerAtMost: "Die Antwort muss {value} oder weniger sein.",
+  dateAtLeast: "Das Datum muss {value} oder sp\xE4ter sein.",
+  dateAtMost: "Das Datum muss {value} oder fr\xFCher sein.",
+  answerTooLong: "Die Antwort ist zu lang. Verwenden Sie h\xF6chstens {count} Zeichen.",
+  hintOrLater: "{value} oder sp\xE4ter",
+  hintOrEarlier: "{value} oder fr\xFCher"
 };
 
 // ../wizard/src/words/nb.ts
@@ -16069,7 +16089,17 @@ var nb = {
   whyTitle: "Hvorfor vi sp\xF8r",
   sourceLabel: "Kilde",
   helpDisclosure: "Mer hjelp",
-  conditionsTitle: "F\xF8r du svarer"
+  conditionsTitle: "F\xF8r du svarer",
+  answerEmpty: "Skriv svaret ditt f\xF8rst.",
+  answerNotNumber: "Skriv et tall.",
+  answerNotDate: "Skriv en hel dato.",
+  answerAtLeast: "Svaret m\xE5 v\xE6re {value} eller mer.",
+  answerAtMost: "Svaret m\xE5 v\xE6re {value} eller mindre.",
+  dateAtLeast: "Datoen m\xE5 v\xE6re {value} eller senere.",
+  dateAtMost: "Datoen m\xE5 v\xE6re {value} eller tidligere.",
+  answerTooLong: "Svaret er for langt. Bruk h\xF8yst {count} tegn.",
+  hintOrLater: "{value} eller senere",
+  hintOrEarlier: "{value} eller tidligere"
 };
 
 // ../wizard/src/words/sv.ts
@@ -16206,13 +16236,25 @@ var sv = {
   whyTitle: "Varf\xF6r vi fr\xE5gar",
   sourceLabel: "K\xE4lla",
   helpDisclosure: "Mer hj\xE4lp",
-  conditionsTitle: "Innan du svarar"
+  conditionsTitle: "Innan du svarar",
+  answerEmpty: "Skriv ditt svar f\xF6rst.",
+  answerNotNumber: "Skriv ett tal.",
+  answerNotDate: "Skriv ett fullst\xE4ndigt datum.",
+  answerAtLeast: "Svaret m\xE5ste vara {value} eller mer.",
+  answerAtMost: "Svaret m\xE5ste vara {value} eller mindre.",
+  dateAtLeast: "Datumet m\xE5ste vara {value} eller senare.",
+  dateAtMost: "Datumet m\xE5ste vara {value} eller tidigare.",
+  answerTooLong: "Svaret \xE4r f\xF6r l\xE5ngt. Anv\xE4nd h\xF6gst {count} tecken.",
+  hintOrLater: "{value} eller senare",
+  hintOrEarlier: "{value} eller tidigare"
 };
 
 // ../wizard/src/words/index.ts
 var WORD_LISTS = { da, sv, nb, de };
 
 // ../wizard/src/types.ts
+var TYPED_CONTROLS = ["number", "date", "text"];
+var isTypedControl = (control) => TYPED_CONTROLS.includes(control);
 var RESULT_RESERVED_KEYS = ["reasons", "openItems", "designConditionsFrom", "gapsFrom", "whyFrom", "note"];
 function modeOf(sidecar) {
   if (!sidecar) return "form";
@@ -16353,7 +16395,17 @@ var DEFAULT_LABELS = {
   whyTitle: "Why we ask",
   sourceLabel: "Source",
   helpDisclosure: "More help",
-  conditionsTitle: "Before you answer"
+  conditionsTitle: "Before you answer",
+  answerEmpty: "Write your answer first.",
+  answerNotNumber: "Write a number.",
+  answerNotDate: "Write a full date.",
+  answerAtLeast: "The answer must be {value} or more.",
+  answerAtMost: "The answer must be {value} or less.",
+  dateAtLeast: "The date must be {value} or later.",
+  dateAtMost: "The date must be {value} or earlier.",
+  answerTooLong: "The answer is too long. Use at most {count} characters.",
+  hintOrLater: "{value} or later",
+  hintOrEarlier: "{value} or earlier"
 };
 var LABELS_THAT_CAN_BE_EMPTY = [
   "noChecks",
@@ -16396,6 +16448,7 @@ function labelsOf(sidecar) {
 
 // ../wizard/src/runtime.ts
 var RESERVED_NAMES = ["constructor", "prototype", "__proto__"];
+var isTypedAnswer = (a) => typeof a === "object" && a !== null && !Array.isArray(a) && Object.keys(a).length === 1 && Object.prototype.hasOwnProperty.call(a, "value");
 var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var has2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 var isTextList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -16567,8 +16620,14 @@ function assembleOptions(sidecar, question, input) {
       });
     }
   };
-  fixed("choices");
-  if (def.choicesFrom) {
+  if (def.control === "yesno") {
+    const L = labelsOf(sidecar);
+    push({ id: "yes", label: L.yes, source: "choices" });
+    push({ id: "no", label: L.no, source: "choices" });
+  } else if (!isTypedControl(def.control)) fixed("choices");
+  if (isTypedControl(def.control)) {
+    if (question.optionIds?.length) problem ??= `the model sent "optionIds" for the question "${question.key}", but the user writes the answer of this question (control "${def.control}"). Make the model send no options for it.`;
+  } else if (def.choicesFrom) {
     if (!question.optionIds) problem ??= `the question "${question.key}" takes options from the model ("choicesFrom"), but the model sent no "optionIds".`;
     for (const id of question.optionIds ?? []) {
       let label;
@@ -16586,7 +16645,7 @@ function assembleOptions(sidecar, question, input) {
     problem ??= `the model sent "optionIds" with ${question.optionIds.length === 1 ? "an option" : "options"} (${question.optionIds.map((id) => `"${id}"`).join(", ")}) for the question "${question.key}", but the sidecar does not take them. Add "choicesFrom: question.optionIds" and "labelsFrom" to the question, or make the model send no options for it.`;
   }
   fixed("extraChoices");
-  if (!options.length) problem ??= `the question "${question.key}" has no options to choose from.`;
+  if (!options.length && !isTypedControl(def.control)) problem ??= `the question "${question.key}" has no options to choose from.`;
   return { options, ...problem ? { problem } : {} };
 }
 function checkAsk(result, sidecar, input) {
@@ -16611,7 +16670,16 @@ function checkAsk(result, sidecar, input) {
   }
   return assembleOptions(sidecar, q, input).problem ?? null;
 }
+var DATE_TEXT = /^(\d{4})-(\d{2})-(\d{2})$/;
+function isDateValue(v) {
+  const m = typeof v === "string" ? DATE_TEXT.exec(v) : null;
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.getUTCFullYear() === Number(m[1]) && d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]);
+}
 function resolveBinding(def, answer) {
+  if (isTypedAnswer(answer)) return { bind: def.bind, value: answer.value };
+  if (def.control === "yesno" && (answer === "yes" || answer === "no") && !(def.extraChoices && has2(def.extraChoices, answer))) return { bind: def.bind, value: answer === "yes" };
   if (typeof answer === "string") {
     const choice = (def.choices && has2(def.choices, answer) ? def.choices[answer] : void 0) ?? (def.extraChoices && has2(def.extraChoices, answer) ? def.extraChoices[answer] : void 0);
     if (choice !== void 0) {
@@ -17278,7 +17346,8 @@ var isTimeout = (value) => typeof value === "number" && Number.isInteger(value) 
 // ../wizard/src/validate.ts
 var NO_PLACE = Object.freeze({ line: 0, column: 0 });
 var FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]*$/;
-var CONTROLS = ["single", "multiple-or-exclusive"];
+var CONTROLS = ["single", "multiple-or-exclusive", "number", "date", "text", "yesno"];
+var TYPED_KEYS = { unit: ["number"], placeholder: ["number", "date", "text"], min: ["number", "date"], max: ["number", "date"], multiline: ["text"] };
 var LABEL_SOURCES = ["candidateKinds", "gateLabels", "candidates"];
 var BASIC_LABEL_SOURCES = ["itemLabels"];
 var CONTRACTS = ["review", "basic"];
@@ -17558,7 +17627,7 @@ function guidedShape(d, c) {
   const questions = c.map(d, "questions", "");
   if (questions) {
     if (!Object.keys(questions).length) c.error("questions", '"questions" is empty. Add at least one question.');
-    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic }, c);
+    for (const key of Object.keys(questions)) questionShape(questions, key, { kinds, gateLabels, itemLabels, basic, yesNo: labelsOf(d) }, c);
   }
   if (has5(d, "navigation")) guidedNavigation(d, questions, c);
   const results = c.map(d, "results", "");
@@ -17771,7 +17840,9 @@ function questionShape(questions, key, maps, c) {
   c.rich(q, "help", p, false);
   if (has5(q, "why")) whyBlock(q, p, c);
   const control = c.text(q, "control", p);
-  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single or multiple-or-exclusive.`);
+  if (control && !CONTROLS.includes(control)) c.error(`${p}.control`, `"${control}" is not a control. Use single, multiple-or-exclusive, number, date, text or yesno.`);
+  const typed2 = control === "number" || control === "date" || control === "text";
+  typedKeys(q, p, control, c);
   if (has5(q, "bind")) bindShape(q.bind, `${p}.bind`, c, maps.basic);
   else c.error(`${p}.bind`, '"bind" is missing. Say where the answer goes, for example {op: set, field: myField}.');
   const fixedIds = /* @__PURE__ */ new Map();
@@ -17808,14 +17879,24 @@ function questionShape(questions, key, maps, c) {
   for (const id of dynamicIds ?? []) {
     if (fixedIds.has(id)) c.error(`${p}.${fixedIds.get(id)}.${id}`, `The option ID "${id}" is also an ID in "${q.labelsFrom}", which the model can offer here. Option IDs must be unique across "choices", the model's options and "extraChoices".`);
   }
-  if (!fixedIds.size && !has5(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
+  if (typed2 || control === "yesno") {
+    const own2 = control === "yesno" ? "has the answers Yes and No" : "has no options: the user writes the answer";
+    for (const k of ["choices", "choicesFrom"]) if (has5(q, k)) c.error(`${p}.${k}`, `The control ${control} ${own2}. Remove "${k}". Other answers, such as "Not sure yet", go in "extraChoices".`);
+    if (control === "yesno") {
+      for (const id of ["yes", "no"]) if (fixedIds.get(id) === "extraChoices") c.error(`${p}.extraChoices.${id}`, `"${id}" is the ID of the built-in answer ${id === "yes" ? "Yes" : "No"} of the control yesno. Use another ID.`);
+    }
+  } else if (!fixedIds.size && !has5(q, "choicesFrom")) c.error(p, 'This question has no options. Add "choices", or "choicesFrom: question.optionIds" with "labelsFrom".');
   if (control === "multiple-or-exclusive" && !has5(q, "choicesFrom")) {
     c.error(`${p}.control`, 'The control multiple-or-exclusive needs options from the model. Add "choicesFrom: question.optionIds" with "labelsFrom", or use the control single.');
   }
-  displayShape(q, p, c, {
+  if (typed2 && has5(q, "bind") && isObj5(q.bind) && q.bind.op !== void 0 && ["setConstant", "addCandidate"].includes(q.bind.op)) {
+    c.error(`${p}.bind.op`, `The binding "${String(q.bind.op)}" cannot take the value that the user writes. With the control ${control} use set${maps.basic ? " or setMapValue" : ", setCandidate or setCandidateMapValue"}.`);
+  }
+  if (typed2 && has5(q, "display")) c.warn(`${p}.display`, `"display" is not used with the control ${control}: the answer is a box. Remove it.`);
+  else displayShape(q, p, c, {
     multiple: control === "multiple-or-exclusive",
     // the labels are known when all options are fixed; with more answers the display is for the options of the model
-    labels: !has5(q, "choicesFrom") && control !== "multiple-or-exclusive" ? ["choices", "extraChoices"].flatMap((k) => isObj5(q[k]) ? Object.values(q[k]) : []).map((ch) => typeof ch === "string" ? ch : isObj5(ch) && typeof ch.label === "string" ? ch.label : "") : null,
+    labels: !has5(q, "choicesFrom") && control !== "multiple-or-exclusive" ? [...control === "yesno" ? [maps.yesNo.yes, maps.yesNo.no] : [], ...["choices", "extraChoices"].flatMap((k) => isObj5(q[k]) ? Object.values(q[k]) : []).map((ch) => typeof ch === "string" ? ch : isObj5(ch) && typeof ch.label === "string" ? ch.label : "")] : null,
     choices: ["choices", "extraChoices"].flatMap((k) => isObj5(q[k]) ? Object.entries(q[k]).map(([id, ch]) => ({ path: `${p}.${k}.${id}`, choice: ch, model: false })) : [])
   });
   const guidance = c.map(q, "guidance", p, false);
@@ -17843,9 +17924,26 @@ function questionShape(questions, key, maps, c) {
   placeholders(q, p, c, maps.basic);
   c.unknownKeys(
     q,
-    ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices", "display", "blocks"],
+    ["stage", "title", "control", "bind", "why", "source", "help", "tip", "guidance", "helpByGate", "displayContext", "comparisonGuidance", "mapLabel", "mapSection", "choices", "choicesFrom", "labelsFrom", "extraChoices", "display", "blocks", ...Object.keys(TYPED_KEYS)],
     p
   );
+}
+function typedKeys(q, p, control, c) {
+  for (const [k, controls] of Object.entries(TYPED_KEYS)) {
+    if (!has5(q, k)) continue;
+    if (!control || !controls.includes(control)) {
+      c.error(`${p}.${k}`, `"${k}" is for the control${controls.length > 1 ? "s" : ""} ${controls.join(", ").replace(/, ([^,]*)$/, " and $1")}${control ? `, not for ${control}` : ""}. Remove it or change the control.`);
+      continue;
+    }
+    if (k === "unit" || k === "placeholder") c.text(q, k, p);
+    if (k === "multiline" && typeof q[k] !== "boolean") c.error(`${p}.${k}`, `"multiline" must be true or false, but it is ${describe2(q[k])}.`);
+    if ((k === "min" || k === "max") && control === "number" && (typeof q[k] !== "number" || !Number.isFinite(q[k]))) c.error(`${p}.${k}`, `"${k}" must be a number, but it is ${describe2(q[k])}.`);
+    if ((k === "min" || k === "max") && control === "date" && !isDateValue(q[k])) {
+      c.error(`${p}.${k}`, `"${k}" must be a date written as YYYY-MM-DD in quotes, for example '2026-01-31', but it is ${describe2(q[k])}.`);
+    }
+  }
+  const ok = (v) => control === "number" ? typeof v === "number" && Number.isFinite(v) : control === "date" && isDateValue(v);
+  if (ok(q.min) && ok(q.max) && q.min > q.max) c.error(`${p}.min`, `"min" (${String(q.min)}) is after "max" (${String(q.max)}). No answer can fit.`);
 }
 function choiceShape(choice, path, c, basic) {
   if (typeof choice === "string") {
@@ -18286,9 +18384,13 @@ function walkRoutes(s, evaluate2, c) {
     if (expanded.has(identity)) continue;
     expanded.add(identity);
     const def = s.questions[q.key];
-    for (const o of assembleOptions(s, q, input).options) {
+    const tries = [
+      ...typedSamples(def).map((value) => ({ answer: { value }, label: String(value) })),
+      ...assembleOptions(s, q, input).options.map((o) => ({ answer: def.control === "multiple-or-exclusive" && o.source === "dynamic" ? [o.id] : o.id, label: o.label }))
+    ];
+    for (const o of tries) {
       if (queue.length >= ROUTE_WALK_LIMIT) break;
-      const answer = def.control === "multiple-or-exclusive" && o.source === "dynamic" ? [o.id] : o.id;
+      const answer = o.answer;
       let next;
       try {
         const { bind, value } = resolveBinding(def, answer);
@@ -18304,6 +18406,20 @@ function walkRoutes(s, evaluate2, c) {
       queue.push({ input: next, answers: [...answers, `"${o.label}" ("${q.key}")`] });
     }
   }
+}
+function typedSamples(def) {
+  if (def.control === "number") {
+    const min = typeof def.min === "number" && Number.isFinite(def.min) ? def.min : void 0;
+    const max = typeof def.max === "number" && Number.isFinite(def.max) ? def.max : void 0;
+    const out = min !== void 0 || max !== void 0 ? [min, max].filter((x) => x !== void 0) : [0];
+    return [...new Set(out)];
+  }
+  if (def.control === "date") {
+    const out = [def.min, def.max].filter((x) => isDateValue(x));
+    return out.length ? [...new Set(out)] : ["2026-01-01"];
+  }
+  if (def.control === "text") return ["Text"];
+  return [];
 }
 function emptyOf(f) {
   if (f.list) return [];
@@ -18850,6 +18966,9 @@ var BASE_CSS = (
 .wz-display-segments .wz-option:focus-visible { outline-offset: -4px; }
 .wz-display-segments .wz-option.is-before { background: var(--wz-sky-700); color: var(--wz-on-fill); box-shadow: none; }
 .wz-display-dropdown .wz-select { max-width: 480px; }
+.wz-answer-number > .wz-input, .wz-answer-number > .wz-input-unit, .wz-answer-date > .wz-input { max-width: 280px; }
+.wz-answer-text > input.wz-input { max-width: 560px; }
+.wz-answer-box > .wz-or { margin-top: 8px; }
 
 /* ------------------------------------------------------------ buttons */
 .wz-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-ctl); background: var(--wz-paper); color: var(--wz-navy-500); font-size: 15px; font-weight: 500; white-space: nowrap; transition: background 120ms, border-color 120ms; }

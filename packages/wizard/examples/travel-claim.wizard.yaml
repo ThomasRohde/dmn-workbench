@@ -4,14 +4,15 @@
 # The decision "Travel claim guide" gives the next question or the result. With "contract: basic" it
 # returns only "action", "question" (with "key" and the loop "item"), "modelVersion", and the optional
 # "progress" and "reason". The cost of the trip is the loop item of the question "receipt".
+# The last questions have typed answers: a date, a number and a text that the user writes.
 # This is a fictional example.
 schemaVersion: 1
-contentVersion: '1.0'
+contentVersion: '1.1'
 
 model:
   file: travel-claim.dmn
   specification: 'OMG DMN 1.6'
-  version: '1.0'
+  version: '1.1'
   contract: basic
   intakeDecision: Travel claim guide
   intakeInput: intake
@@ -50,12 +51,9 @@ questions:
     title: Was the trip for work?
     mapLabel: Work trip
     help: A trip for a customer, a course or a meeting of the company is a work trip.
-    control: single
-    display: segments
+    # yesno: the answers Yes and No, bound as true and false
+    control: yesno
     bind: {op: set, field: workTrip}
-    choices:
-      'yes': {label: 'Yes', value: true}
-      'no': {label: 'No', value: false}
 
   trip-type:
     stage: The trip
@@ -76,12 +74,40 @@ questions:
     blocks:
       - note: Keep the paper receipts until the claim is paid.
         place: below
-    control: single
-    display: segments
+    control: yesno
     bind: {op: setMapValue, field: receipts, keyFrom: question.item}
-    choices:
-      'yes': {label: 'Yes', value: true}
-      'no': {label: 'No', value: false}
+
+  trip-start:
+    stage: About the claim
+    title: On which day did the trip start?
+    mapLabel: First day
+    help: Trips that started before 2026 use the old claim form.
+    # date: the user picks a date; the model gets it as YYYY-MM-DD
+    control: date
+    min: '2025-01-01'
+    bind: {op: set, field: tripStart}
+
+  total:
+    stage: About the claim
+    title: What did the trip cost in total?
+    mapLabel: Total
+    tip: Add all the receipts. Write the total in euro, with cents if you like, for example 1250.50.
+    # number: the user writes a number; the unit shows after the box
+    control: number
+    unit: EUR
+    min: 0
+    placeholder: '1250'
+    bind: {op: set, field: total}
+
+  purpose:
+    stage: About the claim
+    title: What was the purpose of the trip?
+    mapLabel: Purpose
+    # text: the user writes a text; multiline gives a larger box
+    control: text
+    multiline: true
+    placeholder: For example, a meeting with a customer in Paris.
+    bind: {op: set, field: purpose}
 
 results:
   READY:
@@ -93,10 +119,20 @@ results:
   NOT_A_WORK_TRIP:
     title: This is not a travel claim
     next: A private trip is not paid by the company.
+  OLD_FORM:
+    title: Use the old claim form
+    next: Trips that started before 2026 use the claim form of 2025. Ask the travel team for it.
+  MANAGER_APPROVAL:
+    title: Your claim needs the approval of your manager
+    next: Get the approval of your manager, then send the claim with the receipts to the travel team.
   reasons:
     ALL_RECEIPTS: You have a receipt for each cost of the trip.
     MISSING_RECEIPTS: At least one cost of the trip has no receipt.
     PRIVATE_TRIP: The trip was not for work.
+    TRIP_BEFORE_2026: The trip started before 1 January 2026.
+    HIGH_TOTAL: The total is more than 2000 EUR.
+    # the model asks for the total again with this reason: the page shows it above the box
+    TOTAL_ZERO: A claim needs a total of more than 0 EUR. Write the sum of the receipts.
 
 export:
   explicitActions: [copy, download-markdown, print]

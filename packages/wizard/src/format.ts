@@ -165,6 +165,55 @@ export function formatNumber(n: number, options: NumberTextOptions = {}): string
   return (n < 0 ? (options.group === false ? '-' : '−') : '') + grouped + (fraction ? `${options.group === false ? '.' : decimalMark}${fraction}` : '') + (options.unit ? `${NBSP}${options.unit}` : '');
 }
 
+/**
+ * Reads a number that a person wrote, or null. Spaces are left out. With a point and a comma, the last of the two
+ * is the decimal mark ("1,234.50" and "1.234,50" are both 1234.5). With only one of them, it is the decimal mark,
+ * unless it marks groups of three digits in the language in use: "1,500" is 1500 in English and 1.5 in Danish,
+ * "1.500" is 1.5 in English and 1500 in Danish. A minus sign can be "-" or "−".
+ */
+export function readNumberText(text: string): number | null {
+  let t = text.replace(/[\s  ']/g, '').replace(/^−/, '-');
+  // marks that are not a point or a comma (for example the Arabic ones): the group mark goes, the decimal mark reads as a point
+  if (groupMark !== '.' && groupMark !== ',') t = t.split(groupMark).join('');
+  if (decimalMark !== '.' && decimalMark !== ',') t = t.split(decimalMark).join('.');
+  const point = t.lastIndexOf('.');
+  const comma = t.lastIndexOf(',');
+  const groups = (mark: string) => new RegExp(`^[+-]?\\d{1,3}(\\${mark}\\d{3})+$`).test(t);
+  if (point >= 0 && comma >= 0) {
+    const decimal = point > comma ? '.' : ',';
+    const group = decimal === '.' ? ',' : '.';
+    const [whole, fraction, ...rest] = t.split(decimal);
+    if (rest.length || !/^[+-]?\d{1,3}([.,]\d{3})*$/.test(whole) || whole.includes(decimal)) return null;
+    t = `${whole.split(group).join('')}.${fraction}`;
+  } else if (comma >= 0) t = decimalMark !== ',' && groups(',') ? t.split(',').join('') : t.replace(',', '.');
+  // a point marks groups only in a language that has the comma as its decimal mark
+  else if (point >= 0 && decimalMark === ',' && groups('.')) t = t.split('.').join('');
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(t)) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A number in plain digits, also when JavaScript writes it with an exponent: 1e-11 is 0.00000000001. Nothing is rounded. */
+export function plainDigits(n: number): string {
+  const text = String(n);
+  const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/i.exec(text);
+  if (!m) return text;
+  const [, sign, whole, fraction = '', exponent] = m;
+  const digits = whole + fraction;
+  const point = whole.length + Number(exponent);
+  const body = point <= 0 ? `0.${'0'.repeat(-point)}${digits}` : point >= digits.length ? digits + '0'.repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`;
+  return sign + body;
+}
+
+/**
+ * A number for a box where a person can change it: no digit groups; a comma as the decimal mark when the language
+ * in use writes it so, else a point. Read back with `readNumberText`, it is the same number.
+ */
+export function numberInputText(n: number): string {
+  const text = plainDigits(n);
+  return decimalMark === ',' ? text.replace('.', ',') : text;
+}
+
 /** Text typed into a number field, shown with digit groups when it is a plain number. */
 export function formatTypedNumber(text: string): string {
   const t = text.trim();
