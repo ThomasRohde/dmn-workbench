@@ -173,6 +173,8 @@ export function formatNumber(n: number, options: NumberTextOptions = {}): string
  */
 export function readNumberText(text: string): number | null {
   let t = text.replace(/[\s  ']/g, '').replace(/^−/, '-');
+  // a decimal mark that is not a point or a comma (for example the Arabic one) reads as a point
+  if (decimalMark !== '.' && decimalMark !== ',') t = t.split(decimalMark).join('.');
   const point = t.lastIndexOf('.');
   const comma = t.lastIndexOf(',');
   const groups = (mark: string) => new RegExp(`^[+-]?\\d{1,3}(\\${mark}\\d{3})+$`).test(t);
@@ -201,10 +203,13 @@ export function plainDigits(n: number): string {
   return sign + body;
 }
 
-/** A number for a box where a person can change it: no digit groups, the decimal mark of the language in use. Read back, it is the same number. */
+/**
+ * A number for a box where a person can change it: no digit groups; a comma as the decimal mark when the language
+ * in use writes it so, else a point. Read back with `readNumberText`, it is the same number.
+ */
 export function numberInputText(n: number): string {
   const text = plainDigits(n);
-  return decimalMark === '.' ? text : text.replace('.', decimalMark);
+  return decimalMark === ',' ? text.replace('.', ',') : text;
 }
 
 /** Text typed into a number field, shown with digit groups when it is a plain number. */

@@ -64,6 +64,13 @@ describe('a number that a person writes', () => {
     setFormatLocale('da-DK');
     for (const n of [1e-11, 1e21, 1250.5]) expect(readNumberText(numberInputText(n)), String(n)).toBe(n);
   });
+
+  it('a language with another decimal mark: the box gets a point, and its own mark reads too', () => {
+    setFormatLocale('ar-EG');
+    expect(numberInputText(12.5)).toBe('12.5');
+    expect(readNumberText(numberInputText(12.5))).toBe(12.5);
+    expect(readNumberText('12\u066b5')).toBe(12.5);
+  });
 });
 
 describe('the value of a typed answer', () => {
