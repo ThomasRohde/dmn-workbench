@@ -1,6 +1,6 @@
 /** The lines of one key of the sidecar: the Wizard view marks them for a picked part, and a request gets them. */
 import { describe, expect, it } from 'vitest';
-import { keyLines, keyMap, numberedLines } from '../src/wizard/key-lines';
+import { keyLines, keyMap, numberedLines, sidecarPathArg } from '../src/wizard/key-lines';
 
 const TEXT = [
   'schemaVersion: 1',            // 1
@@ -62,5 +62,11 @@ describe('keyMap', () => {
   });
   it('gives null for a text that is not YAML', () => {
     expect(keyMap('a: [1, 2')).toBeNull();
+describe('sidecarPathArg', () => {
+  it('gives the path of a field text as a list when the key of the field has a dot', () => {
+    expect(sidecarPathArg('steps[0].fields.address.city.label')).toEqual(['steps', 0, 'fields', 'address.city', 'label']);
+    expect(sidecarPathArg('steps[2].fields.Fleet.vehicles.kind.help')).toEqual(['steps', 2, 'fields', 'Fleet.vehicles.kind', 'help']);
+    expect(sidecarPathArg('steps[0].fields.age.label')).toBe('steps[0].fields.age.label');
+    expect(sidecarPathArg('labels.back')).toBe('labels.back');
   });
 });

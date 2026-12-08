@@ -83,6 +83,16 @@ export function keyLines(text: string, path: string): KeyLines | null {
   return found;
 }
 
+/**
+ * The path of a key as a list, for set_sidecar. A key of `fields` can have dots in it (`address.city`, the field
+ * `city` of the group `address`): as a text, a new key such as `steps[0].fields.address.city.label` would become maps
+ * in maps. Other paths stay as they are.
+ */
+export function sidecarPathArg(path: string): string | (string | number)[] {
+  const m = /^steps\[(\d+)\]\.fields\.(.+\..+)\.([A-Za-z]+)$/.exec(path);
+  return m ? ['steps', Number(m[1]), 'fields', m[2], m[3]] : path;
+}
+
 /** The lines `from` to `to` of a text, with their numbers: "  371  title: …". */
 export function numberedLines(text: string, from: number, to: number, max = 40): string[] {
   const lines = text.split('\n');

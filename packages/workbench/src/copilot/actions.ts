@@ -12,7 +12,7 @@ import { exprOf, findNode, linksOf, neighbours, nodeLabel, inputsOf, decisionsOf
 import { elementText, show } from '../describe';
 import { tableCheck, gapCells } from '../insight';
 import { contextText, HOW, HOW_WIZARD } from '../ask';
-import { keyLines, numberedLines } from '../wizard/key-lines';
+import { keyLines, numberedLines, sidecarPathArg } from '../wizard/key-lines';
 
 /** Where an action shows. */
 export type Place =
@@ -449,7 +449,12 @@ function howToSet(c: Ctx): string {
   // a part that is a whole map (a block, a field, a question): its words are keys inside it, and its other keys stay
   const maps = c.s.sidecar !== null ? parts.filter(p => p.path && keyLines(c.s.sidecar!, p.path)?.map).map(p => p.path!) : [];
   if (maps.length) return `${maps.length > 1 ? 'Some parts are' : `“${maps[0]}” is`} a map of the sidecar, not one text: set only the text keys inside it (for example note, text, quote, caption, label, description, title or help) with set_sidecar on their own paths, and keep its other keys.`;
-  if (parts.every(p => p.path)) return parts.length > 1 ? 'Propose the new texts with set_sidecar on the path of each part, in one proposal.' : `Propose the new text with set_sidecar {path: "${parts[0].path}"}.`;
+  if (parts.every(p => p.path)) {
+    // a key of `fields` with a dot in it goes as a list, so that it stays one key
+    const lists = parts.map(p => sidecarPathArg(p.path!)).filter(Array.isArray);
+    const asList = lists.length ? ` Give the path of ${lists.map(l => `“${l[3]}”`).join(', ')} as a list, because the key has a dot in it: ${lists.map(l => JSON.stringify(l)).join(', ')}.` : '';
+    return (parts.length > 1 ? 'Propose the new texts with set_sidecar on the path of each part, in one proposal.' : `Propose the new text with set_sidecar {path: ${JSON.stringify(sidecarPathArg(parts[0].path!))}}.`) + (parts.length > 1 ? asList : '');
+  }
   return 'A text without a path comes from a name in the model now: add a text for it to the sidecar with set_sidecar (get_wizard_sidecar says where it goes), and do not rename anything in the model.';
 }
 
