@@ -56,11 +56,13 @@ describe('the classes and the variables of the root element', () => {
     expect(themeVariables({ theme: {} })).toEqual({});
   });
 
-  it('gives a class for dark, auto, the white surface and compact', () => {
+  it('gives a class for dark, auto, the white surface, compact and single fields', () => {
     expect(lookClasses({ theme: { mode: 'light' } })).toEqual([]);
     expect(lookClasses({ theme: { mode: 'dark' } })).toEqual(['wz-dark']);
     expect(lookClasses({ theme: { mode: 'auto', surface: 'white' }, density: 'compact' })).toEqual(['wz-auto', 'wz-surface-white', 'wz-compact']);
     expect(lookClasses({ theme: { surface: 'sand' }, density: 'comfortable' })).toEqual([]);
+    expect(lookClasses({ fields: 'single' })).toEqual(['wz-fields-single']);
+    expect(lookClasses({ fields: 'columns' })).toEqual([]);
   });
 
   it('gives a class for the layouts focus, document and conversation, and none for card or a layout it does not know', () => {

@@ -21,6 +21,11 @@ const LAYOUT_NOTE: Record<string, string> = {
 };
 const HELP_PLACES: Option[] = [['inline', 'In the page'], ['tips', 'In tips'], ['panel', 'In a panel']];
 const DENSITIES: Option[] = [['comfortable', 'Comfortable'], ['compact', 'Compact']];
+const FIELD_LAYOUTS: Option[] = [['columns', 'Two in a row'], ['single', 'One in a row']];
+const FIELD_LAYOUT_NOTE: Record<string, string> = {
+  columns: 'Numbers, dates, yes or no, short choice lists and one-line texts are two in a row when the card is wide enough.',
+  single: 'Each field has a row of its own.',
+};
 const MODES: Option[] = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'As the system']];
 const SURFACES: Option[] = [['sand', 'Sand'], ['white', 'White']];
 const LANGUAGE_NAMES: Option[] = [['en', 'English'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['de', 'Deutsch']];
@@ -192,6 +197,7 @@ export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: 
           note={help === 'panel' && (mode === 'form' || (layout && layout !== 'card')) ? 'The help panel is not used here: the help is in the page.' : help === 'tips' ? 'The longer help goes into the "?" tips.' : null}
         />
         <Choice id="density" label="Density" options={DENSITIES} value={textOf(get('density')) || undefined} onPick={pick(['density'], DENSITIES, 'density')} />
+        {mode === 'form' && <Choice id="fields" label="Short fields" options={FIELD_LAYOUTS} value={textOf(get('fields')) || undefined} onPick={pick(['fields'], FIELD_LAYOUTS, 'fields')} note={FIELD_LAYOUT_NOTE[textOf(get('fields')) || 'columns'] ?? `"${textOf(get('fields'))}" is not a way to put the fields.`} />}
         <Choice id="language" label="Language of the built-in words" options={LANGUAGE_NAMES} value={language} onPick={v => setTop(['language'], v === 'en' ? undefined : v, 'language')} note={languageNote} />
       </fieldset>
       <fieldset class="wl-group" disabled={off}>

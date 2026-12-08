@@ -32,6 +32,12 @@ describe('the key look', () => {
     ]);
   });
 
+  it('takes columns or single for the fields of a form, and warns in a guided wizard', () => {
+    for (const fields of ['columns', 'single']) expect(issues(form({ fields })), fields).toEqual([]);
+    expect(issues(form({ fields: 'two' }))).toEqual(['error look.fields: "two" is not a way to put the fields. Use columns or single.']);
+    expect(issues(guided({ fields: 'single' }))).toEqual(['warning look.fields: The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.']);
+  });
+
   it('must be a map, and warns about a key that it does not know', () => {
     expect(issues(form('tips')).map((i) => i.split(':')[0])).toEqual(['error look']);
     expect(issues(guided({ help: 'tips', shape: 'round' }))).toEqual([expect.stringMatching(/^warning look\.shape: /)]);

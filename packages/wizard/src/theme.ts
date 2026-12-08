@@ -98,6 +98,7 @@ export function lookClasses(look: LookCopy | undefined): string[] {
   if (mode === 'auto') out.push('wz-auto');
   if (look?.theme?.surface === 'white') out.push('wz-surface-white');
   if (look?.density === 'compact') out.push('wz-compact');
+  if (look?.fields === 'single') out.push('wz-fields-single');
   return out;
 }
 

@@ -356,6 +356,11 @@ export interface LookCopy {
   help?: HelpPlace;
   /** `comfortable` (default) or `compact`: less room around the questions and the fields. */
   density?: 'comfortable' | 'compact';
+  /**
+   * Form mode. `columns` (default): short fields (numbers, dates, yes or no, a short choice list, a one-line text)
+   * are two in a row when the card is wide enough. `single`: one field in each row.
+   */
+  fields?: 'columns' | 'single';
   /** The colours, the corners and the font. */
   theme?: ThemeCopy;
   /** A picture file next to the sidecar (PNG, SVG, JPEG, WebP or GIF) before the title, or a map with `file` and `alt`. */

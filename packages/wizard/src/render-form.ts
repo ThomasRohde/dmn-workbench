@@ -10,13 +10,14 @@ import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blo
 import { dragToMove } from './drag';
 import { fillWords, lowerFirst, withArticle } from './format';
 import { pageTexts } from './glossary';
-import { routeButton } from './layout';
+import { narrowButton, routeButton } from './layout';
 import { formRecord, recordFileName } from './record';
 import { formSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
 import { labelsOf, languageOf, type WizardMeta } from './types';
 import { isStructured, plainText, valueView, type ValueViewOptions } from './value-view';
+import { watchWidth } from './width';
 
 export interface FormPageOptions {
   meta: WizardMeta;
@@ -31,6 +32,8 @@ const ROW_FIELDS_MAX = 6;
 const SEARCH_FROM = 10;
 /** A form with more steps than this has the outline at the left, when `navigation.style` does not say otherwise. */
 export const LONG_FORM_STEPS = 5;
+/** With `look.fields: columns`, a one-line text field is next to another short field when the card is this wide or wider. */
+const FIELD_COLUMNS_FROM = 700;
 
 export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormPageOptions): () => void {
   const s = wizard.sidecar;
@@ -57,6 +60,21 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   // the layout conversation is for guided wizards: a form shows as card
   const layout = ((l) => (l === 'conversation' ? 'card' : l))(layoutOf(s?.look));
   const win = root.ownerDocument.defaultView ?? window;
+  /**
+   * The width class of the wizard (width.ts). A new class draws the page again: the field with the focus keeps it.
+   * A change of the width in the same class only checks the lists (cards or rows) and the field columns.
+   */
+  const width = watchWidth(
+    root,
+    win,
+    () => {
+      const active = root.ownerDocument.activeElement;
+      const field = active && root.contains(active) ? active.closest('[data-field]')?.getAttribute('data-field') : null;
+      redraw(field ? () => find(`[data-field="${esc(field)}"] :is(input, select, textarea)`) : undefined);
+      draw();
+    },
+    () => onResize(),
+  );
   const title = () => wizard.intro().title;
 
   let showProblems = false;
@@ -108,7 +126,10 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     // The outline shows what was entered on each step: then the list "Your answers so far" is not needed.
     // The focus layout has the outline behind a button, and the document layout has the steps in the page.
     const side = key.startsWith('step-') && !rail && layout === 'card' ? soFar() : null;
-    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}` }, rail, h('main', { class: 'wz-main' }, page, side))].filter((x): x is HTMLElement => !!x));
+    // a narrow wizard: one button with the place of the user, above the card. It opens the outline.
+    const nav = key !== 'start' && narrow() ? narrowNav(wizard.atResult ? steps.length : wizard.cursor) : null;
+    fieldColumns();
+    root.replaceChildren(...[key === 'start' ? null : header(), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}` }, rail, h('main', { class: 'wz-main' }, nav, page, side))].filter((x): x is HTMLElement => !!x));
     if (samePage) {
       const target = focusNext?.();
       if (target) target.focus();
@@ -158,7 +179,13 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   // Only the card layout has the step bar or the outline in the page. In the document layout, none takes away
   // the lines of the steps to come.
   const navStyle = s?.navigation?.style ?? (steps.length > LONG_FORM_STEPS ? 'outline' : 'steps');
-  const stepBar = (current: number) => (navStyle === 'steps' && layout === 'card' ? stepper(current) : null);
+  /**
+   * A wizard less than 480 px wide (a phone, the Teams meeting panel): each style is one button above the card,
+   * and the button opens the outline from the bottom. The focus layout has its button in the header, and the
+   * document layout has the steps in the page.
+   */
+  const narrow = () => width.cls === 'xs' && layout === 'card' && navStyle !== 'none';
+  const stepBar = (current: number) => (navStyle === 'steps' && layout === 'card' && !narrow() ? stepper(current) : null);
   const showProgress = s?.navigation?.progress !== 'none';
   /** "Step 2 of 5", or "5 steps" on the result page. Empty with progress none. */
   const progressText = (current: number) => (!showProgress ? '' : current >= steps.length ? fillWords(L.steps, { count: steps.length }) : `${L.step} ${current + 1} ${L.of} ${steps.length}`);
@@ -213,20 +240,34 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     return h('nav', { class: 'wz-route wz-form-route', 'aria-label': L.route }, disclosure(head, outlineTree(current, sections), { open: railOpen, class: 'wz-route-disclosure', onToggle: (v) => (railOpen = v) }));
   };
 
+  /** The button of a narrow wizard: the step on the page, "Step 2 of 5", and a small bar with the state of each step. */
+  const narrowNav = (current: number) =>
+    narrowButton({
+      here: current >= steps.length ? L.result : steps[current].title,
+      where: progressText(current),
+      bar: steps.map((_, i) => (i < current ? 'done' : i === current ? 'now' : 'later')),
+      label: L.route,
+      count: progressText(current),
+      close: L.close,
+      content: () => outlineTree(current, pageSections),
+    });
+
   /**
-   * The document layout: every step in the page, one below the other, then the result. A step that is done is one
-   * line with what was entered, and a click goes back to it. The step where the user is holds the card.
-   * With `navigation.style: none`, the steps to come (and the result) have no line: the page ends with the card.
+   * The document layout: every step in the page, one below the other, then the result. A step that is done is a
+   * row with its title, what was entered and "Change"; a click goes back to it. A step to come is a row with its
+   * title and what it needs. The step where the user is holds the card.
+   * With `navigation.style: none`, the steps to come (and the result) have no row: the page ends with the card.
    */
   const documentPage = (current: number, card: HTMLElement) => {
     const here = (page: string) => h('li', { class: 'wz-doc-step is-now wz-doc-here', 'data-page': page }, card);
-    const later = (page: string, label: string) => (navStyle === 'none' ? null : h('li', { class: 'wz-doc-step is-later', 'data-page': page }, h('div', { class: 'wz-row wz-doc-row' }, rowMark(false), rowText(label))));
+    const needs = wizard.intro().steps;
+    const later = (page: string, label: string, sub?: string) => (navStyle === 'none' ? null : h('li', { class: 'wz-doc-step is-later', 'data-page': page }, h('div', { class: 'wz-row wz-doc-row' }, rowMark(false), rowText(label, sub))));
     return h(
       'ol',
       { class: 'wz-doc wz-doc-steps' },
       steps.map((st, i) => {
         if (i === current) return here(String(i));
-        if (i > current) return later(String(i), st.title);
+        if (i > current) return later(String(i), st.title, needs[i]?.needs);
         return h(
           'li',
           { class: 'wz-doc-step is-done', 'data-page': String(i) },
@@ -410,6 +451,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       let input: HTMLElement;
       let grouped = false;
       let half = false;
+      /** A one-line text: next to another short field when the card is wide (look.fields: columns). */
+      let short = false;
       /** What stands over the control: the search box of a long choice list. */
       let over: HTMLElement | null = null;
 
@@ -501,6 +544,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       } else {
         const type = f.kind === 'date' || f.widget === 'date' ? 'date' : f.kind === 'time' ? 'time' : f.kind === 'datetime' ? 'datetime-local' : 'text';
         half = f.kind === 'number' || type !== 'text';
+        short = !half;
         const box = h('input', { id, class: `wz-input wz-input-${f.kind === 'number' ? 'number' : type}`, type, inputmode: f.kind === 'number' ? 'decimal' : null, autocomplete: 'off', placeholder: f.placeholder, 'aria-describedby': describedBy, 'aria-required': f.required ? 'true' : null, ...name });
         box.value = value === null || value === undefined ? '' : String(value);
         box.addEventListener('input', () => set(box.value));
@@ -518,7 +562,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       const t = tipText ? tip(tipText, words, { name: `${L.help}: ${labelText}`, zone: (): Element | null => fieldBox, prefer: 'above' }) : null;
       const fieldBox: HTMLElement = h(
         'div',
-        { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : ''}`, 'data-field': path, 'data-if': f.showIf ? path : null },
+        { class: `wz-field wz-field-${f.kind}${half ? ' wz-field-half' : short ? ' wz-field-short' : ''}`, 'data-field': path, 'data-if': f.showIf ? path : null },
         t ? [h('div', { class: 'wz-label-row' }, label, t.button), t.slot] : label,
         over,
         boxed,
@@ -874,7 +918,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       ),
     );
     pageSections = (step.blocks ?? []).flatMap((b, i) => (b.kind === 'section' ? [{ title: b.title, index: i, key: b.showIf ? FormWizard.blockKey(index, i) : undefined }] : []));
-    if (navStyle === 'outline' && layout === 'card') rail = outlineRail(index, pageSections);
+    if (navStyle === 'outline' && layout === 'card' && !narrow()) rail = outlineRail(index, pageSections);
     refreshLive();
     return card;
   };
@@ -892,8 +936,15 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
    */
   const rowWidth = (fields: FormField[]) => 116 + fields.reduce((sum, c) => sum + 8 + cellWidth(c), 0);
   const rowsFit = (width: number, depth: number) => mainWidth() - 64 - depth * 34 >= width;
-  /** The width of the card. With the outline at the left (a wide screen), the card has less room. */
-  const mainWidth = () => (navStyle === 'outline' && layout === 'card' && win.innerWidth >= 960 ? Math.min(win.innerWidth - 64, 1120) - 336 : Math.min(win.innerWidth - 32, 800));
+  /** The widest card: the document layout has the card and the rows up to 1120 px wide. */
+  const cardMax = () => (layout === 'document' ? 1120 : 800);
+  /** The width of the card, from the width of the wizard. With the outline at the left (a wide screen), the card has less room. */
+  const mainWidth = () => {
+    const inner = width.inner();
+    return navStyle === 'outline' && layout === 'card' && !narrow() && win.innerWidth >= 960 ? Math.min(inner, 1120) - 336 : Math.min(inner, cardMax());
+  };
+  /** look.fields: columns (default) puts a one-line text next to another short field when the card is wide enough. */
+  const fieldColumns = () => root.classList.toggle('wz-cols', s?.look?.fields !== 'single' && mainWidth() >= FIELD_COLUMNS_FROM);
 
   /** What was entered on the earlier steps, one line for each, with a way back. */
   const soFar = () => {
@@ -921,7 +972,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   const resultPage = () => {
     refreshLive = () => {};
-    if (navStyle === 'outline' && layout === 'card') rail = outlineRail(steps.length);
+    if (navStyle === 'outline' && layout === 'card' && !narrow()) rail = outlineRail(steps.length);
     const r = wizard.result();
     const none = r.value === null;
     const view = (path: string[], extra: ValueViewOptions = {}): ValueViewOptions => ({ none: '—', yes: L.yes, no: L.no, showAll: L.showAll, showFewer: L.showFewer, path, format: (p) => wizard.formatOf(p), label: (p) => wizard.labelAt(p), ...extra });
@@ -1019,6 +1070,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   };
 
   const onResize = () => {
+    fieldColumns();
     // A list changes between cards and rows when the width crosses its limit.
     for (const el of root.querySelectorAll<HTMLElement>('[data-list][data-flat]')) {
       const mode = el.getAttribute('data-mode');
@@ -1030,14 +1082,12 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
       }
     }
   };
-  win.addEventListener('resize', onResize);
-
   const stop = wizard.subscribe(draw);
   redrawWanted = true;
   draw();
   return () => {
     stop();
-    win.removeEventListener('resize', onResize);
+    width.stop();
     root.replaceChildren();
   };
 }

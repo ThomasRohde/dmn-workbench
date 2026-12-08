@@ -255,6 +255,12 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   await page.click('[data-look="nav-style"] button[data-value="page"]');
   await page.click('[data-look="nav-progress"] button[data-value="steps"]');
   await page.waitForFunction(() => !/\nnavigation:/.test(window.__workbench.getState().sidecar)).then(() => check('the default steps take navigation out of the sidecar', true), () => check('the default steps take navigation out of the sidecar', false));
+  // look.fields: one field in each row, then back to the default
+  await page.click('[data-look="fields"] button[data-value="single"]');
+  await page.waitForFunction(() => /\n  fields: single\n/.test(window.__workbench.getState().sidecar)).then(() => check('look.fields is in the sidecar text', true), () => check('look.fields is in the sidecar text', false));
+  await frame.locator('.wz.wz-fields-single').waitFor({ timeout: 8000 }).then(() => check('one field in each row shows in the preview', true), () => check('one field in each row shows in the preview', false));
+  await page.click('[data-look="fields"] button[data-value="columns"]');
+  await page.waitForFunction(() => !/\n  fields:/.test(window.__workbench.getState().sidecar)).then(() => check('the default fields take the key out again', true), () => check('the default fields take the key out again', false));
   // the language of the built-in words, and the Print button of the result page
   await page.click('[data-look="language"] button[data-value="da"]');
   await page.waitForFunction(() => /\nlanguage: da\n/.test(window.__workbench.getState().sidecar)).then(() => check('the language is in the sidecar text', true), () => check('the language is in the sidecar text', false));
@@ -449,6 +455,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   });
   await built.setViewportSize({ width: 1400, height: 900 }); await built.waitForTimeout(300);
   const roomy = await stepper();
+  // a new width class draws the page again: the long names go in after it, and a small change of the width fits them
+  await built.setViewportSize({ width: 770, height: 900 }); await built.waitForTimeout(300);
   await built.evaluate(() => { for (const l of document.querySelectorAll('.wz-stepper-label')) l.textContent += ', with a long name that takes a lot of room'; });
   await built.setViewportSize({ width: 760, height: 900 }); await built.waitForTimeout(300);
   const tight = await stepper();

@@ -69,6 +69,7 @@ together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recove
 | Choices as cards, tiles, chips, a bar or a list box, with icons and descriptions | `display`, `icon`, `description` | Both | [How choices show](#how-choices-show-display-and-icon) |
 | The help in "?" tips or in a panel at the side | `look.help` | Both (panel: guided) | [Where the help goes](#where-the-help-goes-lookhelp) |
 | A brand colour, a dark page, other corners, less room | `look.theme`, `look.density` | Both | [The theme and the density](#the-theme-and-the-density-looktheme-lookdensity) |
+| Short fields two in a row, or one field in each row | `look.fields` | Form | [The fields of a step](#the-fields-of-a-step-lookfields) |
 | A logo above the title, or picture files as icons | `look.logo`, `picture`, `icon` | Both | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files) |
 | One question at a time, all parts on one page, or a chat log | `look.layout` | Both (`conversation`: guided only) | [The layout](#the-layout-looklayout) |
 | The built-in words in another language, or other words | `language`, `labels` | Both | [language](#language), [labels](#labels) |
@@ -270,7 +271,7 @@ Set `navigation.style` to choose: `steps` (the bar), `outline`, or `none`.
 - The step on the page lists its sections (see [Blocks on a page](#blocks-on-a-page)). A click goes to the section.
   A section with `showIf` is in the list only while it shows.
 - The last line is the result.
-- On a screen less than 960 pixels wide, the outline is a closed button above the card.
+- On a screen less than 960 pixels wide, the outline is a closed button above the card. In a wizard less than 480 pixels wide, it is one button that opens the outline from the bottom (see [Narrow wizards](#narrow-wizards)).
 - With the outline, the page does not show the list "Your answers so far": the outline shows the same.
 - `navigation.progress: none` removes "Step 2 of 3" from the title of the step and from the outline.
 - In the document layout (`look.layout: document`), the steps are in the page. There, `none` takes away the lines of the steps to come, and `steps` and `outline` have no effect. See [The layout](#the-layout-looklayout).
@@ -852,7 +853,7 @@ An entry of `gateGuidance` has these keys:
 
 ### The route outline
 
-The page of a guided wizard has a route outline: at the left of the question on a wide screen, and as a closed button above the question on a narrow screen (for example Teams on a phone). It needs no key. The wizard makes it from what it already knows:
+The page of a guided wizard has a route outline: at the left of the question on a wide screen, and as a closed button above the question on a narrower screen. In a wizard less than 480 pixels wide (for example Teams on a phone), it is one button that opens the route from the bottom (see [Narrow wizards](#narrow-wizards)). It needs no key. The wizard makes it from what it already knows:
 
 - **Parts.** Each `stage` is a part, in the order of `questions`. A stage whose questions all write to a design (`setCandidate`, `setCandidateMapValue`) joins the part where the designs are added (`addCandidate`). A part is done, now, later, or skipped ("Not needed") when the route did not need it.
 - **Designs.** In a part that adds designs, each design is a group with its status. "More can follow" shows while the user is in that part. A design that is done closes by itself.
@@ -1211,7 +1212,7 @@ look:
 |---|---|---|
 | `inline` (default) | "Why we ask", "Before you answer" and the lenses are in the card, above the choices. The details are in a closed section under the choices. | The help of a field is under the field. |
 | `tips` | "Why we ask" and its source go into the "?" tip of the title, after the `tip` of the question. The card keeps "Before you answer", the lenses, the choices and the details. | The help of a field, a group or a list goes into its "?" tip, before its `tip`. A format hint (for example "Write a date") stays under the field. |
-| `panel` | On a screen that is 1280 pixels wide or more, "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card, and the page is wider. The card keeps the title and the choices. On a narrower screen the page is as with `inline`. | Not for forms: the check gives a warning, and the page is as with `inline`. |
+| `panel` | In a wizard that is 1280 pixels wide or more, "Why we ask", "Before you answer", the lenses and the details are in a panel at the right of the card, and the page is wider. The card keeps the title and the choices. On a narrower screen the page is as with `inline`. | Not for forms: the check gives a warning, and the page is as with `inline`. |
 
 The glossary does not mark terms in a tip. With `tips`, the terms in "Why we ask" are not marked.
 
@@ -1243,6 +1244,35 @@ look:
 
 The built file has no style text that it makes while it runs: the page puts the colours, the corners and the font as CSS variables on the wizard when it starts, which the content security policy of the file allows. The page behind the wizard (`html` and `body`) follows the surface and the mode in the style of the file.
 
+## The fields of a step: `look.fields`
+
+Form mode. The key `look.fields` sets how the fields of a step are put in the card.
+
+```yaml
+look:
+  fields: single   # columns (default) | single
+```
+
+| Value | What it does |
+|---|---|
+| `columns` (default) | Short fields are two in a row when the card is wide enough: a number, a date, a time, yes or no and a choice list from a card of about 490 pixels; a one-line text from a card of 700 pixels. A field with more content (options as cards, a text area, a list, a group) has a row of its own. |
+| `single` | Each field has a row of its own. A short field is at most 560 pixels wide. |
+
+In a guided wizard the check gives a warning: a guided wizard has one question on each page.
+
+## Narrow wizards
+
+The wizard measures its own width, not the width of the screen. In a frame this is the width of the frame: a SharePoint column, the Teams meeting panel or the preview of the workbench. There are four width classes:
+
+| Width of the wizard | Typical place |
+|---|---|
+| 1080 pixels or more | A browser, a full-width SharePoint section, a Teams tab on a large screen. |
+| 720 to 1079 pixels | A SharePoint two-thirds column, a Teams tab on a laptop. |
+| 480 to 719 pixels | A SharePoint two-column section, a tablet held upright. |
+| Less than 480 pixels | Teams on a phone, the Teams meeting panel (280 pixels), a SharePoint one-third column. |
+
+In a wizard less than 480 pixels wide, the navigation of the card layout is one button above the card, for each `navigation.style` except `none`. The button shows where the user is: the step and "Step 4 of 5" with a small bar of the steps (form), or the part and the number of answers (guided). It opens the outline from the bottom of the screen. A row in it goes back to that step or answer, and closes it. The route dialog of the focus layout also comes from the bottom. The document layout keeps its rows: they are the page.
+
 ## The layout: `look.layout`
 
 The key `look.layout` sets how the page is laid out. The questions, the answers, the record and the Submit message are the same in each layout.
@@ -1256,7 +1286,7 @@ look:
 |---|---|---|---|
 | `card` (default) | A card, with the route outline at the left on a screen of 960 pixels or more. | A card, with the step bar, or the outline at the left (`navigation.style`), and "Your answers so far" under the card. | Most wizards. |
 | `focus` | One question, large, in the middle. The route is behind a button in the header ("Your route · 3 answers"): the button opens the route in a dialog at the left. "Why we ask", "Before you answer" and the lenses go into the closed section under the choices, with the details. | One step, large, in the middle. No step bar and no "Your answers so far": the button in the header opens the outline of the steps. | Phones, tablets and kiosks. |
-| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page. A step that is done is one line with what was entered, and "Change" goes back to it. The step where the user is holds the card. The steps that follow are a line each; `navigation.style: none` takes these lines away. | Forms that people print, or read from top to bottom. |
+| `document` | All parts of the route, one below the other, on one long page. A part that is done is one line with its answers in short; a click opens it, and an answer in it goes back to its question. The part of the question is open, and the question card is in it. The result comes after the parts. | All steps on one long page, up to 1120 pixels wide. A step that is done is a row with its title, what was entered and "Change"; a click goes back to it. In a wizard less than 720 pixels wide, what was entered is under the title. The step where the user is holds the card. Each step that follows is a row with its title and what it needs (its `intro`, or the names of its fields, in two lines at most); `navigation.style: none` takes these rows away. | Forms that people print, or read from top to bottom. |
 | `conversation` | The questions and the answers so far are a log, as in a chat: each question is a bubble at the left with its part, and each answer is a bubble at the right with "Change". The question card comes after the log. "Change" goes back to that question, as an answer in the outline does. | Not for forms: a form shows as with `card`, and the check gives a warning. | Short guided routes that the user answers in one go, for example in a chat app or on a phone. |
 
 Rules:
@@ -1271,6 +1301,6 @@ Rules:
 ## Sidecars in the workbench
 
 - The Wizard view can make a first sidecar from the model: a form sidecar, or a guided sidecar when the model has an intake decision.
-- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the theme and the logo. It also shows `language`, `navigation.style` and `navigation.progress` (the group Navigation: the choices fit the mode and the layout), and the Print button (`print` in `export.explicitActions`). A change goes into the sidecar text, and the preview shows it. A default value is not written.
+- Above the sidecar, `Look` shows the keys of `look` as buttons and fields: the layout, the help, the density, the fields (form), the theme and the logo. It also shows `language`, `navigation.style` and `navigation.progress` (the group Navigation: the choices fit the mode and the layout), and the Print button (`print` in `export.explicitActions`). A change goes into the sidecar text, and the preview shows it. A default value is not written.
 - When you rename an element in the model, the workbench also changes the name in the sidecar text.
 - Copilot changes the sidecar only through a proposal: the full text in `sidecar`, or the operations `set_sidecar` and `remove_sidecar`. See [copilot-actions.md](copilot-actions.md).
