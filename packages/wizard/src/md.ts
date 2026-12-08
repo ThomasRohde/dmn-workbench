@@ -12,12 +12,13 @@ export type Inline =
   | { t: 'link'; href: string; c: Inline[] }
   | { t: 'br' };
 
-export type Block = { t: 'p'; c: Inline[] } | { t: 'ul' | 'ol'; items: Inline[][] };
+/** `start`: the number of the first item of a numbered list, when it is not 1 ("2. The provider shall ..."). */
+export type Block = { t: 'p'; c: Inline[] } | { t: 'ul' | 'ol'; items: Inline[][]; start?: number };
 
 const WORD = /[\p{L}\p{N}]/u;
 const ESCAPABLE = /[\\*_[\]()`#]/;
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/;
-const NUMBER = /^\s{0,3}\d{1,3}[.)]\s+(.*)$/;
+const NUMBER = /^\s{0,3}(\d{1,3})[.)]\s+(.*)$/;
 const BARE_LINK = /^(https?:\/\/[^\s<>"]+)/i;
 
 /** The address of a link when it is safe to open: `https:`, `http:` or `mailto:`. Else null. */
@@ -39,13 +40,13 @@ export function hasMarkdown(text: string): boolean {
 export function parseMarkdown(text: string): Block[] {
   const blocks: Block[] = [];
   let para: string[] = [];
-  let list: { t: 'ul' | 'ol'; items: string[] } | null = null;
+  let list: { t: 'ul' | 'ol'; items: string[]; start?: number } | null = null;
   const endPara = () => {
     if (para.length) blocks.push({ t: 'p', c: joinLines(para) });
     para = [];
   };
   const endList = () => {
-    if (list) blocks.push({ t: list.t, items: list.items.map((item) => parseInline(item)) });
+    if (list) blocks.push({ t: list.t, items: list.items.map((item) => parseInline(item)), ...(list.start !== undefined ? { start: list.start } : {}) });
     list = null;
   };
   for (const line of String(text ?? '').replace(/\r\n?/g, '\n').split('\n')) {
@@ -60,8 +61,12 @@ export function parseMarkdown(text: string): Block[] {
       const kind = bullet ? 'ul' : 'ol';
       endPara();
       if (list && list.t !== kind) endList();
-      if (!list) list = { t: kind, items: [] };
-      list.items.push((bullet ?? number)![1].trim());
+      if (!list) {
+        // a numbered list keeps the number of its first item, as in a quote of a law: "2. The provider shall ..."
+        const start = number ? Number(number[1]) : 1;
+        list = start === 1 ? { t: kind, items: [] } : { t: kind, items: [], start };
+      }
+      list.items.push((bullet ? bullet[1] : number![2]).trim());
       continue;
     }
     if (list && /^\s{2,}\S/.test(line)) {
@@ -231,7 +236,7 @@ const inlineText = (nodes: Inline[]): string => nodes.map((n) => (n.t === 'text'
 export function plainOf(text: string): string {
   const inline = inlineText;
   return parseMarkdown(text)
-    .map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${i + 1}.` : '-'} ${inline(item)}`).join('\n')))
+    .map((b) => (b.t === 'p' ? inline(b.c) : b.items.map((item, i) => `${b.t === 'ol' ? `${(b.start ?? 1) + i}.` : '-'} ${inline(item)}`).join('\n')))
     .join('\n\n');
 }
 
@@ -265,7 +270,9 @@ export function richText(text: string, options: RichOptions): HTMLElement {
 
 /** Paragraphs and lists as elements. */
 export function blockNodes(blocks: Block[], options: RichOptions): HTMLElement[] {
-  return blocks.map((block) => (block.t === 'p' ? h('p', null, inlineNodes(block.c, options)) : h(block.t, { class: 'wz-list' }, block.items.map((item) => h('li', null, inlineNodes(item, options))))));
+  return blocks.map((block) =>
+    block.t === 'p' ? h('p', null, inlineNodes(block.c, options)) : h(block.t, { class: 'wz-list', start: block.start === undefined ? null : String(block.start) }, block.items.map((item) => h('li', null, inlineNodes(item, options)))),
+  );
 }
 
 /** The visible characters next to node `i` of a list, also from the nodes around the list (`around`). */

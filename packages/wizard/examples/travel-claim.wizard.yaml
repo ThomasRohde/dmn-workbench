@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 # Wizard sidecar for travel-claim.dmn (guided mode, basic contract).
 #
 # The decision "Travel claim guide" gives the next question or the result. With "contract: basic" it
@@ -33,6 +34,16 @@ itemLabels:
 navigation:
   progress: model
 
+# A logo above the title: a picture file next to this file. The build puts it into the HTML file.
+look:
+  logo: {file: travel-claim-logo.svg, alt: Example Travel}
+
+# Terms that the page marks the first time they are on a page. A click shows the meaning.
+glossary:
+  receipt:
+    text: A paper or a file from the seller that shows what you paid, when, and to whom.
+    also: [receipts]
+
 questions:
   work-trip:
     stage: The trip
@@ -62,6 +73,9 @@ questions:
     title: Do you have a receipt for {item}?
     mapLabel: '{item}'
     tip: A photo of the receipt is enough. A bank statement is **not** a receipt.
+    blocks:
+      - note: Keep the paper receipts until the claim is paid.
+        place: below
     control: single
     display: segments
     bind: {op: setMapValue, field: receipts, keyFrom: question.item}

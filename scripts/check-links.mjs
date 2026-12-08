@@ -9,7 +9,7 @@
 //
 // An address is good when the server answers 200 and the page is not an error page. When an address
 // is the link of a best practice ID (for example REL13-BP02), the title of the page must have that ID.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -60,7 +60,13 @@ for (const file of files) {
   for (const m of text.matchAll(/\bclause="([^"]+)"[^>]*\bhref="(https?:\/\/[^"]+)"/g)) add(m[2], file, m[1]);
 }
 
+// A JSON Schema on the web page of the project: the Pages workflow publishes the files of docs/schemas/ with
+// each release. So the file in the repository is checked, and a new schema is good before its first release.
+const OWN_SCHEMA = /^https:\/\/thomasrohde\.github\.io\/dmn-workbench\/schemas\/([\w.-]+\.json)$/;
+
 const check = async (url, ids) => {
+  const schema = OWN_SCHEMA.exec(url);
+  if (schema) return existsSync(join(repo, 'docs/schemas', schema[1])) ? '' : `the file docs/schemas/${schema[1]} is not in the repository`;
   for (let attempt = 1; ; attempt++) {
     try {
       const response = await fetch(url, {

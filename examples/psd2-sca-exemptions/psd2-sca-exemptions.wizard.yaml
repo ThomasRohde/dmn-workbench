@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 # Wizard sidecar for psd2-sca-exemptions.dmn (guided mode).
 #
 # The DMN model decides what to ask and what the result is: the decision "SCA guide" gives the
@@ -6,8 +7,9 @@
 #
 # Source of the rules: Commission Delegated Regulation (EU) 2018/389, Articles 10 to 18 and the
 # Annex, as amended by Delegated Regulation (EU) 2022/2360. This is an example. It is not legal advice.
+# The quotes on the pages are the official text of Regulation (EU) 2018/389, word for word (OJ L 69, 13.3.2018).
 schemaVersion: 1
-contentVersion: '1.0'
+contentVersion: '1.1'
 
 model:
   file: psd2-sca-exemptions.dmn
@@ -39,6 +41,22 @@ presentation:
 replay:
   initial:
     candidates: []
+
+# The parts of the route outline at the left. The guide asks only the questions that can still change
+# the result, so most routes skip one or two parts. These parts join the stages of the questions.
+navigation:
+  progress: parts
+  parts:
+    - title: The action
+      stages: [Action]
+    - title: Access to account information
+      stages: [Account information]
+    - title: The provider
+      stages: [Provider]
+    - title: The payment
+      stages: [Payment, Limits, Payer and payee]
+    - title: Transaction risk analysis
+      stages: [Risk analysis]
 
 # The risk indicators of Art. 18(2)(c). The model gives these six options to the question
 # "risk-indicators". The wizard format calls this map "candidateKinds".
@@ -212,6 +230,11 @@ questions:
       consider:
         - A subscription with a price that changes each month is not a series with the same amount.
       example: The third monthly payment of a standing order of EUR 800 to a landlord is a later payment of a series.
+    blocks:
+      - quote: >-
+          1. Payment service providers shall apply strong customer authentication when a payer creates, amends, or
+          initiates for the first time, a series of recurring transactions with the same amount and with the same payee.
+        source: Regulation (EU) 2018/389, Article 14(1)
     mapLabel: Series
     control: single
     bind: {op: set, field: series}
@@ -330,6 +353,12 @@ questions:
       The payer makes the list through the provider that holds the account.
       **SCA** is applied when the payer creates or changes the list, not at each payment to a payee on it.
       Source: [Art. 13 of Regulation (EU) 2018/389](https://eur-lex.europa.eu/eli/reg_del/2018/389/oj)
+    blocks:
+      - quote: >-
+          2. Payment service providers shall be allowed not to apply strong customer authentication, subject to compliance
+          with the general authentication requirements, where the payer initiates a payment transaction and the payee is
+          included in a list of trusted beneficiaries previously created by the payer.
+        source: Regulation (EU) 2018/389, Article 13(2)
     mapLabel: Trusted beneficiary
     control: single
     display: segments
@@ -347,6 +376,10 @@ questions:
       strategy: The amount of one contactless payment must not exceed EUR 50.
     source: Art. 11(a)
     help: Use the amount of this one payment, in euro. A payment of exactly EUR 50 is in the limit.
+    blocks:
+      - quote: >-
+          (a) the individual amount of the contactless electronic payment transaction does not exceed EUR 50
+        source: Regulation (EU) 2018/389, Article 11(a)
     mapLabel: Amount
     control: single
     display: segments
@@ -365,6 +398,12 @@ questions:
     help: Add the contactless payments with this payment instrument since SCA was last applied. Do not add this payment.
     guidance:
       example: Three payments of EUR 40 since the last SCA give a total of EUR 120. The answer is "EUR 150 or less".
+    blocks:
+      - quote: >-
+          (b) the cumulative amount of previous contactless electronic payment transactions initiated by means of a payment
+          instrument with a contactless functionality from the date of the last application of strong customer authentication
+          does not exceed EUR 150; or
+        source: Regulation (EU) 2018/389, Article 11(b)
     mapLabel: Earlier total
     control: single
     display: segments
@@ -396,6 +435,12 @@ questions:
       strategy: This exemption has no limit for the amount.
     source: Art. 12
     help: Answer No for other goods at a machine, for example fuel or snacks.
+    blocks:
+      - quote: >-
+          Payment service providers shall be allowed not to apply strong customer authentication, subject to compliance
+          with the requirements laid down in Article 2, where the payer initiates an electronic payment transaction at an
+          unattended payment terminal for the purpose of paying a transport fare or a parking fee.
+        source: Regulation (EU) 2018/389, Article 12
     mapLabel: Fare or parking
     control: single
     display: segments
@@ -414,6 +459,12 @@ questions:
     help: Use the amount of this one payment, in euro. An amount at a limit is in the lower band.
     guidance:
       example: A payment of exactly EUR 100 is in the band "More than EUR 30, up to EUR 100".
+    blocks:
+      - quote: >-
+          (a) the amount of the remote electronic payment transaction does not exceed EUR 30
+        source: Regulation (EU) 2018/389, Article 16(a)
+      - note: The limits of EUR 100, EUR 250 and EUR 500 come from the Annex. They apply only to the exemption for transaction risk analysis (Article 18).
+        place: below
     mapLabel: Amount
     control: single
     bind: {op: set, field: amount}
@@ -463,6 +514,13 @@ questions:
       strategy: The payer and the payee must be the same natural or legal person.
     source: Art. 15
     help: A transfer to the account of a family member, or to another company of the same group, is not a transfer to the same person.
+    blocks:
+      - quote: >-
+          Payment service providers shall be allowed not to apply strong customer authentication, subject to compliance
+          with the requirements laid down in Article 2, where the payer initiates a credit transfer in circumstances where
+          the payer and the payee are the same natural or legal person and both payment accounts are held by the same
+          account servicing payment service provider.
+        source: Regulation (EU) 2018/389, Article 15
     mapLabel: Same person
     control: single
     display: segments
@@ -573,6 +631,10 @@ questions:
       strategy: The provider stops when its fraud rate is above the reference fraud rate for two quarters in a row. It can start again after one quarter with a rate at or below the reference fraud rate.
     source: Art. 20(2) and (3)
     help: Answer for this kind of payment and for the threshold range of this amount. Answer No when the provider never had to stop.
+    blocks:
+      - note: A provider that had to stop tells the competent authorities before it uses the exemption again, and gives evidence that its fraud rate is in the limit (Article 20(4)).
+        tone: caution
+        place: below
     mapLabel: Exemption stopped
     control: single
     bind: {op: set, field: exemptionCeased}
@@ -591,6 +653,10 @@ questions:
     guidance:
       consider:
         - The risk scoring must also use the factors of Art. 18(3). They are a duty of the provider and not a part of this guide.
+    blocks:
+      - quote: >-
+          (c) payment service providers as a result of performing a real time risk analysis have not identified any of the following:
+        source: Regulation (EU) 2018/389, Article 18(2)(c)
     mapLabel: Risk indicators
     control: multiple-or-exclusive
     display: cards
@@ -667,7 +733,7 @@ adr:
   sources:
     - Commission Delegated Regulation (EU) 2018/389 of 27 November 2017, Articles 2, 10 to 21 and the Annex. OJ L 69, 13.3.2018, p. 23.
     - Commission Delegated Regulation (EU) 2022/2360 of 3 August 2022 (new Art. 10 and Art. 10a). OJ L 312, 5.12.2022, p. 1. It applies from 25 July 2023.
-    - '© European Union. Reuse is allowed under the licence CC BY 4.0. The texts of this guide say the rules in other words.'
+    - '© European Union. Reuse is allowed under the licence CC BY 4.0. The quotes are the official text, word for word. The other texts of this guide say the rules in other words.'
   routeActions:
     SCA_REQUIRED:
       - Apply SCA with two independent elements from the categories knowledge, possession and inherence.

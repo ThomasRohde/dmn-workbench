@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
 # Sidecar for example-report-delivery.dmn. Everything here is fictional.
 # The DMN model decides what to ask and what the result is. This file only has wording,
 # controls, answer bindings and result guidance.
@@ -120,6 +121,7 @@ questions:
       example: A sales report that must be ready each Monday at 07:00 needs a schedule.
     mapLabel: Schedule
     control: single
+    display: segments
     bind: {op: set, field: scheduleRequired}
     choices:
       'yes': {label: 'Yes', value: true}
@@ -136,13 +138,16 @@ questions:
     help: Choose External if at least one reader is outside the organisation.
     mapLabel: Readers
     control: single
+    display: cards
     bind: {op: set, field: audience}
     choices:
       internal:
         label: Internal readers only
+        icon: team
         description: Everyone who reads the report works in the organisation.
       external:
         label: External readers
+        icon: globe
         description: At least one reader is a customer, a partner or an authority.
       unknown: Not sure yet
 

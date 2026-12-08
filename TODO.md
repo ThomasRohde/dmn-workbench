@@ -147,6 +147,10 @@ Phase 5, guided wizards for any model (for version 1.11.0):
    later answers.
 4. `look.layout: conversation`.
 
+Done after 1.10.0: the examples use the keys of phases 1 to 4 (PSD2: parts and quotes of the regulation;
+AWS: layout `document`, sections, notes, tips, `showIf`; loan, report, fleet and travel claim: displays,
+descriptions, sections, a glossary and a logo). Each example starts with the line of the JSON Schema.
+
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.
 

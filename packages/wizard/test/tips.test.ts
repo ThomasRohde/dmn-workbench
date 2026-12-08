@@ -54,6 +54,14 @@ describe('the small part of Markdown', () => {
     expect(parseMarkdown('')).toEqual([]);
   });
 
+  it('keeps the number of the first item of a numbered list, as in a quote of a law', () => {
+    expect(parseMarkdown('2. The provider shall apply it.\n3. It shall record it.')).toEqual([
+      { t: 'ol', start: 2, items: [[{ t: 'text', v: 'The provider shall apply it.' }], [{ t: 'text', v: 'It shall record it.' }]] },
+    ]);
+    expect(plainOf('2. The provider shall apply it.\n3. It shall record it.')).toBe('2. The provider shall apply it.\n3. It shall record it.');
+    expect(parseMarkdown('0) zero')).toEqual([{ t: 'ol', start: 0, items: [[{ t: 'text', v: 'zero' }]] }]);
+  });
+
   it('gives the plain words, the links and whether a text has marks', () => {
     expect(plainOf('**A** and [b](https://x.org)\n- c')).toBe('A and b\n\n- c');
     expect(linksIn('[a](https://x.org) and [b](ftp://x.org) and \\[c](d)')).toEqual([{ href: 'https://x.org', safe: true }, { href: 'ftp://x.org', safe: false }]);
@@ -111,10 +119,10 @@ describe('the key tip', () => {
     expect(plan.steps[0].root.children.find((f) => f.name === 'rate')?.tip).toBe('Write it as a decimal number: **0.041** is 4.1 %.');
     const employment = plan.steps[1].root.children.find((f) => f.name === 'employment')!;
     expect(employment.choices).toEqual([
-      { value: 'Employed', label: 'Employed' },
+      { value: 'Employed', label: 'Employed', description: 'You work for an employer.' },
       { value: 'Self-employed', label: 'Self-employed', tip: 'You own a firm, or you work for yourself. Bring the *tax returns* of the last two years.' },
       { value: 'Student', label: 'Student' },
-      { value: 'Retired', label: 'Retired' },
+      { value: 'Retired', label: 'Retired', description: 'You get a pension.' },
     ]);
     wizard.setValue('Loan request', [], { amount: 900000, rate: 0.05, months: 120 });
     wizard.setValue('Applicant', [], { age: 30, 'monthly income': 10000, 'credit score': 500, employment: 'Employed' });
