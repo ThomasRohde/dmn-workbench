@@ -11,8 +11,11 @@ import { importsVersion } from '../imports/registry';
 /** The inputs of the model and the inputs of imported models that its decisions need (`rates.Customer`). */
 const inputsOf = (model: DmnModel) => engine.inputsFor(model);
 
-/** A field of a type. `whole`: the type has no fields, and this is the one value (path `value`), not a field named "value". */
-export interface FieldFact { path: string; typeRef?: string; group: boolean; allowed: string[]; whole?: true }
+/**
+ * A field of a type. `whole`: the type has no fields, and this is the one value (path `value`), not a field named "value".
+ * `list`: a list of records; the fields of one item are names in the conditions of the fields in the item.
+ */
+export interface FieldFact { path: string; typeRef?: string; group: boolean; allowed: string[]; whole?: true; list?: true }
 export interface IntakeFact { decision: string; input: string; version?: string }
 export interface ModelFacts {
   decisions: string[];
@@ -41,7 +44,7 @@ export function plainValues(text: string | undefined): string[] {
   return out;
 }
 
-type TypeLike = { typeRef?: string; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: ItemDefinition[] };
+type TypeLike = { typeRef?: string; isCollection?: boolean; allowedValues?: { text: string }; typeConstraint?: { text: string }; components?: ItemDefinition[] };
 
 /** The field paths of a type, as the form wizard names them: `age`, `address.city`, or `value` for a type without fields. */
 export function fieldsOfType(model: DmnModel, typeRef: string | undefined): FieldFact[] {
@@ -51,19 +54,21 @@ export function fieldsOfType(model: DmnModel, typeRef: string | undefined): Fiel
     let components = def.components ?? [];
     let ref = def.typeRef;
     let allowed = def.allowedValues?.text ?? def.typeConstraint?.text;
+    let list = !!def.isCollection;
     for (let i = 0; i < 20 && ref && types.has(ref) && !components.length; i++) {
       const t = types.get(ref)!;
       allowed = allowed ?? t.allowedValues?.text ?? t.typeConstraint?.text;
+      list = list || !!t.isCollection;
       components = t.components;
       ref = t.typeRef;
     }
-    return { components, allowed };
+    return { components, allowed, list };
   };
   const out: FieldFact[] = [];
   const walk = (def: TypeLike, path: string, depth: number) => {
     const r = resolve(def);
     const group = r.components.length > 0;
-    if (!group || path !== 'value') out.push({ path, typeRef: def.typeRef, group, allowed: group ? [] : plainValues(r.allowed), ...(depth === 0 ? { whole: true as const } : {}) });
+    if (!group || path !== 'value') out.push({ path, typeRef: def.typeRef, group, allowed: group ? [] : plainValues(r.allowed), ...(depth === 0 ? { whole: true as const } : {}), ...(group && r.list && depth > 0 ? { list: true as const } : {}) });
     if (group && depth < 12) for (const c of r.components) walk(c, path === 'value' ? c.name : `${path}.${c.name}`, depth + 1);
   };
   walk({ typeRef }, 'value', 0);

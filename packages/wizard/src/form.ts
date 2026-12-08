@@ -656,6 +656,20 @@ export class FormWizard {
     const evaluate = this.engine.evaluateFeel;
     if (evaluate && hasConditions(this.plan)) {
       const put = (target: Record<string, unknown>, key: string, value: unknown) => Object.defineProperty(target, key, { value, enumerable: true, writable: true, configurable: true });
+      // a number text as the engine reads it: exact, also a number with more digits than a JavaScript number has
+      const numbers = new Map<string, unknown>();
+      const num: NumberReader = (text) => {
+        if (!numbers.has(text)) {
+          let value: unknown = null;
+          try {
+            value = evaluate.call(this.engine, 'number(n)', { n: text }).value;
+          } catch {
+            value = null;
+          }
+          numbers.set(text, value);
+        }
+        return numbers.get(text);
+      };
       /** One pass over all conditions. It reads the answers with each place that the last pass hid as null. */
       const pass = (last: Found): Found => {
         const fields: Found['fields'] = [];
@@ -678,7 +692,7 @@ export class FormWizard {
         const shows = (text: string, scopes: Scope[]): boolean => {
           const context: Record<string, unknown> = {};
           for (const p of this.plan.inputs) {
-            const value = conditionValue(p.root, view[p.input]);
+            const value = conditionValue(p.root, view[p.input], num);
             // an input of an imported model: `rates.Customer` is the field Customer of rates
             const dot = p.input.indexOf('.');
             if (dot > 0) {
@@ -691,7 +705,7 @@ export class FormWizard {
           // the fields of the input and of the item are names too; the nearest wins
           for (const sc of scopes) {
             const raw = at(sc.input, sc.segments);
-            const v = conditionValue(sc.field, raw === GONE ? null : raw);
+            const v = conditionValue(sc.field, raw === GONE ? null : raw, num);
             if (isObj(v)) for (const k of Object.keys(v)) put(context, k, v[k]);
           }
           try {
@@ -1429,24 +1443,17 @@ function hasConditions(plan: FormPlan): boolean {
   return plan.steps.some((st) => (st.blocks ?? []).some((b) => !!b.showIf) || st.parts.some((p) => field(p.root)));
 }
 
-/** A value as a condition reads it: a number typed as text is a number, an empty text is null. */
-function typedValue(f: FormField, v: unknown): unknown {
+/** Reads a number text as the engine does (exact, also beyond 15 digits), or null. */
+type NumberReader = (text: string) => unknown;
+
+/** A single value as a condition reads it: a number typed as text is a number, an empty text is null. */
+function scalarValue(f: FormField, v: unknown, num: NumberReader): unknown {
   if (v === undefined || v === null) return null;
-  if (f.list) return Array.isArray(v) ? v.map((item) => typedValue({ ...f, list: false }, item)) : v;
-  if (f.kind === 'group') {
-    if (!isObj(v)) return v;
-    const out: Record<string, unknown> = {};
-    for (const k of Object.keys(v)) {
-      const c = f.children.find((x) => x.name === k);
-      Object.defineProperty(out, k, { value: c ? typedValue(c, v[k]) : v[k], enumerable: true, writable: true, configurable: true });
-    }
-    return out;
-  }
   if (typeof v !== 'string') return v;
   const t = v.trim();
   if (!t) return null;
   // the numbers that the engine takes as text: `10000`, `10000.`, `.5`, `1e4`
-  if (f.kind === 'number' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return Number(t);
+  if (f.kind === 'number' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return num(t) ?? Number(t);
   return t;
 }
 
@@ -1454,19 +1461,19 @@ function typedValue(f: FormField, v: unknown): unknown {
  * A value as a condition reads it: typed, with each field of its type (null where there is no answer; a list with no
  * answer is an empty list, as in the check). A place that a showIf hides (`GONE`) is null.
  */
-function conditionValue(f: FormField, v: unknown): unknown {
+function conditionValue(f: FormField, v: unknown, num: NumberReader): unknown {
   if (v === GONE) return null;
-  if (f.list) return Array.isArray(v) ? v.map((item) => conditionValue({ ...f, list: false }, item)) : v === undefined || v === null ? [] : v;
-  if (f.kind !== 'group') return typedValue(f, v);
+  if (f.list) return Array.isArray(v) ? v.map((item) => conditionValue({ ...f, list: false }, item, num)) : v === undefined || v === null ? [] : v;
+  if (f.kind !== 'group') return scalarValue(f, v, num);
   if (v !== undefined && v !== null && !isObj(v)) return v;
   const src = isObj(v) ? v : {};
   const out: Record<string, unknown> = {};
   const put = (k: string, value: unknown) => Object.defineProperty(out, k, { value, enumerable: true, writable: true, configurable: true });
   for (const k of Object.keys(src)) {
     const c = f.children.find((x) => x.name === k);
-    put(k, c ? conditionValue(c, src[k]) : src[k]);
+    put(k, c ? conditionValue(c, src[k], num) : src[k]);
   }
-  for (const c of f.children) if (!has(out, c.name)) put(c.name, conditionValue(c, null));
+  for (const c of f.children) if (!has(out, c.name)) put(c.name, conditionValue(c, null, num));
   return out;
 }
 
