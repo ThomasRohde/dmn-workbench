@@ -57,6 +57,19 @@ There are three ways to check a sidecar:
 Each problem has a severity (`error` or `warning`), a path in the sidecar, a message, and a line and a column.
 A wizard with an error is not built.
 
+### Completion in another editor: the JSON Schema
+
+[wizard-sidecar.schema.json](schemas/wizard-sidecar.schema.json) is the format as a JSON Schema
+(draft 2020-12), at `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`.
+An editor with a YAML extension, for example VS Code with the YAML extension of Red Hat, uses it for
+completion, help on hover and marks at wrong values. Put this line at the top of the sidecar:
+
+```yaml
+# yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json
+```
+
+The schema knows both modes: guided mode when `mode` is `guided`, or when `model.intakeDecision` is there and `mode` is not. It does not know the model, so it cannot check names of decisions, inputs and fields, and it gives no warning for a key that is not used. The check above is the full check. The workbench makes the schema from the same description of the format as its own completion, and a test keeps the file up to date.
+
 The check has three steps: the YAML, the shape of the sidecar, and the sidecar against the model.
 For both modes, the check against the model reports an error when the DMN file cannot be read or has an error, and when `model.file` is not the name of the DMN file.
 

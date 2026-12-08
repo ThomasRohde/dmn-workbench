@@ -6,6 +6,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **JSON Schema of the sidecar**: `docs/schemas/wizard-sidecar.schema.json`, also on the web page at
+  `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`. An editor with a YAML
+  extension (for example VS Code with the YAML extension of Red Hat) gives completion, help on hover and
+  marks at wrong values for both modes. "Create sidecar" puts the line
+  `# yaml-language-server: $schema=…` at the top of a new sidecar. The workbench makes the schema from the
+  same description of the format as its own completion, and a test keeps the file up to date.
+
 ## [1.10.0] - 2026-12-08
 
 This is the fourth part of the richer wizard look and sidecar: look and choices.

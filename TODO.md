@@ -128,6 +128,12 @@ Phase 4, look and choices (all in version 1.10.0):
    `look` into the sidecar text (a default value takes the key out); the preview shows it with the answers.
    An accent that fails the contrast check stays in the field with the reason and is not written.
 
+Gaps of phases 1 to 4, closed after 1.10.0:
+
+1. Done: the JSON Schema of the sidecar that the design named for each phase
+   (`docs/schemas/wizard-sidecar.schema.json`, made from `packages/workbench/src/wizard/schema.ts`; a test
+   keeps it up to date and checks every sidecar of the repository against it).
+
 Later phase: 5 the basic contract, typed answers in guided mode, hub, conversation.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
