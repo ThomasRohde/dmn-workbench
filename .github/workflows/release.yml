@@ -34,6 +34,12 @@ jobs:
       - run: npm test
       - name: The committed extension is the build of this source
         run: git diff --exit-code -- plugin/extensions/dmn-workbench
+      # Codex installs the plugin in codex-plugin/ from the repository: it must be the build of this tag.
+      - name: The committed Codex plugin is the build of this source
+        run: |
+          git diff --exit-code -- codex-plugin .agents
+          test -z "$(git status --porcelain -- codex-plugin .agents)"
+          node scripts/check-codex-marketplace.mjs
       - name: Pack the extension
         run: |
           cd plugin/extensions
@@ -62,6 +68,8 @@ jobs:
       - run: playwright install --with-deps chromium
       - name: Test the extracted archive
         run: npm run test:browser -w @dmn-workbench/host-chat -- --release
+      - name: The Codex catalog of the archive points to a complete plugin
+        run: node scripts/check-codex-marketplace.mjs packages/host-chat/dist/release-marketplace
       - name: Test the Claude extension from its .mcpb file
         run: npm run test:claude -w @dmn-workbench/host-chat
       - name: Upload the tested previews

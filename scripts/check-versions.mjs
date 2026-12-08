@@ -30,6 +30,9 @@ const found = {
   'packages/host-chat/package.json': json('packages/host-chat/package.json'),
   'packages/host-chat/plugin.json': json('packages/host-chat/plugin.json'),
   'packages/host-chat/claude/manifest.json': json('packages/host-chat/claude/manifest.json'),
+  // the Codex plugin that Codex installs from the repository (built, committed)
+  'codex-plugin/plugin.json': json('codex-plugin/plugin.json'),
+  'codex-plugin/.codex-plugin/plugin.json': json('codex-plugin/.codex-plugin/plugin.json'),
   '.claude-plugin/marketplace.json (metadata)': claudeMarketplace.metadata?.version,
   '.claude-plugin/marketplace.json (the plugin)': claudeMarketplace.plugins?.[0]?.version,
   'claude-plugin/.claude-plugin/plugin.json': json('claude-plugin/.claude-plugin/plugin.json'),

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# the Codex plugin is built, but committed: Codex installs it from the repository
+!/codex-plugin/dist/
 probe-output/
 *.tmp
 .claude/worktrees/

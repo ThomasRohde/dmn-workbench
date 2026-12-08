@@ -29,6 +29,8 @@ jobs:
       - run: npm run check:format
       # The skills of the Claude plugin are a committed copy of the shared skills.
       - run: npm run check:claude-plugin
+      # The Codex catalog (.agents/plugins/marketplace.json) must point to a complete plugin: Codex skips a broken entry.
+      - run: npm run check:codex-marketplace
       # The packages that the extension and the app need when they run must have no known fault.
       # The tools that only build (the installer, the tests) are not included: see TODO.md.
       - run: npm audit --omit=dev --audit-level=moderate
@@ -39,6 +41,13 @@ jobs:
       # The built extension is in the repository. It must be the build of this source.
       - name: The committed extension is up to date
         run: git diff --exit-code -- plugin/extensions/dmn-workbench
+      # The Codex plugin and its catalog are built too. Codex installs them from the repository. A new file that is
+      # not committed is a fault too.
+      - name: The committed Codex plugin is up to date
+        run: |
+          git diff --exit-code -- codex-plugin .agents
+          git status --porcelain -- codex-plugin .agents
+          test -z "$(git status --porcelain -- codex-plugin .agents)"
       # The npm package dmn-wizard, as a user gets it: packed, installed in an empty folder, then used.
       - name: The packed npm package works when it is installed
         run: |
@@ -88,6 +97,16 @@ jobs:
         run: npm run pack:release -w @dmn-workbench/host-chat
       - if: matrix.chat
         run: npm run test:browser -w @dmn-workbench/host-chat -- --release
+      - if: matrix.chat
+        run: node scripts/check-codex-marketplace.mjs packages/host-chat/dist/release-marketplace
+      # The real Codex CLI installs the plugin, from this checkout (as from GitHub) and from the folder of the release
+      # ZIP, starts its server and opens a model. The version is fixed, so that a run can be repeated.
+      - if: matrix.chat
+        run: npm install --global @openai/codex@0.174.0
+      - if: matrix.chat
+        run: npm run test:codex -w @dmn-workbench/host-chat
+      - if: matrix.chat
+        run: npm run test:codex -w @dmn-workbench/host-chat -- --release
       # The extension for the Claude desktop app, from its .mcpb file, in a host of the MCP Apps standard only.
       - if: matrix.chat
         run: npm run test:claude -w @dmn-workbench/host-chat
