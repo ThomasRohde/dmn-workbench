@@ -49,6 +49,6 @@ export const PROMPTS: PromptInfo[] = [
   {
     name: 'write_wizard', title: 'Write the wizard of the model', description: 'Write or improve the wizard sidecar, so that the model becomes a questionnaire for people.',
     args: [],
-    text: () => `Write or improve the wizard sidecar of the open DMN model. Call get_wizard_sidecar first: it gives the text, the mode, the problems, the names of the model and the format. Write for the person who answers. Check your text with validate_wizard before you propose it. ${RULE}`,
+    text: () => `Read and follow the skill wizard-sidecar: its table says which key gives what the user wants. Write or improve the wizard sidecar of the open DMN model. Call get_wizard_sidecar first: it gives the text, the mode, the problems, the names of the model and the format. Write for the person who answers. Check your text with validate_wizard before you propose it. ${RULE}`,
   },
 ];

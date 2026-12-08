@@ -46,6 +46,33 @@ The mode is found in this order:
 2. `guided`, when `model` has the key `intakeDecision`.
 3. `form`.
 
+## Which key for which need
+
+Each key is optional, unless the mode says otherwise. The examples in the repository show the keys
+together: `examples/psd2-sca-exemptions` (guided), `examples/aws-disaster-recovery` (form, one page),
+`packages/wizard/examples/travel-claim` (guided, contract `basic`) and
+`packages/wizard/examples/fleet-insurance` (form).
+
+| You want | Key | Mode | See |
+|---|---|---|---|
+| A guided wizard for any model, also with a question for each item of a list | `model.contract: basic` | Guided | [The contract](#the-contract-what-the-intake-decision-returns) |
+| Clear names for the parts of the route outline | `navigation.parts`, `repeat.title` | Guided | [navigation](#navigation) |
+| Another text above the question | `navigation.progress` | Both | [navigation](#navigation), [The outline of a long form](#the-outline-of-a-long-form) |
+| The steps as a bar, at the left, or not at all | `navigation.style` | Form | [The outline of a long form](#the-outline-of-a-long-form) |
+| More inputs on one step, or one input on more steps | `inputs`, `only` | Form | [steps](#steps) |
+| A short explanation that only some users need | `tip` | Both | ["?" tips](#-tips) |
+| Words that users may not know | `glossary` | Both | [Glossary](#glossary) |
+| Groups of fields, a warning, a text, a quote, a picture | `blocks` | Both | [Blocks on a page](#blocks-on-a-page) |
+| A field or a block only when it applies | `showIf` | Form | [showIf](#show-a-field-only-when-it-applies-showif) |
+| Choices as cards, tiles, chips, a bar or a list box, with icons and descriptions | `display`, `icon`, `description` | Both | [How choices show](#how-choices-show-display-and-icon) |
+| The help in "?" tips or in a panel at the side | `look.help` | Both (panel: guided) | [Where the help goes](#where-the-help-goes-lookhelp) |
+| A brand colour, a dark page, other corners, less room | `look.theme`, `look.density` | Both | [The theme and the density](#the-theme-and-the-density-looktheme-lookdensity) |
+| A logo above the title, or picture files as icons | `look.logo`, `picture`, `icon` | Both | [Pictures and a logo](#pictures-and-a-logo-picture-looklogo-and-icon-files) |
+| One question at a time, or all parts on one page | `look.layout` | Both | [The layout](#the-layout-looklayout) |
+| The built-in words in another language, or other words | `language`, `labels` | Both | [language](#language), [labels](#labels) |
+| The result sent to the page that embeds the wizard | `export.submit` | Both | [Submit](#submit-send-the-result-to-the-page-that-embeds-the-wizard) |
+| Completion and help in another editor | The `$schema` line at the top | Both | [The JSON Schema](#completion-in-another-editor-the-json-schema) |
+
 ## Check a sidecar
 
 There are three ways to check a sidecar:

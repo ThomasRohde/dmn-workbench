@@ -29,6 +29,15 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (layout `document`) with sections, notes, tips, `showIf`, a glossary and cards with icons. The loan
   example has descriptions on choices, the report example has segments and cards with icons, the fleet
   example has sections, segments and a glossary. Each example starts with the line of the JSON Schema.
+- **Which key for which need**: the skill `wizard-sidecar` and `docs/wizard-sidecar.md` start with a table
+  that gives, for each need of a user, the key and a short example: route parts, tips, a glossary,
+  displays with icons and descriptions, blocks, `showIf`, the look, the language, Submit, the contract
+  `basic` and the line of the JSON Schema. The skill also says the values of `navigation.progress`, the key
+  `language`, the `picture` block and the `description` of a form choice. The prompt "Write the wizard of
+  the model" and the action `get_wizard_sidecar` tell the assistant to use the skill. This is the same in
+  each host (Copilot, the Claude and ChatGPT apps, the desktop app), because they share the skills.
+- `export.submit.timeoutMs` is in the completion of the workbench, the reference of `get_wizard_sidecar`
+  and the JSON Schema. A test now checks that each key that the wizard check knows is in that description.
 
 ### Changed
 

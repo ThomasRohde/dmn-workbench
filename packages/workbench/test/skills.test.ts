@@ -140,7 +140,9 @@ describe('the skill dmn-tests', () => {
 
 describe('the skill wizard-sidecar', () => {
   it('its example sidecar has no problems for the sample model', () => {
-    const sidecarText = blocks(skill('wizard-sidecar'), 'yaml')[0];
+    // the full form example (the skill has short guided examples too)
+    const sidecarText = blocks(skill('wizard-sidecar'), 'yaml').find((b) => b.includes('mode: form'));
+    if (!sidecarText) throw new Error('The skill wizard-sidecar has no YAML example with "mode: form".');
     const checked = validateWizard({ sidecarText, xml: sample('loan-pre-approval.dmn'), fileName: 'loan-pre-approval.dmn' }, engine as unknown as EngineApi);
     expect(checked.problems).toEqual([]);
   });

@@ -602,6 +602,10 @@
                 "label": {
                   "description": "The text of the button. Default: Submit.",
                   "type": "string"
+                },
+                "timeoutMs": {
+                  "description": "How long the wizard waits for the answer of the page, in milliseconds: a whole number from 1000 to 600000. Default 15000. After that time the wizard says that the page did not answer.",
+                  "type": "number"
                 }
               },
               "required": [
@@ -1909,6 +1913,10 @@
                 "label": {
                   "description": "The text of the button. Default: Submit.",
                   "type": "string"
+                },
+                "timeoutMs": {
+                  "description": "How long the wizard waits for the answer of the page, in milliseconds: a whole number from 1000 to 600000. Default 15000. After that time the wizard says that the page did not answer.",
+                  "type": "number"
                 }
               },
               "required": [

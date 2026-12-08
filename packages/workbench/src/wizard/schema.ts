@@ -67,6 +67,7 @@ const exportNode = (required: boolean) => map('Which export buttons the result p
   submit: map('For a wizard that runs inside another page: the Submit button sends the result to that page (postMessage), and the page saves it. Needs "submit" in explicitActions.', {
     targetOrigin: need('The origin of the page that embeds the wizard, for example https://example.sharepoint.com (no path after the host). Use \'*\' for any page.'),
     label: text('The text of the button. Default: Submit.'),
+    timeoutMs: { doc: 'How long the wizard waits for the answer of the page, in milliseconds: a whole number from 1000 to 600000. Default 15000. After that time the wizard says that the page did not answer.', kind: 'number' },
   }),
 });
 
