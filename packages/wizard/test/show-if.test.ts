@@ -269,6 +269,15 @@ describe('the check of showIf', () => {
     expect(loanCheck((d) => (d.steps[1].blocks = [{ note: 'x', showIf: 'credit score < 500' }]))).toEqual([]);
   });
 
+  it('reports a name in a branch that the check does not run', () => {
+    expect(loanCheck((d) => (d.steps[1].fields.age.showIf = 'if monthly income = null then true else salary > 1000'))).toEqual([
+      'error steps[1].fields.age.showIf: The condition cannot be used: The name "salary" is not known here. A condition can name the inputs ("Loan request", "Applicant") and the fields next to it.',
+    ]);
+    expect(loanCheck((d) => (d.steps[1].fields.age.showIf = 'if monthly income = null then true else Applicant.salary > 1000'))).toEqual([
+      'error steps[1].fields.age.showIf: The condition cannot be used: There is no field "salary" in "Applicant". A condition can name the inputs ("Loan request", "Applicant") and the fields next to it.',
+    ]);
+  });
+
   it('a condition can name a field with spaces of the items of a list', () => {
     const sidecar = { mode: 'form', model: { decision: 'Quote summary' }, steps: [{ input: 'Fleet' }, { input: 'Policy', fields: { excess: { showIf: 'some d in Fleet.drivers satisfies d.birth date < date("2000-01-01")' } } }, { input: 'Company' }] };
     const r = validateWizard({ sidecarText: stringify(sidecar), xml: FLEET_DMN, fileName: 'fleet-insurance.dmn' }, api);

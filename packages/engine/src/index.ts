@@ -23,7 +23,7 @@ export type { FeelTypes, FeelTypesOptions, ModelTypes, TypedName } from './type-
 export { listImports, resolveImports, resolveImportsAsync } from './imports';
 export type { Engine } from './engine';
 export { analyzeTable } from './analysis';
-export { evaluateFeel, evaluateUnaryTests, checkFeel, renameInFeel, renameFieldInFeel } from './feel';
+export { evaluateFeel, evaluateUnaryTests, checkFeel, unknownNamesInFeel, renameInFeel, renameFieldInFeel } from './feel';
 export type { FieldTypes } from './feel';
 export type { FeelMode } from './feel';
 export { BUILTIN_NAMES } from './feel/builtins';

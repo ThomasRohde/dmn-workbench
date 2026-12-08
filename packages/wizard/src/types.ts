@@ -105,6 +105,8 @@ export interface EngineApi {
   importedModel?(namespace: string): EngineModel | undefined;
   /** Evaluates a FEEL expression with the names of `context` and `options.names` (for `showIf`). */
   evaluateFeel?(text: string, context?: Record<string, unknown>, options?: { names?: Iterable<string> }): { value: unknown; issues: EngineIssue[] };
+  /** The names in FEEL text that are not known, without a run: also in a branch that a run skips (for the check of `showIf`). */
+  unknownNamesInFeel?(text: string, opts: { names: Iterable<string>; fields?: Iterable<string>; members?: (base: string) => Iterable<string> | undefined }): EngineIssue[];
 }
 
 // ------------------------------------------------------------------ guided sidecar

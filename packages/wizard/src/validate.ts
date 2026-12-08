@@ -1095,6 +1095,11 @@ function formModelCheck(s: FormSidecar | null, model: EngineModel, engine: Engin
     let issues: EngineIssue[] = [];
     try {
       issues = engine.evaluateFeel(text, context, { names }).issues;
+      // the run skips a branch (`if ... then ... else`) and the items of an empty list: the names there are read too
+      if (engine.unknownNamesInFeel) {
+        const members = (base: string) => (has(context, base) && isObj(context[base]) ? Object.keys(context[base] as Record<string, unknown>) : undefined);
+        issues = [...issues, ...engine.unknownNamesInFeel(text, { names: Object.keys(context), fields: names, members })];
+      }
     } catch (e) {
       issues = [{ severity: 'error', code: 'FEEL_SYNTAX', message: e instanceof Error ? e.message : String(e) }];
     }
