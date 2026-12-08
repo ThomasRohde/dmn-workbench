@@ -11,7 +11,7 @@
  * The paths have the form of the positions of `parseSidecarYaml`: keys joined with a dot, list places in
  * square brackets (`questions.amount.choices.yes.label`, `steps[0].blocks[2]`).
  */
-import type { FormWizard } from './form';
+import type { FormField, FormWizard } from './form';
 import { labelsOf, type FormSidecar, type GuidedSidecar, type QuestionDef } from './types';
 import { questionView, type QuestionView } from './view';
 import { textBlockOf } from './blocks';
@@ -19,6 +19,8 @@ import type { GuidedWizard } from './runtime';
 
 /** The attribute with the path of the key in the sidecar. */
 export const SOURCE_ATTRIBUTE = 'data-src';
+/** The text of the key, when the part shows more than that text (a help text with a hint that the wizard adds). */
+export const SOURCE_TEXT_ATTRIBUTE = 'data-src-text';
 
 const has = (o: unknown, k: string): boolean => !!o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
 /** `questions` + `amount` gives `questions.amount`; a number is a place in a list: `blocks[2]`. */
@@ -333,21 +335,72 @@ function markForm(root: HTMLElement, wizard: FormWizard) {
   // a page with `inputs`: each key of `fields` starts with the name of its input
   const several = Array.isArray(copy?.inputs);
   if (several) for (const el of all(page, '.wz-part[data-input]')) mark(el.querySelector(':scope > .wz-part-title'), pathJoin(base, 'fields', el.getAttribute('data-input')!, 'label'));
-  /** The key in `fields` of a field of the engine: `Fleet.vehicles[3].kind` is the field `vehicles.kind` of the input `Fleet`. */
-  const fieldKey = (label: string): string | null => {
+  /** The name in `fields` of a field of the engine: `Fleet.vehicles[3].kind` is the field `vehicles.kind` of the input `Fleet`. */
+  const fieldName = (label: string): string | null => {
     const part = step.parts.find((p) => label === p.input || label.startsWith(`${p.input}.`) || label.startsWith(`${p.input}[`));
     if (!part) return null;
     const inner = label.slice(part.input.length).replace(/\[\d+\]/g, '').replace(/^\./, '');
-    return pathJoin(base, 'fields', several ? (inner ? `${part.input}.${inner}` : part.input) : inner || 'value');
+    return several ? (inner ? `${part.input}.${inner}` : part.input) : inner || 'value';
   };
+  const fieldKey = (label: string): string | null => {
+    const name = fieldName(label);
+    return name === null ? null : pathJoin(base, 'fields', name);
+  };
+  const stepIndex = wizard.plan.steps.indexOf(step);
+  /** The field of the plan behind a field of the page, for its choices and its help. */
+  const fieldOf = (label: string): FormField | undefined => {
+    const part = wizard.partAt(stepIndex, label);
+    const segments = part ? (wizard.constructor as typeof FormWizard).segmentsOf(part.input, label) : null;
+    return part && segments ? wizard.fieldAt(stepIndex, segments, part.input) : undefined;
+  };
+  const inTips = s?.look?.help === 'tips';
   for (const el of all(page, '[data-field]')) {
-    const path = fieldKey(el.getAttribute('data-field') ?? '');
-    if (!path) continue;
+    const label = el.getAttribute('data-field') ?? '';
+    const name = fieldName(label);
+    if (name === null) continue;
+    const path = pathJoin(base, 'fields', name);
     mark(el, path);
     const own = (sel: string) => all(el, sel).filter((x) => x.closest('[data-field]') === el);
     for (const x of own('.wz-label, .wz-list-title')) mark(x, pathJoin(path, 'label'));
-    for (const x of own('.wz-field-help')) mark(x, pathJoin(path, 'help'));
     for (const x of own('.wz-unit')) mark(x, pathJoin(path, 'unit'));
+    const f = fieldOf(label);
+    const fieldCopy = (copy?.fields as Record<string, unknown> | undefined)?.[name] as { choices?: Record<string, unknown> } | undefined;
+    // the help line: the help of the sidecar, then a hint that the wizard makes (the range of the model, or "Write a number or a text")
+    const authored = f?.help && !inTips ? f.help : '';
+    for (const x of own('.wz-field-help')) {
+      if (authored) {
+        mark(x, pathJoin(path, 'help'));
+        if (f?.hint) x.setAttribute(SOURCE_TEXT_ATTRIBUTE, authored);
+      } else if (f?.kind === 'any' && !f.hint && !f.help && !f.placeholder) mark(x, wordPath(s, 'anyHint'));
+      // else: only the range of the model, which has no key in the sidecar
+    }
+    // the "?" tip of the field, when it is open; with look.help: tips it holds the help first
+    const bubble = openTip(own('.wz-label-row')[0]?.nextElementSibling);
+    if (bubble && f) {
+      const parts = [inTips && f.help ? pathJoin(path, 'help') : null, f.tip ? pathJoin(path, 'tip') : null].filter((p): p is string => !!p);
+      const blocks = all(bubble, ':scope > :not(.wz-tip-title):not(.wz-tip-note):not(.wz-tip-close)');
+      if (parts.length === 1) mark(bubble, parts[0]);
+      else if (blocks.length === parts.length) blocks.forEach((b, i) => mark(b, parts[i]));
+    }
+    // the answers of a choice: each one has its key in `choices` (a text, or an object with label, description and tip)
+    const indexOf = (x: Element) => Number(/-(\d+)$/.exec(x.getAttribute('for') ?? '')?.[1]);
+    if (f?.kind === 'choice' && f.choices) {
+      for (const x of own('.wz-radio-row, .wz-seg-option')) {
+        const c: NonNullable<FormField["choices"]>[number] | undefined = f.choices[indexOf(x)];
+        if (!c) continue;
+        const key = String(c.value);
+        const cp = pathJoin(path, 'choices', key);
+        const one = fieldCopy?.choices?.[key];
+        mark(x, cp);
+        if (one && typeof one === 'object') {
+          mark(x.querySelector('.wz-radio-label, .wz-seg-text'), pathJoin(cp, 'label'));
+          mark(x.querySelector('.wz-option-desc'), pathJoin(cp, 'description'));
+          if (c.tip) mark(openTip(x.closest('.wz-choice-row')?.querySelector(':scope > .wz-tip-slot')), pathJoin(cp, 'tip'));
+        }
+      }
+    }
+    // Yes and No of a yes-no field are built-in words
+    if (f?.kind === 'boolean') for (const x of own('.wz-seg-option')) { const i = indexOf(x); if (i === 0 || i === 1) mark(x, wordPath(s, i === 0 ? 'yes' : 'no')); }
   }
   // A group of fields (not a list) has no field of the engine: its key is the key of its fields without the last name.
   // It comes after the fields, because its legend and help are inside the field of a list around it.

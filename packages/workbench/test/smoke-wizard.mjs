@@ -318,6 +318,8 @@ export async function wizardChecks({ page, check, action, shot, ws, URL, count, 
   check('"Use example values" in the wizard fills the step with the selected test case', (await inFrame('.wz-card input').inputValue()) !== '' && /Example values are filled in/.test(await inFrame('.wz-notice').textContent()), await inFrame('.wz-card input').inputValue());
   await frame.locator('button:has-text("Continue")').first().click();
   await inFrame('.wz-title:has-text("The applicant")').waitFor();
+  const choiceMarks = await frame.locator('[data-field="Applicant.employment"] [data-src]').evaluateAll(els => els.map(e => e.dataset.src.replace(/^steps\[1\]\.fields\.employment\./, '')));
+  check('each answer of a choice in a form has its key in choices, with its label and description', ['choices.Employed', 'choices.Employed.label', 'choices.Employed.description', 'choices.Student', 'choices.Retired.description'].every(p => choiceMarks.includes(p)), choiceMarks.join(', '));
   await frame.locator('[data-action="example"]').first().click();
   await frame.locator('[data-action="next"]').first().click();
   await inFrame('.wz-result').waitFor({ timeout: 8000 });
