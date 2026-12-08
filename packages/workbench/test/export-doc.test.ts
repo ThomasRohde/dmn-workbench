@@ -1,5 +1,5 @@
 // The export of a model: the documentation as blocks, as HTML and as Markdown.
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { beforeEach, describe, expect, it } from 'vitest';
 import * as engine from '../src/engine';
 import type { DecisionTable, DmnModel } from '../src/engine';
@@ -77,7 +77,8 @@ describe('the documentation of a model', () => {
       const model = parse(readFileSync(new URL(name, examples), 'utf8').replace(/\r\n/g, '\n'));
       const html = htmlDocument(model.name, modelDoc(model, { diagram: true }), diagramSvg(model, { measure: t => t.length * 7 })?.svg);
       expect(markupProblem('html', html), name).toBeNull();
-      expect(html, name).toMatch(/<a href="https:\/\/[^"]+">/);
+      // a model with a tests file is the model of an example; a model that it imports (a module) can have no web source
+      if (existsSync(new URL(name.replace(/\.dmn$/, '.tests.yaml'), examples))) expect(html, name).toMatch(/<a href="https:\/\/[^"]+">/);
     }
   });
 });
