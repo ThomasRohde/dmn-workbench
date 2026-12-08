@@ -236,6 +236,13 @@ const formTilesUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-appro
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const formChipsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-chips.html');
+{
+  const data = yaml.parse(text('loan-pre-approval.wizard.yaml'));
+  delete data.steps[1].fields.employment.widget;
+  data.steps[1].fields.employment.display = 'segments';
+  writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
+}
+const formSegmentsUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-segments.html');
 // a list box on a page with the help panel: a new width draws the page again
 {
   const data = yaml.parse(text('example-report-delivery.wizard.yaml'));
@@ -1457,6 +1464,31 @@ try {
       }, null, { timeout: 2000 });
       assert.equal(await chip.evaluate((el) => getComputedStyle(el).color), 'rgb(255, 255, 255)');
       await shot(p, 'display-chips-form-1280', false);
+    });
+    await ctx.close();
+  }
+  {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 800 } });
+    const p = await ctx.newPage();
+    watch(p, 'display-form-segments');
+    await p.goto(formSegmentsUrl);
+    await step('display segments in a form at 360px: four choices fit in the card, and a click chooses', async () => {
+      await p.locator('[data-action="start"]').click();
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      const bar = p.locator('[data-field="Applicant.employment"] .wz-seg-group.wz-display-segments');
+      await bar.waitFor();
+      const card = await p.locator('.wz-card').first().boundingBox();
+      const parts = await bar.locator('.wz-seg-option').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top]; }));
+      assert.equal(parts.length, 4);
+      assert.equal(new Set(parts.map((x) => Math.round(x[2]))).size, 1, 'one row');
+      for (const [left, right] of parts) assert.ok(left >= card.x && right <= card.x + card.width, `each part is in the card (${left}-${right}, card ${card.x}-${card.x + card.width})`);
+      await bar.locator('.wz-seg-option', { hasText: 'Self-employed' }).click();
+      assert.equal(await bar.locator('input:checked').count(), 1);
+      await noOverflow(p, 360);
+      await shot(p, 'display-segments-form-360');
     });
     await ctx.close();
   }

@@ -313,10 +313,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
     };
 
     /** Two or a few options side by side, one of them selected. Arrow keys move, as in any group of radio buttons. */
-    const segmented = (id: string, choices: { label: string; value: unknown }[], value: unknown, set: (v: unknown) => void, attrs: Record<string, unknown>) =>
+    const segmented = (id: string, choices: { label: string; value: unknown }[], value: unknown, set: (v: unknown) => void, attrs: Record<string, unknown>, display = false) =>
       h(
         'div',
-        { class: 'wz-seg-group', role: 'radiogroup', ...attrs },
+        // display: segments: the bar is as wide as the field (560 pixels at most), with equal parts that wrap their words
+        { class: display ? 'wz-seg-group wz-display-segments' : 'wz-seg-group', role: 'radiogroup', ...attrs },
         choices.map((c, i) => {
           const radio = h('input', { type: 'radio', name: id, id: `${id}-${i}`, class: 'wz-seg-input wz-sr', checked: value === c.value });
           radio.addEventListener('change', () => set(c.value));
@@ -350,7 +351,7 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
       if (f.kind === 'choice' && f.display === 'segments' && !compact) {
         grouped = true;
-        input = segmented(id, f.choices!, value, set, { 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy });
+        input = segmented(id, f.choices!, value, set, { 'aria-labelledby': `${id}-l`, 'aria-describedby': describedBy }, true);
       } else if (f.kind === 'choice' && f.widget === 'radio' && !compact) {
         grouped = true;
         // without a display: short choices side by side, else one below the other

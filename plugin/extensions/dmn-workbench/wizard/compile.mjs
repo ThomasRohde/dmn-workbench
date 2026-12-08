@@ -18505,10 +18505,10 @@ var BASE_CSS = (
 .wz-display-chips .wz-option-label { font-size: 15px; line-height: 20px; }
 .wz-display-chips :is(.wz-option-row, .wz-choice-row) { gap: 4px; }
 .wz-display-chips :is(.wz-option-row, .wz-choice-row) > :is(.wz-option, .wz-radio-row) { flex: none; }
-.wz-display-segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; max-width: 560px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
+.wz-display-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); max-width: 560px; border: 1px solid var(--wz-n-300); border-radius: var(--wz-r-box); background: var(--wz-paper); overflow: hidden; }
 .wz-display-segments .wz-option { justify-content: center; min-height: 48px; padding: 8px 12px; border: 0; border-radius: 0; text-align: center; }
 .wz-display-segments .wz-option + .wz-option { border-left: 1px solid var(--wz-n-300); }
-.wz-display-segments .wz-option-text { align-items: center; }
+.wz-display-segments .wz-option-text { align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .wz-display-segments .wz-option:focus-visible { outline-offset: -4px; }
 .wz-display-segments .wz-option.is-before { background: var(--wz-sky-700); color: var(--wz-on-fill); box-shadow: none; }
 .wz-display-dropdown .wz-select { max-width: 480px; }
@@ -18736,6 +18736,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-seg-option input:checked + .wz-seg-text { background: var(--wz-sky-700); color: var(--wz-on-fill); }
 .wz-seg-option input:checked + .wz-seg-text .wz-icon { display: block; }
 .wz-seg-option input:focus-visible + .wz-seg-text { outline: 2px solid var(--wz-navy-500); outline-offset: -4px; border-radius: var(--wz-r-box); }
+/* a form field with display: segments: equal parts that fit the field, also four of them on a phone */
+.wz-seg-group.wz-display-segments { display: grid; width: 100%; align-self: stretch; }
+.wz-display-segments .wz-seg-text { flex: 1; min-width: 0; padding: 6px 10px; text-align: center; overflow-wrap: anywhere; }
 .wz-group { border: 1px solid var(--wz-n-200) !important; border-radius: var(--wz-r-card); padding: 12px 16px 16px !important; display: flex; flex-direction: column; gap: 12px; }
 .wz-group > legend { padding: 0 6px !important; margin-left: -6px; color: var(--wz-navy-500); }
 
