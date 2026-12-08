@@ -32,7 +32,7 @@ export interface KeyNode {
   item?: KeyNode;
   /** The value is one of these texts. */
   values?: string[];
-  /** The values are offered, and other texts are allowed too (an icon: a built-in name or a picture file). */
+  /** The values are offered, and other texts are allowed too: an icon (a built-in name or a picture file), a language (da-DK counts as da). */
   openValues?: boolean;
   /** The value is a name from the model. */
   ref?: Ref;
@@ -60,7 +60,7 @@ export const LABEL_KEYS: string[] = Object.keys(DEFAULT_LABELS);
 const schemaVersion: KeyNode = { doc: 'The version of the sidecar format. Always the number 1, without quotes.', values: ['1'], kind: 'number' };
 const mode: KeyNode = text('guided or form. Not needed: a sidecar with "model.intakeDecision" is guided, every other sidecar is form.', { values: ['form', 'guided'] });
 const contentVersion = text('Your own version of the wording, for example \'1.2\'. It goes into the record.');
-const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES) });
+const language: KeyNode = text('The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in "labels" still win. Dates and numbers follow the system of the user.', { values: Object.keys(LANGUAGES), openValues: true });
 const labels: KeyNode = { doc: 'Other words for the built-in buttons and headings, for example "next: Continue".', kind: 'map', each: text('The word to show.'), eachRef: 'label' };
 const exportNode = (required: boolean) => map('Which export buttons the result page shows next to "Copy record".', {
   explicitActions: { doc: 'The list of export actions. Use [] for none. "submit" adds a Submit button and needs the "submit" key below.', kind: 'list', required, item: text('One export action.', { values: EXPORT_ACTIONS }) },

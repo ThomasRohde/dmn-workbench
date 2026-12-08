@@ -62,7 +62,7 @@ A wizard with an error is not built.
 [wizard-sidecar.schema.json](schemas/wizard-sidecar.schema.json) is the format as a JSON Schema
 (draft 2020-12), at `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`.
 An editor with a YAML extension, for example VS Code with the YAML extension of Red Hat, uses it for
-completion, help on hover and marks at wrong values. Put this line at the top of the sidecar:
+completion, help on hover and marks wrong values. Put this line at the top of the sidecar:
 
 ```yaml
 # yaml-language-server: $schema=https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json

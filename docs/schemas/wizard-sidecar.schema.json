@@ -608,7 +608,8 @@
         },
         "language": {
           "description": "The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in \"labels\" still win. Dates and numbers follow the system of the user.",
-          "enum": [
+          "type": "string",
+          "examples": [
             "en",
             "da",
             "sv",
@@ -2016,7 +2017,8 @@
         },
         "language": {
           "description": "The language of the built-in words (Next, Back, Copy record, ...). Default: en. Words in \"labels\" still win. Dates and numbers follow the system of the user.",
-          "enum": [
+          "type": "string",
+          "examples": [
             "en",
             "da",
             "sv",

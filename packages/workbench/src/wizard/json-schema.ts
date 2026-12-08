@@ -1,7 +1,7 @@
 /**
  * The sidecar format as a JSON Schema (draft 2020-12), made from the format as data (schema.ts). An editor with a
  * YAML extension (for example VS Code with the YAML extension of Red Hat) uses it for completion, help on hover and
- * marks at wrong values. The file is docs/schemas/wizard-sidecar.schema.json; a test checks that it is up to date.
+ * marks wrong values. The file is docs/schemas/wizard-sidecar.schema.json; a test checks that it is up to date.
  *
  * The schema is a help for writing. The check of the wizard (validate_wizard, the Wizard view, `dmn-wizard check`)
  * is the full check: it also compares the sidecar with the model and walks the routes.
@@ -45,7 +45,7 @@ function convert(node: KeyNode): Json {
       return node.values?.length === 1 ? { description, const: Number(node.values[0]) } : { description, type: 'number' };
     case 'text':
       if (!node.values) return { description, type: 'string' };
-      // an icon is a built-in name or a picture file: the names are offered, other texts are allowed
+      // an icon is a built-in name or a picture file, and a language can have a region (da-DK): the values are offered, other texts are allowed
       if (node.openValues) return { description, type: 'string', examples: node.values.map(plain) };
       return { description, enum: node.values.map(plain) };
     default:

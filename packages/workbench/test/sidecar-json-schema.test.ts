@@ -54,6 +54,8 @@ describe('the JSON Schema of the sidecar', () => {
     expect(validate({ ...guided, presentation: {} })).toBe(false);
     expect(validate({ ...guided, schemaVersion: '1' })).toBe(false);
     expect(validate({ schemaVersion: 1, look: { layout: 'grid' } })).toBe(false);
+    // a language with a region counts as the language: da-DK is da
+    expect(validate({ schemaVersion: 1, language: 'da-DK' })).toBe(true);
     expect(validate({ schemaVersion: 1, look: { layout: 'focus', logo: { file: 'logo.svg', alt: 'Bank' }, theme: { corners: 8 } } })).toBe(true);
     // an icon is a built-in name or a picture file
     expect(validate({ ...guided, questions: { ...guided.questions, 'schedule-needed': { ...q, choices: { a: { label: 'A', icon: 'icons/a.svg' }, b: { label: 'B', icon: 'globe' } } } } })).toBe(true);
