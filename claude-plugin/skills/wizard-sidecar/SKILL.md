@@ -61,6 +61,7 @@ change with `validate_wizard`.
 | A warning, a text, a quote of the policy, a picture | `blocks` with `note`, `text`, `quote`, `picture` | `- {quote: The amount does not exceed EUR 30, source: Art. 16(a)}` |
 | A field only when it applies (form) | `showIf` (FEEL) | `showIf: employment = "Self-employed"` |
 | A brand colour, a dark page, round corners, less room | `look.theme`, `look.density` | `theme: {accent: "#0B5A7A", mode: auto}` |
+| Short fields two in a row, or one field in each row (form) | `look.fields` | `fields: single` (default `columns`: short fields two in a row in a wide card) |
 | A logo above the title | `look.logo` | `logo: {file: logo.svg, alt: Example Bank}` |
 | One question at a time, all on one page, or a chat log | `look.layout` | `focus` (phones, kiosks), `document` (forms to print) or `conversation` (short guided routes, chat apps) |
 | Other words on the buttons and headings | `labels`, `presentation` | `labels: {restart: Start a new check}` |

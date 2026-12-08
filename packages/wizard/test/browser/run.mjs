@@ -33,6 +33,9 @@ const fleetCases = createRequire(resolve(root, 'x.js'))('yaml').parse(text('flee
 // A worked example of the repository: its model imports five other models of its folder.
 const placementDir = resolve(root, '../../examples/eu-bank-workload-placement');
 const placementUrl = await build({ sidecarPath: resolve(placementDir, 'workload-placement.wizard.yaml') }, 'eu-bank-placement.html');
+// the other two worked examples: the test of the widths opens them
+const psd2Url = await build({ sidecarPath: resolve(root, '../../examples/psd2-sca-exemptions/psd2-sca-exemptions.wizard.yaml') }, 'psd2.html');
+const recoveryUrl = await build({ sidecarPath: resolve(root, '../../examples/aws-disaster-recovery/disaster-recovery-plan.wizard.yaml') }, 'aws-recovery.html');
 const placementCases = createRequire(resolve(root, 'x.js'))('yaml').parse(readFileSync(resolve(placementDir, 'workload-placement.tests.yaml'), 'utf8')).cases;
 writeFileSync(resolve(out, 'host.html'), '<!doctype html><meta charset="utf-8"><title>Host</title><style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style><iframe id="frame" sandbox="allow-scripts" src="guided.html" title="Wizard"></iframe>');
 const hostUrl = pathToFileURL(resolve(out, 'host.html')).href;
@@ -171,6 +174,21 @@ const showIfFleetUrl = await build({ sidecarPath: resolve(out, 'nav/fleet-insura
   writeFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), yaml.stringify(data));
 }
 const longFormUrl = await build({ sidecarPath: resolve(out, 'nav/loan-pre-approval.wizard.yaml') }, 'form-long.html');
+// A form with 40 steps: a model with 40 text inputs, one step for each
+{
+  const names = Array.from({ length: 40 }, (_, i) => `Input ${i + 1}`);
+  writeFileSync(
+    resolve(out, 'nav/forty.dmn'),
+    `<definitions xmlns="https://www.omg.org/spec/DMN/20240513/MODEL/" id="m" name="Forty" namespace="n">
+${names.map((name, i) => `  <inputData id="i${i}" name="${name}"><variable name="${name}" typeRef="string"/></inputData>`).join('\n')}
+  <decision id="d" name="All"><variable name="All" typeRef="string"/>
+${names.map((_, i) => `    <informationRequirement><requiredInput href="#i${i}"/></informationRequirement>`).join('\n')}
+    <literalExpression><text>${names.join(' + ')}</text></literalExpression></decision>
+</definitions>`,
+  );
+  writeFileSync(resolve(out, 'nav/forty.wizard.yaml'), yaml.stringify({ schemaVersion: 1, mode: 'form', title: 'Forty steps', model: { file: 'forty.dmn', decision: 'All' }, steps: names.map((input) => ({ input })) }));
+}
+const fortyUrl = await build({ sidecarPath: resolve(out, 'nav/forty.wizard.yaml') }, 'form-forty.html');
 // the same long form in the layouts focus and document
 const longLayoutUrl = async (layout) => {
   const data = yaml.parse(readFileSync(resolve(out, 'nav/loan-pre-approval.wizard.yaml'), 'utf8'));
@@ -300,6 +318,8 @@ const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizar
 const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
 // the document layout with navigation.style none: no lines for the steps to come
 const documentFormNoneUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }, (d) => (d.navigation = { style: 'none' })) }, 'form-document-none.html');
+// look.fields: single puts one field in each row, also the short fields of a wide card
+const fieldsSingleUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document', fields: 'single' }) }, 'form-fields-single.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -609,10 +629,23 @@ try {
     watch(p, `guided-${width}`);
     await p.goto(guidedUrl);
     await step(`guided: ${width}px wide has no sideways scroll on question, multi-select and result pages`, async () => {
-      // On a narrow screen the outline is a closed button above the card.
-      assert.equal(await p.locator('.wz-route-disclosure > .wz-disclosure-button').getAttribute('aria-expanded'), 'false');
-      assert.ok((await p.locator('.wz-route').boundingBox()).y < (await p.locator('.wz-main').boundingBox()).y);
+      // A narrow wizard: one button above the card with the part and the number of answers. It opens the route from the bottom.
+      assert.equal(await p.locator('.wz').getAttribute('data-w'), 'xs');
+      assert.equal(await p.locator('.wz-route').count(), 0);
+      const nav = p.locator('.wz-narrow-nav');
+      assert.ok((await nav.boundingBox()).y < (await p.locator('.wz-question').boundingBox()).y);
+      assert.match(await nav.innerText(), /0 answers/);
       await noOverflow(p, width);
+      await nav.click();
+      const sheet = p.locator('dialog.wz-drawer');
+      await sheet.waitFor();
+      const box = await sheet.boundingBox();
+      assert.ok(Math.abs(box.y + box.height - 740) <= 1 && Math.abs(box.width - width) <= 1, `the route comes from the bottom: ${JSON.stringify(box)}`);
+      assert.ok(await sheet.locator('.wz-tree').isVisible());
+      await shot(p, `guided-narrow-sheet-${width}`, false);
+      await p.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
       await shot(p, `guided-first-question-${width}`);
       for (const a of [...SCOPE, 'file']) await p.locator(`[data-option="${a}"]`).click();
       await noOverflow(p, width);
@@ -623,10 +656,15 @@ try {
       await noOverflow(p, width);
       await p.locator('[data-option="undecided"]').click();
       assert.equal(await p.locator('.wz-result').getAttribute('data-result'), 'CLARIFY_FIRST');
-      const closed = p.locator('.wz-route .wz-disclosure-button[aria-expanded="false"], .wz-route button.wz-row[aria-expanded="false"]');
-      while (await closed.count()) await closed.first().click();
       await noOverflow(p, width);
       await shot(p, `guided-result-${width}`);
+      // a row of the route goes back to its answer, and the sheet closes
+      await p.locator('.wz-narrow-nav').click();
+      const closed = p.locator('dialog.wz-drawer button.wz-row[aria-expanded="false"]');
+      while (await closed.count()) await closed.first().click();
+      await p.locator('dialog.wz-drawer [data-line="0"] > button.wz-row').click();
+      await p.locator('dialog.wz-drawer').waitFor({ state: 'detached' });
+      assert.equal(await questionOf(p), 'schedule-needed');
     });
     await narrow.close();
   }
@@ -964,15 +1002,62 @@ try {
     const p = await narrow.newPage();
     watch(p, 'form-long-360');
     await p.goto(longFormUrl);
-    await step('long form, 360px: the outline is a closed button above the card, with no sideways scroll', async () => {
+    await step('long form, 360px: one button above the card opens the outline from the bottom, with no sideways scroll', async () => {
       await p.locator('[data-action="start"]').click();
-      const button = p.locator('.wz-form-route .wz-route-disclosure > .wz-disclosure-button');
-      assert.equal(await button.getAttribute('aria-expanded'), 'false');
-      assert.ok((await p.locator('.wz-form-route').boundingBox()).y < (await p.locator('.wz-main').boundingBox()).y);
-      await button.click();
-      assert.equal(await p.locator('.wz-form-route [data-page="0"]').isVisible(), true);
+      assert.equal(await p.locator('.wz-form-route').count(), 0);
+      const button = p.locator('.wz-narrow-nav');
+      assert.ok((await button.boundingBox()).y < (await p.locator('.wz-step').boundingBox()).y);
+      assert.match(await button.locator('.wz-narrow-where').innerText(), /^Step 1 of \d+$/);
+      assert.equal(await button.locator('.wz-narrow-bar > i').count(), await p.evaluate(() => document.querySelectorAll('.wz-narrow-bar > i').length));
+      assert.equal(await button.locator('.wz-narrow-bar > i.is-now').count(), 1);
       await noOverflow(p, 360);
-      await shot(p, 'form-long-outline-360');
+      await button.click();
+      const sheet = p.locator('dialog.wz-drawer');
+      assert.equal(await sheet.locator('[data-page="0"]').isVisible(), true);
+      const box = await sheet.boundingBox();
+      assert.ok(Math.abs(box.y + box.height - 740) <= 1, 'the outline comes from the bottom');
+      await shot(p, 'form-long-outline-360', false);
+      await p.keyboard.press('Escape');
+      await sheet.waitFor({ state: 'detached' });
+      assert.equal(await p.evaluate(() => document.activeElement?.className), 'wz-narrow-nav');
+      await noOverflow(p, 360);
+    });
+    await step('form, a new width class: the field with the focus keeps it, with its selected text, and the same radio button', async () => {
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.goto(formUrl);
+      await p.locator('[data-action="start"]').click();
+      const boxes = p.locator('.wz-step [data-field] input:not([type="radio"])');
+      for (const [i, v] of ['180000', '0.041', '240'].entries()) await boxes.nth(i).fill(v);
+      await boxes.nth(0).evaluate((el) => { el.focus(); el.setSelectionRange(1, 4); });
+      const here = () => p.evaluate(() => {
+        const el = document.activeElement;
+        return [el?.closest('[data-field]')?.getAttribute('data-field'), el?.type, el?.value, el?.selectionStart ?? null, el?.selectionEnd ?? null];
+      });
+      const before = await here();
+      await p.setViewportSize({ width: 900, height: 900 });
+      await p.locator('.wz[data-w="m"]').waitFor();
+      assert.deepEqual(await here(), before);
+      assert.deepEqual(before.slice(3), [1, 4]);
+      await p.locator('[data-action="next"]').click();
+      const radios = p.locator('.wz-step input[type="radio"]');
+      await radios.nth(1).focus();
+      const radio = await here();
+      await p.setViewportSize({ width: 1280, height: 900 });
+      await p.locator('.wz[data-w="l"]').waitFor();
+      assert.deepEqual(await here(), radio);
+      await p.setViewportSize({ width: 360, height: 740 });
+    });
+    await step('form with 40 steps, 360px: the narrow button has one line that fills up, not 40 dots, and fits', async () => {
+      await p.goto(fortyUrl);
+      await p.locator('[data-action="start"]').click();
+      const button = p.locator('.wz-narrow-nav');
+      assert.equal(await button.locator('.wz-narrow-where').innerText(), 'Step 1 of 40');
+      assert.equal(await button.locator('.wz-narrow-bar.is-line > i').count(), 1);
+      const open = await button.locator('.wz-narrow-open').boundingBox();
+      const edge = await button.boundingBox();
+      assert.ok(open.x + open.width <= edge.x + edge.width, 'the label "Steps" is in the button');
+      await noOverflow(p, 360);
+      await shot(p, 'form-forty-360', false);
     });
     await narrow.close();
   }
@@ -1096,6 +1181,16 @@ try {
       await purpose.fill('Meeting with a customer\nin Paris');
       await purpose.press('Enter');
       assert.equal(await questionOf(p), 'purpose');
+      // a new width class draws the page again: the box keeps its text, the focus and the selected text
+      await purpose.evaluate((el) => el.setSelectionRange(0, 7));
+      for (const [width, cls] of [[900, 'm'], [1280, 'l']]) {
+        await p.setViewportSize({ width, height: 900 });
+        await p.locator(`.wz[data-w="${cls}"]`).waitFor();
+        assert.deepEqual(await p.evaluate(() => {
+          const el = document.activeElement;
+          return [el?.getAttribute('data-answer-box'), el?.value, el?.selectionStart, el?.selectionEnd];
+        }), ['text', 'Meeting with a customer\nin Paris\n', 0, 7]);
+      }
       await p.locator('[data-action="confirm"]').click();
       const result = await p.locator('.wz-result').innerText();
       assert.match(result, /Your claim needs the approval of your manager/);
@@ -2047,6 +2142,18 @@ try {
       assert.equal(await p.locator('.wz-doc-step.is-later').count(), 0);
       assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
     });
+    await p.goto(fieldsSingleUrl);
+    await step('look.fields single: the short fields of a wide card are one in each row, at most 560 px wide', async () => {
+      await p.locator('[data-action="start"]').click();
+      const boxes = await p.locator('.wz-doc-here .wz-fields > .wz-field-half').evaluateAll((els) => els.map((el) => el.getBoundingClientRect()).map((r) => ({ y: r.y, w: r.width })));
+      assert.ok(boxes.length >= 2);
+      assert.equal(new Set(boxes.map((b) => Math.round(b.y))).size, boxes.length, JSON.stringify(boxes));
+      assert.ok(boxes.every((b) => b.w <= 560.5), JSON.stringify(boxes));
+      await p.goto(documentFormUrl);
+      await p.locator('[data-action="start"]').click();
+      const two = await p.locator('.wz-doc-here .wz-fields > .wz-field-half').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().y)));
+      assert.ok(new Set(two).size < two.length, 'columns (the default) puts two short fields in a row');
+    });
     await ctx.close();
   }
   {
@@ -2783,6 +2890,65 @@ try {
       assert.match(await p.locator('.wz-result').innerText(), /No placement meets the policy/);
       await shot(p, 'eu-bank-placement-one-platform-1280', false);
     });
+    await step('eu bank placement, document layout: rows and card up to 1120 px; a row has title, answers and Change in one line; a one-line text is next to a short field', async () => {
+      await p.evaluate(() => window.dmnWizard.wizard.goTo(1));
+      const card = await p.locator('.wz-doc-here .wz-step').boundingBox();
+      assert.ok(card.width > 1000 && card.width <= 1120, `card ${card.width}`);
+      const row = p.locator('.wz-doc-step.is-done[data-page="0"] > .wz-doc-row');
+      const [label, sub, change] = await Promise.all(['.wz-row-label', '.wz-row-sub', '.wz-doc-change'].map((x) => row.locator(x).boundingBox()));
+      assert.ok(Math.abs(label.y - sub.y) < 4 && Math.abs(label.y - change.y) < 12 && label.x < sub.x && sub.x < change.x, JSON.stringify({ label, sub, change }));
+      // a step to come shows what it needs
+      const later = p.locator('.wz-doc-step.is-later .wz-row-sub');
+      assert.ok((await later.count()) >= 1);
+      assert.ok((await later.first().innerText()).length > 10);
+      await p.evaluate(() => window.dmnWizard.wizard.goTo(0));
+      assert.equal(await p.locator('.wz').evaluate((el) => el.classList.contains('wz-cols')), true);
+      const short = p.locator('.wz-doc-here .wz-fields > .wz-field-short');
+      assert.ok((await short.count()) >= 1, 'the first step has a one-line text');
+      const half = await short.first().evaluate((el) => el.getBoundingClientRect().width < el.parentElement.getBoundingClientRect().width * 0.6);
+      assert.ok(half, 'a one-line text takes one of two columns');
+      await shot(p, 'eu-bank-placement-document-1280', false);
+    });
+    for (const width of [586, 360]) {
+      await step(`eu bank placement, document layout at ${width}px: the answers go under the title, no sideways scroll, and no narrow button`, async () => {
+        await p.setViewportSize({ width, height: 800 });
+        await p.locator(`.wz[data-w="${width < 480 ? 'xs' : 's'}"]`).waitFor();
+        await p.evaluate(() => window.dmnWizard.wizard.goTo(2));
+        await p.locator('.wz-doc-step.is-done[data-page="1"]').waitFor();
+        const row = p.locator('.wz-doc-step.is-done[data-page="0"] > .wz-doc-row');
+        const [label, sub] = await Promise.all(['.wz-row-label', '.wz-row-sub'].map((x) => row.locator(x).boundingBox()));
+        assert.ok(sub.y >= label.y + label.height - 1, JSON.stringify({ label, sub }));
+        assert.equal(await p.locator('.wz').evaluate((el) => el.classList.contains('wz-cols')), false, 'one field in each row in a narrow card');
+        assert.equal(await p.locator('.wz-narrow-nav').count(), 0);
+        await noOverflow(p, width);
+        await shot(p, `eu-bank-placement-document-${width}`, false);
+      });
+    }
+    await ctx.close();
+  }
+
+  // ------------------------------------------------------------------ the worked examples at the widths of real places
+  {
+    // a phone, a SharePoint two-column section, a two-thirds column, a laptop, a large screen
+    const widths = [360, 586, 792, 1170, 1440];
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p = await ctx.newPage();
+    watch(p, 'widths');
+    for (const [name, url] of [['psd2', psd2Url], ['aws-recovery', recoveryUrl], ['eu-bank-placement', placementUrl]]) {
+      await step(`${name}: no sideways scroll at ${widths.join(', ')} px, and the width class follows the width of the wizard`, async () => {
+        for (const width of widths) {
+          await p.setViewportSize({ width, height: 900 });
+          await p.goto(url);
+          await p.locator('.wz-title').first().waitFor();
+          const start = p.locator('.wz-start [data-action="start"]');
+          if (await start.count()) await start.click();
+          await p.locator('.wz-question, .wz-step').first().waitFor();
+          assert.equal(await p.locator('.wz').getAttribute('data-w'), width >= 1080 ? 'l' : width >= 720 ? 'm' : width >= 480 ? 's' : 'xs');
+          await noOverflow(p, width);
+          if (width === 360) await shot(p, `${name}-360`, false);
+        }
+      });
+    }
     await ctx.close();
   }
 

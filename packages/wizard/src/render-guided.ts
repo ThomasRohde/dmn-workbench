@@ -2,12 +2,13 @@
  * The page of a guided wizard: one question at a time, the route outline and the result.
  * Vanilla DOM. All state lives in the GuidedWizard; this file only draws it.
  */
-import { append, disclosure, h, icon, uid } from './dom';
+import { append, disclosure, h, icon, selectionOf, setSelection, uid } from './dom';
 import { choiceIconNode, logoNode, textBlockNode, type ImageLookup } from './blocks';
 import { exportActions } from './export-ui';
 import { fillWords, formatDate, formatNumber, numberInputText, readNumberText, sentenceList } from './format';
 import { pageTexts } from './glossary';
-import { routeButton } from './layout';
+import { narrowButton, routeButton } from './layout';
+import { watchWidth } from './width';
 import { addsItem, routeOutline, type OutlineGroup, type OutlineLine, type OutlinePart, type OutlineState, type RouteOutline } from './outline';
 import { guidedRecord, recordFileName } from './record';
 import { checkTypedValue, isTypedAnswer, type GuidedWizard, type Option, type TypedProblem } from './runtime';
@@ -48,10 +49,11 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   const layout = layoutOf(s.look);
   // The help panel is for the card layout. In the other layouts the help is in the page, as with `inline`.
   const helpPlace = layout !== 'card' && s.look?.help === 'panel' ? 'inline' : s.look?.help ?? 'inline';
-  // The help panel needs a wide screen. On a narrow one the help is in the page, as with `inline`.
-  const wide = helpPlace === 'panel' ? window.matchMedia?.('(min-width: 1280px)') ?? null : null;
-  // Without a way to know the width (no matchMedia), the page has the help inline too.
-  const place = () => (helpPlace === 'panel' && !wide?.matches ? 'inline' : helpPlace);
+  // The help panel needs a wide wizard (1280 px with the outline at the left). In a narrower one the help is in
+  // the page, as with `inline`.
+  const place = () => (helpPlace === 'panel' && width.outer() < 1280 ? 'inline' : helpPlace);
+  /** The place of the help on the page that is drawn: a new width that changes it draws the page again. */
+  let drawnPlace = '';
   // What the user opened or closed stays that way between pages.
   const open = { help: false, route: window.matchMedia?.('(min-width: 960px)').matches ?? true };
   const openParts = new Map<string, boolean>();
@@ -78,14 +80,19 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   const draw = () => {
     T.reset();
+    drawnPlace = place();
     const outline = wizard.fatal ? null : routeOutline(wizard);
     const card = !outline ? fatalPage() : wizard.atResult ? resultPage() : questionPage(outline);
     // document: the parts of the route are the page, and the question is in its part
     // conversation: the answers so far are a log, as in a chat, and the question comes after them
     const page = outline && layout === 'document' ? documentPage(outline, card) : outline && layout === 'conversation' ? conversationPage(card) : card;
-    const rail = outline && style === 'outline' && layout === 'card' ? routeRail(outline) : null;
+    // a narrow wizard (less than 480 px): one button above the card, with the part and the number of answers.
+    // It opens the route from the bottom.
+    const narrow = !!outline && style !== 'none' && layout === 'card' && width.cls === 'xs';
+    const rail = outline && style === 'outline' && layout === 'card' && !narrow ? routeRail(outline) : null;
+    const nav = narrow && outline ? narrowNav(outline) : null;
     const panel = page.classList.contains('wz-with-panel');
-    root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, page)));
+    root.replaceChildren(header(outline), h('div', { class: `wz-body${rail ? '' : ' wz-body-single'}${panel ? ' wz-wide' : ''}` }, rail, h('main', { class: 'wz-main' }, nav, page)));
     if (!first) root.querySelector<HTMLElement>(notice || removal ? '.wz-alert' : '.wz-title')?.focus({ preventScroll: false });
     first = false;
   };
@@ -742,6 +749,17 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
   /** The parts of the route with their lines. */
   const routeTree = (o: RouteOutline) => h('div', { class: 'wz-route-body' }, h('ol', { class: 'wz-tree' }, o.parts.map(partItem)), s.trace?.boundary ? h('p', { class: 'wz-boundary' }, s.trace.boundary) : null);
 
+  /** The button of a narrow wizard: the part of the question (or the result) and the number of answers. */
+  const narrowNav = (o: RouteOutline) =>
+    narrowButton({
+      here: wizard.atResult ? routeTitle() : o.here?.part ?? routeTitle(),
+      where: answerCount(o),
+      label: routeTitle(),
+      count: answerCount(o),
+      close: L.close,
+      content: () => routeTree(o),
+    });
+
   const routeRail = (o: RouteOutline) => {
     const title = routeTitle();
     const head = h('span', { class: 'wz-route-head' }, h('span', { class: 'wz-route-title' }, title), h('span', { class: 'wz-route-count' }, answerCount(o)));
@@ -790,23 +808,36 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('div', { class: 'wz-convo' }, turns.length ? h('ol', { class: 'wz-convo-log', 'aria-label': L.soFar }, turns) : null, h('div', { class: 'wz-convo-now' }, card));
   };
 
-  // The screen became wider or narrower than the panel needs: draw the page again. The ticked boxes stay,
-  // and the focus stays on the same answer.
+  // The wizard became wider or narrower than the panel needs, or it has a new width class: draw the page again.
+  // The ticked boxes stay, and the focus stays on the same answer.
   const onWide = () => {
-    const active = document.activeElement;
-    const option = active && root.contains(active) ? active.closest<HTMLElement>('[data-option]')?.dataset.option : undefined;
+    const active = root.ownerDocument.activeElement;
+    const inside = active && root.contains(active) ? active : null;
+    const option = inside?.closest<HTMLElement>('[data-option]')?.dataset.option;
+    // a typed answer or a list box: the new control gets the focus, and a typed answer keeps its selected text
+    const control = inside?.matches('[data-answer-box], [data-choice-select]') ? (inside as HTMLElement) : null;
+    const box = control?.hasAttribute('data-answer-box') ? control : null;
+    const range = selectionOf(box);
     first = true;
     draw();
+    if (control) {
+      const again = root.querySelector<HTMLElement>(box ? '[data-answer-box]' : '[data-choice-select]');
+      again?.focus();
+      setSelection(again, range);
+      return;
+    }
     if (option === undefined) return;
     const again = [...root.querySelectorAll<HTMLElement>('[data-option]')].find((el) => el.dataset.option === option);
     (again?.querySelector<HTMLElement>('input') ?? again)?.focus();
   };
-  wide?.addEventListener?.('change', onWide);
+  const width = watchWidth(root, root.ownerDocument.defaultView ?? window, () => onWide(), () => {
+    if (place() !== drawnPlace) onWide();
+  });
   const stop = wizard.subscribe(draw);
   draw();
   return () => {
     stop();
-    wide?.removeEventListener?.('change', onWide);
+    width.stop();
     root.replaceChildren();
   };
 }

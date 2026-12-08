@@ -6,6 +6,26 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Narrow wizards get one button for the navigation.** The wizard now measures its own width (in a frame, the
+  width of the frame), not the width of the screen. In a wizard less than 480 pixels wide (Teams on a phone, the
+  Teams meeting panel, a narrow SharePoint column), the step bar or the outline is one button above the card. It
+  shows where the user is ("Amount · Step 1 of 6", or the part and the number of answers) and opens the outline
+  from the bottom; a form with more than 10 steps shows one line that fills up in place of a dot for each step.
+  The route dialog of the focus layout also comes from the bottom there.
+- **`look.fields`** (form mode): `columns` (default) puts short fields two in a row when the card is wide enough;
+  a one-line text joins them from a card of 700 pixels. `single` gives each field a row of its own. The Look tab
+  has it in the group Page.
+
+### Changed
+
+- **The document layout of a form uses the width.** The card and the rows are up to 1120 pixels wide (before:
+  800). A step that is done is a row with its title, what was entered and "Change" in one line; in a narrow
+  wizard what was entered is under the title. A step to come shows what it needs, in two lines at most.
+- **The help panel of a guided wizard follows the width of the wizard**, not the width of the screen (1280
+  pixels or more, as before).
+
 ## [1.14.1] - 2026-12-08
 
 ### Fixed

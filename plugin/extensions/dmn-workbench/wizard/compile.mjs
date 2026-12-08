@@ -17740,10 +17740,11 @@ function guidedShape(d, c) {
   lookShape(d, c, true);
 }
 var HELP_PLACES = ["inline", "tips", "panel"];
+var FIELD_LAYOUTS = ["columns", "single"];
 function lookShape(d, c, guided) {
   const look = c.map(d, "look", "", false);
   if (!look) return;
-  c.unknownKeys(look, ["layout", "help", "density", "theme", "logo"], "look");
+  c.unknownKeys(look, ["layout", "help", "density", "fields", "theme", "logo"], "look");
   const layout = c.text(look, "layout", "look", false);
   if (layout && !LAYOUTS.includes(layout)) c.error("look.layout", `"${layout}" is not a layout. Use ${LAYOUTS.join(", ")}.`);
   const help = c.text(look, "help", "look", false);
@@ -17762,6 +17763,9 @@ function lookShape(d, c, guided) {
   }
   const density = c.text(look, "density", "look", false);
   if (density && !DENSITIES.includes(density)) c.error("look.density", `"${density}" is not a density. Use comfortable or compact.`);
+  const fields = c.text(look, "fields", "look", false);
+  if (fields && !FIELD_LAYOUTS.includes(fields)) c.error("look.fields", `"${fields}" is not a way to put the fields. Use columns or single.`);
+  else if (fields && guided) c.warn("look.fields", 'The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.');
   themeShape(look, c);
   logoShape(look, c);
 }
@@ -18932,10 +18936,9 @@ var BASE_CSS = (
 .wz-with-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .wz-help-panel { background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); padding: 20px; display: flex; flex-direction: column; gap: 20px; font-size: 15px; }
 .wz-panel-more { display: flex; flex-direction: column; gap: 4px; color: var(--wz-n-600); }
-@media (min-width: 1280px) {
-  .wz-with-panel { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
-  .wz-help-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
-}
+/* the page has the panel only when the wizard is wide enough (render-guided.ts measures the wizard) */
+.wz-with-panel:has(> .wz-help-panel) { grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+.wz-with-panel > .wz-help-panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
 
 /* ------------------------------------------------------------ card */
 .wz-card { background: var(--wz-paper); border-radius: var(--wz-r-card); box-shadow: var(--wz-shadow); overflow: hidden; }
@@ -19238,6 +19241,9 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-cell[data-off] { visibility: hidden; }
 .wz-fields > * { grid-column: 1 / -1; min-width: 0; }
 @media (min-width: 520px) { .wz-fields > .wz-field-half { grid-column: span 1; } }
+/* look.fields: columns. A one-line text is next to another short field when the card is wide (the class wz-cols). single: one field in each row. */
+.wz-cols .wz-fields > .wz-field-short { grid-column: span 1; }
+.wz-fields-single .wz-fields > :is(.wz-field-half, .wz-field-short) { grid-column: 1 / -1; max-width: 560px; }
 .wz-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wz-label { display: flex; align-items: baseline; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 500; color: var(--wz-ink); }
 .wz-mark { font-size: 12px; line-height: 16px; font-weight: 400; color: var(--wz-n-600); }
@@ -19492,6 +19498,26 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 .wz-route-btn .wz-route-btn-count::before { content: "\xB7"; margin-right: 6px; }
 @media (max-width: 479px) { .wz-route-btn .wz-route-btn-count { display: none; } }
 
+/* ------------------------------------------------------------ a narrow wizard (less than 480 px): one button, and the route from the bottom */
+.wz-narrow-nav { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin: 0 0 12px; padding: 8px 12px 8px 16px; border: 1px solid var(--wz-n-200); border-radius: var(--wz-r-card); background: var(--wz-paper); box-shadow: var(--wz-shadow); color: var(--wz-navy-500); text-align: left; }
+.wz-narrow-nav:hover { border-color: var(--wz-sky-500); }
+.wz-narrow-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wz-narrow-here { font-size: 15px; line-height: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wz-narrow-where { font-size: 13px; line-height: 18px; color: var(--wz-n-600); }
+.wz-narrow-bar { flex: none; display: flex; gap: 3px; }
+.wz-narrow-bar > i { width: 6px; height: 6px; border-radius: 50%; background: var(--wz-n-300); }
+.wz-narrow-bar > i.is-done { background: var(--wz-sky-700); }
+.wz-narrow-bar > i.is-now { width: 14px; border-radius: 3px; background: var(--wz-sky-500); }
+.wz-narrow-bar.is-line { width: 64px; height: 6px; border-radius: 3px; background: var(--wz-n-300); overflow: hidden; }
+.wz-narrow-bar.is-line > i { display: block; height: 100%; border-radius: 0; }
+.wz-narrow-open { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; line-height: 18px; font-weight: 600; color: var(--wz-accent-text); }
+.wz-narrow-open .wz-icon { transform: rotate(90deg); }
+.wz[data-w="xs"] .wz-drawer { inset: auto 0 0 0; width: 100%; max-width: 100%; height: auto; max-height: 85%; }
+.wz[data-w="xs"] .wz-drawer-box { height: auto; max-height: 85vh; border-radius: 12px 12px 0 0; }
+.wz[data-w="xs"] .wz-drawer-head { padding-top: 10px; }
+.wz[data-w="xs"] .wz-drawer-head::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: var(--wz-n-300); }
+.wz[data-w="xs"] .wz-drawer-box { position: relative; }
+
 /* ------------------------------------------------------------ look.layout: focus */
 /* one question, large, in the middle. The route is in a dialog at the side (layout.ts). */
 .wz-drawer { position: fixed; inset: 0 auto 0 0; width: min(400px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--wz-ink); font: 16px/24px var(--wz-font); overflow: visible; }
@@ -19528,10 +19554,20 @@ button.wz-stepper-button:hover { background: var(--wz-sky-50); color: var(--wz-s
 /* all parts in the page: a part that is done is one line, and the part where the user is holds the card */
 .wz-doc { display: flex; flex-direction: column; gap: 8px; }
 .wz-doc-steps { list-style: none; margin: 0; padding: 0; }
-.wz-doc-row { min-height: 48px; padding: 12px 16px; border-radius: var(--wz-r-card); grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: start; }
-.wz-doc-row .wz-row-label { font-size: 16px; line-height: 22px; }
-.wz-doc-row .wz-row-sub { font-size: 14px; line-height: 20px; }
-.wz-doc-row > .wz-mk { margin-top: 3px; }
+/* a form: the card and the rows are up to 1120 px wide. A row has the title, what was entered (or what a step to come needs) and Change. */
+.wz-mode-form.wz-layout-document .wz-body-single, .wz-mode-form.wz-layout-document .wz-top { max-width: 1120px; }
+.wz-mode-form.wz-layout-document .wz-step-head > :is(.wz-lead, .wz-intro, p) { max-width: 75ch; }
+.wz-doc-row { min-height: 48px; padding: 12px 16px; border-radius: var(--wz-r-card); grid-template-columns: 18px minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; }
+.wz-doc-row > .wz-row-text { display: contents; }
+.wz-doc-row .wz-row-label { grid-column: 2; grid-row: 1; font-size: 16px; line-height: 22px; }
+.wz-doc-row .wz-row-sub { grid-column: 2 / -1; grid-row: 2; font-size: 14px; line-height: 20px; }
+.wz-doc-row > .wz-doc-change { grid-column: 3; grid-row: 1; }
+/* what a step to come needs: two lines at most */
+.wz-doc-step.is-later .wz-row-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row { grid-template-columns: 18px minmax(160px, 0.32fr) minmax(0, 1fr) auto; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row .wz-row-sub { grid-column: 3; grid-row: 1; padding-top: 1px; }
+.wz:is([data-w="l"], [data-w="m"]) .wz-doc-row > .wz-doc-change { grid-column: 4; }
+.wz-doc-row > .wz-mk { grid-column: 1; grid-row: 1; margin-top: 3px; }
 .wz-doc-step.is-done > .wz-doc-row { background: var(--wz-paper); box-shadow: var(--wz-shadow); }
 .wz-doc-step.is-done > .wz-doc-row:hover { background: var(--wz-sky-50); }
 .wz-doc-step.is-later > .wz-doc-row { padding-top: 8px; padding-bottom: 8px; min-height: 40px; }

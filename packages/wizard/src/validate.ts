@@ -414,12 +414,13 @@ function guidedShape(d: Obj, c: Check) {
 }
 
 const HELP_PLACES = ['inline', 'tips', 'panel'];
+const FIELD_LAYOUTS = ['columns', 'single'];
 
-/** The key `look`: how the page looks: the layout, where the help goes, the density, the theme and the logo. */
+/** The key `look`: how the page looks: the layout, where the help goes, the density, the fields, the theme and the logo. */
 function lookShape(d: Obj, c: Check, guided: boolean) {
   const look = c.map(d, 'look', '', false);
   if (!look) return;
-  c.unknownKeys(look, ['layout', 'help', 'density', 'theme', 'logo'], 'look');
+  c.unknownKeys(look, ['layout', 'help', 'density', 'fields', 'theme', 'logo'], 'look');
   const layout = c.text(look, 'layout', 'look', false);
   if (layout && !(LAYOUTS as readonly string[]).includes(layout)) c.error('look.layout', `"${layout}" is not a layout. Use ${LAYOUTS.join(', ')}.`);
   const help = c.text(look, 'help', 'look', false);
@@ -441,6 +442,9 @@ function lookShape(d: Obj, c: Check, guided: boolean) {
   }
   const density = c.text(look, 'density', 'look', false);
   if (density && !(DENSITIES as readonly string[]).includes(density)) c.error('look.density', `"${density}" is not a density. Use comfortable or compact.`);
+  const fields = c.text(look, 'fields', 'look', false);
+  if (fields && !FIELD_LAYOUTS.includes(fields)) c.error('look.fields', `"${fields}" is not a way to put the fields. Use columns or single.`);
+  else if (fields && guided) c.warn('look.fields', 'The fields are for forms. A guided wizard has one question on each page, so "fields" has no effect. Remove it.');
   themeShape(look, c);
   logoShape(look, c);
 }

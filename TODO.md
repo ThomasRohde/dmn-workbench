@@ -65,6 +65,18 @@ host page from a small server of the plugin, and the page follows changes of the
 
 ## Now
 
+**Wider navigation styles for wizards** (8 December 2026): Thomas asked for `navigation.style` options that use
+more of the horizontal space. Design page: https://claude.ai/artifact/LnppDVHcjVfNLtLQ8YQ3Mi. Thomas approved all
+five (14:22 UTC): forms `tabs` (new default, replaces `steps`), `columns`, `overview`; guided `board` (new default)
+and `band`; `outline` and `none` stay. One minor release, in three PRs:
+
+1. In progress (PR base): width classes from the width of the wizard (`data-w`: l, m, s, xs), one button that
+   opens the outline from the bottom in a wizard less than 480 px wide, `look.fields` (columns, single), document
+   rows of a form (title, answers and Change in one row; a step to come shows what it needs; up to 1120 px).
+2. Forms: `tabs`, `columns`, `overview`; `steps` and the automatic outline of a long form go. Examples: workload
+   placement gets `columns`, disaster recovery gets `overview`.
+3. Guided: `board` and `band` (the band below 1080 px). The report delivery example keeps `outline`.
+
 **More settings in the Look tab** (8 December 2026): Thomas wanted `navigation.style` in the Look tab (his
 screenshot: the steps to come of the EU bank example, a line each under the card in the document layout), and
 asked which other settings are missing there. Done in 1.14.0 (PR 192): the group Navigation (`navigation.style` and
