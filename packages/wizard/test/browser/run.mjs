@@ -1133,10 +1133,34 @@ try {
       const result = await p.locator('.wz-result').innerText();
       assert.match(result, /Your claim needs the approval of your manager/);
       assert.match(result, /The total is more than 2000 EUR\./);
-      // the outline has the answers as the user reads them (a done part shows the first two, and the number of the others)
-      const about = await p.locator('.wz-route [data-part="About the claim"]').innerText();
-      assert.match(about, /First day: 2 Mar 2026 · Total: 0\sEUR · 2 more/);
+      // the outline has the answers as the user reads them: a closed part has the answers that the model uses, so the
+      // total that the model asked again for (0 EUR) is not in it
+      const about = p.locator('.wz-route [data-part="About the claim"]');
+      const closed = await about.innerText();
+      assert.match(closed, /First day: 2 Mar 2026 · Total: 2,?450\.75\sEUR · Purpose: Meeting with a customer\sin Paris/);
+      assert.doesNotMatch(closed, /Total: 0\sEUR/);
       await shot(p, 'travel-claim-typed-result-1280');
+    });
+    await step('the model asked again: the open part keeps both answers, and Back and replay use both', async () => {
+      const about = p.locator('.wz-route [data-part="About the claim"]');
+      await about.locator(':scope > .wz-row').click();
+      assert.equal(await about.locator('.wz-route-line').count(), 4);
+      const replaced = about.locator('.wz-route-line.is-replaced');
+      assert.equal(await replaced.count(), 1);
+      assert.match(await replaced.innerText(), /Total[\s\S]*0\sEUR/);
+      // a click on the first answer goes back to it; the same answers again give the same route and the same result
+      await replaced.locator('.wz-row').click();
+      assert.equal(await questionOf(p), 'total');
+      assert.equal(await p.locator('[data-answer-box="number"]').inputValue(), '0');
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      assert.equal(await p.locator('[data-reason="TOTAL_ZERO"]').count(), 1);
+      await p.locator('[data-answer-box="number"]').press('Enter');
+      assert.equal(await questionOf(p), 'purpose');
+      await p.locator('[data-action="confirm"]').click();
+      assert.match(await p.locator('.wz-result').innerText(), /Your claim needs the approval of your manager/);
+      // the part stays open as the user left it, with the same two answers to the total
+      assert.equal(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line.is-replaced').count(), 1);
+      assert.match(await p.locator('.wz-route [data-part="About the claim"] .wz-route-line:not(.is-replaced)').nth(1).innerText(), /Total[\s\S]*2,?450\.75\sEUR/);
     });
     await ctx.close();
   }

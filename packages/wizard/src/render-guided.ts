@@ -679,7 +679,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
 
   /** One answer, or a question with no answer yet. An answer is a button: it goes back to that question. */
   const lineItem = (l: OutlineLine) => {
-    const attrs = { class: `wz-route-line is-${l.state}`, 'data-line': l.index === null ? null : String(l.index), 'data-gate': l.gate?.id ?? null, 'data-state': l.gate?.state ?? null };
+    const attrs = { class: `wz-route-line is-${l.state}${l.replaced ? ' is-replaced' : ''}`, 'data-line': l.index === null ? null : String(l.index), 'data-gate': l.gate?.id ?? null, 'data-state': l.gate?.state ?? null };
     // The state of a check: as the text of a line with no answer, and for a screen reader after an answer.
     const stateText = l.gate ? gateStateLabel(s, l.gate.state) : null;
     const sub = [
@@ -712,9 +712,13 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     return h('li', attrs, row, list);
   };
 
-  /** What a closed part holds, in one line: "Schedule: Yes · Readers: External". */
+  /**
+   * What a closed part holds, in one line: "Schedule: Yes · Readers: External". An answer that a later answer replaced
+   * (the model asked again) is not in it: the line has the answer that the model uses. The open part still shows both.
+   */
   const summary = (p: OutlinePart): string => {
-    const bits = p.items.map((it) => (it.kind === 'group' ? it.group.label : it.line.answer ? `${it.line.label}: ${it.line.answer}` : it.line.label));
+    const items = p.items.filter((it) => it.kind === 'group' || !it.line.replaced);
+    const bits = items.map((it) => (it.kind === 'group' ? it.group.label : it.line.answer ? `${it.line.label}: ${it.line.answer}` : it.line.label));
     return (bits.length > 3 ? [...bits.slice(0, 2), fillWords(L.more, { count: bits.length - 2 })] : bits).join(' · ');
   };
 
