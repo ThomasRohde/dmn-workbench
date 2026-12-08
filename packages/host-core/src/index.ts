@@ -13,4 +13,4 @@ export { buildOptionsOf, createWizardBuilder, isWizardScript, type BuildOptions,
 export { previewCopy, previewInfo, type PreviewInfo } from './wizard-preview';
 export { startWorkbench, openWithSystem, PREVIEW_SANDBOX, ASSISTANT_KINDS, type AssistantKind, type AssistantPort, type Workbench, type WorkbenchOptions } from './server';
 export { startDevServer, type DevOptions } from './dev';
-export { MAX_VIEW_BYTES, mergeView, parseView, readView, viewScript, writeView, type ViewStore } from './view-store';
+export { MAX_VIEW_BYTES, mergeView, parseView, readView, replaceWith, viewScript, writeView, type ViewStore } from './view-store';

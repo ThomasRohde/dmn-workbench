@@ -145,8 +145,8 @@ export async function neutralChecks({ browser, startServer, samples, port, check
         && (await page.evaluate(() => window.__workbench.getState().filePath)) === 'examples/workload-placement.dmn', JSON.stringify(waiting).slice(0, 300));
       await page.click('.proposal button:text-is("Accept")');
       await page.waitForSelector('.proposal', { state: 'detached' });
+      // no wait here: the page sends its state (with the unsaved change of Accept) before it answers
       const unsaved = await action('create_model', { path: 'examples/third.dmn', open: true });
-      await page.waitForTimeout(300);
       const kept = await page.evaluate(() => { const s = window.__workbench.getState(); return [s.filePath, s.model.drgElements.map(e => e.name).join()]; });
       const unsavedNow = (await action('get_model_summary')).result?.unsavedChanges;
       check(`${kind}: create_model with unsaved changes makes the file, keeps the changes, and says what to do`,
