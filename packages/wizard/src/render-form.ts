@@ -155,7 +155,8 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
 
   // navigation: the step bar above the card (steps), the outline at the left (outline), or neither (none).
   // Without a style, a long form has the outline. "Step 2 of 3" (progress) can be left out.
-  // Only the card layout has the step bar or the outline in the page.
+  // Only the card layout has the step bar or the outline in the page. In the document layout, none takes away
+  // the lines of the steps to come.
   const navStyle = s?.navigation?.style ?? (steps.length > LONG_FORM_STEPS ? 'outline' : 'steps');
   const stepBar = (current: number) => (navStyle === 'steps' && layout === 'card' ? stepper(current) : null);
   const showProgress = s?.navigation?.progress !== 'none';
@@ -215,10 +216,11 @@ export function renderForm(root: HTMLElement, wizard: FormWizard, options: FormP
   /**
    * The document layout: every step in the page, one below the other, then the result. A step that is done is one
    * line with what was entered, and a click goes back to it. The step where the user is holds the card.
+   * With `navigation.style: none`, the steps to come (and the result) have no line: the page ends with the card.
    */
   const documentPage = (current: number, card: HTMLElement) => {
     const here = (page: string) => h('li', { class: 'wz-doc-step is-now wz-doc-here', 'data-page': page }, card);
-    const later = (page: string, label: string) => h('li', { class: 'wz-doc-step is-later', 'data-page': page }, h('div', { class: 'wz-row wz-doc-row' }, rowMark(false), rowText(label)));
+    const later = (page: string, label: string) => (navStyle === 'none' ? null : h('li', { class: 'wz-doc-step is-later', 'data-page': page }, h('div', { class: 'wz-row wz-doc-row' }, rowMark(false), rowText(label))));
     return h(
       'ol',
       { class: 'wz-doc wz-doc-steps' },

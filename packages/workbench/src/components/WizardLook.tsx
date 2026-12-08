@@ -1,13 +1,14 @@
 /**
- * The Look tab of the Wizard view: the keys of `look` as controls. Each change writes the key into the
- * sidecar text (a value that is the default removes the key), and the preview shows it a moment later,
- * with the answers it had. The text stays the one place of truth: undo, save and the check work as for a
- * change that is typed.
+ * The Look tab of the Wizard view: the keys of `look` as controls, and the other keys of the page: the steps or
+ * the route (`navigation.style`, `navigation.progress`), the language of the built-in words (`language`) and the
+ * Print button (`export.explicitActions`). Each change writes the key into the sidecar text (a value that is the
+ * default removes the key), and the preview shows it a moment later, with the answers it had. The text stays the
+ * one place of truth: undo, save and the check work as for a change that is typed.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { accentProblem, contrast, parseHex } from '@dmn-workbench/wizard';
+import { LONG_FORM_STEPS, accentProblem, contrast, languageOf, parseHex } from '@dmn-workbench/wizard';
 import { looseData } from '../wizard/complete';
-import { lookProblem, lookValue, setLook } from '../wizard/look-edit';
+import { hasPrint, keyValue, lookProblem, lookValue, setKey, setLook, setPrint } from '../wizard/look-edit';
 
 type Option = [value: string, label: string];
 
@@ -22,6 +23,28 @@ const HELP_PLACES: Option[] = [['inline', 'In the page'], ['tips', 'In tips'], [
 const DENSITIES: Option[] = [['comfortable', 'Comfortable'], ['compact', 'Compact']];
 const MODES: Option[] = [['light', 'Light'], ['dark', 'Dark'], ['auto', 'As the system']];
 const SURFACES: Option[] = [['sand', 'Sand'], ['white', 'White']];
+const LANGUAGE_NAMES: Option[] = [['en', 'English'], ['da', 'Dansk'], ['sv', 'Svenska'], ['nb', 'Norsk'], ['de', 'Deutsch']];
+const PRINT: Option[] = [['off', 'No'], ['on', 'Yes']];
+// navigation.style: what each layout can do with it
+const FORM_STYLES: Option[] = [['steps', 'A bar above'], ['outline', 'At the left'], ['none', 'None']];
+const FORM_STYLE_NOTE: Record<string, string> = {
+  steps: 'The names of the steps in a bar above the card.',
+  outline: 'The steps at the left, with what was entered. On a narrow screen, they are behind a button above the card.',
+  none: 'No bar and no list at the left. "Your answers so far" is under the card.',
+};
+const BUTTON_STYLES: Option[] = [['button', 'Behind a button'], ['none', 'None']];
+const DOCUMENT_STYLES: Option[] = [['page', 'All steps'], ['none', 'Up to this step']];
+const GUIDED_STYLES: Option[] = [['outline', 'At the left'], ['none', 'None']];
+const FOCUS_GUIDED_STYLES: Option[] = [['outline', 'Behind a button'], ['none', 'None']];
+// navigation.progress: the text above the title
+const FORM_PROGRESS: Option[] = [['steps', 'Step 2 of 5'], ['none', 'None']];
+const GUIDED_PROGRESS: Option[] = [['parts', 'Part'], ['answers', 'Answers so far'], ['model', 'Questions left'], ['none', 'None']];
+const GUIDED_PROGRESS_NOTE: Record<string, string> = {
+  parts: 'The part and the design, for example "Designs · File export (c1)".',
+  answers: 'The number of answers so far, for example "3 answers so far".',
+  model: 'The questions that the model expects to ask, for example "About 9 questions left". The intake decision must return progress.remaining. Without it, the text is the part.',
+  none: 'No text above the question.',
+};
 const DEFAULT_ACCENT = '#0077A4';
 const DEFAULT_CORNERS = 8;
 
@@ -45,23 +68,65 @@ function Choice({ id, label, options, value, onPick, disabled, note }: { id: str
   );
 }
 
-export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mode: 'guided' | 'form'; readOnly: boolean; onEdit: (next: string, label: string, key: string) => void }) {
+export function WizardLook({ text, mode, formSteps, readOnly, onEdit }: { text: string; mode: 'guided' | 'form'; formSteps?: number | null; readOnly: boolean; onEdit: (next: string, label: string, key: string) => void }) {
   const data = looseData(text);
   const problem = lookProblem(text);
   const get = (...path: string[]) => lookValue(data, path);
   const off = readOnly || !!problem;
-  const set = (path: string[], value: unknown, label: string) => {
+  const write = (change: (t: string) => string, label: string, key: string) => {
     if (off) return;
     try {
-      const next = setLook(text, path, value);
-      if (next !== text) onEdit(next, `Look: ${label}`, `look-${path.join('.')}`);
+      const next = change(text);
+      if (next !== text) onEdit(next, `Look: ${label}`, key);
     } catch { /* lookProblem says why */ }
   };
+  const set = (path: string[], value: unknown, label: string) => write(t => setLook(t, path, value), label, `look-${path.join('.')}`);
+  /** A key at the top of the sidecar, for example `navigation.style` or `language`. */
+  const setTop = (path: string[], value: unknown, label: string) => write(t => setKey(t, path, value), label, path.join('.'));
   /** The first option is the default: choosing it removes the key. */
   const pick = (path: string[], options: Option[], label: string) => (v: string) => set(path, v === options[0][0] ? undefined : v, label);
 
   const layout = textOf(get('layout')) || undefined;
   const help = textOf(get('help')) || undefined;
+  const shownLayout = layout === 'conversation' && mode === 'form' ? 'card' : layout ?? 'card';
+
+  // navigation: the steps of a form, or the route of a guided wizard. What a style does depends on the layout.
+  const style = textOf(keyValue(data, ['navigation', 'style'])) || undefined;
+  const progress = textOf(keyValue(data, ['navigation', 'progress'])) || undefined;
+  const setStyle = (v: string | undefined) => setTop(['navigation', 'style'], v, 'steps');
+  const styleRow = (() => {
+    const label = mode === 'form' ? 'Steps' : 'Route outline';
+    if (mode === 'form' && shownLayout === 'card') {
+      // a long form has the outline by default
+      const fallback = (formSteps ?? 0) > LONG_FORM_STEPS ? 'outline' : 'steps';
+      const current = style ?? fallback;
+      return { label, options: FORM_STYLES, value: current, onPick: (v: string) => setStyle(v === fallback ? undefined : v), note: FORM_STYLE_NOTE[current] ?? `"${current}" is not a style.` };
+    }
+    if (shownLayout === 'focus') {
+      const options = mode === 'form' ? BUTTON_STYLES : FOCUS_GUIDED_STYLES;
+      const current = style === 'none' ? 'none' : options[0][0];
+      return { label, options, value: current, onPick: (v: string) => (v === 'none' ? setStyle('none') : style === 'none' ? setStyle(undefined) : undefined), note: current === 'none' ? 'No button for the route in the header.' : mode === 'form' ? 'The steps are behind a button in the header.' : 'The route is behind a button in the header.' };
+    }
+    if (mode === 'form' && shownLayout === 'document') {
+      const current = style === 'none' ? 'none' : 'page';
+      return { label, options: DOCUMENT_STYLES, value: current, onPick: (v: string) => setStyle(v === 'none' ? 'none' : undefined), note: current === 'none' ? 'The page shows the steps that are done and the step that is open. The steps to come are not shown.' : 'The steps to come are a line each, under the card.' };
+    }
+    if (mode === 'guided' && shownLayout === 'card') {
+      const current = style ?? 'outline';
+      return { label, options: GUIDED_STYLES, value: current, onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), note: current === 'none' ? 'No route outline. The question is in one column.' : 'The route at the left, with the answers so far.' };
+    }
+    // guided: the document layout and the conversation layout have no outline to show or hide
+    const why = shownLayout === 'document' ? 'The document layout shows the route in the page.' : 'The chat layout shows the answers as a log.';
+    return { label, options: GUIDED_STYLES, value: style ?? 'outline', onPick: (v: string) => setStyle(v === 'outline' ? undefined : v), disabled: (v: string) => (v === 'none' ? why : null), note: style === 'none' ? `${why} "None" has no effect here.` : why };
+  })();
+  const progressOptions = mode === 'form' ? FORM_PROGRESS : GUIDED_PROGRESS;
+  const progressNote = mode === 'form' ? (progress === 'none' ? 'The title of the step has no "Step 2 of 5".' : null) : GUIDED_PROGRESS_NOTE[progress ?? 'parts'] ?? `"${progress}" is not a progress text.`;
+
+  // language: the built-in words. "da-DK" counts as "da", and "no" as "nb".
+  const languageRaw = keyValue(data, ['language']);
+  const language = typeof languageRaw === 'string' ? languageOf({ language: languageRaw } as never) : 'en';
+  const languageNote = typeof languageRaw === 'string' && language === 'en' && !/^en\b/i.test(languageRaw.trim()) ? `"${languageRaw}" has no word list: the words are English.` : 'The buttons, the headings and the hints. Your own texts in the sidecar do not change.';
+  const print = hasPrint(data) ? 'on' : 'off';
 
   // The colour and the font are typed: the text field keeps what is typed, and only a value that can be used goes into the sidecar.
   const accent = textOf(get('theme', 'accent'));
@@ -111,7 +176,7 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
 
   return (
     <div class="wl" data-look-panel>
-      <p class="muted small">The look of the wizard. Each change goes into <code>look</code> in the sidecar, and the preview shows it. A value that is the default is not written.</p>
+      <p class="muted small">The look of the wizard. Each change goes into the sidecar, and the preview shows it. A value that is the default is not written.</p>
       {readOnly && <p class="banner warn" role="status">The sidecar is read-only in this host.</p>}
       {problem && !readOnly && <p class="banner warn" role="status">{problem}</p>}
       <fieldset class="wl-group" disabled={off}>
@@ -127,6 +192,12 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
           note={help === 'panel' && (mode === 'form' || (layout && layout !== 'card')) ? 'The help panel is not used here: the help is in the page.' : help === 'tips' ? 'The longer help goes into the "?" tips.' : null}
         />
         <Choice id="density" label="Density" options={DENSITIES} value={textOf(get('density')) || undefined} onPick={pick(['density'], DENSITIES, 'density')} />
+        <Choice id="language" label="Language of the built-in words" options={LANGUAGE_NAMES} value={language} onPick={v => setTop(['language'], v === 'en' ? undefined : v, 'language')} note={languageNote} />
+      </fieldset>
+      <fieldset class="wl-group" disabled={off}>
+        <legend class="wl-title">Navigation</legend>
+        <Choice id="nav-style" {...styleRow} />
+        <Choice id="nav-progress" label={mode === 'form' ? 'Step number' : 'Text above the question'} options={progressOptions} value={progress} onPick={v => setTop(['navigation', 'progress'], v === progressOptions[0][0] ? undefined : v, 'progress')} note={progressNote} />
       </fieldset>
       <fieldset class="wl-group" disabled={off}>
         <legend class="wl-title">Theme</legend>
@@ -169,6 +240,10 @@ export function WizardLook({ text, mode, readOnly, onEdit }: { text: string; mod
           <label class="wl-label" for="wl-logo-alt">What the logo says</label>
           <input id="wl-logo-alt" class="input" value={altDraft} placeholder="For example the name of the company" disabled={!logoFile} onInput={e => setAltDraft((e.target as HTMLInputElement).value)} onChange={e => writeAlt((e.target as HTMLInputElement).value)} />
         </div>
+      </fieldset>
+      <fieldset class="wl-group" disabled={off}>
+        <legend class="wl-title">Result page</legend>
+        <Choice id="print" label="Print button" options={PRINT} value={print} onPick={v => write(t => setPrint(t, v === 'on'), 'Print button', 'export.print')} note="Copy and Download are always on the result page." />
       </fieldset>
     </div>
   );

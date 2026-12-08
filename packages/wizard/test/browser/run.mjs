@@ -298,6 +298,8 @@ const conversationChecksUrl = await build(
 );
 const focusFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'focus' }) }, 'form-focus.html');
 const documentFormUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }) }, 'form-document.html');
+// the document layout with navigation.style none: no lines for the steps to come
+const documentFormNoneUrl = await build({ sidecarPath: themeOf('loan-pre-approval.wizard.yaml', { layout: 'document' }, (d) => (d.navigation = { style: 'none' })) }, 'form-document-none.html');
 
 const globalRoot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(resolve(globalRoot, 'x.js'))('playwright');
@@ -2006,6 +2008,20 @@ try {
       await done.click();
       assert.equal(await p.locator('.wz-doc-step[data-page="0"].wz-doc-here .wz-step').count(), 1);
       assert.equal(await p.locator('.wz-doc-step.is-done').count(), 0);
+    });
+    await p.goto(documentFormNoneUrl);
+    await step('layout document with navigation.style none: the page has no lines for the steps to come', async () => {
+      await p.locator('[data-action="start"]').click();
+      assert.equal(await p.locator('.wz-doc-steps > .wz-doc-here .wz-step').count(), 1);
+      assert.equal(await p.locator('.wz-doc-step.is-later').count(), 0, 'no next step and no result line');
+      await p.locator('.wz-input').nth(0).fill('180000');
+      await p.locator('.wz-input').nth(1).fill('0.041');
+      await p.locator('.wz-input').nth(2).fill('240');
+      await p.locator('[data-action="next"]').click();
+      await p.locator('.wz-doc-step.is-done[data-page="0"]').waitFor();
+      assert.equal(await p.locator('.wz-doc-step[data-page="1"].wz-doc-here .wz-step').count(), 1);
+      assert.equal(await p.locator('.wz-doc-step.is-later').count(), 0);
+      assert.equal(await p.locator('.wz-stepper, .wz-route, .wz-sofar').count(), 0);
     });
     await ctx.close();
   }

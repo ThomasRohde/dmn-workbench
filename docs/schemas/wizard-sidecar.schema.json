@@ -758,7 +758,7 @@
           "type": "object",
           "properties": {
             "style": {
-              "description": "steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither. Default: steps, and outline for a form with more than 5 steps.",
+              "description": "steps: the step bar above each step. outline: the steps at the left, with what was entered and the sections of the page. none: neither; in the document layout, none takes away the lines of the steps to come. Default: steps, and outline for a form with more than 5 steps.",
               "enum": [
                 "steps",
                 "outline",
