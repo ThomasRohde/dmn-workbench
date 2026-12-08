@@ -6,6 +6,14 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **"Show it" in a narrow Wizard view.** When the preview and the sidecar take turns (a narrow view), a key of
+  another page (from the cursor of the sidecar, or from `select {sidecarPath}` of the assistant) gave its note
+  with *Show it* in the hidden preview. Now the note is in the pane on the screen. *Show it* (and "Show in the
+  preview" of the right-click menu) shows the preview first and then goes to the place. The cursor on a key of
+  the page that the preview shows no longer gives the wrong note about a condition (showIf) there.
+
 ## [1.14.0] - 2026-12-08
 
 ### Added
