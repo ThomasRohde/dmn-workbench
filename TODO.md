@@ -134,7 +134,18 @@ Gaps of phases 1 to 4, closed after 1.10.0:
    (`docs/schemas/wizard-sidecar.schema.json`, made from `packages/workbench/src/wizard/schema.ts`; a test
    keeps it up to date and checks every sidecar of the repository against it).
 
-Later phase: 5 the basic contract, typed answers in guided mode, hub, conversation.
+Phase 5, guided wizards for any model (for version 1.11.0):
+
+1. Done: `model.contract: basic`. The intake decision returns only `action`, `question` (`key`, the loop
+   `item`, `optionIds`), `modelVersion`, and optional `progress` and `reason`. `setMapValue` writes an
+   answer by loop item, `{item}` and `itemLabels` name it, `formalDecision` is optional, only
+   `presentation.title` is necessary (the other texts come from the built-in words), `why`, `source` and
+   `help` of a question are optional. Example: `travel-claim`. Not done: the record and the outline do
+   not show a loop item that has no answer yet.
+2. Typed answers in guided mode (`control: number | date | text | yesno`).
+3. Hub for a loop (`navigation.parts[].repeat.display: hub`): warn before a changed answer removes the
+   later answers.
+4. `look.layout: conversation`.
 
 **Wizards in SharePoint** (7 December 2026): a team at work runs a wizard in a SharePoint Online web
 part and sent seven requests. One small pull request for each. All seven are in version 1.6.0.

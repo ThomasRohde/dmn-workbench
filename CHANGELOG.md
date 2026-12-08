@@ -8,12 +8,25 @@ The form follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **Guided wizards for any model**: the new key `model.contract: basic`. The intake decision returns only
+  `action`, `question` and `modelVersion` (and, if it wants, `progress` and a `reason` code for the
+  result page). It needs no designs, checks, `validation` or `placementApproval`. A question that the
+  model asks for each item of a list (for example each cost of a trip) gets the item in `question.item`:
+  the title shows it with `{item}`, `itemLabels` gives its label, and the binding `setMapValue` writes the
+  answer into a map by item. The new example `travel-claim` shows it. The check explains the keys and
+  bindings that belong to the other contract (`review`, the default).
 - **JSON Schema of the sidecar**: `docs/schemas/wizard-sidecar.schema.json`, also on the web page at
   `https://thomasrohde.github.io/dmn-workbench/schemas/wizard-sidecar.schema.json`. An editor with a YAML
   extension (for example VS Code with the YAML extension of Red Hat) gives completion, help on hover and
   marks wrong values for both modes. "Create sidecar" puts the line
   `# yaml-language-server: $schema=…` at the top of a new sidecar. The workbench makes the schema from the
   same description of the format as its own completion, and a test keeps the file up to date.
+
+### Changed
+
+- A guided sidecar needs only `presentation.title`. The other texts (`intro`, `disclaimer`, `whyTitle`,
+  `sourceLabel`, `conditionsTitle`, `helpDisclosure`, `back`, `restart`) are optional: the defaults come
+  from the language of the wizard. `why`, `source` and `help` of a question are optional too.
 
 ### Fixed
 

@@ -791,6 +791,13 @@
           "description": "Which model this guide is for, and which decisions it uses.",
           "type": "object",
           "properties": {
+            "contract": {
+              "description": "What the intake decision returns. review (default): designs and checks, with validation and approval fields. basic: only action, question and modelVersion, for any model.",
+              "enum": [
+                "review",
+                "basic"
+              ]
+            },
             "file": {
               "description": "The file name of the DMN model, without a folder.",
               "type": "string"
@@ -814,7 +821,7 @@
               "type": "string"
             },
             "formalDecision": {
-              "description": "The decision for the formal review that comes after the guide. Not the intake decision.",
+              "description": "The decision for the formal review that comes after the guide. Not the intake decision. Needed with the contract review.",
               "type": "string"
             },
             "formalInputs": {
@@ -831,12 +838,11 @@
             "specification",
             "version",
             "intakeDecision",
-            "intakeInput",
-            "formalDecision"
+            "intakeInput"
           ]
         },
         "presentation": {
-          "description": "The words at the top of the guide and on its fixed parts. All nine texts are needed.",
+          "description": "The words at the top of the guide and on its fixed parts. Only the title is needed: the other words come from the language of the wizard.",
           "type": "object",
           "properties": {
             "title": {
@@ -852,40 +858,32 @@
               "type": "string"
             },
             "helpDisclosure": {
-              "description": "The words on the closed \"details\" part, for example Details and evidence.",
+              "description": "The words on the closed \"details\" part. Default: More help.",
               "type": "string"
             },
             "whyTitle": {
-              "description": "The heading above the reason for a question, for example Why we ask.",
+              "description": "The heading above the reason for a question. Default: Why we ask.",
               "type": "string"
             },
             "sourceLabel": {
-              "description": "The word before a reference, for example Reference.",
+              "description": "The word before a reference. Default: Source.",
               "type": "string"
             },
             "conditionsTitle": {
-              "description": "The heading above the conditions, for example Before you answer.",
+              "description": "The heading above the conditions. Default: Before you answer.",
               "type": "string"
             },
             "back": {
-              "description": "The word on the Back button.",
+              "description": "The word on the Back button. Default: Back.",
               "type": "string"
             },
             "restart": {
-              "description": "The words on the Start again button.",
+              "description": "The words on the Start again button. Default: Start again.",
               "type": "string"
             }
           },
           "required": [
-            "title",
-            "intro",
-            "disclaimer",
-            "helpDisclosure",
-            "whyTitle",
-            "sourceLabel",
-            "conditionsTitle",
-            "back",
-            "restart"
+            "title"
           ]
         },
         "replay": {
@@ -893,7 +891,7 @@
           "type": "object",
           "properties": {
             "initial": {
-              "description": "The value that the intake input starts with. It must include \"candidates: []\". Keys are plain field names.",
+              "description": "The value that the intake input starts with. With the contract review it must include \"candidates: []\". Keys are plain field names.",
               "type": "object",
               "additionalProperties": {
                 "description": "A start value."
@@ -916,7 +914,7 @@
                 "type": "string"
               },
               "title": {
-                "description": "The question, as the user reads it. {design} and {check} become the labels of the design and the check that the question is about.",
+                "description": "The question, as the user reads it. With the contract review, {design} and {check} become the labels of the design and the check that the question is about. With the contract basic, {item} becomes the label of the loop item.",
                 "type": "string"
               },
               "control": {
@@ -931,10 +929,11 @@
                 "type": "object",
                 "properties": {
                   "op": {
-                    "description": "set: write the answer to a field. setConstant: write a fixed value. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID.",
+                    "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
                     "enum": [
                       "set",
                       "setConstant",
+                      "setMapValue",
                       "addCandidate",
                       "setCandidate",
                       "setCandidateMapValue"
@@ -965,8 +964,9 @@
                     }
                   },
                   "keyFrom": {
-                    "description": "For setCandidateMapValue: always question.gateId.",
+                    "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
                     "enum": [
+                      "question.item",
                       "question.gateId"
                     ]
                   }
@@ -1167,10 +1167,11 @@
                           "type": "object",
                           "properties": {
                             "op": {
-                              "description": "set: write the answer to a field. setConstant: write a fixed value. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID.",
+                              "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
                               "enum": [
                                 "set",
                                 "setConstant",
+                                "setMapValue",
                                 "addCandidate",
                                 "setCandidate",
                                 "setCandidateMapValue"
@@ -1201,8 +1202,9 @@
                               }
                             },
                             "keyFrom": {
-                              "description": "For setCandidateMapValue: always question.gateId.",
+                              "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
                               "enum": [
+                                "question.item",
                                 "question.gateId"
                               ]
                             }
@@ -1226,8 +1228,9 @@
                 ]
               },
               "labelsFrom": {
-                "description": "Where the labels of the model options come from. Needed with choicesFrom.",
+                "description": "Where the labels of the model options come from. Needed with choicesFrom. itemLabels is for the contract basic; the others are for the contract review.",
                 "enum": [
+                  "itemLabels",
                   "candidateKinds",
                   "gateLabels",
                   "candidates"
@@ -1347,10 +1350,11 @@
                           "type": "object",
                           "properties": {
                             "op": {
-                              "description": "set: write the answer to a field. setConstant: write a fixed value. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID.",
+                              "description": "set: write the answer to a field. setConstant: write a fixed value. setMapValue (contract basic): write to a map, by the loop item of the question. addCandidate: add a design. setCandidate: write to the current design. setCandidateMapValue: write to a map of the current design, by check ID. The last three are for the contract review.",
                               "enum": [
                                 "set",
                                 "setConstant",
+                                "setMapValue",
                                 "addCandidate",
                                 "setCandidate",
                                 "setCandidateMapValue"
@@ -1381,8 +1385,9 @@
                               }
                             },
                             "keyFrom": {
-                              "description": "For setCandidateMapValue: always question.gateId.",
+                              "description": "For setMapValue: always question.item. For setCandidateMapValue: always question.gateId.",
                               "enum": [
+                                "question.item",
                                 "question.gateId"
                               ]
                             }
@@ -1468,11 +1473,16 @@
               "stage",
               "title",
               "control",
-              "bind",
-              "why",
-              "source",
-              "help"
+              "bind"
             ]
+          }
+        },
+        "itemLabels": {
+          "description": "Contract basic: a label for each loop item (question.item) and each option of the model, by ID.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "The label for this item.",
+            "type": "string"
           }
         },
         "candidateKinds": {

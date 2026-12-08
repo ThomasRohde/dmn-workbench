@@ -70,7 +70,7 @@ describe('shape problems, each with a path and a plain message', () => {
     ['wrong specification', (d) => (d.model.specification = 'DMN 1.3'), 'model.specification', /OMG DMN 1\.6/],
     ['model.file with a folder', (d) => (d.model.file = 'models/x.dmn'), 'model.file', /file name only/],
     ['same intake and formal decision', (d) => (d.model.formalDecision = 'reportIntake'), 'model.formalDecision', /different decision/],
-    ['missing presentation text', (d) => delete d.presentation.whyTitle, 'presentation.whyTitle', /missing/],
+    ['missing presentation title', (d) => delete d.presentation.title, 'presentation.title', /missing/],
     ['empty presentation text', (d) => (d.presentation.back = ' '), 'presentation.back', /empty/],
     ['replay.initial without candidates', (d) => (d.replay.initial = {}), 'replay.initial.candidates', /candidates: \[\]/],
     ['no questions', (d) => (d.questions = {}), 'questions', /at least one question/],

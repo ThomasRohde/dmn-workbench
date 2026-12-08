@@ -493,7 +493,7 @@ computer.
 `labels` is a map of texts. It replaces the built-in words of the wizard, for example `confirm`, `back`, `restart`, `copy`, `download`, `print`, `yes` and `no`.
 The keys are the keys of `DEFAULT_LABELS` in `packages/wizard/src/types.ts`. A key that is not in that list is not used.
 
-For `back`, `restart`, `next`, `showResult` and `start`, a text in `labels` wins over the text in `presentation`.
+For `back`, `restart`, `next`, `showResult` and `start` (and in guided mode `helpDisclosure`, `whyTitle`, `sourceLabel` and `conditionsTitle`), a text in `labels` wins over the text in `presentation`.
 
 In guided mode a heading or a note can be an empty text: `noChecks: ''`. The page then leaves that line out.
 This works for `noChecks`, `noAnswers`, `noPreferred`, `kept`, `selectHint`, `proposedNote`, `nextStep`, `reasons`, `openItems`, `designs`, `answers` and `findings`.
@@ -536,7 +536,60 @@ The action `ASK` means: ask the question in `question`. Each other action is a t
 
 The sidecar says how each question looks, where each answer goes, and what each result says.
 
-A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`, with the model `example-report-delivery.dmn`. It uses each key of this section.
+Two full examples are in `packages/wizard/examples/`:
+
+- `travel-claim.wizard.yaml`, with the model `travel-claim.dmn`: a short guide with the contract `basic`. Start from this one for a new model.
+- `example-report-delivery.wizard.yaml`, with the model `example-report-delivery.dmn`: the contract `review` with designs and checks. It uses each key of this section.
+
+### The contract: what the intake decision returns
+
+`model.contract` says which fields the intake decision returns. There are two contracts.
+
+| Contract | For | The intake decision returns |
+|---|---|---|
+| `basic` | Any model that asks questions one at a time, also in a loop. | `action`, `question` and `modelVersion`. Optional: `progress` and `reason`. |
+| `review` (default) | A review of designs against checks, such as the report delivery example. | The fields of `basic`, and also `validation`, `placementApproval`, `candidateFindings`, `provisionalCandidateIds`, `basis`, `preferredCandidateId` and `comparisonLenses`. |
+
+With the contract `basic` the result of the intake decision has these fields:
+
+| Field | Necessary | What it is |
+|---|---|---|
+| `action` | Yes | `ASK`, or a terminal action: a key of `results`. |
+| `question` | With `ASK` | A context: `key` (a key of `questions`), `item` (optional: the loop item, see below) and `optionIds` (optional: the options of the model). `null` for a terminal action. |
+| `modelVersion` | Yes | Text. It must be equal to `model.version`. |
+| `progress` | No | `{remaining: 3}`: the questions still to ask. See [navigation](#navigation). |
+| `reason` | No | A code of `results.reasons`. The result page and the record show its text as "Why this result". |
+
+`question.item` is the loop item: the thing that the question is about, for example one cost of a trip. A question that the model asks for each item writes its answer into a map with the binding `setMapValue`, by item. The title shows the item with `{item}`, and `itemLabels` gives each item a label:
+
+```yaml
+model:
+  contract: basic
+  ...
+itemLabels:
+  hotel: Hotel
+  meals: Meals
+questions:
+  receipt:
+    stage: Receipts
+    title: Do you have a receipt for {item}?
+    mapLabel: '{item}'
+    control: single
+    bind: {op: setMapValue, field: receipts, keyFrom: question.item}
+    choices:
+      'yes': {label: 'Yes', value: true}
+      'no': {label: 'No', value: false}
+```
+
+After two answers the intake input is `{receipts: {hotel: true, meals: false}}`. The FEEL of the model finds the next item with `get value(receipts, item) = null`.
+
+With the contract `basic`:
+
+- `question.candidateId` and `question.gateId` stop the wizard with an error that names `question.item`.
+- `formalDecision` is optional, and `replay.initial` can be empty (`{}`).
+- The keys of the review (`candidateKinds`, `gateLabels`, `gateGuidance`, `recoveryGuidance`, and `helpByGate`, `displayContext` and `comparisonGuidance` on a question) give a warning: they are not used.
+- The bindings of designs (`addCandidate`, `setCandidate`, `setCandidateMapValue`) are errors. `setMapValue` with the contract `review` is an error too.
+- The record has no "Approval" line and no designs. The Submit message sends the fields of `basic` only.
 
 ### Top-level keys
 
@@ -546,11 +599,12 @@ A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`
 | `mode` | No | `guided`. Not necessary when `model.intakeDecision` is present. |
 | `contentVersion` | No | Text. The version of the wording. The record shows it as "Guidance version". |
 | `model` | Yes | Names the model and its decisions. |
-| `presentation` | Yes | The fixed texts of the page. |
+| `presentation` | Yes | The fixed texts of the page. Only `title` is necessary. |
 | `replay` | Yes | The start value of the answers. |
 | `questions` | Yes | The questions, by question key. At least one. |
 | `results` | Yes | The results, by terminal action. At least one. |
-| `candidateKinds` | No | A map from a design kind id to its label. |
+| `itemLabels` | No | Contract `basic`: a map from a loop item (or an option of the model) to its label. |
+| `candidateKinds` | No | Contract `review`: a map from a design kind id to its label. |
 | `gateLabels` | No | A map from a check id to its label. |
 | `gateGuidance` | No | The guidance for each check. |
 | `recoveryGuidance` | Sometimes | Shared text for checks with `recovery: true`. Necessary when a check uses `recovery: true`. |
@@ -568,12 +622,13 @@ A full example is `packages/wizard/examples/example-report-delivery.wizard.yaml`
 
 | Key | Necessary | What it does |
 |---|---|---|
+| `contract` | No | `review` (default) or `basic`. See [The contract](#the-contract-what-the-intake-decision-returns). |
 | `file` | Yes | The file name of the DMN model, without a folder. |
 | `specification` | Yes | Must be the text `OMG DMN 1.6`. The check gives a warning when the DMN file has another version. |
 | `version` | Yes | Text. It must be equal to the `modelVersion` that the intake decision returns. |
 | `intakeDecision` | Yes | The name of the intake decision. It must be a literal FEEL expression with exactly one input. |
 | `intakeInput` | Yes | The name of that one input. It must be a plain name. |
-| `formalDecision` | Yes | The name of another decision of the model. It must not be the intake decision. The wizard does not evaluate it. |
+| `formalDecision` | With `review` | The name of another decision of the model. It must not be the intake decision. The wizard does not evaluate it. |
 | `formalInputs` | No | A list of input names. A name that the formal decision does not use gives a warning. |
 
 A plain name starts with a letter and has only letters, digits and underscores.
@@ -581,14 +636,27 @@ The names `constructor`, `prototype` and `__proto__` are not allowed.
 
 ### presentation
 
-These nine texts are necessary: `title`, `intro`, `disclaimer`, `helpDisclosure`, `whyTitle`, `sourceLabel`, `conditionsTitle`, `back` and `restart`.
+Only `title` is necessary. The other texts are optional:
+
+| Key | Default |
+|---|---|
+| `intro` | No text below the title. |
+| `disclaimer` | No note. |
+| `helpDisclosure` | "More help", in the language of the wizard. |
+| `whyTitle` | "Why we ask". |
+| `sourceLabel` | "Source". |
+| `conditionsTitle` | "Before you answer". |
+| `back` | "Back". |
+| `restart` | "Start again". |
+
+The defaults come from the [language](#language) of the wizard (Danish, Swedish, Norwegian and German have their own words). A text in `presentation` wins over the default. A word in [labels](#labels) wins over both, as for all built-in words: `labels: {back: Previous}` changes the Back button also when `presentation.back` is there.
 Other keys in `presentation` are accepted and not used.
 
 ### replay
 
 | Key | What it does |
 |---|---|
-| `initial` | Necessary. A map: the value of the intake input before the first answer. It must include `candidates: []`. Each key must be a plain name. |
+| `initial` | Necessary. A map: the value of the intake input before the first answer. With the contract `review` it must include `candidates: []`. With `basic` it can be empty: `initial: {}`. Each key must be a plain name. |
 
 Other keys in `replay` are accepted and not used.
 The check evaluates the intake decision with `initial` and checks that the first question fits the sidecar. A first question that does not fit is an error.
@@ -602,16 +670,16 @@ Then the check walks the routes: it gives each option of a question as the answe
 | Key | Necessary | What it does |
 |---|---|---|
 | `stage` | Yes | Text: the stage that the question belongs to. Each stage is a part of the [route outline](#the-route-outline). |
-| `title` | Yes | The question text. It can name the design and the check: see [Names in a question text](#names-in-a-question-text). |
-| `why` | Yes | A map with two necessary texts: `matters` and `strategy`. |
-| `source` | Yes | Text: the reference for the question. |
-| `help` | Yes | The help text. |
+| `title` | Yes | The question text. It can name the design, the check or the loop item: see [Names in a question text](#names-in-a-question-text). |
+| `why` | No | A map with two necessary texts: `matters` and `strategy`. The page shows them under `presentation.whyTitle`. |
+| `source` | No | Text: the reference for the question. |
+| `help` | No | The help text. |
 | `tip` | No | A ["?" tip](#-tips) next to the title. It can have `{design}` and `{check}`, as the title can. |
 | `control` | Yes | `single` or `multiple-or-exclusive`. |
 | `bind` | Yes | Where the answer goes. See [Bindings](#bindings). |
 | `choices` | See below | A map from an option id to a choice. These are fixed options. |
 | `choicesFrom` | See below | Must be `question.optionIds`: the model gives the options. |
-| `labelsFrom` | With `choicesFrom` | Where the labels of the model options come from: `candidateKinds`, `gateLabels` or `candidates`. |
+| `labelsFrom` | With `choicesFrom` | Where the labels of the model options come from. Contract `basic`: `itemLabels`. Contract `review`: `candidateKinds`, `gateLabels` or `candidates`. |
 | `extraChoices` | No | More fixed options. They come after the options of the model. |
 | `display` | No | How the options show: `list` (default), `cards`, `tiles`, `chips`, `segments` or `dropdown`. See [How choices show](#how-choices-show-display-and-icon). |
 | `guidance` | No | A map with `consider` (a list of texts) and `example` (a text). |
@@ -623,12 +691,15 @@ Then the check walks the routes: it gives each option of a question as the answe
 
 #### Names in a question text
 
-`title`, `mapLabel` and `tip` can have two placeholders. The page fills them in for the question on the page:
+`title`, `mapLabel` and `tip` can have placeholders. The page fills them in for the question on the page:
 
-| Placeholder | Becomes |
-|---|---|
-| `{design}` | The label of the design that the question is about, for example "File export (c1)". |
-| `{check}` | The label of the check that the question is about (from `gateLabels`), for example "Delivery window". |
+| Placeholder | Contract | Becomes |
+|---|---|---|
+| `{item}` | `basic` | The label of the loop item (`question.item`, label from `itemLabels`), for example "Hotel". |
+| `{design}` | `review` | The label of the design that the question is about, for example "File export (c1)". |
+| `{check}` | `review` | The label of the check that the question is about (from `gateLabels`), for example "Delivery window". |
+
+`{item}` needs a question that writes an answer for the loop item (`setMapValue`); another question gives a warning. With the contract `basic`, `{design}` and `{check}` give a warning, because they are not filled in.
 
 ```yaml
 gate-feasibility:
@@ -647,7 +718,7 @@ Rules for the options:
 - `labelsFrom` is allowed only together with `choicesFrom`.
 - The model can send `question.optionIds` only with a question that has `choicesFrom`. When the model sends a list with options for a question without `choicesFrom`, the wizard stops with an error, so that an option is never dropped without notice. An empty list (`optionIds: []`) offers no options, so it is permitted: the wizard shows the fixed choices, as if there was no list.
 - A question with `choicesFrom` needs `optionIds` from the model. The list can be empty when the question has `choices` or `extraChoices`.
-- With `labelsFrom: candidateKinds` the sidecar must have `candidateKinds`. With `labelsFrom: gateLabels` it must have `gateLabels`.
+- With `labelsFrom: candidateKinds` the sidecar must have `candidateKinds`. With `labelsFrom: gateLabels` it must have `gateLabels`. With `labelsFrom: itemLabels` it must have `itemLabels`.
 - The control `multiple-or-exclusive` needs `choicesFrom`. The user selects a list of model options, or one fixed choice.
 - The control `single` goes on when the user selects one option.
 
@@ -671,13 +742,18 @@ A binding says where an answer goes in the value of the intake input.
 |---|---|---|
 | `set` | `field` | The field must not be `candidates`. |
 | `setConstant` | `field`, `value` | The field must not be `candidates`. |
+| `setMapValue` | `field`, `keyFrom: question.item` | Contract `basic` only. Writes the answer into the map `field`, with the loop item as the key: `receipts: {hotel: true}`. The model must send `question.item`. |
 | `addCandidate` | `list: candidates`, `fields: [candidateId, kind]` | Both keys must have exactly these values. |
 | `setCandidate` | `field` | The field must not be `candidateId`. |
 | `setCandidateMapValue` | `field`, `keyFrom: question.gateId` | The field must not be `candidateId` or `kind`. |
 
-Each `field` must be a plain name.
+Each `field` must be a plain name. `addCandidate`, `setCandidate` and `setCandidateMapValue` are for the contract `review` only.
+
+The answer log (the saved answers, and the identity of each answer in the record) has `[key, item, null]` for the contract `basic`, and `[key, design, check]` for `review`.
 
 ### candidateKinds, gateLabels and gateGuidance
+
+These keys are for the contract `review`. With `basic` they give a warning: use `itemLabels`.
 
 `candidateKinds` and `gateLabels` are maps of texts.
 Each check in `gateLabels` must have an entry in `gateGuidance`, and each entry in `gateGuidance` must have a label in `gateLabels`.
@@ -714,6 +790,7 @@ The page of a guided wizard has a route outline: at the left of the question on 
 
 - **Parts.** Each `stage` is a part, in the order of `questions`. A stage whose questions all write to a design (`setCandidate`, `setCandidateMapValue`) joins the part where the designs are added (`addCandidate`). A part is done, now, later, or skipped ("Not needed") when the route did not need it.
 - **Designs.** In a part that adds designs, each design is a group with its status. "More can follow" shows while the user is in that part. A design that is done closes by itself.
+- **Loop items (contract `basic`).** When only one question writes for each item, each answer is a line, with the label of the item (`mapLabel: '{item}'`). When two or more questions write for each item (`setMapValue`), each item is a group, as a design is.
 - **Lines.** Each answer is one line, with the label of the question (`mapLabel`, or the label of the check) and the answer. A line is a button: it goes back to that question. The checks of a design that the user selected, or that the model names, show as lines before they have an answer. The outline never guesses a route.
 - **Back.** After Back, the answers after the page stay in the outline with the mark "Kept from before" until an answer changes.
 

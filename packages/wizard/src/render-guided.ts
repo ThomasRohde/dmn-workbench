@@ -14,7 +14,7 @@ import type { GuidedWizard, Option } from './runtime';
 import { guidedSubmitContent, newSubmitMemory, submitSettingOf } from './submit';
 import { layoutOf } from './theme';
 import { tip, tipWords } from './tip';
-import { labelsOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
+import { contractOf, labelsOf, presentationOf, type ChoiceDisplay, type EngineApi, type EngineModel, type GateState, type WizardMeta } from './types';
 import { gateStateLabel, questionView, resultView, type DesignView, type QuestionView } from './view';
 
 const STATE_ICON: Record<GateState, string> = { met: 'check', mitigated: 'wrench', failed: 'cross', unknown: 'question', waiting: 'clock', skipped: 'dash' };
@@ -34,6 +34,9 @@ export interface GuidedPageOptions {
 export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: GuidedPageOptions): () => void {
   const s = wizard.sidecar;
   const L = labelsOf(s);
+  /** The texts of `presentation`, with the built-in words for those that the sidecar does not give. */
+  const P = presentationOf(s);
+  const basic = contractOf(s) === 'basic';
   const submitSetting = submitSettingOf(s);
   const submitMemory = newSubmitMemory();
   const words = tipWords(L);
@@ -87,7 +90,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     h(
       'header',
       { class: 'wz-top' },
-      h('div', { class: 'wz-top-text' }, logoNode(s.look, options.images), h('h1', { class: 'wz-app-title' }, s.presentation.title), h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, s.presentation.disclaimer))),
+      h('div', { class: 'wz-top-text' }, logoNode(s.look, options.images), h('h1', { class: 'wz-app-title' }, P.title), P.disclaimer ? h('p', { class: 'wz-disclaimer' }, icon('info'), h('span', null, P.disclaimer)) : null),
       h(
         'div',
         { class: 'wz-top-tools' },
@@ -101,7 +104,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
     h(
       'div',
       { class: 'wz-actions' },
-      wizard.canGoBack ? h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', onClick: () => act(() => wizard.back()) }, icon('back'), s.presentation.back) : h('span'),
+      wizard.canGoBack ? h('button', { type: 'button', class: 'wz-btn', 'data-action': 'back', onClick: () => act(() => wizard.back()) }, icon('back'), P.back) : h('span'),
       h('div', { class: 'wz-actions-right' }, right),
     );
 
@@ -122,36 +125,36 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       : left !== null ? (left <= 1 ? L.lastQuestion : fillWords(L.questionsLeft, { count: left }))
       : [outline.here?.part ?? v.stage, v.designLabel].filter(Boolean).join(' · ');
     const where = place();
-    const sourceLine = `${s.presentation.sourceLabel}: ${v.source}`;
+    const sourceLine = v.source ? `${P.sourceLabel}: ${v.source}` : undefined;
     // look.help: tips puts "Why we ask" and its source into the "?" tip of the title.
-    const titleTip = where === 'tips' ? [v.tip, `**${s.presentation.whyTitle}**`, v.why.matters, v.why.strategy].filter(Boolean).join('\n\n') : v.tip;
+    const titleTip = where === 'tips' && v.why ? [v.tip, `**${P.whyTitle}**`, v.why.matters, v.why.strategy].filter(Boolean).join('\n\n') : v.tip;
     const head = [
-      wizard.cursor === 0 && T.block('p', { class: 'wz-intro' }, s.presentation.intro),
+      wizard.cursor === 0 && P.intro && T.block('p', { class: 'wz-intro' }, P.intro),
       kicker ? h('p', { class: 'wz-kicker', 'data-progress': progress }, kicker) : null,
       titleWithTip(v.title, titleTip, where === 'tips' ? sourceLine : undefined),
       about.length ? h('dl', { class: 'wz-about' }, about.map(([k, val]) => h('div', { class: 'wz-about-item' }, h('dt', null, k), h('dd', null, val)))) : null,
     ];
     const help = [
-      // 1. Rationale and reference
+      // 1. Rationale and reference (a sidecar can leave them out)
       where !== 'tips' &&
+        !!(v.why || v.source) &&
         h(
           'section',
           { class: 'wz-why' },
-          h('h3', { class: 'wz-h3' }, s.presentation.whyTitle),
-          T.block('p', null, v.why.matters),
-          T.block('p', null, v.why.strategy),
-          h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${s.presentation.sourceLabel}: `), v.source),
+          v.why && [h('h3', { class: 'wz-h3' }, P.whyTitle), T.block('p', null, v.why.matters), T.block('p', null, v.why.strategy)],
+          v.source && h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${P.sourceLabel}: `), v.source),
         ),
 
       // 2. Conditions to answer: the check and its conditions come before the help
+      !!(v.check || v.recovery || v.help) &&
       h(
         'section',
         { class: 'wz-before' },
-        h('h3', { class: 'wz-h3' }, s.presentation.conditionsTitle),
+        h('h3', { class: 'wz-h3' }, P.conditionsTitle),
         v.check && T.block('p', { class: 'wz-check-text' }, v.check.text),
         v.check?.conditions.length ? h('ul', { class: 'wz-list' }, v.check.conditions.map((c) => h('li', null, T.line(c)))) : null,
         v.recovery && h('div', { class: 'wz-recovery' }, h('strong', null, `${L.recovery}: `), T.block('span', null, v.recovery.check)),
-        T.block('p', { class: 'wz-help' }, v.help),
+        v.help && T.block('p', { class: 'wz-help' }, v.help),
       ),
 
       v.lenses.length
@@ -176,7 +179,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       // The card keeps the question and the answers. The help is in a panel at the side.
       const more = detailsBody(v);
       append(card, [h('div', { class: 'wz-card-body' }, head, answer, v.control === 'single' && v.display !== 'dropdown' ? footer() : null)]);
-      const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, s.presentation.helpDisclosure), more));
+      const panel = h('aside', { class: 'wz-help-panel', 'aria-label': L.help }, help, more && h('section', { class: 'wz-panel-more' }, h('h3', { class: 'wz-h3' }, P.helpDisclosure), more));
       return h('div', { class: 'wz-with-panel' }, card, panel);
     }
     append(card, [
@@ -311,14 +314,14 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
       v.consider.length ? [h('h4', { class: 'wz-h4' }, L.consider), h('ul', { class: 'wz-list' }, v.consider.map((c) => h('li', null, T.line(c))))] : null,
       v.example ? [h('h4', { class: 'wz-h4' }, L.example), T.block('p', null, v.example)] : null,
       v.evidence ? [h('h4', { class: 'wz-h4' }, L.evidence), T.block('p', null, v.evidence)] : null,
-      v.recovery ? [T.block('p', null, v.recovery.evidence), h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${s.presentation.sourceLabel}: `), v.recovery.source)] : null,
+      v.recovery ? [T.block('p', null, v.recovery.evidence), h('p', { class: 'wz-source' }, h('span', { class: 'wz-source-label' }, `${P.sourceLabel}: `), v.recovery.source)] : null,
     );
   };
 
   const details = (v: QuestionView, before: (Node | null | false)[] = []) => {
     const body = detailsBody(v, before);
     if (!body) return null;
-    return disclosure(s.presentation.helpDisclosure, body, { open: open.help, class: 'wz-details', onToggle: (o) => (open.help = o) });
+    return disclosure(P.helpDisclosure, body, { open: open.help, class: 'wz-details', onToggle: (o) => (open.help = o) });
   };
 
   // ---------------------------------------------------------------- shared pieces
@@ -353,7 +356,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         { class: 'wz-card-body' },
         h('p', { class: 'wz-kicker' }, h('span', { class: 'wz-proposed' }, L.proposed), ` ${L.result}`),
         titleWithTip(r.title, r.tip),
-        h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${s.presentation.disclaimer}`.trim())),
+        h('p', { class: 'wz-callout' }, icon('info'), h('span', null, `${L.proposedNote} ${P.disclaimer}`.trim())),
 
         h('section', null, (L.nextStep ? h('h3', { class: 'wz-h3' }, L.nextStep) : null), T.block('p', { class: 'wz-next' }, r.next), r.routeActions.length ? h('ul', { class: 'wz-list' }, r.routeActions.map((a) => h('li', null, a))) : null),
 
@@ -361,6 +364,8 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
           ? h('section', null, (L.reasons ? h('h3', { class: 'wz-h3' }, L.reasons) : null), r.routeReason && T.block('p', null, r.routeReason), r.basis && T.block('p', { 'data-basis': r.basis.code }, r.basis.text))
           : null,
 
+        // the contract basic has no designs, so no preferred design
+        !basic &&
         h(
           'section',
           { class: 'wz-preferred' },
@@ -409,7 +414,7 @@ export function renderGuided(root: HTMLElement, wizard: GuidedWizard, options: G
         exportActions({
           labels: L,
           record: () => guidedRecord(wizard, { meta: options.meta, date: options.now() }),
-          fileName: () => recordFileName(s.presentation.title, options.now()),
+          fileName: () => recordFileName(P.title, options.now()),
           print: (s.export?.explicitActions ?? []).includes('print'),
           ...(submitSetting ? { submit: { setting: submitSetting, content: () => guidedSubmitContent(wizard, { meta: options.meta, date: options.now(), engine: options.engine, model: options.model }), memory: submitMemory, now: options.now } } : {}),
         }),
