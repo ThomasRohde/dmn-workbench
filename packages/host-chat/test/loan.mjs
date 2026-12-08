@@ -35,7 +35,10 @@ try {
   await writeFile(companionPath, companion);
   let server = join(root, 'dist/server.mjs');
   // --plugin <folder>: the server of an installed plugin, for example the one that Codex put in its cache.
-  const installed = process.argv.includes('--plugin') ? resolve(process.argv[process.argv.indexOf('--plugin') + 1]) : undefined;
+  const pluginAt = process.argv.indexOf('--plugin');
+  const pluginArg = pluginAt > 0 ? process.argv[pluginAt + 1] : undefined;
+  if (pluginAt > 0 && (!pluginArg || pluginArg.startsWith('--'))) throw new Error('--plugin needs the folder of the installed plugin.');
+  const installed = pluginArg ? resolve(pluginArg) : undefined;
   if (installed) {
     const legacy = JSON.parse(await readFile(join(installed, '.codex-plugin/plugin.json'), 'utf8'));
     const config = JSON.parse(await readFile(join(installed, legacy.mcpServers), 'utf8'));

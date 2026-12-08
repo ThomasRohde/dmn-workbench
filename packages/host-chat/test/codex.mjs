@@ -22,7 +22,14 @@ import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('../', import.meta.url));
 const repository = resolve(here, '../..');
-const option = name => { const at = process.argv.indexOf(name); return at > 0 ? process.argv[at + 1] : undefined; };
+// The value after a flag. A flag without a value is a fault: a default in its place would test something else.
+const option = name => {
+  const at = process.argv.indexOf(name);
+  if (at < 0) return undefined;
+  const value = process.argv[at + 1];
+  if (!value || value.startsWith('--')) throw new Error(name + ' needs a value.');
+  return value;
+};
 const codex = option('--codex') ?? 'codex';
 const source = option('--source') ?? (process.argv.includes('--release') ? resolve(here, 'dist/release-marketplace') : repository);
 const ref = option('--ref');
